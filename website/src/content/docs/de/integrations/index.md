@@ -15,7 +15,7 @@ Eine App und Labelyard arbeiten auf drei Wegen zusammen:
 
 ## Eine App verbinden
 
-Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Die Seite zeigt je App eine Kachel mit ihrem Zustand: **Verbunden**, **Zugriff verweigert** (die App hat geantwortet, aber die Anmeldung abgelehnt), **Nicht erreichbar** oder ein Fehler. Öffne eine Kachel, um zur Seite der App zu kommen, unter `/settings/integrations/<app>/<tab>`. Ihr Reiter **Verbindung** nimmt die Adresse und, wo die App einen braucht, ihren API-Schlüssel oder ihr Token und hat einen Test-Knopf, der dieselben Zustände meldet. Grocy und Spoolman haben zusätzlich einen Reiter **Etiketten**. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
+Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Die Seite zeigt je App eine Kachel mit ihrem Zustand: **Verbunden**, **Zugriff verweigert** (die App hat geantwortet, aber die Anmeldung abgelehnt), **Nicht erreichbar**, ein Fehler oder **Nicht eingerichtet** für eine App ohne Adresse. Öffne eine Kachel, um zur Seite der App zu kommen, unter `/settings/integrations/<app>/<tab>`. Ihr Reiter **Verbindung** nimmt die Adresse und, wo die App einen braucht, ihren API-Schlüssel oder ihr Token und hat einen Test-Knopf, der dieselben Zustände meldet. Grocy und Spoolman haben zusätzlich einen Reiter **Etiketten**. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
 
 Dieselben Werte lassen sich als Umgebungsvariablen setzen, zum Beispiel `LABELYARD_SNIPEIT_URL` und `LABELYARD_SNIPEIT_API_KEY` (alle stehen in der [Konfigurationsreferenz](/de/reference/configuration/)). Eine Variable gewinnt und sperrt das Feld in der Oberfläche.
 

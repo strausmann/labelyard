@@ -15,7 +15,7 @@ There are three ways an app and Labelyard work together:
 
 ## Connecting an app
 
-Open **Settings > Integrations** with an admin key. The page shows one tile per app with its state: **Connected**, **Access denied** (the app answered but refused the sign-in), **Not reachable** or an error. Open a tile to reach the page of that app, at `/settings/integrations/<app>/<tab>`. Its **Connection** tab takes the address and, where the app needs one, its API key or token, and has a test button that reports the same states. Grocy and Spoolman also have a **Labels** tab. The change applies at the next request; no restart.
+Open **Settings > Integrations** with an admin key. The page shows one tile per app with its state: **Connected**, **Access denied** (the app answered but refused the sign-in), **Not reachable**, an error, or **Not set up** for an app without an address. Open a tile to reach the page of that app, at `/settings/integrations/<app>/<tab>`. Its **Connection** tab takes the address and, where the app needs one, its API key or token, and has a test button that reports the same states. Grocy and Spoolman also have a **Labels** tab. The change applies at the next request; no restart.
 
 The same values can be set as environment variables, for example `LABELYARD_SNIPEIT_URL` and `LABELYARD_SNIPEIT_API_KEY` (all of them are in the [configuration reference](/reference/configuration/)). A variable wins and locks the field in the UI.
 
