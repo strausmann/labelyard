@@ -13,6 +13,7 @@ the integration lookups do.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from typing import Final
 
 import httpx
@@ -36,13 +37,22 @@ _STRIP_API = STRIP_API
 
 
 async def probe_integration(
-    name: str, *, url: str, secret: str, timeout: float
+    name: str,
+    *,
+    url: str,
+    secret: str,
+    timeout: float,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> tuple[bool, int | None, str]:
+    """Probe ``name``. ``extra_headers`` (Spoolman's credentials) never replace the probe's own."""
     path, header = _PROBES[name]
-    headers: dict[str, str] = {"Accept": "application/json", "Accept-Encoding": "identity"}
+    headers: dict[str, str] = dict(extra_headers or {})
     if header and secret:
         hname, _, template = header.partition(": ")
         headers[hname] = template.replace("{s}", secret)
+    for own in [k for k in headers if k.lower() in ("accept", "accept-encoding")]:
+        del headers[own]
+    headers.update({"Accept": "application/json", "Accept-Encoding": "identity"})
     try:
         target = api_url(url, path, strip_api=name in _STRIP_API)
     except ValueError:

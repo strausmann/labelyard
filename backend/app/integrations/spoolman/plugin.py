@@ -3,10 +3,10 @@
 
 """Spoolman REST API client — filament-spool lookup by id, listing and search.
 
-Spoolman is intended for trusted-network deployment and requires no
-authentication. The label title is composed from the spool's filament
-vendor + name; primary_id is prefixed with '#' to read like an entity id
-on the printed label.
+Spoolman needs no authentication by default; behind a proxy that asks for one, the credentials
+of ``integrations.spoolman.auth_mode`` go with every request (:mod:`.auth`). The label title
+is composed from the spool's filament vendor + name; primary_id is prefixed with '#' to read
+like an entity id on the printed label.
 
 The listing (#242, #383) is newest first. A blank query uses Spoolman's own paging; a query is
 matched here over the spools Spoolman lists (at most :data:`SCAN_MAX`), because Spoolman's
@@ -19,12 +19,15 @@ import asyncio
 import math
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
 from app.integrations.base import SearchHits
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
+from app.integrations.spoolman.auth import spoolman_auth_from_store
 from app.integrations.spoolman.swatch import (
     DEFAULT_SWATCH_KEYS,
     SwatchKeys,
@@ -193,8 +196,7 @@ class SpoolmanPlugin(StoreBoundPlugin):
 
     Implements the IntegrationPlugin protocol — exposes `name`,
     `display_name`, and an async `lookup` resolving spool-id → LabelData.
-    Configuration (base URL + timeout) is read from settings; Spoolman
-    requires no authentication, so there is no api_key field.
+    Configuration (base URL, timeout and the optional credentials) is read from settings.
     """
 
     name = "spoolman"
@@ -204,10 +206,33 @@ class SpoolmanPlugin(StoreBoundPlugin):
 
     def __init__(self) -> None:
         self._init_live()
+        #: The auth headers of the settings at the last refresh; sent with every request.
+        self._auth_headers: dict[str, str] = {}
         self._scan: _Scan | None = None
         # One scan at a time: searches arriving together wait for it and then share it.
         self._scan_lock = asyncio.Lock()
         self._fold_lock = asyncio.Lock()
+
+    def _refresh(self) -> None:
+        super()._refresh()
+        if self._store is not None:
+            self._auth_headers = spoolman_auth_from_store(self._store)
+
+    async def _get(
+        self, path: str, headers: Callable[[str], dict[str, str]]
+    ) -> tuple[httpx.Response, str]:
+        """Every Spoolman request goes through here, so none can go out without the credentials.
+
+        The call's own headers (``Accept``, ``Accept-Encoding``) win over the credentials.
+        """
+        auth = self._auth_headers
+
+        def merged(key: str) -> dict[str, str]:
+            own = headers(key)
+            taken = {name.lower() for name in own}
+            return {**{n: v for n, v in auth.items() if n.lower() not in taken}, **own}
+
+        return await super()._get(path, merged)
 
     async def lookup(self, spool_id: str) -> LabelData:
         """Return LabelData for `spool_id`, or raise SpoolmanNotFoundError."""

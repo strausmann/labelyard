@@ -478,3 +478,35 @@ async def test_integration_test_over_the_body_limit_is_413(client) -> None:
 async def test_put_just_under_the_limit_is_not_refused_for_size(client) -> None:
     resp = await _put(client, {"general.display_name": "y" * 60_000})
     assert resp.status_code != 413
+
+
+async def test_spoolman_test_sends_the_auth_of_the_form(client) -> None:
+    host = "https://spoolman.example.invalid"
+    body = {
+        "values": {
+            "integrations.spoolman.url": host,
+            "integrations.spoolman.auth_mode": "basic",
+            "integrations.spoolman.username": "u",
+            "integrations.spoolman.password": "p4ss-test",
+        }
+    }
+    url = "/api/v1/settings/integrations/spoolman/test"
+    with respx.mock() as router:
+        route = router.get(f"{host}/api/v1/info").respond(200, json={})
+        resp = await client.post(url, json=body)
+        assert resp.json() == {"ok": True, "status": 200, "detail": "ok"}
+        assert route.calls.last.request.headers["Authorization"] == "Basic dTpwNHNzLXRlc3Q="
+        assert "p4ss-test" not in resp.text
+
+        body["values"]["integrations.spoolman.auth_mode"] = "header"
+        body["values"]["integrations.spoolman.header_name"] = "X-Api-Key"
+        body["values"]["integrations.spoolman.header_value"] = "k3y-test"
+        await client.post(url, json=body)
+        sent = route.calls.last.request.headers
+        assert sent["X-Api-Key"] == "k3y-test"
+        assert "authorization" not in sent
+
+        body["values"]["integrations.spoolman.auth_mode"] = "none"
+        await client.post(url, json=body)
+        sent = route.calls.last.request.headers
+        assert "authorization" not in sent and "x-api-key" not in sent

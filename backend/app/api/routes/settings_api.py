@@ -19,6 +19,7 @@ from app.api.bounded_body import read_bounded
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.db.session import get_session
+from app.integrations.spoolman.auth import spoolman_auth_headers
 from app.schemas.settings_api import (
     IntegrationTestRequest,
     IntegrationTestResult,
@@ -28,7 +29,11 @@ from app.schemas.settings_api import (
 )
 from app.settings_store import SETTINGS, SettingsError, SettingsStore
 from app.settings_store.probes import probe_integration
-from app.settings_store.registry import INTEGRATIONS
+from app.settings_store.registry import (
+    INTEGRATIONS,
+    SPOOLMAN_HEADER_VALUE_KEY,
+    SPOOLMAN_PASSWORD_KEY,
+)
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -160,13 +165,26 @@ async def test_integration(name: str, request: Request, _auth: AdminDep) -> Inte
             detail={"error_code": "not_found", "error_message": "unknown integration"},
         )
     form = await _values_from_body(request, required=False)
+    store = _store(request)
+    extra: dict[str, str] = {}
     try:
-        url, secrets, timeout = _store(request).resolve_probe(name, form)
+        url, secrets, timeout = store.resolve_probe(name, form)
+        if name == "spoolman":
+            mode, username, header_name = store.resolve_spoolman_auth_fields(form)
+            extra = spoolman_auth_headers(
+                mode,
+                username,
+                secrets.get(SPOOLMAN_PASSWORD_KEY, ""),
+                header_name,
+                secrets.get(SPOOLMAN_HEADER_VALUE_KEY, ""),
+            )
     except SettingsError as exc:
         raise _http(exc) from None
     if not url:
         return IntegrationTestResult(ok=False, status=None, detail="no URL configured")
-    # One secret per integration for now; Spoolman's auth headers follow in a later task.
-    secret = next(iter(secrets.values())) if len(secrets) == 1 else ""
-    ok, http_status, detail = await probe_integration(name, url=url, secret=secret, timeout=timeout)
+    # The other integrations have one secret; Spoolman sends its credentials as ``extra``.
+    secret = next(iter(secrets.values())) if len(secrets) == 1 and name != "spoolman" else ""
+    ok, http_status, detail = await probe_integration(
+        name, url=url, secret=secret, timeout=timeout, extra_headers=extra
+    )
     return IntegrationTestResult(ok=ok, status=http_status, detail=detail)

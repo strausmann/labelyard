@@ -17,6 +17,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -503,6 +504,24 @@ class SettingsStore:
 
     # -- test connection ----------------------------------------------------
 
+    def _pick(self, form: dict[str, Any], key: str) -> Any:
+        """The form's value for ``key`` when it is editable, else the effective one."""
+        if key in form and not self.is_locked(key):
+            return _validate(SETTINGS[key], form[key])
+        return self.get(key)
+
+    def resolve_spoolman_auth_fields(self, form: dict[str, Any]) -> tuple[str, str, str]:
+        """Spoolman's ``(auth_mode, username, header_name)`` for a connection test.
+
+        Form over stored, exactly as ``resolve_probe`` picks the URL; the secrets come from
+        ``resolve_probe`` (inactive ones blank, URL binding checked).
+        """
+        return (
+            str(self._pick(form, SPOOLMAN_AUTH_MODE_KEY) or "none"),
+            str(self._pick(form, _SPOOLMAN_USERNAME_KEY) or ""),
+            str(self._pick(form, _SPOOLMAN_HEADER_NAME_KEY) or ""),
+        )
+
     def resolve_probe(self, name: str, form: dict[str, Any]) -> tuple[str, dict[str, str], float]:
         """Merge unsaved form values over the effective ones: ``(url, secrets, timeout)``.
 
@@ -523,11 +542,7 @@ class SettingsStore:
                     f"{key}: does not belong to integration {name}", keys=[key]
                 )
 
-        def pick(key: str) -> Any:
-            if key in form and not self.is_locked(key):
-                return _validate(SETTINGS[key], form[key])
-            return self.get(key)
-
+        pick = partial(self._pick, form)
         url = _norm_url(str(pick(url_key) or ""))
         timeout = float(pick(timeout_key))
         values = (
