@@ -87,4 +87,23 @@ test.describe("integration settings pages (#388)", () => {
     }
     // The edit is not saved: the next test loads the stored values.
   });
+
+  test("the Grocy Labels tab keeps its field and Save in view with the keyboard up (390 x 500)", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.goto("/settings/integrations/grocy/labels");
+    const field = page.getByRole("switch", { name: "Print Grocy's labels" });
+    await field.focus();
+    await page.keyboard.press("Space");
+    const save = page.getByRole("button", { name: "Save" });
+    for (const [what, locator] of [["the focused field", field], ["the Save button", save]] as const) {
+      await locator.scrollIntoViewIfNeeded();
+      const box = (await locator.boundingBox())!;
+      expect(box.y, `${what} starts inside the view`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${what} ends inside the view`).toBeLessThanOrEqual(500);
+    }
+    // The Save button is not scrolled to: it sticks to the bottom of the view wherever the page is.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const box = (await save.boundingBox())!;
+    expect(box.y + box.height, "Save is in view at the top of the page").toBeLessThanOrEqual(500);
+  });
 });

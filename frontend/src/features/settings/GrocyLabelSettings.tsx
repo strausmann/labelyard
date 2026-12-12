@@ -38,6 +38,7 @@ import {
   type LabelPrinter,
 } from "./grocyLabel";
 import { SettingField } from "./SettingField";
+import { ACTION_BAR } from "./integrations/styles";
 import { useUnsavedGuard } from "./integrations/useUnsavedGuard";
 
 function useTypeName(): (type: GrocyLabelType) => string {
@@ -313,7 +314,7 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={ACTION_BAR}>
         <Button
           isDisabled={!changed || invalid.length > 0 || required || save.isPending}
           onPress={() => void doSave()}
