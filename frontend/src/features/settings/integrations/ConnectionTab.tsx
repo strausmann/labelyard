@@ -68,6 +68,9 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const urlChanged = Boolean(urlView) && !urlView!.locked && draft.isDirty(urlKey) && urlNow.trim() !== "" && !sameUrl(urlNow, String(urlView!.value ?? ""));
   const secretRequired = Boolean(secretView && !secretView.locked && secretView.is_set && urlChanged && draft.valueOf(secretKey!) === "");
 
+  // The hub refuses a save that activates a secret bound to an older URL (a mode switch alone does it): the field asks for it again.
+  const secretRefused = save.error instanceof ApiError && save.error.code === "secret_required_for_new_url" && secretKey !== null;
+
   const { values, invalid } = draft.payload(keys);
   const probe = draft.payload(connectionKeys);
   // `changed` says whether the connection differs from what is saved; the web address does not touch a test result.
@@ -75,7 +78,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const dirty = Object.keys(values).length > 0;
   const webUrlNow = String(draft.valueOf(webUrlKey) ?? "");
   const webUrlRefusal = webUrlView && !webUrlView.locked ? webUrlProblem(webUrlNow) : null;
-  const canSave = dirty && invalid.length === 0 && webUrlRefusal === null && !secretRequired;
+  const canSave = dirty && invalid.length === 0 && webUrlRefusal === null && !secretRequired && !secretRefused;
 
   const doSave = () =>
     new Promise<boolean>((resolve) => {
@@ -215,10 +218,10 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           </div>
         ) : null}
         {secretView && secretKey && !isSpoolman ? (
-          <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired} />
+          <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired || secretRefused} />
         ) : null}
         {isSpoolman ? (
-          <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired ? secretKey : null} envName={envName} />
+          <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired || secretRefused ? secretKey : null} envName={envName} />
         ) : null}
         {draft.view(timeoutKey) ? (
           <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
@@ -268,7 +271,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
       ) : test.isError ? (
         <p role="alert">{errorText(test.error, t`The test could not be run.`)}</p>
       ) : null}
-      <SaveFeedback error={save.isError && refusedKeys.length === 0 ? errorText(save.error) : null} saved={saved} />
+      <SaveFeedback error={save.isError && refusedKeys.length === 0 && !secretRefused ? errorText(save.error) : null} saved={saved} />
       {guard}
     </div>
   );

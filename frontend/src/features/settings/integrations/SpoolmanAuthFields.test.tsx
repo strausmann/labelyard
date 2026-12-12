@@ -303,4 +303,21 @@ describe("a new address and the secret bound to the old one", () => {
     await retype(card);
     expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled();
   });
+
+  it("shows the hub's refusal of a mode switch at the password field (the secret is bound to an older URL)", async () => {
+    const NONE = { ...BASIC, [KEY("auth_mode")]: { value: "none", choices: ["none", "basic", "header"] } };
+    const { card } = await open(NONE, {
+      "PUT /api/v1/settings": () =>
+        respond(422, { detail: { error_code: "secret_required_for_new_url", error_message: "enter the secret again", keys: [KEY("password")] } }),
+    });
+    await userEvent.click(within(card).getByRole("radio", { name: "Basic auth" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    // the refusal appears at the field, once, and Save waits for the secret
+    expect(await within(card).findByText("This secret is saved for the old URL. Enter it again to use the new URL.")).toBeVisible();
+    expect(within(card).getByLabelText("Password")).toBeRequired();
+    expect(within(card).queryByRole("alert")).toBeNull();
+    expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(within(card).getByLabelText("Password"), "p4ss-test");
+    expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
 });

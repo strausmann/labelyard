@@ -401,17 +401,22 @@ class SettingsStore:
 
         # A secret goes only to the URL it was saved with; only the secrets that are sent
         # (Spoolman: the active auth mode, taken from this call or the stored value) count.
+        # A mode switch alone activates a secret too: check it against the URL in force.
         for name in INTEGRATIONS:
             url_key = integration_url_key(name)
-            if url_key not in clean:
+            mode_in_save = name == "spoolman" and SPOOLMAN_AUTH_MODE_KEY in clean
+            if url_key not in clean and not mode_in_save:
                 continue
-            mode_value = clean.get(SPOOLMAN_AUTH_MODE_KEY)
-            if mode_value is None:
-                mode_value = self.get(SPOOLMAN_AUTH_MODE_KEY)
+            mode_value = (
+                clean[SPOOLMAN_AUTH_MODE_KEY] or SETTINGS[SPOOLMAN_AUTH_MODE_KEY].default
+                if mode_in_save
+                else self.get(SPOOLMAN_AUTH_MODE_KEY)
+            )
             active = integration_active_secret_keys(name, {SPOOLMAN_AUTH_MODE_KEY: mode_value})
+            effective_url = clean[url_key] if url_key in clean else self.get(url_key)
             for sec_key in active:
                 if sec_key not in clean:
-                    self._check_binding(sec_key, clean[url_key] or "")
+                    self._check_binding(sec_key, str(effective_url or ""))
 
         for key, value in clean.items():
             pair_key = self._url_key_for(key)

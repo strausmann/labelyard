@@ -113,9 +113,15 @@ async def test_inactive_secret_does_not_block_url_change(store, async_session_fa
         await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
         await store.set_many(s, {MODE: "none"})
         await store.set_many(s, {URL_KEY: OTHER_URL})  # accepted: mode none, secret inactive
-        await store.set_many(s, {MODE: "basic"})
-    # the password stayed bound to the old URL, so nothing is sent
-    assert store.get(PASSWORD) == ""
+        # switching back activates the password bound to the OLD url: refused (I2)
+        with pytest.raises(SecretRequiredForNewUrlError) as exc:
+            await store.set_many(s, {MODE: "basic"})
+        assert exc.value.keys == [PASSWORD]
+        assert store.get(MODE) == "none"
+        # with the password entered again it is bound to the new URL and accepted
+        await store.set_many(s, {MODE: "basic", PASSWORD: "p4ss-test"})
+    assert store.get(MODE) == "basic"
+    assert store.get(PASSWORD) == "p4ss-test"
 
 
 async def test_mode_change_in_same_call_counts(store, async_session_factory) -> None:
