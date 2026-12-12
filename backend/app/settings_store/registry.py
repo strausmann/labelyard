@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -27,8 +28,7 @@ class SettingDef:
 def _integration(
     name: str,
     *,
-    secret: str | None,
-    secret_env: str | None,
+    secrets: tuple[tuple[str, str], ...] = (),
     timeout: float = 5.0,
     web: bool = False,
 ) -> list[SettingDef]:
@@ -37,7 +37,7 @@ def _integration(
         # #247, ADR 0033: the address people open and scan; lookup links and printed codes use
         # it. Only the integrations whose items are looked up and printed have one.
         defs.append(SettingDef(f"integrations.{name}.web_url", "url", "", f"{name}_web_url"))
-    if secret is not None:
+    for secret, secret_env in secrets:
         defs.append(SettingDef(f"integrations.{name}.{secret}", "secret", "", secret_env))
     defs.append(SettingDef(f"integrations.{name}.timeout", "float", timeout, f"{name}_timeout"))
     return defs
@@ -123,18 +123,43 @@ def _spoolman_label() -> list[SettingDef]:
     return defs
 
 
+SPOOLMAN_AUTH_MODES: tuple[str, ...] = ("none", "basic", "header")
+SPOOLMAN_AUTH_MODE_KEY = "integrations.spoolman.auth_mode"
+SPOOLMAN_PASSWORD_KEY = "integrations.spoolman.password"
+SPOOLMAN_HEADER_VALUE_KEY = "integrations.spoolman.header_value"
+
+
+def _spoolman_auth() -> list[SettingDef]:
+    """1.9.0 P2: how Labelyard authenticates against a Spoolman behind a proxy.
+
+    The two secrets are declared by ``_integration``; this adds the non-secret parts.
+    """
+    return [
+        SettingDef(
+            SPOOLMAN_AUTH_MODE_KEY, "enum", "none", "spoolman_auth_mode", SPOOLMAN_AUTH_MODES
+        ),
+        SettingDef("integrations.spoolman.username", "str", "", "spoolman_username"),
+        SettingDef("integrations.spoolman.header_name", "str", "", "spoolman_header_name"),
+    ]
+
+
 _DEFS: list[SettingDef] = [
     SettingDef("general.display_name", "str", "Labelyard", None),
     SettingDef("general.language", "enum", "en", None, choices=("en", "de")),
     SettingDef("general.time_zone", "str", "UTC", None),
     # D4: shown read-only, always taken from the environment.
     SettingDef("general.public_url", "url", "", "public_url"),
-    *_integration("snipeit", secret="api_key", secret_env="snipeit_api_key", web=True),
-    *_integration("grocy", secret="api_key", secret_env="grocy_api_key", web=True),
+    *_integration("snipeit", secrets=(("api_key", "snipeit_api_key"),), web=True),
+    *_integration("grocy", secrets=(("api_key", "grocy_api_key"),), web=True),
     *_grocy_label(),
-    *_integration("spoolman", secret=None, secret_env=None, web=True),
+    *_integration(
+        "spoolman",
+        secrets=(("password", "spoolman_password"), ("header_value", "spoolman_header_value")),
+        web=True,
+    ),
+    *_spoolman_auth(),
     *_spoolman_label(),
-    *_integration("paperless", secret="token", secret_env="paperless_token"),
+    *_integration("paperless", secrets=(("token", "paperless_token"),)),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(
         "integrations.lookup_batch_deadline_s",
@@ -165,9 +190,23 @@ def integration_url_key(name: str) -> str:
     return f"integrations.{name}.url"
 
 
-def integration_secret_key(name: str) -> str | None:
-    for suffix in ("api_key", "token"):
-        key = f"integrations.{name}.{suffix}"
-        if key in SETTINGS:
-            return key
-    return None
+def integration_secret_keys(name: str) -> tuple[str, ...]:
+    """Every secret setting key of an integration, in registry order; empty when it has none."""
+    prefix = f"integrations.{name}."
+    return tuple(k for k, d in SETTINGS.items() if d.kind == "secret" and k.startswith(prefix))
+
+
+def integration_active_secret_keys(name: str, values: Mapping[str, Any]) -> tuple[str, ...]:
+    """The secrets that are sent with a request, given the effective ``values``.
+
+    Spoolman sends one secret at most, chosen by its auth mode; every other integration sends
+    all of its secrets.
+    """
+    if name != "spoolman":
+        return integration_secret_keys(name)
+    mode = values.get(SPOOLMAN_AUTH_MODE_KEY, SETTINGS[SPOOLMAN_AUTH_MODE_KEY].default)
+    if mode == "basic":
+        return (SPOOLMAN_PASSWORD_KEY,)
+    if mode == "header":
+        return (SPOOLMAN_HEADER_VALUE_KEY,)
+    return ()

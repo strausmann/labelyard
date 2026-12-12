@@ -161,10 +161,12 @@ async def test_integration(name: str, request: Request, _auth: AdminDep) -> Inte
         )
     form = await _values_from_body(request, required=False)
     try:
-        url, secret, timeout = _store(request).resolve_probe(name, form)
+        url, secrets, timeout = _store(request).resolve_probe(name, form)
     except SettingsError as exc:
         raise _http(exc) from None
     if not url:
         return IntegrationTestResult(ok=False, status=None, detail="no URL configured")
+    # One secret per integration for now; Spoolman's auth headers follow in a later task.
+    secret = next(iter(secrets.values())) if len(secrets) == 1 else ""
     ok, http_status, detail = await probe_integration(name, url=url, secret=secret, timeout=timeout)
     return IntegrationTestResult(ok=ok, status=http_status, detail=detail)

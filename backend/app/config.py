@@ -199,8 +199,13 @@ class Settings(BaseSettings):
     grocy_api_key: SecretStr = SecretStr("")
     grocy_timeout: float = 5.0
 
-    # Spoolman integration (no API key needed)
+    # Spoolman integration (no API key needed; optional proxy auth, 1.9.0 P2)
     spoolman_url: str = ""
+    spoolman_auth_mode: Literal["none", "basic", "header"] = "none"
+    spoolman_username: str = ""
+    spoolman_password: SecretStr = SecretStr("")
+    spoolman_header_name: str = ""
+    spoolman_header_value: SecretStr = SecretStr("")
     spoolman_web_url: str = ""
     spoolman_timeout: float = 5.0
     spoolman_label_title_source: Literal["material", "name"] = "material"

@@ -34,8 +34,10 @@ from app.settings_store.registry import (
     ALWAYS_LOCKED,
     INTEGRATIONS,
     SETTINGS,
+    SPOOLMAN_AUTH_MODE_KEY,
     SettingDef,
-    integration_secret_key,
+    integration_active_secret_keys,
+    integration_secret_keys,
     integration_url_key,
 )
 from app.sheets.limits import MAX_ACTIVE_LIMIT
@@ -92,6 +94,28 @@ def _strip_userinfo(url: str) -> str:
     except ValueError:
         return ""
 
+
+# RFC 9110 `tchar`: what a header field name may consist of.
+_TCHAR = frozenset("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+_SPOOLMAN_HEADER_NAME_KEY = "integrations.spoolman.header_name"
+_SPOOLMAN_USERNAME_KEY = "integrations.spoolman.username"
+# Framing and negotiation headers the HTTP client owns; a custom auth header must not replace them.
+_FORBIDDEN_HEADER_NAMES = frozenset(
+    {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "cookie",
+        "accept",
+        "accept-encoding",
+        "proxy-authorization",
+        "te",
+        "upgrade",
+        "expect",
+        "keep-alive",
+    }
+)
 
 _SHEET_CAP_KEYS = frozenset({"sheets.max_active", "sheets.max_active_per_type"})
 
@@ -173,6 +197,13 @@ def _validate(d: SettingDef, value: Any) -> Any:
     # str
     if len(text) > 256:
         raise bad("too long")
+    if d.key == _SPOOLMAN_HEADER_NAME_KEY and text:
+        if len(text) > 64 or any(c not in _TCHAR for c in text):
+            raise bad("must be a header name of at most 64 characters (letters, digits, - _ .)")
+        if text.lower() in _FORBIDDEN_HEADER_NAMES:
+            raise bad("this header is managed by the HTTP client")
+    if d.key == _SPOOLMAN_USERNAME_KEY and ":" in text:
+        raise bad("must not contain a colon")
     if d.key == "general.time_zone":
         try:
             ZoneInfo(text)
@@ -348,7 +379,7 @@ class SettingsStore:
     @staticmethod
     def _url_key_for(secret_key: str) -> str | None:
         for name in INTEGRATIONS:
-            if integration_secret_key(name) == secret_key:
+            if secret_key in integration_secret_keys(name):
                 return integration_url_key(name)
         return None
 
@@ -380,12 +411,19 @@ class SettingsStore:
             else:
                 clean[key] = _validate(d, value)
 
-        # A secret goes only to the URL it was saved with.
+        # A secret goes only to the URL it was saved with; only the secrets that are sent
+        # (Spoolman: the active auth mode, taken from this call or the stored value) count.
         for name in INTEGRATIONS:
-            url_key, sec_key = integration_url_key(name), integration_secret_key(name)
-            if url_key in clean and sec_key and sec_key not in clean:
-                new_url = clean[url_key] or ""
-                self._check_binding(sec_key, new_url)
+            url_key = integration_url_key(name)
+            if url_key not in clean:
+                continue
+            mode_value = clean.get(SPOOLMAN_AUTH_MODE_KEY)
+            if mode_value is None:
+                mode_value = self.get(SPOOLMAN_AUTH_MODE_KEY)
+            active = integration_active_secret_keys(name, {SPOOLMAN_AUTH_MODE_KEY: mode_value})
+            for sec_key in active:
+                if sec_key not in clean:
+                    self._check_binding(sec_key, clean[url_key] or "")
 
         for key, value in clean.items():
             pair_key = self._url_key_for(key)
@@ -465,14 +503,17 @@ class SettingsStore:
 
     # -- test connection ----------------------------------------------------
 
-    def resolve_probe(self, name: str, form: dict[str, Any]) -> tuple[str, str, float]:
-        """Merge unsaved form values over the effective ones: ``(url, secret, timeout)``.
+    def resolve_probe(self, name: str, form: dict[str, Any]) -> tuple[str, dict[str, str], float]:
+        """Merge unsaved form values over the effective ones: ``(url, secrets, timeout)``.
 
-        Raises :class:`SecretRequiredForNewUrlError` when a stored (or environment) secret
-        would be sent to a URL it was not saved with; nothing is sent in that case.
+        ``secrets`` maps every secret key of the integration to its value; one that must not
+        be sent (not active for the auth mode, or bound to another URL) is ``""``.
+
+        Raises :class:`SecretRequiredForNewUrlError` when an active stored (or environment)
+        secret would be sent to a URL it was not saved with; nothing is sent in that case.
         """
         prefix = f"integrations.{name}."
-        url_key, sec_key = integration_url_key(name), integration_secret_key(name)
+        url_key = integration_url_key(name)
         timeout_key = f"{prefix}timeout"
         for key in form:
             if key not in SETTINGS:
@@ -489,19 +530,31 @@ class SettingsStore:
 
         url = _norm_url(str(pick(url_key) or ""))
         timeout = float(pick(timeout_key))
-        secret = ""
-        if sec_key:
+        values = (
+            {SPOOLMAN_AUTH_MODE_KEY: pick(SPOOLMAN_AUTH_MODE_KEY)} if name == "spoolman" else {}
+        )
+        active = integration_active_secret_keys(name, values)
+        secrets: dict[str, str] = {}
+        for sec_key in integration_secret_keys(name):
+            is_active = sec_key in active
             if sec_key in form and not self.is_locked(sec_key):
-                secret = _validate(SETTINGS[sec_key], form[sec_key])
+                secrets[sec_key] = _validate(SETTINGS[sec_key], form[sec_key])
             elif self.is_locked(sec_key):
-                if not self.is_locked(url_key):
+                if self.is_locked(url_key):
+                    secrets[sec_key] = str(self._env_raw(SETTINGS[sec_key]))
+                elif is_active:
                     # Environment secret without an environment URL: unconfigured.
                     raise SecretRequiredForNewUrlError(
                         "the secret comes from the environment; set the URL there too",
                         keys=[sec_key],
                     )
-                secret = str(self._env_raw(SETTINGS[sec_key]))
-            else:
+                else:
+                    secrets[sec_key] = ""
+            elif is_active:
                 self._check_binding(sec_key, url)
-                secret = self._secrets.get(sec_key, "")
-        return url, secret, timeout
+                secrets[sec_key] = self._secrets.get(sec_key, "")
+            else:
+                bound = self._bound_url_of(sec_key)
+                usable = bound is None or bound == url
+                secrets[sec_key] = self._secrets.get(sec_key, "") if usable else ""
+        return url, secrets, timeout
