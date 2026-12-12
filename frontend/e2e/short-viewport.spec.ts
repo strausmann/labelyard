@@ -904,12 +904,16 @@ test.describe("short viewport (on-screen keyboard)", () => {
         const printer = panel.getByRole("group", { name: "Recipe" }).getByRole("button", { name: /Printer$/ });
         await printer.scrollIntoViewIfNeeded();
         await coverWithKeyboard(page, mode.visible!);
-        // Place the trigger deterministically just above the keyboard, so the list has to open upwards.
-        const placed = await printer.boundingBox();
+        // The Save bar of the form sticks just above the keyboard and covers what lies under it (a click would hit the bar).
+        // The lowest place a person can reach a select is therefore just above that bar.
         const view = await visible(page);
-        await page.evaluate((dy) => window.scrollBy(0, dy), placed!.y + placed!.height - (view.bottom - 10));
+        const barTop = (await panel.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
+        const floor = Math.min(view.bottom, barTop);
+        // Place the trigger deterministically just above that floor, so the list has to open upwards.
+        const placed = await printer.boundingBox();
+        await page.evaluate((dy) => window.scrollBy(0, dy), placed!.y + placed!.height - (floor - 10));
         // A mispositioned run fails here, not later.
-        await expectWithin(printer, view.bottom - 60, view.bottom, "the Printer select");
+        await expectWithin(printer, floor - 60, floor, "the Printer select");
         await printer.click();
         await expectInSight(page, printer, "the Printer select");
         await expectInSight(page, page.locator('[role="option"]').first(), "the first printer option");
