@@ -18,7 +18,7 @@ const CONFIGURED = [
 
 async function openGrocy(testResult: unknown, language: "en" | "de" = "en") {
   mockApi({ "GET /api/v1/settings": settingsList(), "GET /api/v1/admin/api-keys": [KEY_ADMIN], [TEST_PATH]: testResult });
-  await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED }, language });
+  await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED }, language });
   return screen.findByRole("group", { name: "Grocy" });
 }
 
@@ -49,7 +49,7 @@ describe("integration card state (#176)", () => {
 
   it("an integration that is not configured keeps 'Not set up'", async () => {
     mockApi({ "GET /api/v1/settings": settingsList(), "GET /api/v1/admin/api-keys": [] });
-    await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    await renderApp({ path: "/settings/integrations/spoolman/connection", info: { integrations: CONFIGURED } });
     const spool = await screen.findByRole("group", { name: "Spoolman" });
     expect(within(spool).getByText("Not set up")).toBeVisible();
   });
@@ -112,7 +112,7 @@ describe("a test result belongs to the configuration it tested", () => {
   it("is dropped when the settings refresh with another saved URL (e.g. saved in another tab)", async () => {
     let saved = settingsList();
     mockApi({ "GET /api/v1/settings": () => saved, "GET /api/v1/admin/api-keys": [KEY_ADMIN], [TEST_PATH]: { ok: true, status: 200, detail: "ok" } });
-    const { queryClient } = await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    const { queryClient } = await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED } });
     const card = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.click(testButton(card));
     await within(card).findByText("Connected");
@@ -132,7 +132,7 @@ describe("a refresh of any tested value drops the result", () => {
   it("drops it when only the timeout changed elsewhere", async () => {
     let saved = settingsList();
     mockApi({ "GET /api/v1/settings": () => saved, "GET /api/v1/admin/api-keys": [KEY_ADMIN], [TEST_PATH]: { ok: true, status: 200, detail: "ok" } });
-    const { queryClient } = await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    const { queryClient } = await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED } });
     const card = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.click(testButton(card));
     await within(card).findByText("Connected");
@@ -149,7 +149,7 @@ describe("a refresh of any tested value drops the result", () => {
   it("drops it when a secret appears elsewhere", async () => {
     let saved = settingsList();
     mockApi({ "GET /api/v1/settings": () => saved, "GET /api/v1/admin/api-keys": [KEY_ADMIN], [TEST_PATH]: { ok: false, status: 401, detail: "HTTP 401" } });
-    const { queryClient } = await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    const { queryClient } = await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED } });
     const card = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.click(testButton(card));
     await within(card).findByText("Connection failed");
@@ -176,7 +176,7 @@ describe("an error or a running test belongs to its configuration too", () => {
       "GET /api/v1/admin/api-keys": [KEY_ADMIN],
       [TEST_PATH]: () => respond(400, { error_code: "secret_required_for_new_url", error_message: "enter the secret again" }),
     });
-    const { queryClient } = await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    const { queryClient } = await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED } });
     const card = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.click(testButton(card));
     await within(card).findByRole("alert");
@@ -195,7 +195,7 @@ describe("an error or a running test belongs to its configuration too", () => {
       if (String(input).endsWith("/grocy/test")) return new Promise<Response>((resolve) => (finish = resolve));
       return original(input, init);
     });
-    const { queryClient } = await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED } });
+    const { queryClient } = await renderApp({ path: "/settings/integrations/grocy/connection", info: { integrations: CONFIGURED } });
     const card = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.click(testButton(card));
     await within(card).findByRole("button", { name: "Testing…" });

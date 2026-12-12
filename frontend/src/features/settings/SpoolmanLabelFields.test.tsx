@@ -15,7 +15,7 @@ const CONFIGURED = [
   { name: "spoolman" as const, configured: true, searchable: false },
 ];
 
-async function openSpoolman(extra: Record<string, unknown> = {}, language: "en" | "de" = "en") {
+async function openSpoolman(extra: Record<string, unknown> = {}, language: "en" | "de" = "en", tab: "labels" | "connection" = "labels") {
   const api = mockApi({
     "GET /api/v1/settings": settingsList({ "integrations.spoolman.url": { value: "https://spoolman.example.invalid", is_set: true } }),
     "GET /api/v1/admin/api-keys": [KEY_ADMIN],
@@ -23,12 +23,11 @@ async function openSpoolman(extra: Record<string, unknown> = {}, language: "en" 
     "POST /api/v1/settings/integrations/spoolman/test": { ok: true, status: 200, detail: "ok" },
     ...extra,
   });
-  await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED }, language });
-  const card = await screen.findByRole("group", { name: "Spoolman" });
+  await renderApp({ path: `/settings/integrations/spoolman/${tab}`, info: { integrations: CONFIGURED }, language });
+  // The label fields have a tab of their own: their group is named after them, the connection's after the integration.
+  const card = await screen.findByRole("group", { name: tab === "connection" ? "Spoolman" : language === "de" ? "Etikettenfelder" : "Label fields" });
   return { ...api, card };
 }
-
-const open = async (card: HTMLElement, name = "Label fields") => userEvent.click(within(card).getByRole("button", { name }));
 
 // Each test boots the whole app (the first one also loads its modules); on a loaded runner the first one passed the
 // default 5 s limit. The per-test limit and the findBy window are widened for this file only, like the other
@@ -37,19 +36,14 @@ vi.setConfig({ testTimeout: 15_000 });
 widenAppWaits();
 
 describe("the Spoolman label fields (#346)", () => {
-  it("the label fields are collapsed and open on press", async () => {
+  it("the label fields are open on their own tab: there is nothing to fold away", async () => {
     const { card } = await openSpoolman();
-    const trigger = within(card).getByRole("button", { name: "Label fields" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(within(card).queryByRole("textbox", { name: "Pressure advance field" })).toBeNull();
-    await userEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(card).queryByRole("button", { name: "Label fields" })).toBeNull();
     expect(within(card).getByRole("textbox", { name: "Pressure advance field" })).toBeVisible();
   });
 
   it("the five key fields and the title source show the defaults", async () => {
     const { card } = await openSpoolman();
-    await open(card);
     const value = (name: string) => within(card).getByRole("textbox", { name });
     expect(value("Nozzle temperature field")).toHaveValue("nozzle_temperature");
     expect(value("Pressure advance field")).toHaveValue("flowdynamics");
@@ -62,7 +56,6 @@ describe("the Spoolman label fields (#346)", () => {
 
   it("the German labels", async () => {
     const { card } = await openSpoolman({}, "de");
-    await open(card, "Etikettenfelder");
     expect(within(card).getByRole("textbox", { name: "Feld Pressure Advance" })).toBeVisible();
     await userEvent.click(within(card).getByRole("button", { name: /Balken zeigt$/ }));
     expect(await screen.findByRole("option", { name: "Filamentname" })).toBeInTheDocument();
@@ -70,7 +63,6 @@ describe("the Spoolman label fields (#346)", () => {
 
   it("an edited key is saved with the section", async () => {
     const { card, calls } = await openSpoolman();
-    await open(card);
     const field = within(card).getByRole("textbox", { name: "Pressure advance field" });
     await userEvent.clear(field);
     await userEvent.type(field, "pa");
@@ -81,7 +73,6 @@ describe("the Spoolman label fields (#346)", () => {
 
   it("an empty key is allowed", async () => {
     const { card, calls } = await openSpoolman();
-    await open(card);
     await userEvent.clear(within(card).getByRole("textbox", { name: "Drying time field" }));
     const save = within(card).getByRole("button", { name: "Save" });
     expect(save).toBeEnabled();
@@ -92,7 +83,6 @@ describe("the Spoolman label fields (#346)", () => {
 
   it("the title source switches to the filament name", async () => {
     const { card, calls } = await openSpoolman();
-    await open(card);
     await userEvent.click(within(card).getByRole("button", { name: /Bar shows$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Filament name" }));
     await userEvent.click(within(card).getByRole("button", { name: "Save" }));
@@ -100,12 +90,12 @@ describe("the Spoolman label fields (#346)", () => {
     expect(JSON.parse(put.body!)).toEqual({ values: { "integrations.spoolman.label.title_source": "name" } });
   });
 
-  it("editing a label field does not invalidate the connection test", async () => {
-    const { card } = await openSpoolman();
-    await userEvent.click(within(card).getByRole("button", { name: "Test connection" }));
-    expect(await within(card).findByText("Works")).toBeVisible();
-    await open(card);
-    await userEvent.type(within(card).getByRole("textbox", { name: "Flow ratio field" }), "x");
-    expect(within(card).getByText("Works")).toBeVisible();
+  it("the label fields are not part of the connection: its tab shows none and saves none", async () => {
+    const { card, calls } = await openSpoolman({}, "en", "connection");
+    expect(within(card).queryByRole("textbox", { name: "Flow ratio field" })).toBeNull();
+    await userEvent.type(within(card).getByRole("textbox", { name: "Address the hub uses" }), "x");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    const put = calls.find((c) => c.method === "PUT" && c.path === "/api/v1/settings")!;
+    expect(JSON.parse(put.body!)).toEqual({ values: { "integrations.spoolman.url": "https://spoolman.example.invalidx" } });
   });
 });
