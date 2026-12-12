@@ -35,6 +35,17 @@ describe("useRelativeTime", () => {
     await initI18n("en");
   });
 
+  it("takes its words from the German catalog with locale de", async () => {
+    await initI18n("de");
+    const wrapper = wrapperFor("Europe/Berlin");
+    const words = (iso: string) => renderHook(() => useRelativeTime(iso), { wrapper }).result.current.text;
+    expect(words("2026-12-12T13:59:50Z")).toBe("Gerade eben");
+    expect(words("2026-12-12T13:55:00Z")).toBe("vor 5 Min.");
+    expect(words("2026-12-12T12:00:00Z")).toBe("vor 2 Std.");
+    expect(words("2026-12-11T13:02:00Z")).toBe("Gestern 14:02");
+    await initI18n("en");
+  });
+
   it("re-renders each minute", async () => {
     await initI18n("en");
     const { result } = renderHook(() => useRelativeTime("2026-12-12T13:58:30Z"), { wrapper: wrapperFor("Europe/Berlin") });

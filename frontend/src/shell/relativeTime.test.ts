@@ -2,12 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { formatRelative } from "./relativeTime";
+import { formatRelative, type RelativeWords } from "./relativeTime";
 
 // 2026-12-12 15:00 in Berlin (CET, UTC+1).
 const NOW = new Date("2026-12-12T14:00:00Z");
 const BERLIN = "Europe/Berlin";
-const at = (iso: string, locale = "en", zone = BERLIN, now = NOW) => formatRelative(iso, now, locale, zone).text;
+const EN_WORDS: RelativeWords = {
+  justNow: "Just now",
+  minutesAgo: (n) => `${n} min ago`,
+  hoursAgo: (n) => `${n} h ago`,
+  yesterdayAt: (time) => `Yesterday ${time}`,
+};
+const DE_WORDS: RelativeWords = {
+  justNow: "Gerade eben",
+  minutesAgo: (n) => `vor ${n} Min.`,
+  hoursAgo: (n) => `vor ${n} Std.`,
+  yesterdayAt: (time) => `Gestern ${time}`,
+};
+const wordsOf = (locale: string) => (locale === "de" ? DE_WORDS : EN_WORDS);
+const at = (iso: string, locale = "en", zone = BERLIN, now = NOW) => formatRelative(iso, now, locale, zone, wordsOf(locale)).text;
 
 describe("formatRelative", () => {
   it("says just now under a minute, and starts counting minutes at 60 s", () => {
@@ -78,25 +91,25 @@ describe("formatRelative", () => {
   });
 
   it("falls back to the browser time zone when the given one is unknown", () => {
-    expect(formatRelative("2026-12-12T13:55:00Z", NOW, "en", "Not/AZone").text).toBe("5 min ago");
+    expect(formatRelative("2026-12-12T13:55:00Z", NOW, "en", "Not/AZone", EN_WORDS).text).toBe("5 min ago");
   });
 
-  it("falls back to English for a language it has no words for", () => {
-    expect(at("2026-12-12T13:55:00Z", "fr")).toBe("5 min ago");
+  it("lays a date out in English order for a language it knows no layout for", () => {
+    expect(at("2026-11-28T08:15:00Z", "fr")).toBe("28 Nov, 09:15");
   });
 
   it("returns the full local date and time for the tooltip", () => {
-    const en = formatRelative("2026-12-11T13:02:00Z", NOW, "en", BERLIN).full;
+    const en = formatRelative("2026-12-11T13:02:00Z", NOW, "en", BERLIN, wordsOf("en")).full;
     expect(en).toContain("2026");
     expect(en).toContain("14:02");
     expect(en).toMatch(/Dec/);
-    const de = formatRelative("2026-12-11T13:02:00Z", NOW, "de", BERLIN).full;
+    const de = formatRelative("2026-12-11T13:02:00Z", NOW, "de", BERLIN, wordsOf("de")).full;
     expect(de).toContain("14:02");
     expect(de).toMatch(/Dez/);
   });
 
   it("returns empty text for an invalid time", () => {
-    expect(formatRelative("not a date", NOW, "en", BERLIN)).toEqual({ text: "", full: "" });
-    expect(formatRelative("", NOW, "en", BERLIN)).toEqual({ text: "", full: "" });
+    expect(formatRelative("not a date", NOW, "en", BERLIN, wordsOf("en"))).toEqual({ text: "", full: "" });
+    expect(formatRelative("", NOW, "en", BERLIN, wordsOf("en"))).toEqual({ text: "", full: "" });
   });
 });

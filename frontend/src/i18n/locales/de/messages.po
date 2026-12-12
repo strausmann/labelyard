@@ -508,6 +508,14 @@ msgstr "{missing} von {total} Druckern drucken den Code nicht in den Rand"
 msgid "{n} (all of {unknownFrom} to {unknownTo} printed)"
 msgstr "{n} ({unknownFrom} bis {unknownTo} sind alle gedruckt)"
 
+#: src/shell/relativeTime.ts
+msgid "{n} h ago"
+msgstr "vor {n} Std."
+
+#: src/shell/relativeTime.ts
+msgid "{n} min ago"
+msgstr "vor {n} Min."
+
 #: src/features/settings/modelLabel.ts
 msgid "{name} — not tested"
 msgstr "{name} — nicht getestet"
@@ -3336,6 +3344,10 @@ msgstr "Aufträge"
 #: src/features/integrations/IntegrationPage.tsx
 msgid "just now"
 msgstr "gerade eben"
+
+#: src/shell/relativeTime.ts
+msgid "Just now"
+msgstr "Gerade eben"
 
 #: src/features/settings/sections.tsx
 msgid "Keep finished jobs for (days)"
@@ -9509,6 +9521,10 @@ msgstr "Ja, zurücksetzen"
 #: src/features/sheets/SheetCodePanel.tsx
 msgid "Yes, the back side is printed"
 msgstr "Ja, die Rückseite ist gedruckt"
+
+#: src/shell/relativeTime.ts
+msgid "Yesterday {time}"
+msgstr "Gestern {time}"
 
 #. placeholder {0}: labelOf(mismatch.requested_tray)
 #. placeholder {1}: labelOf(mismatch.actual_media_source!)

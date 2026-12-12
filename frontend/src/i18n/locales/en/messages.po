@@ -508,6 +508,14 @@ msgstr "{missing} of {total} printers do not print the code in the margin"
 msgid "{n} (all of {unknownFrom} to {unknownTo} printed)"
 msgstr "{n} (all of {unknownFrom} to {unknownTo} printed)"
 
+#: src/shell/relativeTime.ts
+msgid "{n} h ago"
+msgstr "{n} h ago"
+
+#: src/shell/relativeTime.ts
+msgid "{n} min ago"
+msgstr "{n} min ago"
+
 #: src/features/settings/modelLabel.ts
 msgid "{name} — not tested"
 msgstr "{name} — not tested"
@@ -3336,6 +3344,10 @@ msgstr "Jobs"
 #: src/features/integrations/IntegrationPage.tsx
 msgid "just now"
 msgstr "just now"
+
+#: src/shell/relativeTime.ts
+msgid "Just now"
+msgstr "Just now"
 
 #: src/features/settings/sections.tsx
 msgid "Keep finished jobs for (days)"
@@ -9509,6 +9521,10 @@ msgstr "Yes, reset"
 #: src/features/sheets/SheetCodePanel.tsx
 msgid "Yes, the back side is printed"
 msgstr "Yes, the back side is printed"
+
+#: src/shell/relativeTime.ts
+msgid "Yesterday {time}"
+msgstr "Yesterday {time}"
 
 #. placeholder {0}: labelOf(mismatch.requested_tray)
 #. placeholder {1}: labelOf(mismatch.actual_media_source!)
