@@ -3,7 +3,7 @@
 
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../../test-utils";
 import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
 import { INTEGRATION_TABS, firstTab } from "./tabs";
@@ -250,6 +250,13 @@ const STATUS = (state: string, checked_at: string | null = minuteAligned(2)) =>
 const headerOf = (name: string) => within(screen.getByRole("heading", { level: 2, name }).closest("header")!);
 
 describe("the state in the page header", () => {
+  // Only `Date` is frozen: a minute that rolls over between building the fixture and rendering it would read "3 min ago".
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T10:30:20Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("shows the badge and when the last check was, on every tab", async () => {
     await open("/settings/integrations/spoolman/connection", {}, { "GET /api/v1/settings/integrations/status": STATUS("connected") });
     await screen.findByRole("group", { name: "Spoolman" });

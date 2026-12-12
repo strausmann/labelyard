@@ -3,11 +3,21 @@
 
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { KEY_ADMIN, KEY_KEPT, mockApi, settingsList } from "../../test-api";
 
-afterEach(() => vi.unstubAllGlobals());
+// Only `Date` is frozen (promises, timers and react-query keep running): a minute that rolls over between building
+// a fixture and rendering it would turn "2 min ago" into "3 min ago".
+const NOW = new Date("2026-12-12T10:30:20Z");
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 vi.setConfig({ testTimeout: 15_000 });
 widenAppWaits();
 
@@ -17,14 +27,15 @@ const minutesAgo = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_
 type Row = { name: string; configured: boolean; state: string; http_status?: number | null; checked_at?: string | null; web_url_set?: boolean | null };
 const row = (name: string, over: Partial<Row> = {}): Row => ({ name, configured: true, state: "connected", http_status: 200, checked_at: minutesAgo(2), web_url_set: false, ...over });
 
-const MIXED: Row[] = [
+// A function, not a constant: the times are built under the frozen clock of the test, not at import.
+const mixed = (): Row[] => [
   row("snipeit", { web_url_set: true }),
   row("grocy", { state: "access_denied", http_status: 401, checked_at: minutesAgo(120), web_url_set: true }),
   row("spoolman", { state: "not_reachable", http_status: null }),
   row("paperless", { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }),
 ];
 
-const open = async (status: Row[] | (() => Row[]) = MIXED, settings: Parameters<typeof settingsList>[0] = {}) => {
+const open = async (status: Row[] | (() => Row[]) = mixed(), settings: Parameters<typeof settingsList>[0] = {}) => {
   const api = mockApi({
     "GET /api/v1/settings": settingsList(settings),
     "GET /api/v1/admin/api-keys": [KEY_ADMIN, KEY_KEPT],
@@ -52,7 +63,7 @@ describe("the integrations overview", () => {
   });
 
   it("names an error state", async () => {
-    const { tiles } = await open([row("snipeit", { state: "error", http_status: null }), ...MIXED.slice(1)]);
+    const { tiles } = await open([row("snipeit", { state: "error", http_status: null }), ...mixed().slice(1)]);
     expect(await within(tile(tiles, "Snipe-IT")).findByText("Error")).toBeVisible();
   });
 
@@ -79,21 +90,21 @@ describe("the integrations overview", () => {
   });
 
   it("shows the web address without its scheme and keeps the full address in the title", async () => {
-    const { tiles } = await open(MIXED, { "integrations.snipeit.web_url": { value: "https://assets.example.invalid", is_set: true } });
+    const { tiles } = await open(mixed(), { "integrations.snipeit.web_url": { value: "https://assets.example.invalid", is_set: true } });
     const shown = await within(tile(tiles, "Snipe-IT")).findByText("assets.example.invalid");
     expect(shown).toHaveAttribute("title", "https://assets.example.invalid");
   });
 
   it("keeps a long web address on one line with an ellipsis", async () => {
     const long = `https://${"very-long-subdomain-".repeat(8)}example.invalid/some/path`;
-    const { tiles } = await open(MIXED, { "integrations.snipeit.web_url": { value: long, is_set: true } });
+    const { tiles } = await open(mixed(), { "integrations.snipeit.web_url": { value: long, is_set: true } });
     const shown = await within(tile(tiles, "Snipe-IT")).findByTitle(long);
     expect(shown.className).toContain("truncate");
     expect(shown.className).toContain("min-w-0");
   });
 
   it("says when the address comes from an environment variable", async () => {
-    const { tiles } = await open(MIXED, { "integrations.snipeit.url": { value: "https://assets.example.invalid", is_set: true, locked: true } });
+    const { tiles } = await open(mixed(), { "integrations.snipeit.url": { value: "https://assets.example.invalid", is_set: true, locked: true } });
     expect(await within(tile(tiles, "Snipe-IT")).findByText("Address set by LABELYARD_SNIPEIT_URL")).toBeVisible();
     expect(within(tile(tiles, "Grocy")).queryByText(/Address set by/)).toBeNull();
   });
