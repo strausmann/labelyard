@@ -17,6 +17,7 @@ import { WithSettings } from "../sections";
 import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
 import { ACTION_BAR } from "./styles";
+import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
 const isRedirect = (status: number | null | undefined): boolean => status != null && status >= 300 && status < 400;
@@ -35,6 +36,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const draft = useSettingsDraft(views);
   const save = useSaveSettings();
   const test = useTestIntegration(app);
+  const checkNow = useCheckNow();
   const info = useInfo().data?.integrations.find((i) => i.name === app);
   const [saved, setSaved] = useState(false);
   // What the last test ran against: a result only describes the configuration it tested.
@@ -201,7 +203,8 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
         <Button
           onPress={() => {
             setTestedSignature(signature);
-            test.mutate(probe.values);
+            // A working connection is news for the header and the overview: the hub probes again and they follow.
+            test.mutate(probe.values, { onSuccess: (result) => result.ok && checkNow.mutate() });
           }}
           isDisabled={testing || probe.invalid.length > 0}
           className={SECONDARY_BUTTON}

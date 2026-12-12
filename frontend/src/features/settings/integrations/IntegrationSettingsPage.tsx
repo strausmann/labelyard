@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui as useCoreLingui } from "@lingui/react";
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { NotFoundPage } from "../../../pages/placeholders";
+import { RelativeTime } from "../../../shell/RelativeTime";
+import { StatusBadge } from "../../../shell/StatusBadge";
 import { SECONDARY_BUTTON } from "../../ui";
 import { hasWorkPage, INTEGRATION_NAMES, isIntegrationApp } from "./apps";
+import { useStateBadge } from "./stateBadge";
 import { findTab, firstTab, INTEGRATION_TABS } from "./tabs";
+import { useStatusOf } from "./useIntegrationStatus";
 
 const tabRoute = getRouteApi("/settings/integrations/$app/$tab");
 const appRoute = getRouteApi("/settings/integrations/$app");
@@ -31,6 +35,8 @@ export function IntegrationSettingsPage() {
   const { app, tab } = tabRoute.useParams();
   const { t } = useLingui();
   const { _ } = useCoreLingui();
+  const status = useStatusOf(app);
+  const badge = useStateBadge()(status);
   if (!isIntegrationApp(app)) return <NotFoundPage />;
   const current = findTab(app, tab);
   // An unknown tab opens the first one.
@@ -41,7 +47,7 @@ export function IntegrationSettingsPage() {
   const Tab = current.component;
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
+      <header className="flex flex-col gap-3">
         <nav aria-label={t`Breadcrumb`}>
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-2">
             <li>
@@ -68,14 +74,28 @@ export function IntegrationSettingsPage() {
           </ol>
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-title font-bold">{name}</h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="text-title font-bold">{name}</h2>
+            {badge ? <StatusBadge state={badge.state} label={badge.label} /> : null}
+          </div>
           {hasWorkPage(app) ? (
             <Link to="/integrations/$app" params={{ app }} className={SECONDARY_BUTTON}>
               {t`Open ${name} page`}
             </Link>
           ) : null}
         </div>
-      </div>
+        {status ? (
+          <p className="text-small text-ink-2">
+            {status.checked_at ? (
+              <Trans>
+                Last checked <RelativeTime iso={status.checked_at} />
+              </Trans>
+            ) : (
+              t`Last checked: none yet`
+            )}
+          </p>
+        ) : null}
+      </header>
       {tabs.length > 1 ? (
         <nav aria-label={t`Integration tabs`} className="-mx-4 overflow-x-auto border-b border-line px-4 lg:mx-0 lg:px-0">
           <ul className="flex gap-1">

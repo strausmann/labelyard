@@ -5,7 +5,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { PANEL } from "../ui";
 import { useApiKeys, type ApiKey } from "./api";
-import { INTEGRATION_APPS, INTEGRATION_NAMES } from "./integrations/apps";
 import { LastUsed } from "./LastUsed";
 import { Section } from "./sections";
 
@@ -14,7 +13,7 @@ const CLIENT_PATTERN = /kept|hangar|grocy|spoolman|paperless|snipe/i;
 
 export const isClientKey = (key: ApiKey): boolean => key.enabled && CLIENT_PATTERN.test(key.name);
 
-function ClientList() {
+export function ClientList() {
   const { t } = useLingui();
   const keys = useApiKeys();
   const clients = (keys.data ?? []).filter(isClientKey);
@@ -56,36 +55,5 @@ function ClientList() {
         </ul>
       )}
     </Section>
-  );
-}
-
-/**
- * The Integrations section. Until the overview of #388 replaces it, it lists the integrations (each opens its own
- * settings page) and the clients that print through the hub.
- */
-export function Integrations() {
-  const { t } = useLingui();
-  return (
-    <div className="flex flex-col gap-10">
-      <Section
-        title={t`Integrations`}
-        intro={t`Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again.`}
-      >
-        <ul className="grid gap-2">
-          {INTEGRATION_APPS.map((app) => (
-            <li key={app}>
-              <Link
-                to="/settings/integrations/$app/$tab"
-                params={{ app, tab: "connection" }}
-                className={`${PANEL} flex min-h-11 items-center font-bold text-link underline underline-offset-2`}
-              >
-                {INTEGRATION_NAMES[app]}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <ClientList />
-    </div>
   );
 }

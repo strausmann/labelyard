@@ -998,6 +998,10 @@ msgstr "Above the cut"
 msgid "Access and keys"
 msgstr "Access and keys"
 
+#: src/features/settings/integrations/stateBadge.ts
+msgid "Access denied"
+msgstr "Access denied"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Access denied — check username/password or key"
 msgstr "Access denied — check username/password or key"
@@ -1159,6 +1163,11 @@ msgstr "Added."
 #: src/features/printers/PrinterDetail.tsx
 msgid "Address"
 msgstr "Address"
+
+#. placeholder {0}: `LABELYARD_${app.toUpperCase()}_URL`
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Address set by {0}"
+msgstr "Address set by {0}"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Address the hub uses"
@@ -1795,6 +1804,10 @@ msgstr "Charge cycles"
 msgid "Check Jobs and the hub log, then save the printer again."
 msgstr "Check Jobs and the hub log, then save the printer again."
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Check now"
+msgstr "Check now"
+
 #: src/features/archive/MarginPlacement.tsx
 msgid "Check on tray"
 msgstr "Check on tray"
@@ -1848,6 +1861,7 @@ msgstr "Checking this tray…"
 msgid "Checking your session…"
 msgstr "Checking your session…"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
 #: src/features/settings/System.tsx
 msgid "Checking…"
 msgstr "Checking…"
@@ -2056,10 +2070,15 @@ msgid "Connect an app"
 msgstr "Connect an app"
 
 #: src/features/settings/Integrations.tsx
-msgid "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
-msgstr "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
+#~ msgid "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
+#~ msgstr "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
+
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
+msgstr "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/stateBadge.ts
 msgid "Connected"
 msgstr "Connected"
 
@@ -2694,6 +2713,7 @@ msgstr "Equal everywhere: printer offset."
 
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/stateBadge.ts
 msgid "Error"
 msgstr "Error"
 
@@ -3278,8 +3298,8 @@ msgstr "Integration tabs"
 
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/IntegrationTiles.tsx
-#: src/features/settings/Integrations.tsx
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
+#: src/features/settings/integrations/IntegrationsOverview.tsx
 #: src/shell/labels.ts
 msgid "Integrations"
 msgstr "Integrations"
@@ -3530,9 +3550,21 @@ msgstr "Last changed"
 msgid "Last charged"
 msgstr "Last charged"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Last check"
+msgstr "Last check"
+
 #: src/features/calibration/RunPicker.tsx
 msgid "Last check sheet"
 msgstr "Last check sheet"
+
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
+msgid "Last checked <0/>"
+msgstr "Last checked <0/>"
+
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
+msgid "Last checked: none yet"
+msgstr "Last checked: none yet"
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Last done"
@@ -4403,6 +4435,10 @@ msgstr "No warnings or errors recorded."
 msgid "None reported, only the automatic choice"
 msgstr "None reported, only the automatic choice"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "None yet"
+msgstr "None yet"
+
 #: src/features/printers/reasons.ts
 msgid "not accepting jobs"
 msgstr "not accepting jobs"
@@ -4453,6 +4489,10 @@ msgstr "Not found in Grocy"
 msgid "Not monitored"
 msgstr "Not monitored"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Not needed"
+msgstr "Not needed"
+
 #: src/features/archive/MarginPlacement.tsx
 msgid "Not printed"
 msgstr "Not printed"
@@ -4475,6 +4515,7 @@ msgid "Not printed, cell {n}"
 msgstr "Not printed, cell {n}"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/stateBadge.ts
 #: src/features/settings/System.tsx
 msgid "Not reachable"
 msgstr "Not reachable"
@@ -4517,8 +4558,13 @@ msgstr "Not set"
 
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/stateBadge.ts
 msgid "Not set up"
 msgstr "Not set up"
+
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Not set. No links are shown"
+msgstr "Not set. No links are shown"
 
 #: src/features/calibration/RunsTable.tsx
 msgid "not submitted"
@@ -4595,6 +4641,10 @@ msgstr "Nothing changed."
 #: src/features/sheets/SheetDetail.tsx
 msgid "Nothing chosen yet"
 msgstr "Nothing chosen yet"
+
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Nothing connected yet"
+msgstr "Nothing connected yet"
 
 #: src/features/jobs/RunControls.tsx
 msgid "Nothing from label {from} on was sent, so none of them printed. {reason}"
@@ -4933,7 +4983,6 @@ msgstr "Open in Grocy"
 msgid "Open printer"
 msgstr "Open printer"
 
-#: src/features/integrations/IntegrationPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/scan/GrocycodePage.tsx
@@ -5601,6 +5650,7 @@ msgid "Public URL"
 msgstr "Public URL"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "Public web address"
 msgstr "Public web address"
 
@@ -6404,11 +6454,24 @@ msgstr "Set for this tray in the printer settings."
 msgid "Set the URL first; a secret belongs to its URL."
 msgstr "Set the URL first; a secret belongs to its URL."
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Set up"
+msgstr "Set up"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Set up {appName}"
+msgstr "Set up {appName}"
+
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "Set up the apps your labels come from. Each one takes an address and, usually, a key."
+msgstr "Set up the apps your labels come from. Each one takes an address and, usually, a key."
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Set up this hub"
 msgstr "Set up this hub"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
+#: src/features/settings/integrations/IntegrationsOverview.tsx
 #: src/features/settings/SettingsPage.tsx
 #: src/shell/labels.ts
 msgid "Settings"
@@ -8362,6 +8425,10 @@ msgstr "The source name"
 #: src/features/archive/errors.ts
 msgid "The split of this print no longer fits. Check the preview and try again."
 msgstr "The split of this print no longer fits. Check the preview and try again."
+
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "The states could not be loaded."
+msgstr "The states could not be loaded."
 
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"

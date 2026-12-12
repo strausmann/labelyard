@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderApp, widenAppWaits } from "../../../test-utils";
+import { renderApp, SIGNED_IN, widenAppWaits } from "../../../test-utils";
 import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
 import { INTEGRATION_TABS, firstTab } from "./tabs";
 
@@ -60,17 +60,6 @@ describe("routes", () => {
   it("an unknown app with a tab is not found", async () => {
     await open("/settings/integrations/nope/connection");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
-  });
-
-  it("the Integrations section opens the reduced page until the overview replaces it, with a link per integration", async () => {
-    await open("/settings/integrations");
-    const main = await screen.findByRole("region", { name: "Integrations" });
-    expect(within(main).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Snipe-IT", "/settings/integrations/snipeit/connection"],
-      ["Grocy", "/settings/integrations/grocy/connection"],
-      ["Spoolman", "/settings/integrations/spoolman/connection"],
-      ["Paperless", "/settings/integrations/paperless/connection"],
-    ]);
   });
 });
 
@@ -252,5 +241,73 @@ describe("unsaved edits", () => {
     await userEvent.click(await screen.findByRole("switch", { name: "Print Grocy's labels" }));
     await userEvent.click(screen.getByRole("link", { name: "Connection" }));
     expect(await dialog()).toBeVisible();
+  });
+});
+
+const minuteAligned = (minutesAgo: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 - minutesAgo * 60_000).toISOString();
+const STATUS = (state: string, checked_at: string | null = minuteAligned(2)) =>
+  ["snipeit", "grocy", "spoolman", "paperless"].map((name) => ({ name, configured: true, state, http_status: 200, checked_at, web_url_set: false }));
+const headerOf = (name: string) => within(screen.getByRole("heading", { level: 2, name }).closest("header")!);
+
+describe("the state in the page header", () => {
+  it("shows the badge and when the last check was, on every tab", async () => {
+    await open("/settings/integrations/spoolman/connection", {}, { "GET /api/v1/settings/integrations/status": STATUS("connected") });
+    await screen.findByRole("group", { name: "Spoolman" });
+    expect(await headerOf("Spoolman").findByText("Connected")).toBeVisible();
+    expect(headerOf("Spoolman").getByText(/Last checked/)).toHaveTextContent("Last checked 2 min ago");
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    await screen.findByRole("group", { name: "Label fields" });
+    expect(await headerOf("Spoolman").findByText("Connected")).toBeVisible();
+    expect(headerOf("Spoolman").getByText(/Last checked/)).toBeVisible();
+  });
+
+  it("names a refused sign-in and an integration that was never checked", async () => {
+    await open("/settings/integrations/grocy/connection", {}, { "GET /api/v1/settings/integrations/status": STATUS("access_denied", null) });
+    expect(await headerOf("Grocy").findByText("Access denied")).toBeVisible();
+    expect(headerOf("Grocy").getByText(/Last checked/)).toHaveTextContent("Last checked: none yet");
+  });
+
+  it("a save asks for the states again", async () => {
+    let states = STATUS("access_denied");
+    const { calls } = await open("/settings/integrations/spoolman/connection", {}, { "GET /api/v1/settings/integrations/status": () => states });
+    expect(await headerOf("Spoolman").findByText("Access denied")).toBeVisible();
+    const before = calls.filter((c) => c.path.endsWith("/integrations/status")).length;
+    states = STATUS("connected");
+    const card = await screen.findByRole("group", { name: "Spoolman" });
+    await userEvent.type(within(card).getByRole("textbox", { name: "Address the hub uses" }), "https://s.example.invalid");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    expect(await headerOf("Spoolman").findByText("Connected")).toBeVisible();
+    expect(calls.filter((c) => c.path.endsWith("/integrations/status")).length).toBeGreaterThan(before);
+  });
+
+  it("a successful connection test makes the hub check again", async () => {
+    const { calls } = await open("/settings/integrations/spoolman/connection", {}, {
+      "GET /api/v1/settings/integrations/status": STATUS("not_reachable"),
+      "POST /api/v1/settings/integrations/spoolman/test": { ok: true, status: 200, detail: "x", outcome: "connected" },
+    });
+    expect(await headerOf("Spoolman").findByText("Not reachable")).toBeVisible();
+    await userEvent.click(within(await screen.findByRole("group", { name: "Spoolman" })).getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/integrations/status") && c.search === "?refresh=true")).toBe(true));
+  });
+
+  it("a failed connection test does not ask again", async () => {
+    const { calls } = await open("/settings/integrations/spoolman/connection", {}, {
+      "GET /api/v1/settings/integrations/status": STATUS("not_reachable"),
+      "POST /api/v1/settings/integrations/spoolman/test": { ok: false, status: null, detail: "x", outcome: "not_reachable" },
+    });
+    await headerOf("Spoolman").findByText("Not reachable");
+    await userEvent.click(within(await screen.findByRole("group", { name: "Spoolman" })).getByRole("button", { name: "Test connection" }));
+    await screen.findByText("Not reachable", { selector: "[role=status] span" });
+    expect(calls.some((c) => c.search === "?refresh=true")).toBe(false);
+  });
+});
+
+describe("the settings admin gate", () => {
+  it("a non-admin on a tab address sees the gate, no form and no settings request", async () => {
+    const api = mockApi({});
+    await renderApp({ path: "/settings/integrations/grocy/labels", session: { ...SIGNED_IN, scope: "print" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "You need an admin key" })).toBeVisible();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(api.calls.filter((c) => c.path.startsWith("/api/v1/settings"))).toEqual([]);
   });
 });
