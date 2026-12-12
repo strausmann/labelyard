@@ -54,7 +54,10 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const timeoutKey = `integrations.${app}.timeout`;
   const webUrlKey = `integrations.${app}.web_url`;
   // The connection: what the probe uses. The public web address is saved with it but is not part of the connection test.
-  const connectionKeys = [urlKey, ...(isSpoolman ? SPOOLMAN_AUTH_KEY_LIST : secretKey ? [secretKey] : []), timeoutKey];
+  // Spoolman: the fields of the mode that is not chosen are not shown, so a draft in them is neither saved nor tested.
+  const mode = authMode(draft);
+  const authKeys = isSpoolman ? [SPOOLMAN_AUTH_KEYS.mode, ...(mode === "basic" ? [SPOOLMAN_AUTH_KEYS.username, SPOOLMAN_AUTH_KEYS.password] : mode === "header" ? [SPOOLMAN_AUTH_KEYS.headerName, SPOOLMAN_AUTH_KEYS.headerValue] : [])] : [];
+  const connectionKeys = [urlKey, ...(isSpoolman ? authKeys : secretKey ? [secretKey] : []), timeoutKey];
   // Paperless prints no items, so its settings carry no web address and the field is not offered.
   const webUrlView = draft.view(webUrlKey);
   const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : [])];
@@ -79,7 +82,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
       setSaved(false);
       save.mutate(values, {
         onSuccess: () => {
-          draft.clear(keys);
+          draft.clear([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
           setSaved(true);
           resolve(true);
         },
@@ -151,7 +154,9 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   // The hub names the setting it refused ("<key>: <why>"); the words go under that field, not into a line at the bottom.
   const refusal422 = save.error instanceof ApiError && save.error.code === "invalid_value" ? save.error.detail : null;
   const fieldRefusal = (key: string): string | null => (refusal422?.startsWith(`${key}: `) ? refusal422.slice(key.length + 2) : null);
-  const refusedKeys = keys.filter((key) => fieldRefusal(key) !== null);
+  // Only the fields that show a refusal count: a secret or the mode choice shows none, so its refusal stays in the line below.
+  const shownErrorKeys = [urlKey, timeoutKey, ...(webUrlView ? [webUrlKey] : []), ...authKeys.filter((key) => draft.view(key)?.kind === "str")];
+  const refusedKeys = shownErrorKeys.filter((key) => fieldRefusal(key) !== null);
   const authErrors = Object.fromEntries(SPOOLMAN_AUTH_KEY_LIST.map((key) => [key, fieldRefusal(key)]));
 
   const change = (key: string) => (value: string | boolean | null) => {
@@ -182,6 +187,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           onChange={change(urlKey)}
           description={t`The base address of ${name}, without /api, for example ${`https://${EXAMPLE_HOST[app]}.example.invalid`}. Internal. Only admins see this address.`}
           envName={envName("URL")}
+          error={fieldRefusal(urlKey)}
         />
         {webUrlView ? (
           <div className="flex flex-col gap-2">
@@ -191,7 +197,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
               value={draft.valueOf(webUrlKey)}
               onChange={change(webUrlKey)}
               description={t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now.`}
-              error={webUrlRefusal ? refusal(webUrlRefusal) : null}
+              error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
               envName={envName("WEB_URL")}
             />
             {savedHost && !draft.isDirty(webUrlKey) ? (
@@ -215,7 +221,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired ? secretKey : null} envName={envName} />
         ) : null}
         {draft.view(timeoutKey) ? (
-          <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} />
+          <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
         ) : null}
       </div>
       <div className={ACTION_BAR}>

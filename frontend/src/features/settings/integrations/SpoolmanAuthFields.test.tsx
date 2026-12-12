@@ -111,6 +111,30 @@ describe("the authentication choice", () => {
   });
 });
 
+describe("the mode that is not chosen", () => {
+  it("a header name typed before switching to Basic is neither saved nor tested", async () => {
+    const { card, calls } = await open(BASIC, { [TEST_ROUTE]: { ok: true, status: 200, detail: "ok", outcome: "connected" } });
+    await userEvent.click(within(card).getByRole("radio", { name: "Key header" }));
+    await userEvent.type(within(card).getByRole("textbox", { name: "Header name" }), "Cookie");
+    await userEvent.click(within(card).getByRole("radio", { name: "Basic auth" }));
+    await userEvent.type(within(card).getByRole("textbox", { name: "Username" }), "x");
+    await userEvent.click(within(card).getByRole("button", { name: "Test connection" }));
+    await resultLine(card);
+    expect(body(calls, "POST", "/api/v1/settings/integrations/spoolman/test").values).toEqual({ [KEY("username")]: "spoolsx" });
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("username")]: "spoolsx" });
+  });
+
+  it("a draft only in the hidden mode is no unsaved change", async () => {
+    const { card } = await open(BASIC);
+    await userEvent.click(within(card).getByRole("radio", { name: "Key header" }));
+    await userEvent.type(within(card).getByRole("textbox", { name: "Header name" }), "X-Key");
+    await userEvent.click(within(card).getByRole("radio", { name: "Basic auth" }));
+    expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
 describe("sealed secrets", () => {
   it("never put a value into the page, even one the server should not have sent", async () => {
     const { card } = await open({ ...BASIC, [KEY("password")]: { is_set: true, value: "p4ss-test" } });

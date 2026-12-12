@@ -5,7 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../../test-utils";
-import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
+import { KEY_ADMIN, mockApi, respond, settingsList } from "../../test-api";
 import { INTEGRATION_TABS, firstTab } from "./tabs";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -316,5 +316,24 @@ describe("the settings admin gate", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "You need an admin key" })).toBeVisible();
     expect(screen.queryByRole("group")).toBeNull();
     expect(api.calls.filter((c) => c.path.startsWith("/api/v1/settings"))).toEqual([]);
+  });
+});
+
+describe("a refusal of the hub is shown at the field it names", () => {
+  const refuse = (key: string, why: string) => () => respond(422, { detail: { error_code: "invalid_value", error_message: `${key}: ${why}`, keys: [key] } });
+  const cases = [
+    ["grocy", "Grocy", "url", "Address the hub uses", "must be an http(s) URL"],
+    ["grocy", "Grocy", "timeout", "Timeout (seconds)", "must be greater than 0 and at most 300"],
+    ["spoolman", "Spoolman", "url", "Address the hub uses", "not a valid URL"],
+    ["grocy", "Grocy", "web_url", "Public web address", "a web address has no query or fragment"],
+  ] as const;
+  it.each(cases)("%s %s: %s", async (app, name, suffix, label, why) => {
+    await open(`/settings/integrations/${app}/connection`, {}, { "PUT /api/v1/settings": refuse(`integrations.${app}.${suffix}`, why) });
+    const card = await screen.findByRole("group", { name });
+    const field = within(card).getByRole("textbox", { name: label });
+    await userEvent.type(field, suffix === "timeout" ? "9" : "https://x.example.invalid");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveAccessibleDescription(expect.stringContaining(why)));
+    expect(field).toBeInvalid();
   });
 });
