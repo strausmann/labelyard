@@ -186,18 +186,20 @@ async def test_integration_test_uses_unsaved_values(client) -> None:
         route = router.get(f"{GROCY}/api/system/info").respond(200, json={})
         resp = await client.post(url, json=body)
         assert resp.status_code == 200
-        assert resp.json() == {"ok": True, "status": 200, "detail": "ok"}
+        assert resp.json() == {"ok": True, "status": 200, "detail": "ok", "outcome": "connected"}
         assert route.calls.last.request.headers["GROCY-API-KEY"] == FAKE_TOKEN
         assert FAKE_TOKEN not in resp.text
 
         router.get(f"{GROCY}/api/system/info").respond(401)
         resp = await client.post(url, json=body)
         assert resp.json()["ok"] is False and resp.json()["status"] == 401
+        assert resp.json()["outcome"] == "access_denied"
         assert FAKE_TOKEN not in resp.text
 
         router.get(f"{GROCY}/api/system/info").mock(side_effect=httpx.ConnectError("boom"))
         resp = await client.post(url, json=body)
         assert resp.json()["ok"] is False and resp.json()["status"] is None
+        assert resp.json()["outcome"] == "not_reachable"
         assert FAKE_TOKEN not in resp.text
 
 
@@ -233,6 +235,7 @@ async def test_integration_test_without_url_and_unknown_name(client) -> None:
     resp = await client.post("/api/v1/settings/integrations/grocy/test", json={})
     assert resp.status_code == 200
     assert resp.json()["ok"] is False
+    assert resp.json()["outcome"] == "not_configured"
     resp = await client.post("/api/v1/settings/integrations/nope/test", json={})
     assert resp.status_code == 404
 
@@ -443,6 +446,7 @@ async def test_integration_probe_reports_invalid_url_instead_of_crashing(
     body = resp.json()
     assert body["ok"] is False and body["status"] is None
     assert body["detail"] == "invalid URL"
+    assert body["outcome"] == "error"
 
 
 # --- bounded body (#281 Global Constraint: raw bodies only via read_bounded) ------------
@@ -494,7 +498,7 @@ async def test_spoolman_test_sends_the_auth_of_the_form(client) -> None:
     with respx.mock() as router:
         route = router.get(f"{host}/api/v1/info").respond(200, json={})
         resp = await client.post(url, json=body)
-        assert resp.json() == {"ok": True, "status": 200, "detail": "ok"}
+        assert resp.json() == {"ok": True, "status": 200, "detail": "ok", "outcome": "connected"}
         assert route.calls.last.request.headers["Authorization"] == "Basic dTpwNHNzLXRlc3Q="
         assert "p4ss-test" not in resp.text
 

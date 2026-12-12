@@ -1417,6 +1417,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/integrations/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State of every integration (cached for 60 s) */
+        get: operations["integrations_status_api_v1_settings_integrations_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/integrations/{name}/test": {
         parameters: {
             query?: never;
@@ -3885,12 +3902,38 @@ export interface components {
              */
             prefix?: string | null;
         };
+        /**
+         * IntegrationStatus
+         * @description One integration tile: whether it has a URL and what the last probe found.
+         */
+        IntegrationStatus: {
+            /** Checked At */
+            checked_at?: string | null;
+            /** Configured */
+            configured: boolean;
+            /** Http Status */
+            http_status?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /** Web Url Set */
+            web_url_set?: boolean | null;
+        };
         /** IntegrationTestResult */
         IntegrationTestResult: {
             /** Detail */
             detail: string;
             /** Ok */
             ok: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
             /** Status */
             status?: number | null;
         };
@@ -10751,6 +10794,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsExport"];
+                };
+            };
+        };
+    };
+    integrations_status_api_v1_settings_integrations_status_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

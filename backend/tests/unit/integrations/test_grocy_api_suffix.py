@@ -46,11 +46,11 @@ async def test_connection_test_drops_a_trailing_api_segment() -> None:
     route = respx.get("https://grocy.example.invalid/api/system/info").mock(
         return_value=httpx.Response(200, json={})
     )
-    ok, status, _ = await probe_integration(
+    result = await probe_integration(
         "grocy", url="https://grocy.example.invalid/api", secret="grocy-key", timeout=5
     )
     assert route.called
-    assert (ok, status) == (True, 200)
+    assert (result.ok, result.status) == (True, 200)
 
 
 def test_item_link_is_rebased_when_the_address_carries_api() -> None:

@@ -9,7 +9,9 @@ offending ``input``, which for a settings update could be a secret (D5).
 
 from __future__ import annotations
 
+import asyncio
 import json
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -21,19 +23,27 @@ from app.auth.scope_deps import require_admin
 from app.db.session import get_session
 from app.integrations.spoolman.auth import spoolman_auth_headers
 from app.schemas.settings_api import (
+    IntegrationStatus,
     IntegrationTestRequest,
     IntegrationTestResult,
     SettingsExport,
     SettingsUpdate,
     SettingView,
 )
-from app.settings_store import SETTINGS, SettingsError, SettingsStore
-from app.settings_store.probes import probe_integration
+from app.settings_store import (
+    SETTINGS,
+    SecretRequiredForNewUrlError,
+    SettingsError,
+    SettingsStore,
+)
+from app.settings_store.probes import ProbeResult, probe_integration
 from app.settings_store.registry import (
     INTEGRATIONS,
     SPOOLMAN_HEADER_VALUE_KEY,
     SPOOLMAN_PASSWORD_KEY,
+    integration_url_key,
 )
+from app.settings_store.status_cache import StatusCache
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -64,6 +74,14 @@ _BODY_EXTRA_TEST = {
 def _store(request: Request) -> SettingsStore:
     store: SettingsStore = request.app.state.settings_store
     return store
+
+
+def _status_cache(request: Request) -> StatusCache:
+    state = request.app.state
+    cache: StatusCache | None = getattr(state, "integration_status_cache", None)
+    if cache is None:
+        cache = state.integration_status_cache = StatusCache()
+    return cache
 
 
 def _http(exc: SettingsError) -> HTTPException:
@@ -129,6 +147,10 @@ async def update_settings(
         await store.set_many(session, values)
     except SettingsError as exc:
         raise _http(exc) from None
+    cache = _status_cache(request)
+    for name in INTEGRATIONS:
+        if any(key.startswith(f"integrations.{name}.") for key in values):
+            cache.invalidate(name)
     return store.describe()
 
 
@@ -165,26 +187,92 @@ async def test_integration(name: str, request: Request, _auth: AdminDep) -> Inte
             detail={"error_code": "not_found", "error_message": "unknown integration"},
         )
     form = await _values_from_body(request, required=False)
-    store = _store(request)
-    extra: dict[str, str] = {}
     try:
-        url, secrets, timeout = store.resolve_probe(name, form)
-        if name == "spoolman":
-            mode, username, header_name = store.resolve_spoolman_auth_fields(form)
-            extra = spoolman_auth_headers(
-                mode,
-                username,
-                secrets.get(SPOOLMAN_PASSWORD_KEY, ""),
-                header_name,
-                secrets.get(SPOOLMAN_HEADER_VALUE_KEY, ""),
-            )
+        result = await _probe_with_form(_store(request), name, form)
     except SettingsError as exc:
         raise _http(exc) from None
+    if result is None:
+        return IntegrationTestResult(
+            ok=False, status=None, detail="no URL configured", outcome="not_configured"
+        )
+    return IntegrationTestResult(
+        ok=result.ok, status=result.status, detail=result.detail, outcome=result.outcome
+    )
+
+
+async def _probe_with_form(
+    store: SettingsStore, name: str, form: dict[str, Any]
+) -> ProbeResult | None:
+    """Resolve ``form`` over the saved settings, build the credentials and probe.
+
+    The one path the test route (typed values) and the status route (empty form) share.
+    ``None`` means there is no URL, so nothing was requested. Raises :class:`SettingsError`.
+    """
+    url, secrets, timeout = store.resolve_probe(name, form)
     if not url:
-        return IntegrationTestResult(ok=False, status=None, detail="no URL configured")
+        return None
+    extra: dict[str, str] = {}
+    if name == "spoolman":
+        mode, username, header_name = store.resolve_spoolman_auth_fields(form)
+        extra = spoolman_auth_headers(
+            mode,
+            username,
+            secrets.get(SPOOLMAN_PASSWORD_KEY, ""),
+            header_name,
+            secrets.get(SPOOLMAN_HEADER_VALUE_KEY, ""),
+        )
     # The other integrations have one secret; Spoolman sends its credentials as ``extra``.
     secret = next(iter(secrets.values())) if len(secrets) == 1 and name != "spoolman" else ""
-    ok, http_status, detail = await probe_integration(
+    return await probe_integration(
         name, url=url, secret=secret, timeout=timeout, extra_headers=extra
     )
-    return IntegrationTestResult(ok=ok, status=http_status, detail=detail)
+
+
+async def _integration_status(store: SettingsStore, name: str) -> IntegrationStatus:
+    web_key = f"integrations.{name}.web_url"
+    web_url_set = bool(store.get(web_key)) if web_key in SETTINGS else None
+    configured = bool(store.get(integration_url_key(name)))
+
+    def status(state: Any, result: ProbeResult | None = None, *, cfg: bool) -> IntegrationStatus:
+        return IntegrationStatus(
+            name=name,
+            configured=cfg,
+            state=state,
+            http_status=result.status if result else None,
+            checked_at=datetime.now(UTC) if result else None,
+            web_url_set=web_url_set,
+        )
+
+    if not configured:
+        return status("not_configured", cfg=False)
+    try:
+        result = await _probe_with_form(store, name, {})
+    except SecretRequiredForNewUrlError:
+        return status("not_configured", cfg=False)
+    except Exception:
+        # One tile's failure never fails the others; no detail, it could echo a secret.
+        return status("error", cfg=True)
+    if result is None:
+        return status("not_configured", cfg=False)
+    return status(result.outcome, result, cfg=True)
+
+
+@router.get(
+    "/integrations/status",
+    response_model=list[IntegrationStatus],
+    summary="State of every integration (cached for 60 s)",
+)
+async def integrations_status(
+    request: Request, _auth: AdminDep, refresh: bool = False
+) -> list[IntegrationStatus]:
+    store = _store(request)
+    cache = _status_cache(request)
+
+    async def one(name: str) -> IntegrationStatus:
+        if not refresh and (hit := cache.get(name)) is not None:
+            return hit  # type: ignore[no-any-return]
+        fresh = await _integration_status(store, name)
+        cache.put(name, fresh)
+        return fresh
+
+    return list(await asyncio.gather(*(one(name) for name in INTEGRATIONS)))

@@ -187,7 +187,7 @@ async def test_probe_uses_spoolman_auth() -> None:
         timeout=5,
         extra_headers={"Authorization": f"Basic {TOKEN}"},
     )
-    assert result == (True, 200, "ok")
+    assert (result.ok, result.status, result.detail) == (True, 200, "ok")
     assert route.calls.last.request.headers["Authorization"] == f"Basic {TOKEN}"
 
 
@@ -243,11 +243,11 @@ async def test_spoolman_secrets_never_in_errors_or_logs(
     respx.get(f"{HOST}/api/v1/spool/7").mock(**answer)
 
     headers = spoolman_auth_from_store(store)
-    ok, _status, detail = await probe_integration(
+    result = await probe_integration(
         "spoolman", url=HOST, secret="", timeout=5, extra_headers=headers
     )
-    assert ok is False
-    _clean(detail)
+    assert result.ok is False
+    _clean(result.detail)
 
     plugin = SpoolmanPlugin()
     plugin.bind(store)
