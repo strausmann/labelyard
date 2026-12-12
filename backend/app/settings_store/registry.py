@@ -128,6 +128,52 @@ SPOOLMAN_AUTH_MODE_KEY = "integrations.spoolman.auth_mode"
 SPOOLMAN_PASSWORD_KEY = "integrations.spoolman.password"
 SPOOLMAN_HEADER_VALUE_KEY = "integrations.spoolman.header_value"
 
+# RFC 9110 `tchar`: what a header field name may consist of.
+_TCHAR = frozenset("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+# Framing and negotiation headers the HTTP client owns; a custom auth header must not replace them.
+FORBIDDEN_HEADER_NAMES = frozenset(
+    {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "cookie",
+        "accept",
+        "accept-encoding",
+        "proxy-authorization",
+        "te",
+        "upgrade",
+        "expect",
+        "keep-alive",
+    }
+)
+
+
+def header_name_problem(name: str) -> str | None:
+    """Why ``name`` cannot be a custom auth header name, or None when it can.
+
+    One rule for the settings store and for the request builder: a value that reached the
+    environment without passing the store is held to the same standard.
+    """
+    if not name or len(name) > 64 or any(c not in _TCHAR for c in name):
+        return "must be a header name of at most 64 characters (letters, digits, - _ .)"
+    if name.lower() in FORBIDDEN_HEADER_NAMES:
+        return "this header is managed by the HTTP client"
+    return None
+
+
+def credential_problem(value: str) -> str | None:
+    """Why ``value`` cannot go into a header or a Basic login, or None when it can.
+
+    No leading or trailing whitespace (the HTTP client refuses it, and the refusal would
+    quote the value) and printable ASCII only. The message never contains the value.
+    """
+    if value != value.strip():
+        return "must not start or end with whitespace"
+    if any(not 0x20 <= ord(c) <= 0x7E for c in value):
+        return "must be printable ASCII"
+    return None
+
 
 def _spoolman_auth() -> list[SettingDef]:
     """1.9.0 P2: how Labelyard authenticates against a Spoolman behind a proxy.

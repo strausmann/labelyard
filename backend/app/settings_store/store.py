@@ -36,7 +36,11 @@ from app.settings_store.registry import (
     INTEGRATIONS,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
+    SPOOLMAN_HEADER_VALUE_KEY,
+    SPOOLMAN_PASSWORD_KEY,
     SettingDef,
+    credential_problem,
+    header_name_problem,
     integration_active_secret_keys,
     integration_secret_keys,
     integration_url_key,
@@ -96,27 +100,9 @@ def _strip_userinfo(url: str) -> str:
         return ""
 
 
-# RFC 9110 `tchar`: what a header field name may consist of.
-_TCHAR = frozenset("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 _SPOOLMAN_HEADER_NAME_KEY = "integrations.spoolman.header_name"
 _SPOOLMAN_USERNAME_KEY = "integrations.spoolman.username"
-# Framing and negotiation headers the HTTP client owns; a custom auth header must not replace them.
-_FORBIDDEN_HEADER_NAMES = frozenset(
-    {
-        "host",
-        "content-length",
-        "transfer-encoding",
-        "connection",
-        "cookie",
-        "accept",
-        "accept-encoding",
-        "proxy-authorization",
-        "te",
-        "upgrade",
-        "expect",
-        "keep-alive",
-    }
-)
+_SPOOLMAN_SENT_SECRET_KEYS = frozenset({SPOOLMAN_PASSWORD_KEY, SPOOLMAN_HEADER_VALUE_KEY})
 
 _SHEET_CAP_KEYS = frozenset({"sheets.max_active", "sheets.max_active_per_type"})
 
@@ -158,6 +144,8 @@ def _validate(d: SettingDef, value: Any) -> Any:
         # Printable ASCII only: the value ends up in an HTTP header.
         if len(value) > 4096 or any(not 0x20 <= ord(c) <= 0x7E for c in value):
             raise bad("must be printable ASCII")
+        if d.key in _SPOOLMAN_SENT_SECRET_KEYS and value and (problem := credential_problem(value)):
+            raise bad(problem)
         if d.key == "access.webhook_api_key":
             value = value.strip()
             if is_placeholder_secret(value):
@@ -199,10 +187,9 @@ def _validate(d: SettingDef, value: Any) -> Any:
     if len(text) > 256:
         raise bad("too long")
     if d.key == _SPOOLMAN_HEADER_NAME_KEY and text:
-        if len(text) > 64 or any(c not in _TCHAR for c in text):
-            raise bad("must be a header name of at most 64 characters (letters, digits, - _ .)")
-        if text.lower() in _FORBIDDEN_HEADER_NAMES:
-            raise bad("this header is managed by the HTTP client")
+        problem = header_name_problem(text)
+        if problem:
+            raise bad(problem)
     if d.key == _SPOOLMAN_USERNAME_KEY and ":" in text:
         raise bad("must not contain a colon")
     if d.key == "general.time_zone":

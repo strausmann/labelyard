@@ -200,7 +200,7 @@ class AppLookupService:
             if deadline.expired():
                 _log.warning("%s exceeded its deadline", what)
                 raise LookupFailedError(f"{what} exceeded its deadline") from None
-            raise LookupFailedError(f"{what} failed: {e}") from e
+            raise LookupFailedError(f"{what} failed ({type(e).__name__})") from None
 
     @staticmethod
     def _grocy() -> GrocyObjectReader:

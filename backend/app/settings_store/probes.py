@@ -77,6 +77,9 @@ async def probe_integration(
         return ProbeResult(False, None, "invalid characters in the URL or secret", "error")
     except (TimeoutError, httpx.TimeoutException):
         return ProbeResult(False, None, "timeout", "not_reachable")
+    except httpx.LocalProtocolError:
+        # The request itself is illegal (a bad header from a credential); nothing was sent.
+        return ProbeResult(False, None, "invalid request headers", "error")
     except httpx.HTTPError as exc:
         return ProbeResult(
             False, None, f"connection failed ({type(exc).__name__})", "not_reachable"

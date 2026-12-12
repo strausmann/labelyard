@@ -74,7 +74,7 @@ def test_basic_header() -> None:
     assert spoolman_auth_headers("basic", "u", "p", "", "") == {"Authorization": "Basic dTpw"}
 
 
-def test_basic_encodes_utf8() -> None:
+def test_basic_encodes_utf8() -> None:  # the username is base64-encoded, so non-ASCII is safe
     headers = spoolman_auth_headers("basic", "ü", "p", "", "")
     assert headers == {"Authorization": "Basic " + base64.b64encode("ü:p".encode()).decode()}
 
@@ -92,6 +92,14 @@ def test_key_header() -> None:
         ("header", "", "", "", "k"),  # no header name
         ("header", "", "", "X-Api-Key", ""),  # no value
         ("header", "", "", "X-Api-Key", "k\r\nX-Evil: 1"),  # no control characters
+        ("header", "", "", "X-Api-Key", "k3y-test "),  # trailing whitespace (httpx would refuse)
+        ("header", "", "", "X-Api-Key", " k3y-test"),  # leading whitespace
+        ("header", "", "", "X-Api-Key", "k3y-tést"),  # non-ASCII
+        ("header", "", "", "Bad Name", "k"),  # not a header name (tchar)
+        ("header", "", "", "Host", "k"),  # owned by the HTTP client
+        ("basic", "u", "p4ss-test ", "", ""),  # password with trailing whitespace
+        ("basic", "u ", "p", "", ""),  # username with trailing whitespace
+        ("basic", "u", "pä", "", ""),  # non-ASCII password
         ("bogus", "u", "p", "X-Api-Key", "k"),  # unknown mode
     ],
 )
@@ -275,3 +283,66 @@ async def test_secret_guard_goes_red_when_headers_are_logged(
     await plugin.lookup("7")
     with pytest.raises(AssertionError):
         _clean(caplog.text)
+
+
+# -- a value from the environment never passed the store validator ------------------------------
+
+
+@respx.mock
+async def test_env_header_value_with_whitespace_leaks_nothing(
+    store, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``"k3y-test "`` via the environment: no header goes out, no secret in any error or log."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", HOST)
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "header")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_HEADER_NAME", "X-Api-Key")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_HEADER_VALUE", HEADER_VALUE + " ")
+    get_settings.cache_clear()
+    assert spoolman_auth_from_store(store) == {}
+    route = respx.get(f"{HOST}/api/v1/spool/7").mock(return_value=httpx.Response(200, json=SPOOL))
+    plugin = SpoolmanPlugin()
+    plugin.bind(store)
+    await plugin.lookup("7")
+    assert "x-api-key" not in route.calls.last.request.headers
+    _clean(caplog.text)
+
+
+async def test_lookup_error_text_carries_the_class_name_only() -> None:
+    """A transport error that quotes a secret must not reach ``str()`` or ``repr()``."""
+    from app.services.lookup_service import AppLookupService, LookupFailedError
+
+    async def boom() -> None:
+        raise httpx.LocalProtocolError(f"Illegal header value b'{HEADER_VALUE} '")
+
+    with pytest.raises(LookupFailedError) as err:
+        await AppLookupService._run(boom(), "spoolman lookup")
+    _clean(str(err.value))
+    _clean(repr(err.value))
+    assert err.value.__cause__ is None
+    assert "LocalProtocolError" in str(err.value)
+
+
+@respx.mock
+async def test_probe_illegal_header_is_error_not_unreachable() -> None:
+    respx.get(f"{HOST}/api/v1/info").mock(
+        side_effect=httpx.LocalProtocolError(f"Illegal header value b'{HEADER_VALUE} '")
+    )
+    result = await probe_integration(
+        "spoolman", url=HOST, secret="", timeout=5, extra_headers={"X-Api-Key": "k"}
+    )
+    assert (result.ok, result.outcome) == (False, "error")
+    _clean(result.detail)
+
+
+@pytest.mark.parametrize("key", [PW, HVALUE])
+async def test_store_refuses_edge_whitespace_in_sent_secrets(
+    key: str, store, async_session_factory
+) -> None:
+    from app.settings_store import InvalidSettingValueError
+
+    for bad in (PASSWORD + " ", " " + PASSWORD):
+        with pytest.raises(InvalidSettingValueError) as err:
+            await _set(async_session_factory, store, {URL: HOST, key: bad})
+        assert "whitespace" in str(err.value)
+        _clean(str(err.value))
