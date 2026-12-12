@@ -1,0 +1,256 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderApp, widenAppWaits } from "../../../test-utils";
+import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
+import { INTEGRATION_TABS, firstTab } from "./tabs";
+
+afterEach(() => vi.unstubAllGlobals());
+vi.setConfig({ testTimeout: 15_000 });
+widenAppWaits();
+
+const base = (extra: Record<string, unknown> = {}, over: Parameters<typeof settingsList>[0] = {}) =>
+  mockApi({ "GET /api/v1/settings": settingsList(over), "GET /api/v1/admin/api-keys": [KEY_ADMIN], "PUT /api/v1/settings": () => settingsList(over), ...extra });
+
+const open = async (path: string, over: Parameters<typeof settingsList>[0] = {}, extra: Record<string, unknown> = {}) => {
+  const api = base(extra, over);
+  const app = await renderApp({ path });
+  return { ...api, ...app };
+};
+
+describe("the tab registry", () => {
+  it("lists exactly the tabs of each integration, Connection first", () => {
+    expect(Object.fromEntries(Object.entries(INTEGRATION_TABS).map(([app, tabs]) => [app, tabs.map((t) => t.id)]))).toEqual({
+      snipeit: ["connection"],
+      grocy: ["connection", "labels"],
+      spoolman: ["connection", "labels"],
+      paperless: ["connection"],
+    });
+    expect(firstTab("grocy")).toBe("connection");
+  });
+});
+
+describe("routes", () => {
+  it("/settings/integrations/grocy redirects to the first tab", async () => {
+    const { router } = await open("/settings/integrations/grocy");
+    expect(await screen.findByRole("group", { name: "Grocy" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/integrations/grocy/connection");
+  });
+
+  it("an unknown tab opens the first tab", async () => {
+    const { router } = await open("/settings/integrations/spoolman/nonsense");
+    expect(await screen.findByRole("group", { name: "Spoolman" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/integrations/spoolman/connection");
+  });
+
+  it("a tab the integration does not have opens the first tab (Snipe-IT has no Labels)", async () => {
+    const { router } = await open("/settings/integrations/snipeit/labels");
+    expect(await screen.findByRole("group", { name: "Snipe-IT" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/integrations/snipeit/connection");
+  });
+
+  it("an unknown app is not found, and so is its tab", async () => {
+    await open("/settings/integrations/nope");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  });
+
+  it("an unknown app with a tab is not found", async () => {
+    await open("/settings/integrations/nope/connection");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  });
+
+  it("the Integrations section opens the reduced page until the overview replaces it, with a link per integration", async () => {
+    await open("/settings/integrations");
+    const main = await screen.findByRole("region", { name: "Integrations" });
+    expect(within(main).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Snipe-IT", "/settings/integrations/snipeit/connection"],
+      ["Grocy", "/settings/integrations/grocy/connection"],
+      ["Spoolman", "/settings/integrations/spoolman/connection"],
+      ["Paperless", "/settings/integrations/paperless/connection"],
+    ]);
+  });
+});
+
+describe("the page", () => {
+  it.each([["snipeit"], ["paperless"]])("%s has one tab and shows no tab bar", async (app) => {
+    await open(`/settings/integrations/${app}/connection`);
+    await screen.findByRole("heading", { level: 2 });
+    expect(screen.queryByRole("navigation", { name: "Integration tabs" })).toBeNull();
+    // The breadcrumb still ends in Connection.
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Connection")).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([["grocy"], ["spoolman"]])("%s shows the tabs Connection and Labels", async (app) => {
+    await open(`/settings/integrations/${app}/connection`);
+    const tabs = await screen.findByRole("navigation", { name: "Integration tabs" });
+    expect(within(tabs).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Connection", `/settings/integrations/${app}/connection`],
+      ["Labels", `/settings/integrations/${app}/labels`],
+    ]);
+    expect(within(tabs).getByRole("link", { name: "Connection" })).toHaveAttribute("data-status", "active");
+  });
+
+  it("the breadcrumb of the Labels tab reads Settings › Integrations › Grocy › Labels", async () => {
+    await open("/settings/integrations/grocy/labels");
+    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Settings", "Integrations", "Grocy", "Labels"]);
+    expect(within(crumbs).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(crumbs).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/settings/integrations");
+    expect(within(crumbs).getByText("Labels")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("the link to the work page reads 'Open Grocy page'; Paperless has none", async () => {
+    await open("/settings/integrations/grocy/connection");
+    expect(await screen.findByRole("link", { name: "Open Grocy page" })).toHaveAttribute("href", "/integrations/grocy");
+  });
+
+  it("Paperless has no work page to link to", async () => {
+    await open("/settings/integrations/paperless/connection");
+    await screen.findByRole("heading", { level: 2, name: "Paperless" });
+    expect(screen.queryByRole("link", { name: /^Open .* page$/ })).toBeNull();
+  });
+
+  it("the Labels tab of Grocy holds the label settings, the one of Spoolman the label fields without a collapse", async () => {
+    await open("/settings/integrations/grocy/labels");
+    expect(await screen.findByRole("group", { name: "Grocy labels" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Address the hub uses" })).toBeNull();
+  });
+
+  it("a moved field keeps its lock and its sealed display", async () => {
+    await open("/settings/integrations/grocy/connection", {
+      "integrations.grocy.url": { value: "http://grocy.example.invalid", is_set: true, locked: true },
+      "integrations.grocy.api_key": { is_set: true },
+    });
+    const card = await screen.findByRole("group", { name: "Grocy" });
+    const url = within(card).getByRole("textbox", { name: "Address the hub uses" });
+    expect(url).toHaveAttribute("readonly");
+    expect(within(card).getByText("Set by LABELYARD_GROCY_URL")).toBeVisible();
+    const key = within(card).getByLabelText("API key");
+    expect(key).toHaveValue("");
+    expect(key).toHaveAttribute("placeholder", "Saved — enter a new value to replace");
+  });
+});
+
+describe("the connection test in words", () => {
+  const cases = [
+    ["connected", true, "Connected"],
+    ["access_denied", false, "Access denied — check username/password or key"],
+    ["not_reachable", false, "Not reachable"],
+    ["error", false, "Error"],
+  ] as const;
+  it.each(cases)("outcome %s reads %s", async (outcome, ok, words) => {
+    await open("/settings/integrations/spoolman/connection", {}, { "POST /api/v1/settings/integrations/spoolman/test": { ok, status: null, detail: "x", outcome } });
+    const card = await screen.findByRole("group", { name: "Spoolman" });
+    await userEvent.click(within(card).getByRole("button", { name: "Test connection" }));
+    const result = (await within(card).findByText(words, { selector: "[role=status] span" })).closest<HTMLElement>("[role=status]")!;
+    expect(result).toBeVisible();
+    // The words replace the old Works / Failed.
+    expect(within(card).queryByText(/^(Works|Failed)$/)).toBeNull();
+  });
+});
+
+describe("unsaved edits", () => {
+  const editAddress = async (text = "https://elsewhere.example.invalid") => {
+    const card = await screen.findByRole("group", { name: "Spoolman" });
+    const url = within(card).getByRole("textbox", { name: "Address the hub uses" });
+    await userEvent.type(url, text);
+    return { card, url };
+  };
+  const dialog = () => screen.findByRole("alertdialog", { name: "Leave without saving?" });
+
+  it("asks nothing while nothing changed", async () => {
+    await open("/settings/integrations/spoolman/connection");
+    await screen.findByRole("group", { name: "Spoolman" });
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    expect(await screen.findByRole("group", { name: "Label fields" })).toBeVisible();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("blocks a tab click; Keep editing keeps the edit", async () => {
+    const { router } = await open("/settings/integrations/spoolman/connection");
+    const { url } = await editAddress();
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    const ask = await dialog();
+    expect(within(ask).getByRole("button", { name: "Discard changes" })).toBeVisible();
+    expect(within(ask).getByRole("button", { name: "Save and leave" })).toBeVisible();
+    await userEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/settings/integrations/spoolman/connection");
+    expect(url).toHaveValue("https://elsewhere.example.invalid");
+  });
+
+  it("Discard changes navigates and drops the edit", async () => {
+    const { router } = await open("/settings/integrations/spoolman/connection");
+    await editAddress();
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    await userEvent.click(within(await dialog()).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("group", { name: "Label fields" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/integrations/spoolman/labels");
+    await userEvent.click(screen.getByRole("link", { name: "Connection" }));
+    const url = await screen.findByRole("textbox", { name: "Address the hub uses" });
+    expect(url).toHaveValue("");
+  });
+
+  it.each([
+    ["the sidebar", () => within(screen.getAllByRole("navigation", { name: "Main" })[0]!).getByRole("link", { name: "Jobs" }), "/jobs"],
+    ["the settings navigation", () => within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: "Printers" }), "/settings/printers"],
+    ["the breadcrumb", () => within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Integrations" }), "/settings/integrations"],
+  ] as const)("blocks leaving through %s", async (_name, link, target) => {
+    const { router } = await open("/settings/integrations/spoolman/connection");
+    await editAddress();
+    await userEvent.click(link());
+    await userEvent.click(within(await dialog()).getByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(target));
+  });
+
+  // The browser's back button is not unit-testable: the in-memory history of the test app blocks only pushes and
+  // replaces, a real history blocks pops too. It is covered in e2e/integration-settings.spec.ts.
+
+  it("Save and leave saves, then navigates", async () => {
+    const { router, calls } = await open("/settings/integrations/spoolman/connection");
+    await editAddress("https://s.example.invalid");
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    await userEvent.click(within(await dialog()).getByRole("button", { name: "Save and leave" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/integrations/spoolman/labels"));
+    const put = calls.find((c) => c.method === "PUT" && c.path === "/api/v1/settings")!;
+    expect(JSON.parse(put.body!)).toEqual({ values: { "integrations.spoolman.url": "https://s.example.invalid" } });
+  });
+
+  it("a failed Save and leave stays on the page and keeps the edit", async () => {
+    const { router } = await open("/settings/integrations/spoolman/connection", {}, { "PUT /api/v1/settings": () => { throw new Error("offline"); } });
+    const { url } = await editAddress("https://s.example.invalid");
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    await userEvent.click(within(await dialog()).getByRole("button", { name: "Save and leave" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/settings/integrations/spoolman/connection");
+    expect(url).toHaveValue("https://s.example.invalid");
+  });
+
+  it("a saved edit is no longer unsaved", async () => {
+    await open("/settings/integrations/spoolman/connection");
+    const { card } = await editAddress("https://s.example.invalid");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await within(card).findByText("Saved");
+    await userEvent.click(screen.getByRole("link", { name: "Labels" }));
+    expect(await screen.findByRole("group", { name: "Label fields" })).toBeVisible();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("the Labels tab guards its own edits", async () => {
+    await open("/settings/integrations/spoolman/labels");
+    const field = await screen.findByRole("textbox", { name: "Pressure advance field" });
+    await userEvent.type(field, "x");
+    await userEvent.click(screen.getByRole("link", { name: "Connection" }));
+    expect(await dialog()).toBeVisible();
+  });
+
+  it("the Grocy label settings guard their edits too", async () => {
+    await open("/settings/integrations/grocy/labels");
+    await userEvent.click(await screen.findByRole("switch", { name: "Print Grocy's labels" }));
+    await userEvent.click(screen.getByRole("link", { name: "Connection" }));
+    expect(await dialog()).toBeVisible();
+  });
+});

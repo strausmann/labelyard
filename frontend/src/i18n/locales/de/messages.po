@@ -998,6 +998,10 @@ msgstr "Über dem Schnitt"
 msgid "Access and keys"
 msgstr "Zugang und Schlüssel"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Access denied — check username/password or key"
+msgstr "Zugriff verweigert — Benutzername/Passwort oder Schlüssel prüfen"
+
 #: src/features/archive/TypeLog.tsx
 #: src/features/calibration/HistoryPanel.tsx
 #: src/features/calibration/LiveFit.tsx
@@ -1090,7 +1094,7 @@ msgstr "Messwert hinzufügen"
 msgid "Add sheet"
 msgstr "Bogen hinzufügen"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Add the host name after https://."
 msgstr "Ergänze den Hostnamen nach https://."
 
@@ -1156,7 +1160,7 @@ msgstr "Hinzugefügt."
 msgid "Address"
 msgstr "Adresse"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Address the hub uses"
 msgstr "Adresse, die der Hub nutzt"
 
@@ -1290,7 +1294,7 @@ msgstr "Jeder Hersteller"
 msgid "API documentation"
 msgstr "API-Dokumentation"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/shell/SignIn.tsx
 msgid "API key"
 msgstr "API-Schlüssel"
@@ -1527,6 +1531,10 @@ msgstr "Unterer Rand"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "Unterkante des Drucks zuerst"
+
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
+msgid "Breadcrumb"
+msgstr "Brotkrumen-Navigation"
 
 #: src/features/settings/modelLabel.ts
 msgid "Brother {model} (the hub prints rolls up to {width} mm)"
@@ -1914,7 +1922,7 @@ msgstr "Automatisch gewählt"
 msgid "Chosen place"
 msgstr "Gewählte Stelle"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgctxt "public web address"
 msgid "Clear"
 msgstr "Leeren"
@@ -2022,7 +2030,7 @@ msgstr "Kompakt"
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/IntegrationTiles.tsx
 #: src/features/settings/AccessKeys.tsx
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Configured"
 msgstr "Eingerichtet"
 
@@ -2051,7 +2059,7 @@ msgstr "Eine App anbinden"
 msgid "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
 msgstr "Verbinde die Apps, aus denen Etiketten entstehen. Ein Geheimnis gehört zu der URL, mit der es gespeichert wurde: Ändert sich die URL, gibst du das Geheimnis erneut ein."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Connected"
 msgstr "Verbunden"
 
@@ -2065,10 +2073,11 @@ msgid "Connecting…"
 msgstr "Verbindung wird aufgebaut …"
 
 #: src/features/printers/PrinterDetail.tsx
+#: src/features/settings/integrations/tabs.ts
 msgid "Connection"
 msgstr "Verbindung"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Connection failed"
 msgstr "Verbindung fehlgeschlagen"
 
@@ -2419,6 +2428,10 @@ msgstr "{code} verwerfen"
 msgid "Discard {code}? It leaves the picker; its number is never given out again; labels already printed stay printed."
 msgstr "{code} verwerfen? Er verschwindet aus der Auswahl; seine Nummer wird nie wieder vergeben; bereits gedruckte Etiketten bleiben gedruckt."
 
+#: src/features/settings/integrations/useUnsavedGuard.tsx
+msgid "Discard changes"
+msgstr "Änderungen verwerfen"
+
 #: src/features/sheets/SheetDetail.tsx
 #: src/features/sheets/SheetsPage.tsx
 msgid "Discard sheet"
@@ -2680,6 +2693,7 @@ msgid "Equal everywhere: printer offset."
 msgstr "Überall gleich: Versatz des Druckers."
 
 #: src/features/notifications/NotificationCentre.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Error"
 msgstr "Fehler"
 
@@ -2747,7 +2761,7 @@ msgstr "Version {0} exportieren"
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
@@ -3122,7 +3136,7 @@ msgid "How to read the calibration page"
 msgstr "So liest du die Kalibrierseite ab"
 
 #. placeholder {0}: test.data.status
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
@@ -3258,9 +3272,14 @@ msgstr "Installiert"
 msgid "Installed (v{installed})"
 msgstr "Installiert (v{installed})"
 
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
+msgid "Integration tabs"
+msgstr "Reiter der Integration"
+
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/IntegrationTiles.tsx
 #: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/shell/labels.ts
 msgid "Integrations"
 msgstr "Integrationen"
@@ -3349,6 +3368,10 @@ msgstr "gerade eben"
 msgid "Just now"
 msgstr "Gerade eben"
 
+#: src/features/settings/integrations/useUnsavedGuard.tsx
+msgid "Keep editing"
+msgstr "Weiter bearbeiten"
+
 #: src/features/settings/sections.tsx
 msgid "Keep finished jobs for (days)"
 msgstr "Abgeschlossene Aufträge behalten (Tage)"
@@ -3431,7 +3454,7 @@ msgstr "Etikettenzähler"
 msgid "Label counter — IPP is not tried: the printer did not finish a test print's IPP job"
 msgstr "Etikettenzähler – IPP wird nicht versucht: Der Drucker hat den IPP-Auftrag eines Testdrucks nicht fertig gedruckt"
 
-#: src/features/settings/SpoolmanLabelFields.tsx
+#: src/features/settings/integrations/LabelsTab.tsx
 msgid "Label fields"
 msgstr "Etikettenfelder"
 
@@ -3471,6 +3494,7 @@ msgid "Label width (mm)"
 msgstr "Etikettenbreite (mm)"
 
 #: src/features/jobs/PageJobInfo.tsx
+#: src/features/settings/integrations/tabs.ts
 msgid "Labels"
 msgstr "Etiketten"
 
@@ -3567,9 +3591,13 @@ msgstr "Leer lassen, wenn unbekannt."
 msgid "Leave empty to keep the prefix of the file."
 msgstr "Leer lassen, um das Präfix der Datei zu behalten."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Leave out the part after “?” or “#”; the hub adds the item's path itself."
 msgstr "Lass den Teil ab „?“ oder „#“ weg; den Pfad des Eintrags ergänzt der Hub selbst."
+
+#: src/features/settings/integrations/useUnsavedGuard.tsx
+msgid "Leave without saving?"
+msgstr "Ohne Speichern verlassen?"
 
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
@@ -3678,11 +3706,11 @@ msgstr "Linien und Skala"
 msgid "Lines for Grocy's config.php"
 msgstr "Zeilen für Grocys config.php"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Links open on <0>{savedHost}</0>"
 msgstr "Links öffnen auf <0>{savedHost}</0>"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Links shown"
 msgstr "Links werden gezeigt"
 
@@ -4214,7 +4242,7 @@ msgstr "Für diese Zelle ist kein Etikett mehr gespeichert, deshalb gibt es nich
 msgid "No label is stored for this cell any more."
 msgstr "Für diese Zelle ist kein Etikett mehr gespeichert."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "No links shown"
 msgstr "Keine Links"
 
@@ -4446,6 +4474,7 @@ msgstr "noch nicht gedruckt"
 msgid "Not printed, cell {n}"
 msgstr "Nicht gedruckt, Zelle {n}"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/System.tsx
 msgid "Not reachable"
 msgstr "Nicht erreichbar"
@@ -4473,7 +4502,7 @@ msgstr "Nicht gemeldet"
 msgid "not reported by the printer"
 msgstr "vom Drucker nicht gemeldet"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Not saved"
 msgstr "Nicht gespeichert"
 
@@ -4487,7 +4516,7 @@ msgid "Not set"
 msgstr "Nicht gesetzt"
 
 #: src/features/integrations/IntegrationPage.tsx
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Not set up"
 msgstr "Nicht eingerichtet"
 
@@ -4871,6 +4900,10 @@ msgstr "{appName} öffnen"
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Open {code}"
 msgstr "{code} öffnen"
+
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
+msgid "Open {name} page"
+msgstr "Seite {name} öffnen"
 
 #: src/features/jobs/RetryError.tsx
 msgid "Open {sheetCode}"
@@ -5567,7 +5600,7 @@ msgstr "Produkt-ID oder Barcode."
 msgid "Public URL"
 msgstr "Öffentliche URL"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Public web address"
 msgstr "Öffentliche Webadresse"
 
@@ -6129,10 +6162,15 @@ msgstr "Gleiches Gerät"
 #: src/features/calibration/HistoryPanel.tsx
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/LabelsTab.tsx
 #: src/features/settings/SectionForm.tsx
 msgid "Save"
 msgstr "Speichern"
+
+#: src/features/settings/integrations/useUnsavedGuard.tsx
+msgid "Save and leave"
+msgstr "Speichern und verlassen"
 
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Save area"
@@ -6178,7 +6216,7 @@ msgstr "Gespeichert"
 msgid "Saved — enter a new value to replace"
 msgstr "Gespeichert — neuen Wert eingeben, um ihn zu ersetzen"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again."
 msgstr "Es sind gespeicherte Werte vorhanden, aber die Integration lässt sich noch nicht nutzen. Ein Geheimnis gehört möglicherweise zu einer anderen URL oder ist mit dem aktuellen Geheimnisschlüssel nicht lesbar, oder die URL fehlt. Gib das Geheimnis erneut ein."
 
@@ -6370,6 +6408,7 @@ msgstr "Setze zuerst die URL; ein Geheimnis gehört zu seiner URL."
 msgid "Set up this hub"
 msgstr "Diesen Hub einrichten"
 
+#: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/SettingsPage.tsx
 #: src/shell/labels.ts
 msgid "Settings"
@@ -7002,7 +7041,7 @@ msgstr "Banddrucke, die auf dich warten"
 msgid "Test again"
 msgstr "Erneut testen"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Test connection"
 msgstr "Verbindung testen"
 
@@ -7029,7 +7068,7 @@ msgstr "Testdruck"
 msgid "Test print sent."
 msgstr "Testdruck ist unterwegs."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Testing…"
 msgstr "Wird getestet…"
 
@@ -7153,10 +7192,14 @@ msgstr "Die Adresse oder der Schlüssel enthält Zeichen, die sich nicht senden 
 
 #. placeholder {0}: NAMES[name]
 #: src/features/settings/Integrations.tsx
-msgid "The address people reach {0} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
-msgstr "Die Adresse, unter der Leute {0} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher."
+#~ msgid "The address people reach {0} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
+#~ msgstr "Die Adresse, unter der Leute {0} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
+msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher."
+
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."
 msgstr "Die Adresse wird weitergeleitet, meist auf eine Anmeldeseite vor der App. Verwende eine Adresse, die die API der App direkt erreicht."
 
@@ -7199,8 +7242,13 @@ msgstr "Der Randstreifen, der auf diesem Drucker übrig bleibt, ist für den Cod
 #. placeholder {0}: NAMES[name]
 #. placeholder {1}: `https://${EXAMPLE_HOST[name]}.example.invalid`
 #: src/features/settings/Integrations.tsx
-msgid "The base address of {0}, without /api, for example {1}. Internal. Only admins see this address."
-msgstr "Die Basisadresse von {0}, ohne /api, zum Beispiel {1}. Intern. Nur Admins sehen diese Adresse."
+#~ msgid "The base address of {0}, without /api, for example {1}. Internal. Only admins see this address."
+#~ msgstr "Die Basisadresse von {0}, ohne /api, zum Beispiel {1}. Intern. Nur Admins sehen diese Adresse."
+
+#. placeholder {0}: `https://${EXAMPLE_HOST[app]}.example.invalid`
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "The base address of {name}, without /api, for example {0}. Internal. Only admins see this address."
+msgstr "Die Basisadresse von {name}, ohne /api, zum Beispiel {0}. Intern. Nur Admins sehen diese Adresse."
 
 #: src/shell/SignIn.tsx
 msgid "The bootstrap key no longer works because an admin key exists. Sign in with that key."
@@ -8331,7 +8379,7 @@ msgstr "Das Band ist leer. Lege ein neues Band ein und versuche es erneut."
 msgid "The tape is empty. Put in a new tape and try again."
 msgstr "Das Band ist leer. Lege ein neues ein und versuche es erneut."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The test could not be run."
 msgstr "Der Test konnte nicht ausgeführt werden."
 
@@ -8559,7 +8607,7 @@ msgstr "Das ist keine gültige Adresse."
 msgid "This is not a valid sheet type export."
 msgstr "Das ist kein gültiger Export eines Bogentyps."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "This is not a valid web address."
 msgstr "Das ist keine gültige Webadresse."
 
@@ -8828,7 +8876,7 @@ msgstr "Zeit"
 msgid "Time zone"
 msgstr "Zeitzone"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Timeout (seconds)"
 msgstr "Zeitlimit (Sekunden)"
 
@@ -8841,7 +8889,7 @@ msgctxt "label part"
 msgid "Title"
 msgstr "Titel"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Token"
 msgstr "Token"
 
@@ -9065,6 +9113,10 @@ msgstr "zum Ändern die Vorgabe lösen"
 msgid "Unprintable margins"
 msgstr "Nicht bedruckbare Ränder"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Unsaved"
+msgstr "Nicht gespeichert"
+
 #: src/features/printers/roll.ts
 msgid "Unsupported roll loaded: {inline}"
 msgstr "Nicht unterstützte Rolle eingelegt: {inline}"
@@ -9131,11 +9183,11 @@ msgstr "Nimm einen Schlüssel mit dem Bereich print, beschränkt auf den Drucker
 msgid "Use a reserved cell instead"
 msgstr "Stattdessen reservierte Zelle nutzen"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Use an http or https address without a user name or password."
 msgstr "Nimm eine http- oder https-Adresse ohne Benutzername und Passwort."
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Use at most 2048 characters."
 msgstr "Nimm höchstens 2048 Zeichen."
 
@@ -9415,8 +9467,8 @@ msgid "Where a label corner would touch the scale, its corner mark is left out; 
 msgstr "Wo eine Etikettenecke die Skala berühren würde, entfällt ihre Eckmarke; die Lückenlinien und die Skala zeigen den Schnitt."
 
 #: src/features/settings/Integrations.tsx
-msgid "Where an item's page lives for people, for example on your own domain. Without it the hub shows no \"Open in\" link. It never changes the address the hub itself uses to reach the integration."
-msgstr "Wo die Seite eines Eintrags für Leute liegt, zum Beispiel auf deiner eigenen Domain. Ohne sie zeigt der Hub keinen \"In … öffnen\"-Link. Die Adresse, über die der Hub selbst die Integration erreicht, ändert sich dadurch nie."
+#~ msgid "Where an item's page lives for people, for example on your own domain. Without it the hub shows no \"Open in\" link. It never changes the address the hub itself uses to reach the integration."
+#~ msgstr "Wo die Seite eines Eintrags für Leute liegt, zum Beispiel auf deiner eigenen Domain. Ohne sie zeigt der Hub keinen \"In … öffnen\"-Link. Die Adresse, über die der Hub selbst die Integration erreicht, ändert sich dadurch nie."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
@@ -9467,7 +9519,7 @@ msgstr "Breite"
 msgid "Will be removed when you save"
 msgstr "Wird beim Speichern entfernt"
 
-#: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Works"
 msgstr "Funktioniert"
 
@@ -9536,6 +9588,10 @@ msgstr "Gewünscht war {0}, aber der Drucker meldet, dass die Seite aus {1} eing
 #: src/features/printers/RollColourPrompt.tsx
 msgid "You can set the colour later on this page."
 msgstr "Du kannst die Farbe später auf dieser Seite festlegen."
+
+#: src/features/settings/integrations/useUnsavedGuard.tsx
+msgid "You changed settings here and did not save them. If you leave now, the changes are lost."
+msgstr "Du hast hier Einstellungen geändert und nicht gespeichert. Wenn du jetzt gehst, gehen die Änderungen verloren."
 
 #: src/features/archive/TypeDetail.tsx
 msgid "You installed catalog version {installed} and have not changed this type. Version {revision} changes these measurements. Sheets you already made keep the version they were created with."

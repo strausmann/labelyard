@@ -33,6 +33,7 @@ import { CartPage } from "../features/lookup/CartPage";
 import { AssetPage, LocPage, LookupPage, ProductPage, SpoolPage } from "../features/lookup/ItemView";
 import { AccessKeys } from "../features/settings/AccessKeys";
 import { Integrations } from "../features/settings/Integrations";
+import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/settings/integrations/IntegrationSettingsPage";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";
@@ -250,6 +251,8 @@ const routeTree = rootRoute.addChildren([
     settingsChild("/", General),
     settingsChild("/printers", SettingsPrinters),
     settingsChild("/integrations", Integrations),
+    settingsChild("/integrations/$app", IntegrationSettingsIndex),
+    settingsChild("/integrations/$app/$tab", IntegrationSettingsPage),
     settingsChild("/access", AccessKeys),
     settingsChild("/jobs", Jobs),
     settingsChild("/system", System),
