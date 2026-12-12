@@ -111,3 +111,15 @@ def test_cache_invalidate_drops_only_that_name() -> None:
 
 def test_cache_unknown_name_is_a_miss() -> None:
     assert StatusCache(clock=_Clock()).get("grocy") is None
+
+
+def test_cache_drops_a_put_from_before_an_invalidate() -> None:
+    cache = StatusCache(clock=_Clock())
+    started = cache.generation("grocy")
+    cache.invalidate("grocy")
+    assert cache.put("grocy", "stale", started) is False
+    assert cache.get("grocy") is None
+    assert cache.put("grocy", "fresh", cache.generation("grocy")) is True
+    assert cache.get("grocy") == "fresh"
+    # Another name's generation is untouched.
+    assert cache.put("snipeit", "s", 0) is True

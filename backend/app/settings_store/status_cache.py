@@ -17,6 +17,11 @@ class StatusCache:
         self.ttl = ttl
         self._clock = clock
         self._entries: dict[str, tuple[float, Any]] = {}
+        self._generations: dict[str, int] = {}
+
+    def generation(self, name: str) -> int:
+        """Read before a probe starts; ``put`` refuses the result if ``invalidate`` ran since."""
+        return self._generations.get(name, 0)
 
     def get(self, name: str) -> Any | None:
         entry = self._entries.get(name)
@@ -28,8 +33,13 @@ class StatusCache:
             return None
         return value
 
-    def put(self, name: str, value: Any) -> None:
+    def put(self, name: str, value: Any, generation: int | None = None) -> bool:
+        """Store ``value``; a stale ``generation`` (a save came in since) drops the write."""
+        if generation is not None and generation != self.generation(name):
+            return False
         self._entries[name] = (self._clock(), value)
+        return True
 
     def invalidate(self, name: str) -> None:
+        self._generations[name] = self.generation(name) + 1
         self._entries.pop(name, None)

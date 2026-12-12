@@ -271,8 +271,9 @@ async def integrations_status(
     async def one(name: str) -> IntegrationStatus:
         if not refresh and (hit := cache.get(name)) is not None:
             return hit  # type: ignore[no-any-return]
+        generation = cache.generation(name)
         fresh = await _integration_status(store, name)
-        cache.put(name, fresh)
+        cache.put(name, fresh, generation)
         return fresh
 
     return list(await asyncio.gather(*(one(name) for name in INTEGRATIONS)))

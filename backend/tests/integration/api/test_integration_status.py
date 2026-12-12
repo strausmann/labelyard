@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from uuid import uuid4
 
 import app.models  # noqa: F401
@@ -215,3 +216,31 @@ async def test_status_requires_admin(api_client_with_seed) -> None:
         await s.commit()
     resp = await api_client_with_seed.get(STATUS, headers={"X-Label-Hub-Key": plaintext})
     assert resp.status_code == 403
+
+
+async def test_probe_in_flight_during_save_is_not_cached(client) -> None:
+    await _put(client, {"integrations.grocy.url": GROCY, "integrations.grocy.api_key": "k3y-test"})
+    started = asyncio.Event()
+    release = asyncio.Event()
+    new_grocy = "https://grocy-new.example.invalid"
+
+    async def held(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await release.wait()
+        return httpx.Response(200)
+
+    with respx.mock() as router:
+        old = router.get(GROCY_INFO).mock(side_effect=held)
+        new = router.get(f"{new_grocy}/api/system/info").respond(200)
+        in_flight = asyncio.create_task(client.get(STATUS))
+        await asyncio.wait_for(started.wait(), 5)
+        await _put(
+            client, {"integrations.grocy.url": new_grocy, "integrations.grocy.api_key": "k3y-test"}
+        )
+        release.set()
+        await asyncio.wait_for(in_flight, 5)
+        assert old.call_count == 1
+        by_name = _by_name(await client.get(STATUS))
+        # The old-URL answer was not cached: the next call probes the new URL.
+        assert new.call_count == 1
+        assert by_name["grocy"]["state"] == "connected"
