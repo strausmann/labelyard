@@ -7424,6 +7424,10 @@ msgstr "The cells could not be resolved."
 msgid "The cells could not be un-marked."
 msgstr "The cells could not be un-marked."
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "The check could not be run."
+msgstr "The check could not be run."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "The check page printed. Measure the crossings again: each one should be within 0.5 mm."
 msgstr "The check page printed. Measure the crossings again: each one should be within 0.5 mm."

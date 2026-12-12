@@ -85,10 +85,11 @@ export function IntegrationsOverview() {
             <Tile key={app} app={app} status={status.data?.find((s) => s.name === app)} views={settings.data} />
           ))}
         </ul>
-        <div>
+        <div className="flex flex-col items-start gap-2">
           <Button onPress={() => check.mutate()} isDisabled={check.isPending} className={SECONDARY_BUTTON}>
             {check.isPending ? t`Checking…` : t`Check now`}
           </Button>
+          {check.isError ? <p role="alert">{t`The check could not be run.`}</p> : null}
         </div>
       </Section>
       <ClientList />

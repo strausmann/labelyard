@@ -7424,6 +7424,10 @@ msgstr "Die Zellen konnten nicht geklärt werden."
 msgid "The cells could not be un-marked."
 msgstr "Die Markierung der Zellen konnte nicht aufgehoben werden."
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgid "The check could not be run."
+msgstr "Die Prüfung konnte nicht ausgeführt werden."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "The check page printed. Measure the crossings again: each one should be within 0.5 mm."
 msgstr "Die Kontrollseite ist gedruckt. Miss die Kreuzungen noch einmal: Jede sollte innerhalb von 0,5 mm liegen."

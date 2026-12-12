@@ -5,7 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
-import { KEY_ADMIN, KEY_KEPT, mockApi, settingsList } from "../../test-api";
+import { KEY_ADMIN, KEY_KEPT, mockApi, respond, settingsList } from "../../test-api";
 
 // Only `Date` is frozen (promises, timers and react-query keep running): a minute that rolls over between building
 // a fixture and rendering it would turn "2 min ago" into "3 min ago".
@@ -116,6 +116,17 @@ describe("the integrations overview", () => {
     expect(calls.filter((c) => c.path.endsWith("/integrations/status")).every((c) => !c.search.includes("refresh"))).toBe(true);
     await user.click(screen.getByRole("button", { name: "Check now" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/integrations/status") && c.search === "?refresh=true")).toBe(true));
+  });
+
+  it("Check now says so when the check fails", async () => {
+    const user = userEvent.setup();
+    let fail = false;
+    const { tiles } = await open(() => (fail ? (respond(500, { detail: "boom" }) as unknown as Row[]) : mixed()));
+    await within(tiles.parentElement as HTMLElement).findByText("Connected");
+    fail = true;
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    expect(await screen.findByText("The check could not be run.")).toBeVisible();
+    expect(screen.getAllByRole("alert").some((a) => a.textContent === "The check could not be run.")).toBe(true);
   });
 
   it("lists the clients below the tiles, unchanged", async () => {

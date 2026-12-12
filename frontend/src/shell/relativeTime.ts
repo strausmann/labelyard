@@ -68,9 +68,9 @@ function localDay(date: Date, timeZone: string): { day: number; year: number } {
 
 /**
  * When a job was made, the way the Overview and the Jobs list say it (one helper, so both agree): under a minute
- * "Just now", under an hour minutes, the rest of today hours, yesterday with its time, then the date, with the
- * year when it is not this year. The year wins over "yesterday", so New Year's Eve seen on 1 January carries its
- * year. Days are read in `timeZone` (the hub's), not the browser's.
+ * "Just now", under an hour minutes, the rest of today hours, yesterday with its time, then the date. Yesterday
+ * stays relative across New Year ("Yesterday 23:50" on 1 January); the year appears only for older dates outside
+ * the current year. Days are read in `timeZone` (the hub's), not the browser's.
  */
 export function formatRelative(iso: string, now: Date, locale: string, timeZone: string, words: RelativeWords): RelativeTime {
   const date = new Date(iso);
