@@ -825,7 +825,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
 
       test("web_url field stays in view with the keyboard open", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/spoolman/connection");
         // Spoolman has no web address in the e2e hub, so its field is empty and editable (Snipe-IT's comes from the container).
         const card = page.getByRole("group", { name: "Spoolman" });
         const field = card.getByRole("textbox", { name: "Public web address" });
@@ -845,7 +845,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
 
       test("Grocy labels: a printer list and the Save button can be brought into sight (inline panel, page scrolls)", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const recipe = panel.getByRole("group", { name: "Recipe" });
         const printer = recipe.getByRole("button", { name: /Printer$/ });
@@ -875,7 +875,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
 
       test("Grocy labels: the sheet type list of a page printer and the Save button can be brought into sight", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const battery = panel.getByRole("group", { name: "Battery" });
         const printer = battery.getByRole("button", { name: /Printer$/ });
@@ -899,7 +899,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
       test("Select: with the keyboard up, a select near the bottom shows its trigger and first option in sight", async () => {
         test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const printer = panel.getByRole("group", { name: "Recipe" }).getByRole("button", { name: /Printer$/ });
         await printer.scrollIntoViewIfNeeded();

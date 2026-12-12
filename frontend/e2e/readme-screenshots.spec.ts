@@ -342,7 +342,7 @@ const VIEWS: View[] = [
     name: "grocy-labels",
     phone: false,
     open: async (page, text) => {
-      await page.goto("/settings/integrations");
+      await page.goto("/settings/integrations/grocy/labels");
       const panel = page.getByRole("group", { name: text.grocyLabels });
       await expect(panel).toBeVisible();
       // Bring the panel's top below the sticky top bar.
@@ -350,19 +350,19 @@ const VIEWS: View[] = [
     },
   },
   {
-    // #247: the Snipe-IT card with the public web address the e2e hub gets from the container (locked), the badge that says
+    // #247: the Snipe-IT connection with the public web address the e2e hub gets from the container (locked), the badge that says
     // links are shown, and the host they open on.
     name: "web-address",
     phone: false,
     only: "desktop",
     site: false,
     open: async (page) => {
-      await page.goto("/settings/integrations");
+      await page.goto("/settings/integrations/snipeit/connection");
       const card = page.getByRole("group", { name: "Snipe-IT" });
       await expect(card.getByRole("textbox", { name: "Public web address" })).toHaveValue("https://assets.example.invalid");
       await expect(card.getByText("Links shown")).toBeVisible();
-      // Bring the callout above the cards below the sticky top bar: it and the cards fill the view.
-      await page.getByRole("note").first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
+      // Bring the card below the sticky top bar.
+      await card.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
     },
   },
   {

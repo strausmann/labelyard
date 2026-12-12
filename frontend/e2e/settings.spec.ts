@@ -61,7 +61,7 @@ test.describe.serial("settings", () => {
 
   test("locked env value cannot be edited", async () => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/settings/integrations");
+    await page.goto("/settings/integrations/grocy/connection");
     const grocy = page.getByRole("group", { name: "Grocy" });
     const url = grocy.getByRole("textbox", { name: "Address the hub uses" });
     await expect(url).toHaveValue("http://grocy.example.invalid");
@@ -90,7 +90,7 @@ test.describe.serial("settings", () => {
   test("integrations: enable the Grocy label webhook and map the stock entry layout", async () => {
     try {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto("/settings/integrations");
+      await page.goto("/settings/integrations/grocy/labels");
       const panel = page.getByRole("group", { name: "Grocy labels" });
       const enabled = panel.getByRole("switch", { name: "Print Grocy's labels" });
       await expect(enabled).not.toBeChecked();
@@ -146,7 +146,7 @@ test.describe.serial("settings", () => {
     };
     try {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto("/settings/integrations");
+      await page.goto("/settings/integrations/grocy/labels");
       const panel = page.getByRole("group", { name: "Grocy labels" });
       const battery = panel.getByRole("group", { name: "Battery" });
       await expect(battery.getByRole("button", { name: /Sheet type$/ })).toHaveCount(0);

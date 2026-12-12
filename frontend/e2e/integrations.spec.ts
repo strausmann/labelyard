@@ -134,9 +134,8 @@ test.describe("Spoolman spool list (#383)", () => {
 test.describe("Spoolman label fields", () => {
   test("the Spoolman label fields keep a changed key", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/settings/integrations");
-    const card = page.getByRole("group", { name: "Spoolman" });
-    await card.getByRole("button", { name: "Label fields" }).click();
+    await page.goto("/settings/integrations/spoolman/labels");
+    const card = page.getByRole("group", { name: "Label fields" });
     const field = card.getByRole("textbox", { name: "Pressure advance field" });
     await expect(field).toHaveValue("flowdynamics");
     await field.fill("pa_k");
@@ -145,7 +144,6 @@ test.describe("Spoolman label fields", () => {
     await shot(page, "t15h-spoolman-fields-1280.png", true);
 
     await page.reload();
-    await card.getByRole("button", { name: "Label fields" }).click();
     await expect(card.getByRole("textbox", { name: "Pressure advance field" })).toHaveValue("pa_k");
 
     await page.setViewportSize({ width: 390, height: 844 });
