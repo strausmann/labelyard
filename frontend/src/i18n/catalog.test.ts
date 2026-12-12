@@ -5,25 +5,31 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** Minimal .po reader: returns msgid -> msgstr for non-obsolete, non-header entries. */
+/** Minimal .po reader: returns msgid -> msgstr for non-obsolete, non-header entries; an entry with a msgctxt is keyed `ctx\u0004id`, as gettext does. */
 function readPo(locale: string): Map<string, string> {
   const text = readFileSync(resolve(__dirname, "locales", locale, "messages.po"), "utf8");
   const entries = new Map<string, string>();
   let id: string | null = null;
+  let ctx: string | null = null;
   let str: string | null = null;
   let target: "id" | "str" | null = null;
   const unquote = (s: string) => JSON.parse(s) as string;
   const flush = () => {
-    if (id !== null && id !== "") entries.set(id, str ?? "");
+    if (id !== null && id !== "") entries.set(ctx === null ? id : `${ctx}\u0004${id}`, str ?? "");
     id = null;
+    ctx = null;
     str = null;
     target = null;
   };
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (line.startsWith("#~")) continue; // obsolete
-    if (line.startsWith("msgid ")) {
+    if (line.startsWith("msgctxt ")) {
       flush();
+      ctx = unquote(line.slice(8));
+    } else if (line.startsWith("msgid ")) {
+      // A msgctxt belongs to the entry that follows it: flush only when no msgctxt opened this entry.
+      if (ctx === null) flush();
       id = unquote(line.slice(6));
       target = "id";
     } else if (line.startsWith("msgstr ")) {
@@ -86,5 +92,7 @@ describe("message catalogues", () => {
 
   it("the ambiguous 'Set up' is not a live message id", () => {
     expect(readPo("en").has("Set up")).toBe(false);
+    // The action has its own context and its own German word.
+    expect(readPo("de").get("integration action\u0004Set up")).toBe("Einrichten");
   });
 });

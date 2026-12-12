@@ -2078,10 +2078,6 @@ msgstr "bestätigt"
 msgid "Connect an app"
 msgstr "Eine App anbinden"
 
-#: src/features/settings/Integrations.tsx
-#~ msgid "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
-#~ msgstr "Verbinde die Apps, aus denen Etiketten entstehen. Ein Geheimnis gehört zu der URL, mit der es gespeichert wurde: Ändert sich die URL, gibst du das Geheimnis erneut ein."
-
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
 msgstr "Verbinde die Apps, aus denen Etiketten entstehen. Öffne eine Integration, um ihre Verbindung, ihre öffentliche Webadresse und ihre Etiketten zu ändern."
@@ -6489,6 +6485,7 @@ msgid "Set the URL first; a secret belongs to its URL."
 msgstr "Setze zuerst die URL; ein Geheimnis gehört zu seiner URL."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
+msgctxt "integration action"
 msgid "Set up"
 msgstr "Einrichten"
 
@@ -7287,11 +7284,6 @@ msgstr "Die Adresse oder die Zertifikatseinstellung ist nicht gültig."
 msgid "The address or the key contains characters that cannot be sent."
 msgstr "Die Adresse oder der Schlüssel enthält Zeichen, die sich nicht senden lassen."
 
-#. placeholder {0}: NAMES[name]
-#: src/features/settings/Integrations.tsx
-#~ msgid "The address people reach {0} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
-#~ msgstr "Die Adresse, unter der Leute {0} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher."
-
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
 msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher."
@@ -7335,12 +7327,6 @@ msgstr "Das Trägerdesign dieses Typs wurde hier geändert und weicht vom Katalo
 #: src/features/archive/MarginPlacement.tsx
 msgid "The band left on this printer is too shallow or too short for the code."
 msgstr "Der Randstreifen, der auf diesem Drucker übrig bleibt, ist für den Code zu schmal oder zu kurz."
-
-#. placeholder {0}: NAMES[name]
-#. placeholder {1}: `https://${EXAMPLE_HOST[name]}.example.invalid`
-#: src/features/settings/Integrations.tsx
-#~ msgid "The base address of {0}, without /api, for example {1}. Internal. Only admins see this address."
-#~ msgstr "Die Basisadresse von {0}, ohne /api, zum Beispiel {1}. Intern. Nur Admins sehen diese Adresse."
 
 #. placeholder {0}: `https://${EXAMPLE_HOST[app]}.example.invalid`
 #: src/features/settings/integrations/ConnectionTab.tsx
@@ -9586,10 +9572,6 @@ msgstr "Wenn du einen neuen Bogen aktivierst, bittet dich der Hub, ihn umzudrehe
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where a label corner would touch the scale, its corner mark is left out; the gap lines and the scale show the cut."
 msgstr "Wo eine Etikettenecke die Skala berühren würde, entfällt ihre Eckmarke; die Lückenlinien und die Skala zeigen den Schnitt."
-
-#: src/features/settings/Integrations.tsx
-#~ msgid "Where an item's page lives for people, for example on your own domain. Without it the hub shows no \"Open in\" link. It never changes the address the hub itself uses to reach the integration."
-#~ msgstr "Wo die Seite eines Eintrags für Leute liegt, zum Beispiel auf deiner eigenen Domain. Ohne sie zeigt der Hub keinen \"In … öffnen\"-Link. Die Adresse, über die der Hub selbst die Integration erreicht, ändert sich dadurch nie."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."

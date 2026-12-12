@@ -53,7 +53,7 @@ function Tile({ app, status, views }: { app: IntegrationApp; status: Integration
       {urlLocked ? <p className="text-small text-ink-2">{t`Address set by ${`LABELYARD_${app.toUpperCase()}_URL`}`}</p> : null}
       <div className="mt-auto pt-1">
         <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className={notSetUp ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
-          {notSetUp ? t`Set up` : t`Settings`}
+          {notSetUp ? t({ message: "Set up", context: "integration action" }) : t`Settings`}
         </Link>
       </div>
     </li>

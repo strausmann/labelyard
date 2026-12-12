@@ -2078,10 +2078,6 @@ msgstr "confirmed"
 msgid "Connect an app"
 msgstr "Connect an app"
 
-#: src/features/settings/Integrations.tsx
-#~ msgid "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
-#~ msgstr "Connect the apps that labels are made from. A secret belongs to the URL it was saved with: change the URL and you enter the secret again."
-
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
 msgstr "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
@@ -6489,6 +6485,7 @@ msgid "Set the URL first; a secret belongs to its URL."
 msgstr "Set the URL first; a secret belongs to its URL."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
+msgctxt "integration action"
 msgid "Set up"
 msgstr "Set up"
 
@@ -7287,11 +7284,6 @@ msgstr "The address or the certificate setting is not valid."
 msgid "The address or the key contains characters that cannot be sent."
 msgstr "The address or the key contains characters that cannot be sent."
 
-#. placeholder {0}: NAMES[name]
-#: src/features/settings/Integrations.tsx
-#~ msgid "The address people reach {0} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
-#~ msgstr "The address people reach {0} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
-
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
 msgstr "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
@@ -7335,12 +7327,6 @@ msgstr "The backing design of this type was changed here and differs from the ca
 #: src/features/archive/MarginPlacement.tsx
 msgid "The band left on this printer is too shallow or too short for the code."
 msgstr "The band left on this printer is too shallow or too short for the code."
-
-#. placeholder {0}: NAMES[name]
-#. placeholder {1}: `https://${EXAMPLE_HOST[name]}.example.invalid`
-#: src/features/settings/Integrations.tsx
-#~ msgid "The base address of {0}, without /api, for example {1}. Internal. Only admins see this address."
-#~ msgstr "The base address of {0}, without /api, for example {1}. Internal. Only admins see this address."
 
 #. placeholder {0}: `https://${EXAMPLE_HOST[app]}.example.invalid`
 #: src/features/settings/integrations/ConnectionTab.tsx
@@ -9586,10 +9572,6 @@ msgstr "When you activate a new sheet, the hub asks you to turn it over and prin
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where a label corner would touch the scale, its corner mark is left out; the gap lines and the scale show the cut."
 msgstr "Where a label corner would touch the scale, its corner mark is left out; the gap lines and the scale show the cut."
-
-#: src/features/settings/Integrations.tsx
-#~ msgid "Where an item's page lives for people, for example on your own domain. Without it the hub shows no \"Open in\" link. It never changes the address the hub itself uses to reach the integration."
-#~ msgstr "Where an item's page lives for people, for example on your own domain. Without it the hub shows no \"Open in\" link. It never changes the address the hub itself uses to reach the integration."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
