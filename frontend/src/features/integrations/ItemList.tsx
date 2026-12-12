@@ -3,19 +3,21 @@
 
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
-import { useLingui as useMacroLingui } from "@lingui/react/macro";
+import { Trans, useLingui as useMacroLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "react-aria-components";
+import { ExternalLinkIcon } from "../../shell/icons";
 import { FIELD } from "../../shell/SignIn";
 import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
-import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, useContentTypeLabel } from "../lookup/apps";
+import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel } from "../lookup/apps";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
+import { useIsAdmin } from "./api";
 import { byLabelOrder, distinctItems, swatchBackground, useItemList, type LookupHit } from "./listApi";
 
 /** Typing settles for this long before the list asks again. */
@@ -39,6 +41,8 @@ export function ItemList({ app }: { app: LookupApp }) {
   const { t } = useMacroLingui();
   const { _ } = useLingui();
   const id = useId();
+  const appName = useAppName()(app);
+  const admin = useIsAdmin();
   const cart = useCart();
   const [filter, setFilter] = useState("");
   const query = useDebounced(filter.trim(), FILTER_DEBOUNCE_MS);
@@ -76,6 +80,8 @@ export function ItemList({ app }: { app: LookupApp }) {
   const total = pages[0]?.total ?? 0;
   const truncated = pages.some((p) => p.truncated);
   const shownSelected = items.filter((item) => selected.has(item.id)).length;
+  // A row links to its item in the app only with a public web address (#243); without any, an admin is told where to set it.
+  const anyLink = items.some((item) => safeHref(item.url) !== null);
   const allShown = items.length > 0 && shownSelected === items.length;
 
   useEffect(() => {
@@ -244,10 +250,30 @@ export function ItemList({ app }: { app: LookupApp }) {
             <p className="text-ink-2">{query === "" ? t`Nothing here yet.` : t`Nothing matches.`}</p>
           ) : null}
 
+          {items.length > 0 && anyLink ? (
+            <p className="m-0 flex items-center gap-2 text-small text-ink-2">
+              <span className="text-link">
+                <ExternalLinkIcon width={16} height={16} />
+              </span>
+              {t`Opens the item in ${appName} in a new tab.`}
+            </p>
+          ) : null}
+          {items.length > 0 && !anyLink && admin ? (
+            <p className="m-0 text-small text-ink-2">
+              <Trans>
+                No public web address is set for {appName}, so the rows have no link to it. Set one under{" "}
+                <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className="text-link underline underline-offset-2">
+                  Settings › Integrations › {appName}
+                </Link>
+                .
+              </Trans>
+            </p>
+          ) : null}
+
           {items.length > 0 ? (
             <ul aria-label={_(HEADING[app])} className={`m-0 flex list-none flex-col p-0 ${list.isPlaceholderData ? "opacity-60" : ""}`}>
               {items.map((item) => (
-                <ItemRow key={item.id} app={app} item={item} checked={selected.has(item.id)} onToggle={(on) => toggle(item, on)} />
+                <ItemRow key={item.id} app={app} appName={appName} item={item} checked={selected.has(item.id)} onToggle={(on) => toggle(item, on)} />
               ))}
             </ul>
           ) : null}
@@ -264,9 +290,11 @@ export function ItemList({ app }: { app: LookupApp }) {
   );
 }
 
-function ItemRow({ app, item, checked, onToggle }: { app: LookupApp; item: LookupHit; checked: boolean; onToggle: (on: boolean) => void }) {
+function ItemRow({ app, appName, item, checked, onToggle }: { app: LookupApp; appName: string; item: LookupHit; checked: boolean; onToggle: (on: boolean) => void }) {
   const { t } = useMacroLingui();
   const swatch = swatchBackground(item.colors ?? []);
+  // The same http(s) check as every other outward link: a stored or hostile address never becomes a `javascript:` href.
+  const href = safeHref(item.url);
   const facts = [
     item.detail,
     item.remaining_g !== null && item.remaining_g !== undefined ? t`${item.remaining_g} g left` : null,
@@ -286,12 +314,24 @@ function ItemRow({ app, item, checked, onToggle }: { app: LookupApp; item: Looku
       <code className="w-12 shrink-0 text-code tabular-nums" title={item.id}>
         #{item.id}
       </code>
-      <span className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
         <Link to="/lookup/$app/$id" params={{ app, id: item.id }} className="truncate font-bold text-ink hover:underline">
           {item.name}
         </Link>
         {facts.length > 0 ? <span className="truncate text-small text-ink-2">{facts.join(" · ")}</span> : null}
       </span>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={t`Open in ${appName}`}
+          aria-label={t`Open ${item.name} in ${appName} (opens in a new tab)`}
+          className="press -my-2 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-r2 text-link"
+        >
+          <ExternalLinkIcon width={20} height={20} />
+        </a>
+      ) : null}
     </li>
   );
 }

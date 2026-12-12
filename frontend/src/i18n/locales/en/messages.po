@@ -4371,6 +4371,10 @@ msgstr "No probable misreads."
 msgid "No public URL is set for this hub, so the address starts with <public-url>. Set LABELYARD_PUBLIC_URL in the container."
 msgstr "No public URL is set for this hub, so the address starts with <public-url>. Set LABELYARD_PUBLIC_URL in the container."
 
+#: src/features/integrations/ItemList.tsx
+msgid "No public web address is set for {appName}, so the rows have no link to it. Set one under <0>Settings › Integrations › {appName}</0>."
+msgstr "No public web address is set for {appName}, so the rows have no link to it. Set one under <0>Settings › Integrations › {appName}</0>."
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "no purpose"
 msgstr "no purpose"
@@ -4962,6 +4966,11 @@ msgstr "Only these printers"
 msgid "Open"
 msgstr "Open"
 
+#. placeholder {0}: item.name
+#: src/features/integrations/ItemList.tsx
+msgid "Open {0} in {appName} (opens in a new tab)"
+msgstr "Open {0} in {appName} (opens in a new tab)"
+
 #. placeholder {0}: label.id
 #: src/features/search/lookupSource.ts
 msgid "Open {0} in {name}"
@@ -4992,6 +5001,7 @@ msgstr "Open cart"
 msgid "Open check sheet"
 msgstr "Open check sheet"
 
+#: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
 msgid "Open in {appName}"
 msgstr "Open in {appName}"
@@ -5043,6 +5053,10 @@ msgstr "Open the printer settings, enter the SNMP community again, then save the
 #: src/features/jobs/PageJobInfo.tsx
 msgid "Open the sheet"
 msgstr "Open the sheet"
+
+#: src/features/integrations/ItemList.tsx
+msgid "Opens the item in {appName} in a new tab."
+msgstr "Opens the item in {appName} in a new tab."
 
 #: src/features/about/DependencyLicences.tsx
 msgid "Operating system packages of the image are listed in its SBOM; their licence texts are in /usr/share/doc inside the image."

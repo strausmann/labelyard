@@ -131,6 +131,27 @@ test.describe("Spoolman spool list (#383)", () => {
   });
 });
 
+test.describe("Spoolman list links (#243)", () => {
+  test.use({ serviceWorkers: "block" });
+  test("a row with a web address opens the spool in Spoolman in a new tab", async ({ signedInPage: page }) => {
+    // The mock hub has no public web address; the listing is answered as the hub does once one is set.
+    await page.route(/\/api\/v1\/lookup\/spoolman\?/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: { id: string; url?: string | null }[] };
+      for (const item of body.items) item.url = `https://spools.example.com/spool/show/${item.id}`;
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/integrations/spoolman");
+    const first = page.getByRole("list", { name: "All spools" }).getByRole("listitem").first();
+    const link = first.getByRole("link", { name: /^Open .* in Spoolman \(opens in a new tab\)$/ });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", /^https:\/\/spools\.example\.com\/spool\/show\/\d+$/);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  });
+});
+
 test.describe("Spoolman label fields", () => {
   test("the Spoolman label fields keep a changed key", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });

@@ -4371,6 +4371,10 @@ msgstr "Nichts wohl falsch abgelesen."
 msgid "No public URL is set for this hub, so the address starts with <public-url>. Set LABELYARD_PUBLIC_URL in the container."
 msgstr "Für diesen Hub ist keine öffentliche URL gesetzt, deshalb beginnt die Adresse mit <public-url>. Setze LABELYARD_PUBLIC_URL im Container."
 
+#: src/features/integrations/ItemList.tsx
+msgid "No public web address is set for {appName}, so the rows have no link to it. Set one under <0>Settings › Integrations › {appName}</0>."
+msgstr "Für {appName} ist keine öffentliche Webadresse gesetzt, deshalb haben die Zeilen keinen Link dorthin. Setze sie unter <0>Einstellungen › Integrationen › {appName}</0>."
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "no purpose"
 msgstr "kein Zweck"
@@ -4962,6 +4966,11 @@ msgstr "Nur diese Drucker"
 msgid "Open"
 msgstr "Öffnen"
 
+#. placeholder {0}: item.name
+#: src/features/integrations/ItemList.tsx
+msgid "Open {0} in {appName} (opens in a new tab)"
+msgstr "{0} in {appName} öffnen (öffnet in einem neuen Tab)"
+
 #. placeholder {0}: label.id
 #: src/features/search/lookupSource.ts
 msgid "Open {0} in {name}"
@@ -4992,6 +5001,7 @@ msgstr "Warenkorb öffnen"
 msgid "Open check sheet"
 msgstr "Offener Kontrollbogen"
 
+#: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
 msgid "Open in {appName}"
 msgstr "In {appName} öffnen"
@@ -5043,6 +5053,10 @@ msgstr "Öffne die Druckereinstellungen, gib die SNMP-Community erneut ein, dann
 #: src/features/jobs/PageJobInfo.tsx
 msgid "Open the sheet"
 msgstr "Bogen öffnen"
+
+#: src/features/integrations/ItemList.tsx
+msgid "Opens the item in {appName} in a new tab."
+msgstr "Öffnet den Eintrag in {appName} in einem neuen Tab."
 
 #: src/features/about/DependencyLicences.tsx
 msgid "Operating system packages of the image are listed in its SBOM; their licence texts are in /usr/share/doc inside the image."
