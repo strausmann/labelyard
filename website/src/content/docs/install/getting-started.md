@@ -90,7 +90,7 @@ curl -X POST http://localhost:8000/api/v1/print \
 
 The answer is `202` with a `job_id`; `GET /api/v1/jobs/<job_id>` shows the state. Instead of `data` you can send `"lookup": {"app": "snipeit", "identifier": "123"}` and the hub fetches the label content from the app. The full request body and the error codes are in the [API reference](/developers/api/); the interactive reference is `/docs` on a running hub.
 
-To connect Snipe-IT, Grocy or Spoolman for lookups, open **Settings > Integrations** and enter the address and the key of the app. Changes apply on the next request, without a restart.
+To connect Snipe-IT, Grocy or Spoolman for lookups, open **Settings > Integrations**, pick the app and enter its address and key on the **Connection** tab (Spoolman can also sit behind Basic auth or a key header). Changes apply on the next request, without a restart.
 
 ## 4. Install the web app on a phone
 

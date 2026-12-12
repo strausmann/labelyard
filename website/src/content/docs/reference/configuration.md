@@ -163,7 +163,51 @@ Also set in the web UI; a value set here wins and locks the field there.
 
 Default: empty
 
-Spoolman base address. Spoolman needs no key.
+Spoolman base address. Spoolman itself needs no key; for a proxy in front of it see the authentication settings below.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_SPOOLMAN_AUTH_MODE`
+
+Default: `none`
+
+How the hub signs in to Spoolman: `none` (default), `basic` (username and password) or `header` (one key header). Only the fields of the chosen mode are sent.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_SPOOLMAN_USERNAME`
+
+Default: empty
+
+Username for Basic auth with Spoolman. No colon.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_SPOOLMAN_PASSWORD`
+
+Default: empty
+
+Password for Basic auth with Spoolman. A secret bound to the Spoolman address it was saved with: enter it again when the address changes.
+
+Secret: never logged or shown.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_SPOOLMAN_HEADER_NAME`
+
+Default: empty
+
+Name of the key header the hub sends to Spoolman in `header` mode, for example `X-Access-Key`. An HTTP token of at most 64 characters; headers the client owns (`Host`, `Cookie`, `Accept` and similar) are refused.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_SPOOLMAN_HEADER_VALUE`
+
+Default: empty
+
+Value of the key header in `header` mode. A secret bound to the Spoolman address it was saved with: enter it again when the address changes.
+
+Secret: never logged or shown.
 
 Also set in the web UI; a value set here wins and locks the field there.
 

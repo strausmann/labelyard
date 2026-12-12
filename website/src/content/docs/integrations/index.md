@@ -15,15 +15,15 @@ There are three ways an app and Labelyard work together:
 
 ## Connecting an app
 
-Open **Settings > Integrations** with an admin key. For each app enter its address and, where it needs one, its API key or token, and use the test button to check the connection. The change applies at the next request; no restart.
+Open **Settings > Integrations** with an admin key. The page shows one tile per app with its state: **Connected**, **Access denied** (the app answered but refused the sign-in), **Not reachable** or an error. Open a tile to reach the page of that app, at `/settings/integrations/<app>/<tab>`. Its **Connection** tab takes the address and, where the app needs one, its API key or token, and has a test button that reports the same states. Grocy and Spoolman also have a **Labels** tab. The change applies at the next request; no restart.
 
 The same values can be set as environment variables, for example `LABELYARD_SNIPEIT_URL` and `LABELYARD_SNIPEIT_API_KEY` (all of them are in the [configuration reference](/reference/configuration/)). A variable wins and locks the field in the UI.
 
-A secret belongs to the address it was saved with: when you change an app's address, enter its secret again.
+A secret belongs to the address it was saved with: when you change an app's address, enter its secret again. This holds for Spoolman's password and header value too.
 
 ## Public web address
 
-The address the hub uses to reach an app is often internal (a container name or a LAN host) and is not the one people open. Under **Settings > Integrations**, Snipe-IT, Grocy and Spoolman each have a second field, **Public web address**, for the address people reach the app on, for example `https://inventory.example.com`. Paperless has none, because the hub prints no Paperless items.
+The address the hub uses to reach an app is often internal (a container name or a LAN host) and is not the one people open. On the **Connection** tab of Snipe-IT, Grocy and Spoolman there is a second field, **Public web address**, for the address people reach the app on, for example `https://inventory.example.com`. Paperless has none, because the hub prints no Paperless items.
 
 - **Links:** the "Open in …" link on an item is built from it. While the field is empty there is no link, and the card says "No links shown".
 - **Printed codes:** once it is set, the QR codes on printed labels use it too, because a code scanned with a phone has to lead somewhere the phone can reach. Empty, printed codes stay as they are.

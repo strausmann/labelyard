@@ -53,7 +53,7 @@ Set it as `LABELYARD_WEBHOOK_API_KEY` (or in Settings > Access and keys) and con
 
 `POST /api/v1/webhook/grocy/label` is the address Grocy's own label printer feature calls (`LABEL_PRINTER_WEBHOOK`); set it up as described under [printing Grocy's own labels](/integrations/grocy/#printing-grocys-own-labels). Unlike the two endpoints above it does not use the webhook key. Grocy sends no headers, so an API key with the `print` scope travels in the `token` parameter of the address (see [keys in a URL](/admin/api-keys/#keys-in-a-url)). The `X-Label-Hub-Key` header works too and wins when both are sent.
 
-The printer and the layout come from the mapping of the label's type in **Settings > Integrations**. The hub answers before it prints, within two seconds, because Grocy waits no longer and shows its user the address, key included, when the answer is an error or late.
+The printer and the layout come from the mapping of the label's type in **Settings > Integrations > Grocy > Labels**. The hub answers before it prints, within two seconds, because Grocy waits no longer and shows its user the address, key included, when the answer is an error or late.
 
 | Answer | Meaning |
 |---|---|

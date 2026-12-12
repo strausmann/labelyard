@@ -59,8 +59,23 @@ grocy_timeout:
   en: 'Seconds to wait for Grocy.'
   de: 'Sekunden, die auf Grocy gewartet wird.'
 spoolman_url:
-  en: 'Spoolman base address. Spoolman needs no key.'
-  de: 'Basisadresse von Spoolman. Spoolman braucht keinen Schlüssel.'
+  en: 'Spoolman base address. Spoolman itself needs no key; for a proxy in front of it see the authentication settings below.'
+  de: 'Basisadresse von Spoolman. Spoolman selbst braucht keinen Schlüssel; für einen Proxy davor siehe die Anmeldeeinstellungen darunter.'
+spoolman_auth_mode:
+  en: 'How the hub signs in to Spoolman: `none` (default), `basic` (username and password) or `header` (one key header). Only the fields of the chosen mode are sent.'
+  de: 'Wie sich der Hub bei Spoolman anmeldet: `none` (Standard), `basic` (Benutzername und Passwort) oder `header` (ein Schlüssel-Header). Gesendet werden nur die Felder des gewählten Modus.'
+spoolman_username:
+  en: 'Username for Basic auth with Spoolman. No colon.'
+  de: 'Benutzername für Basic-Auth bei Spoolman. Ohne Doppelpunkt.'
+spoolman_password:
+  en: 'Password for Basic auth with Spoolman. A secret bound to the Spoolman address it was saved with: enter it again when the address changes.'
+  de: 'Passwort für Basic-Auth bei Spoolman. Ein Geheimnis, gebunden an die Spoolman-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.'
+spoolman_header_name:
+  en: 'Name of the key header the hub sends to Spoolman in `header` mode, for example `X-Access-Key`. An HTTP token of at most 64 characters; headers the client owns (`Host`, `Cookie`, `Accept` and similar) are refused.'
+  de: 'Name des Schlüssel-Headers, den der Hub im Modus `header` an Spoolman sendet, zum Beispiel `X-Access-Key`. Ein HTTP-Token mit höchstens 64 Zeichen; Header, die der Client selbst setzt (`Host`, `Cookie`, `Accept` und ähnliche), werden abgelehnt.'
+spoolman_header_value:
+  en: 'Value of the key header in `header` mode. A secret bound to the Spoolman address it was saved with: enter it again when the address changes.'
+  de: 'Wert des Schlüssel-Headers im Modus `header`. Ein Geheimnis, gebunden an die Spoolman-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.'
 spoolman_web_url:
   en: 'Public address of Spoolman that people open, for example `https://spoolman.example.com`. Links in the web UI and the QR codes printed for Spoolman items use it; empty: no link, and printed codes keep the base address. http or https, no user name or password, no query or fragment.'
   de: 'Öffentliche Adresse von Spoolman, die Menschen öffnen, zum Beispiel `https://spoolman.example.com`. Links in der Weboberfläche und die QR-Codes, die für Spoolman-Einträge gedruckt werden, nutzen sie; leer: kein Link, gedruckte Codes behalten die Basisadresse. http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.'

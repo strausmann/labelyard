@@ -53,7 +53,7 @@ Setz es als `LABELYARD_WEBHOOK_API_KEY` (oder unter Einstellungen > Zugang und S
 
 `POST /api/v1/webhook/grocy/label` ist die Adresse, die Grocys eigene Etikettendrucker-Funktion aufruft (`LABEL_PRINTER_WEBHOOK`); richte sie ein wie unter [Grocys eigene Etiketten drucken](/de/integrations/grocy/#grocys-eigene-etiketten-drucken) beschrieben. Anders als die beiden Endpunkte oben nutzt sie nicht den Webhook-Schlüssel. Grocy schickt keine Header, deshalb steht ein API-Schlüssel mit dem Bereich `print` im Parameter `token` der Adresse (siehe [Schlüssel in einer Adresse](/de/admin/api-keys/#schlüssel-in-einer-adresse)). Der Header `X-Label-Hub-Key` geht auch und gewinnt, wenn beides kommt.
 
-Drucker und Layout kommen aus der Zuordnung der Etikettenart unter **Einstellungen > Integrationen**. Der Hub antwortet vor dem Druck, innerhalb von zwei Sekunden. Grocy wartet nicht länger und zeigt seinem Nutzer die Adresse samt Schlüssel, wenn die Antwort ein Fehler ist oder zu spät kommt.
+Drucker und Layout kommen aus der Zuordnung der Etikettenart unter **Einstellungen > Integrationen > Grocy > Etiketten**. Der Hub antwortet vor dem Druck, innerhalb von zwei Sekunden. Grocy wartet nicht länger und zeigt seinem Nutzer die Adresse samt Schlüssel, wenn die Antwort ein Fehler ist oder zu spät kommt.
 
 | Antwort | Bedeutung |
 |---|---|
