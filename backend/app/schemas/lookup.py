@@ -61,14 +61,18 @@ class LookupHit(BaseModel):
     """One item of a listing or search (#242, #383): enough to recognise and pick it.
 
     ``id`` is ready for ``GET /api/v1/lookup/{app}/{id}`` and for the batch print. The texts
-    come from the integration and are cut like a label's text; there is no link to the
-    integration here, the item view has it.
+    come from the integration and are cut like a label's text. ``url`` is the item's page
+    under the integration's web address, ``None`` without one (ADR 0033).
     """
 
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(description="The identifier the item lookup and the batch print take")
     name: str = Field(description="The item's name, the same title its label carries")
+    url: str | None = Field(
+        default=None,
+        description="The item's page under the integration's web address; null without one",
+    )
     detail: str | None = Field(
         default=None,
         description="One line of context from the integration (for a spool: its material)",

@@ -174,12 +174,14 @@ def _grams(remaining: object) -> int | None:
     return math.floor(float(remaining) + 0.5)
 
 
-def _hit(spool: Mapping[str, Any], spool_id: int) -> LookupHit:
+def _hit(spool: Mapping[str, Any], spool_id: int, base: str) -> LookupHit:
     filament = _obj(spool.get("filament"))
     material, location = filament.get("material"), spool.get("location")
     return LookupHit(
         id=str(spool_id),
         name=_title(spool),
+        # The internal deep link, like the item lookup's; the route rebases it onto ``web_url``.
+        url=f"{base}/spool/show/{spool_id}",
         detail=material if isinstance(material, str) and material.strip() else None,
         location=location if isinstance(location, str) and location.strip() else None,
         remaining_g=_grams(spool.get("remaining_weight")),
@@ -290,7 +292,8 @@ class SpoolmanPlugin(StoreBoundPlugin):
         terms = _terms(query)
         if not terms:
             spools, total, full = await self._list(offset=offset, limit=limit)
-            hits = tuple(_hit(s, i) for s in spools if (i := _spool_id(s)) is not None)
+            base = self._base_url
+            hits = tuple(_hit(s, i, base) for s in spools if (i := _spool_id(s)) is not None)
             if total is None:
                 # No total: a full page may be followed by more, so the list can offer "show more".
                 total = offset + len(spools) + (1 if full else 0)
@@ -310,7 +313,7 @@ class SpoolmanPlugin(StoreBoundPlugin):
         named = {t.spool_id for t in terms if t.spool_id is not None}
         matched.sort(key=lambda found: (found[1] not in named, -found[1]))
         return SearchHits(
-            hits=tuple(_hit(s, i) for s, i in matched[offset : offset + limit]),
+            hits=tuple(_hit(s, i, scan.base_url) for s, i in matched[offset : offset + limit]),
             total=len(matched),
             truncated=scan.truncated,
         )

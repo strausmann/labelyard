@@ -35,6 +35,8 @@ SAMPLES = {
         "/api/v1/lookup/grocy/7",
         "/api/v1/lookup/spoolman/3",
     ],
+    # #243: every hit of a listing or search carries its link.
+    "/api/v1/lookup/{app}": ["/api/v1/lookup/spoolman"],
     "/api/v1/lookup/grocy/batteries/{battery_id}": ["/api/v1/lookup/grocy/batteries/4"],
     "/api/v1/lookup/grocy/chores/{chore_id}": ["/api/v1/lookup/grocy/chores/7"],
     # #248: the stored label of a cell. ``_labelled_sheet`` stores, on the first sheet of its

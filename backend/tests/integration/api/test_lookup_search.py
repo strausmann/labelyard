@@ -61,6 +61,7 @@ async def test_a_page_of_hits_with_defaults(api_client_with_seed) -> None:
             {
                 "id": "12",
                 "name": "Bambu Lab PLA Basic Red",
+                "url": None,
                 "detail": "PLA",
                 "location": "Shelf A",
                 "remaining_g": 851,

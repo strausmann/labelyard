@@ -57,6 +57,15 @@ def _upstream(router: respx.MockRouter) -> None:
         200, json={"battery": {"name": "Smoke Alarm"}, "charge_cycles_count": 2}
     )
     router.get(f"{GROCY}/api/chores/7").respond(200, json={"chore": {"name": "Water Plants"}})
+    # The listing (#243): two spools, newest first; Spoolman reports the total in a header.
+    router.get(f"{SPOOL}/api/v1/spool").respond(
+        200,
+        json=[
+            {"id": 3, "filament": {"name": "PLA", "vendor": {"name": "Acme"}}},
+            {"id": 2, "filament": {"name": "PETG", "vendor": {"name": "Acme"}}},
+        ],
+        headers={"x-total-count": "2"},
+    )
     router.get(f"{SPOOL}/api/v1/spool/3").respond(
         200, json={"id": 3, "filament": {"name": "PLA", "vendor": {"name": "Acme"}}}
     )
