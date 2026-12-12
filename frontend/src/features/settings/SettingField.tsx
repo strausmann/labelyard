@@ -135,7 +135,7 @@ export function SettingField({ view, label, value, onChange, description, requir
 }
 
 /** The lock note of a field the container sets: a small padlock and the variable's name. */
-function LockLine({ text }: { text: string }) {
+export function LockLine({ text }: { text: string }) {
   return (
     <span className="flex items-center gap-2">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" className="shrink-0 fill-none stroke-current" strokeWidth="1.6">

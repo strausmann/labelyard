@@ -7,9 +7,9 @@ import { useAdminPrinters } from "./api";
 import { HINT, LABEL } from "./controls";
 import type { Restriction } from "./keyPrinters";
 
-const FOCUS = "outline-none data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
-const TRACK = "grid w-fit auto-cols-fr grid-flow-col gap-0.5 rounded-r2 bg-sunken p-0.5";
-const SEGMENT =
+export const FOCUS = "outline-none data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
+export const TRACK = "grid w-fit auto-cols-fr grid-flow-col gap-0.5 rounded-r2 bg-sunken p-0.5";
+export const SEGMENT =
   "press flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-r1 border border-transparent px-3 text-center text-small font-bold text-ink-2 transition-colors duration-150 " +
   "data-[selected]:border-line-strong data-[selected]:bg-surface data-[selected]:text-ink data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 " +
   FOCUS;

@@ -998,6 +998,7 @@ msgstr "Über dem Schnitt"
 msgid "Access and keys"
 msgstr "Zugang und Schlüssel"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Access denied"
 msgstr "Zugriff verweigert"
@@ -1418,6 +1419,10 @@ msgstr "An dieser Stelle würde der Bogencode ein Etikett überdecken. Wähl ein
 msgid "At this position the sheet code would leave the page. Make the offset smaller."
 msgstr "An dieser Stelle läge der Bogencode außerhalb der Seite. Verkleinere den Abstand."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Authentication"
+msgstr "Anmeldung"
+
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
 msgid "Automatic"
@@ -1495,6 +1500,10 @@ msgstr "Randstreifen"
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Bar shows"
 msgstr "Balken zeigt"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Basic auth"
+msgstr "Basic-Auth"
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Battery"
@@ -3067,6 +3076,14 @@ msgstr "Halbschnitt als Standard"
 msgid "Hatched: preprinted areas of the sheet. Nothing is printed there."
 msgstr "Schraffiert: vorgedruckte Bereiche des Bogens. Dorthin wird nichts gedruckt."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Header name"
+msgstr "Header-Name"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Header value"
+msgstr "Header-Wert"
+
 #: src/features/settings/System.tsx
 msgid "Health"
 msgstr "Zustand"
@@ -3435,6 +3452,10 @@ msgstr "Behalten, weil sie nicht mehr passen: {keptCodes}"
 msgid "Key"
 msgstr "Schlüssel"
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Key header"
+msgstr "Schlüssel-Header"
+
 #: src/features/settings/AccessKeys.tsx
 msgid "Key name"
 msgstr "Schlüsselname"
@@ -3557,6 +3578,10 @@ msgstr "Letzte Prüfung"
 #: src/features/calibration/RunPicker.tsx
 msgid "Last check sheet"
 msgstr "Letzter Kontrollbogen"
+
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Last checked"
+msgstr "Zuletzt geprüft"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 msgid "Last checked <0/>"
@@ -4431,6 +4456,10 @@ msgstr "Keine Bewertung"
 msgid "No warnings or errors recorded."
 msgstr "Keine Warnungen oder Fehler aufgezeichnet."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "None"
+msgstr "Keine"
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "None reported, only the automatic choice"
 msgstr "Keine gemeldet, nur die automatische Wahl"
@@ -5169,6 +5198,10 @@ msgstr "Durchgang {pass} auf diesem Bogen wird ohne seine Laufzeile gedruckt."
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "Pass 1 of {total} on a fresh sheet of labels."
 msgstr "Durchgang 1 von {total} auf einem frischen Etikettenbogen."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Password"
+msgstr "Passwort"
 
 #: src/features/archive/ImportDialog.tsx
 msgid "Paste the export file or choose it."
@@ -6434,6 +6467,7 @@ msgstr "Server nicht erreichbar"
 msgid "Set"
 msgstr "Gesetzt"
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Set by {envName}"
 msgstr "Gesetzt durch {envName}"
@@ -7540,6 +7574,10 @@ msgstr "Der horizontale Abstand darf nicht kleiner sein als die Etikettenbreite.
 msgid "The host or port changed. Enter the SNMP community again, or restore the old address."
 msgstr "Host oder Port haben sich geändert. Gib die SNMP-Community erneut ein oder stelle die alte Adresse wieder her."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub adds this header to every request. Use it when a proxy expects a key in a header."
+msgstr "Der Hub fügt diesen Header jeder Anfrage hinzu. Nutze es, wenn ein Proxy einen Schlüssel in einem Header erwartet."
+
 #: src/features/settings/probeDetail.ts
 msgid "The hub cannot connect to this address. Check the host name and the port, and that the hub's container can reach it."
 msgstr "Der Hub kann keine Verbindung zu dieser Adresse aufbauen. Prüfe Hostnamen und Port und ob der Container des Hubs sie erreicht."
@@ -7613,6 +7651,14 @@ msgstr "Der Hub sieht hinter diesem Drucker ein anderes Gerät. Wie eine Kalibri
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The hub sees a different device behind this printer. The measurement sheet uses no correction, but it waits too until an admin confirms the device on the printer's page: the hub prints no page for a device nobody has confirmed."
 msgstr "Der Hub sieht hinter diesem Drucker ein anderes Gerät. Der Messbogen verwendet keine Korrektur, wartet aber ebenfalls, bis ein Admin das Gerät auf der Seite des Druckers bestätigt: Der Hub druckt keine Seite auf einem Gerät, das niemand bestätigt hat."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub sends no sign-in. Use it when Spoolman is open inside your network."
+msgstr "Der Hub sendet keine Anmeldung. Nutze es, wenn Spoolman in deinem Netzwerk offen erreichbar ist."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub sends the username and password with every request. Use it when Spoolman sits behind a proxy that asks for a login."
+msgstr "Der Hub sendet Benutzername und Passwort mit jeder Anfrage. Nutze es, wenn Spoolman hinter einem Proxy liegt, der eine Anmeldung verlangt."
 
 #: src/features/printers/wiring.tsx
 msgid "The hub tries again by itself."
@@ -7887,6 +7933,10 @@ msgstr "Der Name in der Titelleiste, die Sprache für neue Besucher und die Adre
 #: src/features/settings/PrinterForm.tsx
 msgid "The name is required."
 msgstr "Der Name ist erforderlich."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The name your proxy expects, for example X-Access-Key."
+msgstr "Der Name, den dein Proxy erwartet, zum Beispiel X-Access-Key."
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "The new sheet"
@@ -9302,6 +9352,10 @@ msgstr "Aufgebraucht"
 #: src/features/sheets/SheetDetail.tsx
 msgid "Used: item and first line"
 msgstr "Belegt: Artikel und erste Zeile"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Username"
+msgstr "Benutzername"
 
 #: src/features/settings/PrinterForm.tsx
 msgid "Usually public."

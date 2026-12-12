@@ -222,14 +222,17 @@ describe("test result line (#174)", () => {
     const card = await openGrocy({ ok: true, status: 200, detail: "ok" });
     await userEvent.click(testButton(card));
     const line = await resultLine(card);
-    expect(line).toHaveTextContent(/^Works$/);
+    // Only the verdict and when it was reached: no status code, no backend detail.
+    expect(line).toHaveTextContent(/^Works\s*Last checked\s/);
+    expect(line).not.toHaveTextContent(/HTTP|200|\bok\b/);
   });
 
   it("a success says only 'Funktioniert' (de)", async () => {
     const card = await openGrocy({ ok: true, status: 200, detail: "ok" }, "de");
     await userEvent.click(testButton(card, true));
     const line = await resultLine(card);
-    expect(line).toHaveTextContent(/^Funktioniert$/);
+    expect(line).toHaveTextContent(/^Funktioniert\s*Zuletzt geprüft\s/);
+    expect(line).not.toHaveTextContent(/HTTP|200|\bok\b/);
   });
 
   it("a failure shows status and detail when they differ", async () => {

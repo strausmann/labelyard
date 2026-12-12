@@ -998,6 +998,7 @@ msgstr "Above the cut"
 msgid "Access and keys"
 msgstr "Access and keys"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Access denied"
 msgstr "Access denied"
@@ -1418,6 +1419,10 @@ msgstr "At this position the sheet code would cover a label. Choose another band
 msgid "At this position the sheet code would leave the page. Make the offset smaller."
 msgstr "At this position the sheet code would leave the page. Make the offset smaller."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Authentication"
+msgstr "Authentication"
+
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
 msgid "Automatic"
@@ -1495,6 +1500,10 @@ msgstr "Band"
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Bar shows"
 msgstr "Bar shows"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Basic auth"
+msgstr "Basic auth"
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Battery"
@@ -3067,6 +3076,14 @@ msgstr "Half cut by default"
 msgid "Hatched: preprinted areas of the sheet. Nothing is printed there."
 msgstr "Hatched: preprinted areas of the sheet. Nothing is printed there."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Header name"
+msgstr "Header name"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Header value"
+msgstr "Header value"
+
 #: src/features/settings/System.tsx
 msgid "Health"
 msgstr "Health"
@@ -3435,6 +3452,10 @@ msgstr "Kept, as they no longer match: {keptCodes}"
 msgid "Key"
 msgstr "Key"
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Key header"
+msgstr "Key header"
+
 #: src/features/settings/AccessKeys.tsx
 msgid "Key name"
 msgstr "Key name"
@@ -3557,6 +3578,10 @@ msgstr "Last check"
 #: src/features/calibration/RunPicker.tsx
 msgid "Last check sheet"
 msgstr "Last check sheet"
+
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Last checked"
+msgstr "Last checked"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 msgid "Last checked <0/>"
@@ -4431,6 +4456,10 @@ msgstr "No verdict"
 msgid "No warnings or errors recorded."
 msgstr "No warnings or errors recorded."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "None"
+msgstr "None"
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "None reported, only the automatic choice"
 msgstr "None reported, only the automatic choice"
@@ -5169,6 +5198,10 @@ msgstr "Pass {pass} on this sheet will print without its run line."
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "Pass 1 of {total} on a fresh sheet of labels."
 msgstr "Pass 1 of {total} on a fresh sheet of labels."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Password"
+msgstr "Password"
 
 #: src/features/archive/ImportDialog.tsx
 msgid "Paste the export file or choose it."
@@ -6434,6 +6467,7 @@ msgstr "Server unreachable"
 msgid "Set"
 msgstr "Set"
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Set by {envName}"
 msgstr "Set by {envName}"
@@ -7540,6 +7574,10 @@ msgstr "The horizontal pitch must not be smaller than the label width."
 msgid "The host or port changed. Enter the SNMP community again, or restore the old address."
 msgstr "The host or port changed. Enter the SNMP community again, or restore the old address."
 
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub adds this header to every request. Use it when a proxy expects a key in a header."
+msgstr "The hub adds this header to every request. Use it when a proxy expects a key in a header."
+
 #: src/features/settings/probeDetail.ts
 msgid "The hub cannot connect to this address. Check the host name and the port, and that the hub's container can reach it."
 msgstr "The hub cannot connect to this address. Check the host name and the port, and that the hub's container can reach it."
@@ -7613,6 +7651,14 @@ msgstr "The hub sees a different device behind this printer. Like a calibration 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The hub sees a different device behind this printer. The measurement sheet uses no correction, but it waits too until an admin confirms the device on the printer's page: the hub prints no page for a device nobody has confirmed."
 msgstr "The hub sees a different device behind this printer. The measurement sheet uses no correction, but it waits too until an admin confirms the device on the printer's page: the hub prints no page for a device nobody has confirmed."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub sends no sign-in. Use it when Spoolman is open inside your network."
+msgstr "The hub sends no sign-in. Use it when Spoolman is open inside your network."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The hub sends the username and password with every request. Use it when Spoolman sits behind a proxy that asks for a login."
+msgstr "The hub sends the username and password with every request. Use it when Spoolman sits behind a proxy that asks for a login."
 
 #: src/features/printers/wiring.tsx
 msgid "The hub tries again by itself."
@@ -7887,6 +7933,10 @@ msgstr "The name in the title bar, the language new visitors see, and the addres
 #: src/features/settings/PrinterForm.tsx
 msgid "The name is required."
 msgstr "The name is required."
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "The name your proxy expects, for example X-Access-Key."
+msgstr "The name your proxy expects, for example X-Access-Key."
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "The new sheet"
@@ -9302,6 +9352,10 @@ msgstr "Used up"
 #: src/features/sheets/SheetDetail.tsx
 msgid "Used: item and first line"
 msgstr "Used: item and first line"
+
+#: src/features/settings/integrations/SpoolmanAuthFields.tsx
+msgid "Username"
+msgstr "Username"
 
 #: src/features/settings/PrinterForm.tsx
 msgid "Usually public."

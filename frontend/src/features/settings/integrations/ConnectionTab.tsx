@@ -4,8 +4,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Button } from "react-aria-components";
+import { ApiError } from "../../../api/client";
 import { useInfo } from "../../../app/session";
 import { PRIMARY_BUTTON } from "../../../shell/SignIn";
+import { RelativeTime } from "../../../shell/RelativeTime";
 import { StatusBadge } from "../../../shell/StatusBadge";
 import { PANEL, SECONDARY_BUTTON } from "../../ui";
 import { useSaveSettings, useTestIntegration, type IntegrationTestResult, type SettingView } from "../api";
@@ -16,6 +18,7 @@ import { SettingField } from "../SettingField";
 import { WithSettings } from "../sections";
 import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
+import { SPOOLMAN_AUTH_KEYS, SPOOLMAN_AUTH_KEY_LIST, SpoolmanAuthFields, activeSecretKey, authMode } from "./SpoolmanAuthFields";
 import { ACTION_BAR } from "./styles";
 import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -41,13 +44,17 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const [saved, setSaved] = useState(false);
   // What the last test ran against: a result only describes the configuration it tested.
   const [testedSignature, setTestedSignature] = useState<string | null>(null);
+  // When the last test answered; the hub's answer carries no time of its own.
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
   const urlKey = `integrations.${app}.url`;
-  const secretKey = SECRET_SUFFIX[app] ? `integrations.${app}.${SECRET_SUFFIX[app]}` : null;
+  // Spoolman's secret is the one of the chosen authentication mode (#172); the other mode's stays saved but unused.
+  const isSpoolman = app === "spoolman";
+  const secretKey = isSpoolman ? activeSecretKey(authMode(draft)) : SECRET_SUFFIX[app] ? `integrations.${app}.${SECRET_SUFFIX[app]}` : null;
   const timeoutKey = `integrations.${app}.timeout`;
   const webUrlKey = `integrations.${app}.web_url`;
   // The connection: what the probe uses. The public web address is saved with it but is not part of the connection test.
-  const connectionKeys = [urlKey, ...(secretKey ? [secretKey] : []), timeoutKey];
+  const connectionKeys = [urlKey, ...(isSpoolman ? SPOOLMAN_AUTH_KEY_LIST : secretKey ? [secretKey] : []), timeoutKey];
   // Paperless prints no items, so its settings carry no web address and the field is not offered.
   const webUrlView = draft.view(webUrlKey);
   const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : [])];
@@ -92,6 +99,8 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const signature = JSON.stringify([
     urlNow.trim().replace(/\/+$/, ""),
     String(draft.valueOf(timeoutKey)),
+    // Spoolman: how it signs in is part of what was tested.
+    isSpoolman ? [authMode(draft), String(draft.valueOf(SPOOLMAN_AUTH_KEYS.username)), String(draft.valueOf(SPOOLMAN_AUTH_KEYS.headerName))] : null,
     Boolean(secretView?.is_set) || (secretKey !== null && ![null, ""].includes(draft.valueOf(secretKey) as string | null)),
   ]);
   // A result describes the configuration it tested, not whatever the form shows now (settings may refresh after a save elsewhere).
@@ -104,7 +113,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const header: { state: "ok" | "bad" | "idle"; label: string } = tested
     ? tested.ok
       ? { state: "ok", label: t`Connected` }
-      : { state: "bad", label: t`Connection failed` }
+      : { state: "bad", label: tested.outcome === "access_denied" ? t`Access denied` : tested.outcome === "not_reachable" ? t`Not reachable` : t`Connection failed` }
     : configured
       ? { state: "ok", label: t`Configured` }
       : { state: "idle", label: t`Not set up` };
@@ -139,8 +148,16 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   // The variable that sets a value of this integration, as the operator writes it (LABELYARD_SNIPEIT_URL).
   const envName = (suffix: string) => `LABELYARD_${app.toUpperCase()}_${suffix}`;
 
+  // The hub names the setting it refused ("<key>: <why>"); the words go under that field, not into a line at the bottom.
+  const refusal422 = save.error instanceof ApiError && save.error.code === "invalid_value" ? save.error.detail : null;
+  const fieldRefusal = (key: string): string | null => (refusal422?.startsWith(`${key}: `) ? refusal422.slice(key.length + 2) : null);
+  const refusedKeys = keys.filter((key) => fieldRefusal(key) !== null);
+  const authErrors = Object.fromEntries(SPOOLMAN_AUTH_KEY_LIST.map((key) => [key, fieldRefusal(key)]));
+
   const change = (key: string) => (value: string | boolean | null) => {
     setSaved(false);
+    // A refusal belongs to the value it refused; typing again takes it away.
+    if (save.isError) save.reset();
     // The web address is not part of the connection: editing it leaves the test result as it is.
     if (key !== webUrlKey) test.reset();
     draft.set(key, value);
@@ -191,10 +208,12 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
             ) : null}
           </div>
         ) : null}
-        {secretView && secretKey ? (
+        {secretView && secretKey && !isSpoolman ? (
           <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired} />
         ) : null}
-        {/* Spoolman's authentication fields (#172) go here, between the address and the timeout. */}
+        {isSpoolman ? (
+          <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired ? secretKey : null} envName={envName} />
+        ) : null}
         {draft.view(timeoutKey) ? (
           <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} />
         ) : null}
@@ -204,7 +223,12 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           onPress={() => {
             setTestedSignature(signature);
             // A working connection is news for the header and the overview: the hub probes again and they follow.
-            test.mutate(probe.values, { onSuccess: (result) => result.ok && checkNow.mutate() });
+            test.mutate(probe.values, {
+              onSuccess: (result) => {
+                setCheckedAt(new Date().toISOString());
+                if (result.ok) checkNow.mutate();
+              },
+            });
           }}
           isDisabled={testing || probe.invalid.length > 0}
           className={SECONDARY_BUTTON}
@@ -229,11 +253,16 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
               ) : null}
             </>
           )}
+          {checkedAt ? (
+            <span className="text-small text-ink-2">
+              {t`Last checked`} <RelativeTime iso={checkedAt} />
+            </span>
+          ) : null}
         </div>
       ) : test.isError ? (
         <p role="alert">{errorText(test.error, t`The test could not be run.`)}</p>
       ) : null}
-      <SaveFeedback error={save.isError ? errorText(save.error) : null} saved={saved} />
+      <SaveFeedback error={save.isError && refusedKeys.length === 0 ? errorText(save.error) : null} saved={saved} />
       {guard}
     </div>
   );
