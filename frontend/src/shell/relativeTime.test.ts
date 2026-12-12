@@ -12,7 +12,7 @@ const at = (iso: string, locale = "en", zone = BERLIN, now = NOW) => formatRelat
 describe("formatRelative", () => {
   it("says just now under a minute, and starts counting minutes at 60 s", () => {
     expect(at("2026-12-12T13:59:30Z")).toBe("Just now");
-    expect(at("2026-12-12T13:59:30Z", "de")).toBe("gerade eben");
+    expect(at("2026-12-12T13:59:30Z", "de")).toBe("Gerade eben");
     expect(at("2026-12-12T13:59:01Z")).toBe("Just now");
     expect(at("2026-12-12T13:59:00Z")).toBe("1 min ago");
   });
@@ -33,7 +33,7 @@ describe("formatRelative", () => {
 
   it("names yesterday with the time", () => {
     expect(at("2026-12-11T13:02:00Z")).toBe("Yesterday 14:02");
-    expect(at("2026-12-11T13:02:00Z", "de")).toBe("gestern 14:02");
+    expect(at("2026-12-11T13:02:00Z", "de")).toBe("Gestern 14:02");
   });
 
   it("shows day and month earlier this year", () => {
@@ -46,10 +46,16 @@ describe("formatRelative", () => {
     expect(at("2025-12-30T15:20:00Z", "de")).toBe("30.12.2025 16:20");
   });
 
-  it("adds the year across New Year's Eve, even though the day is yesterday", () => {
-    const text = at("2025-12-31T22:30:00Z", "en", BERLIN, new Date("2026-01-01T07:00:00Z"));
+  it("adds the year for an older date across New Year", () => {
+    const text = at("2025-12-30T22:30:00Z", "en", BERLIN, new Date("2026-01-01T07:00:00Z"));
     expect(text).toContain("2025");
-    expect(text).toBe("31 Dec 2025, 23:30");
+    expect(text).toBe("30 Dec 2025, 23:30");
+  });
+
+  it("keeps yesterday relative across New Year, without the year", () => {
+    const now = new Date("2026-01-01T07:00:00Z"); // 08:00 in Berlin
+    expect(at("2025-12-31T22:30:00Z", "en", BERLIN, now)).toBe("Yesterday 23:30");
+    expect(at("2025-12-31T22:30:00Z", "de", BERLIN, now)).toBe("Gestern 23:30");
   });
 
   it("keeps a time at local midnight today in the today bucket", () => {

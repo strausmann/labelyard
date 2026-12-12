@@ -42,10 +42,10 @@ const EN: Words = {
 };
 
 const DE: Words = {
-  justNow: "gerade eben",
+  justNow: "Gerade eben",
   minutes: (n) => `vor ${n} Min.`,
   hours: (n) => `vor ${n} Std.`,
-  yesterday: (time) => `gestern ${time}`,
+  yesterday: (time) => `Gestern ${time}`,
   join: " ",
   intl: "de-DE",
   dateNoYear: { day: "numeric", month: "numeric" },
@@ -92,10 +92,10 @@ export function formatRelative(iso: string, now: Date, locale: string, timeZone:
   const then = localDay(date, zone);
   const today = localDay(now, zone);
   if (then.day === today.day) return { text: words.hours(Math.floor(elapsed / HOUR)), full };
+  if (today.day - then.day === 1) return { text: words.yesterday(time), full }; // also across New Year
   if (then.year !== today.year) {
     return { text: `${new Intl.DateTimeFormat(words.intl, { ...words.dateWithYear, timeZone: zone }).format(date)}${words.join}${time}`, full };
   }
-  if (today.day - then.day === 1) return { text: words.yesterday(time), full };
   return { text: `${new Intl.DateTimeFormat(words.intl, { ...words.dateNoYear, timeZone: zone }).format(date)}${words.join}${time}`, full };
 }
 

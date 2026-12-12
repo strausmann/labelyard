@@ -31,7 +31,7 @@ describe("useRelativeTime", () => {
   it("formats in the hub time zone and the active language", async () => {
     await initI18n("de");
     const { result } = renderHook(() => useRelativeTime("2026-12-11T13:02:00Z"), { wrapper: wrapperFor("Europe/Berlin") });
-    expect(result.current.text).toBe("gestern 14:02");
+    expect(result.current.text).toBe("Gestern 14:02");
     await initI18n("en");
   });
 
