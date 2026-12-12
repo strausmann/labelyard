@@ -507,7 +507,7 @@ class SettingsStore:
         """Merge unsaved form values over the effective ones: ``(url, secrets, timeout)``.
 
         ``secrets`` maps every secret key of the integration to its value; one that must not
-        be sent (not active for the auth mode, or bound to another URL) is ``""``.
+        be sent (not active for the auth mode) is ``""``, even when a value is stored or typed.
 
         Raises :class:`SecretRequiredForNewUrlError` when an active stored (or environment)
         secret would be sent to a URL it was not saved with; nothing is sent in that case.
@@ -536,25 +536,20 @@ class SettingsStore:
         active = integration_active_secret_keys(name, values)
         secrets: dict[str, str] = {}
         for sec_key in integration_secret_keys(name):
-            is_active = sec_key in active
-            if sec_key in form and not self.is_locked(sec_key):
+            if sec_key not in active:
+                # Never handed out, whatever is stored, locked or typed into the form.
+                secrets[sec_key] = ""
+            elif sec_key in form and not self.is_locked(sec_key):
                 secrets[sec_key] = _validate(SETTINGS[sec_key], form[sec_key])
             elif self.is_locked(sec_key):
-                if self.is_locked(url_key):
-                    secrets[sec_key] = str(self._env_raw(SETTINGS[sec_key]))
-                elif is_active:
+                if not self.is_locked(url_key):
                     # Environment secret without an environment URL: unconfigured.
                     raise SecretRequiredForNewUrlError(
                         "the secret comes from the environment; set the URL there too",
                         keys=[sec_key],
                     )
-                else:
-                    secrets[sec_key] = ""
-            elif is_active:
+                secrets[sec_key] = str(self._env_raw(SETTINGS[sec_key]))
+            else:
                 self._check_binding(sec_key, url)
                 secrets[sec_key] = self._secrets.get(sec_key, "")
-            else:
-                bound = self._bound_url_of(sec_key)
-                usable = bound is None or bound == url
-                secrets[sec_key] = self._secrets.get(sec_key, "") if usable else ""
         return url, secrets, timeout

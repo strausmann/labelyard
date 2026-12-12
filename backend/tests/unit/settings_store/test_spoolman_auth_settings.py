@@ -176,3 +176,24 @@ async def test_resolve_probe_returns_all_secrets(store, async_session_factory) -
     url, secrets, timeout = store.resolve_probe("spoolman", form)
     assert url == URL and timeout == 5.0
     assert secrets == {PASSWORD: "p4ss-test", HEADER_VALUE: ""}
+
+
+async def test_probe_blanks_inactive_secret_same_url(store, async_session_factory) -> None:
+    async with async_session_factory() as s:
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {MODE: "header", HEADER_VALUE: "k3y-test"})
+    _, secrets, _ = store.resolve_probe("spoolman", {})
+    assert secrets == {PASSWORD: "", HEADER_VALUE: "k3y-test"}
+    # a value typed for an inactive key does not matter either
+    _, secrets, _ = store.resolve_probe("spoolman", {PASSWORD: "typed-test"})
+    assert secrets[PASSWORD] == ""
+
+
+async def test_probe_blanks_inactive_env_secret(monkeypatch, store) -> None:
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", URL)
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "header")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", "p4ss-test")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_HEADER_VALUE", "k3y-test")
+    get_settings.cache_clear()
+    _, secrets, _ = store.resolve_probe("spoolman", {})
+    assert secrets == {PASSWORD: "", HEADER_VALUE: "k3y-test"}
