@@ -267,22 +267,15 @@ async def test_spoolman_secrets_never_in_errors_or_logs(
     _clean(caplog.text)
 
 
-@respx.mock
-async def test_secret_guard_goes_red_when_headers_are_logged(
-    store, async_session_factory, caplog: pytest.LogCaptureFixture, monkeypatch
-) -> None:
-    """Counter-test of the redaction test above: a log of the headers must be caught."""
-    from app.integrations.spoolman import plugin as plugin_module
+@pytest.mark.parametrize("secret", _SECRETS, ids=["password", "header_value", "token"])
+def test_secret_guard_goes_red_when_a_secret_is_in_the_text(secret: str) -> None:
+    """Counter-test of the redaction tests above: ``_clean`` refuses a text with a secret in it.
 
-    caplog.set_level(logging.DEBUG)
-    await _set(async_session_factory, store, {URL: HOST, MODE: "basic", USER: "u", PW: PASSWORD})
-    respx.get(f"{HOST}/api/v1/spool/7").mock(return_value=httpx.Response(200, json=SPOOL))
-    plugin = SpoolmanPlugin()
-    plugin.bind(store)
-    logging.getLogger(plugin_module.__name__).warning("%s", spoolman_auth_from_store(store))
-    await plugin.lookup("7")
+    The text is built in memory and never passes through a logger.
+    """
     with pytest.raises(AssertionError):
-        _clean(caplog.text)
+        _clean(f"captured output carrying {secret} in the middle")
+    _clean("captured output without any secret")
 
 
 # -- a value from the environment never passed the store validator ------------------------------
