@@ -136,7 +136,11 @@ describe("Integrations", () => {
     const grocy = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.type(within(grocy).getByRole("textbox", { name: "Address the hub uses" }), "https://grocy.example.invalid");
     await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
-    expect(await within(grocy).findByRole("alert")).toHaveTextContent(/enter the secret again/i);
+    // The refusal is shown at the field that needs the value (I2): the secret asks for itself again, and Save waits for it.
+    const secret = await within(grocy).findByLabelText("API key");
+    expect(secret).toBeInvalid();
+    expect(secret).toHaveAccessibleDescription(/enter it again to use the new url/i);
+    expect(within(grocy).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("lists the clients by their API keys, with scope and last use", async () => {
