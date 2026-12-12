@@ -63,6 +63,7 @@ async def test_info_shape(api_client_with_seed) -> None:
         "build_date",
         "default_language",
         "display_name",
+        "time_zone",
         "auth",
         "features",
         "integrations",
@@ -80,6 +81,7 @@ async def test_info_shape(api_client_with_seed) -> None:
     ]
     assert body["default_language"] == "en"
     assert body["display_name"] == "Labelyard"
+    assert body["time_zone"] == "UTC"
     assert body["auth"] == {"sso_configured": False, "bootstrap_open": False, "first_run": True}
     # The drawing numbers of the calibration page are behind sign-in (the calibration routes).
     assert "calibration_scale" not in body

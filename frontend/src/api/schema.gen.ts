@@ -3856,6 +3856,11 @@ export interface components {
             revision: string;
             /** Source Url */
             source_url: string;
+            /**
+             * Time Zone
+             * @description The hub's IANA time zone (setting ``general.time_zone``). Public display setting: the web app shows relative times such as 'Yesterday 14:02' in it.
+             */
+            time_zone: string;
             /** Version */
             version: string;
         };

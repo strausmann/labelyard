@@ -51,6 +51,12 @@ class Info(BaseModel):
     source_url: str
     default_language: Literal["en", "de"]
     display_name: str
+    time_zone: str = Field(
+        description=(
+            "The hub's IANA time zone (setting ``general.time_zone``). Public display setting: "
+            "the web app shows relative times such as 'Yesterday 14:02' in it."
+        )
+    )
     auth: InfoAuth
     features: dict[str, bool]
     integrations: list[InfoIntegration]
