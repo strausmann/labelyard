@@ -152,3 +152,8 @@ def grocycode_ref(code: str) -> str:
 def is_grocycode(value: object) -> bool:
     """Whether ``value`` is a string in :data:`GROCYCODE_PATTERN`."""
     return isinstance(value, str) and _CODE_RE.fullmatch(value) is not None
+
+
+def grocy_name_field(label_type: GrocyLabelType) -> str:
+    """The payload field that carries the name of a label of ``label_type``."""
+    return _NAME_FIELD[label_type]

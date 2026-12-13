@@ -30,6 +30,7 @@ from app.models.printer_state import PrinterState
 from app.models.printer_status_cache import PrinterStatusCache
 from app.models.printer_tray import PrinterTray
 from app.models.printer_tray_loading import PrinterTrayLoading
+from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.models.sheet import (
     Sheet,
     SheetCell,
@@ -54,11 +55,13 @@ __all__ = [
     "InboxImage",
     "InboxItem",
     "InboxState",
+    "IntegrationPrintDefault",
     "Job",
     "JobState",
     "PreprintPreset",
     "Preset",
     "PrintBatch",
+    "PrintRule",
     "Printer",
     "PrinterAudit",
     "PrinterCalibration",
