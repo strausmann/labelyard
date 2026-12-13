@@ -16,6 +16,7 @@ interpreted. The sizes are bounded: at most ``MAX_CONDITIONS`` conditions per ru
 
 from __future__ import annotations
 
+import logging
 import math
 import unicodedata
 from collections.abc import Sequence
@@ -24,7 +25,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -32,6 +33,8 @@ from sqlmodel import col
 from app.inbox.layouts import InboxApiError, validate_cut, validate_layout
 from app.inbox.sources import RULE_SOURCES, PropertyDef, RuleSource
 from app.models.rules import IntegrationPrintDefault, PrintRule
+
+logger = logging.getLogger(__name__)
 
 MAX_CONDITIONS = 8
 MAX_VALUES = 50
@@ -219,8 +222,30 @@ def preset_default(source: RuleSource) -> Decision:
     )
 
 
-async def load_rule_set(session: AsyncSession, integration: str) -> RuleSet:
-    """Load the default and the rules (enabled or not) of ``integration`` ordered by position."""
+def _build_rule(r: PrintRule) -> Rule:
+    return Rule(
+        id=r.id,
+        position=r.position,
+        name=r.name,
+        enabled=r.enabled,
+        conditions=[Condition.model_validate(c) for c in r.conditions],
+        outcome=r.outcome,  # type: ignore[arg-type]
+        source=r.source,  # type: ignore[arg-type]
+    )
+
+
+_UNREADABLE = (ValidationError, InboxApiError, ValueError, TypeError, KeyError, AttributeError)
+
+
+async def load_rule_set(
+    session: AsyncSession, integration: str, *, skip_corrupt: bool = False
+) -> RuleSet:
+    """Load the default and the rules (enabled or not) of ``integration`` ordered by position.
+
+    ``skip_corrupt`` is for the receiver path, which must never fail on a stored row: a rule
+    that cannot be read is skipped and an unreadable default becomes the preset. Only the row id
+    is logged, never a stored value. Without it (the admin API) a corrupt row raises.
+    """
     source = _source(integration)
     row = await session.get(IntegrationPrintDefault, integration, populate_existing=True)
     rows = (
@@ -235,32 +260,38 @@ async def load_rule_set(session: AsyncSession, integration: str) -> RuleSet:
         .scalars()
         .all()
     )
-    rules = [
-        Rule(
-            id=r.id,
-            position=r.position,
-            name=r.name,
-            enabled=r.enabled,
-            conditions=[Condition.model_validate(c) for c in r.conditions],
-            outcome=r.outcome,  # type: ignore[arg-type]
-            source=r.source,  # type: ignore[arg-type]
-        )
-        for r in rows
-    ]
+    rules: list[Rule] = []
+    for r in rows:
+        try:
+            rules.append(_build_rule(r))
+        except _UNREADABLE:
+            if not skip_corrupt:
+                raise
+            logger.warning("print rule %s of %s is not readable and was skipped", r.id, integration)
+    version = row.version if row is not None else 0
     if row is None or row.decision is None:
         return RuleSet(
             integration=integration,
-            version=row.version if row is not None else 0,
+            version=version,
+            default=preset_default(source),
+            rules=rules,
+            preset=True,
+        )
+    try:
+        default = Decision.model_validate(row.decision)
+    except _UNREADABLE:
+        if not skip_corrupt:
+            raise
+        logger.warning("the default of %s is not readable; the preset applies", integration)
+        return RuleSet(
+            integration=integration,
+            version=version,
             default=preset_default(source),
             rules=rules,
             preset=True,
         )
     return RuleSet(
-        integration=integration,
-        version=row.version,
-        default=Decision.model_validate(row.decision),
-        rules=rules,
-        preset=False,
+        integration=integration, version=version, default=default, rules=rules, preset=False
     )
 
 

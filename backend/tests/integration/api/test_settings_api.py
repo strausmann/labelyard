@@ -519,3 +519,32 @@ async def test_spoolman_test_sends_the_auth_of_the_form(client) -> None:
         await client.post(url, json=body)
         sent = route.calls.last.request.headers
         assert "authorization" not in sent and "x-api-key" not in sent
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "integrations.grocy.label.printer",
+        "integrations.grocy.label.sheet_type",
+        "integrations.grocy.label.product.printer",
+        "integrations.grocy.label.chore.content_type",
+    ],
+)
+async def test_put_deprecated_grocy_label_key_is_refused_and_writes_nothing(client, key) -> None:
+    """The webhook reads the rule set now, so these keys would have no effect (P3 Task 15).
+
+    Counter-test: dropping the refusal turns this red (200, and the other key is stored).
+    """
+    resp = await _put(client, {"general.display_name": "should-not-persist", key: "tape-1"})
+    assert resp.status_code == 422
+    detail = resp.json()["detail"]
+    assert detail["error_code"] == "setting_moved_to_rules"
+    assert detail["keys"] == [key]
+    assert (await client.get("/api/v1/settings")).status_code == 200
+    by_key = _by_key(await client.get("/api/v1/settings"))
+    assert by_key["general.display_name"]["value"] != "should-not-persist"
+
+
+async def test_put_grocy_label_enabled_still_works(client) -> None:
+    resp = await _put(client, {"integrations.grocy.label.enabled": True})
+    assert resp.status_code == 200

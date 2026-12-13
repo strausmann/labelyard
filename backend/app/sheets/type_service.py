@@ -9,7 +9,6 @@ transaction back, so a rejected request leaves nothing behind.
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
@@ -21,7 +20,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from app.models.app_setting import AppSetting
 from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.models.sheet import SheetType, SheetTypeVersion
 from app.repositories import sheet_types as repo
@@ -663,20 +661,6 @@ async def unarchive_type(session: AsyncSession, key: str, *, actor: str) -> Shee
     return await _set_archived(session, key, False, actor)
 
 
-def _sheet_type_setting_keys() -> tuple[str, ...]:
-    """The settings that name a sheet type: the Grocy label default target and each label type."""
-    from app.settings_store.registry import (  # deferred: the registry imports app.sheets
-        GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
-        GROCY_LABEL_TYPES,
-        grocy_label_sheet_type_key,
-    )
-
-    return (
-        GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
-        *(grocy_label_sheet_type_key(t) for t in GROCY_LABEL_TYPES),
-    )
-
-
 def _decision_sheet_type(decision: Any) -> str | None:
     value = decision.get("sheet_type") if isinstance(decision, dict) else None
     return value.strip() if isinstance(value, str) and value.strip() else None
@@ -710,35 +694,13 @@ async def types_in_rules(session: AsyncSession, keys: set[str]) -> dict[str, str
 
 
 async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, str]:
-    """For each of ``keys`` the first setting or rule set that names it.
+    """For each of ``keys`` the first rule set that names it (``types_in_rules``).
 
-    The deprecated Grocy label settings (registry order), then integration defaults and rule
-    decisions (``types_in_rules``). Read from the stored rows inside the caller's transaction,
-    so a write made before the write lock was taken is seen. The settings have no environment
-    override.
+    The deprecated Grocy label settings are no longer read (P3 Task 15: the webhook reads the
+    rule set), so they no longer count. Read from the stored rows inside the caller's
+    transaction, so a write made before the write lock was taken is seen.
     """
-    names = _sheet_type_setting_keys()
-    rows = (
-        (await session.execute(select(AppSetting).where(col(AppSetting.key).in_(names))))
-        .scalars()
-        .all()
-    )
-    stored: dict[str, str] = {}
-    for row in rows:
-        try:
-            value = json.loads(row.value_json) if row.value_json is not None else None
-        except ValueError:
-            continue
-        if isinstance(value, str) and value.strip():
-            stored[row.key] = value.strip()
-    found: dict[str, str] = {}
-    for name in names:  # registry order: the default target first
-        value = stored.get(name)
-        if value is not None and value in keys and value not in found:
-            found[value] = name
-    for key, where in (await types_in_rules(session, keys)).items():
-        found.setdefault(key, where)
-    return found
+    return await types_in_rules(session, keys)
 
 
 async def _delete_locked(session: AsyncSession, types: list[SheetType]) -> None:

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -157,3 +158,28 @@ def is_grocycode(value: object) -> bool:
 def grocy_name_field(label_type: GrocyLabelType) -> str:
     """The payload field that carries the name of a label of ``label_type``."""
     return _NAME_FIELD[label_type]
+
+
+class GrocyLabelAccepted(BaseModel):
+    """The 202 answer of Grocy's label webhook (P3 spec 9): what the rule set decided and did.
+
+    Names no printer and repeats neither the body nor the token: Grocy shows the answer to
+    its user.
+    """
+
+    job_id: UUID | None = Field(
+        description=(
+            "UUID of the first print job; null when nothing was printed (parked, skipped, "
+            "duplicate or a rejected label without a print target)"
+        ),
+    )
+    outcome: Literal["printed", "parked", "mixed", "skipped", "duplicate", "rejected"] = Field(
+        description=(
+            "printed: print jobs accepted. parked: lines in the print inbox. mixed: both. "
+            "skipped: a rule said not to print. duplicate: the same body from the same key "
+            "within 10 seconds was parked already. rejected: the label could not be built; "
+            "nothing was parked"
+        ),
+    )
+    item_ids: list[UUID] = Field(description="The inbox lines the label was parked in")
+    job_ids: list[UUID] = Field(description="Every print job accepted, in order")

@@ -9,7 +9,6 @@ the services (refusals, filters, sorting) without an app.
 
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -21,6 +20,7 @@ from app.catalog import service as cs
 from app.catalog.upgrade import CATALOG_ACTOR, is_locally_edited, provenance_inputs
 from app.models.app_setting import AppSetting
 from app.models.backing_design import BackingDesign
+from app.models.rules import IntegrationPrintDefault
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
 from app.repositories import sheet_types as repo
 from app.settings_store.registry import (
@@ -307,15 +307,21 @@ async def test_update_applies_fields_and_geometry(
 # ---------------------------------------------------------------------------
 
 
-async def test_types_in_settings_skips_unreadable_values(session: AsyncSession) -> None:
-    session.add(AppSetting(key=GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, value_json="{not json"))
-    session.add(AppSetting(key=grocy_label_sheet_type_key("chore"), value_json=json.dumps(3)))
-    session.add(AppSetting(key=grocy_label_sheet_type_key("battery"), value_json=None))
-    session.add(AppSetting(key=grocy_label_sheet_type_key("recipe"), value_json='" acme-a "'))
-    session.add(AppSetting(key=grocy_label_sheet_type_key("product"), value_json='"acme-a"'))
+async def test_types_in_settings_ignores_the_deprecated_grocy_keys(session: AsyncSession) -> None:
+    """The deprecated Grocy keys are not read any more (P3 Task 15); only the rule set counts."""
+    session.add(AppSetting(key=GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, value_json='"acme-a"'))
+    session.add(AppSetting(key=grocy_label_sheet_type_key("product"), value_json='"acme-b"'))
     await session.commit()
-    found = await ts.types_in_settings(session, {"acme-a", "acme-b"})
-    assert found == {"acme-a": grocy_label_sheet_type_key("product")}  # registry order
+    assert await ts.types_in_settings(session, {"acme-a", "acme-b"}) == {}
+    session.add(
+        IntegrationPrintDefault(
+            integration="grocy", decision={"target": "print_now", "sheet_type": "acme-a"}, version=1
+        )
+    )
+    await session.commit()
+    assert await ts.types_in_settings(session, {"acme-a", "acme-b"}) == {
+        "acme-a": "integration_print_defaults.grocy"
+    }
 
 
 async def test_delete_unused_branches(session: AsyncSession) -> None:
@@ -329,13 +335,17 @@ async def test_delete_unused_branches(session: AsyncSession) -> None:
     with pytest.raises(TypeNotUnusedError) as used:
         await ts.delete_unused(session, ["acme-c", "acme-a"], actor="a")
     assert used.value.detail == {"keys": ["acme-c"]}
-    session.add(AppSetting(key=GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, value_json='"acme-b"'))
+    session.add(
+        IntegrationPrintDefault(
+            integration="grocy", decision={"target": "print_now", "sheet_type": "acme-b"}, version=1
+        )
+    )
     await session.commit()
     with pytest.raises(SheetTypeInUseError) as named:
         await ts.delete_unused(session, ["acme-b", "acme-a"], actor="a")
     assert named.value.detail == {
         "reason": "type_in_settings",
-        "setting": GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
+        "setting": "integration_print_defaults.grocy",
         "key": "acme-b",
     }
     with pytest.raises(SheetTypeInUseError):

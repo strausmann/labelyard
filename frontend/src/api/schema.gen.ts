@@ -4067,6 +4067,36 @@ export interface components {
             url?: string | null;
         };
         /**
+         * GrocyLabelAccepted
+         * @description The 202 answer of Grocy's label webhook (P3 spec 9): what the rule set decided and did.
+         *
+         *     Names no printer and repeats neither the body nor the token: Grocy shows the answer to
+         *     its user.
+         */
+        GrocyLabelAccepted: {
+            /**
+             * Item Ids
+             * @description The inbox lines the label was parked in
+             */
+            item_ids: string[];
+            /**
+             * Job Id
+             * @description UUID of the first print job; null when nothing was printed (parked, skipped, duplicate or a rejected label without a print target)
+             */
+            job_id: string | null;
+            /**
+             * Job Ids
+             * @description Every print job accepted, in order
+             */
+            job_ids: string[];
+            /**
+             * Outcome
+             * @description printed: print jobs accepted. parked: lines in the print inbox. mixed: both. skipped: a rule said not to print. duplicate: the same body from the same key within 10 seconds was parked already. rejected: the label could not be built; nothing was parked
+             * @enum {string}
+             */
+            outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "rejected";
+        };
+        /**
          * GrocyWebhookPayload
          * @description Event payload emitted by Grocy when a product stock event occurs.
          */
@@ -15569,7 +15599,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookAcceptedResponse"];
+                    "application/json": components["schemas"]["GrocyLabelAccepted"];
                 };
             };
             /** @description ``invalid_token``: the token is missing, unknown, disabled or expired. */

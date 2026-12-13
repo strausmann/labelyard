@@ -26,6 +26,7 @@ import bcrypt
 import pytest
 from app.auth.verifier import _cache as verifier_cache
 from app.config import get_settings
+from app.inbox.legacy_grocy import seed_rules_from_legacy_settings
 from app.models.api_key import ApiKey
 from app.models.job import Job as DbJob
 from app.models.printer import Printer
@@ -99,6 +100,9 @@ class Hub:
             values = {"integrations.grocy.label.enabled": enabled, **(settings or {})}
             async with eng.async_session() as s:
                 await inner.state.settings_store.set_many(s, values)
+                # The route reads the rule set; the old-style keys above are the 1.8.x
+                # installation the shared migration helper turns into default + rules.
+                await seed_rules_from_legacy_settings(s, inner.state.settings_store)
             channel = f"printer:{self.printer_id}:queue"
             queue = inner.state.event_bus.subscribe(channel, "t8-events")
 

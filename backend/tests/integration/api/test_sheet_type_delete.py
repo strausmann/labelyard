@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from app.models.app_setting import AppSetting
 from app.models.job import Job
+from app.models.rules import IntegrationPrintDefault
 from app.models.sheet import Sheet, SheetIdCounter, SheetType, SheetTypeVersion
 from app.settings_store.registry import (
     GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
@@ -119,14 +120,17 @@ async def test_delete_with_sheets_is_409_has_sheets(api_client_with_seed, admin)
     "setting",
     [GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, grocy_label_sheet_type_key("chore")],
 )
-async def test_delete_type_in_grocy_settings_is_409(api_client_with_seed, admin, setting):
+async def test_deprecated_grocy_settings_no_longer_block_a_delete(
+    api_client_with_seed, admin, setting
+):
+    """The webhook reads the rule set, not these keys (P3 Task 15): naming a type there is inert.
+
+    Counter-test: counting the deprecated keys again turns this red (409 instead of 204).
+    """
     await _setting(setting, SEED_KEY)
     resp = await api_client_with_seed.delete(f"/api/v1/sheet-types/{SEED_KEY}", headers=admin)
-    assert resp.status_code == 409, resp.text
-    err = _err(resp)
-    assert err["error_code"] == "type_in_use"
-    assert err["error_detail"] == {"reason": "type_in_settings", "setting": setting}
-    assert await _exists(SEED_KEY)
+    assert resp.status_code == 204, resp.text
+    assert not await _exists(SEED_KEY)
 
 
 async def test_delete_needs_admin(api_client_with_seed, reader):
@@ -204,14 +208,22 @@ async def test_delete_unused_rechecks_inside_the_transaction(api_client_with_see
     assert await _exists("acme-t1")
 
 
-async def test_delete_unused_refuses_a_type_named_in_settings(api_client_with_seed, admin):
+async def test_delete_unused_refuses_a_type_named_in_a_rule_set(api_client_with_seed, admin):
     await _create(api_client_with_seed, admin)
-    await _setting(grocy_label_sheet_type_key("product"), "acme-t1")
+    async with _factory()() as s:
+        s.add(
+            IntegrationPrintDefault(
+                integration="grocy",
+                decision={"target": "print_now", "printer": "page-1", "sheet_type": "acme-t1"},
+                version=1,
+            )
+        )
+        await s.commit()
     resp = await _delete_unused(api_client_with_seed, admin, [SEED_KEY, "acme-t1"])
     assert resp.status_code == 409, resp.text
     assert _err(resp)["error_detail"] == {
         "reason": "type_in_settings",
-        "setting": grocy_label_sheet_type_key("product"),
+        "setting": "integration_print_defaults.grocy",
         "key": "acme-t1",
     }
     assert await _exists(SEED_KEY)

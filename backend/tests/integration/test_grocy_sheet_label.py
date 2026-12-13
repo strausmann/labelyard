@@ -25,6 +25,7 @@ import httpx
 import pytest
 from app.auth.verifier import _cache as verifier_cache
 from app.config import get_settings
+from app.inbox.legacy_grocy import seed_rules_from_legacy_settings
 from app.models.job import Job
 from app.models.printer import Printer
 from app.models.sheet import Sheet, SheetCell
@@ -157,6 +158,7 @@ async def running(
     ):
         async with _factory()() as s:
             await app.state.settings_store.set_many(s, {**MAPPING, **(settings or {})})
+            await seed_rules_from_legacy_settings(s, app.state.settings_store)
         rig = Rig(client, app, fake, tape, page_id, token, restricted, key)
         channel = f"printer:{page_id}:queue"
         queue = app.state.event_bus.subscribe(channel, "t8b-events")
@@ -867,6 +869,14 @@ async def test_retry_of_a_sheet_label_whose_type_was_archived_is_refused(
     async with running(_tape_backend) as rig:
         original = await _failed_held_label(rig, monkeypatch)
         async with _factory()() as s:
+            # The migrated rule set names the type, so archiving it is refused (Task 14 guard);
+            # the retry reads the stored job, not the rules, so the rules can go first.
+            from app.models.rules import IntegrationPrintDefault, PrintRule
+            from sqlalchemy import delete
+
+            await s.execute(delete(PrintRule))
+            await s.execute(delete(IntegrationPrintDefault))
+            await s.commit()
             await ts.archive_type(s, TYPE, actor="t")
         before = await _job_count()
         resp = await rig.client.post(f"/api/v1/jobs/{original.id}/retry", headers=rig.key)
@@ -921,3 +931,51 @@ async def test_new_sheet_over_the_cap_fails_the_job(_tape_backend: MockPrinterBa
     assert (row.error or "").startswith("sheet_limit_reached"), row.error
     assert await _sheet_codes() == [full]
     assert await _grocy_cells() == []
+
+
+async def test_page_printer_rule_prints_onto_a_sheet_and_inbox_rule_parks(
+    _tape_backend: MockPrinterBackend,
+) -> None:
+    """A rule sends batteries to a sheet of the page printer; everything else parks (P3 Task 15)."""
+    from app.models.inbox import InboxItem
+    from app.models.rules import IntegrationPrintDefault, PrintRule
+    from sqlalchemy import delete
+
+    seeded = await _seed_base()
+    code = await _sheet(used=5)
+    async with running(_tape_backend, seeded=seeded) as rig:
+        async with _factory()() as s:
+            await s.execute(delete(PrintRule))
+            await s.execute(delete(IntegrationPrintDefault))
+            s.add(
+                IntegrationPrintDefault(
+                    integration="grocy", decision={"target": "inbox"}, version=1
+                )
+            )
+            s.add(
+                PrintRule(
+                    integration="grocy",
+                    position=0,
+                    conditions=[{"property": "label_type", "op": "is", "value": "battery"}],
+                    outcome={
+                        "kind": "print",
+                        "decisions": [
+                            {"target": "print_now", "printer": "page-1", "sheet_type": TYPE}
+                        ],
+                    },
+                )
+            )
+            await s.commit()
+        printed = await rig.post(BATTERY)
+        parked = await rig.post(PRODUCT)
+        assert (printed.status_code, parked.status_code) == (202, 202)
+        assert printed.json()["outcome"] == "printed"
+        assert parked.json()["outcome"] == "parked"
+        assert parked.json()["job_id"] is None
+        await _until(lambda: _used(code, 6))
+        await _ends(printed.json()["job_id"], "done")
+        async with _factory()() as s:
+            lines = list((await s.execute(select(InboxItem))).scalars())
+    assert [(line.item_ref, line.source_app) for line in lines] == [("grcy:p:12", "grocy")]
+    assert rig.print_jobs() == 1
+    assert len(await _grocy_cells()) == 1
