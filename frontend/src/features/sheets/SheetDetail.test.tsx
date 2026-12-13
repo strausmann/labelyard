@@ -121,7 +121,7 @@ describe("the sheet detail page", () => {
 
   it("links to the cart with the sheet code", async () => {
     await open(sheetRead(CODE));
-    expect(screen.getByRole("link", { name: "Print onto this sheet" })).toHaveAttribute("href", "/cart?sheet=L4736-0001");
+    expect(screen.getByRole("link", { name: "Print onto this sheet" })).toHaveAttribute("href", "/inbox?sheet=L4736-0001");
   });
 
   it("offers a read key nothing to change", async () => {

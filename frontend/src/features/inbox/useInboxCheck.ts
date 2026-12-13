@@ -6,8 +6,8 @@ import { useState, useSyncExternalStore } from "react";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useDebounced, type LayoutOptions } from "../layout/ql";
-import { PREVIEW_DEBOUNCE_MS } from "./api";
-import type { CartItem } from "./cart";
+import { PREVIEW_DEBOUNCE_MS } from "../lookup/api";
+import type { CartItem } from "../lookup/cart";
 import { checkChunks, itemKey } from "./cartPreviews";
 
 export type RenderCheckResult = components["schemas"]["RenderCheckResult"];
@@ -27,7 +27,7 @@ async function checkAll(
 ): Promise<void> {
   for (const chunk of checkChunks(items)) {
     // The inputs changed while an earlier chunk was on its way: the next request would be for a cart that is gone.
-    if (signal.aborted) throw new DOMException("The cart changed.", "AbortError");
+    if (signal.aborted) throw new DOMException("The print inbox changed.", "AbortError");
     const response = await apiFetch<RenderCheckResponse>("/api/v1/render/check", {
       method: "POST",
       signal,
@@ -94,7 +94,7 @@ type Verdicts = Record<string, RenderCheckResult>;
  * never goes stale by itself (no refetch on focus or reconnect): the cart is local, and the print checks every item
  * again. A failed check, a refused one (429) included, is not tried again by itself: it answers `isError` and no flags.
  */
-export function useCartCheck(
+export function useInboxCheck(
   items: CartItem[],
   tapeMm: number | null,
   layout: LayoutOptions | undefined,

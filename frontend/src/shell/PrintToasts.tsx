@@ -41,7 +41,7 @@ function useKindTitle(): (kind: PrintKind) => string {
       case "item":
         return t`Label`;
       case "cart":
-        return t`Cart`;
+        return t`Print inbox`;
       case "sheet":
         return t`Sheet print`;
       case "calibration":

@@ -4,8 +4,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CART_KEY, reloadCart } from "../../lookup/cart";
-import { PRINTER_A, respond } from "../../test-api";
+import { PRINTER_A, respond, seedCart, storedCart } from "../../test-api";
 import { BATCH, JOB, NEW_9, USED_17, body, conflict, previewFor, previewPage, routes } from "./testkit";
 import { LINE, PRINT, cartView, itemView, pressPrint, previews, printCalls, resetBetweenTests } from "./SheetSection.kit";
 import type * as Debounced from "./useDebounced";
@@ -86,12 +85,12 @@ describe("after printing", () => {
   const interrupted = () => conflict(502, "print_interrupted", "Interrupted.", { batch_id: BATCH, job_ids: [JOB] });
 
   it("a partial print in the cart previews only the items whose pages were not queued, and says the queued ones left the cart", async () => {
-    const { calls } = await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: interrupted }));
+    const { calls } = await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: interrupted }));
     await pressPrint();
     const note = await screen.findByRole("alert");
     expect(note).toHaveTextContent("5 labels were queued and will print.");
     expect(note).toHaveTextContent("4 labels were not queued. The preview below shows them.");
-    expect(note).toHaveTextContent("The queued labels were taken out of the cart. The rest stays in it.");
+    expect(note).toHaveTextContent("The queued labels were taken out of the print inbox. The rest stays in it.");
     expect(note).not.toHaveTextContent("could not be sent");
     expect(within(note).getAllByRole("link", { name: /View job/ }).map((l) => l.getAttribute("href"))).toEqual([`/jobs/${JOB}`]);
     // What is previewed now: the four sugar labels only, never the queued flour.
@@ -99,33 +98,33 @@ describe("after printing", () => {
     const rest = body(previews(calls).at(-1)!).items;
     expect(rest.map((i) => i.lookup?.identifier)).toEqual(["9", "9", "9", "9"]);
     // The cart is the rest: the queued flour is out, the sugar stays.
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("9", 4, "Sugar")]);
+    expect(storedCart()).toEqual([LINE("9", 4, "Sugar")]);
   });
 
   it("a partial print that queued every label empties the cart but keeps the note and the job links", async () => {
     const JOB2 = "66666666-6666-4666-8666-666666666666";
     const allQueued = () => conflict(502, "print_interrupted", "Interrupted.", { batch_id: BATCH, job_ids: [JOB, JOB2] });
-    await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: allQueued }));
+    await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: allQueued }));
     await pressPrint();
     const note = await screen.findByRole("alert");
     expect(note).toHaveTextContent("9 labels were queued and will print.");
     expect(note).toHaveTextContent("Nothing is left to print.");
-    expect(note).toHaveTextContent("The queued labels were taken out of the cart.");
+    expect(note).toHaveTextContent("The queued labels were taken out of the print inbox.");
     expect(note).not.toHaveTextContent("The rest stays in it.");
     expect(within(note).getAllByRole("link", { name: /View job/ }).map((l) => l.getAttribute("href"))).toEqual([`/jobs/${JOB}`, `/jobs/${JOB2}`]);
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([]);
-    expect(screen.queryByText("The cart is empty.")).toBeNull();
+    expect(storedCart()).toEqual([]);
+    expect(screen.queryByText("The print inbox is empty.")).toBeNull();
   }, 15000);
 
   it("after a print that emptied the cart, switching to a tape printer says the cart is empty and offers no print button", async () => {
     const JOB2 = "66666666-6666-4666-8666-666666666666";
     const allQueued = () => conflict(502, "print_interrupted", "Interrupted.", { batch_id: BATCH, job_ids: [JOB, JOB2] });
-    await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: allQueued }));
+    await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: twoPages, print: allQueued }));
     await pressPrint();
     await screen.findByRole("alert");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([]);
+    expect(storedCart()).toEqual([]);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Printer" }), PRINTER_A.id);
-    expect(await screen.findByText("The cart is empty.")).toBeVisible();
+    expect(await screen.findByText("The print inbox is empty.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Print \d+ label/ })).toBeNull();
   }, 15000);
 
@@ -139,28 +138,28 @@ describe("after printing", () => {
       second.cells = second.cells.map((c) => (c.item_index === null ? c : { ...c, item_index: c.item_index + 3 }));
       return previewFor("L4736-0001", [], [], { pages: [first, second], free_after: [20, 44], expected_cells: [{ sheet: "L4736-0001", cells: [18, 19, 20], id_cell: null }, { sheet: "new", cells: [1, 2, 3, 4, 5, 6], id_cell: null }] });
     };
-    await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: threeThenRest, print: interrupted }));
+    await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: threeThenRest, print: interrupted }));
     await pressPrint();
     const note = await screen.findByRole("alert");
     expect(note).toHaveTextContent("3 labels were queued and will print.");
     expect(note).toHaveTextContent("6 labels were not queued.");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("7", 2, "Flour"), LINE("9", 4, "Sugar")]);
+    expect(storedCart()).toEqual([LINE("7", 2, "Flour"), LINE("9", 4, "Sugar")]);
   });
 
   it("after a partial print, adding another line does not bring the queued labels back into the next preview or print", async () => {
     let printN = 0;
     const accepted = { batch_id: BATCH, pages: [{ job_id: JOB, sheet_code: "L4736-0001", cells: [18, 19, 20, 21, 22], id_cell: null, margin_id: false, margin_band: null, id_not_printed: false, feed_mark: false }] };
-    const { calls } = await cartView(
-      "/cart",
+    const { calls, queryClient } = await cartView(
+      "/inbox",
       [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")],
       routes({ preview: twoPages, print: () => (++printN === 1 ? interrupted() : accepted) }),
     );
     await pressPrint();
     await screen.findByRole("alert");
-    act(() => {
-      // Another tab adds a line to whatever the cart holds now.
-      localStorage.setItem(CART_KEY, JSON.stringify([...JSON.parse(localStorage.getItem(CART_KEY)!), LINE("11", 1, "Salt")]));
-      reloadCart();
+    await act(async () => {
+      // Another tab adds a line to whatever the cart holds now (and the hub says so).
+      seedCart([...storedCart(), LINE("11", 1, "Salt")]);
+      await queryClient.invalidateQueries({ queryKey: ["inbox"] });
     });
     await waitFor(() => expect(body(previews(calls).at(-1)!).items.map((i) => i.lookup?.identifier)).toEqual(["9", "9", "9", "9", "11"]));
     await pressPrint();
@@ -193,7 +192,7 @@ describe("after printing", () => {
   it("printing what is left empties the cart", async () => {
     let printN = 0;
     await cartView(
-      "/cart",
+      "/inbox",
       [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")],
       routes({ preview: twoPages, print: () => (++printN === 1 ? interrupted() : { batch_id: BATCH, pages: [{ job_id: JOB, sheet_code: "L4736-0001", cells: [18, 19, 20, 21], id_cell: null, margin_id: false, margin_band: null, id_not_printed: false, feed_mark: false }] }) }),
     );
@@ -201,7 +200,7 @@ describe("after printing", () => {
     await screen.findByRole("alert");
     await pressPrint();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
-    expect(localStorage.getItem(CART_KEY)).toBe("[]");
+    expect(storedCart()).toEqual([]);
   });
 
   it("printing what is left after a partial print removes the lines of that effort, not one added while it was pending", async () => {
@@ -209,29 +208,29 @@ describe("after printing", () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
     const accepted = { batch_id: BATCH, pages: [{ job_id: JOB, sheet_code: "L4736-0001", cells: [18, 19, 20, 21], id_cell: null, margin_id: false, margin_band: null, id_not_printed: false, feed_mark: false }] };
-    await cartView(
-      "/cart",
+    const { queryClient } = await cartView(
+      "/inbox",
       [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")],
       routes({ preview: twoPages, print: async () => (++printN === 1 ? interrupted() : (await gate, accepted)) }),
     );
     await pressPrint();
     await screen.findByRole("alert");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("9", 4, "Sugar")]);
+    expect(storedCart()).toEqual([LINE("9", 4, "Sugar")]);
     await pressPrint();
-    act(() => {
-      localStorage.setItem(CART_KEY, JSON.stringify([LINE("9", 4, "Sugar"), LINE("11", 1)]));
-      reloadCart();
+    await act(async () => {
+      seedCart([LINE("9", 4, "Sugar"), LINE("11", 1)]);
+      await queryClient.invalidateQueries({ queryKey: ["inbox"] });
     });
     release();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("11", 1)]);
+    expect(storedCart()).toEqual([LINE("11", 1)]);
   });
 
   it("the cart is cleared even when the page is left while the hub answers", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
     const { router } = await cartView(
-      "/cart",
+      "/inbox",
       [LINE("7", 1)],
       routes({
         extra: {
@@ -247,7 +246,7 @@ describe("after printing", () => {
       await router.navigate({ to: "/" });
     });
     release();
-    await waitFor(() => expect(localStorage.getItem(CART_KEY)).toBe("[]"));
+    await waitFor(() => expect(storedCart()).toEqual([]));
   });
 });
 
@@ -283,7 +282,7 @@ describe("failures are words", () => {
   });
 
   it("a network error on the print is words, and the cart stays", async () => {
-    const { fetchMock } = await cartView("/cart", [LINE("7", 1)]);
+    const { fetchMock } = await cartView("/inbox", [LINE("7", 1)]);
     const button = await screen.findByRole("button", { name: "Print onto sheet" });
     await waitFor(() => expect(button).toBeEnabled());
     const real = fetchMock.getMockImplementation()!;
@@ -293,7 +292,7 @@ describe("failures are words", () => {
     });
     await userEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent("The server cannot be reached.");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toHaveLength(1);
+    expect(storedCart()).toHaveLength(1);
   });
 
   it("a rejected print says why and sends nothing twice", async () => {

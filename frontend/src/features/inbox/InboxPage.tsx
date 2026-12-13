@@ -4,7 +4,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { useSession } from "../../app/session";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
@@ -15,17 +15,18 @@ import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/a
 import { notePrintError } from "../printers/coverRefusals";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
-import { cartContentTypesFor, isSpoolLabel, useAppName, useContentTypeLabel } from "./apps";
-import { BatchStatusError, MAX_COPIES, useCart, type BatchRead, type CartItem, type ContentType } from "./cart";
+import { cartContentTypesFor, isSpoolLabel, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { BatchStatusError, MAX_COPIES, useCart, type BatchRead, type CartItem, type ContentType } from "../lookup/cart";
+import { useInbox } from "./api";
 import { distinctPreviews, itemKey } from "./cartPreviews";
-import { ItemPreview } from "./ItemPreview";
-import { useCartCheck, type RenderCheckResult } from "./useCartCheck";
+import { ItemPreview } from "../lookup/ItemPreview";
+import { useInboxCheck, type RenderCheckResult } from "./useInboxCheck";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { unsupportedRoll } from "../printers/roll";
-import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
+import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { SheetSection } from "../sheets/print/SheetSection";
 
-const cartApi = getRouteApi("/cart");
+const cartApi = getRouteApi("/inbox");
 
 /** One preview per content type: the labels of one type look alike, so the batch is shown by its different layouts. */
 function CartPreviews({ items, tapeMm, layout, assumedFor }: { items: CartItem[]; tapeMm: number; layout: LayoutOptions | undefined; assumedFor?: string }) {
@@ -81,10 +82,37 @@ function useFlagText(): (result: RenderCheckResult) => string {
   };
 }
 
+/**
+ * The copies of one line. What the user types stays on screen while the change is on its way and when the server
+ * answers 409 (another device changed the line first): the inbox is read again, the typed number is not thrown away.
+ */
+function CopiesInput({ item, label, onChange }: { item: CartItem; label: string; onChange: (copies: number) => Promise<void> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  // Changes go one after the other: a second change must see the version the first one produced.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={MAX_COPIES}
+      value={draft ?? item.copies}
+      aria-label={label}
+      className={`${FIELD} code w-20`}
+      onChange={(e) => {
+        const value = e.target.value;
+        setDraft(value);
+        queue.current = queue.current.then(() => onChange(Number(value))).catch(() => undefined);
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+}
+
 type Outcome = { kind: "sent"; labels: number; printer: string; batch: BatchRead | null } | { kind: "failed"; error: unknown };
 
-/** The cart: everything collected from item views, printed as ONE batch (ADR 0046). */
-export function CartPage() {
+/** The print inbox: everything collected from item views, printed as ONE batch (ADR 0046). */
+export function InboxPage() {
   const { t } = useLingui();
   const appName = useAppName();
   const contentLabel = useContentTypeLabel();
@@ -92,15 +120,17 @@ export function CartPage() {
   // A read key fills the cart but may not print it: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
   const cart = useCart();
+  // Lines that are not integration items (a manual label, an image) are kept but not printable here yet.
+  const otherLines = Math.max(0, (useInbox().data?.items.length ?? 0) - cart.items.length);
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
   const statuses = usePrinterStatuses(enabled);
   const { usable, selected, choose } = usePrinterChoice(printers.data, statuses);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // `/cart?sheet=<code>` (the link from a sheet's page) preselects that sheet in the sheet section.
+  // `/inbox?sheet=<code>` (the link from a sheet's page) preselects that sheet in the sheet section.
   const { sheet: linkedSheet, tray: linkedTray } = cartApi.useSearch();
-  // The cart empties when the hub accepts a sheet print, or queues all of it before a partial failure; the section
+  // The inbox empties when the hub accepts a sheet print, or queues all of it before a partial failure; the section
   // stays to show where the labels went (the result, or the partial-result note with the links to the queued jobs).
   const [sheetPrinted, setSheetPrinted] = useState(false);
   const pagePrinter = selected?.backend === "ipp";
@@ -112,7 +142,7 @@ export function CartPage() {
   const medium = { backend: selected?.backend, tapeMm: selected && (pagePrinter || typeof status.data?.tape_width_mm === "number") ? tapeMm : undefined };
   // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag items against a guess.
   const tapeKnown = !!selected && !pagePrinter && (typeof status.data?.tape_width_mm === "number" || !!status.data?.tape_loaded);
-  const check = useCartCheck(cart.items, tapeKnown ? tapeMm : null, layout.active ? layout.options : undefined);
+  const check = useInboxCheck(cart.items, tapeKnown ? tapeMm : null, layout.active ? layout.options : undefined);
   const flagText = useFlagText();
   const failing = cart.items.filter((i) => check.flags.get(itemKey(i))?.ok === false);
   const labels = cart.items.reduce((sum, i) => sum + i.copies, 0);
@@ -139,7 +169,7 @@ export function CartPage() {
   const sentLabels = sent?.labels ?? 0;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-title font-bold">{t`Cart`}</h1>
+      <h1 className="text-title font-bold">{t`Print inbox`}</h1>
 
       {sent && (
         <p role="status" className={`${PANEL}`}>
@@ -152,7 +182,7 @@ export function CartPage() {
 
       {cart.items.length === 0 && (!sheetPrinted || !pagePrinter) && (
         <>
-          <p className="text-ink-2">{t`The cart is empty.`}</p>
+          <p className="text-ink-2">{t`The print inbox is empty.`}</p>
           {linkedSheet && (
             <p className="text-ink-2">{t`Add items to print onto ${linkedSheet}.`}</p>
           )}
@@ -162,7 +192,7 @@ export function CartPage() {
       {(cart.items.length > 0 || sheetPrinted) && (
         <div className="flex flex-col gap-6">
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start">
-          {cart.items.length > 0 && <ul aria-label={t`Cart`} className="flex flex-col gap-2">
+          {cart.items.length > 0 && <ul aria-label={t`Print inbox`} className="flex flex-col gap-2">
             {cart.items.map((item) => {
               const itemName = item.name;
               const flag = check.flags.get(itemKey(item));
@@ -189,7 +219,7 @@ export function CartPage() {
                     value={item.content_type}
                     aria-label={t`Layout of ${itemName}`}
                     className={`${FIELD} min-w-0 flex-1 2xl:min-w-56`}
-                    onChange={(e) => cart.setContentType(item, e.target.value as ContentType)}
+                    onChange={(e) => void cart.setContentType(item, e.target.value as ContentType).catch(() => undefined)}
                   >
                     {cartContentTypesFor(item.app, item.content_type, medium).map((c) => (
                       <option key={c} value={c}>
@@ -200,18 +230,9 @@ export function CartPage() {
                 </label>
                 <label className="flex items-center gap-2 text-small">
                   <span>{t`Copies`}</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={MAX_COPIES}
-                    value={item.copies}
-                    aria-label={t`Copies of ${itemName}`}
-                    className={`${FIELD} code w-20`}
-                    onChange={(e) => cart.setCopies(item, Number(e.target.value))}
-                  />
+                  <CopiesInput item={item} label={t`Copies of ${itemName}`} onChange={(copies) => cart.setCopies(item, copies)} />
                 </label>
-                <Button className={SECONDARY_BUTTON} aria-label={t`Remove ${itemName}`} onPress={() => cart.remove(item)}>
+                <Button className={SECONDARY_BUTTON} aria-label={t`Remove ${itemName}`} onPress={() => void cart.remove(item).catch(() => undefined)}>
                   {t`Remove`}
                 </Button>
               </li>
@@ -219,8 +240,8 @@ export function CartPage() {
             })}
           </ul>}
 
-          <section aria-labelledby="cart-print-h" className={`${PANEL} flex flex-col gap-4 xl:order-2`}>
-            <h2 id="cart-print-h" className="text-section font-bold">{t`Print`}</h2>
+          <section aria-labelledby="inbox-print-h" className={`${PANEL} flex flex-col gap-4 xl:order-2`}>
+            <h2 id="inbox-print-h" className="text-section font-bold">{t`Print`}</h2>
             <PrinterPicker printers={usable} value={selected?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
             {/* A cart of spool labels only has nothing to turn or arrange (#346). */}
             {layout.active && !allSpoolLabels && (
@@ -251,8 +272,8 @@ export function CartPage() {
                 </Button>
               )}
               {cart.items.length > 0 && (
-                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={cart.clear}>
-                  {t`Empty the cart`}
+                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => void cart.clear().catch(() => undefined)}>
+                  {t`Empty the print inbox`}
                 </Button>
               )}
             </div>
@@ -260,6 +281,12 @@ export function CartPage() {
             {outcome?.kind === "failed" && <p role="alert" className="text-bad">{errorText(outcome.error)}</p>}
           </section>
         </div>
+
+          {otherLines > 0 && (
+            <p className={`${HINT} m-0`}>
+              {plural(otherLines, { one: "# other line is not printable onto sheets yet.", other: "# other lines are not printable onto sheets yet." })}
+            </p>
+          )}
 
           {/* Full width below the cart and the Print panel: the printer picker always comes first. */}
           {pagePrinter && selected && (
@@ -269,11 +296,11 @@ export function CartPage() {
               preselectedSheet={linkedSheet}
               preselectedTray={linkedTray}
               onQueued={(queued) => {
-                cart.removeItems(queued);
+                void cart.removeItems(queued).catch(() => undefined);
                 setSheetPrinted(true);
               }}
               onAccepted={(submitted) => {
-                cart.removeItems(submitted);
+                void cart.removeItems(submitted).catch(() => undefined);
                 setSheetPrinted(true);
               }}
             />

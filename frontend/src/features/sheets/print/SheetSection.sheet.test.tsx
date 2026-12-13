@@ -5,8 +5,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../../test-utils";
-import { CART_KEY, reloadCart } from "../../lookup/cart";
-import { mockApi, PRINTER_A, respond } from "../../test-api";
+import type { QueryClient } from "@tanstack/react-query";
+import { mockApi, PRINTER_A, respond, seedCart, storedCart, type SeedItem } from "../../test-api";
 import { SHEET_PREVIEW_KEY } from "../keys";
 import { BATCH, JOB, NEW_9, P, USED_17, body, conflict, previewFor, routes, sheet } from "./testkit";
 import { LINE, PRINT, cartView, itemView, pressPrint, previews, printCalls, resetBetweenTests } from "./SheetSection.kit";
@@ -270,75 +270,76 @@ describe("not enough free cells", () => {
 
 describe("the cart", () => {
   it("makes one label per copy and clears the cart only after the hub accepted it", async () => {
-    const { calls } = await cartView("/cart?sheet=L4736-0001", [LINE("7", 2), LINE("9", 3)], routes({ extra: { "GET /api/v1/lookup/grocy/9": { ...{ app: "grocy", id: "9", name: "Item 9", url: "https://g.example.invalid/9", extra: {} } } } }));
+    const { calls } = await cartView("/inbox?sheet=L4736-0001", [LINE("7", 2), LINE("9", 3)], routes({ extra: { "GET /api/v1/lookup/grocy/9": { ...{ app: "grocy", id: "9", name: "Item 9", url: "https://g.example.invalid/9", extra: {} } } } }));
     await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0));
     const request = body(previews(calls)[0]!);
     expect(request.items).toHaveLength(5);
     expect(request.items.map((i) => i.lookup?.identifier)).toEqual(["7", "7", "9", "9", "9"]);
-    expect(localStorage.getItem(CART_KEY)).not.toBe("[]");
+    expect(storedCart()).not.toEqual([]);
     await pressPrint();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
-    expect(localStorage.getItem(CART_KEY)).toBe("[]");
+    expect(storedCart()).toEqual([]);
   });
 
   const accepted = { batch_id: BATCH, pages: [{ job_id: JOB, sheet_code: "L4736-0001", cells: [18], id_cell: null, margin_id: false, margin_band: null, id_not_printed: false, feed_mark: false }] };
   /** Another tab changes the cart: storage is written and the page told, as the storage event would. */
-  const otherTab = (list: Array<Record<string, unknown>>) =>
-    act(() => {
-      localStorage.setItem(CART_KEY, JSON.stringify(list));
-      reloadCart();
+  const otherTab = (client: QueryClient, list: SeedItem[]) =>
+    act(async () => {
+      seedCart(list);
+      // The `inbox.changed` event another device's change sends.
+      await client.invalidateQueries({ queryKey: ["inbox"] });
     });
 
   it("keeps an item another tab added while the print was pending, and removes the submitted ones", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
-    await cartView("/cart", [LINE("7", 1)], routes({ extra: { [`POST ${PRINT}`]: async () => (await gate, accepted) } }));
+    const { queryClient } = await cartView("/inbox", [LINE("7", 1)], routes({ extra: { [`POST ${PRINT}`]: async () => (await gate, accepted) } }));
     await pressPrint();
-    otherTab([LINE("7", 1), LINE("9", 2)]);
+    await otherTab(queryClient, [LINE("7", 1), LINE("9", 2)]);
     release();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("9", 2)]);
+    expect(storedCart()).toEqual([LINE("9", 2)]);
   });
 
   it("removes only the submitted copies: a line another tab raised keeps the extra copies, the rest stays", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
-    await cartView("/cart", [LINE("7", 1), LINE("8", 1)], routes({ extra: { [`POST ${PRINT}`]: async () => (await gate, accepted) } }));
+    const { queryClient } = await cartView("/inbox", [LINE("7", 1), LINE("8", 1)], routes({ extra: { [`POST ${PRINT}`]: async () => (await gate, accepted) } }));
     await pressPrint();
-    otherTab([LINE("7", 3), LINE("8", 1), LINE("9", 1)]);
+    await otherTab(queryClient, [LINE("7", 3), LINE("8", 1), LINE("9", 1)]);
     release();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("7", 2), LINE("9", 1)]);
+    expect(storedCart()).toEqual([LINE("7", 2), LINE("9", 1)]);
   });
 
   it("keeps the cart when the print is refused", async () => {
-    await cartView("/cart", [LINE("7", 1)], routes({ print: conflict(409, "printer_disabled", "Off.") }));
+    await cartView("/inbox", [LINE("7", 1)], routes({ print: conflict(409, "printer_disabled", "Off.") }));
     await pressPrint();
     await screen.findByRole("alert");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toHaveLength(1);
+    expect(storedCart()).toHaveLength(1);
   });
 
-  it("/cart?sheet=<code> preselects that sheet and its type", async () => {
-    const { calls } = await cartView("/cart?sheet=L4736-0001", [LINE("7", 1)], routes({ sheets: [sheet("L4736-0001", 17), sheet("L4736-0002", 3)] }));
+  it("/inbox?sheet=<code> preselects that sheet and its type", async () => {
+    const { calls } = await cartView("/inbox?sheet=L4736-0001", [LINE("7", 1)], routes({ sheets: [sheet("L4736-0001", 17), sheet("L4736-0002", 3)] }));
     await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0));
     expect(body(previews(calls)[0]!).placements).toEqual([{ sheet: "L4736-0001", cells: "first_free" }]);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("L4736-0001"));
   });
 
   it("an empty cart with a sheet in the link says what to do", async () => {
-    await cartView("/cart?sheet=L4736-0001", []);
-    expect(await screen.findByText("The cart is empty.")).toBeVisible();
+    await cartView("/inbox?sheet=L4736-0001", []);
+    expect(await screen.findByText("The print inbox is empty.")).toBeVisible();
     expect(screen.getByText("Add items to print onto L4736-0001.")).toBeVisible();
   });
 
   it("an empty cart without a link says only that it is empty", async () => {
-    await cartView("/cart", []);
-    expect(await screen.findByText("The cart is empty.")).toBeVisible();
+    await cartView("/inbox", []);
+    expect(await screen.findByText("The print inbox is empty.")).toBeVisible();
     expect(screen.queryByText(/Add items to print onto/)).toBeNull();
   });
 
   it("tape printers keep the batch print in the cart", async () => {
-    await cartView("/cart", [LINE("7", 2)], routes({ printers: [PRINTER_A] }));
+    await cartView("/inbox", [LINE("7", 2)], routes({ printers: [PRINTER_A] }));
     expect(await screen.findByRole("button", { name: "Print 2 labels" })).toBeEnabled();
     expect(screen.queryByRole("heading", { name: "Print onto a sheet" })).toBeNull();
   });
@@ -351,19 +352,19 @@ describe("one sheet per print run (#277)", () => {
   const printedSix = { batch_id: BATCH, pages: [page], placed: 6, remaining: 3 };
 
   it("the preview says how many labels fit on the sheet and that the rest stays in the cart", async () => {
-    const { calls } = await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: sixOfNine }));
+    const { calls } = await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: sixOfNine }));
     // The text follows the preview request, which follows the cart, the printers and the sheet: wait for the request
     // first, then for its answer on the page.
     await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0));
-    expect(await screen.findByText("6 of 9 labels fit on this sheet. The rest stays in the cart.")).toBeVisible();
+    expect(await screen.findByText("6 of 9 labels fit on this sheet. The rest stays in the print inbox.")).toBeVisible();
   });
 
   it("after the print only the placed labels leave the cart; the rest stays for the next run", async () => {
-    const { calls } = await cartView("/cart", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: sixOfNine, print: printedSix }));
+    const { calls } = await cartView("/inbox", [LINE("7", 5, "Flour"), LINE("9", 4, "Sugar")], routes({ preview: sixOfNine, print: printedSix }));
     await pressPrint();
     expect(await screen.findByRole("status", { name: "Sent to the print queue" })).toBeVisible();
     // The first six items in cart order printed: all five flour and one sugar.
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([LINE("9", 3, "Sugar")]));
+    await waitFor(() => expect(storedCart()).toEqual([LINE("9", 3, "Sugar")]));
     expect(body(printCalls(calls).at(-1)!).items).toHaveLength(9);
   });
 
@@ -377,7 +378,7 @@ describe("one sheet per print run (#277)", () => {
 
   it("the cart is not limited: more labels than one request holds send the first 500", async () => {
     const lines = Array.from({ length: 51 }, (_, i) => LINE(String(100 + i), 10, `Item ${i}`));
-    const { calls } = await cartView("/cart", lines, routes({ preview: previewFor(null, Array.from({ length: 48 }, (_, i) => i + 1), [], { placed: 48, remaining: 452 }) }));
+    const { calls } = await cartView("/inbox", lines, routes({ preview: previewFor(null, Array.from({ length: 48 }, (_, i) => i + 1), [], { placed: 48, remaining: 452 }) }));
     await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0));
     expect(body(previews(calls).at(-1)!).items).toHaveLength(500);
     expect(screen.queryByText(/too many for one sheet print/)).toBeNull();

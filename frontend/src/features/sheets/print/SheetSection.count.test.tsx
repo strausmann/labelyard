@@ -56,7 +56,7 @@ describe("the number of labels in the sheet section", () => {
   });
 
   it("the cart's sheet section has no number field", async () => {
-    await cartView("/cart", [LINE("1", 2)], routes({ preview: previewFor("L4736-0001", [2, 3], USED_17) }));
+    await cartView("/inbox", [LINE("1", 2)], routes({ preview: previewFor("L4736-0001", [2, 3], USED_17) }));
     await screen.findByRole("heading", { level: 2, name: "Print onto a sheet" });
     expect(within(section()).queryByRole("spinbutton", { name: "Number of labels" })).toBeNull();
   });

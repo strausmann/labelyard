@@ -47,7 +47,7 @@ export function usePrintDialogErrorText(itemName: (index: number) => string): (e
         return t`The app behind an item did not answer (${code}). Check Settings › Integrations.`;
       }
       if (error.code === "app-lookup-not-found") {
-        return t`An item is no longer in its app, so it cannot be printed. Remove it from the cart and try again.`;
+        return t`An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again.`;
       }
       const trays = trayUnknown(error);
       if (trays) {

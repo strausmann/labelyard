@@ -5,10 +5,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
-import { CART_KEY, reloadCart } from "../lookup/cart";
 import { reloadRecent } from "../lookup/recent";
 import { statusKey } from "../printers/api";
-import { mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status } from "../test-api";
+import { mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 import { byLabelOrder, swatchBackground } from "./listApi";
 import { focusManager } from "@tanstack/react-query";
 
@@ -16,7 +15,7 @@ widenAppWaits();
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
   reloadRecent();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -51,7 +50,7 @@ function listing(spools = SPOOLS, over: Record<string, unknown> = {}) {
 
 const list = () => screen.findByRole("list", { name: "All spools" });
 const rows = async () => within(await list()).getAllByRole("listitem");
-const cartIds = () => (JSON.parse(localStorage.getItem(CART_KEY) ?? "[]") as { id: string }[]).map((i) => i.id);
+const cartIds = () => (storedCart() as { id: string }[]).map((i) => i.id);
 
 describe("spool list", () => {
   it("lists the spools newest first with id, colour, name and facts, and links each to its item view", async () => {
@@ -92,28 +91,28 @@ describe("spool list", () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });
     await list();
-    const add = screen.getByRole("button", { name: "Add to cart" });
+    const add = screen.getByRole("button", { name: "Add to print inbox" });
     expect(add).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
     expect(screen.getByText("2 selected")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the cart" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
 
     expect(cartIds()).toEqual(["12", "13"]);
-    const stored = JSON.parse(localStorage.getItem(CART_KEY)!) as Record<string, unknown>[];
+    const stored = storedCart();
     expect(stored[0]).toMatchObject({ app: "spoolman", name: "Bambu Lab PLA Basic Red", content_type: "spool_classic", copies: 1 });
-    expect(screen.getByText(/Added 2 to the cart\./)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Open the cart" })).toHaveAttribute("href", "/cart");
+    expect(screen.getByText(/Added 2 to the print inbox\./)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
     expect(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" })).not.toBeChecked();
-    expect(screen.getByRole("link", { name: "Cart, 2 items" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Print inbox, 2 items" })).toBeVisible();
 
     // A second add of one already in the cart leaves its copies alone.
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Select Polymaker PolyTerra Cotton White (#10)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the cart" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
     expect(cartIds()).toEqual(["12", "13", "10"]);
-    expect((JSON.parse(localStorage.getItem(CART_KEY)!) as { copies: number }[]).map((i) => i.copies)).toEqual([1, 1, 1]);
-    expect(screen.getByText(/Added 1 to the cart\. 1 was already in it\./)).toBeVisible();
+    expect((storedCart() as { copies: number }[]).map((i) => i.copies)).toEqual([1, 1, 1]);
+    expect(screen.getByText(/Added 1 to the print inbox\. 1 was already in it\./)).toBeVisible();
   });
 
   it("puts the chosen layout and copies on every label it adds", async () => {
@@ -129,8 +128,8 @@ describe("spool list", () => {
     await userEvent.type(copies, "2");
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the cart" }));
-    const stored = JSON.parse(localStorage.getItem(CART_KEY)!) as { id: string; content_type: string; copies: number }[];
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
+    const stored = storedCart() as { id: string; content_type: string; copies: number }[];
     expect(stored.map((i) => [i.id, i.content_type, i.copies])).toEqual([
       ["12", "spool_swatch", 2],
       ["13", "spool_swatch", 2],
@@ -148,9 +147,9 @@ describe("spool list", () => {
     expect((all as HTMLInputElement).indeterminate).toBe(true);
     await userEvent.click(all);
     expect(all).toBeChecked();
-    expect(screen.getByRole("button", { name: "Add 4 to the cart" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add 4 to the print inbox" })).toBeEnabled();
     await userEvent.click(all);
-    expect(screen.getByRole("button", { name: "Add to cart" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
   });
 
   it("keeps the choice across filters", async () => {
@@ -165,7 +164,7 @@ describe("spool list", () => {
     await userEvent.type(field, "polymaker");
     // The earlier list stays while the new one loads: wait for the new row itself.
     await userEvent.click(await screen.findByRole("checkbox", { name: "Select Polymaker PolyTerra Cotton White (#10)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the cart" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
     expect(cartIds()).toEqual(["10", "13"]);
   });
 
@@ -312,8 +311,8 @@ describe("spool list preview", () => {
     expect(await screen.findByText(/This tape does not carry that layout; the label uses Spool label, QR code left instead\./)).toBeVisible();
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the cart" }));
-    const stored = JSON.parse(localStorage.getItem(CART_KEY)!) as { id: string; content_type: string }[];
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the print inbox" }));
+    const stored = storedCart() as { id: string; content_type: string }[];
     expect(stored.map((i) => [i.id, i.content_type])).toEqual([["13", "spool_classic"]]);
   }, 30_000);
 
@@ -328,7 +327,7 @@ describe("spool list preview", () => {
   it("says so for a page printer instead of drawing tape", async () => {
     const { calls } = mockApi(previewRoutes({ ...PRINTER_A, backend: "ipp" }));
     await renderApp({ path: "/integrations/spoolman" });
-    expect(await screen.findByText(/On a page printer the cart places these labels on a sheet/)).toBeVisible();
+    expect(await screen.findByText(/On a page printer the print inbox places these labels on a sheet/)).toBeVisible();
     expect(previews(calls)).toHaveLength(0);
   });
 });
@@ -371,8 +370,8 @@ describe("spool list printer (#491)", () => {
     await waitFor(() => expect(previews(calls).at(-1)).toMatchObject({ content_type: "spool_classic", tape_mm: 62 }));
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the cart" }));
-    const stored = JSON.parse(localStorage.getItem(CART_KEY)!) as { id: string; content_type: string }[];
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the print inbox" }));
+    const stored = storedCart() as { id: string; content_type: string }[];
     expect(stored.map((i) => [i.id, i.content_type])).toEqual([["13", "spool_classic"]]);
   });
 
@@ -380,7 +379,7 @@ describe("spool list printer (#491)", () => {
     mockApi(routes());
     await renderApp({ path: "/integrations/spoolman" });
     await userEvent.selectOptions(await picker(), PAGE_PRINTER.id);
-    expect(await screen.findByText(/On a page printer the cart places these labels on a sheet/)).toBeVisible();
+    expect(await screen.findByText(/On a page printer the print inbox places these labels on a sheet/)).toBeVisible();
     expect(screen.queryByText(/mm tape\./)).toBeNull();
   });
 

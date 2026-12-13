@@ -6,8 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_WAIT, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import type * as Ql from "../layout/ql";
-import { mockApi, pngResponse, PRINTER_B, PRINTER_A, respond, status } from "../test-api";
-import { CART_KEY, reloadCart } from "./cart";
+import { mockApi, pngResponse, PRINTER_B, PRINTER_A, respond, status, fakeInbox, seedCart, storedCart, type SeedItem } from "../test-api";
 
 // The check and the previews are asked for 400 ms after the last change (PREVIEW_DEBOUNCE_MS, tested in
 // layout/ql.test.ts). With the real wait a test spent 400 ms of findBy's 1 s window doing nothing, and failed on a
@@ -28,13 +27,12 @@ const items = [
 ];
 
 beforeEach(() => {
-  localStorage.setItem(CART_KEY, JSON.stringify(items));
-  reloadCart();
+  seedCart(items);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 
 const routes = (extra: Record<string, unknown> = {}) => ({
@@ -44,44 +42,64 @@ const routes = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe("CartPage", () => {
+describe("InboxPage", () => {
   it("lists the items with their app and id", async () => {
     mockApi(routes());
-    await renderApp({ path: "/cart" });
-    const list = await screen.findByRole("list", { name: "Cart" });
+    await renderApp({ path: "/inbox" });
+    const list = await screen.findByRole("list", { name: "Print inbox" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).getByText("PLA red")).toBeVisible();
     expect(screen.getByRole("button", { name: "Print 3 labels" })).toBeEnabled();
   });
 
+  it("a 409 on copies refetches and keeps the typed value", async () => {
+    let reads = 0;
+    const inbox = fakeInbox(items);
+    const { calls } = mockApi(
+      routes({
+        "GET /api/v1/inbox": (init: RequestInit, url: URL) => (reads++, inbox.routes["GET /api/v1/inbox"]!(init, url)),
+        "PATCH /api/v1/inbox/items/*": () => respond(409, { detail: { code: "inbox_item_changed" } }),
+        ...Object.fromEntries(Object.entries(inbox.routes).filter(([k]) => !k.startsWith("GET /api/v1/inbox") && !k.startsWith("PATCH"))),
+      }),
+    );
+    await renderApp({ path: "/inbox" });
+    const input = await screen.findByRole("spinbutton", { name: "Copies of PLA red" });
+    const before = reads;
+    await userEvent.clear(input);
+    await userEvent.type(input, "5");
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    expect(screen.getByRole("spinbutton", { name: "Copies of PLA red" })).toHaveValue(5);
+  });
+
   it("asks for no printer status while no printer is selected", async () => {
     const { calls } = mockApi(routes({ "GET /api/v1/printers": [] }));
-    await renderApp({ path: "/cart" });
-    await screen.findByRole("list", { name: "Cart" });
+    await renderApp({ path: "/inbox" });
+    await screen.findByRole("list", { name: "Print inbox" });
     expect(calls.filter((c) => /\/printers\/\/status/.test(c.path))).toEqual([]);
   });
 
   it("prints everything as one batch and empties the cart", async () => {
     const { calls } = mockApi(routes());
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
     expect(await screen.findByText(/3 labels sent to Workshop PT-P750W/)).toBeVisible();
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
-    expect(screen.queryByRole("list", { name: "Cart" })).toBeNull();
-    expect(localStorage.getItem(CART_KEY)).toBe("[]");
+    expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/batch"))).toHaveLength(1);
+    expect(screen.queryByRole("list", { name: "Print inbox" })).toBeNull();
+    expect(storedCart()).toEqual([]);
   });
 
   it("keeps the cart and says why when the batch is rejected", async () => {
     mockApi(routes({ [`POST /api/v1/print/${PRINTER_A.id}/batch`]: respond(409, { detail: { error_code: "no_tape_loaded", error_message: "No tape is loaded." } }) }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No tape is loaded.");
-    expect(screen.getByRole("list", { name: "Cart" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Print inbox" })).toBeVisible();
   });
 
   it("read key cannot print from cart", async () => {
     const { calls } = mockApi(routes());
-    await renderApp({ path: "/cart", session: { ...SIGNED_IN, scope: "read" } });
+    await renderApp({ path: "/inbox", session: { ...SIGNED_IN, scope: "read" } });
     const print = await screen.findByRole("button", { name: "Print 3 labels" });
     expect(print).toBeDisabled();
     expect(screen.getByText("Printing needs a print or admin key.")).toBeVisible();
@@ -92,7 +110,7 @@ describe("CartPage", () => {
   it("refused tape print is localized", async () => {
     const refusal = (code: string, detail: Record<string, unknown> | null) => respond(422, { detail: { error_code: code, error_message: "English sentence from the server.", error_detail: detail } });
     mockApi(routes({ [`POST /api/v1/print/${PRINTER_A.id}/batch`]: refusal("qr_payload_too_long", { length: 700, max_bytes: 512 }) }));
-    const first = await renderApp({ path: "/cart" });
+    const first = await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The link in the QR code is 700 bytes long, but this layout holds at most 512 bytes.");
@@ -100,7 +118,7 @@ describe("CartPage", () => {
     first.unmount();
 
     mockApi(routes({ [`POST /api/v1/print/${PRINTER_A.id}/batch`]: refusal("conflicting_orientation", { orientations: ["along", "across"] }) }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
     const second = await screen.findByRole("alert");
     expect(second).toHaveTextContent("These labels ask for different directions (along and across). Print them in separate runs.");
@@ -109,7 +127,7 @@ describe("CartPage", () => {
 
   it("removes an item and changes copies", async () => {
     mockApi(routes());
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Remove Cordless drill" }));
     expect(screen.queryByText("Cordless drill")).toBeNull();
     expect(screen.getByRole("button", { name: "Print 2 labels" })).toBeVisible();
@@ -117,7 +135,7 @@ describe("CartPage", () => {
 
   it("changes the layout of one line, with the layouts its app offers (#383)", async () => {
     mockApi(routes());
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     const drill = await screen.findByRole("combobox", { name: "Layout of Cordless drill" });
     const spool = screen.getByRole("combobox", { name: "Layout of PLA red" });
     // A Spoolman spool offers the spool layouts and no generic one, and can always go back to the layout without spool
@@ -125,7 +143,7 @@ describe("CartPage", () => {
     expect(within(spool).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["spool_classic", "spool_tower", "spool_swatch", "spool_line", "spool_two_lines", "spool_basic"]); // a P-touch whose tape is not known yet may carry any
     expect(within(drill).queryByRole("option", { name: /^Spool label/ })).toBeNull();
     await userEvent.selectOptions(spool, "spool_swatch");
-    const stored = JSON.parse(localStorage.getItem(CART_KEY)!) as { id: string; content_type: string }[];
+    const stored = storedCart() as { id: string; content_type: string }[];
     expect(stored.map((i) => [i.id, i.content_type])).toEqual([
       ["42", "qr_two_lines"],
       ["7", "spool_swatch"],
@@ -133,47 +151,43 @@ describe("CartPage", () => {
   });
 
   it("a stored narrow layout is shown, and Two lines and Basic can be picked on 9 mm tape (#503)", async () => {
-    localStorage.setItem(CART_KEY, JSON.stringify([{ app: "spoolman", id: "7", name: "PLA red", content_type: "spool_line", copies: 1 }]));
-    reloadCart();
+    seedCart([{ app: "spoolman", id: "7", name: "PLA red", content_type: "spool_line", copies: 1 }]);
     mockApi(routes({ [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, { tape_loaded: "9mm", tape_width_mm: 9 }) }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     const spool = await screen.findByRole("combobox", { name: "Layout of PLA red" });
     await waitFor(() => expect(within(spool).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["spool_line", "spool_two_lines", "spool_basic"]));
     expect(spool).toHaveValue("spool_line"); // what the preview and the print use
     await userEvent.selectOptions(spool, "spool_two_lines");
     await userEvent.selectOptions(spool, "spool_basic");
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toMatchObject([{ id: "7", content_type: "spool_basic" }]);
+    expect(storedCart()).toMatchObject([{ id: "7", content_type: "spool_basic" }]);
     // and back: the layout without spool data does not strand the line
     await waitFor(() => expect(within(spool).getAllByRole("option").map((o) => o.getAttribute("value"))).toContain("spool_line"));
   });
 
   it("the stored layout is always an option, whatever the medium", async () => {
-    localStorage.setItem(CART_KEY, JSON.stringify([{ app: "spoolman", id: "7", name: "PLA red", content_type: "spool_two_lines", copies: 1 }]));
-    reloadCart();
+    seedCart([{ app: "spoolman", id: "7", name: "PLA red", content_type: "spool_two_lines", copies: 1 }]);
     mockApi(routes());
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     const spool = await screen.findByRole("combobox", { name: "Layout of PLA red" });
     expect(spool).toHaveValue("spool_two_lines");
   });
 
   it("an empty cart says so and offers no print button", async () => {
-    localStorage.setItem(CART_KEY, "[]");
-    reloadCart();
+    seedCart([]);
     mockApi(routes());
-    await renderApp({ path: "/cart" });
-    expect(await screen.findByText("The cart is empty.")).toBeVisible();
+    await renderApp({ path: "/inbox" });
+    expect(await screen.findByText("The print inbox is empty.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Print/ })).toBeNull();
   });
 });
 
-describe("CartPage checks and previews", () => {
+describe("InboxPage checks and previews", () => {
   const QL = { tape_loaded: "62mm", tape_width_mm: 62 };
   const lookup = (app: string, id: string, name: string) => ({ app, id, name, url: `https://assets.example.invalid/${id}`, extra: { secondary: [] } });
   const pass = (n: number) => ({ results: Array.from({ length: n }, (_, index) => ({ index, ok: true })) });
-  const qlRoutes = (cart: unknown[], extra: Record<string, unknown> = {}) => {
-    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  const qlRoutes = (cart: SeedItem[], extra: Record<string, unknown> = {}) => {
     localStorage.setItem("lph.printer", PRINTER_B.id);
-    reloadCart();
+    seedCart(cart);
     return {
       "GET /api/v1/printers": [PRINTER_A, { ...PRINTER_B, paused: false }],
       [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id, QL),
@@ -190,7 +204,7 @@ describe("CartPage checks and previews", () => {
 
   it("shows one preview per content type", async () => {
     mockApi(qlRoutes([line("1", "qr_two_lines"), line("2", "qr_two_lines"), line("3", "qr_only")]));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await vi.waitFor(() => expect(screen.getAllByRole("img", { name: "Label preview" })).toHaveLength(2), APP_WAIT);
     expect(screen.getByRole("region", { name: "Preview of Item one" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Preview of Item three" })).toBeVisible();
@@ -198,9 +212,8 @@ describe("CartPage checks and previews", () => {
   });
 
   it("a P-touch shows the previews too, without the QL direction choice (#383)", async () => {
-    localStorage.setItem(CART_KEY, JSON.stringify([line("1", "qr_two_lines"), line("3", "qr_only")]));
     localStorage.setItem("lph.printer", PRINTER_A.id);
-    reloadCart();
+    seedCart([line("1", "qr_two_lines"), line("3", "qr_only")]);
     const { calls } = mockApi({
       "GET /api/v1/printers": [PRINTER_A],
       [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id),
@@ -209,7 +222,7 @@ describe("CartPage checks and previews", () => {
       "POST /api/v1/render/preview": () => pngResponse(),
       "POST /api/v1/render/check": pass(2),
     });
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await vi.waitFor(() => expect(screen.getAllByRole("img", { name: "Label preview" })).toHaveLength(2), APP_WAIT);
     expect(screen.queryByRole("radiogroup", { name: "Direction" })).toBeNull();
     const asked = calls.filter((c) => c.path === "/api/v1/render/preview").map((c) => JSON.parse(c.body!) as Record<string, unknown>);
@@ -220,15 +233,15 @@ describe("CartPage checks and previews", () => {
     const types = ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines", "text_one_line", "text_two_lines"];
     const cart = types.map((type, n) => ({ app: "snipeit", id: String(n + 1), name: `Item ${n + 1}`, content_type: type, copies: 1 }));
     mockApi(qlRoutes(cart, { "POST /api/v1/render/check": pass(6) }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByText("2 more layouts are not shown.")).toBeVisible();
     expect(screen.getAllByRole("region", { name: /^Preview of / })).toHaveLength(4);
   });
 
   it("flags an item whose QR code does not fit", async () => {
     const { calls } = mockApi(qlRoutes([line("1", "qr_two_lines")], { "POST /api/v1/render/check": TOO_LONG }));
-    await renderApp({ path: "/cart" });
-    const row = within(await screen.findByRole("list", { name: "Cart" })).getByRole("listitem");
+    await renderApp({ path: "/inbox" });
+    const row = within(await screen.findByRole("list", { name: "Print inbox" })).getByRole("listitem");
     expect(await within(row).findByText("The QR code does not fit this tape: 812 of at most 122 bytes.")).toBeVisible();
     expect(row).not.toHaveTextContent("English sentence");
     expect(row).toHaveAccessibleDescription("The QR code does not fit this tape: 812 of at most 122 bytes.");
@@ -239,8 +252,8 @@ describe("CartPage checks and previews", () => {
   it("flags only the items the check refused", async () => {
     const two = { results: [{ index: 0, ok: true }, { index: 1, ok: false, error_code: "integration_item_not_found" }] };
     mockApi(qlRoutes([line("1", "qr_two_lines"), line("2", "qr_one_line")], { "POST /api/v1/render/check": two }));
-    await renderApp({ path: "/cart" });
-    const rows = within(await screen.findByRole("list", { name: "Cart" })).getAllByRole("listitem");
+    await renderApp({ path: "/inbox" });
+    const rows = within(await screen.findByRole("list", { name: "Print inbox" })).getAllByRole("listitem");
     expect(await within(rows[1]!).findByText("This item no longer exists in its app.")).toBeVisible();
     expect(rows[0]).not.toHaveAccessibleDescription();
     expect(screen.getByText("1 item will not print.")).toBeVisible();
@@ -254,8 +267,8 @@ describe("CartPage checks and previews", () => {
       ],
     };
     mockApi(qlRoutes([line("1", "qr_two_lines"), line("2", "qr_one_line")], { "POST /api/v1/render/check": two }));
-    await renderApp({ path: "/cart" });
-    const rows = within(await screen.findByRole("list", { name: "Cart" })).getAllByRole("listitem");
+    await renderApp({ path: "/inbox" });
+    const rows = within(await screen.findByRole("list", { name: "Print inbox" })).getAllByRole("listitem");
     expect(await within(rows[0]!).findByText("This item has no data for this layout.")).toBeVisible();
     expect(await within(rows[1]!).findByText("The label could not be drawn for this tape.")).toBeVisible();
     expect(screen.queryByText(/English sentence/)).toBeNull();
@@ -263,20 +276,20 @@ describe("CartPage checks and previews", () => {
 
   it("summarises the items that will not print", async () => {
     mockApi(qlRoutes([line("1", "qr_two_lines")], { "POST /api/v1/render/check": TOO_LONG }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByText("1 item will not print.")).toBeVisible();
   });
 
   it("the print button stays enabled with a flag", async () => {
     mockApi(qlRoutes([line("1", "qr_two_lines")], { "POST /api/v1/render/check": TOO_LONG }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await screen.findByText("1 item will not print.");
     expect(screen.getByRole("button", { name: "Print 1 label" })).toBeEnabled();
   });
 
   it("a failed check shows no flags", async () => {
     mockApi(qlRoutes([line("1", "qr_two_lines")], { "POST /api/v1/render/check": respond(429, { detail: { error_code: "rate_limit_exceeded", error_message: "Slow down." } }) }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByText("Could not check the items; the print still checks them.")).toBeVisible();
     expect(screen.queryByText(/will not print/)).toBeNull();
     expect(screen.getByRole("button", { name: "Print 1 label" })).toBeEnabled();
@@ -286,8 +299,8 @@ describe("CartPage checks and previews", () => {
     const { calls } = mockApi(
       qlRoutes([line("1", "qr_two_lines")], { [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id, { tape_loaded: null, tape_width_mm: null }) }),
     );
-    await renderApp({ path: "/cart" });
-    await screen.findByRole("list", { name: "Cart" });
+    await renderApp({ path: "/inbox" });
+    await screen.findByRole("list", { name: "Print inbox" });
     await vi.waitFor(() => expect(calls.some((c) => c.path === `/api/v1/printers/${PRINTER_B.id}/status`)).toBe(true));
     expect(calls.filter((c) => c.path === "/api/v1/render/check")).toEqual([]);
   });
@@ -305,13 +318,13 @@ describe("previews on a tape printer that reports no tape", () => {
 
   it("says the width of the preview is assumed", async () => {
     mockApi(cartRoutes({ tape_loaded: null, tape_width_mm: null }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByText("Workshop PT-P750W reports no tape: previews are drawn for 12 mm tape.")).toBeVisible();
   });
 
   it("says nothing of the kind when the tape is known", async () => {
     mockApi(cartRoutes({ tape_loaded: "12mm", tape_width_mm: 12 }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await screen.findByRole("img", { name: "Label preview" });
     expect(screen.queryByText(/reports no tape/)).toBeNull();
   });
@@ -321,10 +334,9 @@ describe("spool labels in the cart (#346)", () => {
   const SWATCH = { spool_id: 7, language: "en", vendor: "TecBears", title: "PETG", color_name: "Orange", color_hexes: ["FF5F00"] };
   const spoolLine = (id: string) => ({ app: "spoolman", id, name: `Spool ${id}`, content_type: "spool_classic", copies: 1 });
   const otherLine = { app: "snipeit", id: "1", name: "Item one", content_type: "qr_two_lines", copies: 1 };
-  const cartRoutes = (cart: unknown[]) => {
-    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  const cartRoutes = (cart: SeedItem[]) => {
     localStorage.setItem("lph.printer", PRINTER_B.id);
-    reloadCart();
+    seedCart(cart);
     return {
       "GET /api/v1/printers": [PRINTER_A, { ...PRINTER_B, paused: false }],
       [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id, { tape_loaded: "62mm", tape_width_mm: 62 }),
@@ -339,7 +351,7 @@ describe("spool labels in the cart (#346)", () => {
 
   it("a cart of spool labels hides the layout picker", async () => {
     const { calls } = mockApi(cartRoutes([spoolLine("7"), spoolLine("8")]));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await screen.findByRole("img", { name: "Label preview" });
     expect(screen.queryByRole("radiogroup", { name: "Direction" })).toBeNull();
     const preview = JSON.parse(calls.filter((c) => c.path === "/api/v1/render/preview").at(-1)!.body!);
@@ -349,7 +361,7 @@ describe("spool labels in the cart (#346)", () => {
 
   it("a mixed cart keeps the picker and sends the swatch item without orientation", async () => {
     const { calls } = mockApi(cartRoutes([otherLine, spoolLine("7")]));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByRole("radiogroup", { name: "Direction" })).toBeVisible();
     await waitFor(() => expect(calls.filter((c) => c.path === "/api/v1/render/preview").length).toBeGreaterThanOrEqual(2));
     const previews = calls.filter((c) => c.path === "/api/v1/render/preview").map((c) => JSON.parse(c.body!));
@@ -382,11 +394,11 @@ describe("spool labels in the cart (#346)", () => {
         detail: { error_code: "unsupported_tape", error_message: "x", error_detail: { tape_mm: 38, content_types: ["qr_two_lines"] } },
       }),
     });
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByText("Only the spool label prints on 38 mm tape. Remove this label or load 62 mm tape.")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /Print 2 labels/ }));
     expect(
-      await screen.findByText("Only the spool label prints on 38 mm tape. Remove the other labels from the cart or load 62 mm tape."),
+      await screen.findByText("Only the spool label prints on 38 mm tape. Remove the other labels from the print inbox or load 62 mm tape."),
     ).toBeVisible();
     expect(calls.some((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)).toBe(true);
   });

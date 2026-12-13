@@ -254,9 +254,9 @@ function ItemDetail({ item }: { item: LookupResult }) {
             <Button
               className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
-              onPress={() => cart.add(asItem)}
+              onPress={() => void cart.add(asItem).catch(() => undefined)}
             >
-              {t`Add to cart`}
+              {t`Add to print inbox`}
             </Button>
           </div>
           {readOnly && !pagePrinter && <p className={`${HINT} m-0`}>{t`Printing needs a print or admin key.`}</p>}

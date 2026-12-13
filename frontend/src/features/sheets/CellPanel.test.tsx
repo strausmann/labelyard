@@ -6,8 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../api/schema.gen";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
-import { reloadCart } from "../lookup/cart";
-import { apiErrorBody, mockApi, pngResponse, respond, sheetRead, type Call } from "../test-api";
+import { apiErrorBody, mockApi, pngResponse, respond, sheetRead, type Call, seedCart } from "../test-api";
 import { sheetKey } from "./keys";
 import { P, routes, sheet as summary } from "./print/testkit";
 
@@ -157,7 +156,7 @@ function wideGrid() {
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 afterEach(() => {
   vi.unstubAllGlobals();

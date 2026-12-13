@@ -5,8 +5,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
-import { mockApi, pngResponse, PRINTER_A, PRINTER_B, status } from "../test-api";
-import { CART_KEY, reloadCart } from "./cart";
+import { mockApi, pngResponse, PRINTER_A, PRINTER_B, status, seedCart } from "../test-api";
 
 const BATCH = "cccccccc-0000-4000-8000-000000000001";
 const items = [
@@ -16,14 +15,13 @@ const items = [
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem(CART_KEY, JSON.stringify(items));
   localStorage.setItem("lph.printer", PRINTER_B.id);
-  reloadCart();
+  seedCart(items);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 
 const routes = (layout_defaults: Record<string, unknown> = {}) => ({
@@ -39,7 +37,7 @@ const routes = (layout_defaults: Record<string, unknown> = {}) => ({
 describe("the QL 62 mm layout choice in the cart", () => {
   it("previews the first item with the stored default and sends the choice with every item", async () => {
     const { calls } = mockApi(routes({ "62": { orientation: "across", preset: "small_qr" } }));
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     expect(await screen.findByRole("radio", { name: "Small QR" })).toBeChecked();
     await screen.findByRole("img", { name: "Label preview" });
     const preview = JSON.parse(calls.filter((c) => c.path === "/api/v1/render/preview").at(-1)!.body!);
@@ -70,7 +68,7 @@ describe("the QL 62 mm layout choice in the cart", () => {
       [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, { tape_loaded: "62mm", tape_width_mm: 62 }),
       [`POST /api/v1/print/${PRINTER_A.id}/batch`]: { batch_id: BATCH, printer_id: PRINTER_A.id, queued_at: "x", job_ids: ["a"] },
     });
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
     await vi.waitFor(() => expect(calls.some((c) => c.path === `/api/v1/print/${PRINTER_A.id}/batch`)).toBe(true));
     expect(screen.queryByRole("radiogroup", { name: "Direction" })).toBeNull();

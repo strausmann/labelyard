@@ -186,6 +186,29 @@ describe("useHubEvents", () => {
     expect(keys(invalidate)).toEqual([["printers"]]);
   });
 
+  describe("inbox events", () => {
+    it.each(["snapshot", "added", "updated", "printed", "removed"])("inbox.changed (reason %s) invalidates the inbox", (reason) => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.changed", null, { reason, revision: 3 }));
+      expect(keys(invalidate)).toEqual([["inbox"]]);
+    });
+
+    it("inbox.expiring invalidates the inbox", () => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.expiring", null, { count: 2 }));
+      expect(keys(invalidate)).toEqual([["inbox"]]);
+    });
+
+    it("an inbox frame without a readable body still invalidates", () => {
+      const { invalidate } = setup();
+      act(() => {
+        for (const fn of (last() as unknown as { listeners: Map<string, ((e: MessageEvent) => void)[]> }).listeners.get("inbox.changed") ?? [])
+          fn(new MessageEvent("inbox.changed", { data: "not json" }));
+      });
+      expect(keys(invalidate)).toEqual([["inbox"]]);
+    });
+  });
+
   describe("sheet.updated", () => {
     const update = { code: "L4736-0001", free: 40, total: 48, changed: [3], state: "active" };
 

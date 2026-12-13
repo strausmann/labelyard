@@ -4,11 +4,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CART_KEY } from "../../lookup/cart";
 import { sheet, routes } from "./testkit";
 import { LINE, cartView, itemView, resetBetweenTests } from "./SheetSection.kit";
 import { lastType } from "./lastType";
-import { PAGE_PRINTER } from "../../test-api";
+import { PAGE_PRINTER, storedCart } from "../../test-api";
 import type * as Debounced from "./useDebounced";
 
 vi.mock("./useDebounced", async (importOriginal) => {
@@ -19,10 +18,10 @@ vi.setConfig({ testTimeout: 15_000 });
 resetBetweenTests();
 
 const section = () => screen.getByRole("region", { name: "Print onto a sheet" });
-const addButton = () => within(section()).getByRole("button", { name: "Add to cart" });
-const stored = () => JSON.parse(localStorage.getItem(CART_KEY) ?? "[]") as Array<{ id: string; copies: number }>;
+const addButton = () => within(section()).getByRole("button", { name: "Add to print inbox" });
+const stored = () => storedCart() as Array<{ id: string; copies: number }>;
 
-describe("Add to cart in the sheet section", () => {
+describe("Add to print inbox in the sheet section", () => {
   it("puts the item with its copies into the cart once", async () => {
     await itemView(routes(), 3);
     await waitFor(() => expect(addButton()).toBeEnabled());
@@ -38,28 +37,28 @@ describe("Add to cart in the sheet section", () => {
     expect(lastType.get(PAGE_PRINTER.id)).toBe("L4736REV");
   });
 
-  it("after adding, Open cart links to the chosen sheet and tray", async () => {
+  it("after adding, Open print inbox links to the chosen sheet and tray", async () => {
     await itemView(routes(), 1);
     await waitFor(() => expect(addButton()).toBeEnabled());
     await userEvent.click(addButton());
-    const link = await within(section()).findByRole("link", { name: "Open cart" });
-    expect(link).toHaveAttribute("href", "/cart?sheet=L4736-0001&tray=main");
+    const link = await within(section()).findByRole("link", { name: "Open print inbox" });
+    expect(link).toHaveAttribute("href", "/inbox?sheet=L4736-0001&tray=main");
   });
 
   it("the status line goes away when the sheet changes", async () => {
     await itemView(routes({ sheets: [sheet("L4736-0001", 17), sheet("L4736-0002", 3)] }), 1);
     await waitFor(() => expect(addButton()).toBeEnabled());
     await userEvent.click(addButton());
-    await within(section()).findByRole("link", { name: "Open cart" });
+    await within(section()).findByRole("link", { name: "Open print inbox" });
     await userEvent.click(within(section()).getByRole("combobox", { name: "Sheet" }));
     await userEvent.click(await screen.findByRole("option", { name: /L4736-0002/ }));
-    await waitFor(() => expect(within(section()).queryByRole("link", { name: "Open cart" })).toBeNull());
+    await waitFor(() => expect(within(section()).queryByRole("link", { name: "Open print inbox" })).toBeNull());
   });
 
-  it("without addToCart there is no Add to cart button in the section", async () => {
-    await cartView("/cart", [LINE("1", 2)]);
+  it("without addToCart there is no Add to print inbox button in the section", async () => {
+    await cartView("/inbox", [LINE("1", 2)]);
     const cartSection = await screen.findByRole("region", { name: "Print onto a sheet" });
-    expect(within(cartSection).queryByRole("button", { name: "Add to cart" })).toBeNull();
+    expect(within(cartSection).queryByRole("button", { name: "Add to print inbox" })).toBeNull();
   });
 
   it("the button is described by the section heading", async () => {
@@ -78,7 +77,7 @@ describe("the tray from the cart address", () => {
   const tray = () => screen.findByRole("button", { name: /Tray/ });
 
   it("the tray from the address is preselected in the sheet section", async () => {
-    await cartView("/cart?tray=bypass", [LINE("1", 2)]);
+    await cartView("/inbox?tray=bypass", [LINE("1", 2)]);
     expect(await tray()).toHaveTextContent("Bypass");
   });
 
@@ -89,12 +88,12 @@ describe("the tray from the cart address", () => {
       await new Promise((r) => setTimeout(r, 150));
       return pageStatus(PAGE_PRINTER.id);
     };
-    await cartView("/cart?tray=bypass", [LINE("1", 2)], slow);
+    await cartView("/inbox?tray=bypass", [LINE("1", 2)], slow);
     await waitFor(async () => expect(await tray()).toHaveTextContent("Bypass"));
   });
 
   it("an unknown tray in the address is ignored", async () => {
-    await cartView("/cart?tray=nope", [LINE("1", 2)]);
+    await cartView("/inbox?tray=nope", [LINE("1", 2)]);
     expect(await tray()).toHaveTextContent("Main tray");
   });
 });

@@ -38,13 +38,13 @@ describe("the sheet section replaces the tape preview for page printers", () => 
     expect(screen.queryByRole("img", { name: "Label preview" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Print now" })).toBeNull();
     expect(calls.some((c) => c.path === "/api/v1/render/preview")).toBe(false);
-    // Two Add to cart buttons: the item's own in the Print panel, and the sheet section's.
-    expect(screen.getAllByRole("button", { name: "Add to cart" })).toHaveLength(2);
-    expect(within(screen.getByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" })).toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Print onto a sheet" })).getByRole("button", { name: "Add to cart" })).toBeVisible();
+    // Two Add to print inbox buttons: the item's own in the Print panel, and the sheet section's.
+    expect(screen.getAllByRole("button", { name: "Add to print inbox" })).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" })).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Print onto a sheet" })).getByRole("button", { name: "Add to print inbox" })).toBeVisible();
     // A screen reader tells them apart by the heading each is described by.
-    expect(within(screen.getByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" })).toHaveAccessibleDescription("Print");
-    expect(within(screen.getByRole("region", { name: "Print onto a sheet" })).getByRole("button", { name: "Add to cart" })).toHaveAccessibleDescription("Print onto a sheet");
+    expect(within(screen.getByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" })).toHaveAccessibleDescription("Print");
+    expect(within(screen.getByRole("region", { name: "Print onto a sheet" })).getByRole("button", { name: "Add to print inbox" })).toHaveAccessibleDescription("Print onto a sheet");
   });
 
   it("the printer list names kind and state", async () => {

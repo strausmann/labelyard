@@ -6,11 +6,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, respond } from "../test-api";
-import { PREVIEW_DEBOUNCE_MS } from "./api";
-import type { CartItem } from "./cart";
+import { PREVIEW_DEBOUNCE_MS } from "../lookup/api";
+import type { CartItem } from "../lookup/cart";
 import { useSaveSettings } from "../settings/api";
 import { settingsList } from "../test-api";
-import { useCartCheck } from "./useCartCheck";
+import { useInboxCheck } from "./useInboxCheck";
 
 const item = (n: number): CartItem => ({ app: "snipeit", id: String(n), name: `Item ${n}`, content_type: "qr_two_lines", copies: 1 });
 const cart = (count: number, from = 1) => Array.from({ length: count }, (_, n) => item(from + n));
@@ -29,7 +29,7 @@ const sent = (calls: { path: string; body?: string }[]) =>
 function setup(initial: CartItem[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(({ items }) => useCartCheck(items, 62, { orientation: "across", layout_preset: "compact" }), { wrapper, initialProps: { items: initial } });
+  return renderHook(({ items }) => useInboxCheck(items, 62, { orientation: "across", layout_preset: "compact" }), { wrapper, initialProps: { items: initial } });
 }
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, PREVIEW_DEBOUNCE_MS + 80)));
 
@@ -38,18 +38,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("useCartCheck", () => {
+describe("useInboxCheck", () => {
   // Codex review of #399: the verdicts lived only in the component, the query cache kept just "done".
   it("coming back to the same cart shows its verdicts again without a new request", async () => {
     const { calls } = mockApi(checkRoute());
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const layout = { orientation: "across", layout_preset: "compact" } as const;
-    const first = renderHook(() => useCartCheck(cart(3), 62, layout), { wrapper });
+    const first = renderHook(() => useInboxCheck(cart(3), 62, layout), { wrapper });
     await waitFor(() => expect(first.result.current.flags.size).toBe(3));
     first.unmount();
 
-    const again = renderHook(() => useCartCheck(cart(3), 62, layout), { wrapper });
+    const again = renderHook(() => useInboxCheck(cart(3), 62, layout), { wrapper });
     expect(again.result.current.flags.size).toBe(3);
     expect(again.result.current.isPending).toBe(false);
     await settle();
@@ -62,13 +62,13 @@ describe("useCartCheck", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const layout = { orientation: "across", layout_preset: "compact" } as const;
-    const first = renderHook(({ items }) => useCartCheck(items, 62, layout), { wrapper, initialProps: { items: cart(2) } });
+    const first = renderHook(({ items }) => useInboxCheck(items, 62, layout), { wrapper, initialProps: { items: cart(2) } });
     await waitFor(() => expect(first.result.current.flags.size).toBe(2));
     first.rerender({ items: cart(3) });
     await waitFor(() => expect(first.result.current.flags.size).toBe(3));
     first.unmount();
 
-    const again = renderHook(() => useCartCheck(cart(3), 62, layout), { wrapper });
+    const again = renderHook(() => useInboxCheck(cart(3), 62, layout), { wrapper });
     expect(again.result.current.flags.size).toBe(3);
     await settle();
     expect(sent(calls)).toEqual([["1", "2"], ["3"]]);
@@ -94,7 +94,7 @@ describe("useCartCheck", () => {
     const { calls } = mockApi(checkRoute());
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const view = renderHook(({ preset }: { preset: "compact" | "standard" }) => useCartCheck(cart(2), 62, { orientation: "across", layout_preset: preset }), {
+    const view = renderHook(({ preset }: { preset: "compact" | "standard" }) => useInboxCheck(cart(2), 62, { orientation: "across", layout_preset: preset }), {
       wrapper,
       initialProps: { preset: "compact" },
     });
@@ -177,7 +177,7 @@ describe("useCartCheck", () => {
     it("a mounted cart checks again and flags the item the longer address pushed over", async () => {
       const { route, wrapper, flip } = withSave();
       const { calls } = mockApi(route);
-      const view = renderHook(() => ({ check: useCartCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
+      const view = renderHook(() => ({ check: useInboxCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
       await waitFor(() => expect(view.result.current.check.flags.size).toBe(2));
       expect([...view.result.current.check.flags.values()].every((v) => v.ok)).toBe(true);
 
@@ -191,7 +191,7 @@ describe("useCartCheck", () => {
       const { route, wrapper, flip } = withSave();
       const { calls } = mockApi(route);
       const layout = { orientation: "across", layout_preset: "compact" } as const;
-      const first = renderHook(() => useCartCheck(cart(2), 62, layout), { wrapper });
+      const first = renderHook(() => useInboxCheck(cart(2), 62, layout), { wrapper });
       await waitFor(() => expect(first.result.current.flags.size).toBe(2));
       first.unmount();
 
@@ -200,7 +200,7 @@ describe("useCartCheck", () => {
       await act(async () => saver.result.current.mutate(longer));
       await waitFor(() => expect(saver.result.current.isSuccess).toBe(true));
 
-      const again = renderHook(() => useCartCheck(cart(2), 62, layout), { wrapper });
+      const again = renderHook(() => useInboxCheck(cart(2), 62, layout), { wrapper });
       await waitFor(() => expect([...again.result.current.flags.values()].every((v) => !v.ok)).toBe(true));
       expect(sent(calls)).toEqual([["1", "2"], ["1", "2"]]);
     });
@@ -211,7 +211,7 @@ describe("useCartCheck", () => {
       const { route, client, wrapper, flip } = withSave();
       const { calls } = mockApi(route);
       const layout = { orientation: "across", layout_preset: "compact" } as const;
-      const first = renderHook(() => useCartCheck(cart(2), 62, layout), { wrapper });
+      const first = renderHook(() => useInboxCheck(cart(2), 62, layout), { wrapper });
       await waitFor(() => expect(first.result.current.flags.size).toBe(2));
       first.unmount();
 
@@ -221,7 +221,7 @@ describe("useCartCheck", () => {
       await waitFor(() => expect(saver.result.current.isSuccess).toBe(true));
       await act(async () => client.invalidateQueries());
 
-      const again = renderHook(() => useCartCheck(cart(2), 62, layout), { wrapper });
+      const again = renderHook(() => useInboxCheck(cart(2), 62, layout), { wrapper });
       await waitFor(() => expect([...again.result.current.flags.values()].every((v) => !v.ok)).toBe(true));
       // Whatever the invalidation refetches once the cart is back must not bring the old verdicts with it.
       await settle();
@@ -233,7 +233,7 @@ describe("useCartCheck", () => {
     it("a mounted cart keeps the new verdicts through a global invalidation", async () => {
       const { route, client, wrapper, flip } = withSave();
       const { calls } = mockApi(route);
-      const view = renderHook(() => ({ check: useCartCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
+      const view = renderHook(() => ({ check: useInboxCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
       await waitFor(() => expect(view.result.current.check.flags.size).toBe(2));
 
       flip();
@@ -248,7 +248,7 @@ describe("useCartCheck", () => {
     it("saving another setting keeps the verdicts", async () => {
       const { route, wrapper } = withSave();
       const { calls } = mockApi(route);
-      const view = renderHook(() => ({ check: useCartCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
+      const view = renderHook(() => ({ check: useInboxCheck(cart(2), 62, { orientation: "across", layout_preset: "compact" }), save: useSaveSettings() }), { wrapper });
       await waitFor(() => expect(view.result.current.check.flags.size).toBe(2));
       await act(async () => view.result.current.save.mutate({ "integrations.snipeit.timeout": 9 }));
       await settle();

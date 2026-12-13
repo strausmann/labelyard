@@ -406,7 +406,7 @@ describe("a picked target belongs to the type it was picked for", () => {
     const { stream, ready } = fakeStream();
     let taken = false;
     const { calls } = await cartView(
-      "/cart?sheet=OLDX-0001",
+      "/inbox?sheet=OLDX-0001",
       [LINE("7", 1)],
       routes({
         types: [SHEET_TYPE, OLD],

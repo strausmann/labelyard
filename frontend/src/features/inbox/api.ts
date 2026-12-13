@@ -1,0 +1,172 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { ApiError, apiFetch } from "../../api/client";
+import type { components } from "../../api/schema.gen";
+import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
+import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
+
+export type InboxRead = components["schemas"]["InboxRead"];
+export type InboxLine = components["schemas"]["InboxItemRead"];
+
+/** The one query key of the inbox; `inbox.changed` events invalidate it (api/events.ts). */
+export const INBOX_KEY = ["inbox"] as const;
+
+const APPS = new Set<string>(["snipeit", "grocy", "spoolman"]);
+
+/** The tagged layout reference the server stores for a content type. */
+export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", content_type: contentType });
+
+/**
+ * A label line that the cart-shaped parts of the UI can show: it came from an integration (an `item_ref` and a known
+ * source app), so the hub can look it up again. Manual and image lines have no such identity (printing them is a
+ * later task).
+ */
+export function lineToCartItem(line: InboxLine): CartItem | null {
+  if (line.kind !== "label" || line.item_ref === null || !APPS.has(line.source_app)) return null;
+  const app = line.source_app as LookupApp;
+  const stored = line.layout?.kind === "content_type" ? (line.layout.content_type as ContentType) : defaultContentTypeFor(app);
+  return {
+    app,
+    id: line.item_ref,
+    name: line.title ?? line.snapshot?.title ?? line.item_ref,
+    content_type: spoolLineContentType(app, stored),
+    copies: line.copies,
+  };
+}
+
+export function useInbox() {
+  return useQuery({ queryKey: INBOX_KEY, queryFn: () => apiFetch<InboxRead>("/api/v1/inbox") });
+}
+
+/** The lines the cart-shaped UI shows, with the server line each belongs to (for its `version`). */
+export function useCartLines(): { item: CartItem; line: InboxLine }[] {
+  const { data } = useInbox();
+  return useMemo(
+    () =>
+      (data?.items ?? []).flatMap((line) => {
+        const item = lineToCartItem(line);
+        return item === null ? [] : [{ item, line }];
+      }),
+    [data],
+  );
+}
+
+const sameKey = (a: { app: string; id: string }, b: { app: string; id: string }) => a.app === b.app && a.id === b.id;
+
+const MAX_COPIES = 10;
+const clamp = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
+
+/** A random key per user action: a retry of the same request is safe, a second click is a second copy. */
+const newKey = () => globalThis.crypto.randomUUID();
+
+export interface InboxMutations {
+  add(item: CartItem): Promise<void>;
+  setCopies(target: { id: string; version: number } | { app: string; id: string }, copies: number): Promise<void>;
+  setLayout(target: { id: string; version: number } | { app: string; id: string }, contentType: ContentType): Promise<void>;
+  remove(target: { id: string; version: number } | { app: string; id: string }): Promise<void>;
+  removeMany(targets: readonly ({ id: string; version: number } | { app: string; id: string })[]): Promise<void>;
+  /**
+   * Takes out what a print took, no more: a line that was raised meanwhile keeps the copies that were never sent,
+   * a line left with nothing goes (the lines are read from the inbox as it is now, not as the print saw it).
+   */
+  takeOut(sent: readonly { app: string; id: string; copies: number }[]): Promise<void>;
+  clear(): Promise<void>;
+}
+
+/**
+ * The writes of the inbox. A change names the line's `version` as this browser last saw it; a 409 means another
+ * device or tab changed the line first, so the inbox is read again before the error goes on to the caller.
+ */
+export function useInboxMutations(): InboxMutations {
+  const client = useQueryClient();
+  const cached = () => client.getQueryData<InboxRead>(INBOX_KEY);
+
+  /** The line a target means: a server line as it is, or the line of an app and id in the cached inbox. */
+  const lineOf = (target: { id: string; version: number } | { app: string; id: string }): { id: string; version: number } => {
+    if ("version" in target) return { id: target.id, version: target.version };
+    const found = cached()?.items.find((l) => l.item_ref !== null && sameKey({ app: l.source_app, id: l.item_ref }, target));
+    if (!found) throw new Error("This line is not in the print inbox.");
+    return found;
+  };
+
+  const settle = async <T,>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) await client.invalidateQueries({ queryKey: INBOX_KEY });
+      throw error;
+    }
+  };
+  const refresh = () => client.invalidateQueries({ queryKey: INBOX_KEY });
+
+  const patch = (target: Parameters<InboxMutations["setCopies"]>[0], body: { copies?: number; layout?: ReturnType<typeof layoutOf> }) =>
+    settle(async () => {
+      const line = lineOf(target);
+      await apiFetch(`/api/v1/inbox/items/${encodeURIComponent(line.id)}`, { method: "PATCH", json: { ...body, version: line.version } });
+      await refresh();
+    });
+
+  return {
+    add: (item) =>
+      settle(async () => {
+        await apiFetch("/api/v1/inbox/items", {
+          method: "POST",
+          json: {
+            items: [
+              {
+                lookup: { app: item.app, identifier: item.id },
+                copies: clamp(item.copies),
+                layout: layoutOf(item.content_type),
+                // Display data for the case the source cannot be reached: the line is then parked with this name.
+                data: { title: item.name, primary_id: item.id },
+                idempotency_key: newKey(),
+              },
+            ],
+          },
+        });
+        await refresh();
+      }),
+    setCopies: (target, copies) => patch(target, { copies: clamp(copies) }),
+    setLayout: (target, contentType) => patch(target, { layout: layoutOf(contentType) }),
+    remove: (target) =>
+      settle(async () => {
+        const line = lineOf(target);
+        await apiFetch(`/api/v1/inbox/items/${encodeURIComponent(line.id)}?version=${line.version}`, { method: "DELETE" });
+        await refresh();
+      }),
+    removeMany: (targets) =>
+      settle(async () => {
+        if (targets.length === 0) return;
+        const lines = targets.map(lineOf);
+        await apiFetch("/api/v1/inbox/remove", { method: "POST", json: { items: lines.map((l) => ({ id: l.id, version: l.version })) } });
+        await refresh();
+      }),
+    takeOut: (sent) =>
+      settle(async () => {
+        const lines = cached()?.items ?? [];
+        const gone: { id: string; version: number }[] = [];
+        const lowered: { id: string; version: number; copies: number }[] = [];
+        for (const line of lines) {
+          if (line.item_ref === null) continue;
+          const took = sent.filter((s) => sameKey(s, { app: line.source_app, id: line.item_ref! })).reduce((sum, s) => sum + s.copies, 0);
+          if (took === 0) continue;
+          const left = line.copies - took;
+          if (left <= 0) gone.push({ id: line.id, version: line.version });
+          else lowered.push({ id: line.id, version: line.version, copies: clamp(left) });
+        }
+        for (const l of lowered) {
+          await apiFetch(`/api/v1/inbox/items/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { copies: l.copies, version: l.version } });
+        }
+        if (gone.length > 0) await apiFetch("/api/v1/inbox/remove", { method: "POST", json: { items: gone } });
+        await refresh();
+      }),
+    clear: () =>
+      settle(async () => {
+        await apiFetch("/api/v1/inbox", { method: "DELETE", json: { revision: cached()?.revision ?? 0 } });
+        await refresh();
+      }),
+  };
+}

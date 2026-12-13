@@ -182,7 +182,7 @@ function Recent({ app }: { app: LookupApp }) {
               kind={_(KIND_LABEL[item.kind])}
               age={ago(item.at, now)}
               onPrint={() => {
-                cart.add({ app, id: item.id, name: item.name, content_type: defaultContentTypeFor(app), copies: 1 });
+                void cart.add({ app, id: item.id, name: item.name, content_type: defaultContentTypeFor(app), copies: 1 }).catch(() => undefined);
                 setAdded(item.name);
               }}
             />
@@ -190,9 +190,9 @@ function Recent({ app }: { app: LookupApp }) {
         </ul>
       )}
       <p role="status" className="min-h-5 text-small text-ink">
-        {added !== null && t`Added to the cart: ${added} — open it with the cart button at the top`}
+        {added !== null && t`Added to the print inbox: ${added} — open it with the print inbox button at the top`}
       </p>
-      <p className="text-small text-ink-2">{t`Kept only in this browser. Print adds the label to the cart.`}</p>
+      <p className="text-small text-ink-2">{t`Kept only in this browser. Print adds the label to the print inbox.`}</p>
     </section>
   );
 }

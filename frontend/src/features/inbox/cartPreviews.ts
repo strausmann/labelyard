@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { CartItem } from "./cart";
+import type { CartItem } from "../lookup/cart";
 
 /** How many different layouts the cart shows a preview of at most; the rest is counted, not drawn. */
 export const MAX_CART_PREVIEWS = 4;

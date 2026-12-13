@@ -38,11 +38,11 @@ export const isCartLine = (line: PrintLine): line is CartItem => !("raw" in line
 export type Target = { kind: "sheet"; code: string } | { kind: "new" };
 
 /** The cart link that keeps the sheet and tray chosen here: `sheet` only for an existing sheet, `tray` only where there is a choice of trays. */
-export function cartLink(target: Target | null, tray: string | null, trayCount: number): { to: "/cart"; search: { sheet?: string; tray?: string } } {
+export function cartLink(target: Target | null, tray: string | null, trayCount: number): { to: "/inbox"; search: { sheet?: string; tray?: string } } {
   const search: { sheet?: string; tray?: string } = {};
   if (target?.kind === "sheet") search.sheet = target.code;
   if (tray && trayCount > 1) search.tray = tray;
-  return { to: "/cart", search };
+  return { to: "/inbox", search };
 }
 
 /** The tray the section uses: the choice, then the one in the address, then the printer's default, then the first. */

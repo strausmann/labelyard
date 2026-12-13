@@ -5,12 +5,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
-import { job, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status } from "../test-api";
-import { CART_KEY, reloadCart } from "./cart";
+import { job, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -184,11 +183,11 @@ describe("ItemView", () => {
     expect(alert).not.toHaveTextContent("0000-uuid");
   });
 
-  it("Add to cart stores the item", async () => {
+  it("Add to print inbox stores the item", async () => {
     mockApi(routes());
     await renderApp({ path: "/asset/42" });
-    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" }));
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(storedCart()).toEqual([
       { app: "snipeit", id: "42", name: "Cordless drill", content_type: "qr_two_lines", copies: 1 },
     ]);
   });
@@ -197,8 +196,8 @@ describe("ItemView", () => {
   it("item view has no cart text link", async () => {
     mockApi(routes());
     await renderApp({ path: "/asset/42" });
-    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" }));
-    await screen.findByRole("link", { name: "Cart, 1 item" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByRole("link", { name: "Print inbox, 1 item" });
     expect(within(screen.getByRole("main")).queryByRole("link", { name: /^Cart/ })).toBeNull();
   });
 

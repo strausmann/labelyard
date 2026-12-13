@@ -56,7 +56,7 @@ export interface SheetSectionProps {
   preselectedSheet?: string | undefined;
   /** A tray key from `/cart?tray=<key>`; used while the printer has that tray and nothing else was chosen. */
   preselectedTray?: string | undefined;
-  /** The item view: offers "Add to cart" beside the print button, to collect the item for one sheet run. */
+  /** The item view: offers "Add to print inbox" beside the print button, to collect the item for one sheet run. */
   addToCart?: boolean;
   /**
    * Called once the hub accepted the print (202), with the lines this print took (a snapshot from the press,
@@ -272,7 +272,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const added = addedFor === addKey;
   const addItemsToCart = () => {
     // A raw label (a cell printed again) never goes into the cart: the cart holds integration items only.
-    for (const item of items) if (isCartLine(item)) cart.add(item);
+    for (const item of items) if (isCartLine(item)) void cart.add(item).catch(() => undefined);
     if (typeKey) lastType.set(printer.id, typeKey);
     setAddedFor(addKey);
   };
@@ -375,14 +375,14 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const fitNote =
     shownData && !insufficient && fitPlaced < needed
       ? inCart
-        ? t`${fitPlaced} of ${needed} labels fit on this sheet. The rest stays in the cart.`
+        ? t`${fitPlaced} of ${needed} labels fit on this sheet. The rest stays in the print inbox.`
         : t`${fitPlaced} of ${needed} labels fit on this sheet. The rest can go onto the next sheet.`
       : null;
   const restNote =
     rest === null
       ? null
       : inCart
-        ? plural(rest, { one: "# label did not fit on the sheet and stays in the cart for the next sheet.", other: "# labels did not fit on the sheet and stay in the cart for the next sheet." })
+        ? plural(rest, { one: "# label did not fit on the sheet and stays in the print inbox for the next sheet.", other: "# labels did not fit on the sheet and stay in the print inbox for the next sheet." })
         : plural(rest, { one: "# label did not fit on the sheet. The preview below plans it on the next one.", other: "# labels did not fit on the sheet. The preview below plans them on the next one." });
   const buttonText = changed ? t`Print with the new plan` : waits ? t`Add to print queue` : t`Print onto sheet`;
 
@@ -554,15 +554,15 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
             </Button>
             {addToCart && (
               <Button className={`${SECONDARY_BUTTON} max-sm:w-full`} aria-describedby="sheet-section-h" isDisabled={!target} onPress={addItemsToCart}>
-                {t`Add to cart`}
+                {t`Add to print inbox`}
               </Button>
             )}
           </div>
           {addToCart && added && (
             <p role="status" className="m-0">
-              {t`Added to the cart.`}{" "}
+              {t`Added to the print inbox.`}{" "}
               <Link {...cartLink(target, tray?.key ?? null, trays.length)} className="text-link underline underline-offset-2">
-                {t`Open cart`}
+                {t`Open print inbox`}
               </Link>
             </p>
           )}

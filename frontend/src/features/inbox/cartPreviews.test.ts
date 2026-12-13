@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import type { CartItem, ContentType } from "./cart";
+import type { CartItem, ContentType } from "../lookup/cart";
 import { checkChunks, distinctPreviews, MAX_CART_PREVIEWS } from "./cartPreviews";
 
 const item = (id: string, content_type: ContentType): CartItem => ({ app: "snipeit", id, name: `Item ${id}`, content_type, copies: 1 });

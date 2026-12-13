@@ -111,7 +111,7 @@ export function ItemList({ app }: { app: LookupApp }) {
     const ids = [...selected.keys()].sort(byLabelOrder);
     const fresh = ids.filter((itemId) => !inCart.has(itemId));
     for (const itemId of fresh) {
-      cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies });
+      void cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies }).catch(() => undefined);
     }
     setAdded({ added: fresh.length, already: ids.length - fresh.length });
     setSelected(new Map());
@@ -199,7 +199,7 @@ export function ItemList({ app }: { app: LookupApp }) {
           </Button>
         ) : null}
         <Button onPress={addSelected} isDisabled={count === 0} className={PRIMARY_BUTTON}>
-          {count === 0 ? t`Add to cart` : t`Add ${count} to the cart`}
+          {count === 0 ? t`Add to print inbox` : t`Add ${count} to the print inbox`}
         </Button>
       </div>
 
@@ -207,11 +207,11 @@ export function ItemList({ app }: { app: LookupApp }) {
         {added !== null ? (
           <>
             {added.added > 0
-              ? t`Added ${added.added} to the cart.`
-              : t`Nothing new for the cart.`}{" "}
+              ? t`Added ${added.added} to the print inbox.`
+              : t`Nothing new for the print inbox.`}{" "}
             {added.already > 0 ? plural(added.already, { one: "# was already in it.", other: "# were already in it." }) : null}{" "}
-            <Link to="/cart" className="text-link underline underline-offset-2">
-              {t`Open the cart`}
+            <Link to="/inbox" className="text-link underline underline-offset-2">
+              {t`Open the print inbox`}
             </Link>
           </>
         ) : count > 0 ? (
@@ -223,7 +223,7 @@ export function ItemList({ app }: { app: LookupApp }) {
         <aside aria-labelledby={`${id}-preview`} className="flex flex-col gap-2 rounded-r3 border border-line p-3 lg:sticky lg:top-20 lg:order-2">
           <h3 id={`${id}-preview`} className="font-bold">{t`Preview`}</h3>
           {pagePrinter ? (
-            <p className="text-small text-ink-2">{t`On a page printer the cart places these labels on a sheet and shows the cells there.`}</p>
+            <p className="text-small text-ink-2">{t`On a page printer the print inbox places these labels on a sheet and shows the cells there.`}</p>
           ) : sample ? (
             <>
               <ItemPreview

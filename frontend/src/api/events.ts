@@ -4,6 +4,7 @@
 import { useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { noteServerVersion } from "../app/updates";
+import { INBOX_KEY } from "../features/inbox/api";
 import { heldRunsKey } from "../features/jobs/api";
 import { pageJobStateFrom, pageJobStateKey } from "../features/jobs/pageJobState";
 import { recordJobEvent, resyncWatchedJobs } from "../features/jobs/printWatch";
@@ -29,6 +30,10 @@ const EVENT_TYPES = [
   "auth.expired",
   // The `sheets` channel (no printer restriction); the client filters by event type, not channel.
   "sheet.updated",
+  // The print inbox: every `inbox.changed` (the `snapshot` sent on connect, `updated`, `printed`, ...) and the daily
+  // expiry notice make the inbox stale; the frame's own fields are not needed, the inbox is read again.
+  "inbox.changed",
+  "inbox.expiring",
 ] as const;
 type EventType = (typeof EVENT_TYPES)[number];
 
@@ -131,6 +136,10 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       );
       break;
     }
+    case "inbox.changed":
+    case "inbox.expiring":
+      run(INBOX_KEY);
+      break;
     case "printer.status":
       // The prefix covers the printer's own queries too.
       run(["printers"]);

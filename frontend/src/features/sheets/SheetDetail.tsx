@@ -323,7 +323,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
                 </Button>
               ) : null}
               {sheet.free > 0 ? (
-                <Link to="/cart" search={{ sheet: code }} className={`${PRIMARY_BUTTON} no-underline`}>
+                <Link to="/inbox" search={{ sheet: code }} className={`${PRIMARY_BUTTON} no-underline`}>
                   {t`Print onto this sheet`}
                 </Link>
               ) : null}

@@ -46,7 +46,7 @@ msgid "{0, plural, one {# free label} other {# free labels}}"
 msgstr "{0, plural, one {# freies Etikett} other {# freie Etiketten}}"
 
 #. placeholder {0}: failing.length
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "{0, plural, one {# item will not print.} other {# items will not print.}}"
 msgstr "{0, plural, one {# Eintrag wird nicht gedruckt.} other {# Einträge werden nicht gedruckt.}}"
 
@@ -263,7 +263,7 @@ msgstr "{appName} ist noch nicht eingerichtet, deshalb gibt es nichts nachzuschl
 msgid "{areas, plural, one {# area} other {# areas}}"
 msgstr "{areas, plural, one {# Bereich} other {# Bereiche}}"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "{assumedFor} reports no tape: previews are drawn for {tapeMm} mm tape."
 msgstr "{assumedFor} meldet kein Band: Die Vorschauen sind für {tapeMm}-mm-Band gezeichnet."
 
@@ -364,8 +364,8 @@ msgid "{emptyCount, plural, one {# printer reports material empty} other {# prin
 msgstr "{emptyCount, plural, one {# Drucker meldet das Material als leer} other {# Drucker melden das Material als leer}}"
 
 #: src/shell/CartButton.tsx
-msgid "{entries, plural, one {Cart, # item} other {Cart, # items}}"
-msgstr "{entries, plural, one {Warenkorb, # Eintrag} other {Warenkorb, # Einträge}}"
+msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
+msgstr "{entries, plural, one {Druck-Eingang, # Eintrag} other {Druck-Eingang, # Einträge}}"
 
 #: src/shell/PrintToasts.tsx
 msgid "{finished} of {total} items"
@@ -384,8 +384,8 @@ msgid "{fitPlaced} of {needed} labels fit on this sheet. The rest can go onto th
 msgstr "{fitPlaced} von {needed} Etiketten passen auf diesen Bogen. Der Rest kann auf den nächsten Bogen."
 
 #: src/features/sheets/print/SheetSection.tsx
-msgid "{fitPlaced} of {needed} labels fit on this sheet. The rest stays in the cart."
-msgstr "{fitPlaced} von {needed} Etiketten passen auf diesen Bogen. Der Rest bleibt im Warenkorb."
+msgid "{fitPlaced} of {needed} labels fit on this sheet. The rest stays in the print inbox."
+msgstr "{fitPlaced} von {needed} Etiketten passen auf diesen Bogen. Der Rest bleibt im Druck-Eingang."
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "{free, plural, one {{code} has only # free cell, and this print needs {needed}.} other {{code} has only # free cells, and this print needs {needed}.}}"
@@ -408,7 +408,7 @@ msgstr "{hidden, plural, one {# weitere Druckmeldung} other {# weitere Druckmeld
 msgid "{hidden, plural, one {# used-up sheet hidden} other {# used-up sheets hidden}}"
 msgstr "{hidden, plural, one {# aufgebrauchter Bogen ausgeblendet} other {# aufgebrauchte Bögen ausgeblendet}}"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "{hiddenTypes, plural, one {# more layout is not shown.} other {# more layouts are not shown.}}"
 msgstr "{hiddenTypes, plural, one {# weiteres Layout wird nicht gezeigt.} other {# weitere Layouts werden nicht gezeigt.}}"
 
@@ -468,7 +468,7 @@ msgstr "{label} muss eine ganze Zahl von 1 bis 400 sein."
 msgid "{labels, plural, one {# label on {name}} other {# labels on {name}}}"
 msgstr "{labels, plural, one {# Etikett auf {name}} other {# Etiketten auf {name}}}"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "{labels, plural, one {Print # label} other {Print # labels}}"
 msgstr "{labels, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
 
@@ -573,6 +573,10 @@ msgstr "{no} · Kalibrierseite · {time}"
 msgid "{now} printed now"
 msgstr "{now} jetzt gedruckt"
 
+#: src/features/inbox/InboxPage.tsx
+msgid "{otherLines, plural, one {# other line is not printable onto sheets yet.} other {# other lines are not printable onto sheets yet.}}"
+msgstr "{otherLines, plural, one {# weitere Zeile lässt sich noch nicht auf Bögen drucken.} other {# weitere Zeilen lassen sich noch nicht auf Bögen drucken.}}"
+
 #: src/features/archive/TypeForm.tsx
 msgid "{pinned, plural, one {# sheet keeps version {version}} other {# sheets keep version {version}}}"
 msgstr "{pinned, plural, one {# Bogen behält Version {version}} other {# Bögen behalten Version {version}}}"
@@ -635,8 +639,8 @@ msgid "{reserved} reserved"
 msgstr "{reserved} reserviert"
 
 #: src/features/sheets/print/SheetSection.tsx
-msgid "{rest, plural, one {# label did not fit on the sheet and stays in the cart for the next sheet.} other {# labels did not fit on the sheet and stay in the cart for the next sheet.}}"
-msgstr "{rest, plural, one {# Etikett passte nicht mehr auf den Bogen und bleibt für den nächsten Bogen im Warenkorb.} other {# Etiketten passten nicht mehr auf den Bogen und bleiben für den nächsten Bogen im Warenkorb.}}"
+msgid "{rest, plural, one {# label did not fit on the sheet and stays in the print inbox for the next sheet.} other {# labels did not fit on the sheet and stay in the print inbox for the next sheet.}}"
+msgstr "{rest, plural, one {# Etikett passte nicht mehr auf den Bogen und bleibt für den nächsten Bogen im Druck-Eingang.} other {# Etiketten passten nicht mehr auf den Bogen und bleiben für den nächsten Bogen im Druck-Eingang.}}"
 
 #: src/features/sheets/print/SheetSection.tsx
 msgid "{rest, plural, one {# label did not fit on the sheet. The preview below plans it on the next one.} other {# labels did not fit on the sheet. The preview below plans them on the next one.}}"
@@ -650,7 +654,7 @@ msgstr "{revokingName} funktioniert sofort nicht mehr, ebenso jede Browser-Sitzu
 msgid "{rows, plural, one {# list row} other {# list rows}}"
 msgstr "{rows, plural, one {# Listenzeile} other {# Listenzeilen}}"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 msgstr "{sentLabels, plural, one {# Etikett gesendet an} other {# Etiketten gesendet an}}"
 
@@ -1050,8 +1054,8 @@ msgid "Add"
 msgstr "Hinzufügen"
 
 #: src/features/integrations/ItemList.tsx
-msgid "Add {count} to the cart"
-msgstr "{count} in den Warenkorb"
+msgid "Add {count} to the print inbox"
+msgstr "{count} in den Druck-Eingang"
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
@@ -1079,9 +1083,9 @@ msgstr "Bereich hinzufügen"
 msgid "Add as new version"
 msgstr "Als neue Version hinzufügen"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Add items to print onto {linkedSheet}."
-msgstr "Lege Einträge in den Warenkorb, um sie auf {linkedSheet} zu drucken."
+msgstr "Lege Einträge in den Druck-Eingang, um sie auf {linkedSheet} zu drucken."
 
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "Add note"
@@ -1110,8 +1114,8 @@ msgstr "Füge diese Zeilen in Grocys <0>data/config.php</0> ein und ersetze <1><
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
-msgid "Add to cart"
-msgstr "In den Warenkorb"
+msgid "Add to print inbox"
+msgstr "In den Druck-Eingang"
 
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Add to print queue"
@@ -1131,8 +1135,8 @@ msgstr "Mit diesem Präfix hinzufügen"
 
 #. placeholder {0}: added.added
 #: src/features/integrations/ItemList.tsx
-msgid "Added {0} to the cart."
-msgstr "{0} in den Warenkorb gelegt."
+msgid "Added {0} to the print inbox."
+msgstr "{0} in den Druck-Eingang gelegt."
 
 #: src/features/archive/CatalogTab.tsx
 msgid "Added as {installedAs}."
@@ -1144,12 +1148,12 @@ msgid "Added by hand"
 msgstr "Von Hand aufgebracht"
 
 #: src/features/integrations/IntegrationPage.tsx
-msgid "Added to the cart: {added} — open it with the cart button at the top"
-msgstr "In den Warenkorb gelegt: {added} — öffne ihn über den Warenkorb-Button oben"
+msgid "Added to the print inbox: {added} — open it with the print inbox button at the top"
+msgstr "In den Druck-Eingang gelegt: {added} — öffne ihn über den Druck-Eingang-Button oben"
 
 #: src/features/sheets/print/SheetSection.tsx
-msgid "Added to the cart."
-msgstr "In den Warenkorb gelegt."
+msgid "Added to the print inbox."
+msgstr "In den Druck-Eingang gelegt."
 
 #. placeholder {0}: result.version
 #. placeholder {1}: result.key
@@ -1247,8 +1251,8 @@ msgid "An item"
 msgstr "Ein Eintrag"
 
 #: src/features/sheets/print/errors.ts
-msgid "An item is no longer in its app, so it cannot be printed. Remove it from the cart and try again."
-msgstr "Ein Eintrag ist in seiner App nicht mehr vorhanden und lässt sich nicht drucken. Nimm ihn aus dem Warenkorb und versuche es noch einmal."
+msgid "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
+msgstr "Ein Eintrag ist in seiner App nicht mehr vorhanden und lässt sich nicht drucken. Nimm ihn aus dem Druck-Eingang und versuche es noch einmal."
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "and {rest} more"
@@ -1688,15 +1692,6 @@ msgstr "{queued} wartende abbrechen"
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
-#: src/features/lookup/CartPage.tsx
-#: src/shell/PrintToasts.tsx
-msgid "Cart"
-msgstr "Warenkorb"
-
-#: src/shell/CartButton.tsx
-msgid "Cart, empty"
-msgstr "Warenkorb, leer"
-
 #: src/features/archive/ArchivePage.tsx
 msgid "Catalog"
 msgstr "Katalog"
@@ -2135,14 +2130,14 @@ msgstr "Endlosband"
 msgid "Copied"
 msgstr "Kopiert"
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
-#: src/features/lookup/CartPage.tsx
 #: src/features/lookup/ItemView.tsx
 msgid "Copies"
 msgstr "Kopien"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Copies of {itemName}"
 msgstr "Kopien von {itemName}"
 
@@ -2204,7 +2199,7 @@ msgstr "Wirksame Korrektur: Verlaufseintrag {0} (dx {1}, dy {2} mm)"
 msgid "Corrections for this tray"
 msgstr "Korrekturen für dieses Fach"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Could not check the items; the print still checks them."
 msgstr "Die Einträge konnten nicht geprüft werden; der Druck prüft sie trotzdem."
 
@@ -2650,9 +2645,9 @@ msgstr "Bewertung und Notiz bearbeiten"
 msgid "empty"
 msgstr "leer"
 
-#: src/features/lookup/CartPage.tsx
-msgid "Empty the cart"
-msgstr "Warenkorb leeren"
+#: src/features/inbox/InboxPage.tsx
+msgid "Empty the print inbox"
+msgstr "Druck-Eingang leeren"
 
 #: src/features/settings/Printers.tsx
 msgid "Enable"
@@ -3435,8 +3430,8 @@ msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
 
 #: src/features/integrations/IntegrationPage.tsx
-msgid "Kept only in this browser. Print adds the label to the cart."
-msgstr "Nur in diesem Browser gespeichert. „Drucken“ legt das Etikett in den Warenkorb."
+msgid "Kept only in this browser. Print adds the label to the print inbox."
+msgstr "Nur in diesem Browser gespeichert. „Drucken“ legt das Etikett in den Druck-Eingang."
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Kept, as it no longer matches: {keptCodes}"
@@ -3628,15 +3623,15 @@ msgstr "Später"
 msgid "Later check passes on this sheet will print without their run line."
 msgstr "Spätere Kontrolldurchgänge auf diesem Bogen werden ohne ihre Laufzeile gedruckt."
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
-#: src/features/lookup/CartPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Layout"
 msgstr "Layout"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Layout of {itemName}"
 msgstr "Layout von {itemName}"
 
@@ -4724,8 +4719,8 @@ msgid "Nothing needs attention."
 msgstr "Nichts braucht Aufmerksamkeit."
 
 #: src/features/integrations/ItemList.tsx
-msgid "Nothing new for the cart."
-msgstr "Nichts Neues für den Warenkorb."
+msgid "Nothing new for the print inbox."
+msgstr "Nichts Neues für den Druck-Eingang."
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Nothing new."
@@ -4864,8 +4859,8 @@ msgid "On a calibration page the fit takes all three in. A pitch error only show
 msgstr "Auf einer Kalibrierseite nimmt die Berechnung alle drei auf. Ein Fehler im Rastermaß zeigt sich erst auf einem Kontrolldruck mit der Korrektur eines anderen Bogentyps; dann schlägt der Messwert-Helfer das neue Rastermaß oder den neuen Rand vor."
 
 #: src/features/integrations/ItemList.tsx
-msgid "On a page printer the cart places these labels on a sheet and shows the cells there."
-msgstr "Auf einem Seitendrucker legt der Warenkorb diese Etiketten auf einen Bogen und zeigt dort die Felder."
+msgid "On a page printer the print inbox places these labels on a sheet and shows the cells there."
+msgstr "Auf einem Seitendrucker legt der Druck-Eingang diese Etiketten auf einen Bogen und zeigt dort die Felder."
 
 #: src/features/archive/IdPlacementSection.tsx
 #: src/features/sheets/AddSheetDialog.tsx
@@ -4955,10 +4950,10 @@ msgid "Only the newest items were searched. To open an older one, enter its ID i
 msgstr "Nur die neuesten Einträge wurden durchsucht. Einen älteren öffnest du, indem du oben im Suchfeld seine ID eingibst."
 
 #: src/features/printers/printErrorText.ts
-msgid "Only the spool label prints on {tapeMm} mm tape. Remove the other labels from the cart or load 62 mm tape."
-msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm die anderen Etiketten aus dem Warenkorb oder leg 62-mm-Band ein."
+msgid "Only the spool label prints on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
+msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm die anderen Etiketten aus dem Druck-Eingang oder leg 62-mm-Band ein."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Only the spool label prints on {tapeMm} mm tape. Remove this label or load 62 mm tape."
 msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm dieses Etikett heraus oder leg 62-mm-Band ein."
 
@@ -5002,10 +4997,6 @@ msgstr "Seite {name} öffnen"
 msgid "Open {sheetCode}"
 msgstr "{sheetCode} öffnen"
 
-#: src/features/sheets/print/SheetSection.tsx
-msgid "Open cart"
-msgstr "Warenkorb öffnen"
-
 #: src/features/calibration/RunPicker.tsx
 msgid "Open check sheet"
 msgstr "Offener Kontrollbogen"
@@ -5023,6 +5014,10 @@ msgstr "In {sourceName} öffnen"
 msgid "Open in Grocy"
 msgstr "In Grocy öffnen"
 
+#: src/features/sheets/print/SheetSection.tsx
+msgid "Open print inbox"
+msgstr "Druck-Eingang öffnen"
+
 #: src/shell/RollToast.tsx
 msgid "Open printer"
 msgstr "Drucker öffnen"
@@ -5033,10 +5028,6 @@ msgstr "Drucker öffnen"
 msgid "Open Settings › Integrations"
 msgstr "Einstellungen › Integrationen öffnen"
 
-#: src/features/integrations/ItemList.tsx
-msgid "Open the cart"
-msgstr "Warenkorb öffnen"
-
 #: src/features/archive/ArchivePage.tsx
 msgid "Open the catalog"
 msgstr "Katalog öffnen"
@@ -5045,6 +5036,10 @@ msgstr "Katalog öffnen"
 #: src/shell/PrintToasts.tsx
 msgid "Open the job"
 msgstr "Auftrag öffnen"
+
+#: src/features/integrations/ItemList.tsx
+msgid "Open the print inbox"
+msgstr "Druck-Eingang öffnen"
 
 #: src/features/printers/PageStatus.tsx
 #: src/features/printers/wiring.tsx
@@ -5302,8 +5297,8 @@ msgid "Pressure advance field"
 msgstr "Feld Pressure Advance"
 
 #: src/features/archive/IdPlacementSection.tsx
+#: src/features/inbox/InboxPage.tsx
 #: src/features/integrations/ItemList.tsx
-#: src/features/lookup/CartPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Preview"
@@ -5313,8 +5308,8 @@ msgstr "Vorschau"
 msgid "Preview of {name}"
 msgstr "Vorschau von {name}"
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/integrations/IntegrationPage.tsx
-#: src/features/lookup/CartPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Print"
@@ -5369,6 +5364,15 @@ msgstr "Druckbestätigung"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Print Grocy's labels"
 msgstr "Grocys Etiketten drucken"
+
+#: src/features/inbox/InboxPage.tsx
+#: src/shell/PrintToasts.tsx
+msgid "Print inbox"
+msgstr "Druck-Eingang"
+
+#: src/shell/CartButton.tsx
+msgid "Print inbox, empty"
+msgstr "Druck-Eingang, leer"
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Print it on a real sheet of this type and photograph it to read where the vendor's preprint sits. The grid is drawn without correction, so its millimetres are the page's own."
@@ -5606,7 +5610,7 @@ msgstr "Zum Drucken und Markieren von Zellen braucht es einen Druck- oder Admin-
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/calibration/CalibrationPage.tsx
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Printing needs a print or admin key."
@@ -5965,11 +5969,11 @@ msgid "Reloading…"
 msgstr "Lädt neu …"
 
 #: src/features/calibration/ReadingsHelper.tsx
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Remove"
 msgstr "Entfernen"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Remove {itemName}"
 msgstr "{itemName} entfernen"
 
@@ -6426,7 +6430,7 @@ msgstr "Suchergebnisse"
 msgid "Search the catalog"
 msgstr "Katalog durchsuchen"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "See the jobs"
 msgstr "Aufträge ansehen"
 
@@ -7327,15 +7331,15 @@ msgstr "Die Antwort konnte nicht gespeichert werden."
 msgid "The app behind an item did not answer ({code}). Check Settings › Integrations."
 msgstr "Die App hinter einem Eintrag hat nicht geantwortet ({code}). Prüfe Einstellungen › Integrationen."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The app of this item did not answer."
 msgstr "Die App dieses Eintrags hat nicht geantwortet."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The app of this item is not known."
 msgstr "Die App dieses Eintrags ist nicht bekannt."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The app of this item is not set up."
 msgstr "Die App dieses Eintrags ist nicht eingerichtet."
 
@@ -7392,10 +7396,6 @@ msgstr "Die Kamera ist hier nicht verfügbar"
 #: src/features/scan/CameraScanner.tsx
 msgid "The camera needs a secure connection (HTTPS) or localhost. Open the hub through its HTTPS address, or choose a photo of the code below."
 msgstr "Die Kamera braucht eine sichere Verbindung (HTTPS) oder localhost. Öffne den Hub über seine HTTPS-Adresse oder wähle unten ein Foto des Codes."
-
-#: src/features/lookup/CartPage.tsx
-msgid "The cart is empty."
-msgstr "Der Warenkorb ist leer."
 
 #: src/features/archive/CatalogTab.tsx
 msgid "The catalog could not be loaded."
@@ -7790,7 +7790,7 @@ msgstr "Die Schlüssel konnten nicht geladen werden."
 msgid "The label as it was stored: {name}."
 msgstr "Das Etikett, wie es gespeichert wurde: {name}."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The label could not be drawn for this tape."
 msgstr "Das Etikett ließ sich für dieses Band nicht zeichnen."
 
@@ -8070,6 +8070,10 @@ msgstr "Die Vorschau hat zu lange gedauert. Versuch es später noch einmal."
 msgid "The print failed (error code {code})."
 msgstr "Der Druck ist fehlgeschlagen (Fehlercode {code})."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "The print inbox is empty."
+msgstr "Der Druck-Eingang ist leer."
+
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "The print is off by more than the scale shows (±{halfText} mm). Check the tray, the sheet type or the printer."
 msgstr "Der Druck liegt weiter daneben, als die Skala zeigt (±{halfText} mm). Prüfe das Fach, den Bogentyp oder den Drucker."
@@ -8282,11 +8286,11 @@ msgstr "Die Drucker konnten nicht gespeichert werden."
 msgid "The prints of this tray could not be loaded, so the readings cannot be tied to one. Reload the page to try again."
 msgstr "Die Drucke dieses Fachs konnten nicht geladen werden, die Messwerte lassen sich also keinem zuordnen. Lade die Seite neu, um es noch einmal zu versuchen."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The QR code does not fit this tape: {length} of at most {max} bytes."
 msgstr "Der QR-Code passt nicht auf dieses Band: {length} von höchstens {max} Bytes."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "The QR code does not fit this tape."
 msgstr "Der QR-Code passt nicht auf dieses Band."
 
@@ -8299,12 +8303,12 @@ msgid "The queue timeout must be between 1 and 600 seconds."
 msgstr "Das Warteschlangen-Zeitlimit muss zwischen 1 und 600 Sekunden liegen."
 
 #: src/features/sheets/print/PrintResult.tsx
-msgid "The queued labels were taken out of the cart."
-msgstr "Die eingereihten Etiketten wurden aus dem Warenkorb genommen."
+msgid "The queued labels were taken out of the print inbox."
+msgstr "Die eingereihten Etiketten wurden aus dem Druck-Eingang genommen."
 
 #: src/features/sheets/print/PrintResult.tsx
-msgid "The queued labels were taken out of the cart. The rest stays in it."
-msgstr "Die eingereihten Etiketten wurden aus dem Warenkorb genommen. Der Rest bleibt darin."
+msgid "The queued labels were taken out of the print inbox. The rest stays in it."
+msgstr "Die eingereihten Etiketten wurden aus dem Druck-Eingang genommen. Der Rest bleibt darin."
 
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll changed again while you were choosing. Pick the colour of the new roll."
@@ -8745,11 +8749,11 @@ msgstr "Das ist keine gültige Webadresse."
 msgid "This item cannot be shown"
 msgstr "Dieser Eintrag kann nicht angezeigt werden"
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "This item has no data for this layout."
 msgstr "Dieser Eintrag hat keine Daten für dieses Layout."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "This item no longer exists in its app."
 msgstr "Diesen Eintrag gibt es in seiner App nicht mehr."
 
@@ -8803,7 +8807,7 @@ msgstr "Dieser Schlüssel darf diesen Drucker nicht benutzen."
 msgid "This label cannot be drawn any more: what was stored no longer fits a layout this hub can draw. It was printed as it was then."
 msgstr "Dieses Etikett lässt sich nicht mehr zeichnen: Was gespeichert wurde, passt zu keinem Layout mehr, das dieser Hub zeichnen kann. Gedruckt wurde es so, wie es damals war."
 
-#: src/features/lookup/CartPage.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "This label cannot be drawn."
 msgstr "Dieses Etikett lässt sich nicht zeichnen."
 

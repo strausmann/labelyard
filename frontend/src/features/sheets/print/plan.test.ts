@@ -98,7 +98,7 @@ describe("fittingFirst", () => {
 
 describe("cartLink", () => {
   it("carries an existing sheet and the tray", () => {
-    expect(cartLink(SHEET, "tray-1", 2)).toEqual({ to: "/cart", search: { sheet: "L4736-0001", tray: "tray-1" } });
+    expect(cartLink(SHEET, "tray-1", 2)).toEqual({ to: "/inbox", search: { sheet: "L4736-0001", tray: "tray-1" } });
   });
   it("a new sheet carries no sheet", () => {
     expect(cartLink({ kind: "new" }, "tray-1", 2).search).toEqual({ tray: "tray-1" });
