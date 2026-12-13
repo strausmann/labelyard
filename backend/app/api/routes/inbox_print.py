@@ -183,7 +183,14 @@ def _build(resolved: list[ResolvedLine]) -> _Built:
                 options=PrintOptions(copies=line.copies),
             )
         )
-        meta.append(BatchItemMeta(line.source_app, line.item_ref, entry.data_source))
+        meta.append(
+            BatchItemMeta(
+                line.source_app,
+                line.item_ref,
+                entry.data_source,
+                from_lookup=bool(line.refreshable and line.item_ref),
+            )
+        )
     return _Built(items, meta)
 
 
@@ -201,22 +208,28 @@ async def _settle(
     lines: list[ClaimedLine],
     job_ids: list[UUID],
     bus: Any,
-) -> list[UUID]:
-    """Remove the printed lines after the queue accepted; the lines it kept, never an error.
+) -> tuple[list[UUID], list[UUID]]:
+    """Remove the printed lines after the queue accepted: `(kept_changed, unsettled)`, no error.
 
     The batch is queued, so a failure here must not become an error answer that invites a retry
-    and a second print. The lines stay (a printed line is a duplicate, an unprinted line is never
-    lost) and are reported as kept; their claim expires on its own.
+    and a second print. A failed settlement rolled back, so claim and versions are intact and one
+    retry is safe. If that fails too, the lines stay and are reported as ``unsettled`` (printed,
+    not removed); their claim stays held (expires after five minutes), so an immediate reprint
+    answers 409 ``inbox_item_printing``.
     """
     printed = [PrintedLine(line.id, line.copies, line.version) for line in lines]
-    try:
-        result = await finish_print(
-            session, claim_id, printed, job_ids=[str(j) for j in job_ids], bus=bus
-        )
-    except Exception:
-        _log.exception("claim %s: the printed lines could not be removed", claim_id)
-        return [line.id for line in lines]
-    return result.kept_changed
+    for attempt in (1, 2):
+        try:
+            result = await finish_print(
+                session, claim_id, printed, job_ids=[str(j) for j in job_ids], bus=bus
+            )
+        except Exception:
+            _log.exception(
+                "claim %s: the printed lines could not be removed (try %d)", claim_id, attempt
+            )
+            continue
+        return result.kept_changed, []
+    return [], [line.id for line in lines]
 
 
 @router.post(
@@ -318,7 +331,7 @@ async def print_inbox(
             await asyncio.shield(_release_quietly(session, claim_id, bus))
         raise
 
-    kept = await _settle(session, claim_id, lines, job_ids, bus)
+    kept, unsettled = await _settle(session, claim_id, lines, job_ids, bus)
     return InboxPrintResponse(
         **batch.model_dump(),
         data_sources=[
@@ -326,4 +339,5 @@ async def print_inbox(
             for line, meta in zip(lines, built.meta, strict=True)
         ],
         kept_changed=kept,
+        unsettled=unsettled,
     )

@@ -13,6 +13,7 @@ import pytest
 from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA_NAME,
     WEBHOOK_PREFIX,
+    answers_with_envelope,
     is_sheet_path,
 )
 
@@ -51,7 +52,7 @@ def test_other_routes_keep_the_default_validation_schema(schema: dict[str, Any])
     others = [
         op["responses"]["422"]
         for path, item in schema["paths"].items()
-        if not is_sheet_path(path) and not path.startswith(WEBHOOK_PREFIX)
+        if not answers_with_envelope(path)
         for op in item.values()
         if "content" in op["responses"].get("422", {})
     ]

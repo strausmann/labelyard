@@ -837,7 +837,9 @@ class PrintService:
             else:
                 label_data = await deadline.run(_gated(req, meta))
             drawn_as, fallback = content_type_for_data(
-                req.content_type, label_data, from_lookup=req.lookup is not None
+                req.content_type,
+                label_data,
+                from_lookup=req.lookup is not None or (meta is not None and meta.from_lookup),
             )
             image = await asyncio.to_thread(
                 functools.partial(

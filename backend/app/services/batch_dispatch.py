@@ -41,6 +41,9 @@ class BatchItemMeta:
     source_app: str
     item_ref: str | None
     data_source: ItemDataSource
+    from_lookup: bool = False
+    """The data comes from a lookup source (also when this print used its snapshot): a spool
+    layout without spool data then falls back to ``spool_basic`` as on ``/batch`` (#503)."""
 
 
 async def dispatch_batch(

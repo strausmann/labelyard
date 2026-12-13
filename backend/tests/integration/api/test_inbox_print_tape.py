@@ -544,16 +544,22 @@ async def test_crash_after_the_queue_accepted_keeps_the_printed_line_and_never_l
 ) -> None:
     printed = await _park("Printed")
     real_finish = route_module.finish_print
-    monkeypatch.setattr(
-        route_module, "finish_print", AsyncMock(side_effect=RuntimeError("db went away"))
-    )
+    finish = AsyncMock(side_effect=RuntimeError("db went away"))
+    monkeypatch.setattr(route_module, "finish_print", finish)
     response = await rig.print([printed])
     # The queue took the batch: the answer is the batch, never an error that invites a retry.
     assert response.status_code == 202, response.text
     assert rig.queued() and len(rig.jobs) == 1
-    assert printed[0] in {UUID(i) for i in response.json()["kept_changed"]}
+    assert finish.await_count == 2  # one retry
+    body = response.json()
+    assert [UUID(i) for i in body["unsettled"]] == [printed[0]]
+    assert body["kept_changed"] == []  # not "changed meanwhile": it was printed
     row = await _by_id(printed[0])
     assert row is not None  # the printed line stays: a duplicate, never a loss
+    assert row.claim_id is not None  # the claim is still held
+    again = await rig.print([(printed[0], row.version)])
+    assert again.status_code == 409 and _code(again) == "inbox_item_printing"
+    assert len(rig.jobs) == 1  # no second print
     # And a print the queue refused loses nothing either (the crash order, line removed first,
     # would lose exactly this line).
     monkeypatch.setattr(route_module, "finish_print", real_finish)
@@ -629,3 +635,43 @@ async def test_the_answer_never_carries_a_qr_payload(rig: Rig) -> None:
     response = await rig.print([(item_id, 1)])
     assert response.status_code == 202, response.text
     assert "qr.example.invalid" not in response.text
+
+
+# ------------------------------------------------------------------ spool fallback (#503)
+
+SPOOL_LAYOUT = {"kind": "content_type", "content_type": "spool_classic"}
+
+
+async def test_a_looked_up_spool_without_swatch_falls_back_to_spool_basic_like_batch(
+    rig: Rig,
+) -> None:
+    await _set_freshness(rig.hub, "snapshot")
+    item_id = await seed_line(
+        "Spool",
+        source_app=FAKE_APP,
+        item_ref="12",
+        refreshable=True,
+        layout=SPOOL_LAYOUT,
+        extra={"qr_payload": "https://qr.example.invalid/s/12"},
+    )
+    other = await _park("Bread")
+    response = await rig.print([(item_id, 1), other])
+    assert response.status_code == 202, response.text  # one spool must not block the rest
+    spool = next(j for j in rig.jobs if j.payload["label_data"]["title"] == "Spool")
+    assert spool.payload["content_type"] == "spool_basic"
+    assert spool.payload["content_type_fallback"] == {
+        "requested": "spool_classic",
+        "reason": "no_spool_data",
+    }
+
+
+async def test_a_manual_spool_line_without_swatch_stays_a_422(rig: Rig) -> None:
+    """Data the client sent itself is never replaced (as on /batch)."""
+    item_id = await seed_line(
+        "Spool",
+        layout=SPOOL_LAYOUT,
+        extra={"qr_payload": "https://qr.example.invalid/s/12"},
+    )
+    response = await rig.print([(item_id, 1)])
+    assert response.status_code == 422 and _code(response) == "content_type_data_mismatch"
+    await _assert_kept_and_free(item_id)

@@ -154,6 +154,7 @@ async def seed_line(
     extra: dict[str, Any] | None = None,
     when: datetime | None = None,
     refreshable: bool = False,
+    layout: dict[str, Any] | None = None,
 ) -> UUID:
     """Park one label line through the service, as the routes do."""
     import app.db.engine as engine_module
@@ -166,7 +167,7 @@ async def seed_line(
                 NewLabelLine(
                     source_app=source_app,
                     item_ref=item_ref,
-                    layout=LAYOUT,
+                    layout=layout or LAYOUT,
                     snapshot=snapshot,
                     copies=copies,
                     refreshable=refreshable,

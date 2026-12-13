@@ -169,3 +169,8 @@ class TestItemMeta:
                 item_meta=[BatchItemMeta("manual", None, "stored")],
             )
         service.submit_batch_job.assert_not_called()
+
+
+def test_batch_item_meta_carries_from_lookup_defaulting_to_false() -> None:
+    assert BatchItemMeta("manual", None, "stored").from_lookup is False
+    assert BatchItemMeta("spoolman", "12", "snapshot", from_lookup=True).from_lookup is True

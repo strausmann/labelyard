@@ -374,7 +374,14 @@ class InboxPrintResponse(BatchResponse):
     data_sources: list[InboxPrintDataSource]
     kept_changed: list[UUID] = Field(
         description=(
-            "Lines that stay in the inbox: changed or removed while the print ran, or not "
-            "settled after the queue accepted the batch. They were not removed."
+            "Lines that stay in the inbox because they were changed or removed while the print ran."
         )
+    )
+    unsettled: list[UUID] = Field(
+        default_factory=list,
+        description=(
+            "Lines that were printed but could not be removed from the inbox (the settlement "
+            "failed twice). Their claim is held for up to five minutes, so a reprint answers 409 "
+            "`inbox_item_printing`; remove them yourself."
+        ),
     )

@@ -4247,7 +4247,7 @@ export interface components {
             job_ids: string[];
             /**
              * Kept Changed
-             * @description Lines that stay in the inbox: changed or removed while the print ran, or not settled after the queue accepted the batch. They were not removed.
+             * @description Lines that stay in the inbox because they were changed or removed while the print ran.
              */
             kept_changed: string[];
             /**
@@ -4267,6 +4267,11 @@ export interface components {
              * @description Labels per sub-job (#277).
              */
             sub_job_size: number;
+            /**
+             * Unsettled
+             * @description Lines that were printed but could not be removed from the inbox (the settlement failed twice). Their claim is held for up to five minutes, so a reprint answers 409 `inbox_item_printing`; remove them yourself.
+             */
+            unsettled?: string[];
         };
         /** InboxRead */
         InboxRead: {
