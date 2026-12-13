@@ -114,7 +114,7 @@ P3 builds two things that belong together:
 - The old design's Grocy receiver (form encoding, `details`, stock-entry parsing, background enrichment, `?mode=`/`?printer=`) was **not** what got built. The built route is simpler and bound by ADR 0059. This design routes the built route (section 9.1) and drops the old section 8.1.
 - A **page printer already receives Grocy labels directly** (fullest started sheet, else a new sheet). The old decision "page printers always park" would change what an installation prints today. D1 replaces it.
 - The notification centre has no server list; notifications are derived in the browser (section 11).
-- The milestone's `inbox`-scope idea needs a change in how scopes are resolved (section 13.1): nothing of it exists yet.
+- The `inbox` scope does not exist yet; it is one new level at the bottom of the scope chain (section 13.1).
 
 ## 5. Maintainer decisions
 
@@ -166,7 +166,7 @@ All tables are new SQLModel tables with one Alembic migration each (section 16).
 | `snapshot_hash` | str | SHA-256 of the normalised snapshot (image lines: of the image bytes) |
 | `image_id` | UUID, nullable | The row in `inbox_images` of an image line |
 | `medium_key` | str ≤ 64, nullable | Image lines only: the medium the image was made for, `tape:<width_mm>`, `roll:<width_mm>` or `sheet:<sheet_type_key>`, checked against the native size at print time (D23, section 6.3) |
-| `copies` | int 1 to 10 | Same bounds as `MAX_COPIES` and `PrintOptions.copies` |
+| `copies` | int 1 to 10 | Same bounds as `PrintOptions.copies` (`schemas/print_request.py`, the backend's own limit; the frontend's `MAX_COPIES` is a copy of it) |
 | `cut` | str | `printer_default` in P3 (section 7.1); reserved for P5 |
 | `version` | int, starts at 1 | Bumped by every write to the line (copies, snapshot accept, merge, claim). Guards print and accept against concurrent changes |
 | `origin` | `ui` \| `webhook` \| `api` | Who added it |
@@ -319,7 +319,7 @@ Validation refuses: an unknown integration, property or operator for the propert
 
 ## 8. Inbox API
 
-All routes under `/api/v1`, errors in the hub's envelope; `inbox` capability as defined in section 13.1.
+All routes under `/api/v1`, errors in the hub's envelope; scope `inbox` as defined in section 13.1.
 
 ### 8.1 Reading
 
@@ -346,7 +346,7 @@ An image line has `kind: "image"`, `image: {mime, width_px, height_px, size_byte
 
 ### 8.2 Adding
 
-`POST /inbox/items` (`inbox` capability, which `read`, `print` and `admin` also grant):
+`POST /inbox/items` (scope `inbox`, which `read`, `print` and `admin` also satisfy):
 
 ```json
 { "items": [
@@ -371,7 +371,7 @@ An image line has `kind: "image"`, `image: {mime, width_px, height_px, size_byte
 
 The client sends line ids and versions; the server resolves the data per the freshness setting, flags fallbacks and removes printed lines. A client-side build could not do the last two reliably (builder's call B14).
 
-**Tape**: `POST /inbox/print/{printer_key}` with `{items:[{id,version}], half_cut_override}`. Resolves each line (section 10.1), submits **one batch** through `dispatch_batch` (the batch route's path, so ADR 0062's confirmation and the 50-label sub-jobs apply), keeps `source_app` and `item_ref` in the job payload instead of `manual`, and answers the batch response plus per item `data_source` (`fresh`, `stored`, `snapshot`, `snapshot_fallback`). Additional errors: `409 inbox_item_changed`, `409 inbox_item_printing`, `409 media_kind_mismatch` (IPP printer), `422 selection_too_large` (more than 500 labels after copies; `error_detail {labels, max}`), and for an unprintable image line `422 image_lines_not_printable` until P5.
+**Tape**: `POST /inbox/print/{printer_key}` with `{items:[{id,version}], half_cut_override}`. Resolves each line (section 10.1), submits **one batch** through `dispatch_batch` (the batch route's path, so ADR 0062's confirmation and the 50-label sub-jobs apply), passes `source_app`, `item_ref` and `data_source` as internal keyword parameters of `submit_batch_job`/`dispatch_batch` so the job payload keeps them instead of `manual` (the public `/batch` schema and `schema.gen.ts` do not change, builder's call B42), and answers the batch response plus per item `data_source` (`fresh`, `stored`, `snapshot`, `snapshot_fallback`). Additional errors: `409 inbox_item_changed`, `409 inbox_item_printing`, `409 media_kind_mismatch` (IPP printer), `422 selection_too_large` (more than 500 labels after copies; `error_detail {labels, max}`), and for an unprintable image line `422 image_lines_not_printable` until P5.
 
 **Sheet**: `POST /inbox/sheet/preview/{printer_key}` (`read`, writes nothing) and `POST /inbox/sheet/print/{printer_key}` (`print`):
 
@@ -382,10 +382,10 @@ The client sends line ids and versions; the server resolves the data per the fre
 ```
 
 - Lines expand into one `SheetItem` per copy, in the order sent, with raw `data` (the stored or freshly looked-up snapshot), `source = source_app`, `ref = item_ref`, `purpose = title`, so the sheet records the same purpose and reference a lookup item gets today.
-- **Overflow**: the route plans all items; on `409 insufficient_cells` it reads `free_cells` from the error (`sheets/errors.py:347`) and plans again with the first `len(free_cells)` items. The rest is the leftover list **`next_sheet`**; the route never adds a second placement for it (builder's call B15, kept from the old design). Leftover lines stay in the inbox and stay selected.
+- **Overflow**: the route plans all items; on `409 insufficient_cells` it reads `free_cells` from the error (`sheets/errors.py:347`) and plans again with the first `len(free_cells)` items. The rest is the leftover list **`next_sheet`**; the route never adds a second placement for it (builder's call B15, kept from the old design). `next_sheet` may hold **part of a line**: the first `n` copies are placed, the remaining `m − n` are leftover. Leftover lines stay in the inbox and stay selected.
 - **Content type against sheet type** is checked at preview and print time, never when a line is added. A line the sheet type cannot render goes to `not_printable` with a reason (`content_type_not_supported`, `unavailable`, `image_size_mismatch`, `image_print_not_available`) and the rest is placed.
 - The preview is the existing `SheetPreview` plus `item_map` (per expanded index `{inbox_item_id, copy, source_app, title}`), `next_sheet`, `not_printable` and `data_sources`.
-- The print takes `expected_cells` from the preview as today (`409 plan_changed`), prints only the placed labels, removes them from the inbox, and leaves `next_sheet` and `not_printable` lines. A partial print (`502 print_interrupted`) removes only the copies whose pages were queued, now on the server.
+- The print takes `expected_cells` from the preview as today (`409 plan_changed`), prints only the placed labels and leaves `next_sheet` and `not_printable` lines. A **partly placed line** is not removed: in the same transaction that removes the fully printed lines after the queue accepted the job, its `copies` drops to the unplaced remainder and its `version` is bumped (builder's call B40), so the next scan offers exactly what is left. A partial print (`502 print_interrupted`) removes only the copies whose pages were queued, now on the server.
 - **Claims and locking** (builder's call B16, a database version of the old design's in-memory claim): under `write_transaction` the server checks the sent versions (stale: `409 inbox_item_changed`, nothing queued) and **claims** the lines (`claim_id`, `claimed_until` = now + 5 minutes), copies them, and commits. A line already claimed answers `409 inbox_item_printing`, so two devices printing the same lines print them once. **No network lookup and no render runs inside the write transaction.** Then it resolves, renders and submits. After the queue accepted, it removes the printed lines in a second brief transaction guarded by version and claim; a line changed meanwhile stays and is listed under `kept_changed`. The claim is released on every exit path and expires after 5 minutes (a crash). Copies edits and removals of a claimed line proceed; the print then reports the line under `kept_changed`.
 - Removal happens when the hub **accepts** the print (`202`), not when the printer reports it done (unchanged semantics, ADR 0062): a job that fails later is retried from the job history. A crash between the queue and the removal leaves a printed line in the inbox and never loses an unprinted one.
 
@@ -419,7 +419,7 @@ The setup panel of the Grocy `labels` tab keeps the generated configuration bloc
 
 ### 9.3 Webhook call log (M17)
 
-Every request to `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` and every `POST /api/v1/inbox/items` made with an API key gets **one record**, rejected requests included (401, 403, 413, 415, 422, 429, 503). `webhook_calls.record(...)` is the one function later receivers call.
+Every request to `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` and every `POST /api/v1/inbox/items` made with an API key gets **one record**, rejected requests included (401, 403, 413, 415, 422, 429, 503). Recording is done by **one ASGI middleware scoped to the webhook route prefixes** (`/api/v1/webhook/`, `/api/v1/inbox/items`), placed **outside** the global body-limit middleware (`api/body_limit.py`), so a call the limit refuses (413) and a call the route refuses before any handler runs (401, 415, 429) are recorded with their final status like any other (builder's call B39). For a call refused before its body was read, **no body is stored**: only the declared size class (`≤ 1 KiB`, `≤ 64 KiB`, `≤ 1 MiB`, `> 1 MiB`) and an allow-list of headers (content type, content length, user agent, forwarded-for after the trusted-proxy resolution); secrets and tokens in the path or query are redacted exactly as ADR 0059 does (the `redact_query.py` helpers). `webhook_calls.record(...)` stays the one function a handler calls to add what only it knows (rule id, produced lines and jobs); the middleware writes the row, the handler enriches it.
 
 | Field | Content |
 |---|---|
@@ -477,7 +477,7 @@ Checkbox per line; header checkbox tri-state (all selected: it clears); "Clear s
 
 ### 12.3 Sheet preview (M5)
 
-`SheetSection` takes the selected lines and calls the inbox preview. It rebuilds, debounced, when the selection, a line's copies or an accepted snapshot changes. The page image shows the cell number on each new cell; the list beside it reads "Cell 14 → Grocy · Oat milk" (`item_map`), numbered copies "Oat milk (2/3)". Two-way highlight (hover/focus; tap on touch). `next_sheet` labels are listed under "Next sheet", not dropped and not an error; they stay in the inbox and stay selected. `not_printable` lines are listed under "Not printable here" with the reason. Used cells, reserved and unconfirmed cells, new labels, the sheet ID and the feed mark stay distinct; cell numbers use the token of #249 and the legend "1 = cell number (not printed)". The print button counts placed labels only ("Print 9 of 12 labels onto L4736-0012"). A small "snapshot" marker shows lines that would print from the snapshot.
+`SheetSection` takes the selected lines and calls the inbox preview. It rebuilds, debounced, when the selection, a line's copies or an accepted snapshot changes. The page image shows the cell number on each new cell; the list beside it reads "Cell 14 → Grocy · Oat milk" (`item_map`), numbered copies "Oat milk (2/3)". Two-way highlight (hover/focus; tap on touch). `next_sheet` labels are listed under "Next sheet", not dropped and not an error; a partly placed line reads "n of m copies" (the placed copies sit on this sheet, the remainder here); they stay in the inbox and stay selected. `not_printable` lines are listed under "Not printable here" with the reason. Used cells, reserved and unconfirmed cells, new labels, the sheet ID and the feed mark stay distinct; cell numbers use the token of #249 and the legend "1 = cell number (not printed)". The print button counts placed labels only ("Print 9 of 12 labels onto L4736-0012"). A small "snapshot" marker shows lines that would print from the snapshot.
 
 ### 12.4 Scan to sheet (M3)
 
@@ -507,12 +507,12 @@ At 390 px the cart is one column: lines with the checkbox at the leading edge, a
 
 ## 13. Security
 
-### 13.1 Scope `inbox` and the capability set
+### 13.1 Scope `inbox`
 
-- The chain `read` ⊂ `print` ⊂ `admin` stays. **`inbox` is additive**: a key's `scopes` list may hold `inbox` alone or with others and the effective permission is the **union** of what each listed scope grants. `read`, `print`, `admin` grant `inbox` (for `read`: M15); `inbox` grants neither `read` nor `print`. The enqueue-only key of M8 is a key whose list is exactly `["inbox"]`.
-- Today `_validate_api_key` reduces `scopes` to one effective scope from `["admin","print","read"]` and answers `401 key_no_scopes` for any other list (`dependencies.py:332-345`); `AuthContext.scope` is one literal (`:81`). This changes to a set of capabilities on `AuthContext`; `require_scope(x)` checks membership; `require_inbox` joins `scope_deps.py`. The single `scope` field stays for logging and for routes that read it. The key form (`AccessKeys.tsx:21`) offers `inbox` as a checkbox with the text "Can add items to the print inbox".
+- **The linear chain gains a lowest level**: `inbox` ⊂ `read` ⊂ `print` ⊂ `admin` (builder's call B41). `read` implies the inbox capabilities (M15: read-only access may add and select); `inbox` grants nothing of `read`. The enqueue-only key of M8 is a key whose effective scope is `inbox`.
+- Today `_validate_api_key` reduces `scopes` to one effective scope from `["admin","print","read"]` and answers `401 key_no_scopes` for any other list (`dependencies.py:332-345`); `AuthContext.scope` is one literal (`:81`). The change is small: `"inbox"` is added to `_SCOPE_HIERARCHY` (`inbox: [inbox]`, `read: [read, inbox]`, and so on up), to the `Scope` literal, to the order list the effective scope is picked from, and `require_inbox = require_scope("inbox")` joins `scope_deps.py`. `AuthContext.scope` stays one literal; an inbox-only key has `scope == "inbox"`. The key form (`AccessKeys.tsx:21`) offers `inbox` as a checkbox with the text "Can add items to the print inbox".
 - An `inbox`-only key can call `POST /inbox/items` and nothing else: not `GET /inbox`, not the event stream, not any print route. The enqueue response never returns stored data.
-- Browser sessions carry the capabilities of the key they were minted from, re-read on every use (as `allowed_printer_ids` already is). **Read keys still cannot sign in to the browser** (`403 scope_too_low`, `auth_session.py:172-180`); M15 holds at API and scope level and for read-only SSO/bypass sessions, and read-key sign-in is a follow-up, not part of this release (kept ruling C15 of the old design).
+- **An inbox-only key cannot sign in to the browser**: it takes the same `403 scope_too_low` path as the refusal of `read` keys today (`auth_session.py:172-180`, which stays: the browser minimum is `print`). Sessions, their schema and `useSession()` are therefore **unchanged**; no session ever has scope `inbox`. M15 holds at API and scope level and for read-only SSO/bypass sessions; read-key sign-in is a follow-up, not part of this release (kept ruling C15 of the old design).
 - `allowed_printer_ids` does not restrict adding (nothing prints); it restricts the inbox print routes as everywhere. The Basic bypass and SSO paths resolve to the scope they have today; since `read` grants `inbox`, a downgraded bypass can add, never print or remove.
 - **The Grocy label route keeps ADR 0059**: a `print`-scope key. P3 does not let an `inbox`-only key authenticate there, because that would amend ADR 0059 (builder's call B30); a print-scope key whose rule says "inbox" simply parks.
 - The rules API and the call log are `admin`.
@@ -554,10 +554,10 @@ Downgrade (ADR 0034): drops the tables; the old keys still hold the pre-upgrade 
 Every test that guards a rule has a counter-test against the code without the rule, red for the stated reason (`test-coverage-pflicht`). The full suite runs in CI; locally: lint, types, changed tests, counter-tests. Each mutation path: happy, upstream error, network error. Must-haves, grouped:
 
 - **Inbox**: lookup add stores the snapshot; source down with display data parks incomplete, reference only gives `503` and nothing stored; same key twice is one line; same key, other body `409 idempotency_conflict`; a key reused after printing adds nothing (counter: delete the record on print); identity: same label merges, a different date or code is a new line (counter: merge on `(app, ref, layout)` only); limit counts labels (499 + a 2-copy line is `409`; counter: count lines); expiry warns once and removes with an event and a notice, never silently; `inbox_full`, `selection_too_large`; image line limits (size, pixels, total, wrong bytes with a PNG header, decode bomb), no image route in P3, identity by hash.
-- **Scope**: `["inbox"]` adds only and cannot read, stream, print, change; `["read"]` adds, reads, gets `403` on change/print; a session follows a key change (counter: keep the old reduction: an `inbox` key gets `401 key_no_scopes`); the enqueue response has no snapshot field (assert on raw JSON).
+- **Scope**: an `inbox` key adds only and cannot read, stream, print, change; a `read` key adds, reads, gets `403` on change/print; an `inbox` key cannot sign in (`403 scope_too_low`; counter: allow it, the session then has an unknown scope); `inbox` is in the hierarchy (counter: leave it out, the key gets `401 key_no_scopes`); the enqueue response has no snapshot field (assert on raw JSON).
 - **Rules**: first match wins, AND, order change changes the result; a missing property never matches; unreachable lint; default and inheritance as a unit (a decision naming a printer does not take the default's sheet type; counter: mix them); skip creates nothing; two decisions yield two results; an unregistered layout kind and a non-`printer_default` cut are refused; stale `version` is `409`; the tester equals the receiver (same `extract_properties`; counter: tester with its own extraction) and writes nothing.
-- **Grocy route**: the existing tests keep passing unchanged; per label type the migrated default and rules give the **same** printer, sheet type and content type as before (golden table); inbox decision parks from the payload without calling any plugin (zero calls on the plugin mock) inside the 1.5 s budget; duplicate within 10 s parked once, print-now unchanged; content error never parks; an unusable print-now printer keeps its 503 (counter: turn it into a park); `job_id` still present when something printed; the token never appears in the call log, logs, answers (counter: remove the redaction).
-- **Printing**: stale version `409` and nothing queued; printed lines removed, `next_sheet` and `not_printable` stay; `next_sheet` never adds a second placement; two prints of the same lines print once (`409 inbox_item_printing`; counter: no claim); a crash after the queue leaves the line, never loses one; partial sheet print removes only queued copies; the job payload keeps `source_app`; freshness: `snapshot` makes **zero** client calls (assert the call count), fallback prints the snapshot after a call that was made and flags `snapshot_fallback`, `fresh` refuses; lines without a source report `stored`.
+- **Grocy route**: the existing tests keep passing unchanged; per label type the migrated default and rules give the **same** printer, sheet type **and** content type as before (golden table comparing printer and content type per label type); inbox decision parks from the payload without calling any plugin (zero calls on the plugin mock) inside the 1.5 s budget; duplicate within 10 s parked once, print-now unchanged; content error never parks; an unusable print-now printer keeps its 503 (counter: turn it into a park); `job_id` still present when something printed; the token never appears in the call log, logs, answers (counter: remove the redaction).
+- **Printing**: stale version `409` and nothing queued; printed lines removed, `next_sheet` and `not_printable` stay; `next_sheet` never adds a second placement; two prints of the same lines print once (`409 inbox_item_printing`; counter: no claim); a crash after the queue leaves the line, never loses one; partial sheet print removes only queued copies; a partly placed line keeps its unplaced remainder as `copies` with a bumped `version` (counter: remove the line); the job payload keeps `source_app`; freshness: `snapshot` makes **zero** client calls (assert the call count), fallback prints the snapshot after a call that was made and flags `snapshot_fallback`, `fresh` refuses; lines without a source report `stored`.
 - **Refresh**: never writes a snapshot; diff lists only changed fields; accept-all writes exactly the `changed` lines; accept after an edit is `409` and writes nothing (counter: skip the version check); `no_source` is not counted as changed.
 - **Call log**: every listed route records, rejected calls too, without a key id; redaction with counter; both caps at write time; an unauthenticated flood evicts nothing authenticated; the final status follows a parked line through to printed.
 - **Migrations**: each migration upgrades from the previous head on an empty and a populated database and downgrades; the Grocy data step as above.
@@ -570,18 +570,20 @@ One strand (milestone section 5): the package opens with the mockups of section 
 
 | Step | Contents | Migration |
 |---|---|---|
-| 1 | Capability set, scope `inbox`, key form | none |
+| 1 | Scope `inbox` below `read`, key form | none |
 | 2 | Inbox store, API, idempotency, limits, `inbox` channel, notices kind | **M-a**: `inbox_items`, `inbox_images`, `inbox_idempotency`, `inbox_state`, `jobs.data_source` |
 | 3 | Freshness; tape and sheet print from the inbox; claims | none |
 | 4 | Rule engine, tables, API, tester, `RULE_SOURCES` with `grocy` | **M-b**: `integration_print_defaults`, `print_rules`, the Grocy data step (section 14.2) |
 | 5 | Grocy route through the rules | none |
-| 6 | Webhook call log and its API | **M-c**: `webhook_calls` |
+| 6 | Webhook call log: the recording middleware outside the body limit, its API | **M-c**: `webhook_calls` |
 | 7 | UI: server cart, migration from `localStorage`, selection, sheet preview, scan to sheet | none |
 | 8 | UI: rules page, editor, tester, Grocy `labels` tab, call log page | none |
 | 9 | Refresh and diff (backend, UI), `inbox.refresh` | **M-d**: `inbox_refreshes` |
 | 10 | Notifications, expiry, the "Print inbox" settings section, docs, register rows, release notes | none |
 
-One Alembic chain: M-a to M-d land strictly in this order, never two open at once; each downgrade drops what its upgrade added (the Grocy data step: documented no-op downgrade, section 14.2). `frontend/src/api/schema.gen.ts` is regenerated after every backend API change. The repository is public: English prose, no real hostnames, addresses or personal data in code, docs, tests or fixtures. Security audit at the ship gate; focus: the capability change (step 1), claims (step 3), the Grocy route and call log (steps 5, 6). Docs under `docs/` and the settings help change in the same PRs; the release notes name: the cart moves to the server on first visit; read-only sessions can add and select but not print; the Grocy label settings are now a default plus rules (and where to find them); the legacy webhook routes are unchanged.
+**Delivery** (builder's call B43): P3 ships as **one PR into `milestone/1.9.0`**, like P2, with its tasks reviewed one by one inside it. The inbox API is complete and usable on its own once its tasks (steps 1 to 3) land; the order above stays.
+
+One Alembic chain: M-a to M-d land strictly in this order, never two open at once; each downgrade drops what its upgrade added (the Grocy data step: documented no-op downgrade, section 14.2). `frontend/src/api/schema.gen.ts` is regenerated after every backend API change. The repository is public: English prose, no real hostnames, addresses or personal data in code, docs, tests or fixtures. Security audit at the ship gate; focus: the scope change (step 1), claims (step 3), the Grocy route and call log (steps 5, 6). Docs under `docs/` and the settings help change in the same PRs; the release notes name: the cart moves to the server on first visit; read-only sessions can add and select but not print; the Grocy label settings are now a default plus rules (and where to find them); the legacy webhook routes are unchanged.
 
 ## 17. Screens to mock up (maintainer approves before the UI tasks)
 
@@ -607,7 +609,7 @@ Each in light and dark, desktop (1280 px) and phone (390 px) unless noted; Engli
 | **Server-side print inbox** | supersedes ADR 0046 item 8 (the cart is browser-local); adjusts items 10 and 11 | The inbox as the cart; lines hold label data or an image; one inbox per hub; snapshot and freshness; limits, expiry, idempotency; selection stays per device; removal on acceptance |
 | **One rule set for all integrations** | none (replaces decision 2 of the 2026-11-09 inbox design, which was never an ADR) | Integration default plus ordered, AND-conditioned rules, first match wins, one or more decisions or "do not print", tagged layout, defaults for new integrations park, upgrade keeps today's behaviour |
 
-**Proposed additions beyond the milestone table** (the maintainer decides; each changes something an existing ADR or code states): a short ADR **"A key's scopes are a set; `inbox` is additive"** (changes the linear reduction in `auth/dependencies.py`); and decision-register rows (numbers when merged): the inbox decision, the rule-set decision, `inbox` scope may only add, and "the webhook call log records every webhook call with redaction built in and 14 days / 2000 records". ADR 0059 is **not** touched (section 13.1).
+**Proposed additions beyond the milestone table** (the maintainer decides; each changes something an existing ADR or code states): a short ADR **"The scope chain gains `inbox` below `read`"** (extends the hierarchy in `auth/dependencies.py`); and decision-register rows (numbers when merged): the inbox decision, the rule-set decision, `inbox` scope may only add, and "the webhook call log records every webhook call with redaction built in and 14 days / 2000 records". ADR 0059 is **not** touched (section 13.1).
 
 ## 19. Builder's calls
 
@@ -651,6 +653,11 @@ Each in light and dark, desktop (1280 px) and phone (390 px) unless noted; Engli
 | B36 | Replay of a recorded call is the last and cuttable task | It re-runs a payload through the current rules; useful, not required by M17 |
 | B37 | Tabs: Grocy keeps tab id `labels` for the default and setup | D60: tab addresses are a bookmarkable contract |
 | B38 | `inbox_expired` notices reuse `internal.notices` and `GET /api/v1/notices` | Removal at expiry cannot be derived in the browser; old images skip unknown kinds |
+| B39 | Call recording is one ASGI middleware on the webhook prefixes, outside the body limit; a call refused before its body was read stores only a size class and a header allow-list | Otherwise 413, 401, 415 and 429 would never reach the log; no body is stored for what was never read |
+| B40 | A partly placed line stays with `copies` reduced to the remainder and `version` bumped, in the transaction that removes the printed lines; `next_sheet` may show "n of m copies" | The next scan then offers exactly what is left |
+| B41 | Scope `inbox` is a new lowest level of the linear chain, not an additive set; read implies it; an inbox-only key cannot sign in | One literal on `AuthContext`; sessions, their schema and `useSession()` stay unchanged |
+| B42 | `source_app`, `item_ref`, `data_source` reach tape jobs as internal keyword parameters of `submit_batch_job`/`dispatch_batch` | The public `/batch` schema and `schema.gen.ts` stay unchanged |
+| B43 | P3 ships as one PR into the milestone branch, tasks reviewed one by one | Same as P2; the inbox API stands alone after steps 1 to 3 |
 
 ## 20. Open questions for the maintainer
 
