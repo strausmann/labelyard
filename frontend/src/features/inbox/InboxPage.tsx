@@ -3,51 +3,77 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "react-aria-components";
+import { ApiError } from "../../api/client";
 import { useSession } from "../../app/session";
-import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
-import { LayoutPicker } from "../layout/LayoutPicker";
-import { tapeMmOfStatus, useLabelLayout, type LayoutOptions } from "../layout/ql";
-import { tapeWidthOf } from "../printers/model";
+import { PRIMARY_BUTTON } from "../../shell/SignIn";
+import { tapeMmOfStatus } from "../layout/ql";
+import { LabelPreview } from "../lookup/LabelPreview";
+import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
+import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, useContentTypeLabel } from "../lookup/apps";
+import { type CartItem, type ContentType } from "../lookup/cart";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { notePrintError } from "../printers/coverRefusals";
-import { HINT } from "../settings/controls";
-import { PANEL, SECONDARY_BUTTON } from "../ui";
-import { cartContentTypesFor, isSpoolLabel, useAppName, useContentTypeLabel } from "../lookup/apps";
-import { BatchStatusError, MAX_COPIES, TakeOutError, useCart, type BatchRead, type CartItem, type ContentType } from "../lookup/cart";
-import { useInbox } from "./api";
-import { useInboxErrorText } from "./errors";
-import { MigrationNote } from "./MigrationNote";
-import { distinctPreviews, itemKey } from "./cartPreviews";
-import { ItemPreview } from "../lookup/ItemPreview";
-import { useInboxCheck, type RenderCheckResult } from "./useInboxCheck";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { unsupportedRoll } from "../printers/roll";
-import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { SheetSection } from "../sheets/print/SheetSection";
+import { HINT } from "../settings/controls";
+import { PANEL, SECONDARY_BUTTON } from "../ui";
+import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine } from "./api";
+import { distinctPreviews } from "./cartPreviews";
+import { useInboxErrorText } from "./errors";
+import { InboxLineView } from "./InboxLine";
+import { migrateOnFirstLoad } from "./migrate";
+import { MigrationNote } from "./MigrationNote";
+import { useSelection } from "./selection";
+import { useInboxCheck, type InboxCheckResult } from "./useInboxCheck";
+import { useInboxPreview } from "./useInboxPreview";
+import { useIsWide } from "./useIsWide";
 
-const cartApi = getRouteApi("/inbox");
+const inboxApi = getRouteApi("/inbox");
 
-/** One preview per content type: the labels of one type look alike, so the batch is shown by its different layouts. */
-function CartPreviews({ items, tapeMm, layout, assumedFor }: { items: CartItem[]; tapeMm: number; layout: LayoutOptions | undefined; assumedFor?: string }) {
+/** The most labels one print takes (copies counted); the hub refuses more with `selection_too_large`. */
+export const MAX_LABELS_PER_PRINT = 500;
+
+/** The layout a line prints with; a line stored without one prints as the default layout. */
+const contentTypeOf = (line: InboxLine): ContentType => (line.layout?.kind === "content_type" ? (line.layout.content_type as ContentType) : DEFAULT_CONTENT_TYPE);
+
+type PreviewLine = { line: InboxLine; name: string; content_type: ContentType };
+
+function LinePreview({ entry, printerKey }: { entry: PreviewLine; printerKey: string }) {
   const { t } = useLingui();
-  const { shown, hiddenTypes } = distinctPreviews(items);
+  const contentLabel = useContentTypeLabel();
+  const preview = useInboxPreview(entry.line, printerKey);
+  const name = entry.name;
+  const kind = contentLabel(entry.content_type);
+  return (
+    <section aria-label={t`Preview of ${name}`} className="flex flex-col gap-2">
+      <LabelPreview preview={preview} />
+      <p className="text-small text-ink-2 [overflow-wrap:anywhere]">{t`${kind}, for example ${name}.`}</p>
+    </section>
+  );
+}
+
+/** One preview per layout: the labels of one layout look alike, so the selection is shown by its different layouts. */
+function InboxPreviews({ entries, printerKey }: { entries: PreviewLine[]; printerKey: string }) {
+  const { t } = useLingui();
+  const { shown, hiddenTypes } = distinctPreviews(entries);
   return (
     <div className="flex flex-col gap-4">
       <h3 className="font-bold">{t`Preview`}</h3>
-      {shown.map((item) => (
-        <ItemPreview key={item.content_type} item={item} tapeMm={tapeMm} layout={layout} />
+      {shown.map((entry) => (
+        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} />
       ))}
-      {assumedFor !== undefined && <p className="text-small text-ink-2">{t`${assumedFor} reports no tape: previews are drawn for ${tapeMm} mm tape.`}</p>}
       {hiddenTypes > 0 && <p className="text-small text-ink-2">{plural(hiddenTypes, { one: "# more layout is not shown.", other: "# more layouts are not shown." })}</p>}
     </div>
   );
 }
 
-/** What is wrong with one item, in words; the server's English sentence is only the last resort. */
-function useFlagText(): (result: RenderCheckResult) => string {
+/** What is wrong with one line, in words; the server's English sentence is only the last resort. */
+function useFlagText(): (result: InboxCheckResult) => string {
   const { t } = useLingui();
   return (result) => {
     switch (result.error_code) {
@@ -70,59 +96,49 @@ function useFlagText(): (result: RenderCheckResult) => string {
       }
       case "render_failed":
         return t`The label could not be drawn for this tape.`;
-      case "integration_item_not_found":
-        return t`This item no longer exists in its app.`;
-      case "integration_not_configured":
-        return t`The app of this item is not set up.`;
-      case "integration_unknown_app":
-        return t`The app of this item is not known.`;
-      case "integration_lookup_failed":
-        return t`The app of this item did not answer.`;
+      case "image_lines_not_printable":
+        return t`Images cannot be printed yet.`;
+      case "inbox_item_not_found":
+        return t`This line is no longer in the print inbox.`;
       default:
         return result.error_message ?? t`This label cannot be drawn.`;
     }
   };
 }
 
-/**
- * The copies of one line. What the user types stays on screen while the change is on its way and when the server
- * answers 409 (another device changed the line first): the inbox is read again, the typed number is not thrown away.
- */
-function CopiesInput({ item, label, onChange, onError }: { item: CartItem; label: string; onChange: (copies: number) => Promise<void>; onError: (error: unknown) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  // Changes go one after the other: a second change must see the version the first one produced.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={1}
-      max={MAX_COPIES}
-      value={draft ?? item.copies}
-      aria-label={label}
-      className={`${FIELD} code w-20`}
-      onChange={(e) => {
-        const value = e.target.value;
-        setDraft(value);
-        queue.current = queue.current.then(() => onChange(Number(value))).catch(onError);
-      }}
-      onBlur={() => setDraft(null)}
-    />
-  );
-}
+type Outcome = { kind: "sent"; labels: number; printer: string; keptChanged: number; unsettled: number } | { kind: "failed"; error: unknown };
 
-type Outcome = { kind: "sent"; labels: number; printer: string; batch: BatchRead | null; takeOutFailed: boolean } | { kind: "failed"; error: unknown };
+/** The codes of a print the inbox's own words say better than the printer's. */
+const INBOX_PRINT_CODES = new Set(["inbox_item_changed", "inbox_changed", "selection_too_large", "image_lines_not_printable", "media_kind_mismatch"]);
 
-/** The print inbox: everything collected from item views, printed as ONE batch (ADR 0046). */
+/** The print inbox: everything collected from item views, apps and webhooks, printed as ONE batch (ADR 0046). */
 export function InboxPage() {
   const { t } = useLingui();
-  const appName = useAppName();
-  const contentLabel = useContentTypeLabel();
+  const client = useQueryClient();
   const errorText = usePrintErrorText();
-  // A read key fills the cart but may not print it: say so before the press, not with a 403 after it.
-  const readOnly = useSession().scope === "read";
-  const cart = useCart();
   const inboxErrorText = useInboxErrorText();
+  const flagText = useFlagText();
+  const wide = useIsWide();
+  // A read key fills the inbox and selects, but may not print or change it: say so before the press, not with a 403 after it.
+  const readOnly = useSession().scope === "read";
+  const inbox = useInbox();
+  const mutations = useInboxMutations();
+  const printInbox = usePrintInbox();
+  const lines = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
+  // Image lines are listed but cannot be selected (no print path yet).
+  const labelLines = useMemo(() => lines.filter((l) => l.kind === "label"), [lines]);
+  const selection = useSelection(labelLines);
+  const selectedLines = labelLines.filter((l) => selection.isSelected(l.id));
+  const selectedLabels = selectedLines.reduce((sum, l) => sum + l.copies, 0);
+  const totalLabels = inbox.data?.summary.labels ?? 0;
+  const maxLabels = inbox.data?.limits.max_items ?? MAX_LABELS_PER_PRINT;
+  const full = inbox.data !== undefined && totalLabels >= maxLabels;
+
+  // The first page that is opened moves a browser's old local cart into the inbox (once per page load).
+  useEffect(() => {
+    migrateOnFirstLoad(client);
+  }, [client]);
+
   // A change of the inbox that the hub refused, in words; the page shows the real state again after the reload.
   const [actionError, setActionError] = useState<string | null>(null);
   const [sheetTakeOutFailed, setSheetTakeOutFailed] = useState(false);
@@ -130,8 +146,7 @@ export function InboxPage() {
     setActionError(null);
     work.catch((failure: unknown) => setActionError(inboxErrorText(failure)));
   };
-  // Lines that are not integration items (a manual label, an image) are kept but not printable here yet.
-  const otherLines = Math.max(0, (useInbox().data?.items.length ?? 0) - cart.items.length);
+
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
   const statuses = usePrinterStatuses(enabled);
@@ -139,7 +154,7 @@ export function InboxPage() {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // `/inbox?sheet=<code>` (the link from a sheet's page) preselects that sheet in the sheet section.
-  const { sheet: linkedSheet, tray: linkedTray } = cartApi.useSearch();
+  const { sheet: linkedSheet, tray: linkedTray } = inboxApi.useSearch();
   // The inbox empties when the hub accepts a sheet print, or queues all of it before a partial failure; the section
   // stays to show where the labels went (the result, or the partial-result note with the links to the queued jobs).
   const [sheetPrinted, setSheetPrinted] = useState(false);
@@ -147,189 +162,287 @@ export function InboxPage() {
   const status = usePrinterStatus(selected?.id ?? "", !!selected && !pagePrinter);
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
   const rollBlocked = !pagePrinter && unsupportedRoll(selected ? status.data : undefined) !== null;
-  const layout = useLabelLayout(selected, tapeMm);
   // The layouts each line offers follow the chosen printer and its tape (#503); unknown while no tape is reported.
   const medium = { backend: selected?.backend, tapeMm: selected && (pagePrinter || typeof status.data?.tape_width_mm === "number") ? tapeMm : undefined };
-  // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag items against a guess.
+  // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag lines against a guess.
   const tapeKnown = !!selected && !pagePrinter && (typeof status.data?.tape_width_mm === "number" || !!status.data?.tape_loaded);
-  const check = useInboxCheck(cart.items, tapeKnown ? tapeMm : null, layout.active ? layout.options : undefined);
-  const flagText = useFlagText();
-  const failing = cart.items.filter((i) => check.flags.get(itemKey(i))?.ok === false);
-  const labels = cart.items.reduce((sum, i) => sum + i.copies, 0);
-  const allSpoolLabels = cart.items.length > 0 && cart.items.every((i) => isSpoolLabel(i.content_type));
+  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null);
+  const failing = selectedLines.filter((l) => check.flags.get(l.id)?.ok === false);
+  const claimedIds = useMemo(() => {
+    const ids = outcome?.kind === "failed" && outcome.error instanceof ApiError ? outcome.error.errorDetail?.item_ids : undefined;
+    return new Set(Array.isArray(ids) ? ids.filter((i): i is string => typeof i === "string") : []);
+  }, [outcome]);
+  const claimed = outcome?.kind === "failed" && outcome.error instanceof ApiError && outcome.error.code === "inbox_item_printing";
+
+  const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? line.item_ref ?? "", content_type: contentTypeOf(line) }));
+  const sheetItems: CartItem[] = selectedLines.flatMap((l) => {
+    const item = lineToCartItem(l);
+    return item === null ? [] : [item];
+  });
+
+  const tooMany = selectedLabels > MAX_LABELS_PER_PRINT;
+  const canPrint = !!selected && !readOnly && !rollBlocked && !busy && selectedLines.length > 0 && !tooMany;
 
   const send = async () => {
-    if (!selected) return;
-    const count = labels;
+    if (!selected || selectedLines.length === 0) return;
+    const sentLines = selectedLines;
+    const count = selectedLabels;
     setBusy(true);
+    setOutcome(null);
     try {
-      const batch = await cart.print(selected.id, layout.options);
-      setOutcome({ kind: "sent", labels: count, printer: selected.name, batch, takeOutFailed: false });
+      const accepted = await printInbox(selected.id, sentLines);
+      selection.deselect(sentLines.map((l) => l.id));
+      setOutcome({ kind: "sent", labels: count, printer: selected.name, keptChanged: accepted.kept_changed.length, unsettled: accepted.unsettled?.length ?? 0 });
     } catch (error) {
-      // A refusal on the open cover makes the cover a problem at once (#376); one item names its label.
-      notePrintError(selected.id, cart.items.length === 1 ? (cart.items[0]?.name ?? "") : "", error);
-      // The labels are queued even though their status could not be read.
-      setOutcome(
-        error instanceof TakeOutError
-          ? { kind: "sent", labels: count, printer: selected.name, batch: error.batch, takeOutFailed: true }
-          : error instanceof BatchStatusError
-            ? { kind: "sent", labels: count, printer: selected.name, batch: null, takeOutFailed: false }
-            : { kind: "failed", error },
-      );
+      // A refusal on the open cover makes the cover a problem at once (#376); one line names its label.
+      notePrintError(selected.id, sentLines.length === 1 ? (sentLines[0]?.title ?? "") : "", error);
+      setOutcome({ kind: "failed", error });
     } finally {
       setBusy(false);
     }
   };
 
+  // Roving focus (one tab stop for the whole list): arrow keys move between the rows' boxes, Space ticks the focused one.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const firstEnabled = labelLines[0]?.id ?? null;
+  const tabStop = activeId !== null && labelLines.some((l) => l.id === activeId) ? activeId : firstEnabled;
+  const listRef = useRef<HTMLUListElement>(null);
+  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const target = e.target as HTMLElement;
+    if (!target.matches("input[data-row-check]") || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const boxes = [...(listRef.current?.querySelectorAll<HTMLInputElement>("input[data-row-check]:not(:disabled)") ?? [])];
+    const at = boxes.indexOf(target as HTMLInputElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? boxes.length - 1 : Math.min(boxes.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)));
+    e.preventDefault();
+    boxes[next]?.focus();
+  };
+
+  // The header box is the tri-state of the selection: all, some (mixed) or none.
+  const allSelected = labelLines.length > 0 && selection.selected.size === labelLines.length;
+  const someSelected = selection.selected.size > 0 && !allSelected;
+  const headerRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerRef.current) headerRef.current.indeterminate = someSelected;
+  }, [someSelected, lines.length]);
+
   const sent = outcome?.kind === "sent" ? outcome : null;
   const sentLabels = sent?.labels ?? 0;
+  const failedText = outcome?.kind === "failed" && !claimed ? (outcome.error instanceof ApiError && outcome.error.code !== null && INBOX_PRINT_CODES.has(outcome.error.code) ? inboxErrorText(outcome.error) : errorText(outcome.error)) : null;
+  const printLabel = plural(totalLabels, { one: `Print ${selectedLabels} of # label`, other: `Print ${selectedLabels} of # labels` });
+  const printButton = (
+    <Button className={`${PRIMARY_BUTTON} min-w-0 flex-1`} isDisabled={!canPrint} aria-describedby={tooMany ? "inbox-too-many" : undefined} onPress={() => void send()}>
+      {printLabel}
+    </Button>
+  );
+  const clearSelection = selection.selected.size > 0 && (
+    <button type="button" className="min-h-11 px-1 text-small font-bold text-link underline underline-offset-2" onClick={selection.selectNone}>
+      {t`Clear selection`}
+    </button>
+  );
+  const freshnessNote =
+    inbox.data?.freshness === "snapshot"
+      ? t`Labels print from the data stored with each line.`
+      : inbox.data?.freshness === "fresh"
+        ? t`Labels print with current data from the source. If the source does not answer, nothing is printed.`
+        : t`Labels print with current data from the source, or with the stored data if the source does not answer.`;
+
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-title font-bold">{t`Print inbox`}</h1>
+    <div className={`flex flex-col gap-6 ${!wide && lines.length > 0 && !readOnly ? "pb-24" : ""}`}>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-title font-bold">{t`Print inbox`}</h1>
+        <p className="m-0 text-ink-2">{t`Every device sees the same list, and other apps can add to it.`}</p>
+      </div>
 
       <MigrationNote />
 
+      {full && (
+        <p role="status" className={`${PANEL} m-0`}>
+          <strong>{t`The print inbox is full: ${totalLabels} of ${maxLabels} labels.`}</strong> {t`Print or remove some labels before adding more.`}
+        </p>
+      )}
+
       {sent && (
-        <p role="status" className={`${PANEL}`}>
+        <p role="status" className={PANEL}>
           {plural(sentLabels, { one: "# label sent to", other: "# labels sent to" })} {sent.printer}.{" "}
           <Link to="/jobs" className="text-link underline underline-offset-2">
             {t`See the jobs`}
           </Link>
         </p>
       )}
-
-      {(sent?.takeOutFailed === true || sheetTakeOutFailed) && (
+      {sent && sent.keptChanged > 0 && (
+        <p role="status" className={`${PANEL} m-0`}>
+          {plural(sent.keptChanged, { one: "# line stayed in the print inbox because it changed while printing.", other: "# lines stayed in the print inbox because they changed while printing." })}
+        </p>
+      )}
+      {sent && sent.unsettled > 0 && (
+        <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
+          {plural(sent.unsettled, { one: "# printed line could not be taken out of the print inbox. Remove it by hand.", other: "# printed lines could not be taken out of the print inbox. Remove them by hand." })}
+        </p>
+      )}
+      {sheetTakeOutFailed && (
         <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
           {t`Printed — the lines could not be taken out of the print inbox; remove them by hand.`}
         </p>
       )}
-      {actionError !== null && <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>{actionError}</p>}
-
-      {cart.items.length === 0 && (!sheetPrinted || !pagePrinter) && (
-        <>
-          <p className="text-ink-2">{t`The print inbox is empty.`}</p>
-          {linkedSheet && (
-            <p className="text-ink-2">{t`Add items to print onto ${linkedSheet}.`}</p>
-          )}
-        </>
+      {actionError !== null && (
+        <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
+          {actionError}
+        </p>
+      )}
+      {claimed && (
+        <div role="alert" className="flex flex-col items-start gap-2 rounded-r3 border border-warn bg-accent-soft p-4">
+          <p className="m-0 font-bold">{t`Another device is printing these lines.`}</p>
+          <p className="m-0 text-small">{t`Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes.`}</p>
+          <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => void send()}>
+            {t`Try again`}
+          </Button>
+        </div>
       )}
 
-      {(cart.items.length > 0 || sheetPrinted) && (
-        <div className="flex flex-col gap-6">
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start">
-          {cart.items.length > 0 && <ul aria-label={t`Print inbox`} className="flex flex-col gap-2">
-            {cart.items.map((item) => {
-              const itemName = item.name;
-              const flag = check.flags.get(itemKey(item));
-              const flagged = flag && !flag.ok ? flag : null;
-              const flagId = `cart-flag-${item.app}-${item.id}`;
-              return (
-              <li key={`${item.app}:${item.id}`} aria-describedby={flagged ? flagId : undefined} className="grid gap-3 rounded-r3 border border-line bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-center xl:grid-cols-[minmax(0,1fr)_auto_auto] 2xl:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-                <span className="flex min-w-0 flex-col xl:col-span-3 2xl:col-span-1">
-                  <Link
-                    to="/lookup/$app/$id"
-                    params={{ app: item.app, id: item.id }}
-                    className="truncate font-bold text-link underline underline-offset-2"
-                  >
-                    {item.name}
-                  </Link>
-                  <span className="text-small text-ink-2">
-                    {appName(item.app)} · <code className="break-all text-ink">{item.id}</code>
-                  </span>
-                  {flagged && <span id={flagId} className="mt-1 text-small text-bad">{flagText(flagged)}</span>}
-                </span>
-                <label className="flex items-center gap-2 text-small">
-                  <span>{t`Layout`}</span>
-                  <select
-                    value={item.content_type}
-                    aria-label={t`Layout of ${itemName}`}
-                    className={`${FIELD} min-w-0 flex-1 2xl:min-w-56`}
-                    onChange={(e) => act(cart.setContentType(item, e.target.value as ContentType))}
-                  >
-                    {cartContentTypesFor(item.app, item.content_type, medium).map((c) => (
-                      <option key={c} value={c}>
-                        {contentLabel(c)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 text-small">
-                  <span>{t`Copies`}</span>
-                  <CopiesInput item={item} label={t`Copies of ${itemName}`} onChange={(copies) => cart.setCopies(item, copies)} onError={(failure) => setActionError(inboxErrorText(failure))} />
-                </label>
-                <Button className={SECONDARY_BUTTON} aria-label={t`Remove ${itemName}`} onPress={() => act(cart.remove(item))}>
-                  {t`Remove`}
-                </Button>
-              </li>
-              );
-            })}
-          </ul>}
+      {lines.length === 0 && (!sheetPrinted || !pagePrinter) && inbox.data !== undefined && (
+        <div className={`${PANEL} flex max-w-2xl flex-col gap-3 p-6`}>
+          <h2 className="m-0 text-section font-bold">{t`The print inbox is empty.`}</h2>
+          <p className="m-0 text-ink-2">{t`Nothing waits to be printed. Labels get here in three ways:`}</p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+            <li>
+              <strong>{t`From an item.`}</strong> {t`Open an item and choose “Add to print inbox”.`}
+            </li>
+            <li>
+              <strong>{t`From another app.`}</strong> {t`Let Grocy send its labels to the inbox in Settings › Integrations › Grocy › Labels.`}
+            </li>
+            <li>
+              <strong>{t`From a sheet.`}</strong> {t`Scan a sheet and print what you collected onto it.`}
+            </li>
+          </ul>
+          {linkedSheet && <p className="m-0 text-ink-2">{t`Add items to print onto ${linkedSheet}.`}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Link to="/scan" className={`${PRIMARY_BUTTON} no-underline`}>
+              {t`Scan an item`}
+            </Link>
+          </div>
+        </div>
+      )}
 
-          <section aria-labelledby="inbox-print-h" className={`${PANEL} flex flex-col gap-4 xl:order-2`}>
-            <h2 id="inbox-print-h" className="text-section font-bold">{t`Print`}</h2>
-            <PrinterPicker printers={usable} value={selected?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
-            {/* A cart of spool labels only has nothing to turn or arrange (#346). */}
-            {layout.active && !allSpoolLabels && (
-              <LayoutPicker
-                orientation={layout.choice.orientation}
-                preset={layout.choice.preset}
-                onOrientation={layout.setOrientation}
-                onPreset={layout.setPreset}
-                widthMm={tapeMm}
-              />
-            )}
-            {/* Every tape printer shows what its labels will look like, a P-touch too (#383); a page printer has its sheet. */}
-            {selected && !pagePrinter && cart.items.length > 0 && (
-              <CartPreviews items={cart.items} tapeMm={tapeMm} layout={layout.options} assumedFor={status.isSuccess && tapeWidthOf(status.data) === null ? selected.name : undefined} />
-            )}
-            {failing.length > 0 && (
-              <p role="status" className="m-0 font-bold text-bad">
-                {plural(failing.length, { one: "# item will not print.", other: "# items will not print." })}
-              </p>
-            )}
-            {check.isError && <p className={`${HINT} m-0`}>{t`Could not check the items; the print still checks them.`}</p>}
-            <div className="flex flex-wrap gap-2">
-              {/* A page printer prints through the sheet section below. */}
-              {/* An emptied cart (a sheet print took everything out) leaves nothing to send. */}
-              {!pagePrinter && cart.items.length > 0 && (
-                <Button className={PRIMARY_BUTTON} isDisabled={!selected || busy || readOnly || rollBlocked} onPress={() => void send()}>
-                  {plural(labels, { one: "Print # label", other: "Print # labels" })}
-                </Button>
+      {(lines.length > 0 || sheetPrinted) && (
+        <div className="flex flex-col gap-6">
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start">
+            {/* Phone: the printer comes first, then the list (the panel is first in the page, last in the wide grid). */}
+            <section aria-labelledby="inbox-print-h" className={`${PANEL} flex flex-col gap-4 xl:order-2`}>
+              <h2 id="inbox-print-h" className="text-section font-bold">
+                {t`Print`}
+              </h2>
+              <PrinterPicker printers={usable} value={selected?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
+              {selected && tapeKnown && previewEntries.length > 0 && <InboxPreviews entries={previewEntries} printerKey={selected.id} />}
+              {failing.length > 0 && (
+                <p role="status" className="m-0 font-bold text-bad">
+                  {plural(failing.length, { one: "# item will not print.", other: "# items will not print." })}
+                </p>
               )}
-              {cart.items.length > 0 && (
-                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => act(cart.clear())}>
+              {check.isError && <p className={`${HINT} m-0`}>{t`Could not check the items; the print still checks them.`}</p>}
+              <p className={`${HINT} m-0`}>{freshnessNote}</p>
+              {readOnly && !pagePrinter && lines.length > 0 && <p className={`${HINT} m-0`}>{t`Printing needs a print key.`}</p>}
+              {tooMany && (
+                <p id="inbox-too-many" className="m-0 font-bold text-bad">
+                  {t`At most 500 labels per print`}
+                </p>
+              )}
+              {outcome?.kind === "failed" && failedText !== null && (
+                <p role="alert" className="m-0 text-bad">
+                  {failedText}
+                </p>
+              )}
+              {/* A page printer prints through the sheet section below; a read key has nothing to press. */}
+              {wide && !readOnly && (
+                <div className="flex flex-wrap gap-2">
+                  {!pagePrinter && lines.length > 0 && printButton}
+                  {lines.length > 0 && (
+                    <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => act(mutations.removeMany(lines.map((l) => ({ id: l.id, version: l.version }))))}>
+                      {t`Empty the print inbox`}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {!wide && !readOnly && lines.length > 0 && (
+                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => act(mutations.removeMany(lines.map((l) => ({ id: l.id, version: l.version }))))}>
                   {t`Empty the print inbox`}
                 </Button>
               )}
-            </div>
-            {readOnly && !pagePrinter && cart.items.length > 0 && <p className={`${HINT} m-0`}>{t`Printing needs a print or admin key.`}</p>}
-            {outcome?.kind === "failed" && <p role="alert" className="text-bad">{errorText(outcome.error)}</p>}
-          </section>
-        </div>
+            </section>
 
-          {otherLines > 0 && (
-            <p className={`${HINT} m-0`}>
-              {plural(otherLines, { one: "# other line is not printable onto sheets yet.", other: "# other lines are not printable onto sheets yet." })}
-            </p>
-          )}
+            {lines.length > 0 && (
+              <div className="flex flex-col gap-3 xl:order-1">
+                <div className="flex flex-wrap items-center gap-3 rounded-r3 border border-line bg-surface p-2 pr-4">
+                  <span className="grid size-11 place-items-center">
+                    <input
+                      ref={headerRef}
+                      type="checkbox"
+                      aria-label={t`Select all lines`}
+                      checked={allSelected}
+                      disabled={labelLines.length === 0}
+                      className="size-5 accent-[var(--link)]"
+                      onChange={() => (allSelected ? selection.selectNone() : selection.selectAll())}
+                    />
+                  </span>
+                  <span className="font-bold">{t`${selection.selected.size} selected`}</span>
+                  {wide && clearSelection}
+                </div>
+                <p className={`${HINT} m-0`}>
+                  {plural(lines.length, { one: "# line", other: "# lines" })} · {plural(totalLabels, { one: "# label", other: "# labels" })} · {t`Select what to print. The selection stays on this device.`}
+                </p>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrow keys of the rows' own boxes bubble here */}
+                <ul ref={listRef} aria-label={t`Print inbox`} className="m-0 flex list-none flex-col gap-2 p-0" onKeyDown={onListKey}>
+                  {lines.map((line) => {
+                    const cartItem = lineToCartItem(line);
+                    const flag = check.flags.get(line.id);
+                    return (
+                      <InboxLineView
+                        key={line.id}
+                        line={line}
+                        selected={selection.isSelected(line.id)}
+                        readOnly={readOnly}
+                        tabbable={line.id === tabStop}
+                        flag={flag && !flag.ok ? flagText(flag) : null}
+                        layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
+                        claimed={claimedIds.has(line.id)}
+                        onToggle={() => selection.toggle(line.id)}
+                        onFocusRow={() => setActiveId(line.id)}
+                        onCopies={(copies) => mutations.setCopies({ id: line.id, version: line.version }, copies)}
+                        onLayout={(type) => act(mutations.setLayout({ id: line.id, version: line.version }, type))}
+                        onRemove={() => act(mutations.remove({ id: line.id, version: line.version }))}
+                        onError={(failure) => setActionError(inboxErrorText(failure))}
+                      />
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
 
-          {/* Full width below the cart and the Print panel: the printer picker always comes first. */}
+          {/* Full width below the list and the Print panel: the printer picker always comes first. */}
           {pagePrinter && selected && (
             <SheetSection
-              items={cart.items}
+              items={sheetItems}
               printer={selected}
               preselectedSheet={linkedSheet}
               preselectedTray={linkedTray}
               onQueued={(queued) => {
-                cart.removeItems(queued).catch(() => setSheetTakeOutFailed(true));
+                mutations.takeOut(queued).catch(() => setSheetTakeOutFailed(true));
                 setSheetPrinted(true);
               }}
               onAccepted={(submitted) => {
-                cart.removeItems(submitted).catch(() => setSheetTakeOutFailed(true));
+                mutations.takeOut(submitted).catch(() => setSheetTakeOutFailed(true));
                 setSheetPrinted(true);
               }}
             />
           )}
+        </div>
+      )}
+
+      {/* Phone: the count, "Clear selection" and the print button stay in reach at the bottom, above the keyboard and the home indicator. */}
+      {!wide && lines.length > 0 && !readOnly && !pagePrinter && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {clearSelection}
+          {printButton}
         </div>
       )}
     </div>

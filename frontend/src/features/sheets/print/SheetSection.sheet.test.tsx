@@ -346,7 +346,7 @@ describe("the cart", () => {
 
   it("tape printers keep the batch print in the cart", async () => {
     await cartView("/inbox", [LINE("7", 2)], routes({ printers: [PRINTER_A] }));
-    expect(await screen.findByRole("button", { name: "Print 2 labels" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Print 2 of 2 labels" })).toBeEnabled();
     expect(screen.queryByRole("heading", { name: "Print onto a sheet" })).toBeNull();
   });
 });

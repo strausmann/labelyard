@@ -68,4 +68,10 @@ describe("selection", () => {
     act(() => result.current.toggle("a"));
     expect(result.current.selected).toEqual(new Set(["b"]));
   });
+
+  it("deselect takes only the named lines out", () => {
+    const { result } = renderHook(() => useSelection([line("a"), line("b"), line("c")]));
+    act(() => result.current.deselect(["a", "c"]));
+    expect([...result.current.selected]).toEqual(["b"]);
+  });
 });

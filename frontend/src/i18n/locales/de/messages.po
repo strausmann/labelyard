@@ -73,7 +73,14 @@ msgstr "{0, plural, one {# Etikett → Zellen {cells} auf {sheet}} other {# Etik
 msgid "{0, plural, one {# label} other {# labels}}"
 msgstr "{0, plural, one {# Etikett} other {# Etiketten}}"
 
+#. placeholder {0}: sent.keptChanged
+#: src/features/inbox/InboxPage.tsx
+msgid "{0, plural, one {# line stayed in the print inbox because it changed while printing.} other {# lines stayed in the print inbox because they changed while printing.}}"
+msgstr "{0, plural, one {# Zeile ist im Druck-Eingang geblieben, weil sie sich während des Druckens geändert hat.} other {# Zeilen sind im Druck-Eingang geblieben, weil sie sich während des Druckens geändert haben.}}"
+
 #. placeholder {0}: 1
+#. placeholder {0}: lines.length
+#: src/features/inbox/InboxPage.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# Zeile} other {# Zeilen}}"
@@ -82,6 +89,11 @@ msgstr "{0, plural, one {# Zeile} other {# Zeilen}}"
 #: src/features/about/DependencyLicences.tsx
 msgid "{0, plural, one {# package} other {# packages}}"
 msgstr "{0, plural, one {# Paket} other {# Pakete}}"
+
+#. placeholder {0}: sent.unsettled
+#: src/features/inbox/InboxPage.tsx
+msgid "{0, plural, one {# printed line could not be taken out of the print inbox. Remove it by hand.} other {# printed lines could not be taken out of the print inbox. Remove them by hand.}}"
+msgstr "{0, plural, one {# gedruckte Zeile konnte nicht aus dem Druck-Eingang genommen werden. Entferne sie von Hand.} other {# gedruckte Zeilen konnten nicht aus dem Druck-Eingang genommen werden. Entferne sie von Hand.}}"
 
 #. placeholder {0}: names.length
 #: src/features/printers/PrintersPage.tsx
@@ -255,6 +267,11 @@ msgstr "{0} von {total} Einträgen"
 msgid "{0} reports no tape: drawn for {tapeMm} mm tape."
 msgstr "{0} meldet kein Band: gezeichnet für {tapeMm}-mm-Band."
 
+#. placeholder {0}: selection.selected.size
+#: src/features/inbox/InboxPage.tsx
+msgid "{0} selected"
+msgstr "{0} ausgewählt"
+
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
@@ -267,10 +284,6 @@ msgstr "{appName} ist noch nicht eingerichtet, deshalb gibt es nichts nachzuschl
 #: src/features/archive/MarginPlacement.tsx
 msgid "{areas, plural, one {# area} other {# areas}}"
 msgstr "{areas, plural, one {# Bereich} other {# Bereiche}}"
-
-#: src/features/inbox/InboxPage.tsx
-msgid "{assumedFor} reports no tape: previews are drawn for {tapeMm} mm tape."
-msgstr "{assumedFor} meldet kein Band: Die Vorschauen sind für {tapeMm}-mm-Band gezeichnet."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "{band}, {along} mm from the left"
@@ -359,6 +372,14 @@ msgstr "{count} von {needed} Zellen gewählt"
 #: src/features/integrations/ItemList.tsx
 msgid "{count} selected"
 msgstr "{count} ausgewählt"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "{days, plural, one {expires in # day} other {expires in # days}}"
+msgstr "{days, plural, one {läuft in # Tag ab} other {läuft in # Tagen ab}}"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "{days, plural, one {Expires in # day} other {Expires in # days}}"
+msgstr "{days, plural, one {Läuft in # Tag ab} other {Läuft in # Tagen ab}}"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "{dpi} dpi"
@@ -449,6 +470,7 @@ msgstr "{job} wartet"
 msgid "{kind} (retry)"
 msgstr "{kind} (erneut gesendet)"
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/lookup/ItemPreview.tsx
 msgid "{kind}, for example {name}."
 msgstr "{kind}, zum Beispiel {name}."
@@ -472,10 +494,6 @@ msgstr "{label} muss eine ganze Zahl von 1 bis 400 sein."
 #: src/features/jobs/HeldRuns.tsx
 msgid "{labels, plural, one {# label on {name}} other {# labels on {name}}}"
 msgstr "{labels, plural, one {# Etikett auf {name}} other {# Etiketten auf {name}}}"
-
-#: src/features/inbox/InboxPage.tsx
-msgid "{labels, plural, one {Print # label} other {Print # labels}}"
-msgstr "{labels, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
 
 #: src/features/sheets/print/PrintResult.tsx
 msgid "{left, plural, one {# label was not queued. The preview below shows it.} other {# labels were not queued. The preview below shows them.}}"
@@ -577,10 +595,6 @@ msgstr "{no} · Kalibrierseite · {time}"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "{now} printed now"
 msgstr "{now} jetzt gedruckt"
-
-#: src/features/inbox/InboxPage.tsx
-msgid "{otherLines, plural, one {# other line is not printable onto sheets yet.} other {# other lines are not printable onto sheets yet.}}"
-msgstr "{otherLines, plural, one {# weitere Zeile lässt sich noch nicht auf Bögen drucken.} other {# weitere Zeilen lassen sich noch nicht auf Bögen drucken.}}"
 
 #: src/features/archive/TypeForm.tsx
 msgid "{pinned, plural, one {# sheet keeps version {version}} other {# sheets keep version {version}}}"
@@ -710,6 +724,14 @@ msgstr "{total, plural, one {# Treffer} other {# Treffer}}"
 #: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} insgesamt"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "{totalLabels, plural, one {# label} other {# labels}}"
+msgstr "{totalLabels, plural, one {# Etikett} other {# Etiketten}}"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "{totalLabels, plural, one {Print {selectedLabels} of # label} other {Print {selectedLabels} of # labels}}"
+msgstr "{totalLabels, plural, one {{selectedLabels} von # Etikett drucken} other {{selectedLabels} von # Etiketten drucken}}"
 
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "{typeName} · only the verdict and the note change."
@@ -1284,6 +1306,10 @@ msgstr "Ein anderer Rechner hat einige der Zellen belegt, während du geschaut h
 msgid "Another device changed the print inbox first. It was reloaded; try again."
 msgstr "Ein anderes Gerät hat den Druck-Eingang zuerst geändert. Er wurde neu geladen; versuche es noch einmal."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Another device is printing these lines."
+msgstr "Ein anderes Gerät druckt diese Zeilen gerade."
+
 #: src/features/archive/CatalogTab.tsx
 msgid "Another type already uses the code prefix of this entry. Add it with a new prefix:"
 msgstr "Ein anderer Typ verwendet das Code-Präfix dieses Eintrags schon. Füge ihn mit einem neuen Präfix hinzu:"
@@ -1420,6 +1446,10 @@ msgstr "An jeder Kreuzung sitzt eine kleine Skala."
 #: src/features/archive/TypeForm.tsx
 msgid "At most {0} product codes."
 msgstr "Höchstens {0} Produktcodes."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "At most 500 labels per print"
+msgstr "Höchstens 500 Etiketten pro Druck"
 
 #: src/features/jobs/pageJobText.ts
 msgid "At the printer"
@@ -1986,6 +2016,7 @@ msgstr "Markierungen löschen"
 msgid "Clear queue"
 msgstr "Warteschlange leeren"
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/integrations/ItemList.tsx
 msgid "Clear selection"
 msgstr "Auswahl aufheben"
@@ -2140,16 +2171,16 @@ msgstr "Endlosband"
 msgid "Copied"
 msgstr "Kopiert"
 
-#: src/features/inbox/InboxPage.tsx
+#: src/features/inbox/InboxLine.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
 msgid "Copies"
 msgstr "Kopien"
 
-#: src/features/inbox/InboxPage.tsx
-msgid "Copies of {itemName}"
-msgstr "Kopien von {itemName}"
+#: src/features/inbox/InboxLine.tsx
+msgid "Copies of {name}"
+msgstr "Kopien von {name}"
 
 #: src/features/scan/ScanScreen.tsx
 msgid "Copy"
@@ -2747,6 +2778,10 @@ msgstr "Jede Kalibrier-, Kontroll- und Probeseite hat eine Laufnummer. Ein erneu
 msgid "Every crossing should be within 0.5 mm of the cut."
 msgstr "Jede Kreuzung sollte höchstens 0,5 mm neben dem Schnitt liegen."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Every device sees the same list, and other apps can add to it."
+msgstr "Jedes Gerät sieht dieselbe Liste, und andere Apps können Etiketten hinzufügen."
+
 #: src/features/archive/RemoveUnusedDialog.tsx
 msgid "Every installed type has sheets. There is nothing to remove."
 msgstr "Jeder installierte Typ hat Bögen. Es gibt nichts zu entfernen."
@@ -2814,6 +2849,10 @@ msgstr "Einzugsmarke: kein freier Platz auf diesem Bogen"
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "Feed variance"
 msgstr "Einzugsschwankung"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Fewer copies of {name}"
+msgstr "Weniger Kopien von {name}"
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Filament name"
@@ -2972,9 +3011,29 @@ msgstr "Freie Etiketten"
 msgid "freed {0}"
 msgstr "frei {0}"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "from {keyName}"
+msgstr "von {keyName}"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "from {originName}"
+msgstr "von {originName}"
+
 #: src/features/calibration/SuggestionCard.tsx
 msgid "From {readings} check readings"
 msgstr "Aus {readings} Kontrollmesswerten"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "From a sheet."
+msgstr "Von einem Bogen."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "From an item."
+msgstr "Von einem Artikel."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "From another app."
+msgstr "Von einer anderen App."
 
 #: src/features/archive/TypeVersions.tsx
 msgid "from the catalog"
@@ -3199,6 +3258,18 @@ msgstr "Ruhend"
 msgid "If the sheet has no gap between the rows, the Z line sits on the cut. Peel off every other label (checkerboard) only if the cut is hard to see."
 msgstr "Hat der Bogen keine Lücke zwischen den Zeilen, liegt die Z-Linie auf dem Schnitt. Zieh nur dann jedes zweite Etikett ab (Schachbrett), wenn der Schnitt schwer zu sehen ist."
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Image"
+msgstr "Bild"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Image {width} × {height} px"
+msgstr "Bild {width} × {height} px"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Images cannot be printed yet."
+msgstr "Bilder lassen sich noch nicht drucken."
+
 #: src/features/archive/ImportDialog.tsx
 msgid "Import"
 msgstr "Importieren"
@@ -3284,6 +3355,10 @@ msgstr "In Benutzung durch einen laufenden Auftrag"
 #: src/features/calibration/HistoryPanel.tsx
 msgid "In use now"
 msgstr "Jetzt in Gebrauch"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Incomplete"
+msgstr "Unvollständig"
 
 #: src/features/archive/IdPositionControls.tsx
 msgid "Increase the offset by 0.5 mm"
@@ -3560,6 +3635,18 @@ msgstr "Etiketten {list} und weitere"
 msgid "Labels {unknownFrom} to {unknownTo} may or may not have printed. Count them on the tape, put in a new tape, then reprint from the first label that is missing."
 msgstr "Ob die Etiketten {unknownFrom} bis {unknownTo} gedruckt wurden, ist unklar. Zähle sie auf dem Band nach, lege ein neues Band ein und drucke ab dem ersten fehlenden Etikett neu."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Labels print from the data stored with each line."
+msgstr "Etiketten werden mit den Daten gedruckt, die bei jeder Zeile gespeichert sind."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Labels print with current data from the source, or with the stored data if the source does not answer."
+msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt, oder mit den gespeicherten Daten, wenn die Quelle nicht antwortet."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Labels print with current data from the source. If the source does not answer, nothing is printed."
+msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt. Antwortet die Quelle nicht, wird nichts gedruckt."
+
 #: src/i18n/messages.ts
 msgid "Labelyard"
 msgstr "Labelyard"
@@ -3637,7 +3724,7 @@ msgstr "Später"
 msgid "Later check passes on this sheet will print without their run line."
 msgstr "Spätere Kontrolldurchgänge auf diesem Bogen werden ohne ihre Laufzeile gedruckt."
 
-#: src/features/inbox/InboxPage.tsx
+#: src/features/inbox/InboxLine.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
@@ -3645,9 +3732,9 @@ msgstr "Spätere Kontrolldurchgänge auf diesem Bogen werden ohne ihre Laufzeile
 msgid "Layout"
 msgstr "Layout"
 
-#: src/features/inbox/InboxPage.tsx
-msgid "Layout of {itemName}"
-msgstr "Layout von {itemName}"
+#: src/features/inbox/InboxLine.tsx
+msgid "Layout of {name}"
+msgstr "Layout von {name}"
 
 #: src/features/archive/TypeForm.tsx
 msgid "Leave empty if unknown."
@@ -3708,6 +3795,10 @@ msgstr "Legende"
 #: src/features/calibration/ReadingStepper.tsx
 msgid "Less: {label}"
 msgstr "Weniger: {label}"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Let Grocy send its labels to the inbox in Settings › Integrations › Grocy › Labels."
+msgstr "Lass Grocy seine Etiketten an den Eingang senden, unter Einstellungen › Integrationen › Grocy › Etiketten."
 
 #: src/features/settings/System.tsx
 msgid "Level"
@@ -3909,6 +4000,10 @@ msgstr "Wartung fällig"
 msgid "Make and model"
 msgstr "Hersteller und Modell"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Manual"
+msgstr "Manuell"
+
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "margin"
 msgstr "Rand"
@@ -4061,6 +4156,10 @@ msgstr "fehlt"
 #: src/features/settings/PrinterForm.tsx
 msgid "Model"
 msgstr "Modell"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "More copies of {name}"
+msgstr "Mehr Kopien von {name}"
 
 #: src/features/calibration/guide/StillOff.tsx
 msgid "More in the guide"
@@ -4752,6 +4851,10 @@ msgstr "Für dieses Fach ist noch nichts gespeichert."
 msgid "Nothing to show yet."
 msgstr "Noch nichts zu zeigen."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Nothing waits to be printed. Labels get here in three ways:"
+msgstr "Nichts wartet auf den Druck. Etiketten kommen auf drei Wegen hierher:"
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "Nothing was reserved any more."
 msgstr "Es war nichts mehr reserviert."
@@ -4759,6 +4862,10 @@ msgstr "Es war nichts mehr reserviert."
 #: src/features/archive/TypeForm.tsx
 msgid "Nothing was saved"
 msgstr "Nichts wurde gespeichert"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
+msgstr "Von hier wurde nichts gesendet. Versuche es gleich noch einmal. Ein Druck, der nicht fertig wird, gibt seine Zeilen nach 5 Minuten frei."
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Notifications"
@@ -5010,6 +5117,10 @@ msgstr "Seite {name} öffnen"
 #: src/features/jobs/RetryError.tsx
 msgid "Open {sheetCode}"
 msgstr "{sheetCode} öffnen"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Open an item and choose “Add to print inbox”."
+msgstr "Öffne einen Artikel und wähle „Zum Druck-Eingang hinzufügen“."
 
 #: src/features/calibration/RunPicker.tsx
 msgid "Open check sheet"
@@ -5318,6 +5429,7 @@ msgstr "Feld Pressure Advance"
 msgid "Preview"
 msgstr "Vorschau"
 
+#: src/features/inbox/InboxPage.tsx
 #: src/features/lookup/ItemPreview.tsx
 msgid "Preview of {name}"
 msgstr "Vorschau von {name}"
@@ -5430,6 +5542,10 @@ msgstr "Auf den Bogen drucken"
 msgid "Print onto this sheet"
 msgstr "Auf diesen Bogen drucken"
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Print or remove some labels before adding more."
+msgstr "Drucke oder entferne einige Etiketten, bevor du weitere hinzufügst."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Print page"
 msgstr "Seite drucken"
@@ -5517,6 +5633,10 @@ msgstr "Gedruckt aus {actual}, angefordert war {requested}."
 #: src/features/calibration/RunPicker.tsx
 msgid "Printed from {requested}, as requested."
 msgstr "Gedruckt aus {requested}, wie angefordert."
+
+#: src/features/jobs/JobsPage.tsx
+msgid "Printed from snapshot"
+msgstr "Aus gespeichertem Stand gedruckt"
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Printed in black only: lines are told apart by number and line style, never by colour."
@@ -5626,9 +5746,16 @@ msgstr "Druckt"
 msgid "Printing and marking cells need a print or admin key."
 msgstr "Zum Drucken und Markieren von Zellen braucht es einen Druck- oder Admin-Schlüssel."
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Printing images arrives with the compatible endpoint."
+msgstr "Das Drucken von Bildern kommt mit dem passenden Endpunkt."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Printing needs a print key."
+msgstr "Zum Drucken braucht es einen Druck-Schlüssel."
+
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/calibration/CalibrationPage.tsx
-#: src/features/inbox/InboxPage.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Printing needs a print or admin key."
@@ -5637,6 +5764,10 @@ msgstr "Zum Drucken ist ein Druck- oder Admin-Schlüssel nötig."
 #: src/features/overview/OverviewPage.tsx
 msgid "Printing now"
 msgstr "Druckt gerade"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Printing on another device"
+msgstr "Wird auf einem anderen Gerät gedruckt"
 
 #: src/features/printers/roll.ts
 msgid "Printing on die-cut labels comes in a later version"
@@ -5987,17 +6118,17 @@ msgid "Reloading…"
 msgstr "Lädt neu …"
 
 #: src/features/calibration/ReadingsHelper.tsx
-#: src/features/inbox/InboxPage.tsx
+#: src/features/inbox/InboxLine.tsx
 msgid "Remove"
 msgstr "Entfernen"
-
-#: src/features/inbox/InboxPage.tsx
-msgid "Remove {itemName}"
-msgstr "{itemName} entfernen"
 
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Remove {label}"
 msgstr "{label} entfernen"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Remove {name}"
+msgstr "{name} entfernen"
 
 #: src/shell/BootstrapKeyCreated.tsx
 msgid "Remove <0>{variableName}</0> from the container; it no longer works once this key exists."
@@ -6412,6 +6543,10 @@ msgstr "Skalierung Y (0,95 bis 1,05)"
 msgid "Scan"
 msgstr "Scannen"
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Scan a sheet and print what you collected onto it."
+msgstr "Scanne einen Bogen und drucke darauf, was du gesammelt hast."
+
 #: src/features/sheets/print/SheetPicker.tsx
 msgid "Scan a sheet code"
 msgstr "Bogencode scannen"
@@ -6420,6 +6555,10 @@ msgstr "Bogencode scannen"
 #: src/features/scan/ScanScreen.tsx
 msgid "Scan again"
 msgstr "Erneut scannen"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Scan an item"
+msgstr "Artikel scannen"
 
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Scan barcode"
@@ -6462,10 +6601,22 @@ msgstr "mitgeliefert"
 msgid "Select {0} (#{1})"
 msgstr "{0} (#{1}) auswählen"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Select {name}"
+msgstr "{name} auswählen"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Select all lines"
+msgstr "Alle Zeilen auswählen"
+
 #. placeholder {0}: items.length
 #: src/features/integrations/ItemList.tsx
 msgid "Select all shown ({0})"
 msgstr "Alle angezeigten auswählen ({0})"
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Select what to print. The selection stays on this device."
+msgstr "Wähle, was gedruckt wird. Die Auswahl bleibt auf diesem Gerät."
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "Selected cell"
@@ -7353,18 +7504,6 @@ msgstr "Die App hinter einem Eintrag hat nicht geantwortet ({code}). Prüfe Eins
 msgid "The app has no such item any more."
 msgstr "Die App kennt diesen Eintrag nicht mehr."
 
-#: src/features/inbox/InboxPage.tsx
-msgid "The app of this item did not answer."
-msgstr "Die App dieses Eintrags hat nicht geantwortet."
-
-#: src/features/inbox/InboxPage.tsx
-msgid "The app of this item is not known."
-msgstr "Die App dieses Eintrags ist nicht bekannt."
-
-#: src/features/inbox/InboxPage.tsx
-msgid "The app of this item is not set up."
-msgstr "Die App dieses Eintrags ist nicht eingerichtet."
-
 #: src/features/archive/SheetFrontPanel.tsx
 msgid "The areas are the ones in this form, not saved yet. The sheet code is drawn where the saved rules put it on the first page printer; saving can move it."
 msgstr "Die Bereiche sind die aus diesem Formular, noch nicht gespeichert. Der Bogencode steht dort, wo ihn die gespeicherten Regeln auf dem ersten Seitendrucker hinsetzen; Speichern kann ihn verschieben."
@@ -8108,6 +8247,10 @@ msgstr "Der Druck-Eingang konnte nicht geändert werden."
 msgid "The print inbox is empty."
 msgstr "Der Druck-Eingang ist leer."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "The print inbox is full: {totalLabels} of {maxLabels} labels."
+msgstr "Der Druck-Eingang ist voll: {totalLabels} von {maxLabels} Etiketten."
+
 #: src/features/inbox/errors.ts
 msgid "The print inbox is full."
 msgstr "Der Druck-Eingang ist voll."
@@ -8799,10 +8942,6 @@ msgstr "Dieser Eintrag kann nicht angezeigt werden"
 msgid "This item has no data for this layout."
 msgstr "Dieser Eintrag hat keine Daten für dieses Layout."
 
-#: src/features/inbox/InboxPage.tsx
-msgid "This item no longer exists in its app."
-msgstr "Diesen Eintrag gibt es in seiner App nicht mehr."
-
 #: src/features/jobs/ReleaseCells.tsx
 msgid "This job and its cells are gone already."
 msgstr "Dieser Auftrag und seine Zellen sind schon weg."
@@ -8872,6 +9011,10 @@ msgstr "Dieses Etikett ist {length} mm lang, dieses Band erlaubt höchstens {max
 #: src/features/printers/printErrorText.ts
 msgid "This label is longer than this tape allows. Shorten the text."
 msgstr "Dieses Etikett ist länger, als dieses Band erlaubt. Kürze den Text."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "This line is no longer in the print inbox."
+msgstr "Diese Zeile ist nicht mehr im Druck-Eingang."
 
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
@@ -9048,6 +9191,10 @@ msgstr "Diese Zellen warten nicht mehr auf Bestätigung."
 msgid "Three readings are needed."
 msgstr "Es werden drei Messwerte gebraucht."
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Thumbnail of the line"
+msgstr "Vorschaubild der Zeile"
+
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Tick at least one printer."
 msgstr "Kreuz mindestens einen Drucker an."
@@ -9191,6 +9338,7 @@ msgid "Trays are listed once the printer has answered."
 msgstr "Die Fächer erscheinen, sobald der Drucker geantwortet hat."
 
 #: src/app/router.tsx
+#: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/MigrationNote.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx
@@ -9305,6 +9453,10 @@ msgstr "Nicht gespeichert"
 #: src/features/printers/roll.ts
 msgid "Unsupported roll loaded: {inline}"
 msgstr "Nicht unterstützte Rolle eingelegt: {inline}"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Untitled"
+msgstr "Ohne Titel"
 
 #: src/features/archive/ArchivePage.tsx
 msgid "Unused"

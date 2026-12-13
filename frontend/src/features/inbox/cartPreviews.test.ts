@@ -33,6 +33,18 @@ describe("distinctPreviews", () => {
   });
 });
 
+describe("the helpers take any line with a layout", () => {
+  it("picks the first line of each layout of a print inbox", () => {
+    const lines = [
+      { id: "a", content_type: "qr_only" },
+      { id: "b", content_type: "qr_only" },
+      { id: "c", content_type: "text_one_line" },
+    ];
+    expect(distinctPreviews(lines).shown.map((l) => l.id)).toEqual(["a", "c"]);
+    expect(checkChunks(lines, 2).map((c) => c.map((l) => l.id))).toEqual([["a", "b"], ["c"]]);
+  });
+});
+
 describe("checkChunks", () => {
   it("chunks a cart of 120 items into three requests", () => {
     const list = Array.from({ length: 120 }, (_, n) => item(String(n), "qr_only"));

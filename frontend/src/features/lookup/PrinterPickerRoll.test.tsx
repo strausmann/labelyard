@@ -68,6 +68,6 @@ describe("the printer picker with a die-cut roll (#391)", () => {
     await renderApp({ path: "/inbox" });
     const option = await screen.findByRole("option", { name: /Workshop.*Unsupported roll loaded/ });
     expect(option).toBeDisabled();
-    expect(await screen.findByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Print 1 of 1 label" })).toBeDisabled();
   });
 });

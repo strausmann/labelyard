@@ -60,6 +60,8 @@ export function useSelection(lines: readonly { id: string }[]) {
     selected,
     isSelected: (id: string) => selected.has(id),
     toggle,
+    /** Takes these lines out of the selection (the lines a print took). */
+    deselect: (ids: readonly string[]) => set(new Set([...selected].filter((id) => !ids.includes(id)))),
     selectAll: () => set(new Set(lines.map((l) => l.id))),
     selectNone: () => set(new Set()),
   };
