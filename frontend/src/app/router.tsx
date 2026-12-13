@@ -37,7 +37,8 @@ import { IntegrationsOverview } from "../features/settings/integrations/Integrat
 import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/settings/integrations/IntegrationSettingsPage";
 import { RuleEditor } from "../features/settings/rules/RuleEditor";
 import { RulesPage } from "../features/settings/rules/RulesPage";
-import { RuleTesterRoute, WebhookLogRoute } from "../features/settings/rules/stubs";
+import { RuleTesterRoute } from "../features/settings/rules/RuleTester";
+import { WebhookLogRoute } from "../features/settings/rules/stubs";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";

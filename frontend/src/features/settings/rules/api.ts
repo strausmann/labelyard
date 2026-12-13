@@ -68,3 +68,47 @@ export function errorFields(error: unknown): string[] {
   if (detail && Array.isArray(detail.errors)) raw.push(...detail.errors);
   return raw.filter((p): p is string => typeof p === "string").map((p) => p.replace(/\[(\d+)\]/g, ".$1"));
 }
+
+export type TesterResult = Schemas["TesterResultRead"];
+export type TesterRule = Schemas["TesterRuleRead"];
+export type TesterDecision = Schemas["TesterDecisionRead"];
+export type TesterWarning = Schemas["TesterWarningRead"];
+export type WebhookCallSummary = Schemas["WebhookCallSummary"];
+export type WebhookCallDetail = Schemas["WebhookCallDetail"];
+
+/** What the tester is asked: extracted values, or the raw text of a body the server reads (never parsed here). */
+export type TesterInput = { integration: string; properties: Record<string, unknown> } | { integration: string; payloadText: string };
+
+/**
+ * `POST /api/v1/print-rules/test` (writes nothing). A pasted payload goes to the server as the text it is: the body is
+ * assembled around it, so the server's extraction (and its refusals: not JSON, too large) is the only reader.
+ */
+export const useRuleTest = () =>
+  useMutation({
+    mutationFn: (input: TesterInput) =>
+      "payloadText" in input
+        ? apiFetch<TesterResult>("/api/v1/print-rules/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: `{"integration":${JSON.stringify(input.integration)},"payload":${input.payloadText}}`,
+          })
+        : apiFetch<TesterResult>("/api/v1/print-rules/test", { method: "POST", json: { integration: input.integration, properties: input.properties } }),
+  });
+
+/** The stored (projected) payload of one recorded call: what the tester reads for "From call log". */
+export const fetchWebhookCall = (id: string) => apiFetch<WebhookCallDetail>(`/api/v1/admin/webhook-calls/${encodeURIComponent(id)}`);
+
+export const useWebhookCalls = (integration: string, limit: number, enabled = true) =>
+  useQuery({
+    queryKey: ["webhook-calls", integration, limit],
+    enabled,
+    queryFn: () => apiFetch<WebhookCallSummary[]>(`/api/v1/admin/webhook-calls?integration=${encodeURIComponent(integration)}&limit=${limit}`),
+  });
+
+export const usePutDefault = () =>
+  useRuleWrite(({ integration, version, decision }: { integration: string; version: number; decision: Decision }) =>
+    apiFetch<IntegrationRules>(`${base(integration)}/default`, { method: "PUT", json: { version, decision } }),
+  );
+
+/** The tester's refusal of an input, as one sentence for the field: the server's own words, never a guess. */
+export const refusalText = (error: unknown): string | null => (error instanceof ApiError && error.status !== 0 ? error.detail : null);

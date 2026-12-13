@@ -65,7 +65,7 @@ const ICON_STEP = `press flex size-11 items-center justify-center rounded-r2 bor
 const DANGER_BUTTON = `press inline-flex h-11 items-center justify-center rounded-r2 border border-bad bg-surface px-4 text-small font-bold text-bad transition-colors duration-150 data-[disabled]:opacity-60 ${FOCUS}`;
 
 /** A choice between a few words as one joined control (the mockups' segmented control). */
-function Segmented({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
+export function Segmented({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
   return (
     <RadioGroup value={value} onChange={onChange} className="flex flex-col gap-1.5">
       <Label className={LABEL}>{label}</Label>

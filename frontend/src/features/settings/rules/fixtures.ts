@@ -162,8 +162,67 @@ export function fakeRules(seed: Partial<FakeRulesState> = {}) {
       state.version += 1;
       return integration();
     },
+    "PUT /api/v1/print-rules/grocy/default": (init: RequestInit) => {
+      const b = body(init);
+      const refused = stale(b.version);
+      if (refused) return refused;
+      state.default = b.decision;
+      state.preset = false;
+      state.version += 1;
+      return integration();
+    },
     "GET /api/v1/admin/printers": [TAPE_PRINTER, PAGE_ADMIN_PRINTER],
     "GET /api/v1/sheet-types": [SHEET_TYPE],
   };
   return { state, routes };
 }
+
+type TesterResultFixture = Schemas["TesterResultRead"];
+
+/** What the tester answers for a stock entry: rule 1 wins, the others do not fit, the last one is never reached. */
+export const testerResult = (over: Partial<TesterResultFixture> = {}): TesterResultFixture => ({
+  integration: "grocy",
+  properties: { label_type: "stock_entry", name: "Wheat flour 1 kg", entity_id: 5 },
+  rules: [
+    { id: RULE_IDS.stock, position: 0, name: null, enabled: true, matched: true, first_failing: null, unreachable: false },
+    { id: RULE_IDS.chore, position: 1, name: null, enabled: true, matched: false, first_failing: { index: 0, property: "label_type", op: "is_one_of" }, unreachable: false },
+    { id: RULE_IDS.skip, position: 2, name: "Skip test labels", enabled: true, matched: false, first_failing: { index: 0, property: "name", op: "contains" }, unreachable: false },
+    { id: RULE_IDS.hidden, position: 3, name: null, enabled: true, matched: false, first_failing: { index: 0, property: "label_type", op: "is" }, unreachable: true },
+  ],
+  winner: { kind: "rule", rule_id: RULE_IDS.stock },
+  outcome: "print",
+  decisions: [
+    {
+      target: "print_now",
+      printer: "office-laser",
+      printer_name: "Office laser",
+      sheet_type: SHEET_TYPE.key,
+      layout: { kind: "content_type", content_type: "qr_three_lines" },
+      cut: "printer_default",
+      copies: 1,
+      summary: "Print now on Office laser",
+    },
+  ],
+  warnings: [{ code: "rule_unreachable", rule_id: RULE_IDS.hidden }],
+  ...over,
+});
+
+export const CALL_IDS = { parked: "40000000-0000-4000-8000-000000000001", printed: "40000000-0000-4000-8000-000000000002", rejected: "40000000-0000-4000-8000-000000000003" } as const;
+
+export const webhookCall = (id: string, over: Partial<Schemas["WebhookCallSummary"]> = {}): Schemas["WebhookCallSummary"] => ({
+  id,
+  received_at: "2026-12-12T17:41:00Z",
+  route: "grocy/label",
+  integration: "grocy",
+  authenticated: true,
+  http_status: 202,
+  outcome: "parked",
+  reason: null,
+  duration_ms: 20,
+  inbox_item_count: 1,
+  job_count: 0,
+  key_id: null,
+  key_name: null,
+  replay_of: null,
+  ...over,
+});

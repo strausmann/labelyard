@@ -105,3 +105,26 @@ export function useRuleWords(): Words {
     copies: (count) => t`${count} copies`,
   };
 }
+
+/** The recorded call as a person says it: when, which route, what became of it. */
+export function useOutcomeName(): (outcome: string | null) => string {
+  const { t } = useLingui();
+  return (outcome) => {
+    switch (outcome) {
+      case "parked":
+        return t`Parked`;
+      case "printed":
+        return t`Printed`;
+      case "skipped":
+        return t`Skipped`;
+      case "duplicate":
+        return t`Duplicate`;
+      case "rejected":
+        return t`Rejected`;
+      case "accepted":
+        return t`Accepted`;
+      default:
+        return outcome ?? t`Unknown`;
+    }
+  };
+}

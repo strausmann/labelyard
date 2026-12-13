@@ -85,12 +85,12 @@ function valueText(source: IntegrationRules, c: Condition, words: Words): string
   return shown.length === 0 ? "…" : shown.join(", ");
 }
 
-function conditionText(source: IntegrationRules, c: Condition, words: Words): string {
+export function conditionText(source: IntegrationRules, c: Condition, words: Words): string {
   const label = source.properties.find((p) => p.name === c.property)?.label ?? c.property;
   return words.condition(words.property(c.property, label), words.op(c.op), valueText(source, c, words));
 }
 
-function decisionText(d: Decision, printers: readonly PrinterRef[] | null, words: Words): string {
+export function decisionText(d: Decision, printers: readonly PrinterRef[] | null, words: Words): string {
   const head = d.target === "print_now" ? (d.printer ? words.printNow(printers?.find((p) => p.slug === d.printer)?.name ?? d.printer) : words.printNowDefault) : words.inInbox;
   const parts = [head];
   if (d.target === "print_now" && d.sheet_type) parts.push(words.withSheetType(words.sheetType(d.sheet_type)));

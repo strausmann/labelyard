@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { SHEET_TYPE } from "../test-api";
-import { GROCY_LABEL_TYPES, grocyConfigBlock, grocyLabelChanges, grocyLabelKeys, grocyTargetIssues, isLoopbackUrl, labelPrinterOptions } from "./grocyLabel";
+import { decisionOfDraft, defaultIssue, draftOfDefault, grocyConfigBlock, isLoopbackUrl, labelPrinterOptions, sameDraft } from "./grocyLabel";
+import type { Decision } from "./rules/api";
 
 describe("grocyConfigBlock", () => {
   it("gives the four lines of Grocy's config.php for the public URL, without its closing slash", () => {
@@ -34,22 +35,6 @@ describe("isLoopbackUrl (newcomer walkthrough: a localhost address Grocy cannot 
 
   it.each(["https://hub.example.invalid", "http://192.0.2.10:8000", "http://localhost.example.invalid", "", "not a url"])("%s is not", (url) => {
     expect(isLoopbackUrl(url)).toBe(false);
-  });
-});
-
-describe("grocyLabelKeys", () => {
-  it("lists the switch, the default target and a layout and target per type", () => {
-    expect(GROCY_LABEL_TYPES).toEqual(["product", "stock_entry", "chore", "battery", "recipe"]);
-    expect(grocyLabelKeys()).toEqual([
-      "integrations.grocy.label.enabled",
-      "integrations.grocy.label.printer",
-      "integrations.grocy.label.sheet_type",
-      ...GROCY_LABEL_TYPES.flatMap((type) => [
-        `integrations.grocy.label.${type}.content_type`,
-        `integrations.grocy.label.${type}.printer`,
-        `integrations.grocy.label.${type}.sheet_type`,
-      ]),
-    ]);
   });
 });
 
@@ -88,62 +73,50 @@ describe("labelPrinterOptions", () => {
   });
 });
 
-describe("grocyTargetIssues", () => {
+describe("the default decision", () => {
   const printers = [
     { slug: "desk", name: "Desk", backend: "ptouch", enabled: true },
     { slug: "office", name: "Office laser", backend: "ipp", enabled: true },
   ];
   const archived = { ...SHEET_TYPE, key: "OLD", archived_at: "2026-11-02T08:00:00Z" };
   const types = [SHEET_TYPE, archived];
-  const P = "integrations.grocy.label.printer";
-  const S = "integrations.grocy.label.sheet_type";
-  const BP = "integrations.grocy.label.battery.printer";
-  const BS = "integrations.grocy.label.battery.sheet_type";
+  const stored: Decision = { target: "inbox", printer: null, sheet_type: null, layout: { kind: "content_type", content_type: "qr_two_lines" }, cut: "half", copies: 1 };
 
-  it("needs a sheet type for a page printer", () => {
-    expect(grocyTargetIssues({ [P]: "office", [S]: "" }, printers, types)).toEqual({ default: "sheet_type_required" });
-    expect(grocyTargetIssues({ [BP]: "office", [BS]: "" }, printers, types)).toEqual({ battery: "sheet_type_required" });
+  it("reads a stored decision into the form and writes it back, keeping what the form does not show", () => {
+    const draft = draftOfDefault(stored);
+    expect(draft).toEqual({ target: "inbox", printer: "", sheetType: "", layout: "qr_two_lines", copies: 1 });
+    expect(decisionOfDraft(draft, stored, printers)).toEqual(stored);
   });
 
-  it("flags an archived or unknown sheet type", () => {
-    expect(grocyTargetIssues({ [P]: "office", [S]: "OLD" }, printers, types)).toEqual({ default: "sheet_type_unavailable" });
-    expect(grocyTargetIssues({ [BP]: "office", [BS]: "GONE" }, printers, types)).toEqual({ battery: "sheet_type_unavailable" });
+  it("an inbox default names no printer and no sheet type, whatever the form still holds", () => {
+    const draft = { ...draftOfDefault(stored), printer: "office", sheetType: SHEET_TYPE.key };
+    expect(decisionOfDraft(draft, stored, printers)).toMatchObject({ target: "inbox", printer: null, sheet_type: null });
   });
 
-  it("has nothing to say about a tape printer, the default target or a usable type", () => {
-    expect(grocyTargetIssues({ [P]: "desk", [S]: "" }, printers, types)).toEqual({});
-    expect(grocyTargetIssues({ [P]: "", [BP]: "", [BS]: "GONE" }, printers, types)).toEqual({});
-    expect(grocyTargetIssues({ [P]: "office", [S]: SHEET_TYPE.key }, printers, types)).toEqual({});
+  it("print now on a page printer carries the sheet type, on a tape printer it does not", () => {
+    const page = { target: "print_now", printer: "office", sheetType: SHEET_TYPE.key, layout: "", copies: 2 } as const;
+    expect(decisionOfDraft(page, stored, printers)).toMatchObject({ target: "print_now", printer: "office", sheet_type: SHEET_TYPE.key, layout: null, copies: 2 });
+    expect(decisionOfDraft({ ...page, printer: "desk" }, stored, printers)).toMatchObject({ printer: "desk", sheet_type: null });
+    expect(decisionOfDraft({ ...page, printer: "" }, stored, printers)).toMatchObject({ printer: null, sheet_type: null });
   });
 
-  it("does not guess while the types are not known", () => {
-    expect(grocyTargetIssues({ [P]: "office", [S]: "GONE" }, printers, null)).toEqual({});
-    expect(grocyTargetIssues({ [P]: "office", [S]: "" }, printers, null)).toEqual({ default: "sheet_type_required" });
-  });
-});
-
-describe("grocyLabelChanges", () => {
-  const printers = [
-    { slug: "desk", name: "Desk", backend: "ptouch", enabled: true },
-    { slug: "office", name: "Office laser", backend: "ipp", enabled: true },
-  ];
-
-  it("clears the sheet type when a target goes to a tape printer or the default", () => {
-    expect(grocyLabelChanges("battery", "desk", printers)).toEqual({
-      "integrations.grocy.label.battery.printer": "desk",
-      "integrations.grocy.label.battery.sheet_type": "",
-    });
-    expect(grocyLabelChanges("battery", "", printers)).toEqual({
-      "integrations.grocy.label.battery.printer": "",
-      "integrations.grocy.label.battery.sheet_type": "",
-    });
-    expect(grocyLabelChanges("default", "", printers)).toEqual({
-      "integrations.grocy.label.printer": "",
-      "integrations.grocy.label.sheet_type": "",
-    });
+  it("needs a sheet type for a page printer and flags an archived or unknown one", () => {
+    const page = { target: "print_now", printer: "office", sheetType: "", layout: "", copies: 1 } as const;
+    expect(defaultIssue(page, printers, types)).toBe("sheet_type_required");
+    expect(defaultIssue({ ...page, sheetType: "OLD" }, printers, types)).toBe("sheet_type_unavailable");
+    expect(defaultIssue({ ...page, sheetType: "GONE" }, printers, types)).toBe("sheet_type_unavailable");
+    expect(defaultIssue({ ...page, sheetType: SHEET_TYPE.key }, printers, types)).toBeUndefined();
   });
 
-  it("keeps the sheet type when a target goes to a page printer", () => {
-    expect(grocyLabelChanges("default", "office", printers)).toEqual({ "integrations.grocy.label.printer": "office" });
+  it("has nothing to say about a tape printer, the inbox, or sheet types that are not known yet", () => {
+    expect(defaultIssue({ target: "print_now", printer: "desk", sheetType: "", layout: "", copies: 1 }, printers, types)).toBeUndefined();
+    expect(defaultIssue({ target: "inbox", printer: "office", sheetType: "", layout: "", copies: 1 }, printers, types)).toBeUndefined();
+    expect(defaultIssue({ target: "print_now", printer: "office", sheetType: "OLD", layout: "", copies: 1 }, printers, null)).toBeUndefined();
+  });
+
+  it("compares drafts field by field", () => {
+    const draft = draftOfDefault(stored);
+    expect(sameDraft(draft, { ...draft })).toBe(true);
+    expect(sameDraft(draft, { ...draft, copies: 2 })).toBe(false);
   });
 });

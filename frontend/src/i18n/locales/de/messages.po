@@ -304,6 +304,10 @@ msgstr "{0} ausgewählt"
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
 msgstr "{ahead, plural, one {# Auftrag von einem anderen Rechner davor} other {# Aufträge von anderen Rechnern davor}}"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{all}: yes."
+msgstr "{all}: ja."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "{appName} is not set up yet, so there is nothing to look up."
 msgstr "{appName} ist noch nicht eingerichtet, deshalb gibt es nichts nachzuschlagen."
@@ -383,6 +387,10 @@ msgstr "{complete} Messwerte"
 #: src/features/jobs/JobDetail.tsx
 msgid "{copyNo} of {copyTotal}"
 msgstr "{copyNo} von {copyTotal}"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "{count, plural, one {# rule, checked in this order. The first one that fits a label decides.} other {# rules, checked in this order. The first one that fits a label decides.}}"
+msgstr "{count, plural, one {# Regel, in dieser Reihenfolge geprüft. Die erste, die zu einem Etikett passt, entscheidet.} other {# Regeln, in dieser Reihenfolge geprüft. Die erste, die zu einem Etikett passt, entscheidet.}}"
 
 #: src/features/settings/rules/RulesPage.tsx
 msgid "{count, plural, one {# rule} other {# rules}}"
@@ -468,6 +476,22 @@ msgstr "{free} frei"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "{freeAfter} free afterwards"
 msgstr "{freeAfter} danach frei"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{head}: “{actual}” does not."
+msgstr "{head}: „{actual}“ tut es nicht."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{head}: it is {actual}."
+msgstr "{head}: Es ist {actual}."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{head}: it is not set."
+msgstr "{head}: Es ist nicht gesetzt."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{head}: it is set."
+msgstr "{head}: Es ist gesetzt."
 
 #: src/shell/PrintToasts.tsx
 msgid "{hidden, plural, one {# more print notification} other {# more print notifications}}"
@@ -678,6 +702,10 @@ msgstr "{preselectedSheet} hat keine freie Zelle mehr."
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "{preselectedSheet} is discarded and cannot take labels any more."
 msgstr "{preselectedSheet} ist verworfen und nimmt keine Etiketten mehr auf."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{printer} is switched off in Printers. A print now there would be refused."
+msgstr "{printer} ist unter Drucker ausgeschaltet. Ein Sofortdruck dort würde abgewiesen."
 
 #: src/features/notifications/useEntryText.ts
 msgid "{printer}: {headline}"
@@ -928,6 +956,10 @@ msgstr "1 (oben links)"
 msgid "1 = cell number (not printed)"
 msgstr "1 = Zellennummer (wird nicht gedruckt)"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "1 copy"
+msgstr "1 Exemplar"
+
 #: src/features/archive/MarginPlacement.tsx
 msgid "1 preset"
 msgstr "1 Herstellervorgabe"
@@ -963,6 +995,10 @@ msgstr "Ein Schlüssel öffnet die API und die Anmeldung im Browser. read schaut
 #: src/features/archive/IdPlacementSection.tsx
 msgid "A label cell"
 msgstr "Eine Etikettenzelle"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "A label takes the next free cell of the fullest started sheet of this type, else a new sheet."
+msgstr "Ein Etikett nimmt die nächste freie Zelle des vollsten angefangenen Bogens dieses Typs, sonst einen neuen Bogen."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "A line is no longer in the print inbox. It was reloaded; check the preview and try again."
@@ -1029,6 +1065,10 @@ msgstr "ein entfernter Drucker"
 #: src/features/calibration/LiveFit.tsx
 msgid "A residual over 0.3 mm is marked: read that crossing again before you save."
 msgstr "Ein Rest über 0,3 mm ist markiert: Lies diese Kreuzung noch einmal ab, bevor du speicherst."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "A rule is never reached."
+msgstr "Eine Regel wird nie erreicht."
 
 #: src/features/sheets/errors.ts
 msgid "A running job still uses this sheet. Try again when it has finished."
@@ -1118,6 +1158,10 @@ msgstr "über 1 = zu groß gedruckt"
 #: src/features/calibration/DirectionPicker.tsx
 msgid "Above the cut"
 msgstr "Über dem Schnitt"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Accepted"
+msgstr "Angenommen"
 
 #: src/shell/labels.ts
 msgid "Access and keys"
@@ -1688,7 +1732,6 @@ msgstr "Basic-Auth"
 msgid "battery"
 msgstr "Batterie"
 
-#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Battery"
 msgstr "Batterie"
@@ -2089,6 +2132,10 @@ msgstr "Wähle einen Drucker und ein Fach, um das ID-Etikett zu drucken."
 msgid "Choose a printer and a tray to print the sheet code."
 msgstr "Wähle einen Drucker und ein Fach, um den Bogencode zu drucken."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Choose a recorded call first."
+msgstr "Wähle zuerst einen aufgezeichneten Aufruf."
+
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
@@ -2151,7 +2198,6 @@ msgstr "Wähle Ja oder Nein."
 msgid "chore"
 msgstr "Aufgabe"
 
-#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Chore"
 msgstr "Hausarbeit"
@@ -2370,6 +2416,7 @@ msgstr "Kopiert"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Copies"
 msgstr "Kopien"
@@ -2564,6 +2611,7 @@ msgstr "Abstand um 0,5 mm verkleinern"
 msgid "default"
 msgstr "Standard"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Default"
 msgstr "Standard"
@@ -2574,10 +2622,6 @@ msgstr "Standard für diesen Bogen"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "default printer"
-msgstr "Standarddrucker"
-
-#: src/features/settings/GrocyLabelSettings.tsx
-msgid "Default printer"
 msgstr "Standarddrucker"
 
 #: src/features/settings/IppPrinterFields.tsx
@@ -2753,13 +2797,19 @@ msgstr "Hinweis schließen"
 msgid "Display name"
 msgstr "Anzeigename"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Do not print"
 msgstr "Nicht drucken"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Do not print."
+msgstr "Nicht drucken."
+
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Does not fit"
 msgstr "Passt nicht"
 
@@ -2854,6 +2904,10 @@ msgstr "Feld Trocknungstemperatur"
 msgid "Drying time field"
 msgstr "Feld Trocknungsdauer"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Duplicate"
+msgstr "Doppelt"
+
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Each press moves one tick of the printed scale."
 msgstr "Jeder Druck auf die Taste geht einen Strich der gedruckten Skala weiter."
@@ -2915,6 +2969,10 @@ msgstr "Maße bearbeiten"
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Edit rule"
 msgstr "Regel bearbeiten"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Edit rules"
+msgstr "Regeln bearbeiten"
 
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Edit the default"
@@ -3112,6 +3170,7 @@ msgstr "Einzugsmarke: kein freier Platz auf diesem Bogen"
 msgid "Feed variance"
 msgstr "Einzugsschwankung"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Fewer copies"
 msgstr "Weniger Exemplare"
@@ -3237,6 +3296,10 @@ msgstr "Passt"
 msgid "fits {needed}"
 msgstr "passt für {needed}"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Fits, but a rule above wins"
+msgstr "Passt, aber eine Regel darüber gewinnt"
+
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
 msgstr "Feld Flussrate"
@@ -3300,6 +3363,10 @@ msgstr "Von einem Artikel."
 #: src/features/inbox/InboxPage.tsx
 msgid "From another app."
 msgstr "Von einer anderen App."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "From call log"
+msgstr "Aus dem Aufrufprotokoll"
 
 #: src/features/archive/TypeVersions.tsx
 msgid "from the catalog"
@@ -3371,8 +3438,8 @@ msgid "Grocy battery {id}"
 msgstr "Grocy-Batterie {id}"
 
 #: src/features/settings/GrocyLabelSettings.tsx
-msgid "Grocy can send its own labels to this hub: products, stock entries, chores, batteries and recipes. Each label becomes a print job on the printer you choose here. On a page printer it takes one cell of a sheet: the next free cell of the fullest started sheet of its sheet type, else a new sheet."
-msgstr "Grocy kann seine eigenen Etiketten an diesen Hub schicken: Produkte, Bestandseinträge, Hausarbeiten, Batterien und Rezepte. Jedes Etikett wird ein Auftrag auf dem Drucker, den du hier wählst. Auf einem Seitendrucker belegt es eine Zelle eines Bogens: die nächste freie Zelle des vollsten angefangenen Bogens seines Bogentyps, sonst einen neuen Bogen."
+msgid "Grocy can send its own labels to this hub: products, stock entries, chores, batteries and recipes. The default and the rules below decide what happens to each one."
+msgstr "Grocy kann eigene Etiketten an diesen Hub schicken: Produkte, Bestandseinträge, Aufgaben, Batterien und Rezepte. Der Standard und die Regeln darunter entscheiden, was mit jedem passiert."
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Grocy chore {id}"
@@ -3515,6 +3582,10 @@ msgstr "So liest du die Kalibrierseite ab"
 msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Hub default"
+msgstr "Standard des Hubs"
+
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
 msgid "ID"
@@ -3654,6 +3725,10 @@ msgstr "Tinte oder Toner leer"
 msgid "Ink or toner low"
 msgstr "Tinte oder Toner knapp"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Input"
+msgstr "Eingabe"
+
 #: src/features/printers/flags.ts
 msgid "Input tray empty"
 msgstr "Zufuhrfach leer"
@@ -3670,6 +3745,10 @@ msgstr "Installiert"
 #: src/features/archive/TypeDetail.tsx
 msgid "Installed (v{installed})"
 msgstr "Installiert (v{installed})"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Integration"
+msgstr "Integration"
 
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
@@ -4003,6 +4082,10 @@ msgstr "Sprache"
 msgid "Last attempt"
 msgstr "Letzter Versuch"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Last calls"
+msgstr "Letzte Aufrufe"
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Last changed"
 msgstr "Zuletzt geändert"
@@ -4296,10 +4379,12 @@ msgstr "Hersteller werden geladen …"
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/scan/GrocycodePage.tsx
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/Integrations.tsx
 #: src/features/settings/Printers.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/features/settings/sections.tsx
 #: src/features/settings/System.tsx
 #: src/features/sheets/backSide/BackSideDialog.tsx
@@ -4504,6 +4589,10 @@ msgstr "Meldung"
 msgid "Migrated from {0} label settings"
 msgstr "Aus den {0}-Etiketteneinstellungen übernommen"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Migrated from Grocy label settings"
+msgstr "Aus den Grocy-Etiketteneinstellungen übernommen"
+
 #: src/features/sheets/SheetCodePanel.tsx
 msgctxt "back side"
 msgid "missing"
@@ -4514,6 +4603,7 @@ msgstr "fehlt"
 msgid "Model"
 msgstr "Modell"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "More copies"
 msgstr "Mehr Exemplare"
@@ -4571,7 +4661,9 @@ msgstr "Braucht drei Messwerte. Wird 0,4 s nach deiner letzten Änderung neu ber
 msgid "Never"
 msgstr "Nie"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Never reached"
 msgstr "Wird nie erreicht"
 
@@ -4680,6 +4772,7 @@ msgstr "nein"
 
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "No"
 msgstr "Nein"
@@ -4710,6 +4803,10 @@ msgstr "Aus diesem Fach wurde noch keine Kalibrierseite dieses Typs gedruckt. Di
 #: src/features/calibration/HistoryPanel.tsx
 msgid "No calibration, check or probe page printed from this tray yet."
 msgstr "Aus diesem Fach wurde noch keine Kalibrier-, Kontroll- oder Probeseite gedruckt."
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "No calls yet."
+msgstr "Noch keine Aufrufe."
 
 #: src/features/scan/CameraScanner.tsx
 msgid "No camera"
@@ -4747,9 +4844,17 @@ msgstr "Noch keine Client-Schlüssel. Lege unter <0>Zugang und Schlüssel</0> ei
 msgid "No code found in this photo. Hold the camera closer and try again."
 msgstr "In diesem Foto wurde kein Code gefunden. Halte die Kamera näher heran und versuche es erneut."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "No conditions: fits every label."
+msgstr "Keine Bedingungen: passt zu jedem Etikett."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "No correction stored for this tray."
 msgstr "Für dieses Fach ist keine Korrektur gespeichert."
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "No default is saved yet. Until you save one, a label that no rule picks waits in the inbox."
+msgstr "Es ist noch kein Standard gespeichert. Bis du einen speicherst, wartet ein Etikett, das keine Regel erfasst, im Eingang."
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "No discarded sheet matches."
@@ -4883,6 +4988,10 @@ msgstr "Für {appName} ist keine öffentliche Webadresse gesetzt, deshalb haben 
 msgid "no purpose"
 msgstr "kein Zweck"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "No recorded calls yet. Send a label from the app, or use sample values."
+msgstr "Noch keine aufgezeichneten Aufrufe. Schick ein Etikett aus der App oder nimm Beispielwerte."
+
 #: src/features/archive/MarginPlacement.tsx
 msgid "No room for the QR here: the code is printed as text."
 msgstr "Hier ist kein Platz für den QR-Code: Der Code wird als Text gedruckt."
@@ -4890,6 +4999,10 @@ msgstr "Hier ist kein Platz für den QR-Code: Der Code wird als Text gedruckt."
 #: src/features/settings/rules/RulesPage.tsx
 msgid "No rules"
 msgstr "Keine Regeln"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "No rules yet. Every Grocy label follows the default above."
+msgstr "Noch keine Regeln. Jedes Grocy-Etikett folgt dem Standard oben."
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "No second pass. One cell holds the code and cannot take a label."
@@ -5059,6 +5172,10 @@ msgstr "noch nicht gedruckt"
 msgid "Not printed, cell {n}"
 msgstr "Nicht gedruckt, Zelle {n}"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Not printed: a rule says so"
+msgstr "Nicht gedruckt: so sagt es eine Regel"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/stateBadge.ts
 #: src/features/settings/System.tsx
@@ -5096,7 +5213,12 @@ msgstr "Nicht gespeichert"
 msgid "Not scheduled"
 msgstr "Nicht geplant"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "not set"
+msgstr "nicht gesetzt"
+
 #: src/features/settings/IppPrinterFields.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Not set"
 msgstr "Nicht gesetzt"
@@ -5131,6 +5253,10 @@ msgstr "Nicht benutzt seit"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Not used yet"
 msgstr "Noch nicht benutzt"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Not used: a rule fits."
+msgstr "Nicht verwendet: Eine Regel passt."
 
 #: src/features/printers/model.ts
 #: src/features/printers/wiring.tsx
@@ -5195,6 +5321,10 @@ msgstr "Noch nichts gewählt"
 msgid "Nothing connected yet"
 msgstr "Noch nichts verbunden"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Nothing could be read from this call."
+msgstr "Aus diesem Aufruf ließ sich nichts lesen."
+
 #: src/features/jobs/RunControls.tsx
 msgid "Nothing from label {from} on was sent, so none of them printed. {reason}"
 msgstr "Ab Etikett {from} wurde nichts gesendet, keines davon ist gedruckt. {reason}"
@@ -5255,6 +5385,10 @@ msgstr "Nichts Neues."
 msgid "Nothing opened yet."
 msgstr "Noch nichts geöffnet."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Nothing prints until a person chooses it."
+msgstr "Es wird nichts gedruckt, bis eine Person es auswählt."
+
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Nothing saved for this tray yet."
 msgstr "Für dieses Fach ist noch nichts gespeichert."
@@ -5266,6 +5400,10 @@ msgstr "Noch nichts zu zeigen."
 #: src/features/inbox/InboxPage.tsx
 msgid "Nothing waits to be printed. Labels get here in three ways:"
 msgstr "Nichts wartet auf den Druck. Etiketten kommen auf drei Wegen hierher:"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Nothing was printed or stored"
+msgstr "Es wurde nichts gedruckt oder gespeichert"
 
 #: src/features/jobs/ReleaseCells.tsx
 msgid "Nothing was reserved any more."
@@ -5578,6 +5716,10 @@ msgstr "Drucker öffnen"
 msgid "Open Settings › Integrations"
 msgstr "Einstellungen › Integrationen öffnen"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Open the call log"
+msgstr "Aufrufprotokoll öffnen"
+
 #: src/features/archive/ArchivePage.tsx
 msgid "Open the catalog"
 msgstr "Katalog öffnen"
@@ -5660,6 +5802,10 @@ msgstr "Andere Typen verwenden dieselbe Herstellervorgabe und können die Änder
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Otherwise"
 msgstr "Sonst"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Otherwise → the {name} default"
+msgstr "Sonst → der Standard für {name}"
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Outcome"
@@ -5747,6 +5893,10 @@ msgstr "Papierformat"
 msgid "Paperless ASN"
 msgstr "Paperless-ASN"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Parked"
+msgstr "Geparkt"
+
 #: src/features/about/DependencyLicences.tsx
 msgctxt "column"
 msgid "Part"
@@ -5781,6 +5931,10 @@ msgstr "Durchgang 1 von {total} auf einem frischen Etikettenbogen."
 msgid "Password"
 msgstr "Passwort"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Paste payload"
+msgstr "Nutzlast einfügen"
+
 #: src/features/archive/ImportDialog.tsx
 msgid "Paste the export file or choose it."
 msgstr "Füge die Exportdatei ein oder wähle sie aus."
@@ -5802,6 +5956,10 @@ msgstr "Pausiert"
 msgid "Paused by user"
 msgstr "Von Hand pausiert"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Payload"
+msgstr "Nutzlast"
+
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "PDF on {pageSize}, media type labels, no scaling"
 msgstr "PDF auf {pageSize}, Medientyp Etiketten, keine Skalierung"
@@ -5809,10 +5967,6 @@ msgstr "PDF auf {pageSize}, Medientyp Etiketten, keine Skalierung"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "PDF printing"
 msgstr "PDF-Druck"
-
-#: src/features/settings/GrocyLabelSettings.tsx
-msgid "Per label type"
-msgstr "Je Etikettenart"
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Pitch"
@@ -5939,6 +6093,7 @@ msgstr "Grocys Etiketten drucken"
 msgid "Print in the {0}"
 msgstr "Im {0} drucken"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Print in the inbox"
 msgstr "Im Eingang drucken"
@@ -5970,6 +6125,7 @@ msgid "Print margin code"
 msgstr "Randcode drucken"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Print now"
 msgstr "Jetzt drucken"
@@ -6022,7 +6178,7 @@ msgstr "Probedruck drucken"
 
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
-#: src/features/settings/rules/stubs.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/shell/labels.ts
 msgid "Print rules"
 msgstr "Druckregeln"
@@ -6079,6 +6235,8 @@ msgid "printed"
 msgstr "gedruckt"
 
 #: src/features/calibration/RunsTable.tsx
+#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 #: src/features/sheets/CellPanel.tsx
 msgid "Printed"
 msgstr "Gedruckt"
@@ -6262,6 +6420,10 @@ msgstr "Wird gedruckt …"
 msgid "Prints from: {label}"
 msgstr "Druckt aus: {label}"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Prints nothing and parks nothing."
+msgstr "Druckt nichts und parkt nichts."
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "prints on the side facing down"
 msgstr "druckt auf die Seite, die nach unten zeigt"
@@ -6317,7 +6479,6 @@ msgid "product"
 msgstr "Produkt"
 
 #: src/features/integrations/IntegrationPage.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Product"
 msgstr "Produkt"
@@ -6539,7 +6700,6 @@ msgstr "Zuletzt geöffnet"
 msgid "recipe"
 msgstr "Rezept"
 
-#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Recipe"
 msgstr "Rezept"
@@ -6556,6 +6716,14 @@ msgstr "Verbinde …"
 msgid "Record check readings"
 msgstr "Kontrollmesswerte protokollieren"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Recorded calls"
+msgstr "Aufgezeichnete Aufrufe"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Recorded calls come from the webhook log. A rejected call has no readable payload and is not listed."
+msgstr "Aufgezeichnete Aufrufe stammen aus dem Webhook-Protokoll. Ein abgewiesener Aufruf hat keine lesbare Nutzlast und steht nicht in der Liste."
+
 #: src/features/archive/TypeForm.tsx
 msgid "Rectangle"
 msgstr "Rechteck"
@@ -6571,6 +6739,10 @@ msgstr "Vom Server abgelehnt."
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Refused or does not fit"
 msgstr "Abgelehnt oder passt nicht"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Rejected"
+msgstr "Abgewiesen"
 
 #: src/features/jobs/ReleaseCells.tsx
 msgid "Release"
@@ -6773,6 +6945,7 @@ msgid "Restoring…"
 msgstr "Wird wiederhergestellt …"
 
 #: src/features/calibration/CalibrationPage.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Result"
 msgstr "Ergebnis"
 
@@ -6894,6 +7067,10 @@ msgstr "Runde Etiketten müssen so hoch wie breit sein."
 msgid "Rows"
 msgstr "Zeilen"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Rule {place} is never reached."
+msgstr "Regel {place} wird nie erreicht."
+
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Rule enabled"
 msgstr "Regel aktiv"
@@ -6907,21 +7084,33 @@ msgstr "Regel: {0}"
 msgid "Rulers with a tick every 0.5 mm run along every gap line on all four edges of the grid."
 msgstr "Lineale mit einem Strich alle 0,5 mm laufen an jeder Lückenlinie auf allen vier Seiten des Rasters entlang."
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Rules for Grocy"
+msgstr "Regeln für Grocy"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Rules, in order"
+msgstr "Regeln, der Reihe nach"
+
 #: src/features/calibration/RunsTable.tsx
 msgid "Run"
 msgstr "Lauf"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Run test"
+msgstr "Test ausführen"
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "S1, S2 … number the gaps between columns (solid lines)."
 msgstr "S1, S2 … nummerieren die Lücken zwischen den Spalten (durchgezogene Linien)."
 
-#: src/features/settings/GrocyLabelSettings.tsx
-msgid "Same as default"
-msgstr "Wie Standard"
-
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Same device"
 msgstr "Gleiches Gerät"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Sample values"
+msgstr "Beispielwerte"
 
 #: src/features/archive/IdPlacementSection.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
@@ -7220,6 +7409,7 @@ msgstr "Diesen Hub einrichten"
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/features/settings/rules/stubs.tsx
 #: src/features/settings/SettingsPage.tsx
 #: src/shell/labels.ts
@@ -7559,6 +7749,10 @@ msgctxt "sheet cell state"
 msgid "skipped"
 msgstr "übersprungen"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Skipped"
+msgstr "Übersprungen"
+
 #: src/features/settings/PrinterForm.tsx
 msgid "Slug"
 msgstr "Slug"
@@ -7751,7 +7945,6 @@ msgstr "Noch daneben nach dem Kontrolldruck? Die Karte unter „Aktuelle Werte�
 msgid "stock entry"
 msgstr "Bestandsbuchung"
 
-#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Stock entry"
 msgstr "Bestandseintrag"
@@ -7797,6 +7990,15 @@ msgstr "Material fast leer"
 #: src/features/printers/flags.ts
 msgid "Supply missing"
 msgstr "Verbrauchsmaterial fehlt"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Switched off"
+msgstr "Ausgeschaltet"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Switched off."
+msgstr "Ausgeschaltet."
 
 #: src/shell/ThemeSwitch.tsx
 msgctxt "the chosen theme, after the word Theme"
@@ -7909,7 +8111,7 @@ msgid "Test print sent."
 msgstr "Testdruck ist unterwegs."
 
 #: src/features/settings/rules/RulesPage.tsx
-#: src/features/settings/rules/stubs.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Test rules"
 msgstr "Regeln testen"
 
@@ -8083,6 +8285,10 @@ msgstr "Der Randstreifen, der auf diesem Drucker übrig bleibt, ist für den Cod
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The base address of {name}, without /api, for example {0}. Internal. Only admins see this address."
 msgstr "Die Basisadresse von {name}, ohne /api, zum Beispiel {0}. Intern. Nur Admins sehen diese Adresse."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The body the app sends, as JSON. Secrets in it are not stored."
+msgstr "Der Inhalt, den die App sendet, als JSON. Geheimnisse darin werden nicht gespeichert."
 
 #: src/shell/SignIn.tsx
 msgid "The bootstrap key no longer works because an admin key exists. Sign in with that key."
@@ -8343,6 +8549,10 @@ msgstr "Der Hub kann den Status dieses Druckers nicht lesen. Ein Admin kann sein
 msgid "The hub carries on without it, so nothing else is held up. Nothing can be printed on it until it is wired."
 msgstr "Der Hub läuft ohne ihn weiter, nichts anderes wird aufgehalten. Auf ihm lässt sich nichts drucken, bis er angebunden ist."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The hub could not be reached."
+msgstr "Der Hub ist nicht erreichbar."
+
 #: src/features/inbox/errors.ts
 msgid "The hub could not be reached. Nothing was changed."
 msgstr "Der Hub ist nicht erreichbar. Es wurde nichts geändert."
@@ -8546,6 +8756,10 @@ msgstr "Die Etikettenhöhe"
 msgid "The label is missing data this layout needs."
 msgstr "Dem Etikett fehlen Angaben, die dieses Layout braucht."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
+msgstr "Das Etikett wird weder gespeichert noch gedruckt; der Hub antwortet „übersprungen“. Der Aufruf steht trotzdem im Webhook-Protokoll."
+
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
 msgstr "Das Etikett auf Zelle {cell}"
@@ -8565,6 +8779,10 @@ msgstr "Die Etikettenform"
 #: src/features/archive/errors.ts
 msgid "The label shape must be rectangle or round."
 msgstr "Die Etikettenform muss Rechteck oder Rund sein."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The label takes the next free cell of the fullest started sheet of that type, else a new sheet."
+msgstr "Das Etikett nimmt die nächste freie Zelle des vollsten angefangenen Bogens dieses Typs, sonst einen neuen Bogen."
 
 #: src/features/archive/errors.ts
 msgid "The label width"
@@ -8586,9 +8804,9 @@ msgstr "Die letzten 200 Einträge der Stufe Warnung oder höher, neueste zuerst.
 msgid "The layout “{layout}” is not available on sheet type {typeName}."
 msgstr "Das Layout „{layout}“ gibt es für den Bogentyp {typeName} nicht."
 
-#: src/features/settings/GrocyLabelSettings.tsx
-msgid "The layout with a detail line needs a second line from Grocy. Grocy sends one only for a stock entry with a due date; other labels print without the detail line."
-msgstr "Das Layout mit Detailzeile braucht eine zweite Zeile von Grocy. Grocy schickt sie nur für einen Bestandseintrag mit Mindesthaltbarkeitsdatum; andere Etiketten werden ohne Detailzeile gedruckt."
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The layout of decision {number} is not one this integration offers."
+msgstr "Das Layout von Entscheidung {number} bietet diese Integration nicht an."
 
 #. placeholder {0}: mm(g.margin_left)
 #. placeholder {1}: mm(right)
@@ -8749,6 +8967,10 @@ msgstr "Die Zahlen auf der Skala sind der Wert, den du eingibst, wenn die Mitte 
 msgid "The offset is a number of mm from 0 to 1000, for example 12.5."
 msgstr "Der Abstand ist eine Zahl in mm von 0 bis 1000, zum Beispiel 12,5."
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "The old per-label-type table became the default below and {moved} rules marked “Migrated”. Labels print exactly as before."
+msgstr "Die alte Tabelle je Etikettentyp wurde zum Standard unten und zu {moved} Regeln mit der Marke „Übernommen“. Etiketten drucken genau wie vorher."
+
 #: src/features/archive/TypeForm.tsx
 msgid "The other changes in this form were not stored either. They are still here: fix the area and save again."
 msgstr "Auch die anderen Änderungen in diesem Formular wurden nicht gespeichert. Die Werte stehen noch da: Korrigier den Bereich und speichere erneut."
@@ -8858,6 +9080,10 @@ msgstr "Der Druck hat angehalten, während dieses Etikett gesendet wurde. Ob es 
 #: src/features/calibration/HistoryPanel.tsx
 msgid "The printed pages could not be loaded."
 msgstr "Die gedruckten Seiten konnten nicht geladen werden."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The printer {missing} does not exist any more."
+msgstr "Den Drucker {missing} gibt es nicht mehr."
 
 #: src/features/jobs/jobErrorText.ts
 msgid "The printer aborted the job before printing."
@@ -9071,6 +9297,15 @@ msgstr "Die eingereihten Etiketten wurden aus dem Druck-Eingang genommen."
 msgid "The queued labels were taken out of the print inbox. The rest stays in it."
 msgstr "Die eingereihten Etiketten wurden aus dem Druck-Eingang genommen. Der Rest bleibt darin."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The recorded call could not be loaded."
+msgstr "Der aufgezeichnete Aufruf ließ sich nicht laden."
+
+#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The recorded calls could not be loaded."
+msgstr "Die aufgezeichneten Aufrufe ließen sich nicht laden."
+
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll changed again while you were choosing. Pick the colour of the new roll."
 msgstr "Die Rolle wurde noch einmal gewechselt, während du ausgewählt hast. Wähle die Farbe der neuen Rolle."
@@ -9091,16 +9326,14 @@ msgstr "Die Regel konnte nicht gespeichert werden."
 msgid "The rule stops deciding. Labels it caught fall through to the next rule that fits, or to the default."
 msgstr "Die Regel entscheidet nicht mehr. Etiketten, die sie erfasst hat, fallen zur nächsten passenden Regel oder zum Standard durch."
 
-#: src/features/settings/rules/stubs.tsx
-msgid "The rule tester is not available yet."
-msgstr "Der Regeltest ist noch nicht verfügbar."
-
 #: src/features/settings/rules/parts.tsx
 msgid "The rules changed. Reload."
 msgstr "Die Regeln haben sich geändert. Bitte neu laden."
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "The rules could not be loaded."
 msgstr "Die Regeln konnten nicht geladen werden."
 
@@ -9231,6 +9464,10 @@ msgstr "Der Bogen von Druck #{runNo} (Version {version}) konnte nicht geladen we
 #: src/features/archive/TypeDetail.tsx
 msgid "The sheet type could not be loaded."
 msgstr "Der Bogentyp konnte nicht geladen werden."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The sheet type of decision {number} is archived or missing. A print now there would be refused."
+msgstr "Der Bogentyp von Entscheidung {number} ist archiviert oder fehlt. Ein Sofortdruck dort würde abgewiesen."
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/RemoveUnusedDialog.tsx
@@ -9498,6 +9735,10 @@ msgstr "Diese App ist im Hub nicht eingerichtet."
 #: src/features/scan/CameraScanner.tsx
 msgid "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 msgstr "Der Browser hat die Kamera für diese Seite gesperrt. Erlaube sie in den Website-Einstellungen (Symbol neben der Adresse, dann Kamera) und versuche es erneut."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "This call has no readable payload."
+msgstr "Dieser Aufruf hat keine lesbare Nutzlast."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "This cell holds the code of the sheet itself. The hub prints it so the sheet can be scanned and found again."
@@ -9983,6 +10224,10 @@ msgstr "Fächer"
 msgid "Trays are listed once the printer has answered."
 msgstr "Die Fächer erscheinen, sobald der Drucker geantwortet hat."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Try a label against the rules without printing, storing or sending anything. The hub reads it the same way it reads a real call."
+msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu speichern oder zu senden. Der Hub liest es genauso wie einen echten Aufruf."
+
 #: src/app/router.tsx
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
@@ -10069,6 +10314,10 @@ msgstr "Ungleichmäßig: Die Messwerte folgen keiner geraden Linie. Prüfe den B
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "unknown"
 msgstr "unbekannt"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Unknown"
+msgstr "Unbekannt"
 
 #: src/features/scan/ScanScreen.tsx
 msgid "Unknown code"
@@ -10384,6 +10633,10 @@ msgstr "Wartet auf die Statusabfrage des Druckers"
 msgid "Waiting for you"
 msgstr "Wartet auf dich"
 
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Waiting in the inbox"
+msgstr "Wartet im Eingang"
+
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/printers/model.ts
@@ -10394,6 +10647,10 @@ msgstr "Warnung"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Warning: the certificate is not checked. Anyone on the network path could pose as the printer."
 msgstr "Achtung: Das Zertifikat wird nicht geprüft. Jeder auf dem Netzwerkweg könnte sich als der Drucker ausgeben."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Warnings"
+msgstr "Warnungen"
 
 #: src/features/about/DependencyLicences.tsx
 msgctxt "part of the hub"
@@ -10426,9 +10683,14 @@ msgstr "Was sich geändert hat"
 msgid "What did you see?"
 msgstr "Was ist dir aufgefallen?"
 
+#: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "What happens"
 msgstr "Was passiert"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "What happens to a Grocy label that no rule picks. Rules are checked first, in order."
+msgstr "Was mit einem Grocy-Etikett passiert, das keine Regel erfasst. Die Regeln werden zuerst geprüft, der Reihe nach."
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "What the cells show"
@@ -10437,6 +10699,10 @@ msgstr "Was die Zellen zeigen"
 #: src/features/calibration/guide/StillOff.tsx
 msgid "What the deviation tells you"
 msgstr "Was die Abweichung dir sagt"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "What the hub read from the call"
+msgstr "Was der Hub aus dem Aufruf gelesen hat"
 
 #: src/features/printers/wiring.tsx
 msgid "What the hub saw"
@@ -10465,6 +10731,10 @@ msgstr "Was auf diese Zelle gedruckt wurde, konnte nicht gelesen werden."
 #: src/features/jobs/JobDetail.tsx
 msgid "What went wrong"
 msgstr "Was schiefgelaufen ist"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "What would happen"
+msgstr "Was passieren würde"
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "When"
@@ -10527,6 +10797,10 @@ msgstr "Breite"
 msgid "Will be removed when you save"
 msgstr "Wird beim Speichern entfernt"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Wins"
+msgstr "Gewinnt"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Works"
 msgstr "Funktioniert"
@@ -10568,6 +10842,7 @@ msgstr "ja"
 
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RuleTester.tsx
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Yes"
 msgstr "Ja"
@@ -10635,6 +10910,10 @@ msgstr "Du hast dich mit dem einmaligen Bootstrap-Schlüssel angemeldet. Er kann
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} mm."
 msgstr "Du hast {typed} eingegeben. Messwerte werden auf 0,1 mm gerundet, gespeichert wird also {savedAs} mm."
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Your earlier settings were moved."
+msgstr "Deine früheren Einstellungen wurden verschoben."
 
 #: src/shell/BootstrapKeyCreated.tsx
 msgid "Your new admin key"
