@@ -666,3 +666,14 @@ Each in light and dark, desktop (1280 px) and phone (390 px) unless noted; Engli
 ## 21. Open questions for the maintainer
 
 None. Every point could be decided from the decisions and the code. The two the maintainer may still want to overrule are builder's calls B8 (no cut control until P5) and B29 (the central rules page).
+
+## 22. Amendments from the implementation pre-flight (2026-12-13)
+
+These builder's calls settle differences between this design and the implementation plan; where they conflict with an earlier section, this section wins.
+
+- **B44 — native image size deferred.** P3 stores image lines but prints no image; `native_size_px` and the size check move to P5 (#410). Section 6.3's "P3 writes `native_size_px`" no longer applies, and sheet printing does not report `image_size_mismatch`.
+- **B45 — pixel limit.** The 8 MP limit is checked from the image header before decoding; the process-wide `Pillow.MAX_IMAGE_PIXELS` is left unchanged because other renders share it.
+- **B46 — layout on PATCH.** `PATCH /inbox/items/{id}` also accepts `layout` (the line's tagged format, bumps `version`), so the per-line layout select of the cart survives.
+- **B47 — settlements on the call record.** A webhook call record keeps a small `settlements` list (line or job id and final state) written when its lines settle, because a line that was printed and then removed can no longer be followed to its job. Section 9.3's "final status is not copied" is replaced by this.
+- **B48 — rule engine split.** `load_rule_set(session, integration)` loads; `evaluate(rule_set, properties)` is pure; executing decisions lives in its own module.
+- **B49 — ADR.** The server-side print inbox ADR supersedes ADR 0046 as a whole with a new complete ADR (no partial supersession).
