@@ -34,7 +34,7 @@ from app.inbox.service import (
     delete_lines,
     lines_by_id,
 )
-from app.inbox.settlements import settle
+from app.inbox.settlements import note_jobs, settle
 from app.models.inbox import InboxItem
 from app.repositories.write_lock import write_transaction
 from app.services.event_bus import EventBus
@@ -266,6 +266,7 @@ async def apply_printed(
     await session.flush()
     await delete_lines(session, result.removed)
     await settle(session, result.removed, "printed", list(job_ids), now=now)
+    await note_jobs(session, result.reduced, list(job_ids))
     if result.removed or result.reduced or result.released:
         await bump_revision(session)
     await session.flush()

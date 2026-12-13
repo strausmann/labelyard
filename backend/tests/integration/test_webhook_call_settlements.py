@@ -19,10 +19,10 @@ from app.inbox.service import (
 )
 from app.inbox.settlements import settle
 from app.inbox.snapshot import to_snapshot
-from app.models.inbox import InboxState
+from app.models.inbox import InboxItem, InboxState
 from app.models.webhook_call import WebhookCall
 from app.repositories.write_lock import write_transaction
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -150,3 +150,119 @@ async def test_settle_notes_expired_and_each_line_of_a_multi_line_call(
         (str(a), "expired"),
         (str(b), "removed"),
     ]
+
+
+async def _park_copies(session: AsyncSession, copies: int) -> UUID:
+    async with write_transaction(session):
+        result = await add_label_line(
+            session,
+            NewLabelLine(
+                source_app="grocy",
+                item_ref=None,
+                layout=LAYOUT,
+                snapshot=to_snapshot({"title": "Multi"}),
+                copies=copies,
+                refreshable=False,
+                origin="ui",
+                origin_detail=None,
+            ),
+            limits=LIMITS,
+            now=NOW,
+        )
+    await session.commit()
+    return result.item_id
+
+
+async def _call_row(session: AsyncSession, call_id: UUID) -> WebhookCall:
+    session.expire_all()
+    return (
+        await session.execute(
+            select(WebhookCall)
+            .where(WebhookCall.id == call_id)  # type: ignore[arg-type]
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+
+
+async def test_partly_printed_line_keeps_its_job_and_later_shows_removed(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park_copies(session, 3)
+    call_id = await _call(session, item_id)
+    claim_id, (line,) = await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=None)
+    await finish_print(
+        session,
+        claim_id,
+        [PrintedLine(item_id, 1, line.version)],
+        job_ids=["job-1"],
+        now=NOW,
+        bus=None,
+    )
+    row = await _call_row(session, call_id)
+    assert row.job_ids == ["job-1"] and not row.settlements  # still parked, job noted
+    async with write_transaction(session):
+        (current,) = (await session.execute(select(InboxItem))).scalars().all()
+        await remove_lines(session, [(item_id, current.version)])
+    await session.commit()
+    row = await _call_row(session, call_id)
+    assert row.job_ids == ["job-1"]
+    assert [(n["item_id"], n["state"]) for n in row.settlements] == [(str(item_id), "removed")]
+
+
+async def test_a_second_partial_print_with_the_same_job_is_noted_once(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park_copies(session, 3)
+    call_id = await _call(session, item_id)
+    for _ in range(2):
+        version = (await _only_item(session)).version
+        claim_id, (line,) = await claim_lines(
+            session, [LineRef(item_id, version)], now=NOW, bus=None
+        )
+        await finish_print(
+            session,
+            claim_id,
+            [PrintedLine(item_id, 1, line.version)],
+            job_ids=["job-1"],
+            now=NOW,
+            bus=None,
+        )
+    assert (await _call_row(session, call_id)).job_ids == ["job-1"]
+
+
+async def test_a_malformed_call_record_never_blocks_removal(session: AsyncSession) -> None:
+    item_id = await _park(session)
+    good = await _call(session, item_id)
+    bad = WebhookCall(route="inbox/items", http_status=201, inbox_item_ids=[], authenticated=True)
+    bad.inbox_item_ids = 7  # type: ignore[assignment]  # a JSON number, not a list
+    session.add(bad)
+    await session.commit()
+    async with write_transaction(session):
+        removed = await remove_lines(session, [(item_id, 1)])
+    await session.commit()
+    assert removed == [item_id]
+    assert (await session.execute(select(InboxItem))).first() is None
+    assert [n["state"] for n in await _settlements(session, good)] == ["removed"]
+
+
+async def test_a_database_error_on_the_log_never_blocks_settling(session: AsyncSession) -> None:
+    item_id = await _park_copies(session, 2)
+    await _call(session, item_id)
+    await session.execute(text("ALTER TABLE webhook_calls RENAME TO webhook_calls_gone"))
+    await session.commit()
+    claim_id, (line,) = await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=None)
+    result = await finish_print(
+        session, claim_id, [PrintedLine(item_id, 1, line.version)], job_ids=["j"], now=NOW, bus=None
+    )
+    assert result.reduced == [item_id]
+    async with write_transaction(session):
+        await remove_lines(session, [(item_id, (await _only_item(session)).version)])
+    await session.commit()
+    assert (await session.execute(select(InboxItem))).first() is None
+    await session.execute(text("ALTER TABLE webhook_calls_gone RENAME TO webhook_calls"))
+    await session.commit()
+
+
+async def _only_item(session: AsyncSession) -> InboxItem:
+    session.expire_all()
+    return (await session.execute(select(InboxItem))).scalars().one()

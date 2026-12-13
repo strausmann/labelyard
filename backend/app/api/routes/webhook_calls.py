@@ -136,6 +136,18 @@ async def list_webhook_calls(
     return [WebhookCallSummary(**_summary_fields(row)) for row in rows[:limit]]
 
 
+def _valid_notes(notes: Any) -> list[dict[str, Any]]:
+    """The stored settlement notes that have the expected shape (a bad one is skipped)."""
+    out: list[dict[str, Any]] = []
+    for note in notes if isinstance(notes, list) else []:
+        try:
+            Settlement(**note)
+        except Exception:
+            continue
+        out.append(note)
+    return out
+
+
 def _uuid(value: str) -> UUID | None:
     try:
         return UUID(value)
@@ -158,7 +170,7 @@ async def _produced(session: AsyncSession, row: WebhookCall) -> Produced:
         live = {str(r.id): r for r in found}
     noted: dict[str, str] = {}
     job_ids: list[str] = list(dict.fromkeys(row.job_ids or []))
-    for note in row.settlements or []:
+    for note in _valid_notes(row.settlements):
         noted[str(note.get("item_id"))] = str(note.get("state"))
         job_ids.extend(j for j in note.get("job_ids", []) if j not in job_ids)
     items: list[ProducedItem] = []
@@ -223,6 +235,6 @@ async def get_webhook_call(
         redacted_paths=list(row.redacted_paths or []),
         response_body=row.response_body,
         rule_id=row.rule_id,
-        settlements=[Settlement(**n) for n in row.settlements or []],
+        settlements=[Settlement(**n) for n in _valid_notes(row.settlements)],
         produced=await _produced(session, row),
     )
