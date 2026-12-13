@@ -146,6 +146,13 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     413: {"description": "``body_too_large``: the body is larger than 1 MiB."},
     415: {"description": "``json_required``: set LABEL_PRINTER_HOOK_JSON=true in Grocy."},
     429: {"description": "``rate_limit_exceeded``: the key's per-minute limit, with Retry-After."},
+    409: {
+        "description": (
+            "``inbox_full``: a decision parks in the print inbox and the inbox is at its limit. "
+            "The whole call is refused: nothing is parked or printed, and the same call is "
+            "processed normally once there is room."
+        )
+    },
     503: {
         "description": (
             "``grocy_label_disabled`` (the webhook is switched off), "

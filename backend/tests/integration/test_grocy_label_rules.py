@@ -479,3 +479,76 @@ async def test_event_is_published_after_the_commit(hub: Hub) -> None:
 
 
 _ = (ApiKey, DbJob)  # imported for the model registry
+
+
+# --- a full inbox refuses the whole call; a failed print leaves no line (fix round 1) ----------
+
+
+async def _set_inbox_max(app: Any, value: int) -> None:
+    import app.db.engine as eng
+
+    async with eng.async_session() as s:
+        await app.state.settings_store.set_many(s, {"inbox.max_items": value})
+
+
+async def test_full_inbox_answers_409_and_leaves_nothing_behind(hub: Hub) -> None:
+    clock = _Clock()
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=clock)
+        await _set_rules(
+            INBOX,
+            [
+                (
+                    [{"property": "label_type", "op": "is", "value": "chore"}],
+                    _outcome(_print_now(), INBOX),
+                )
+            ],
+        )
+        await _set_inbox_max(app, 1)
+        assert (await _post(client)).json()["outcome"] == "parked"  # the inbox is full now
+        r = await _post(client, CHORE)
+        assert r.status_code == 409, r.text
+        assert r.json()["detail"]["error_code"] == "inbox_full"
+        assert PRINT_KEY not in r.text
+        assert len(await _inbox_rows()) == 1  # only the first line
+        assert await _row_count() == 0  # nothing was printed
+        assert hub.backend.printed_images == []
+        # Room is freed; the same call is processed, not answered as a duplicate.
+        await _set_inbox_max(app, 10)
+        retry = await _post(client, CHORE)
+        assert retry.status_code == 202, retry.text
+        assert retry.json()["outcome"] == "mixed"
+        assert len(retry.json()["job_ids"]) == 1 and len(retry.json()["item_ids"]) == 1
+        await _ends(retry.json()["job_id"], "done")
+        assert len(await _inbox_rows()) == 2
+
+
+@pytest.mark.parametrize("merge", [False, True], ids=["new-line", "merged-line"])
+async def test_a_failed_print_after_parking_leaves_no_line_behind(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, merge: bool
+) -> None:
+    from app.inbox import execute
+
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX, [([], _outcome(INBOX, _print_now()))])
+        if merge:  # the line exists already (another day's call): the park would merge into it
+            await _set_rules(INBOX)
+            assert (await _post(client)).json()["outcome"] == "parked"
+            app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+            await _set_rules(INBOX, [([], _outcome(INBOX, _print_now()))])
+        before = [(row.id, row.copies) for row in await _inbox_rows()]
+
+        async def boom(*_a: Any, **_k: Any) -> UUID:
+            raise RuntimeError("storage failure")
+
+        real_accept = execute._accept
+        monkeypatch.setattr(execute, "_accept", boom)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        assert [(row.id, row.copies) for row in await _inbox_rows()] == before
+        monkeypatch.setattr(execute, "_accept", real_accept)
+        retry = await _post(client)  # the failed call left no window entry behind
+        assert retry.status_code == 202, retry.text
+        assert retry.json()["outcome"] == "mixed"
+        await _ends(retry.json()["job_id"], "done")

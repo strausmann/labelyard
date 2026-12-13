@@ -30,11 +30,19 @@ from app.inbox.rules import (
     ResolvedDecision,
     Rule,
     RuleSet,
+    RuleValidationError,
     SkipOutcome,
     first_failing_condition,
     resolve,
 )
-from app.inbox.service import InboxLimits, NewLabelLine, add_label_line
+from app.inbox.service import (
+    InboxLimits,
+    NewLabelLine,
+    add_label_line,
+    bump_revision,
+    delete_lines,
+    lines_by_id,
+)
 from app.inbox.snapshot import to_snapshot
 from app.inbox.sources import RULE_SOURCES
 from app.models.printer import Printer, is_page_printer
@@ -128,7 +136,7 @@ def choose(rule_set: RuleSet, properties: dict[str, Any]) -> Rule | None:
             continue
         try:
             failing = first_failing_condition(source, rule, properties)
-        except Exception:  # a stored operator the type lacks: skip, never raise in the receiver
+        except (RuleValidationError, TypeError, ValueError):  # a stored operator the type lacks
             logger.warning("print rule %s cannot be evaluated and was skipped", rule.id)
             continue
         if failing is None:
@@ -281,6 +289,57 @@ async def record_failed(
     return None
 
 
+@dataclass(frozen=True)
+class _Added:
+    """One park of this call: a new line (``parked``) or copies added to one (``merged``)."""
+
+    item_id: UUID
+    outcome: str
+    copies: int
+
+
+async def _unpark(
+    request: Request,
+    session: AsyncSession,
+    added: list[_Added],
+    *,
+    auth: AuthContext,
+    body_hash: str,
+) -> None:
+    """Take back what ``_park`` added, after a print could not be accepted.
+
+    A new line is deleted, a merged one loses the copies this call added. Best effort: a failure
+    here is logged and never hides the original error.
+    """
+    state = request.app.state
+    try:
+        async with write_transaction(session):
+            for a in added:
+                if a.outcome == "parked":
+                    await delete_lines(session, [a.item_id])
+                    continue
+                found = await lines_by_id(session, [a.item_id])
+                item = found.get(a.item_id)
+                if item is not None:
+                    item.copies = max(1, item.copies - a.copies)
+                    item.version += 1
+            await bump_revision(session)
+        await session.commit()
+        _window(request).forget(str(auth.api_key_id), body_hash)
+        summary = await inbox_summary(session)
+        publish_changed(
+            getattr(state, "event_bus", None),
+            revision=summary.revision,
+            reason="removed",
+            item_ids=[a.item_id for a in added],
+            lines=summary.lines,
+            labels=summary.labels,
+            waiting=summary.waiting,
+        )
+    except Exception:
+        logger.exception("the lines of a failed Grocy label could not be taken back")
+
+
 async def _park(
     request: Request,
     session: AsyncSession,
@@ -290,8 +349,10 @@ async def _park(
     *,
     auth: AuthContext,
     body_hash: str,
-) -> tuple[list[UUID], bool]:
-    """Park every ``inbox`` decision in one write transaction: ``(line ids, newly parked)``.
+) -> tuple[list[UUID], bool, list[_Added]]:
+    """Park every ``inbox`` decision in one write transaction.
+
+    Returns ``(line ids, newly parked, what was added)``.
 
     A repeat of the same body by the same key inside the window finds the first answer and
     writes nothing. The event goes out after the commit.
@@ -303,6 +364,7 @@ async def _park(
     snapshot = to_snapshot(label)  # the one bounds step
     ref = grocycode_ref(payload.grocycode)
     ids: list[UUID] = []
+    added: list[_Added] = []
     fresh = True
     reserved = False
     reason: Literal["added", "updated"] = "updated"
@@ -332,6 +394,7 @@ async def _park(
                         limits=limits,
                     )
                     ids.append(result.item_id)
+                    added.append(_Added(result.item_id, result.outcome, p.decision.copies))
                     revision = result.revision
                     if result.outcome == "parked":
                         reason = "added"
@@ -353,7 +416,7 @@ async def _park(
             labels=summary.labels,
             waiting=summary.waiting,
         )
-    return ids, fresh
+    return ids, fresh, added
 
 
 async def run(
@@ -367,20 +430,32 @@ async def run(
     body_hash: str,
     source_ip: str | None,
 ) -> ExecutionResult:
-    """Park the ``inbox`` decisions (all or nothing), then accept the print jobs."""
+    """Park the ``inbox`` decisions (all or nothing), then accept the print jobs.
+
+    Parking comes first, so a full inbox refuses the whole call before anything prints. If
+    accepting a print then fails (a storage error), the lines this call parked are taken back and
+    the error propagates; jobs accepted before the failure stay (they are queued and will print).
+    ``cut`` of a decision is not wired: only ``printer_default`` exists in P3.
+    """
     parked = [p for p in prepared if p.decision.target == "inbox"]
     item_ids: list[UUID] = []
     fresh = False
+    added: list[_Added] = []
     if parked:
-        item_ids, fresh = await _park(
+        item_ids, fresh, added = await _park(
             request, session, parked, label, payload, auth=auth, body_hash=body_hash
         )
     job_ids: list[UUID] = []
-    for p in prepared:
-        if p.decision.target != "print_now" or p.target is None:
-            continue
-        for _ in range(p.decision.copies):
-            job_ids.append(await _accept(request, p, label, payload, auth, source_ip))
+    try:
+        for p in prepared:
+            if p.decision.target != "print_now" or p.target is None:
+                continue
+            for _ in range(p.decision.copies):
+                job_ids.append(await _accept(request, p, label, payload, auth, source_ip))
+    except BaseException:
+        if added:
+            await _unpark(request, session, added, auth=auth, body_hash=body_hash)
+        raise
     return ExecutionResult(
         outcome=combine(printed=bool(job_ids), parked=fresh, duplicate=bool(parked) and not fresh),
         item_ids=item_ids,

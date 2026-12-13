@@ -182,4 +182,9 @@ class GrocyLabelAccepted(BaseModel):
         ),
     )
     item_ids: list[UUID] = Field(description="The inbox lines the label was parked in")
-    job_ids: list[UUID] = Field(description="Every print job accepted, in order")
+    job_ids: list[UUID] = Field(
+        description=(
+            "Every print job accepted, in order: one per copy of a print-now decision "
+            "(migrated rules always have one copy)"
+        ),
+    )
