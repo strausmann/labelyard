@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO_KEY } from "../app/session";
 import { i18n, initI18n } from "../i18n";
 import { INFO } from "../test-utils";
-import { useRelativeTime } from "./relativeTime";
+import { subscribeMinute, useRelativeTime } from "./relativeTime";
 
 function wrapperFor(timeZone: string) {
   const client = new QueryClient();
@@ -91,5 +91,13 @@ describe("useRelativeTime", () => {
     expect(ours()).toHaveLength(2);
     c.unmount();
     expect(clear).toHaveBeenCalledWith(ours()[1]);
+  });
+
+  it("leaves no timer behind when the last listener unsubscribes inside the tick", async () => {
+    const idle = vi.getTimerCount();
+    const off = subscribeMinute(() => off());
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(idle);
   });
 });

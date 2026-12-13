@@ -102,12 +102,15 @@ const minuteNow = () => Math.floor(Date.now() / MINUTE);
 
 function scheduleTick(): void {
   timer = setTimeout(() => {
+    timer = undefined;
     listeners.forEach((l) => l());
-    scheduleTick();
+    // The last listener may have left during the call (its cleanup found no timer to clear): no one is left to wake.
+    if (listeners.size > 0 && timer === undefined) scheduleTick();
   }, MINUTE - (Date.now() % MINUTE));
 }
 
-function subscribe(listener: () => void): () => void {
+/** Exported for the test of the timer's lifetime; rows use `useRelativeTime`. */
+export function subscribeMinute(listener: () => void): () => void {
   listeners.add(listener);
   if (timer === undefined) scheduleTick();
   return () => {
@@ -132,7 +135,7 @@ export function useRelativeTime(iso: string): RelativeTime {
     [t],
   );
   const info = useInfo();
-  const minute = useSyncExternalStore(subscribe, minuteNow, minuteNow);
+  const minute = useSyncExternalStore(subscribeMinute, minuteNow, minuteNow);
   const timeZone = info.data?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   // `minute` is the clock: it changes the result once a minute, so it is the cache key and the "now" in one.
   return formatRelative(iso, new Date(minute * MINUTE), i18n.locale, timeZone, words);
