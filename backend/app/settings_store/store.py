@@ -278,6 +278,16 @@ class SettingsStore:
         # Missing binding = deny.
         return plain if bound and bound == current else ""
 
+    def _secret_is_sent(self, key: str) -> bool:
+        """Whether ``key`` goes out with a request; Spoolman's other secret is inactive."""
+        for name in INTEGRATIONS:
+            if key in integration_secret_keys(name):
+                values = {SPOOLMAN_AUTH_MODE_KEY: self.get(SPOOLMAN_AUTH_MODE_KEY)}
+                return key in integration_active_secret_keys(
+                    name, values if name == "spoolman" else {}
+                )
+        return True
+
     def describe(self) -> list[SettingView]:
         views: list[SettingView] = []
         for key, d in SETTINGS.items():
@@ -293,7 +303,7 @@ class SettingsStore:
             state = "ok"
             if key in self._undecryptable and not locked:
                 state = "undecryptable"
-            elif d.kind == "secret" and locked:
+            elif d.kind == "secret" and locked and self._secret_is_sent(key):
                 url_key = self._url_key_for(key)
                 if url_key is not None and not self.is_locked(url_key) and self._env_raw(d):
                     state = "env_secret_needs_env_url"
@@ -416,7 +426,7 @@ class SettingsStore:
             effective_url = clean[url_key] if url_key in clean else self.get(url_key)
             for sec_key in active:
                 if sec_key not in clean:
-                    self._check_binding(sec_key, str(effective_url or ""))
+                    self._check_binding(sec_key, _norm_url(str(effective_url or "")))
 
         for key, value in clean.items():
             pair_key = self._url_key_for(key)
