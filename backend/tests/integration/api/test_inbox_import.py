@@ -23,7 +23,8 @@ from app.services.lookup_service import LookupFailedError
 
 from tests.integration.api.inbox_support import FAKE_APP, all_items, count, item, revision
 
-pytestmark = pytest.mark.asyncio
+# Reads the frontend app constants (outside backend/), so it runs only in the repo-guard job.
+pytestmark = [pytest.mark.asyncio, pytest.mark.repo_guard]
 
 DEVICE = "dev-aaaaaaaa"
 OTHER_DEVICE = "dev-bbbbbbbb"
