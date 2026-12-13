@@ -33,6 +33,7 @@ from app.models.api_key import ApiKey
 from app.models.job import Job
 from app.models.print_batch import PrintBatch
 from app.models.printer import Printer
+from app.models.rules import IntegrationPrintDefault
 from app.printer_backends.exceptions import (
     ContentTypeDataMismatchError,
     MediaTypeMismatchError,
@@ -176,6 +177,17 @@ async def hub(app_with_fake_auth: Any) -> AsyncIterator[Hub]:
             [
                 batch,
                 job,
+                # P3: Grocy's preset default parks in the inbox; these cases exercise the
+                # print-now path, so the default is "print now on the tape printer".
+                IntegrationPrintDefault(
+                    integration="grocy",
+                    decision={
+                        "target": "print_now",
+                        "printer": SLUG,
+                        "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+                    },
+                    version=1,
+                ),
                 ApiKey(
                     name="guard-print",
                     key_hash=bcrypt.hashpw(PRINT_KEY.encode(), bcrypt.gensalt(rounds=4)).decode(),
