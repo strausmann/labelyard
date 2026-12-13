@@ -228,3 +228,25 @@ def test_the_print_rules_routes_exist_and_need_the_admin_scope() -> None:
             from app.auth.scope_deps import require_admin
 
             assert require_admin in _collect_dependency_calls(route.dependant), route.path
+
+
+def test_the_webhook_call_routes_exist_and_need_the_admin_scope() -> None:
+    """The webhook call log API (P3 Task 16b) is covered: present, admin-gated, not allowlisted."""
+    routes = iter_api_routes(_build_real_app().routes)
+    found = {
+        (method, route.path)
+        for route in routes
+        if route.path.startswith("/api/v1/admin/webhook-calls")
+        for method in route.methods or []
+        if method != "HEAD"
+    }
+    assert {
+        ("GET", "/api/v1/admin/webhook-calls"),
+        ("GET", "/api/v1/admin/webhook-calls/{call_id}"),
+    } <= found
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        if route.path.startswith("/api/v1/admin/webhook-calls"):
+            from app.auth.scope_deps import require_admin
+
+            assert require_admin in _collect_dependency_calls(route.dependant), route.path

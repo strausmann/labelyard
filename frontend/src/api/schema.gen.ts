@@ -184,6 +184,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/webhook-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recorded webhook calls
+         * @description Newest first, at most `limit` (default and largest 200). When more match, the `Link` header names the next page (`rel="next"`). Filters: `integration`, `outcome`, `since` (received at or after) and `until` (received before). The list carries no payload. Scope `admin`.
+         */
+        get: operations["list_webhook_calls_api_v1_admin_webhook_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/webhook-calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one recorded webhook call
+         * @description What the recorder stored (the payload is the projected, redacted one; no key value is ever stored) and `produced`: the lines and jobs the call made, joined live. A line that is gone shows the final status noted when it left the inbox (`printed`, `removed` or `expired`), else `gone`. Scope `admin`.
+         */
+        get: operations["get_webhook_call_api_v1_admin_webhook_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -4086,7 +4126,7 @@ export interface components {
             job_id: string | null;
             /**
              * Job Ids
-             * @description Every print job accepted, in order
+             * @description Every print job accepted, in order: one per copy of a print-now decision (migrated rules always have one copy)
              */
             job_ids: string[];
             /**
@@ -6503,6 +6543,30 @@ export interface components {
              */
             type: string;
         };
+        /** Produced */
+        Produced: {
+            /** Items */
+            items: components["schemas"]["ProducedItem"][];
+            /** Jobs */
+            jobs: components["schemas"]["ProducedJob"][];
+        };
+        /** ProducedItem */
+        ProducedItem: {
+            /** Id */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "parked" | "claimed" | "printed" | "removed" | "expired" | "gone";
+        };
+        /** ProducedJob */
+        ProducedJob: {
+            /** Id */
+            id: string;
+            /** State */
+            state: string;
+        };
         /** PropertyRead */
         PropertyRead: {
             /** Choices */
@@ -7063,6 +7127,23 @@ export interface components {
          */
         SettingsExport: {
             [key: string]: unknown;
+        };
+        /** Settlement */
+        Settlement: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Item Id */
+            item_id: string;
+            /** Job Ids */
+            job_ids: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "printed" | "removed" | "expired";
         };
         SheetApiErrorResponse: {
             detail: {
@@ -8608,6 +8689,113 @@ export interface components {
             job_id: string;
         };
         /**
+         * WebhookCallDetail
+         * @description One call with its stored payload and what it produced.
+         */
+        WebhookCallDetail: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Body Bytes */
+            body_bytes: number | null;
+            /** Body Size Class */
+            body_size_class: string | null;
+            /** Content Type */
+            content_type: string | null;
+            /** Dropped Fields */
+            dropped_fields: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Http Status */
+            http_status: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inbox Item Count */
+            inbox_item_count: number;
+            /** Integration */
+            integration: string | null;
+            /** Job Count */
+            job_count: number;
+            /** Key Id */
+            key_id: string | null;
+            /** Key Name */
+            key_name: string | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Payload */
+            payload: unknown;
+            /** Payload Truncated */
+            payload_truncated: boolean;
+            produced: components["schemas"]["Produced"];
+            /** Query */
+            query: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Redacted Paths */
+            redacted_paths: string[];
+            /** Replay Of */
+            replay_of: string | null;
+            /** Response Body */
+            response_body: string | null;
+            /** Route */
+            route: string;
+            /** Rule Id */
+            rule_id: string | null;
+            /** Settlements */
+            settlements: components["schemas"]["Settlement"][];
+            /** Source Ip */
+            source_ip: string | null;
+            /** User Agent */
+            user_agent: string | null;
+        };
+        /**
+         * WebhookCallSummary
+         * @description One row of the list (no payload).
+         */
+        WebhookCallSummary: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Http Status */
+            http_status: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inbox Item Count */
+            inbox_item_count: number;
+            /** Integration */
+            integration: string | null;
+            /** Job Count */
+            job_count: number;
+            /** Key Id */
+            key_id: string | null;
+            /** Key Name */
+            key_name: string | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Replay Of */
+            replay_of: string | null;
+            /** Route */
+            route: string;
+        };
+        /**
          * _PreviewRequest
          * @description Request body for POST /render/preview.
          *
@@ -9236,6 +9424,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_webhook_calls_api_v1_admin_webhook_calls_get: {
+        parameters: {
+            query?: {
+                integration?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The next page (`rel="next"`); absent on the last page. */
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_webhook_call_api_v1_admin_webhook_calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallDetail"];
+                };
+            };
+            /** @description `webhook_call_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
         };
@@ -15611,6 +15877,13 @@ export interface operations {
             };
             /** @description ``insufficient_scope`` (a read key), ``token_scope_too_wide`` (an admin key) or ``printer_not_allowed`` (the key may not use the label's printer; the message does not name it). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``inbox_full``: a decision parks in the print inbox and the inbox is at its limit. The whole call is refused: nothing is parked or printed, and the same call is processed normally once there is room. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

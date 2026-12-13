@@ -127,6 +127,14 @@ def is_rules_path(path: str) -> bool:
     return path == RULES_PREFIX or path.startswith(RULES_PREFIX + "/")
 
 
+WEBHOOK_CALLS_PREFIX = "/api/v1/admin/webhook-calls"
+"""The webhook call log API: the same envelope; a rejected filter value is never repeated."""
+
+
+def is_webhook_calls_path(path: str) -> bool:
+    return path == WEBHOOK_CALLS_PREFIX or path.startswith(WEBHOOK_CALLS_PREFIX + "/")
+
+
 def answers_with_envelope(path: str) -> bool:
     """Whether a validation error on ``path`` is answered with the error envelope (field paths,
     no input). The one predicate for the answer (``_validation_handler``) and for the OpenAPI
@@ -136,6 +144,7 @@ def answers_with_envelope(path: str) -> bool:
         or path.startswith(WEBHOOK_PREFIX)
         or is_inbox_path(path)
         or is_rules_path(path)
+        or is_webhook_calls_path(path)
     )
 
 

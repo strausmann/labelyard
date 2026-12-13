@@ -99,6 +99,7 @@ from app.api.error_handlers import (
     is_inbox_path,
     is_rules_path,
     is_sheet_path,
+    is_webhook_calls_path,
     register_error_handlers,
 )
 from app.api.inbox_body import declare_body_schemas
@@ -136,6 +137,7 @@ from app.api.routes.sheet_catalog import router as sheet_catalog_router
 from app.api.routes.sheet_types import router as sheet_types_router
 from app.api.routes.sheets import router as sheets_router
 from app.api.routes.tray_loading import router as tray_loading_router
+from app.api.routes.webhook_calls import router as webhook_calls_router
 from app.api.webhook_call_log import install_webhook_call_log
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
@@ -279,7 +281,12 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
     for path, item in schema.get("paths", {}).items():
         if not answers_with_envelope(path):
             continue
-        sheet = is_sheet_path(path) or is_inbox_path(path) or is_rules_path(path)
+        sheet = (
+            is_sheet_path(path)
+            or is_inbox_path(path)
+            or is_rules_path(path)
+            or is_webhook_calls_path(path)
+        )
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
                 # Every documented 4xx and 5xx of a sheet route carries the same error envelope
@@ -813,6 +820,7 @@ def create_app() -> _LifespanManager:
         inbox_preview_router,
         inbox_sheet_router,
         print_rules_router,
+        webhook_calls_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)
