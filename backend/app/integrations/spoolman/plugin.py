@@ -391,7 +391,8 @@ class SpoolmanPlugin(StoreBoundPlugin):
         """One page of Spoolman's spool listing, newest first.
 
         Returns the spools, how many spools there are (``None`` when Spoolman did not say),
-        whether the page was full and the address the page was read from. With ``base``, the page must have been read from that address.
+        whether the page was full and the address the page was read from. With ``base``, the
+        page must have been read from that address.
         """
         response, used = await self._get(
             f"/api/v1/spool?sort=id:desc&limit={limit}&offset={offset}",
