@@ -64,7 +64,8 @@ channel, plus a rules area under Settings.
    lines are printed once (Task 9 `test_second_claim_of_the_same_lines_is_refused`, Task 11
    `test_two_prints_of_the_same_lines_print_once`).
 2. **A retried or double-clicked webhook.** The same idempotency key is one line, the same key with another body is
-   `409`, and a repeat of a parked Grocy body within 10 s parks once (Task 6 `test_same_key_twice_is_one_line`,
+   `409`, and a repeat of a parked Grocy body within 10 s parks once (Task 6 `test_same_key_twice_is_one_line` and
+   `test_two_parallel_requests_with_the_same_key_make_one_line`,
    Task 15 `test_repeated_parked_body_within_ten_seconds_parks_once`).
 3. **Hostile or huge upstream text** (markup, NUL, right-to-left marks, 500-character names, emoji): stored bounded,
    never a 500, rendered as text only (Task 6 `test_hostile_text_is_stored_bounded_and_listed_as_text`, Task 19
@@ -75,6 +76,14 @@ channel, plus a rules area under Settings.
 5. **The 500-label boundary with copies.** 499 labels plus a 2-copy line is `409 inbox_full` with nothing stored,
    exactly 500 fits, a merge clamps copies at 10 (Task 3 `test_limit_counts_labels_at_the_boundary`,
    `test_merge_clamps_copies_at_ten`).
+
+## Handed to later packages
+
+- **P5 (#410):** `native_size_px(medium_key, ...)` of spec 6.3 and its use for `image_size_mismatch` (for tape and roll
+  only the cross-feed side is fixed; `print_area_dots` lives in `app/models/tape.py`, not in `schemas/tape_geometry.py`),
+  the image print path, `IMAGE_PRINTERS`, `GET /printers` native sizes, cut per job (`CUT_VALUES`).
+- **P5 and P6** only add entries: sources to `RULE_SOURCES`, `catalogue` to `LAYOUT_KINDS`, writers through `add_label_line`
+  and `add_image_line`.
 
 ---
 
@@ -97,7 +106,7 @@ channel, plus a rules area under Settings.
 **Files:**
 - Modify: `backend/app/auth/dependencies.py` (`_SCOPE_HIERARCHY` :67, `_SCOPE_ORDER` :78, `Scope` :81, the effective-scope loop :337, `require_scope(required: ...)` :462), `backend/app/auth/scope_deps.py`, `backend/app/api/routes/auth_session.py:172-180`, `backend/app/cli.py:20`
 - Modify: `frontend/src/features/settings/AccessKeys.tsx:21,65-92`, `frontend/src/api/schema.gen.ts` (regenerate)
-- Test: `backend/tests/unit/auth/test_dependencies.py`, `backend/tests/unit/auth/test_scope_fail_closed.py`, `backend/tests/integration/api/test_auth_session.py`, `backend/tests/unit/test_cli.py`, `frontend/src/features/settings/AccessKeys.test.tsx`
+- Test: `backend/tests/unit/auth/test_dependencies.py`, `backend/tests/unit/auth/test_scope_fail_closed.py`, `backend/tests/integration/api/test_auth_session.py`, `backend/tests/unit/test_brand_identity.py:221` (`cli._SCOPES == _SCOPE_ORDER` must stay true, `inbox` first in both), `frontend/src/features/settings/AccessKeys.test.tsx` (new)
 
 **Interfaces:**
 - Produces: `Scope = Literal["inbox","read","print","admin"]`; `_SCOPE_HIERARCHY` adds `inbox: [inbox]` and `inbox` to the lists of `read`, `print`, `admin`;
@@ -109,11 +118,11 @@ channel, plus a rules area under Settings.
   `["inbox","read"]` gives `read`); `test_inbox_key_is_refused_on_read_route` (403 `insufficient_scope`);
   `test_unknown_scopes_are_still_key_no_scopes` (`["bogus"]` gives 401); `test_inbox_key_cannot_sign_in` (`POST
   /api/v1/auth/session` with an inbox-only key: 403 `scope_too_low`, not `insufficient_scope`); `test_read_and_print_sign_in_unchanged`;
-  `test_inbox_key_cannot_open_the_event_stream` (403); `test_cli_scopes_equal_real_scopes` updated.
+  `test_inbox_key_cannot_open_the_event_stream` (403); the equality assertion of `test_brand_identity.py:221` stays green with the new list.
   `AccessKeys.test.tsx`: the form offers a checkbox `inbox` with the help text "Can add items to the print inbox".
   Counter-tests: remove `"inbox"` from the order list at :337 and the inbox-only key answers 401 `key_no_scopes`
   (red for that reason); make sign-in keep validating `"read"` and the code becomes `insufficient_scope` (red).
-- [ ] **Step 2: Run** `pytest tests/unit/auth tests/integration/api/test_auth_session.py tests/unit/test_cli.py -q`; the new tests fail.
+- [ ] **Step 2: Run** `pytest tests/unit/auth tests/integration/api/test_auth_session.py tests/unit/test_brand_identity.py -q`; the new tests fail.
 - [ ] **Step 3: Implement.** Add `inbox` to the hierarchy, the order list (lowest first) and both `Literal`s; sign-in
   validates with required `"inbox"` and then refuses `ctx.scope in ("inbox","read")` with `scope_too_low` (an
   inbox-only key therefore never reaches `insufficient_scope`); add `inbox` to `cli._SCOPES`; the frontend `SCOPES`
@@ -150,13 +159,13 @@ channel, plus a rules area under Settings.
 ### Task 3: Settings, layouts, image checks and the line writers
 
 **Files:**
-- Create: `backend/app/inbox/{__init__,layouts,images,service}.py`
-- Modify: `backend/app/settings_store/registry.py` (`INBOX_*` keys), `backend/app/settings_store/store.py:_validate` (ranges)
-- Test: `backend/tests/unit/inbox/{test_service.py,test_images.py,test_layouts.py}`, `backend/tests/unit/settings_store/test_inbox_settings.py`
+- Create: `backend/app/inbox/{__init__,layouts,images,snapshot,service}.py`, `backend/tests/unit/inbox/__init__.py`
+- Modify: `backend/app/settings_store/registry.py` (`INBOX_*` keys), `backend/app/settings_store/store.py` (`_validate` for the single-key ranges; `set_many` for the cross-key rule)
+- Test: `backend/tests/unit/inbox/{test_service.py,test_images.py,test_layouts.py,test_snapshot.py}`, `backend/tests/unit/settings_store/test_inbox_settings.py`
 
 **Interfaces:**
 - Produces settings (section `inbox`, no env fields): `inbox.max_items` int 500 (1..500), `inbox.expiry_days` 30 (1..365),
-  `inbox.expiry_warning_days` 3 (1..30, below `expiry_days`), `inbox.idempotency_days` 7 (1..90), `inbox.max_image_mib` 64
+  `inbox.expiry_warning_days` 3 (1..30; `expiry_warning_days < expiry_days` is checked in `SettingsStore.set_many` against the effective values, the error naming only the two keys, since `_validate` sees one value), `inbox.idempotency_days` 7 (1..90), `inbox.max_image_mib` 64
   (1..1024), `inbox.freshness` enum `snapshot|fresh|fresh_with_fallback` default `fresh_with_fallback`.
 - `layouts.py`: `LAYOUT_KINDS: dict[str, LayoutKind]` registering `content_type` (the value must be a `ContentType`);
   `validate_layout(layout: Mapping[str, Any]) -> dict[str, Any]` raising `LayoutKindNotSupportedError` (422
@@ -167,6 +176,12 @@ channel, plus a rules area under Settings.
   (`image_too_large`, `image_pixels`, `image_unsupported`, `image_corrupt`). The type comes from the bytes, the pixel
   count from the header before any decode (at most 8 000 000), then `Image.verify()`; Pillow's module-wide
   `MAX_IMAGE_PIXELS` stays untouched because other renders share it.
+- `snapshot.py` (the one bounds step; every path that turns a looked-up or posted label into stored or printed data uses it):
+  `to_snapshot(label: LabelData | Mapping[str, Any]) -> RawLabelData` clips to the `RawLabelData` bounds (every text and
+  `qr_payload` at their caps, `secondary` at 10, `items` at 100) instead of raising;
+  `snapshot_hash(snapshot: RawLabelData) -> str` (SHA-256 of the normalised JSON);
+  `snapshot_to_label(snapshot: RawLabelData, *, source_app: str) -> LabelData` and `snapshot_to_sheet_data(snapshot) -> SheetRawLabelData`
+  for the print paths (Tasks 9 to 11).
 - `service.py` (the only writers of lines; the caller holds `write_transaction`):
   `InboxLimits.from_store(store) -> InboxLimits(max_items, expiry_days, max_image_bytes)`;
   `NewLabelLine(source_app, item_ref, layout, snapshot: RawLabelData, copies, refreshable, origin, origin_detail,
@@ -175,8 +190,7 @@ channel, plus a rules area under Settings.
   `AddResult(item_id: UUID, outcome: Literal["parked","merged"], revision: int)`;
   `async add_label_line(session, line, *, limits, now=None) -> AddResult`;
   `async add_image_line(session, line, *, limits, now=None) -> AddResult`;
-  `async labels_in_inbox(session) -> int` (sum of copies); `snapshot_hash(snapshot: RawLabelData) -> str` (SHA-256 of
-  the normalised JSON); `InboxFullError(labels, max)` (409 `inbox_full`). Identity per spec 6.2; a merge keeps
+  `async labels_in_inbox(session) -> int` (sum of copies); `InboxFullError(labels, max)` (409 `inbox_full`). Identity per spec 6.2; a merge keeps
   `expires_at` and the snapshot, adds copies (clamped to 10) and bumps `version`; every write bumps `inbox_state.revision`
   in the same transaction; `source_app` matches `^[a-z][a-z0-9_-]{0,31}$`, validated in code.
 
@@ -186,9 +200,12 @@ channel, plus a rules area under Settings.
   `test_merge_does_not_extend_expiry`; `test_limit_counts_labels_at_the_boundary` (499 labels plus a 2-copy line gives
   `InboxFullError` and stores nothing, exactly 500 fits; counter: count lines, goes red); `test_revision_bumps_per_write`;
   `test_source_app_pattern_is_checked`; image: `test_png_and_jpeg_are_accepted`, `test_png_header_with_junk_body_is_refused`,
-  `test_decode_bomb_header_is_refused_before_decoding` (a 20 000 x 20 000 PNG header, assert `Image.open().load` is
-  never called), `test_over_one_mib_is_refused`, `test_total_image_bytes_limit` (`inbox.max_image_mib`),
-  `test_image_identity_is_hash_and_medium_key`; layouts: `test_unregistered_kind_is_refused`,
+  `test_decode_bomb_header_is_refused_before_decoding` (a 12 000 x 12 000 PNG header, which Pillow only warns about: the
+  8 MP header check refuses it and `Image.open().load` is never called), `test_pillow_bomb_error_maps_to_image_pixels`
+  (a 20 000 x 20 000 header, `DecompressionBombError` caught and mapped), `test_over_one_mib_is_refused`, `test_total_image_bytes_limit` (`inbox.max_image_mib`),
+  `test_image_identity_is_hash_and_medium_key`; snapshot: `test_lookup_over_the_bounds_is_clipped_not_a_500` (a
+  600-character title, 12 `secondary` lines, 150 listing items: bounded result, no `ValidationError`; counter: remove
+  the clipping, red with the error); settings: `test_warning_days_must_stay_below_expiry_days`; layouts: `test_unregistered_kind_is_refused`,
   `test_non_printer_default_cut_is_refused`; settings: ranges and defaults, `test_inbox_keys_have_no_env_field`.
 - [ ] **Step 2: Run** `pytest tests/unit/inbox tests/unit/settings_store/test_inbox_settings.py -q`; red.
 - [ ] **Step 3: Implement** as above; merge and limit checks run inside the caller's write lock.
@@ -204,14 +221,18 @@ channel, plus a rules area under Settings.
 **Interfaces:**
 - Consumes: `InboxIdempotency` (Task 2).
 - Produces: `scope_key(caller: str, key: str) -> str` (`<caller>:<key>`; caller is the API key id, the key id a session
-  was minted from, the SSO user, the literal `webhook`, or the device id of the import);
+  was minted from, the SSO user, `session:<session id>` for a bootstrap session, `bypass` for the Basic bypass, the literal `webhook`, or the
+  device id of the import, which the client chooses, so a collision can only hurt its own user);
   `request_hash(body: object) -> str` (SHA-256 of canonical JSON);
   `async lookup(session, scope_key, request_hash) -> IdempotencyHit | None` raising `IdempotencyConflictError(index)`
-  for the same key with another body; `async remember(session, scope_key, request_hash, *, item_id, outcome, job_ids=None)`;
+  for the same key with another body; `async remember(session, scope_key, request_hash, *, item_id, outcome, job_ids=None) -> IdempotencyHit` (inside a
+  SAVEPOINT: a unique violation of `scope_key`, the race of two parallel requests, returns the existing hit instead of raising);
   `async settle(session, item_ids: Sequence[UUID], final_state: Literal["printed","removed","expired"], job_ids=None)`
   sets `settled_at` and `final_state`; `async purge(session, *, now, days)` deletes records settled more than `days` ago
-  (unsettled records stay while their line exists); `class DuplicateWindow(window_s: float, clock=time.monotonic)` with
-  `seen(caller: str, body_hash: str) -> bool` (in memory, one per process: 60 s for keyless adds, 10 s for Grocy).
+  (unsettled records stay while their line exists); `class DuplicateWindow(window_s: float, clock=time.monotonic, max_entries=10_000)` with
+  `recall(caller: str, body_hash: str) -> object | None` and `remember(caller, body_hash, result: object)` (in memory, one per
+  process; the stored result lets a duplicate answer with the first request's `item_id` and outcome; expired entries are
+  pruned on every call and the dict is bounded; 60 s for keyless adds, 10 s for Grocy).
   `settled_at`/`final_state` are the one addition to the spec's field list: retention counts from the moment the line is
   printed or removed (spec 6.5), which needs a timestamp for it.
 
@@ -219,7 +240,8 @@ channel, plus a rules area under Settings.
   (the exception text holds neither key nor body); `test_key_is_scoped_per_caller` (two callers, same key, no clash);
   `test_key_after_print_adds_nothing` (settled record still found for `idempotency_days`; counter: delete the record in
   `settle`, the retry parks again, red); `test_purge_keeps_unsettled_and_recent_settled`; `test_window_expires_after_its_seconds`
-  (fake clock); `test_window_is_per_caller_and_body`.
+  (fake clock); `test_window_is_per_caller_and_body`; `test_window_returns_the_first_result_and_is_bounded`;
+  `test_remember_after_a_unique_violation_returns_the_existing_hit` (counter: let the violation propagate, red).
 - [ ] **Step 2: Run** `pytest tests/unit/inbox/test_idempotency.py -q`; red.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** same; ruff, mypy `app/inbox`.
@@ -280,41 +302,53 @@ channel, plus a rules area under Settings.
   `test_image_route_sets_nosniff_and_sandbox_headers`, `test_get_needs_read_scope` (an `inbox` key: 403).
   Add: `test_lookup_add_stores_the_looked_up_snapshot` (plugin mock called once, `refreshable` true);
   `test_data_only_add_is_manual`; `test_same_key_twice_is_one_line` (second answer `duplicate: true`, same `item_id`);
-  `test_same_key_other_body_is_409_naming_only_the_index`; `test_keyless_repeat_within_60s_is_a_duplicate`;
+  `test_two_parallel_requests_with_the_same_key_make_one_line` (`asyncio.gather`, both 200, exactly one `duplicate: true`;
+  counter: drop the in-transaction re-check and the violation surfaces as a 500, red);
+  `test_same_key_other_body_is_409_naming_only_the_index`; `test_keyless_repeat_within_60s_is_a_duplicate` (answers the first `item_id`);
   `test_source_down_with_display_data_parks_incomplete`; `test_source_down_reference_only_is_503_and_stores_nothing`
   (all or nothing across a 2-item request); `test_inbox_full_is_409_and_stores_nothing`; `test_unknown_app_is_422`;
   `test_answer_never_contains_the_snapshot` (assert on the raw JSON text); `test_inbox_key_can_add_but_not_read`;
   `test_hostile_text_is_stored_bounded_and_listed_as_text` (markup, NUL, U+202E, 500-character and emoji titles: no 5xx,
-  bounds hold, returned unchanged and unescaped as data); `test_error_bodies_do_not_echo_body_or_key`;
+  bounds hold, returned unchanged and unescaped as data); `test_error_bodies_do_not_echo_body_or_key`; `test_lookup_over_the_bounds_is_clipped_not_a_500` (an over-long name and
+  more than 10 lines from the plugin mock, snapshot built by `to_snapshot`);
   `test_body_over_256_kib_is_413`; upstream error (plugin raises `LookupFailedError`) and network error (`httpx.ConnectError`)
   each map to the documented status with the fixed message.
-  Counter-tests: store the idempotency record after the response is built and a crash between the two double-adds
-  (assert the order); drop the `snapshot_complete` flag on fallback and the incomplete test goes red.
+  Counter-tests: inject a failure between "line stored" and "idempotency record stored" and assert one transaction, so
+  nothing partial survives (counter: commit the line first, the line survives without its record, red); drop the `snapshot_complete` flag on fallback and the incomplete test goes red.
 - [ ] **Step 2: Run** `pytest tests/integration/api/test_inbox_read.py tests/integration/api/test_inbox_add.py tests/unit/api/test_route_auth_coverage_guardrail.py -q`; red.
-- [ ] **Step 3: Implement** the routes and schemas; one `write_transaction` per request, lookups before it; publish after commit.
+- [ ] **Step 3: Implement** the routes and schemas; order per request: check idempotency first (a cheap short-circuit with no upstream call), then the lookups, then one
+  `write_transaction` that re-checks, inserts the lines and records the keys atomically, a unique violation returning the
+  existing line as a duplicate; publish after commit. One `InboxItemRead` serializer in `schemas/inbox.py` (title and
+  `primary_id` of the snapshot, never `qr_payload`, ADR 0033) serves GET, the 409 details, the PATCH answer and the import
+  answer; no route returns the model raw.
 - [ ] **Step 4: Run** same; ruff, mypy; `pnpm gen:api`.
 - [ ] **Step 5: Commit** `feat(inbox): read and add API (#27)`.
 
 ### Task 7: Inbox API, changing and removing
 
 **Files:**
-- Modify: `backend/app/api/routes/inbox.py`, `backend/app/schemas/inbox.py`, `backend/app/inbox/service.py` (`update_copies`, `remove_lines`, `clear`)
+- Modify: `backend/app/api/routes/inbox.py`, `backend/app/schemas/inbox.py`, `backend/app/inbox/service.py` (`update_item`, `delete_lines`, `remove_lines`, `clear`)
 - Test: `backend/tests/integration/api/test_inbox_change.py`
 
 **Interfaces:**
 - Consumes: Task 6 module, `settle` (Task 4).
-- Produces (scope `print`): `PATCH /inbox/items/{id}` body `{version, copies}`; `DELETE /inbox/items/{id}?version=`;
+- Produces (scope `print`): `PATCH /inbox/items/{id}` body `{version, copies?, layout?}` (at least one; `layout` is the tagged format, validated by
+  `validate_layout`, bumps `version`, and is how the per-line Layout select edits a line; the spec's PATCH only had `copies`); `DELETE /inbox/items/{id}?version=`;
   `POST /inbox/remove` body `{items:[{id, version}]}`; `DELETE /inbox` body `{revision}`. Stale version: `409 inbox_item_changed`
-  with the current line in `error_detail`; unknown line `404 inbox_item_not_found`; a wrong `revision` on clear
+  with the current line in `error_detail` (the `InboxItemRead` form, never raw); unknown line `404 inbox_item_not_found`; a wrong `revision` on clear
   `409 inbox_changed`. Each removal calls `settle(..., "removed")` and publishes `inbox.changed`.
-  `service.update_copies(session, item_id, version, copies) -> InboxItem`, `remove_lines(session, refs) -> list[UUID]`,
+  `service.update_item(session, item_id, version, *, copies=None, layout=None) -> InboxItem`,
+  `delete_lines(session, ids) -> None` (deletes the lines **and their `inbox_images` rows** in the same transaction; every
+  removal path uses it: this task, `finish_print`, expiry), `remove_lines(session, refs) -> list[UUID]`,
   `clear(session, revision) -> list[UUID]`.
 
 - [ ] **Step 1: Write failing tests.** `test_patch_copies_bumps_version`; `test_patch_with_stale_version_is_409_and_returns_the_line`;
   `test_delete_unknown_line_is_404`; `test_remove_is_all_or_nothing` (one stale ref leaves the others);
   `test_clear_needs_current_revision`; `test_read_key_cannot_change_or_remove` (403) and `test_read_key_can_still_add`;
-  `test_removed_line_is_settled_for_idempotency`; `test_copies_out_of_range_is_422`.
-  Counter: skip the version check in `update_copies` and `test_patch_with_stale_version...` goes red.
+  `test_removed_line_is_settled_for_idempotency`; `test_copies_out_of_range_is_422`; `test_patch_layout_bumps_version_and_rejects_an_unregistered_kind`;
+  `test_conflict_detail_has_no_qr_payload` (a `print` key triggers it; assert on the raw JSON; counter:
+  serialise the model raw, the key appears, red); `test_removing_an_image_line_removes_its_bytes`.
+  Counter: skip the version check in `update_item` and `test_patch_with_stale_version...` goes red.
 - [ ] **Step 2 to 5:** run `pytest tests/integration/api/test_inbox_change.py -q` (red), implement, run green with ruff, mypy, `pnpm gen:api`; commit `feat(inbox): change and remove API (#27)`.
 
 ### Task 8: Import from `localStorage`
@@ -328,7 +362,8 @@ channel, plus a rules area under Settings.
   key per line `<device_id>:<app>:<id>` through `scope_key(device_id, ...)`; looks each line up for a snapshot, on lookup
   failure stores a name-only snapshot with `snapshot_complete=false` (B31); `origin="ui"`; merge by the identity rule;
   answer `{revision, results:[{index, outcome, item_id, duplicate, snapshot_complete}]}`. An `inbox`-only key is refused
-  (403) so the softer rule is not open to other apps.
+  (403) so the softer rule is not open to other apps. The device id is client-chosen; a collision can only merge a
+  caller's own imports. Snapshots are built by `to_snapshot`; the answer uses `InboxItemRead`.
 
 - [ ] **Step 1: Write failing tests.** `test_import_looks_up_and_merges_by_identity`; `test_failed_lookup_imports_a_name_only_line`
   (upstream error and network error variants); `test_two_imports_of_the_same_device_import_once` (two tabs, retry after a
@@ -352,23 +387,24 @@ channel, plus a rules area under Settings.
   `async resolve_line(line, *, freshness: str, lookup, deadline, cache: LinePreviewCache | None = None) -> ResolvedLine`
   (rules of spec 10.1: non-refreshable lines are `stored` under every setting and never looked up; `snapshot` makes no
   call; `fresh` raises the integration's error; `fresh_with_fallback` falls back on `LookupFailedError`,
-  `IntegrationNotConfiguredError`, `AppLookupNotFoundError`, `LookupDeadlineError`; a lookup never overwrites the snapshot);
+  `IntegrationNotConfiguredError`, `AppLookupNotFoundError`, `LookupDeadlineError`; a lookup never overwrites the snapshot; lookups become data through `to_snapshot` / `snapshot_to_label`, so an
+  over-long upstream value is clipped, never a 500);
   `LinePreviewCache(ttl_s=60, clock=...)` keyed `(app, ref)`, failures cached too;
   `CLAIM_TTL = timedelta(minutes=5)`;
   `async claim_lines(session, refs: Sequence[LineRef], *, now=None) -> tuple[UUID, list[ClaimedLine]]` (inside one
   `write_transaction`: stale version raises `InboxItemChangedError(current)` 409, a live claim of another claim id
-  `InboxItemPrintingError` 409, missing `InboxItemNotFoundError` 404; sets `claim_id`, `claimed_until`; no lookup, no
-  render, no network inside);
-  `async release_claim(session, claim_id)`;
+  `InboxItemPrintingError` 409, missing `InboxItemNotFoundError` 404; sets `claim_id` and `claimed_until` and bumps `version` (spec 6.1; the returned lines carry the post-claim
+  version); no lookup, no render, no network inside);
+  `async release_claim(session, claim_id)` (clears the claim and bumps `version`);
   `async finish_print(session, claim_id, printed: Sequence[PrintedLine(item_id, copies)], *, job_ids) -> FinishResult(kept_changed: list[UUID])`
-  (second short transaction guarded by version and claim: fully printed lines are removed and settled `printed`, a
+  (second short transaction guarded by version and claim: fully printed lines are removed through `service.delete_lines` (their image rows too) and settled `printed`, a
   partly printed line gets `copies` reduced and `version` bumped, a line changed meanwhile stays and is listed).
 
 - [ ] **Step 1: Write failing tests.** Resolve: `test_snapshot_mode_makes_zero_client_calls` (assert call count 0);
   `test_fresh_mode_refuses_on_failure_with_the_integration_error`; `test_fallback_prints_the_snapshot_after_a_call_was_made_and_flags_it`;
   `test_lines_without_a_source_report_stored_under_every_setting`; `test_lookup_does_not_overwrite_the_snapshot`;
   `test_incomplete_snapshot_prints_name_only`; `test_preview_cache_holds_failures_for_60_seconds` (fake clock; the print
-  path passes no cache and looks up again). Claims: `test_claim_takes_lines_and_sets_expiry`;
+  path passes no cache and looks up again). Claims: `test_claim_takes_lines_and_sets_expiry`; `test_claim_and_release_bump_the_version`; `test_over_long_upstream_value_is_clipped_on_resolve`;
   `test_second_claim_of_the_same_lines_is_refused` (counter: do not write `claim_id`, the second claim succeeds, red);
   `test_expired_claim_can_be_taken_over`; `test_stale_version_is_409_and_nothing_is_claimed`; `test_claim_runs_no_network_call`
   (patch the lookup to raise, claim still succeeds); `test_release_on_every_exit_path`;
@@ -379,9 +415,9 @@ channel, plus a rules area under Settings.
 ### Task 10: Tape print from the inbox
 
 **Files:**
-- Create: `backend/app/api/routes/inbox_print.py`
+- Create: `backend/app/api/routes/inbox_print.py`, `backend/app/api/batch_target.py` (the printer resolution, access check, backend router and service lookup that `routes/batch.py` does between its ACL check and `dispatch_batch`, extracted as `resolve_tape_target(...)` and used by both routes: move only, the batch tests stay unchanged; copying about 120 lines is not allowed)
 - Modify: `backend/app/services/batch_dispatch.py` (`item_meta` keyword), `backend/app/services/print_service.py` (`submit_batch_job(..., item_meta=...)`, payload and `Job.data_source`), `backend/app/schemas/job.py` and `backend/app/api/job_views.py` (`printed_from_snapshot`, `data_source`), `backend/app/main.py`
-- Test: `backend/tests/integration/api/test_inbox_print_tape.py`, `backend/tests/unit/test_batch_dispatch.py`, `backend/tests/unit/api/test_job_answers_go_through_job_views.py`
+- Test: `backend/tests/integration/api/test_inbox_print_tape.py`, `backend/tests/unit/test_batch_dispatch.py`, `backend/tests/unit/api/test_job_answers_go_through_job_views.py`, `backend/tests/unit/test_payloads_readable_by_1_7_1.py` (ADR 0034 guard: a case for `payload.item_ref` and `data_source`)
 
 **Interfaces:**
 - Consumes: `claim_lines`, `resolve_line`, `finish_print`, `release_claim` (Task 9); `dispatch_batch`; `resolve_half_cut` and the batch route's printer resolution (`routes/batch.py`).
@@ -405,15 +441,45 @@ channel, plus a rules area under Settings.
   `test_queue_refusal_releases_the_claim_and_keeps_the_lines` (printer offline, the queued-run cap; upstream-error
   variant); `test_lookup_network_error_under_fresh_keeps_lines`; `test_crash_after_the_queue_accepted_keeps_the_printed_line_and_never_loses_an_unprinted_one`
   (patch `finish_print` to raise; counter: remove lines before queueing, an unprinted line is lost, red);
-  `test_half_cut_override_follows_resolve_half_cut`; `test_public_batch_schema_is_unchanged`.
+  `test_half_cut_override_follows_resolve_half_cut`; `test_public_batch_schema_is_unchanged`;
+  `test_item_ref_and_data_source_payload_keys_are_readable_by_1_7_1`; `test_resolved_label_is_clipped_into_the_print_request`
+  (`snapshot_to_label` then `PrintRequest.data`, an over-long name, no 500). The inbox resolves lookups before
+  `dispatch_batch` claims its queue slot, so a refused queue wastes those lookups; accepted and noted, not fixed.
 - [ ] **Step 2 to 5:** run the three files (red), implement, green with ruff, mypy `app/services app/api`, `pnpm gen:api`; commit `feat(inbox): tape print from the inbox (#27)`.
+
+### Task 10a: Line preview and print check (the cart's per-line previews and flags)
+
+**Files:**
+- Create: `backend/app/api/routes/inbox_preview.py`; Modify: `backend/app/main.py`, `frontend/src/api/schema.gen.ts`
+- Test: `backend/tests/integration/api/test_inbox_preview.py`
+
+**Interfaces:**
+- Consumes: `snapshot_to_label` (Task 3), `services/render_check.py` (`check_items`, verify that it accepts raw data or add a thin
+  raw-data entry), the render path of `POST /api/v1/render/preview` (including how it treats callers that may not print),
+  `usable_printer`. Replaces the browser-side `useCartCheck` (`/render/check` took `lookup` items; webhook, manual and
+  incomplete lines have none).
+- Produces (scope `read`, writes nothing, makes **no lookup**, works on the stored snapshot):
+  `POST /api/v1/inbox/preview` body `{item_id, printer_key, layout?, sheet_type?}` answering a PNG of the line for the
+  printer's tape (tape printer) or as one cell of `sheet_type` (page printer); `layout` previews a layout that is not saved yet;
+  `POST /api/v1/inbox/check` body `{printer_key, items:[LineRef]}` answering `{results:[{item_id, ok, error_code?, error_detail?}]}`
+  with the checks of `check_items` run on the stored snapshots (QR too long for the tape, content type data mismatch,
+  unsupported tape, render failed). No response and no error detail contains `qr_payload`; for a caller that may not print the
+  picture carries the stand-in code, as the sheet preview does for `viewer`.
+
+- [ ] **Step 1: Write failing tests.** `test_preview_uses_the_stored_snapshot_and_makes_no_lookup` (plugin mock call count 0);
+  `test_preview_of_a_webhook_line_without_lookup_works`; `test_preview_of_an_unsaved_layout`; `test_check_flags_a_qr_too_long_for_the_tape`;
+  `test_check_reports_content_type_data_mismatch`; `test_responses_never_contain_qr_payload` (read key, raw JSON; counter:
+  return the snapshot's `qr_payload` in `error_detail`, red); `test_read_key_gets_the_stand_in_code`; `test_inbox_key_is_403`;
+  `test_unknown_line_is_404`; `test_tape_and_page_printers_both_work`; upstream-free path means no network error case, but a
+  render failure maps to the documented code.
+- [ ] **Step 2 to 5:** run the file (red), implement, green with ruff, mypy `app/api`, `pnpm gen:api`; commit `feat(inbox): line preview and print check (#27)`.
 
 ### Task 11: Sheet preview and print from the inbox
 
 **Files:**
 - Create: `backend/app/api/routes/inbox_sheet.py`, `backend/app/inbox/sheet_plan.py`
-- Modify: `backend/app/schemas/sheet_print.py` (subclasses only, no change to existing models), `backend/app/main.py`
-- Test: `backend/tests/integration/api/test_inbox_print_sheet.py`, `backend/tests/unit/inbox/test_sheet_plan.py`
+- Modify: `backend/app/schemas/sheet_print.py` (subclasses only, no change to existing models), `backend/app/sheets/print_service.py` and `backend/app/sheets/reservation.py` (`ItemMeta` gains `data_source`; the page payload builders `_cell_payload`/`_page_payload` carry it per cell and the worst value on the job), `backend/app/main.py`
+- Test: `backend/tests/integration/api/test_inbox_print_sheet.py`, `backend/tests/unit/inbox/test_sheet_plan.py`, `backend/tests/unit/test_payloads_readable_by_1_7_1.py` (a case for the cell `data_source`, ADR 0034)
 
 **Interfaces:**
 - Consumes: Task 9; `print_service.preview`, `print_service.print_sheets` (`sheets/print_service.py:1199,1932`), `PlacementInModel`, `SheetItem`, `SheetPrintRequest`, `ExpectedPageModel`, `usable_printer` (`routes/sheet_common.py:42`), `preview_slot`.
@@ -433,7 +499,9 @@ channel, plus a rules area under Settings.
   named in `error_detail.job_ids` as printed. Claims, versions, `409 plan_changed` and `409 insufficient_cells` behave as
   in Tasks 9 and 10. Under `fresh` a failing lookup marks the line `not_printable` (`unavailable`) in the preview and
   refuses the print; page jobs store the worst `data_source` of their cells in `jobs.data_source` and the per-cell value in
-  their payload.
+  their payload; `data_source` travels per item through the extended `ItemMeta` (`SheetItem` itself gains no field), and the
+  lookups of a `fresh` mode are charged with `charge_lookup_fan_out(auth, n)` as in Task 10. The expanded items use
+  `snapshot_to_sheet_data` (clipped, never a 500).
 
 - [ ] **Step 1: Write failing tests.** Plan: `test_expand_makes_one_item_per_copy_in_order`; `test_split_line_reports_n_of_m_copies`.
   Routes: `test_preview_maps_cells_to_lines_and_writes_nothing` (no sheet, reservation or inbox change);
@@ -442,7 +510,7 @@ channel, plus a rules area under Settings.
   (counter: remove the line, the remainder is lost, red); `test_two_prints_of_the_same_lines_print_once`
   (second answers `409 inbox_item_printing`; counter: no claim, both print, red); `test_plan_changed_is_409_and_nothing_printed`;
   `test_stale_version_is_409`; `test_job_payload_cells_keep_source_and_ref`; `test_fresh_mode_marks_unavailable_lines_not_printable`;
-  `test_read_key_can_preview_but_not_print`; `test_printer_must_be_a_page_printer` (409 `media_kind_mismatch`);
+  `test_read_key_can_preview_but_not_print`; `test_cell_data_source_payload_key_is_readable_by_1_7_1`; `test_fresh_mode_lookups_are_charged_to_the_key`; `test_printer_must_be_a_page_printer` (409 `media_kind_mismatch`);
   `test_partial_print_removes_only_queued_copies`; upstream error and network error on the lookup path.
 - [ ] **Step 2 to 5:** run both files (red), implement, green with ruff, mypy `app/inbox app/api`, `pnpm gen:api`; commit `feat(inbox): sheet preview and print from the inbox (#27)`.
 
@@ -522,8 +590,9 @@ channel, plus a rules area under Settings.
 
 **Files:**
 - Create: `backend/app/inbox/legacy_grocy.py`
+- Modify: `backend/app/sheets/type_service.py` (`_sheet_type_setting_keys`, `types_in_settings` :659-695, used by `delete_type` and the archive and delete routes of `routes/sheet_types.py`)
 - Modify: `backend/alembic/versions/2026_12_13_0002-20261213i2_print_rules.py` (data step), `backend/app/settings_store/registry.py` (`SettingDef.deprecated: bool = False`), `backend/app/settings_store/store.py` (`describe` skips deprecated keys; stored values still load)
-- Test: `backend/tests/integration/test_migration_20261213i2.py` (extend), `backend/tests/unit/inbox/test_legacy_grocy.py`, `backend/tests/unit/settings_store/test_store.py`
+- Test: `backend/tests/integration/test_migration_20261213i2.py` (extend), `backend/tests/unit/inbox/test_legacy_grocy.py`, `backend/tests/unit/settings_store/test_store.py`, `backend/tests/integration/api/test_sheet_type_guard_rules.py`
 
 **Interfaces:**
 - Produces: `legacy_grocy.plan(read: Callable[[str], Any]) -> LegacyPlan(default: Decision, rules: list[tuple[str, Decision]]) | None`
@@ -533,7 +602,10 @@ channel, plus a rules area under Settings.
   sheet type; the type's content type); if it differs from the default a rule `label_type is <type>` with `source = migration`
   whose decision carries the type's own printer and sheet type (null when it inherits) and its content type. The migration
   calls `plan` with a raw `app_settings` reader; tests use `seed_rules_from_legacy_settings(session, store)` for the same
-  result. The old keys other than `integrations.grocy.label.enabled` get `deprecated=True`: registered, ignored by the route,
+  result. `types_in_settings` also reads the `sheet_type` of `integration_print_defaults` and of every `print_rules` decision (the
+  new source of truth; the deprecated keys alone would leave the guard blind), so a sheet type used by any rule or default
+  cannot be deleted or archived. `resolve_grocy_target` and `resolve_grocy_sheet_type` stay in `routes/grocy_label.py` with
+  the comment `# legacy oracle: the golden test only`, imported by tests, not by production code. The old keys other than `integrations.grocy.label.enabled` get `deprecated=True`: registered, ignored by the route,
   hidden from `describe()`. The downgrade drops the tables; the data step's downgrade is a documented no-op.
 
 - [ ] **Step 1: Write failing tests.** `test_golden_table_same_printer_sheet_type_and_content_type_per_label_type` (for
@@ -542,7 +614,9 @@ channel, plus a rules area under Settings.
   `test_stock_entry_gets_a_rule_even_when_nothing_was_configured_because_its_default_layout_differs`;
   `test_types_that_behave_like_the_default_get_no_rule`; `test_never_configured_installation_gets_no_rows_and_the_parking_preset`;
   `test_disabled_with_a_stored_key_still_migrates`; `test_upgrade_then_downgrade_leaves_the_old_keys_intact`;
-  `test_deprecated_keys_are_hidden_but_a_stored_value_never_becomes_an_unknown_key`. Counter: make the step skip the
+  `test_deprecated_keys_are_hidden_but_a_stored_value_never_becomes_an_unknown_key`;
+  `test_type_used_only_by_a_rule_cannot_be_deleted_or_archived` and `test_type_used_by_an_integration_default_cannot_be_deleted`
+  (counter: leave the new source out of `types_in_settings`, the delete succeeds, red). Counter: make the step skip the
   per-type loop and the golden table goes red for the types with their own printer.
 - [ ] **Step 2 to 5:** run the three files (red), implement, green with ruff, mypy; commit `feat(rules): migrate Grocy label settings into a default plus rules (#27)`.
 
@@ -584,67 +658,95 @@ channel, plus a rules area under Settings.
   `test_inbox_only_key_is_still_refused_on_this_route` (ADR 0059 untouched); `test_page_printer_rule_prints_onto_a_sheet_and_inbox_rule_parks`.
 - [ ] **Step 2 to 5:** run the new and the three existing Grocy files (red where new), implement, all green, ruff, mypy, `pnpm gen:api`; commit `feat(grocy): route label requests through the rule set (#27)`.
 
-### Task 16: Webhook call log (M-c)
+### Task 16a: Webhook call log, recording (M-c)
 
 **Files:**
-- Create: `backend/app/models/webhook_call.py`, `backend/alembic/versions/2026_12_13_0003-20261213i3_webhook_calls.py`, `backend/app/api/webhook_call_log.py`, `backend/app/api/routes/webhook_calls.py`, `backend/app/schemas/webhook_calls.py`
-- Modify: `backend/app/inbox/claims.py` and `backend/app/inbox/service.py` (call `note_settled`), `backend/app/main.py:812` (`install_webhook_call_log(app)` directly after `install_body_limit(app)`, so the recorder is outside the body limit and inside the access log), `backend/app/auth/dependencies.py` (`_authenticate` publishes `request.state.api_key_id`), `backend/app/api/dependencies/token_auth.py` (same), handlers of `grocy_label.py`, `webhooks.py`, `inbox.py`
+- Create: `backend/app/models/webhook_call.py`, `backend/alembic/versions/2026_12_13_0003-20261213i3_webhook_calls.py`, `backend/app/api/webhook_call_log.py`, `backend/app/observability/call_redaction.py`
+- Modify: `backend/app/models/__init__.py`, `backend/app/main.py:812` (`install_webhook_call_log(app)` directly after `install_body_limit(app)`, so the recorder is outside the body limit and inside the access log), `backend/app/auth/dependencies.py` (`_authenticate` publishes `request.state.api_key_id`), `backend/app/api/dependencies/token_auth.py` (same), the handlers of `grocy_label.py`, `webhooks.py` and `inbox.py` (call `record`)
 - Test: `backend/tests/integration/test_webhook_call_log.py`, `backend/tests/integration/test_migration_20261213i3.py`, `backend/tests/unit/test_webhook_call_redaction.py`
 
 **Interfaces:**
-- Produces: table `webhook_calls` with the fields of spec 9.3 plus `settlements` JSON nullable;
-  `WebhookCallLogMiddleware` (pure ASGI) recording `POST /api/v1/webhook/*` and exactly `POST /api/v1/inbox/items`, every
-  request including 401, 403, 413, 415, 422, 429, 503; the body is teed while the app reads it (at most 32 KiB stored,
-  `payload_truncated`; for a call refused before its body was read only a size class `≤ 1 KiB`, `≤ 64 KiB`, `≤ 1 MiB`,
-  `> 1 MiB` and an allow-list of headers), the response status and first 2 KiB are teed on send, the row is written after
-  the final body message and a failing write is logged and swallowed; `webhook_calls.record(request, *, integration=None,
-  rule_id=None, inbox_item_ids=(), job_ids=(), outcome=None, reason=None)` lets a handler add what only it knows;
-  `redact_payload(obj) -> tuple[object, list[str]]` (keys `token`, `key`, `secret`, `signature`, `password` or ending in
-  one become `"[redacted]"`, key-shaped values `lh_pat_***` through `hide_key_shapes`, the query is stored without `token`);
-  retention enforced at write time: older than 14 days gone, newest 2000, and rows with no key id capped at 500 with 2 KiB payloads;
-  `note_settled(session, item_ids, final_state, job_ids)` appends to `settlements` of rows naming those lines, so the
-  viewer can show printed, removed or expired once the live line is gone (this task adds the calls to `finish_print`, `remove_lines` and `clear`; Task 26 adds it to `expire_once`; the live
-  join of line and job state comes first).
-  `GET /api/v1/admin/webhook-calls` (admin; filters `integration`, `outcome`, `since`, `until`; page per ADR 0051) and
-  `GET /api/v1/admin/webhook-calls/{id}` with `produced: {items:[{id,state}], jobs:[{id,state}]}` joined live.
+- Produces: table `webhook_calls` with the fields of spec 9.3 plus `settlements` JSON nullable (used by Task 16b).
+  `WebhookCallLogMiddleware` (pure ASGI) records **exactly** these requests, `POST` only: `/api/v1/webhook/grocy/label`,
+  `/api/v1/webhook/grocy`, `/api/v1/webhook/spoolman` and `/api/v1/inbox/items`. Any other path under `/api/v1/webhook/`
+  (a 404, an attacker-chosen path) and `PATCH`/`DELETE` on inbox items are not recorded. `/api/v1/inbox/items` is recorded only
+  when the request carries `X-Label-Hub-Key` or no credential at all (no session cookie, no `Authorization`, no SSO
+  header); a browser session, SSO or bypass add is the user's own click and is not recorded (spec 9.3: "made with an API
+  key"). Every recorded request gets one row including 401, 403, 413, 415, 422, 429, 503. The body is teed while the app reads it
+  (at most 32 KiB, `payload_truncated`; a body that is not JSON is not stored at all, only its size class; for a call
+  refused before its body was read only the size class `≤ 1 KiB`, `≤ 64 KiB`, `≤ 1 MiB`, `> 1 MiB` and an allow-list of
+  headers); the response status and first 2 KiB are teed on send; the row is written after the final body message and a
+  failing write is logged and swallowed. `webhook_calls.record(request, *, integration=None, rule_id=None, inbox_item_ids=(),
+  job_ids=(), outcome=None, reason=None)` lets a handler add what only it knows. `redact_payload(obj) -> tuple[object,
+  list[str]]`: keys `token`, `key`, `secret`, `signature`, `password`, `authorization`, `auth`, `bearer`, `cookie` or ending in
+  one of them become `"[redacted]"`, key-shaped values become `lh_pat_***` (`hide_key_shapes`), the query is stored without
+  `token`. Retention at write time: older than 14 days gone, newest 2000, rows with no key id capped at 500 with 2 KiB payloads.
 
 - [ ] **Step 1: Write failing tests.** `test_every_listed_route_records_including_rejected_calls_without_a_key_id`
   (401, 403, 413 over 2 MiB, 415, 422, 429, 503; the 413 is only recorded because the recorder sits outside the limit,
-  counter: install it before the body limit, the 413 row is missing, red); `test_no_body_is_stored_for_a_call_refused_before_reading`;
-  `test_only_post_inbox_items_is_recorded_not_patch_or_delete`; `test_redaction_is_built_in` (token in a JSON field, in the
-  query, in the path, key-shaped value in a text field; counter: remove the redactor, the token appears, red);
-  `test_payload_is_cut_at_32_kib_and_flagged`; `test_retention_14_days_and_2000_rows_at_write_time`;
-  `test_unauthenticated_flood_evicts_nothing_authenticated`; `test_unknown_source_payload_is_cut_at_2_kib`;
-  `test_user_agent_cut_to_200`; `test_final_status_follows_a_parked_line_to_printed` (live join, then settlement after removal);
-  `test_log_write_failure_does_not_break_the_call`; `test_call_log_is_admin_only`; `test_key_name_is_listed_never_the_key`;
-  duration and source address after the trusted-proxy resolution. Migration M-c up and down.
-- [ ] **Step 2 to 5:** run the three files (red), implement, green, ruff, mypy, `pnpm gen:api`; commit `feat(webhooks): webhook call log with built-in redaction (#27)`.
+  counter: install it before the body limit, the 413 row is missing, red); `test_unknown_webhook_path_is_not_recorded`;
+  `test_patch_and_delete_on_inbox_items_are_not_recorded`; `test_ui_session_adds_are_not_recorded` and
+  `test_api_key_adds_are_recorded` (counter: record every POST there, the session row appears, red);
+  `test_no_body_is_stored_for_a_call_refused_before_reading`; `test_non_json_body_is_not_stored`; `test_redaction_is_built_in`
+  (token in a JSON field, in the query, in the path, key-shaped value in a text field, an `authorization` and a `cookie` field;
+  counter: remove the redactor, the token appears, red); `test_payload_is_cut_at_32_kib_and_flagged`;
+  `test_retention_14_days_and_2000_rows_at_write_time`; `test_unauthenticated_flood_evicts_nothing_authenticated`;
+  `test_unknown_source_payload_is_cut_at_2_kib`; `test_user_agent_cut_to_200`; `test_log_write_failure_does_not_break_the_call`;
+  `test_key_name_is_recorded_never_the_key`; duration and the source address after the trusted-proxy resolution.
+  Migration M-c up and down on a populated database.
+- [ ] **Step 2 to 5:** run the three files (red), implement, green, ruff, mypy `app/api app/observability`; commit `feat(webhooks): record webhook calls with built-in redaction (#27)`.
+
+### Task 16b: Webhook call log, admin routes and settlements
+
+**Files:**
+- Create: `backend/app/api/routes/webhook_calls.py`, `backend/app/schemas/webhook_calls.py`
+- Modify: `backend/app/inbox/claims.py` (`finish_print`), `backend/app/inbox/service.py` (`remove_lines`, `clear`), `backend/app/main.py`, `frontend/src/api/schema.gen.ts`
+- Test: `backend/tests/integration/api/test_webhook_calls_api.py`, `backend/tests/integration/test_webhook_call_settlements.py`
+
+**Interfaces:**
+- Consumes: Task 16a table and `record`; `InboxItemRead`.
+- Produces: `GET /api/v1/admin/webhook-calls` (admin; filters `integration`, `outcome`, `since`, `until`; page per ADR 0051) and
+  `GET /api/v1/admin/webhook-calls/{id}` with `produced: {items:[{id,state}], jobs:[{id,state}]}` joined live (parked, claimed, a
+  job's state); `note_settled(session, item_ids, final_state, job_ids)` appends to `settlements` of the rows naming those
+  lines, so the viewer can show printed, removed or expired once the live line is gone (the live join comes first; this is
+  the one thing the spec's live join cannot know, a spec amendment). This task adds the calls to `finish_print`,
+  `remove_lines` and `clear`; Task 26 adds it to `expire_once`.
+
+- [ ] **Step 1: Write failing tests.** `test_final_status_follows_a_parked_line_to_printed` (live join while parked, settlement
+  after the print removed the line; counter: skip the `note_settled` call in `finish_print`, the viewer shows nothing, red);
+  `test_removed_line_shows_removed`; `test_call_log_is_admin_only` (read and print keys 403); `test_filters_and_paging_by_link_header`;
+  `test_detail_never_contains_a_token_or_key`; `test_list_and_detail_have_no_qr_payload`.
+- [ ] **Step 2 to 5:** run the two files (red), implement, green, ruff, mypy, `pnpm gen:api`; commit `feat(webhooks): webhook log admin API and settlements (#27)`.
 
 ### Task 17: Frontend data layer, rename to Print inbox, `useCart` facade
 
 **Files:**
 - Create: `frontend/src/features/inbox/api.ts`, `frontend/src/features/inbox/selection.ts`
 - Modify: `frontend/src/features/lookup/cart.ts` (same exported shape, server-backed), `frontend/src/api/events.ts` (`inbox.changed` and `inbox.expiring` invalidate `["inbox"]`), `frontend/src/app/router.tsx:162-170` (`/inbox` route; `/cart` redirects keeping `sheet` and `tray`), `frontend/src/shell/CartButton.tsx`, `frontend/src/shell/features.tsx`, `frontend/src/features/sheets/SheetDetail.tsx:326`, `frontend/src/features/sheets/print/plan.ts:41`, `frontend/src/features/integrations/ItemList.tsx:213`, `frontend/src/features/lookup/ItemView.tsx`
-- Move: `frontend/src/features/lookup/CartPage.tsx` to `frontend/src/features/inbox/InboxPage.tsx` (with its tests, `git mv`)
+- Move: `frontend/src/features/lookup/CartPage.tsx` to `frontend/src/features/inbox/InboxPage.tsx` with `CartPage.test.tsx`, `CartLayout.test.tsx`, `cartPreviews.ts` (+ test) and `useCartCheck.ts` (+ test) (`git mv`); Task 19 rewrites the last two onto the Task 10a routes
 - Test: `frontend/src/features/inbox/api.test.tsx`, `selection.test.ts`, `frontend/src/features/lookup/cart.test.tsx`, `frontend/src/api/events.test.ts`, `frontend/src/app/router.inbox.test.tsx` (new), `frontend/src/shell/CartButton.test.tsx`
 
 **Interfaces:**
-- Consumes: Tasks 6 to 8, 10 schemas (`schema.gen.ts`).
-- Produces: `useInbox(): UseQueryResult<InboxRead>` (key `["inbox"]`), `useInboxMutations()` (`add`, `setCopies`, `remove`,
-  `clear`, each sending the line's `version`, a `409` refetches); `selection.ts`: `readSelection(): Set<string> | null`,
+- Consumes: Tasks 6 to 8, 10 and 10a schemas (`schema.gen.ts`).
+- Produces: `useInbox(): UseQueryResult<InboxRead>` (key `["inbox"]`), `useInboxMutations()` (`add`, `setCopies`, `setLayout`, `remove`,
+  `clear`, each sending the line's `version`, a `409` refetches; `add` sends a fresh `idempotency_key` (random UUID) per user
+  action, so a retry is safe and a second click on the same item adds a second copy); `selection.ts`: `readSelection(): Set<string> | null`,
   `writeSelection(ids: Set<string>)` (localStorage key `lph.inbox.selection`, wrapped in try/catch),
   `pruneSelection(selected, existingIds)`, `useSelection(lines)` (default all selected when nothing is stored; lines that
   arrive through SSE after the first load are not selected, B27); `useCart(): Cart` keeps `items`, `add`, `remove`,
-  `setCopies`, `clear`, `print` so the item view's "Add to cart" swaps implementation only, its label reads "Add to print inbox";
-  the badge counts **lines**; `/cart` and `/cart?sheet=X&tray=Y` redirect to `/inbox` with the same search.
+  `setCopies`, `setContentType` (now a PATCH of the line's `layout`), `clear`, `print` so the item view's "Add to cart" swaps implementation only, its label reads "Add to print inbox";
+  the badge counts **lines**; Tasks 17 to 20 are one unit for the sheet path: until Task 20 the page's sheet section (the old
+  `SheetSection`) receives only the refreshable lines mapped to `CartItem` and the page says the other lines are not
+  printable onto sheets yet; `/cart` and `/cart?sheet=X&tray=Y` redirect to `/inbox` with the same search.
   Skills: taste-skill:design-taste-frontend, emil-design-eng, mobile-native.
 
 - [ ] **Step 1: Write failing tests.** `redirects /cart and keeps sheet and tray`; `useInbox refetches on inbox.changed`;
   `a 409 on copies refetches and keeps the typed value`; `selection roundtrips through lph.inbox.selection`; `selection
   prunes ids that no longer exist`; `all selected by default, SSE arrivals are not`; `storage failure does not break the
   page`; `the badge counts lines and says 99+ above 99`; `the icon's label says Print inbox, empty and with items`;
-  `useCart().add posts to the server and no longer writes lph.cart`.
-  Counter-tests: make the redirect drop `search` and the sheet-link test goes red; write `lph.cart` again in `add` and the last test goes red.
+  `useCart().add posts to the server and no longer writes lph.cart`; `two clicks on the same item add two copies`;
+  `setContentType sends a PATCH with the layout and the version`.
+  Counter-tests: make the redirect drop `search` and the sheet-link test goes red; write `lph.cart` again in `add` and the last test goes red; reuse one idempotency key per item and the second click is dropped, so `two clicks...` goes red.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/inbox src/features/lookup/cart.test.tsx src/api/events.test.ts src/app/router.inbox.test.tsx src/shell/CartButton.test.tsx`; red.
 - [ ] **Step 3: Implement**; every text that said "Cart" says "Print inbox"; fix the existing tests' strings, assertions otherwise unchanged.
 - [ ] **Step 4: Run** the same plus `pnpm lint`, `pnpm typecheck`, `pnpm i18n:extract`, fill `de`, `pnpm i18n:compile`.
@@ -672,11 +774,11 @@ channel, plus a rules area under Settings.
 ### Task 19: The Print inbox page (list, selection, tape print, states)
 
 **Files:**
-- Modify: `frontend/src/features/inbox/InboxPage.tsx`; Create: `frontend/src/features/inbox/InboxLine.tsx`
-- Test: `frontend/src/features/inbox/InboxPage.test.tsx`, `InboxLine.test.tsx`
+- Modify: `frontend/src/features/inbox/InboxPage.tsx`, `frontend/src/features/inbox/cartPreviews.ts`, `frontend/src/features/inbox/useCartCheck.ts` (renamed `useInboxCheck.ts`); Create: `frontend/src/features/inbox/InboxLine.tsx`
+- Test: `frontend/src/features/inbox/InboxPage.test.tsx`, `InboxLine.test.tsx`, `CartLayout.test.tsx` (moved, adapted), `cartPreviews.test.ts`, `useInboxCheck.test.tsx`
 
 **Interfaces:**
-- Consumes: Tasks 17 and 18, `POST /inbox/print/{printer_key}` (Task 10), `PrinterPicker`, `useLabelLayout`, `useSession`.
+- Consumes: Tasks 17 and 18, `POST /inbox/print/{printer_key}` (Task 10), `PATCH /inbox/items/{id}` (Task 7), `/inbox/preview` and `/inbox/check` (Task 10a), `PrinterPicker`, `useLabelLayout`, `useSession`.
 - Produces: the page of mockups P3-1 and P3-10: per line checkbox, name linking to the hub's own item view by encoded
   `(app, item_ref)` (never an upstream link), app and id, origin badge "from <app>" for `webhook`, copies stepper, Remove,
   badges (Incomplete, Source unreachable, Deleted at source, Expires in N days, Image W x H px), a header tri-state box,
@@ -697,7 +799,12 @@ channel, plus a rules area under Settings.
   `print button names count and total in labels`; `over 500 labels is disabled with its reason`;
   `read-only: no print button, no copies, no remove, and says why`; `a claim error shows the other-device message`;
   `image line is not selectable and shows its thumbnail`; `a copies edit sends the version and a 409 keeps the typed value`;
-  `print sends only the selected ids and versions and clears them from the selection`.
+  `print sends only the selected ids and versions and clears them from the selection`;
+  `the preview panel draws one preview per layout through the server route, also for a line with no lookup` (the cart's panel
+  of mockup P3-1, kept); `check flags show per line and never show a qr payload` (replaces `useCartCheck`);
+  `the per-line Layout select sends a PATCH with layout and version`; `copies edits are debounced into one request`;
+  `after a 409 the page takes the new version from the refetch` (a claim bumps the version);
+  `the note "N labels expired and were removed" shows from the inbox_expired notice` (mockup view `expiring`).
   Counter-tests: render the title through `dangerouslySetInnerHTML` and `renders upstream text as text everywhere` goes red; make the copies field toggle the row and the row-toggle test goes red.
 - [ ] **Step 2 to 5:** `pnpm vitest run src/features/inbox` (red), implement to the PNGs `p3-01-cart-inbox-*`, `p3-10-states-*`; green with lint, typecheck, i18n; commit `feat(inbox): print inbox page with selection and tape print (#27)`.
 
@@ -766,7 +873,7 @@ channel, plus a rules area under Settings.
 - Test: `frontend/src/features/settings/rules/RuleTester.test.tsx`, `frontend/src/features/settings/GrocyLabelSettings.test.tsx`, `grocyLabel.test.ts`
 
 **Interfaces:**
-- Consumes: `POST /print-rules/test` (Task 13), `GET`/`PUT /print-rules/grocy/default`, the call log list (Task 16) for "From call log".
+- Consumes: `POST /print-rules/test` (Task 13), `GET`/`PUT /print-rules/grocy/default`, the call log list (Task 16b) for "From call log".
 - Produces: `/settings/rules/test` with three input modes (Sample values from the property definitions, Paste payload, From call
   log), the result of mockup P3-7 (extracted properties, every rule with match or first failing condition, the winner or
   "default", decisions in words, warnings, the "do not print" result) and the statement that nothing is printed or parked; the
@@ -790,7 +897,7 @@ channel, plus a rules area under Settings.
 - Test: `frontend/src/features/settings/webhooklog/*.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 16 routes. Produces `/settings/webhook-log` (admin) of mockup P3-9: table with time, route, key name, outcome,
+- Consumes: Task 16b routes. Produces `/settings/webhook-log` (admin) of mockup P3-9: table with time, route, key name, outcome,
   live final status, a rejected call highlighted, filters (integration, outcome, time range), paging by the `Link` header; the
   detail view with the payload rendered as text, the hub's answer and links to the produced line or job; the redaction
   note ("redacted fields: ..."). Skills: taste-skill:design-taste-frontend, emil-design-eng, mobile-native, break-ui.
@@ -814,7 +921,8 @@ channel, plus a rules area under Settings.
   changed, unchanged, unavailable, deleted, no_source}, items:[{item_id, item_version, status, changes:[{field, before, after}]}]}`
   (only refreshable lines are looked up through the gate under one deadline; `409 refresh_running` for a second run; **no
   snapshot is written**; `changes` lists only differing fields, list rows compared per row, field labels from a fixed mapping
-  per source with the key as fallback); `GET /inbox/refresh/{refresh_id}/items/{item_id}/render?side=before|after&printer=&sheet_type=`
+  per source with the key as fallback; `qr_payload`, and the `qr_payload` of any listing item, never appear in `changes`: a
+  changed link is the flag `link_changed` without values, ADR 0033; candidates are built by `to_snapshot`); `GET /inbox/refresh/{refresh_id}/items/{item_id}/render?side=before|after&printer=&sheet_type=`
   (`read`, PNG from stored or candidate data, never candidate data to the client); `POST /inbox/refresh/{refresh_id}/accept`
   body `{items:[{item_id,item_version}]}` or `{all:true}` writing the stored candidate of each named `changed` line, bumping
   `version`, setting `snapshot_at`, publishing `inbox.changed reason=accepted`; errors `409 inbox_item_changed` (nothing
@@ -824,7 +932,8 @@ channel, plus a rules area under Settings.
 - [ ] **Step 1: Write failing tests.** `test_refresh_never_writes_a_snapshot` (counter: write the candidate during refresh, red);
   `test_diff_lists_only_changed_fields`; `test_no_source_lines_are_counted_apart_and_not_as_changed`; `test_unreachable_and_deleted_are_flagged_separately`;
   `test_accept_all_writes_exactly_the_changed_lines`; `test_accept_after_an_edit_is_409_and_writes_nothing` (counter: skip the
-  version check, red); `test_accept_takes_ids_never_data` (a body with extra data fields is 422); `test_second_refresh_is_409_while_running`;
+  version check, red); `test_accept_takes_ids_never_data` (a body with extra data fields is 422); `test_diff_never_contains_a_qr_payload`
+  (a changed `web_url` makes `qr_payload` differ; read and print keys; counter: serialise the raw candidate, the key appears, red); `test_second_refresh_is_409_while_running`;
   `test_expired_refresh_is_409`; `test_render_serves_before_and_after_for_page_and_tape_printers`; `test_read_key_can_render_but_not_accept`;
   upstream and network errors become `unavailable`; M-d up and down on a populated database.
 - [ ] **Step 2 to 5:** run the three files (red), implement, green, ruff, mypy, `pnpm gen:api`; commit `feat(inbox): refresh and accept (#27)`.
@@ -847,7 +956,8 @@ channel, plus a rules area under Settings.
 - [ ] **Step 1: Write failing tests.** `summary sentence uses plural for each count`; `diff shows only changed fields with old struck and new marked`;
   `accept sends ids and versions, accept all sends all:true`; `keep sends nothing`; `a 409 shows the refresh-again message and offers the button`;
   `the preview request is repeated after an accept`; `before and after values with markup render as text`; `snapshot mode explains that refreshing is the only way data changes`;
-  `read-only sessions have no refresh button`.
+  `read-only sessions have no refresh button`; `a failed refresh shows the error state and keeps the list` (mockup view
+  `refresh-failed`).
   Counter-test: make Keep send a request and `keep sends nothing` goes red.
 - [ ] **Step 2 to 5:** `pnpm vitest run src/features/inbox/refresh` (red), implement to `p3-04-*`, green, lint, typecheck, i18n; commit `feat(inbox): refresh and diff UI (#27)`.
 
@@ -864,13 +974,17 @@ channel, plus a rules area under Settings.
   `inbox.expiring` event; lines at or past `expires_at` are removed (settled `expired`, `note_settled`), one
   `inbox.changed reason=expired` is published and one notice `inbox_expired` `{count, at}` is written to `internal.notices`;
   `SheetTypeNotice.kind` gains `"inbox_expired"` and `count: int | None = None` (additive; an older image skips the kind in `_parse`).
-  A line never disappears without a warning, the event or the notice.
+  A line never disappears without a warning, the event or the notice. `expire_once` is also the scheduled purge: it runs
+  `idempotency.purge(days=inbox.idempotency_days)`, deletes `inbox_refreshes` and their items past `expires_at`, deletes
+  `inbox_images` rows no line references, and removes expired lines through `service.delete_lines` (their image rows with
+  them) and `note_settled`.
 
 - [ ] **Step 1: Write failing tests.** `test_warns_once_per_line` (second run warns nothing); `test_line_at_exactly_the_warning_boundary_is_warned`;
   `test_line_at_exactly_expires_at_is_removed_with_event_and_notice` (counter: remove without the notice, red);
   `test_merge_does_not_postpone_removal`; `test_removal_settles_idempotency_and_the_call_log`; `test_notice_is_listed_by_the_notices_route`;
   `test_unknown_notice_kind_is_skipped_by_an_older_parser` (feed the old `_parse` model a record of the new kind);
-  `test_expiry_failure_is_logged_and_the_cleanup_loop_continues`; `test_expiry_warning_days_setting_applies_without_restart`.
+  `test_expiry_failure_is_logged_and_the_cleanup_loop_continues`; `test_settled_idempotency_is_purged_after_the_retention`;
+  `test_expired_refresh_rows_are_deleted`; `test_orphan_image_rows_are_deleted` (counter: do not call the purge, the rows remain, red); `test_expiry_warning_days_setting_applies_without_restart`.
 - [ ] **Step 2 to 5:** run the three files (red), implement, green, ruff, mypy, `pnpm gen:api`; commit `feat(inbox): expiry warning, removal and notice (#27)`.
 
 ### Task 27: Notifications and the Print inbox settings block
@@ -903,11 +1017,12 @@ channel, plus a rules area under Settings.
 **Interfaces:**
 - Produces: `POST /api/v1/admin/webhook-calls/{id}/replay` (admin) for a record rejected for a configuration reason (503 printer
   unavailable, sheet type unavailable): re-runs the stored payload through the **current** rules, the UI asks for a
-  confirmation, the route refuses a record whose redaction replaced a non-credential field (`422 replay_not_possible`) and any
-  authentication failure, and the new record links to the old one (`replay_of`). If cut, delete this task and the replay
+  confirmation, the route refuses a record whose redaction replaced a non-credential field (`422 replay_not_possible`) any
+  authentication failure and any record whose original key had a non-empty `allowed_printer_ids` (the replay runs with the
+  admin's credentials and would widen that key's printer access), and the new record links to the old one (`replay_of`). If cut, delete this task and the replay
   action in Task 23's mockup states; nothing else depends on it.
 
-- [ ] **Step 1: Write failing tests.** `test_replay_runs_the_stored_payload_through_current_rules`; `test_replay_refuses_auth_failures`;
+- [ ] **Step 1: Write failing tests.** `test_replay_runs_the_stored_payload_through_current_rules`; `test_replay_refuses_auth_failures`; `test_replay_refuses_a_record_of_a_printer_restricted_key`;
   `test_replay_refuses_a_payload_with_a_redacted_content_field` (counter: replay it, red); `test_new_record_links_to_the_old_one`;
   `test_replay_needs_admin`; UI `replay asks for confirmation and shows the new record`.
 - [ ] **Step 2 to 5:** run both files (red), implement, green, lint, mypy, `pnpm gen:api`, i18n; commit `feat(webhooks): replay a rejected call (#27)`.
@@ -984,4 +1099,7 @@ screen each, the template of `docs/decisions/_template.md`.
   the Grocy label route stays print-scope (0059 untouched), `cut` reserved for P5.
 - [ ] **Register rows:** the inbox decision, the rule-set decision, `inbox` scope may only add, the call log records every
   webhook call with redaction built in (14 days / 2000 rows); plus the scope-chain ADR if accepted.
+- [ ] **State in the ADRs:** a two-decision rule whose print-now printer is unusable loses its park half too (all print-now
+  pre-checks run before anything is stored); `GET /inbox` shows `intended_printer_id` to every read credential (an id, not a
+  name); the call log's `settlements` column amends spec 9.3 (the live join cannot show what happened to a line that is gone).
 - [ ] **Milestone ADR check** (milestone design section 4): confirm both ADRs are merged before the P3 PR merges.
