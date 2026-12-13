@@ -150,6 +150,29 @@ test.describe("Spoolman list links (#243)", () => {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44);
   });
+
+  test("phone: the link stays on screen, 44 px wide, and the list does not scroll sideways", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(/\/api\/v1\/lookup\/spoolman\?/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: { id: string; name: string; url?: string | null }[] };
+      // A long name is the case that pushes the link off a narrow row.
+      for (const item of body.items) {
+        item.name = `${item.name} ${"very long filament name ".repeat(4)}`;
+        item.url = `https://spools.example.com/spool/show/${item.id}`;
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/integrations/spoolman");
+    const first = page.getByRole("list", { name: "All spools" }).getByRole("listitem").first();
+    const link = first.getByRole("link", { name: /^Open .* in Spoolman \(opens in a new tab\)$/ });
+    await expect(link).toBeVisible();
+    const box = (await link.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
 });
 
 test.describe("Spoolman label fields", () => {
