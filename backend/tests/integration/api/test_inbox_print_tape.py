@@ -270,6 +270,7 @@ async def test_claimed_lines_are_409_inbox_item_printing(rig: Rig) -> None:
         _, (line,) = await claim_lines(s, [LineRef(item_id, 1)], bus=None)
     response = await rig.print([(item_id, line.version)])
     assert response.status_code == 409 and _code(response) == "inbox_item_printing"
+    assert response.json()["detail"]["error_detail"] == {"item_ids": [str(item_id)]}
     assert not rig.queued()
     row = await _by_id(item_id)
     assert row is not None and row.claim_id is not None  # the other print keeps its claim
@@ -675,3 +676,45 @@ async def test_a_manual_spool_line_without_swatch_stays_a_422(rig: Rig) -> None:
     response = await rig.print([(item_id, 1)])
     assert response.status_code == 422 and _code(response) == "content_type_data_mismatch"
     await _assert_kept_and_free(item_id)
+
+
+async def test_a_chosen_direction_and_preset_reach_the_job_like_the_batch_route(rig: Rig) -> None:
+    rig.backend.preflight_check.return_value = PreflightStatus(
+        hr_printer_status="idle", loaded_tape_mm=62, error_flags=[]
+    )
+    line = await _park("Milk")
+    response = await rig.print([line], orientation="across", layout_preset="standard")
+    assert response.status_code == 202, response.text
+    (job,) = rig.jobs
+    assert job.payload["options"]["orientation"] == "across"
+    assert job.payload["options"]["layout_preset"] == "standard"
+
+
+async def test_without_a_choice_the_printer_default_applies(rig: Rig) -> None:
+    rig.backend.preflight_check.return_value = PreflightStatus(
+        hr_printer_status="idle", loaded_tape_mm=62, error_flags=[]
+    )
+    line = await _park("Milk")
+    response = await rig.print([line])
+    assert response.status_code == 202, response.text
+    (job,) = rig.jobs
+    assert job.payload["options"]["orientation"] == "across"  # the 62 mm tape default
+    assert job.payload["options"]["layout_preset"] == "compact"
+
+
+async def test_across_on_a_tape_without_an_across_layout_is_refused_and_keeps_the_line(
+    rig: Rig,
+) -> None:
+    line = await _park("Milk")  # the rig's tape is 12 mm
+    response = await rig.print([line], orientation="across")
+    assert response.status_code == 409 and _code(response) == "unsupported_tape"
+    assert not rig.queued()
+    await _assert_kept_and_free(line[0])
+
+
+@pytest.mark.parametrize("body", [{"orientation": "sideways"}, {"layout_preset": "huge"}])
+async def test_an_invalid_direction_or_preset_is_422(rig: Rig, body: dict[str, str]) -> None:
+    line = await _park("Milk")
+    response = await rig.print([line], **body)
+    assert response.status_code == 422
+    assert not rig.queued()

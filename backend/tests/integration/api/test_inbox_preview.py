@@ -397,3 +397,49 @@ async def test_responses_never_contain_qr_payload(
     assert '"qr_payload"' not in check.text
     assert _DENSE[27:60] not in check.text
     assert check.json()["results"][0]["error_code"] == "qr_payload_too_long"  # detail exists
+
+
+async def test_preview_takes_a_direction_and_preset_like_the_batch_route(hub: Hub) -> None:
+    await _tape_printer(tape_mm=62)
+    item_id = await _line()
+    headers = await hub.make_key("print")
+    base = {"item_id": str(item_id), "printer_key": TAPE_SLUG}
+
+    default = await _preview(hub, headers, **base)
+    along = await _preview(hub, headers, **base, orientation="along")
+    small = await _preview(hub, headers, **base, orientation="across", layout_preset="small_qr")
+
+    assert default.status_code == along.status_code == small.status_code == 200
+    assert _png_size(along) != _png_size(default)  # 62 mm: across by default, along on request
+    assert small.content != default.content  # the chosen preset is drawn
+
+
+async def test_preview_refuses_across_on_a_narrow_tape_and_a_bad_value(hub: Hub) -> None:
+    await _tape_printer(tape_mm=12)
+    item_id = await _line()
+    headers = await hub.make_key("print")
+    base = {"item_id": str(item_id), "printer_key": TAPE_SLUG}
+
+    across = await _preview(hub, headers, **base, orientation="across")
+    bad = await _preview(hub, headers, **base, orientation="sideways")
+
+    assert across.status_code == 409
+    assert across.json()["detail"]["error_code"] == "unsupported_tape"
+    assert bad.status_code == 422
+
+
+async def test_check_takes_the_same_choice(hub: Hub) -> None:
+    await _tape_printer(tape_mm=12)
+    item_id = await _line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub,
+        headers,
+        printer_key=TAPE_SLUG,
+        orientation="across",
+        items=[{"id": str(item_id), "version": 1}],
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["results"][0]["error_code"] == "unsupported_tape"

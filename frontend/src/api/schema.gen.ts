@@ -570,7 +570,7 @@ export interface paths {
         put?: never;
         /**
          * Print inbox lines on a tape printer
-         * @description Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.
+         * @description Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. `orientation` and `layout_preset` are the batch route's: omitted, the printer's stored default applies. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.
          */
         post: operations["print_inbox_api_v1_inbox_print__printer_key__post"];
         delete?: never;
@@ -4347,6 +4347,16 @@ export interface components {
             /** Items */
             items: components["schemas"]["InboxRemoveRef"][];
             /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
+            /**
              * Printer Key
              * @description Printer slug or UUID.
              */
@@ -4607,6 +4617,16 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
+            /**
              * Printer Key
              * @description Printer slug or UUID.
              */
@@ -4648,6 +4668,16 @@ export interface components {
             half_cut_override: boolean | null;
             /** Items */
             items: components["schemas"]["InboxRemoveRef"][];
+            /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
         };
         /**
          * InboxPrintResponse

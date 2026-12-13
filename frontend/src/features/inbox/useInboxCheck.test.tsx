@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LayoutOptions } from "../layout/ql";
 import { PREVIEW_DEBOUNCE_MS } from "../lookup/api";
 import { useSaveSettings } from "../settings/api";
 import { apiErrorBody, mockApi, respond, settingsList } from "../test-api";
@@ -20,10 +21,10 @@ const checkRoute = (extra: Record<string, unknown> = {}) => ({
 const sent = (calls: { path: string; body?: string }[]) => calls.filter((c) => c.path === "/api/v1/inbox/check").map((c) => (JSON.parse(c.body!) as Body).items.map((i) => i.id));
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, PREVIEW_DEBOUNCE_MS + 80)));
 
-function setup(initial: { id: string; version: number }[], printer: string | null = "p1") {
+function setup(initial: { id: string; version: number }[], printer: string | null = "p1", layout?: LayoutOptions) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const view = renderHook(({ lines, key }) => useInboxCheck(lines, key), { wrapper, initialProps: { lines: initial, key: printer } });
+  const view = renderHook(({ lines, key, options }) => useInboxCheck(lines, key, options), { wrapper, initialProps: { lines: initial, key: printer, options: layout } });
   return { client, wrapper, view };
 }
 
@@ -60,10 +61,10 @@ describe("useInboxCheck", () => {
     const { calls } = mockApi(checkRoute());
     const { view } = setup(ids(2));
     await waitFor(() => expect(view.result.current.flags.size).toBe(2));
-    view.rerender({ lines: ids(2), key: "p1" });
+    view.rerender({ lines: ids(2), key: "p1", options: undefined });
     await settle();
     expect(sent(calls)).toHaveLength(1);
-    view.rerender({ lines: [{ id: "id-1", version: 2 }, { id: "id-2", version: 1 }], key: "p1" });
+    view.rerender({ lines: [{ id: "id-1", version: 2 }, { id: "id-2", version: 1 }], key: "p1", options: undefined });
     await waitFor(() => expect(sent(calls)).toHaveLength(2));
   });
 
@@ -76,11 +77,21 @@ describe("useInboxCheck", () => {
     expect(sent(calls)).toHaveLength(1);
   });
 
+  it("sends the chosen direction and preset and asks again when the choice changes", async () => {
+    const { calls } = mockApi(checkRoute());
+    const { view } = setup(ids(1), "p1", { orientation: "across", layout_preset: "compact" });
+    await waitFor(() => expect(view.result.current.flags.size).toBe(1));
+    expect(JSON.parse(calls[0]!.body!)).toMatchObject({ orientation: "across", layout_preset: "compact" });
+    view.rerender({ lines: ids(1), key: "p1", options: { orientation: "across", layout_preset: "standard" } });
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(JSON.parse(calls[1]!.body!)).toMatchObject({ layout_preset: "standard" });
+  });
+
   it("another printer asks again", async () => {
     const { calls } = mockApi(checkRoute());
     const { view } = setup(ids(1));
     await waitFor(() => expect(view.result.current.flags.size).toBe(1));
-    view.rerender({ lines: ids(1), key: "p2" });
+    view.rerender({ lines: ids(1), key: "p2", options: undefined });
     await waitFor(() => expect(calls.map((c) => (JSON.parse(c.body!) as Body).printer_key)).toEqual(["p1", "p2"]));
   });
 
@@ -112,7 +123,7 @@ describe("useInboxCheck", () => {
     });
     const { view } = setup(ids(120));
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
-    view.rerender({ lines: ids(50), key: "p1" });
+    view.rerender({ lines: ids(50), key: "p1", options: undefined });
     await settle();
     release();
     await settle();

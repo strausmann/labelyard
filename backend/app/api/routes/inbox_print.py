@@ -59,6 +59,7 @@ from app.schemas.inbox import (
     InboxPrintRequest,
     InboxPrintResponse,
 )
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import PrintOptions, PrintRequest
 from app.services.batch_dispatch import BatchItemMeta, dispatch_batch
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
@@ -168,7 +169,11 @@ class _Built:
     meta: list[BatchItemMeta]
 
 
-def _build(resolved: list[ResolvedLine]) -> _Built:
+def _build(
+    resolved: list[ResolvedLine],
+    orientation: LabelOrientation | None = None,
+    layout_preset: QlLayoutPreset | None = None,
+) -> _Built:
     """One ``PrintRequest`` per line: the label clipped to the print bounds, the line's copies."""
     items: list[PrintRequest] = []
     meta: list[BatchItemMeta] = []
@@ -180,7 +185,9 @@ def _build(resolved: list[ResolvedLine]) -> _Built:
             PrintRequest(
                 content_type=ContentType(layout["content_type"]),
                 data=to_snapshot(entry.label),
-                options=PrintOptions(copies=line.copies),
+                options=PrintOptions(
+                    copies=line.copies, orientation=orientation, layout_preset=layout_preset
+                ),
             )
         )
         meta.append(
@@ -245,7 +252,9 @@ async def _settle(
         "inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A "
         "refused print keeps every line. A line whose version is stale answers 409 "
         "`inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page "
-        "printer 409 `media_kind_mismatch`. More than 500 labels (copies counted) answer 422 "
+        "printer 409 `media_kind_mismatch`. `orientation` and `layout_preset` are the batch "
+        "route's: omitted, the printer's stored default applies. More than 500 labels (copies "
+        "counted) answer 422 "
         "`selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxPrintRequest),
@@ -290,7 +299,7 @@ async def print_inbox(
         wanted = lookups_needed(lines, freshness)
         if wanted:
             charge_lookup_fan_out(auth, wanted)
-        built = _build(await resolve_all(lines, freshness))
+        built = _build(await resolve_all(lines, freshness), body.orientation, body.layout_preset)
 
         use_half_cut = resolve_half_cut(
             body.half_cut_override,

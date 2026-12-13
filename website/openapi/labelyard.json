@@ -4066,6 +4066,30 @@
             "title": "Items",
             "type": "array"
           },
+          "layout_preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QlLayoutPreset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`."
+          },
           "printer_key": {
             "description": "Printer slug or UUID.",
             "maxLength": 128,
@@ -4717,6 +4741,30 @@
             "description": "A tagged layout not saved yet; omitted: the line's own layout.",
             "title": "Layout"
           },
+          "layout_preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QlLayoutPreset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`."
+          },
           "printer_key": {
             "description": "Printer slug or UUID.",
             "maxLength": 128,
@@ -4798,6 +4846,30 @@
             "minItems": 1,
             "title": "Items",
             "type": "array"
+          },
+          "layout_preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QlLayoutPreset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`."
           }
         },
         "required": [
@@ -17255,7 +17327,7 @@
     },
     "/api/v1/inbox/print/{printer_key}": {
       "post": {
-        "description": "Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.",
+        "description": "Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. `orientation` and `layout_preset` are the batch route's: omitted, the printer's stored default applies. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.",
         "operationId": "print_inbox_api_v1_inbox_print__printer_key__post",
         "parameters": [
           {

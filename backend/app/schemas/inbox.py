@@ -22,6 +22,7 @@ from app.inbox.events import InboxSummary
 from app.inbox.service import MAX_COPIES
 from app.models.inbox import InboxItem
 from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_batch import BatchResponse
 from app.schemas.print_request import PrintLookupRequest, RawLabelData
 from app.schemas.sheet_print import (
@@ -366,6 +367,20 @@ class InboxPrintRequest(BaseModel):
             "never a half cut on a printer without a half cutter."
         ),
     )
+    orientation: LabelOrientation | None = Field(
+        default=None,
+        description=(
+            "`across` or `along`, as for the batch route. Omitted: the printer's stored default "
+            "for the loaded tape. `across` on a tape without an across layout is 409 "
+            "`unsupported_tape`."
+        ),
+    )
+    layout_preset: QlLayoutPreset | None = Field(
+        default=None,
+        description=(
+            "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+        ),
+    )
 
 
 class InboxPrintDataSource(BaseModel):
@@ -417,6 +432,20 @@ class InboxPreviewRequest(BaseModel):
         max_length=8,
         description="A tagged layout not saved yet; omitted: the line's own layout.",
     )
+    orientation: LabelOrientation | None = Field(
+        default=None,
+        description=(
+            "`across` or `along`, as for the batch route. Omitted: the printer's stored default "
+            "for the loaded tape. `across` on a tape without an across layout is 409 "
+            "`unsupported_tape`."
+        ),
+    )
+    layout_preset: QlLayoutPreset | None = Field(
+        default=None,
+        description=(
+            "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+        ),
+    )
     sheet_type: str | None = Field(
         default=None,
         max_length=128,
@@ -432,6 +461,20 @@ class InboxCheckRequest(BaseModel):
     printer_key: str = Field(min_length=1, max_length=128, description="Printer slug or UUID.")
     sheet_type: str | None = Field(
         default=None, max_length=128, description="Page printer only (as for the preview)."
+    )
+    orientation: LabelOrientation | None = Field(
+        default=None,
+        description=(
+            "`across` or `along`, as for the batch route. Omitted: the printer's stored default "
+            "for the loaded tape. `across` on a tape without an across layout is 409 "
+            "`unsupported_tape`."
+        ),
+    )
+    layout_preset: QlLayoutPreset | None = Field(
+        default=None,
+        description=(
+            "QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`."
+        ),
     )
     items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_CHECK_LINES)
 

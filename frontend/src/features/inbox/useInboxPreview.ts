@@ -3,19 +3,25 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
-import { toDataUrl } from "../lookup/api";
+import { useDebounced, type LayoutOptions } from "../layout/ql";
+import { PREVIEW_DEBOUNCE_MS, toDataUrl } from "../lookup/api";
 
 /**
  * One line as the printer will draw it, from the line's stored snapshot (no lookup runs, so a manual line has a
  * preview too). The picture follows the line's version: a new layout or copies count draws again. The same shape as
  * the item view's preview, so `LabelPreview` shows both.
  */
-export function useInboxPreview(line: { id: string; version: number }, printerKey: string | null) {
+export function useInboxPreview(line: { id: string; version: number }, printerKey: string | null, layout?: LayoutOptions) {
+  // A run of clicks on the direction choice asks for one preview, not one per click.
+  const wanted = JSON.stringify(layout ?? null);
+  const settled = useDebounced(wanted, PREVIEW_DEBOUNCE_MS);
+  const asked = JSON.parse(settled) as LayoutOptions | null;
   const query = useQuery({
-    queryKey: ["inbox-preview", line.id, line.version, printerKey],
+    queryKey: ["inbox-preview", line.id, line.version, printerKey, settled],
     queryFn: () =>
-      apiFetch<Blob>("/api/v1/inbox/preview", { method: "POST", as: "blob", json: { item_id: line.id, printer_key: printerKey } }).then(toDataUrl),
-    enabled: printerKey !== null,
+      apiFetch<Blob>("/api/v1/inbox/preview", { method: "POST", as: "blob", json: { item_id: line.id, printer_key: printerKey, ...asked } }).then(toDataUrl),
+    // Not while the choice is still moving (the debounce has not caught up): that request would be a wrong one.
+    enabled: printerKey !== null && settled === wanted,
     retry: false,
     staleTime: 60_000,
     // The old picture stays (dimmed) while the new one is drawn, so the preview does not flash empty.
@@ -26,6 +32,6 @@ export function useInboxPreview(line: { id: string; version: number }, printerKe
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,
-    isRefreshing: query.isPlaceholderData,
+    isRefreshing: query.isPlaceholderData || settled !== wanted,
   };
 }

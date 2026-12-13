@@ -10,10 +10,11 @@ import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
-import { tapeMmOfStatus } from "../layout/ql";
+import { LayoutPicker } from "../layout/LayoutPicker";
+import { tapeMmOfStatus, useLabelLayout, type LayoutOptions } from "../layout/ql";
 import { LabelPreview } from "../lookup/LabelPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
-import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, useContentTypeLabel } from "../lookup/apps";
+import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isSpoolLabel, useContentTypeLabel } from "../lookup/apps";
 import { type CartItem, type ContentType } from "../lookup/cart";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { notePrintError } from "../printers/coverRefusals";
@@ -43,29 +44,30 @@ const contentTypeOf = (line: InboxLine): ContentType => (line.layout?.kind === "
 
 type PreviewLine = { line: InboxLine; name: string; content_type: ContentType };
 
-function LinePreview({ entry, printerKey }: { entry: PreviewLine; printerKey: string }) {
+function LinePreview({ entry, printerKey, layout }: { entry: PreviewLine; printerKey: string; layout: LayoutOptions | undefined }) {
   const { t } = useLingui();
   const contentLabel = useContentTypeLabel();
-  const preview = useInboxPreview(entry.line, printerKey);
+  // The spool label is one fixed layout: no direction or arrangement ever travels with it (#346).
+  const preview = useInboxPreview(entry.line, printerKey, isSpoolLabel(entry.content_type) ? undefined : layout);
   const name = entry.name;
   const kind = contentLabel(entry.content_type);
   return (
     <section aria-label={t`Preview of ${name}`} className="flex flex-col gap-2">
-      <LabelPreview preview={preview} />
+      <LabelPreview preview={preview} layout={layout} />
       <p className="text-small text-ink-2 [overflow-wrap:anywhere]">{t`${kind}, for example ${name}.`}</p>
     </section>
   );
 }
 
 /** One preview per layout: the labels of one layout look alike, so the selection is shown by its different layouts. */
-function InboxPreviews({ entries, printerKey }: { entries: PreviewLine[]; printerKey: string }) {
+function InboxPreviews({ entries, printerKey, layout }: { entries: PreviewLine[]; printerKey: string; layout: LayoutOptions | undefined }) {
   const { t } = useLingui();
   const { shown, hiddenTypes } = distinctPreviews(entries);
   return (
     <div className="flex flex-col gap-4">
       <h3 className="font-bold">{t`Preview`}</h3>
       {shown.map((entry) => (
-        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} />
+        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} layout={layout} />
       ))}
       {hiddenTypes > 0 && <p className="text-small text-ink-2">{plural(hiddenTypes, { one: "# more layout is not shown.", other: "# more layouts are not shown." })}</p>}
     </div>
@@ -162,11 +164,16 @@ export function InboxPage() {
   const status = usePrinterStatus(selected?.id ?? "", !!selected && !pagePrinter);
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
   const rollBlocked = !pagePrinter && unsupportedRoll(selected ? status.data : undefined) !== null;
+  const layout = useLabelLayout(selected, tapeMm);
+  const layoutOptions = layout.active ? layout.options : undefined;
+  // A selection of spool labels only has nothing to turn or arrange (#346).
+  const allSpoolLabels = selectedLines.length > 0 && selectedLines.every((l) => isSpoolLabel(contentTypeOf(l)));
+  const sentLayout = allSpoolLabels ? undefined : layoutOptions;
   // The layouts each line offers follow the chosen printer and its tape (#503); unknown while no tape is reported.
   const medium = { backend: selected?.backend, tapeMm: selected && (pagePrinter || typeof status.data?.tape_width_mm === "number") ? tapeMm : undefined };
   // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag lines against a guess.
   const tapeKnown = !!selected && !pagePrinter && (typeof status.data?.tape_width_mm === "number" || !!status.data?.tape_loaded);
-  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null);
+  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null, layoutOptions);
   const failing = selectedLines.filter((l) => check.flags.get(l.id)?.ok === false);
   const claimedIds = useMemo(() => {
     const ids = outcome?.kind === "failed" && outcome.error instanceof ApiError ? outcome.error.errorDetail?.item_ids : undefined;
@@ -190,7 +197,7 @@ export function InboxPage() {
     setBusy(true);
     setOutcome(null);
     try {
-      const accepted = await printInbox(selected.id, sentLines);
+      const accepted = await printInbox(selected.id, sentLines, sentLayout);
       selection.deselect(sentLines.map((l) => l.id));
       setOutcome({ kind: "sent", labels: count, printer: selected.name, keptChanged: accepted.kept_changed.length, unsettled: accepted.unsettled?.length ?? 0 });
     } catch (error) {
@@ -234,6 +241,9 @@ export function InboxPage() {
       {printLabel}
     </Button>
   );
+  // The phone's bottom bar carries the count, "Clear selection" and the print button; where it is absent (a read key, a
+  // page printer, a wide screen) the header carries "Clear selection" instead, so it is always one tap away (M4).
+  const showBar = !wide && lines.length > 0 && !readOnly && !pagePrinter;
   const clearSelection = selection.selected.size > 0 && (
     <button type="button" className="min-h-11 px-1 text-small font-bold text-link underline underline-offset-2" onClick={selection.selectNone}>
       {t`Clear selection`}
@@ -247,7 +257,7 @@ export function InboxPage() {
         : t`Labels print with current data from the source, or with the stored data if the source does not answer.`;
 
   return (
-    <div className={`flex flex-col gap-6 ${!wide && lines.length > 0 && !readOnly ? "pb-24" : ""}`}>
+    <div className={`flex flex-col gap-6 ${showBar ? "pb-40" : ""}`}>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-bold">{t`Print inbox`}</h1>
         <p className="m-0 text-ink-2">{t`Every device sees the same list, and other apps can add to it.`}</p>
@@ -332,7 +342,16 @@ export function InboxPage() {
                 {t`Print`}
               </h2>
               <PrinterPicker printers={usable} value={selected?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
-              {selected && tapeKnown && previewEntries.length > 0 && <InboxPreviews entries={previewEntries} printerKey={selected.id} />}
+              {layout.active && !allSpoolLabels && (
+                <LayoutPicker
+                  orientation={layout.choice.orientation}
+                  preset={layout.choice.preset}
+                  onOrientation={layout.setOrientation}
+                  onPreset={layout.setPreset}
+                  widthMm={tapeMm}
+                />
+              )}
+              {selected && tapeKnown && previewEntries.length > 0 && <InboxPreviews entries={previewEntries} printerKey={selected.id} layout={layoutOptions} />}
               {failing.length > 0 && (
                 <p role="status" className="m-0 font-bold text-bad">
                   {plural(failing.length, { one: "# item will not print.", other: "# items will not print." })}
@@ -384,7 +403,7 @@ export function InboxPage() {
                     />
                   </span>
                   <span className="font-bold">{t`${selection.selected.size} selected`}</span>
-                  {wide && clearSelection}
+                  {!showBar && clearSelection}
                 </div>
                 <p className={`${HINT} m-0`}>
                   {plural(lines.length, { one: "# line", other: "# lines" })} · {plural(totalLabels, { one: "# label", other: "# labels" })} · {t`Select what to print. The selection stays on this device.`}
@@ -439,8 +458,9 @@ export function InboxPage() {
       )}
 
       {/* Phone: the count, "Clear selection" and the print button stay in reach at the bottom, above the keyboard and the home indicator. */}
-      {!wide && lines.length > 0 && !readOnly && !pagePrinter && (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {showBar && (
+        <div className="action-bar fixed inset-x-0 bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-10 flex items-center gap-3 border-t border-line bg-surface px-4 py-3 lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))]">
+          <span className="shrink-0 text-small font-bold">{t`${selection.selected.size} selected`}</span>
           {clearSelection}
           {printButton}
         </div>

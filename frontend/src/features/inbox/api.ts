@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { ApiError, apiFetch } from "../../api/client";
 import { randomUuid } from "../../api/randomId";
 import type { components } from "../../api/schema.gen";
+import type { LayoutOptions } from "../layout/ql";
 import { watchBatch } from "../jobs/printWatch";
 import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
 import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
@@ -177,17 +178,17 @@ export function useInboxMutations(): InboxMutations {
 /**
  * Prints the listed lines (id and version as this browser read them) as one batch on a tape printer. The hub takes
  * the printed lines out of the inbox; the answer says which stayed (`kept_changed`) and which could not be taken out
- * (`unsettled`). A refusal that means the inbox moved (a stale version, a line another device holds) reads the inbox
+ * (`unsettled`). `layout` is the direction and arrangement the user picked for this print (the printer's stored default when absent). A refusal that means the inbox moved (a stale version, a line another device holds) reads the inbox
  * again before it goes on to the caller, so the page shows the real state.
  */
-export function usePrintInbox(): (printerKey: string, lines: readonly { id: string; version: number }[]) => Promise<InboxPrintResponse> {
+export function usePrintInbox(): (printerKey: string, lines: readonly { id: string; version: number }[], layout?: LayoutOptions) => Promise<InboxPrintResponse> {
   const client = useQueryClient();
-  return async (printerKey, lines) => {
+  return async (printerKey, lines, layout) => {
     let accepted: InboxPrintResponse;
     try {
       accepted = await apiFetch<InboxPrintResponse>(`/api/v1/inbox/print/${encodeURIComponent(printerKey)}`, {
         method: "POST",
-        json: { items: lines.map(({ id, version }) => ({ id, version })) },
+        json: { items: lines.map(({ id, version }) => ({ id, version })), ...layout },
       });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) await client.invalidateQueries({ queryKey: INBOX_KEY });

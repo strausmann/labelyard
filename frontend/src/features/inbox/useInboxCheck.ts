@@ -5,7 +5,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useSyncExternalStore } from "react";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
-import { useDebounced } from "../layout/ql";
+import { useDebounced, type LayoutOptions } from "../layout/ql";
 import { PREVIEW_DEBOUNCE_MS } from "../lookup/api";
 import { checkChunks } from "./cartPreviews";
 
@@ -69,12 +69,13 @@ function useWebAddressVersion(client: QueryClient): number {
 export function useInboxCheck(
   lines: readonly CheckedLine[],
   printerKey: string | null,
+  layout?: LayoutOptions,
 ): { flags: ReadonlyMap<string, InboxCheckResult>; isPending: boolean; isError: boolean } {
   const client = useQueryClient();
   // Subscribed, so a page that is open while the address is saved checks again.
   const version = useWebAddressVersion(client);
   const active = printerKey !== null && lines.length > 0;
-  const wanted = JSON.stringify([printerKey, version, lines.map((l) => [l.id, l.version])]);
+  const wanted = JSON.stringify([printerKey, layout ?? null, version, lines.map((l) => [l.id, l.version])]);
   // A run of clicks (copies, layout, removing lines) asks once.
   const settled = useDebounced(wanted, PREVIEW_DEBOUNCE_MS);
   const query = useQuery({
@@ -87,7 +88,7 @@ export function useInboxCheck(
         const response = await apiFetch<InboxCheckResponse>("/api/v1/inbox/check", {
           method: "POST",
           signal,
-          json: { printer_key: printerKey, items: chunk.map(({ id, version: v }) => ({ id, version: v })) },
+          json: { printer_key: printerKey, ...layout, items: chunk.map(({ id, version: v }) => ({ id, version: v })) },
         });
         for (const result of response.results) verdicts[result.item_id] = result;
       }

@@ -187,10 +187,36 @@ describe("InboxPage", () => {
     const bar = (await screen.findByRole("button", { name: "Print 3 of 3 labels" })).parentElement!;
     expect(within(bar).getByRole("button", { name: "Clear selection" })).toBeVisible();
     expect(bar.className).toContain("fixed");
-    expect(bar.className).toContain("env(safe-area-inset-bottom)");
+    // Above the shell's tab bar (5.5 rem + the home indicator) and above the keyboard, like the other action bars.
+    expect(bar.className).toContain("bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px))");
+    expect(bar.className).toContain("var(--vvh)");
+    expect(bar.className).not.toContain("bottom-0");
+    // Focus scrolling keeps clear of it (index.css: html:has(.action-bar)).
+    expect(bar).toHaveClass("action-bar");
+    expect(within(bar).getByText("2 selected")).toBeVisible();
     const panel = screen.getByRole("region", { name: "Print" });
     expect(within(panel).queryByRole("button", { name: /^Print \d/ })).toBeNull();
     expect(screen.getAllByRole("button", { name: /^Print \d/ })).toHaveLength(1);
+  });
+
+  it("Clear selection is reachable on a phone for a read-only key and for a page printer", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    server([oat(), flour()]);
+    await renderApp({ path: "/inbox", session: { ...SIGNED_IN, scope: "read" } });
+    await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("Clear selection is reachable on a phone with a page printer", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const PAGE = { ...PRINTER_A, id: "22222222-2222-4222-8222-222222222222", backend: "ipp", name: "Office laser" };
+    server([oat(), flour()], { "GET /api/v1/printers": [PAGE], [`GET /api/v1/printers/${PAGE.id}/status`]: status(PAGE.id) });
+    await renderApp({ path: "/inbox" });
+    const clear = await screen.findByRole("button", { name: "Clear selection" });
+    expect(screen.queryByRole("button", { name: /^Print \d+ of/ })).toBeNull();
+    await userEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
   });
 
   it("an image line is not selectable and shows its thumbnail", async () => {
@@ -232,6 +258,18 @@ describe("InboxPage", () => {
     expect(await screen.findByText("Another device is printing these lines.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Oat milk" })).toBeVisible();
+  });
+
+  it("a claim that names the lines marks exactly those with a chip", async () => {
+    server([oat(), flour()], {
+      [`POST /api/v1/inbox/print/${PRINTER_A.id}`]: respond(409, apiErrorBody("inbox_item_printing", "Another device is printing this line.", { item_ids: [oat().id] })),
+    });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Print 3 of 3 labels" }));
+    await screen.findByText("Another device is printing these lines.");
+    const chips = screen.getAllByText("Printing on another device");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]!.closest("li")).toBe(screen.getByRole("link", { name: "Oat milk" }).closest("li"));
   });
 
   it("a stale version on print reloads and says so", async () => {

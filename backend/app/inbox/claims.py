@@ -170,12 +170,20 @@ async def claim_lines(
     claim_id = uuid4()
     async with write_transaction(session):
         found = await lines_by_id(session, [ref.id for ref in refs])
+        live: list[str] = []
         for ref in refs:
             row = found.get(ref.id)
             if row is None:
                 raise InboxItemNotFoundError
-            if claim_is_live(row, when):
-                raise InboxItemPrintingError
+            if claim_is_live(row, when) and str(ref.id) not in live:
+                live.append(str(ref.id))
+        if live:
+            # The ids of the caller's own lines that another print holds (never caller input).
+            printing = InboxItemPrintingError()
+            printing.detail = {"item_ids": live}
+            raise printing
+        for ref in refs:
+            row = found[ref.id]
             if row.version != ref.version:
                 raise InboxItemChangedError(row)
         rows = [found[i] for i in dict.fromkeys(ref.id for ref in refs)]

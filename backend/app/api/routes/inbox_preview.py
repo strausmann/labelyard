@@ -151,14 +151,25 @@ def _from_lookup(row: InboxItem) -> bool:
 
 
 def _tape_layout(
-    printer: Printer, tape_mm: int, kind: ContentType
+    printer: Printer,
+    tape_mm: int,
+    kind: ContentType,
+    orientation: LabelOrientation | None = None,
+    preset: QlLayoutPreset | None = None,
 ) -> tuple[LabelOrientation, QlLayoutPreset | None]:
-    """The orientation and preset a print on this tape draws (the print service's rule)."""
+    """The orientation and preset a print on this tape draws (the print service's rule).
+
+    The caller's choice comes first, then the printer's stored default, then the tape default; a
+    spool label takes its tape's own direction whatever is asked.
+    """
     spool = spool_kind(kind)
     if spool is not None:
         return spool_label_orientation(tape_mm, spool) or LabelOrientation.ALONG, None
     return resolve_layout(
-        tape_mm, None, None, parse_layout_defaults(printer.layout_defaults).get(tape_mm)
+        tape_mm,
+        orientation,
+        preset,
+        parse_layout_defaults(printer.layout_defaults).get(tape_mm),
     )
 
 
@@ -249,7 +260,9 @@ async def preview_line(
     owner = render_slots.owner_of(auth.api_key_id, auth.session_id)
     try:
         if medium.tape_mm is not None:
-            orientation, preset = _tape_layout(medium.printer, medium.tape_mm, kind)
+            orientation, preset = _tape_layout(
+                medium.printer, medium.tape_mm, kind, body.orientation, body.layout_preset
+            )
             png = await render_slots.render_bounded(
                 _draw_tape,
                 LabelData.model_validate(shown),
@@ -331,7 +344,11 @@ async def _check_cell(
 
 
 async def _verdict(
-    row: InboxItem, medium: _Medium, engine: LayoutEngine
+    row: InboxItem,
+    medium: _Medium,
+    engine: LayoutEngine,
+    orientation: LabelOrientation | None = None,
+    preset: QlLayoutPreset | None = None,
 ) -> tuple[str, str, dict[str, object] | None] | None:
     if row.kind != "label":
         return ("image_lines_not_printable", "Image lines cannot be printed yet.", None)
@@ -345,7 +362,9 @@ async def _verdict(
             return await _check_cell(drawn, label.model_dump(mode="json"), medium.cell_mm)
         drawn, _ = content_type_for_data(kind, label, from_lookup=from_lookup)
         try:
-            orientation, preset = _tape_layout(medium.printer, medium.tape_mm, drawn)
+            orientation, preset = _tape_layout(
+                medium.printer, medium.tape_mm, drawn, orientation, preset
+            )
         except UnsupportedTapeError as exc:
             return (
                 "unsupported_tape",
@@ -416,7 +435,9 @@ async def check_lines(
         elif line_id in verdicts:
             verdict = verdicts[line_id]
         else:
-            verdict = verdicts[line_id] = await _verdict(row, medium, engine)
+            verdict = verdicts[line_id] = await _verdict(
+                row, medium, engine, body.orientation, body.layout_preset
+            )
         if verdict is None:
             results.append(InboxCheckResult(item_id=line_id, ok=True))
         else:
