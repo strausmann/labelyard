@@ -89,13 +89,15 @@ export function mockApi(routes: Record<string, Handler | unknown>) {
     const url = new URL(String(input), "http://localhost");
     const method = (init.method ?? "GET").toUpperCase();
     calls.push({ method, path: url.pathname, search: url.search, headers: new Headers(init.headers), body: typeof init.body === "string" ? init.body : undefined });
-    // A key ending in `/*` answers every path below its prefix (an exact key wins).
-    const wildcard = Object.keys(routes).find((k) => k.endsWith("/*") && `${method} ${url.pathname}`.startsWith(k.slice(0, -1)));
-    const route =
-      routes[`${method} ${url.pathname}`] ??
-      (wildcard === undefined ? undefined : routes[wildcard]) ??
-      // Page tests that do not care how the inbox answers get the shared fake one (see `seedCart`).
-      (url.pathname.startsWith("/api/v1/inbox") ? sharedInbox.routes[`${method} ${url.pathname}`] ?? sharedInbox.routes[`${method} ${url.pathname.replace(/\/[^/]+$/, "/*")}`] : undefined);
+    // A key ending in `/*` answers every path below its prefix (an exact key wins). A route value of
+    // `null` is a real answer (204), so presence is tested with `in`, never with `??`.
+    const exact = `${method} ${url.pathname}`;
+    const wildcard = Object.keys(routes).find((k) => k.endsWith("/*") && exact.startsWith(k.slice(0, -1)));
+    const key = exact in routes ? exact : wildcard;
+    // Page tests that do not care how the inbox answers get the shared fake one (see `seedCart`).
+    const inboxKey = [exact, `${method} ${url.pathname.replace(/\/[^/]+$/, "/*")}`].find((k) => k in sharedInbox.routes);
+    const route: Handler | unknown =
+      key !== undefined ? routes[key] : url.pathname.startsWith("/api/v1/inbox") && inboxKey !== undefined ? sharedInbox.routes[inboxKey] : undefined;
     if (route === undefined) {
       return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404, headers: { "Content-Type": "application/json" } });
     }
