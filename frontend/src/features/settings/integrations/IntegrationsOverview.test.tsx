@@ -129,6 +129,58 @@ describe("the integrations overview", () => {
     expect(screen.getAllByRole("alert").some((a) => a.textContent === "The check could not be run.")).toBe(true);
   });
 
+  it("holds the action back while the states load, so a tile never flips from Settings to Set up", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    mockApi({
+      "GET /api/v1/settings": settingsList(),
+      "GET /api/v1/admin/api-keys": [KEY_ADMIN, KEY_KEPT],
+      "GET /api/v1/settings/integrations/status": async () => {
+        await gate;
+        return mixed();
+      },
+    });
+    await renderApp({ path: "/settings/integrations" });
+    const tiles = within(await screen.findByRole("region", { name: "Integrations" })).getByRole("list", { name: "Integrations" });
+    const paperless = tile(tiles, "Paperless");
+    expect(within(paperless).getByText("Checking…")).toBeVisible();
+    // Nothing to click, and nothing that reads Settings, while the answer is out.
+    expect(within(tiles).queryAllByRole("link")).toHaveLength(0);
+    expect(within(paperless).queryByRole("link", { name: "Settings" })).toBeNull();
+    release();
+    expect(await within(paperless).findByRole("link", { name: "Set up" })).toBeVisible();
+    expect(within(paperless).queryByText("Checking…")).toBeNull();
+    expect(within(tile(tiles, "Grocy")).getByRole("link", { name: "Settings" })).toBeVisible();
+  });
+
+  it("an error in loading the states leaves the tiles usable", async () => {
+    mockApi({
+      "GET /api/v1/settings": settingsList(),
+      "GET /api/v1/admin/api-keys": [KEY_ADMIN, KEY_KEPT],
+      "GET /api/v1/settings/integrations/status": () => respond(500, { detail: "boom" }),
+    });
+    await renderApp({ path: "/settings/integrations" });
+    expect(await screen.findByText("The states could not be loaded.")).toBeVisible();
+    const tiles = within(screen.getByRole("region", { name: "Integrations" })).getByRole("list", { name: "Integrations" });
+    expect(within(tile(tiles, "Grocy")).getByRole("link", { name: "Settings" })).toBeVisible();
+  });
+
+  it("says Nothing connected yet in an info banner, only while every integration is not set up", async () => {
+    const unset = ["snipeit", "grocy", "spoolman", "paperless"].map((name) => row(name, { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }));
+    await open(unset);
+    const note = await screen.findByRole("note");
+    expect(within(note).getByText("Nothing connected yet")).toBeVisible();
+    expect(within(note).getByText("Set up the apps your labels come from. Each one takes an address and, usually, a key.")).toBeVisible();
+    expect(note.className).toContain("bg-info-soft");
+  });
+
+  it("shows no Nothing connected note once one integration works", async () => {
+    await open();
+    await screen.findByText("Not set up");
+    expect(screen.queryByText("Nothing connected yet")).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
   it("lists the clients below the tiles, unchanged", async () => {
     const { tiles } = await open();
     const clients = await screen.findByRole("region", { name: "Clients" });

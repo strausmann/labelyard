@@ -15,7 +15,7 @@ import { INTEGRATION_APPS, INTEGRATION_NAMES, type IntegrationApp } from "./apps
 import { useStateBadge } from "./stateBadge";
 import { useCheckNow, useIntegrationStatus, type IntegrationStatus } from "./useIntegrationStatus";
 
-function Tile({ app, status, views }: { app: IntegrationApp; status: IntegrationStatus | undefined; views: SettingView[] | undefined }) {
+function Tile({ app, status, views, loading }: { app: IntegrationApp; status: IntegrationStatus | undefined; views: SettingView[] | undefined; loading: boolean }) {
   const { t } = useLingui();
   const badge = useStateBadge()(status);
   const name = INTEGRATION_NAMES[app];
@@ -32,7 +32,7 @@ function Tile({ app, status, views }: { app: IntegrationApp; status: Integration
     <li className={`${PANEL} flex min-w-0 flex-col gap-3`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-section font-bold">{name}</h3>
-        {badge ? <StatusBadge state={badge.state} label={badge.label} /> : null}
+        {badge ? <StatusBadge state={badge.state} label={badge.label} /> : loading ? <StatusBadge state="idle" label={t`Checking…`} /> : null}
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
         <dt className="text-ink-2">{t`Last check`}</dt>
@@ -52,9 +52,16 @@ function Tile({ app, status, views }: { app: IntegrationApp; status: Integration
       </dl>
       {urlLocked ? <p className="text-small text-ink-2">{t`Address set by ${`LABELYARD_${app.toUpperCase()}_URL`}`}</p> : null}
       <div className="mt-auto pt-1">
-        <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className={notSetUp ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
-          {notSetUp ? t({ message: "Set up", context: "integration action" }) : t`Settings`}
-        </Link>
+        {loading ? (
+          // The action depends on the state ("Set up" or "Settings"): until it is known, hold the place and show nothing that would flip.
+          <span aria-hidden className={`${SECONDARY_BUTTON} invisible`}>
+            {t`Settings`}
+          </span>
+        ) : (
+          <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className={notSetUp ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
+            {notSetUp ? t({ message: "Set up", context: "integration action" }) : t`Settings`}
+          </Link>
+        )}
       </div>
     </li>
   );
@@ -74,7 +81,7 @@ export function IntegrationsOverview() {
         intro={t`Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels.`}
       >
         {allUnset ? (
-          <div role="note" className={`${PANEL} flex flex-col gap-1`}>
+          <div role="note" className="flex flex-col gap-1 rounded-r2 bg-info-soft p-3 text-small">
             <strong>{t`Nothing connected yet`}</strong>
             <span className="text-ink-2">{t`Set up the apps your labels come from. Each one takes an address and, usually, a key.`}</span>
           </div>
@@ -82,7 +89,7 @@ export function IntegrationsOverview() {
         {status.isError ? <p role="alert">{t`The states could not be loaded.`}</p> : null}
         <ul aria-label={t`Integrations`} className="grid gap-3 md:grid-cols-2">
           {INTEGRATION_APPS.map((app) => (
-            <Tile key={app} app={app} status={status.data?.find((s) => s.name === app)} views={settings.data} />
+            <Tile key={app} app={app} status={status.data?.find((s) => s.name === app)} views={settings.data} loading={status.isPending} />
           ))}
         </ul>
         <div className="flex flex-col items-start gap-2">
