@@ -45,6 +45,11 @@ msgstr "{0, plural, one {# column} other {# columns}}"
 msgid "{0, plural, one {# free label} other {# free labels}}"
 msgstr "{0, plural, one {# free label} other {# free labels}}"
 
+#. placeholder {0}: note.count
+#: src/features/inbox/MigrationNote.tsx
+msgid "{0, plural, one {# item from this browser could not be moved yet} other {# items from this browser could not be moved yet}}"
+msgstr "{0, plural, one {# item from this browser could not be moved yet} other {# items from this browser could not be moved yet}}"
+
 #. placeholder {0}: failing.length
 #: src/features/inbox/InboxPage.tsx
 msgid "{0, plural, one {# item will not print.} other {# items will not print.}}"
@@ -2468,6 +2473,10 @@ msgstr "Discard sheet"
 #: src/features/jobs/RunControls.tsx
 msgid "Discard the rest"
 msgstr "Discard the rest"
+
+#: src/features/inbox/MigrationNote.tsx
+msgid "Discard these items"
+msgstr "Discard these items"
 
 #: src/features/sheets/SheetDetail.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -7340,6 +7349,10 @@ msgstr "The answer could not be saved."
 msgid "The app behind an item did not answer ({code}). Check Settings › Integrations."
 msgstr "The app behind an item did not answer ({code}). Check Settings › Integrations."
 
+#: src/features/inbox/errors.ts
+msgid "The app has no such item any more."
+msgstr "The app has no such item any more."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "The app of this item did not answer."
 msgstr "The app of this item did not answer."
@@ -7639,6 +7652,10 @@ msgstr "The hub does not know a sheet {code}."
 #: src/features/sheets/print/SheetSection.tsx
 msgid "The hub does not know a sheet {preselectedSheet}."
 msgstr "The hub does not know a sheet {preselectedSheet}."
+
+#: src/features/inbox/errors.ts
+msgid "The hub does not know this app."
+msgstr "The hub does not know this app."
 
 #: src/features/printers/wiring.tsx
 msgid "the hub does not know this printer model"
@@ -8090,6 +8107,10 @@ msgstr "The print inbox could not be changed."
 #: src/features/inbox/InboxPage.tsx
 msgid "The print inbox is empty."
 msgstr "The print inbox is empty."
+
+#: src/features/inbox/errors.ts
+msgid "The print inbox is full."
+msgstr "The print inbox is full."
 
 #: src/features/inbox/errors.ts
 msgid "The print inbox is full. Remove labels or print some first."
@@ -8710,6 +8731,10 @@ msgstr "Third-party software"
 msgid "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 msgstr "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 
+#: src/features/inbox/errors.ts
+msgid "This app is not set up in the hub."
+msgstr "This app is not set up in the hub."
+
 #: src/features/scan/CameraScanner.tsx
 msgid "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 msgstr "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
@@ -9166,6 +9191,7 @@ msgid "Trays are listed once the printer has answered."
 msgstr "Trays are listed once the printer has answered."
 
 #: src/app/router.tsx
+#: src/features/inbox/MigrationNote.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/scan/GrocycodePage.tsx

@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
 import type { LayoutOptions } from "../layout/ql";
 import { useCartLines, useInboxMutations } from "../inbox/api";
+import { migrateOnFirstLoad } from "../inbox/migrate";
 import { isSpoolLabel } from "./apps";
 
 export type BatchRead = components["schemas"]["BatchRead"];
@@ -96,6 +98,10 @@ export function useCart(): Cart {
   const mutations = useInboxMutations();
   const client = useQueryClient();
   const items = lines.map((l) => l.item);
+  // The first page that uses the cart moves a browser's old local cart into the inbox (once per page load).
+  useEffect(() => {
+    migrateOnFirstLoad(client);
+  }, [client]);
 
   const removeItems = (list: readonly SubmittedLine[]) => mutations.takeOut(list);
   const print = async (printerKey: string, layout?: LayoutOptions): Promise<BatchRead> => {

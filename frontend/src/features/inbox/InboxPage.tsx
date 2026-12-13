@@ -19,6 +19,7 @@ import { cartContentTypesFor, isSpoolLabel, useAppName, useContentTypeLabel } fr
 import { BatchStatusError, MAX_COPIES, TakeOutError, useCart, type BatchRead, type CartItem, type ContentType } from "../lookup/cart";
 import { useInbox } from "./api";
 import { useInboxErrorText } from "./errors";
+import { MigrationNote } from "./MigrationNote";
 import { distinctPreviews, itemKey } from "./cartPreviews";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { useInboxCheck, type RenderCheckResult } from "./useInboxCheck";
@@ -185,6 +186,8 @@ export function InboxPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-title font-bold">{t`Print inbox`}</h1>
+
+      <MigrationNote />
 
       {sent && (
         <p role="status" className={`${PANEL}`}>
