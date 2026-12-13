@@ -32,7 +32,9 @@ export interface SheetPreviewProps {
    * something, that replaces the plain "Cell n → label" list, and the picture takes `highlightCell` and `onHoverCell`.
    */
   aside?: ((page: Page, index: number) => ReactNode) | undefined;
+  /** The current cell (solid ring) and the one the pointer is over (dashed ring). */
   highlightCell?: number | null | undefined;
+  hoverCell?: number | null | undefined;
   onHoverCell?: ((cell: number | null) => void) | undefined;
   onInspectCell?: ((cell: number) => void) | undefined;
 }
@@ -156,6 +158,7 @@ function PageView({
   onToggleSkip,
   aside,
   highlightCell,
+  hoverCell,
   onHoverCell,
   onInspectCell,
 }: { page: Page; index: number; total: number; freeAfter: number | undefined } & Omit<SheetPreviewProps, "zoom"> & { zoom: 1 | 2 }) {
@@ -208,6 +211,29 @@ function PageView({
   const pageSize = page.geometry.page_size;
   const asideNode = aside ? aside(page, index) : null;
 
+  // The picture of the page, its legend and its notes: beside the inbox's cell list on a wide screen, else on its own.
+  const picture = (
+    <>
+      <SheetGrid
+        geometry={page.geometry}
+        cells={cells}
+        mode={skippable ? "skip" : "view"}
+        zoom={zoom}
+        label={code ?? t`New sheet`}
+        overlayPng={`data:image/png;base64,${page.png_base64}`}
+        zones={zones}
+        highlightCell={highlightCell ?? null}
+        hoverCell={hoverCell ?? null}
+        {...(onHoverCell ? { onHoverCell } : {})}
+        {...(onInspectCell ? { onInspect: onInspectCell } : {})}
+        {...(skippable ? { onToggle: onToggleSkip, selectable: (c: GridCell) => c.state === "new" || c.state === "skipped" } : {})}
+      />
+      <SheetLegend />
+      {zones.length > 0 && <p className="text-small text-ink-2">{t`Hatched: preprinted areas of the sheet. Nothing is printed there.`}</p>}
+      {skippable && <p className="text-small text-ink-2">{t`Tap a planned cell to leave it out, for example a damaged label.`}</p>}
+    </>
+  );
+
   return (
     <article className="flex min-w-0 flex-col gap-3" aria-label={heading}>
       <h4 className="font-bold [overflow-wrap:anywhere]">{heading}</h4>
@@ -220,45 +246,11 @@ function PageView({
       </p>
       {asideNode ? (
         <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
-          <div className="flex min-w-0 flex-col gap-3">
-      <SheetGrid
-        geometry={page.geometry}
-        cells={cells}
-        mode={skippable ? "skip" : "view"}
-        zoom={zoom}
-        label={code ?? t`New sheet`}
-        overlayPng={`data:image/png;base64,${page.png_base64}`}
-        zones={zones}
-        highlightCell={highlightCell ?? null}
-        {...(onHoverCell ? { onHoverCell } : {})}
-        {...(onInspectCell ? { onInspect: onInspectCell } : {})}
-        {...(skippable ? { onToggle: onToggleSkip, selectable: (c: GridCell) => c.state === "new" || c.state === "skipped" } : {})}
-      />
-      <SheetLegend />
-      {zones.length > 0 && <p className="text-small text-ink-2">{t`Hatched: preprinted areas of the sheet. Nothing is printed there.`}</p>}
-      {skippable && <p className="text-small text-ink-2">{t`Tap a planned cell to leave it out, for example a damaged label.`}</p>}
-          </div>
+          <div className="flex min-w-0 flex-col gap-3">{picture}</div>
           <div className="min-w-0">{asideNode}</div>
         </div>
       ) : (
-        <>
-      <SheetGrid
-        geometry={page.geometry}
-        cells={cells}
-        mode={skippable ? "skip" : "view"}
-        zoom={zoom}
-        label={code ?? t`New sheet`}
-        overlayPng={`data:image/png;base64,${page.png_base64}`}
-        zones={zones}
-        highlightCell={highlightCell ?? null}
-        {...(onHoverCell ? { onHoverCell } : {})}
-        {...(onInspectCell ? { onInspect: onInspectCell } : {})}
-        {...(skippable ? { onToggle: onToggleSkip, selectable: (c: GridCell) => c.state === "new" || c.state === "skipped" } : {})}
-      />
-      <SheetLegend />
-      {zones.length > 0 && <p className="text-small text-ink-2">{t`Hatched: preprinted areas of the sheet. Nothing is printed there.`}</p>}
-      {skippable && <p className="text-small text-ink-2">{t`Tap a planned cell to leave it out, for example a damaged label.`}</p>}
-        </>
+        picture
       )}
 
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-small">

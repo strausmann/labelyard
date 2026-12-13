@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
-import { cellsTaken, insufficientCells, planChanged, queuedJobs } from "../../api/errorDetail";
+import { cellsTaken, planChanged, queuedJobs } from "../../api/errorDetail";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { isLookupApp, useAppName, useContentTypeLabel } from "../lookup/apps";
@@ -18,7 +18,6 @@ import { describePrinter } from "../printers/model";
 import { ReasonLine } from "../printers/PageStatus";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
-import { CapacityAlert } from "../sheets/print/CapacityAlert";
 import { usePrintDialogErrorText } from "../sheets/print/errors";
 import { placementFor } from "../sheets/print/plan";
 import { PrinterRow, printerWaits } from "../sheets/print/PrinterRow";
@@ -63,15 +62,18 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
   const wide = useIsWide();
   const session = useSession();
   const print = usePrintInboxSheet(printer.id);
-  const needed = useMemo(() => lines.reduce((sum, l) => sum + l.copies, 0), [lines]);
+  // One request takes at most MAX_LINES lines: the rest stays selected and waits for the next sheet.
+  const sentLines = useMemo(() => lines.slice(0, MAX_LINES), [lines]);
+  const needed = useMemo(() => sentLines.reduce((sum, l) => sum + l.copies, 0), [sentLines]);
 
   const [zoom, setZoom] = useState<1 | 2>(1);
   const [changed, setChanged] = useState<Changed | null>(null);
   const [result, setResult] = useState<InboxSheetPrintResponse | null>(null);
   const [partialJobs, setPartialJobs] = useState<string[] | null>(null);
-  // The cell the page points at: pointer and focus on a list row (`active`), a tap or focus on a cell (`pinned`).
+  // The cell the page points at: pointer and focus on a list row or a cell (`active`, a hint only), a tap on a row or
+  // focus or a tap on a cell (`pinned`, the current one; it ends with the plan it was made on).
   const [active, setActive] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<{ cell: number; key: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const forget = () => {
@@ -80,18 +82,20 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
     print.reset();
   };
   const choice = useSheetChoice({ printer, needed, preselectedSheet, preselectedTray, onReset: forget });
-  const { status, typeKey, typeName, usable, target, sheetCode, fillMode, fill, chosen, skipped, setCellState, tray, chosenReady } = choice;
+  const { status, typeKey, typeName, target, sheetCode, fillMode, fill, chosen, skipped, setCellState, tray, chosenReady } = choice;
 
   // --- the request ---
   const request: InboxSheetRequest | null =
     !target || !typeKey || needed === 0 || !chosenReady
       ? null
       : {
-          items: lines.slice(0, MAX_LINES).map(({ id, version }) => ({ id, version })),
+          items: sentLines.map(({ id, version }) => ({ id, version })),
           placements: [placementFor(target, typeKey, fill)],
           tray: tray?.key ?? null,
           expected_cells: null,
         };
+  const requestKey = JSON.stringify(request);
+  const pinnedCell = pinned && pinned.key === requestKey ? pinned.cell : null;
   const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
   const preview = useInboxSheetPreview(printer.id, settled.value ?? NO_SHEET_REQUEST, settled.value !== null);
   // What the print may rely on is only a preview of the very request that is current; what is shown may be the one before it, dimmed.
@@ -102,6 +106,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
   const appName = useAppName();
   const layoutName = useContentTypeLabel();
   const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
+  const capped = lines.length - sentLines.length;
   const nameOf = (line: InboxLine | undefined, source?: string, title?: string | null) => {
     const app = source ?? line?.source_app ?? "";
     const label = isLookupApp(app) ? appName(app) : app;
@@ -129,8 +134,6 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
 
   const previewError = settled.pending ? null : preview.error;
   const previewWait = !previewError && preview.isFetching && preview.failureReason instanceof ApiError && preview.failureReason.code === "too-many-previews";
-  const insufficient = insufficientCells(previewError);
-  const otherSheets = usable.filter((s) => s.code !== sheetCode);
 
   function submit() {
     if (!settled.value || !previewData) return;
@@ -184,15 +187,18 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
   const fallbackIds = new Set((shownData?.data_sources ?? []).filter((d) => d.data_source === "snapshot_fallback").map((d) => d.item_id));
   const canPrint = !!previewData && !preview.isError && !busy && placed > 0 && !readOnly;
   const where = shownData?.pages[0]?.sheet_code ?? t`a new sheet`;
+  // The button names the sheet in full; a phone shows the shorter count (the name stays whole for assistive technology).
+  const counted = !changed && shownData && placed > 0;
   const printText = changed
     ? t`Print with the new plan`
-    : shownData && placed > 0
+    : counted
       ? plural(needed, { one: `Print ${placed} of # label onto ${where}`, other: `Print ${placed} of # labels onto ${where}` })
       : waits
         ? t`Add to print queue`
         : t`Print onto sheet`;
+  const printShort = counted ? plural(needed, { one: `Print ${placed} of # label`, other: `Print ${placed} of # labels` }) : printText;
   const fitNote =
-    shownData && !insufficient && (waiting > 0 || cannot > 0)
+    shownData && (waiting > 0 || cannot > 0)
       ? [
           plural(needed, { one: `# label is selected. ${placed} fit on this sheet.`, other: `# labels are selected. ${placed} fit on this sheet.` }),
           waiting > 0 ? plural(waiting, { one: "# waits for the next sheet and stays selected.", other: "# wait for the next sheet and stay selected." }) : "",
@@ -201,9 +207,10 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
           .filter(Boolean)
           .join(" ")
       : null;
+  const fallbackLabels = [...fallbackIds].reduce((sum, id) => sum + (byId.get(id)?.copies ?? 1), 0);
   const fallbackNote =
-    fallbackIds.size > 0
-      ? plural(fallbackIds.size, {
+    fallbackLabels > 0
+      ? plural(fallbackLabels, {
           one: "The source did not answer. # label prints from its stored data, marked “snapshot”.",
           other: "The source did not answer. # labels print from their stored data, marked “snapshot”.",
         })
@@ -219,10 +226,10 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
     return t`This label cannot be printed here.`;
   };
 
-  const highlight = active ?? pinned;
   const printButton = (
-    <Button className={`${PRIMARY_BUTTON} min-w-0 max-sm:flex-1`} isDisabled={!canPrint} onPress={submit}>
-      {printText}
+    <Button className={`${PRIMARY_BUTTON} h-auto min-h-11 min-w-0 py-1.5 max-sm:flex-1`} isDisabled={!canPrint} onPress={submit} aria-label={printText}>
+      <span className="max-sm:hidden">{printText}</span>
+      <span aria-hidden="true" className="sm:hidden">{printShort}</span>
     </Button>
   );
   const clear =
@@ -257,13 +264,14 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                 <button
                   type="button"
                   data-cell-row={r.cell}
-                  aria-current={highlight === r.cell ? "true" : undefined}
-                  className={`flex min-h-11 w-full min-w-0 items-baseline gap-2 rounded-r2 px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors duration-150 ${highlight === r.cell ? "bg-sunken outline outline-2 outline-link" : ""}`}
+                  aria-current={pinnedCell === r.cell ? "true" : undefined}
+                  data-active={active === r.cell ? "true" : undefined}
+                  className={`flex min-h-11 w-full min-w-0 items-baseline gap-2 rounded-r2 px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors duration-150 ${pinnedCell === r.cell ? "bg-sunken outline outline-2 outline-link" : active === r.cell ? "bg-sunken outline-dashed outline-1 outline-link" : ""}`}
                   onPointerEnter={() => setActive(r.cell)}
                   onPointerLeave={() => setActive(null)}
                   onFocus={() => setActive(r.cell)}
                   onBlur={() => setActive(null)}
-                  onClick={() => setPinned(pinned === r.cell ? null : r.cell)}
+                  onClick={() => setPinned(pinnedCell === r.cell ? null : { cell: r.cell, key: requestKey })}
                 >
                   <span className="shrink-0 font-bold tabular-nums text-cell-number">{t`Cell ${r.cell}`}</span>
                   <span aria-hidden="true">→</span>
@@ -349,19 +357,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
             <h3 id="sheet-preview-h" className="font-bold">{t`Preview`}</h3>
             {shownData && <ZoomToggle zoom={zoom} onChange={setZoom} className={shownData.pages.length === 1 && sheetCode && fillMode === "first_free" ? "max-sm:hidden" : ""} />}
           </div>
-          {insufficient && target && typeKey ? (
-            <CapacityAlert
-              needed={needed}
-              capacity={insufficient.capacity}
-              target={target}
-              typeKey={typeKey}
-              fill={fill}
-              others={otherSheets}
-              onChoose={(picked) => {
-                if (picked.target) choice.chooseTarget(picked.target);
-              }}
-            />
-          ) : previewError ? (
+          {previewError ? (
             <div className="flex flex-wrap items-center gap-3">
               <p role="alert" className="min-w-0 [overflow-wrap:anywhere]">{printErrorText(previewError)}</p>
               {previewError instanceof ApiError && previewError.code === "too-many-previews" && (
@@ -371,6 +367,11 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
               )}
             </div>
           ) : null}
+          {capped > 0 && (
+            <p role="status" className="font-bold [overflow-wrap:anywhere]">
+              {t`Only the first ${MAX_LINES} of the ${lines.length} selected lines are placed. The rest stays selected for the next sheet.`}
+            </p>
+          )}
           {fitNote && <p role="status" className="font-bold [overflow-wrap:anywhere]">{fitNote}</p>}
           {fallbackNote && <p role="status" className="[overflow-wrap:anywhere]">{fallbackNote}</p>}
           {busy && !previewError && (
@@ -378,7 +379,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
               {previewWait ? t`Too many previews at once. The preview updates in a moment.` : shownData ? t`Updating the preview…` : t`Drawing the sheet…`}
             </p>
           )}
-          {shownData && !insufficient && (
+          {shownData && (
             <div aria-busy={busy} className={busy ? "opacity-60 transition-opacity duration-150" : "transition-opacity duration-150"}>
               <SheetPreview
                 data={shownData}
@@ -386,9 +387,10 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                 zoom={zoom}
                 skipped={skipped}
                 aside={(_page, index) => aside(index)}
-                highlightCell={highlight}
+                highlightCell={pinnedCell}
+                hoverCell={active}
                 onHoverCell={setActive}
-                onInspectCell={setPinned}
+                onInspectCell={(cell) => setPinned({ cell, key: requestKey })}
                 onToggleSkip={sheetCode && fillMode === "first_free" ? (cell) => { setCellState({ sheet: sheetCode, chosen, skipped: toggleCell(skipped, cell) }); forget(); } : undefined}
               />
             </div>

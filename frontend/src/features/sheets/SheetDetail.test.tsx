@@ -152,7 +152,13 @@ describe("the sheet detail page", () => {
     await open(sheetRead(CODE, { used: [1], unconfirmed: [2] }), {}, READ_SESSION);
     expect(screen.queryByRole("button", { name: /Mark cells|Un-mark|Discard|^Printed/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /onto this sheet/ })).toBeNull();
-    expect(screen.queryByText(/Print inbox/)).toBeNull();
+  });
+
+  it("tells a read key why there is no print action, and still leads to the inbox", async () => {
+    await open(sheetRead(CODE), { "GET /api/v1/inbox": () => inboxRead([inboxLine("1")]) }, READ_SESSION);
+    expect(await screen.findByText("Printing onto a sheet needs a print or admin key.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /onto this sheet/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
   });
 
   it("lists 'Cell n → purpose · source' with the source in words", async () => {

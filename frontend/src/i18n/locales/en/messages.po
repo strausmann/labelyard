@@ -208,11 +208,6 @@ msgstr "{0, plural, one {Show the # cell} other {Show the # cells}}"
 msgid "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
 msgstr "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
 
-#. placeholder {0}: fallbackIds.size
-#: src/features/inbox/InboxSheetSection.tsx
-msgid "{0, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
-msgstr "{0, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
-
 #. placeholder {0}: types.length
 #: src/features/archive/RemoveUnusedDialog.tsx
 msgid "{0, plural, one {This type has no sheets. Nothing is selected: tick the ones to remove.} other {These # types have no sheets. Nothing is selected: tick the ones to remove.}}"
@@ -414,6 +409,10 @@ msgstr "{emptyCount, plural, one {# printer reports material empty} other {# pri
 #: src/shell/CartButton.tsx
 msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
 msgstr "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
+msgstr "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
 
 #: src/shell/PrintToasts.tsx
 msgid "{finished} of {total} items"
@@ -633,6 +632,10 @@ msgstr "{needed, plural, one {# label is selected. {placed} fit on this sheet.} 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{needed, plural, one {Print {placed} of # label onto {where}} other {Print {placed} of # labels onto {where}}}"
 msgstr "{needed, plural, one {Print {placed} of # label onto {where}} other {Print {placed} of # labels onto {where}}}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "{needed, plural, one {Print {placed} of # label} other {Print {placed} of # labels}}"
+msgstr "{needed, plural, one {Print {placed} of # label} other {Print {placed} of # labels}}"
 
 #: src/features/calibration/RunPicker.tsx
 msgid "{no} · calibration page · {time}"
@@ -5165,6 +5168,11 @@ msgstr "Only one sheet type is off; other sheets sit with the same correction"
 msgid "Only the first {listed} of {reported} trays are listed."
 msgstr "Only the first {listed} of {reported} trays are listed."
 
+#. placeholder {0}: lines.length
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+msgstr "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+
 #: src/features/archive/TypeSheetsList.tsx
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
 msgstr "Only the first 500 sheets are listed here; the sheets list shows them all."
@@ -5879,6 +5887,10 @@ msgstr "Printing on another device"
 #: src/features/printers/roll.ts
 msgid "Printing on die-cut labels comes in a later version"
 msgstr "Printing on die-cut labels comes in a later version"
+
+#: src/features/sheets/SheetDetail.tsx
+msgid "Printing onto a sheet needs a print or admin key."
+msgstr "Printing onto a sheet needs a print or admin key."
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Printing the sheet code…"

@@ -208,11 +208,6 @@ msgstr "{0, plural, one {# Zelle anzeigen} other {# Zellen anzeigen}}"
 msgid "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
 msgstr "{0, plural, one {In diesem Schritt geht der älteste Bogen; weitere folgen.} other {In diesem Schritt gehen die ältesten # Bögen; weitere folgen.}}"
 
-#. placeholder {0}: fallbackIds.size
-#: src/features/inbox/InboxSheetSection.tsx
-msgid "{0, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
-msgstr "{0, plural, one {Die Quelle hat nicht geantwortet. # Etikett wird aus seinen gespeicherten Daten gedruckt und ist mit „Schnappschuss“ markiert.} other {Die Quelle hat nicht geantwortet. # Etiketten werden aus ihren gespeicherten Daten gedruckt und sind mit „Schnappschuss“ markiert.}}"
-
 #. placeholder {0}: types.length
 #: src/features/archive/RemoveUnusedDialog.tsx
 msgid "{0, plural, one {This type has no sheets. Nothing is selected: tick the ones to remove.} other {These # types have no sheets. Nothing is selected: tick the ones to remove.}}"
@@ -414,6 +409,10 @@ msgstr "{emptyCount, plural, one {# Drucker meldet das Material als leer} other 
 #: src/shell/CartButton.tsx
 msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
 msgstr "{entries, plural, one {Druck-Eingang, # Eintrag} other {Druck-Eingang, # Einträge}}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
+msgstr "{fallbackLabels, plural, one {Die Quelle hat nicht geantwortet. # Etikett wird aus seinen gespeicherten Daten gedruckt und ist mit „Schnappschuss“ markiert.} other {Die Quelle hat nicht geantwortet. # Etiketten werden aus ihren gespeicherten Daten gedruckt und sind mit „Schnappschuss“ markiert.}}"
 
 #: src/shell/PrintToasts.tsx
 msgid "{finished} of {total} items"
@@ -633,6 +632,10 @@ msgstr "{needed, plural, one {# Etikett ist ausgewählt. {placed} passen auf die
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{needed, plural, one {Print {placed} of # label onto {where}} other {Print {placed} of # labels onto {where}}}"
 msgstr "{needed, plural, one {{placed} von # Etikett auf {where} drucken} other {{placed} von # Etiketten auf {where} drucken}}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "{needed, plural, one {Print {placed} of # label} other {Print {placed} of # labels}}"
+msgstr "{needed, plural, one {{placed} von # Etikett drucken} other {{placed} von # Etiketten drucken}}"
 
 #: src/features/calibration/RunPicker.tsx
 msgid "{no} · calibration page · {time}"
@@ -5165,6 +5168,11 @@ msgstr "Nur ein Bogentyp liegt daneben; andere Bögen sitzen mit derselben Korre
 msgid "Only the first {listed} of {reported} trays are listed."
 msgstr "Aufgelistet sind nur die ersten {listed} von {reported} Fächern."
 
+#. placeholder {0}: lines.length
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+msgstr "Nur die ersten {MAX_LINES} der {0} ausgewählten Zeilen werden platziert. Der Rest bleibt für den nächsten Bogen ausgewählt."
+
 #: src/features/archive/TypeSheetsList.tsx
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
 msgstr "Hier stehen nur die ersten 500 Bögen; die Bogenliste zeigt alle."
@@ -5879,6 +5887,10 @@ msgstr "Wird auf einem anderen Gerät gedruckt"
 #: src/features/printers/roll.ts
 msgid "Printing on die-cut labels comes in a later version"
 msgstr "Drucken auf Stanzetiketten kommt in einer späteren Version"
+
+#: src/features/sheets/SheetDetail.tsx
+msgid "Printing onto a sheet needs a print or admin key."
+msgstr "Zum Drucken auf einen Bogen ist ein Druck- oder Admin-Schlüssel nötig."
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Printing the sheet code…"

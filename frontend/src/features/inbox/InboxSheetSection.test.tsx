@@ -122,19 +122,28 @@ describe("the sheet section of the print inbox", () => {
     expect(cellRow(23)).toHaveTextContent("PETG Orange (4/4)");
     // Every row has its cell in the picture.
     for (const n of [18, 19, 20, 21, 22, 23]) expect(gridCell(n)).not.toBeNull();
+    // Hover is only a visual hint: a dashed ring on the cell, a tint on the row, nothing announced as "current".
     await userEvent.hover(cellRow(19));
-    expect(gridCell(19).querySelector("[data-highlighted]")).not.toBeNull();
-    expect(gridCell(18).querySelector("[data-highlighted]")).toBeNull();
+    expect(gridCell(19).querySelector("[data-hovered]")).not.toBeNull();
+    expect(gridCell(19).querySelector("[data-highlighted]")).toBeNull();
+    expect(cellRow(19)).toHaveAttribute("data-active", "true");
+    expect(cellRow(19)).not.toHaveAttribute("aria-current");
+    expect(gridCell(18).querySelector("[data-hovered]")).toBeNull();
     await userEvent.unhover(cellRow(19));
-    expect(document.querySelector("[data-highlighted]")).toBeNull();
-    // The other way: a cell in the picture marks its row.
+    expect(document.querySelector("[data-hovered]")).toBeNull();
+    // The other way: a cell in the picture that gets focus is the current one, and its row says so.
     fireEvent.focus(gridCell(21));
     expect(cellRow(21)).toHaveAttribute("aria-current", "true");
+    expect(gridCell(21).querySelector("[data-highlighted]")).not.toBeNull();
     expect(cellRow(20)).not.toHaveAttribute("aria-current");
-    // A tap on a row keeps it marked.
+    // A tap on a row makes it the current one.
     await userEvent.click(cellRow(22));
     await userEvent.unhover(cellRow(22));
+    expect(cellRow(22)).toHaveAttribute("aria-current", "true");
     expect(gridCell(22).querySelector("[data-highlighted]")).not.toBeNull();
+    // A change of the selection ends the pin: the cell numbers may mean other lines now.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Oat milk" }));
+    await waitFor(() => expect(document.querySelector("[data-cell-row][aria-current], [data-highlighted]")).toBeNull(), APP_WAIT);
   });
 
   it("next sheet shows n of m copies and the lines stay selected", async () => {
@@ -172,6 +181,31 @@ describe("the sheet section of the print inbox", () => {
     expect(cellRow(18)).not.toHaveTextContent("snapshot");
     expect(screen.getByText(/The source did not answer\. 1 label prints from its stored data/)).toBeVisible();
   });
+
+  it("the snapshot note counts labels, not lines", async () => {
+    const triple = inboxLine("4", { title: "Router", source_app: "snipeit", item_ref: "AT-1", copies: 3 });
+    await open([oat(), triple], {}, { fallback: [triple.id] });
+    await printButton("Print 4 of 4 labels onto L4736-0001");
+    expect(screen.getByText(/The source did not answer\. 3 labels print from their stored data/)).toBeVisible();
+  });
+
+  it("keeps the button name whole and gives a phone a shorter visible text", async () => {
+    await open([oat(), petg()], {}, { cap: 3 });
+    const button = await printButton("Print 3 of 5 labels onto L4736-0001");
+    expect(button).toHaveAttribute("aria-label", "Print 3 of 5 labels onto L4736-0001");
+    expect(within(button).getByText("Print 3 of 5 labels onto L4736-0001")).toHaveClass("max-sm:hidden");
+    expect(within(button).getByText("Print 3 of 5 labels")).toHaveClass("sm:hidden");
+  });
+
+  it("places the first 500 lines only and says so", async () => {
+    const many = Array.from({ length: 502 }, (_, i) => inboxLine(String(i + 1), { title: `Item ${i + 1}`, item_ref: `p:${i + 1}` }));
+    const { calls } = await open(many, {}, { cap: 9 });
+    await screen.findByText(/Only the first 500 of the 502 selected lines are placed/, undefined, { timeout: 60_000 });
+    await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0), APP_WAIT);
+    expect((JSON.parse(previews(calls).at(-1)!.body!) as { items: unknown[] }).items).toHaveLength(500);
+    // The count in the button is the placed labels of the 500 lines, not of all 502.
+    expect(await printButton("Print 9 of 500 labels onto L4736-0001")).toBeVisible();
+  }, 90_000);
 
   it("sends the plan the preview promised and says what was queued", async () => {
     const { calls } = await open([oat(), flour()], { [`POST ${PRINT}`]: accepted([18, 19]) });
@@ -213,6 +247,56 @@ describe("the sheet section of the print inbox", () => {
     await userEvent.click(await printButton("Print 2 of 2 labels onto L4736-0001"));
     expect(await screen.findByText("1 line stayed in the print inbox because it changed while printing.", undefined, APP_WAIT)).toBeVisible();
     expect(screen.getByText("1 printed line could not be taken out of the print inbox. Remove it by hand.")).toBeVisible();
+  });
+
+  it("pages queued before a stop are named with their job links", async () => {
+    await open([oat(), flour()], { [`POST ${PRINT}`]: () => respond(502, apiErrorBody("print_interrupted", "Stopped.", { job_ids: ["aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002"], batch_id: "b" })) });
+    await userEvent.click(await printButton("Print 2 of 2 labels onto L4736-0001"));
+    expect(await screen.findByText(/Some pages were queued and will print\. Their lines were taken out of the print inbox/, undefined, APP_WAIT)).toBeVisible();
+    expect(screen.getByRole("link", { name: "View job for page 1" })).toHaveAttribute("href", "/jobs/aaaaaaaa-0000-4000-8000-000000000001");
+    expect(screen.getByRole("link", { name: "View job for page 2" })).toBeVisible();
+    expect(screen.queryByText("Sent to the print queue")).toBeNull();
+  });
+
+  it("cells another computer took are named, and the next press is the second confirmation", async () => {
+    let answer = 0;
+    const { calls } = await open([oat()], { [`POST ${PRINT}`]: () => (answer++ === 0 ? respond(409, apiErrorBody("cells_taken", "Taken.", { cells: [18] })) : accepted([19])) });
+    await userEvent.click(await printButton("Print 1 of 1 label onto L4736-0001"));
+    expect(await screen.findByText(/Another computer used cells on L4736-0001 while you were looking\./, undefined, APP_WAIT)).toBeVisible();
+    const again = await printButton("Print with the new plan");
+    await waitFor(() => expect(again).toBeEnabled(), APP_WAIT);
+    await userEvent.click(again);
+    expect(await screen.findByText("Sent to the print queue", undefined, APP_WAIT)).toBeVisible();
+    expect(calls.filter((c) => c.path === PRINT)).toHaveLength(2);
+  });
+
+  it("a network error on the print is words, and the lines stay selected", async () => {
+    await open([oat()], {
+      [`POST ${PRINT}`]: () => {
+        throw new TypeError("network");
+      },
+    });
+    await userEvent.click(await printButton("Print 1 of 1 label onto L4736-0001"));
+    expect(await screen.findByText("The server cannot be reached.", undefined, APP_WAIT)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Select Oat milk" })).toBeChecked();
+  });
+
+  it("after a print that empties the inbox the page keeps the section and its result", async () => {
+    let lines = [oat(), flour()];
+    await open(lines, {
+      "GET /api/v1/inbox": () => inboxRead(lines),
+      [`POST ${PRINT}`]: () => {
+        lines = [];
+        return accepted([18, 19]);
+      },
+    });
+    await userEvent.click(await printButton("Print 2 of 2 labels onto L4736-0001"));
+    expect(await screen.findByText("Sent to the print queue", undefined, APP_WAIT)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select Oat milk" })).toBeNull(), APP_WAIT);
+    // The inbox is empty now, yet the result is still there to read.
+    expect(screen.getByRole("heading", { level: 2, name: "Print onto a sheet" })).toBeVisible();
+    expect(screen.getByText("Sent to the print queue")).toBeVisible();
+    expect(screen.queryByText("The print inbox is empty.")).toBeNull();
   });
 
   it("a read-only key sees the preview and cannot print", async () => {

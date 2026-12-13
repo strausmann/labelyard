@@ -101,7 +101,7 @@ function toGridCell(c: CellData, notes: { notRecorded: string; byHand: string })
  * "Print N labels onto this sheet" (scan to sheet): the device's selection of the print inbox goes onto this sheet. The
  * link opens the inbox with the sheet chosen and the preview already built; an empty inbox says what to do instead.
  */
-function InboxAction({ code }: { code: string }) {
+function InboxAction({ code, canPrint }: { code: string; canPrint: boolean }) {
   const { t } = useLingui();
   const inbox = useInbox();
   const picked = selectedOf(inbox.data?.items);
@@ -112,7 +112,16 @@ function InboxAction({ code }: { code: string }) {
       <h2 id="inbox-action-heading" className={SECTION_HEADING}>
         {t`Print inbox`}
       </h2>
-      {picked.allLines === 0 ? (
+      {!canPrint ? (
+        <>
+          <p className="m-0 text-ink-2">{t`Printing onto a sheet needs a print or admin key.`}</p>
+          <span className="flex flex-wrap gap-2">
+            <Link to="/inbox" className={`${SECONDARY_BUTTON} no-underline`}>
+              {t`Open the print inbox`}
+            </Link>
+          </span>
+        </>
+      ) : picked.allLines === 0 ? (
         <>
           <p className="m-0 text-ink-2">{t`The print inbox is empty, so there is nothing to put on this sheet. Add items from an item page, or let another app park labels, then scan again.`}</p>
           <span className="flex flex-wrap gap-2">
@@ -361,7 +370,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
 
           <SheetCodePanel sheet={sheet} canWrite={canWrite} />
 
-          {canEdit && mode === "view" && sheet.free > 0 ? <InboxAction code={code} /> : null}
+          {!discarded && mode === "view" && sheet.free > 0 ? <InboxAction code={code} canPrint={canEdit} /> : null}
 
           {canEdit && mode === "view" ? (
             <section aria-label={t`Actions`} className="flex flex-wrap items-center gap-3">
