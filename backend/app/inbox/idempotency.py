@@ -148,6 +148,10 @@ class DuplicateWindow:
         entry = self._entries.get((caller, body_hash))
         return entry[1] if entry is not None else None
 
+    def forget(self, caller: str, body_hash: str) -> None:
+        """Drop an entry reserved for a request that then failed, so a retry is not a duplicate."""
+        self._entries.pop((caller, body_hash), None)
+
     def remember(self, caller: str, body_hash: str, result: object) -> None:
         self._prune()
         key = (caller, body_hash)

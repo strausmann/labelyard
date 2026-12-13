@@ -574,3 +574,85 @@ async def test_a_replay_makes_no_lookup_and_is_not_charged(inbox_hub) -> None:
     assert (await inbox_hub.post(body, headers)).status_code == 200  # 1 + 1 charged = 2 of 3
     assert (await inbox_hub.post(body, headers)).status_code == 200  # 1 token, no lookups
     assert inbox_hub.plugin.calls == ["1", "2"]
+
+
+# --------------------------------------------------------------------------- fix round 1
+
+
+async def test_two_concurrent_identical_keyless_requests_make_one_line(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("inbox")
+    one, two = await asyncio.gather(
+        inbox_hub.post([manual("Double submit", copies=2)], headers),
+        inbox_hub.post([manual("Double submit", copies=2)], headers),
+    )
+    assert (one.status_code, two.status_code) == (200, 200), (one.text, two.text)
+    assert sorted(r.json()["results"][0]["duplicate"] for r in (one, two)) == [False, True]
+    assert one.json()["results"][0]["item_id"] == two.json()["results"][0]["item_id"]
+    [line] = await all_items()
+    assert line.copies == 2  # not merged to 4
+
+
+async def test_a_failed_first_keyless_request_does_not_poison_the_window(inbox_hub_500) -> None:
+    hub = inbox_hub_500
+    headers = await hub.make_key("inbox")
+    original = hub.app.state  # the window lives on the app state
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the line could not be stored")
+
+    with patch("app.api.routes.inbox.add_label_line", broken):
+        failed = await hub.post([manual("Retry me")], headers)
+    assert failed.status_code == 500
+    retry = await hub.post([manual("Retry me")], headers)
+    assert retry.status_code == 200
+    assert retry.json()["results"][0]["duplicate"] is False  # the failure was released
+    assert original is hub.app.state
+    assert await count(InboxItem) == 1
+
+
+async def test_a_record_without_a_line_answers_as_the_stored_outcome(inbox_hub_500) -> None:
+    import app.db.engine as engine_module
+    from sqlalchemy import update
+
+    hub = inbox_hub_500
+    headers = await hub.make_key("inbox")
+    first = await hub.post([manual("Settled", idempotency_key=KEY)], headers)
+    assert first.status_code == 200
+    async with engine_module.async_session() as s:  # a record that has no line (item_id NULL)
+        await s.execute(update(InboxIdempotency).values(item_id=None, outcome="printed"))
+        await s.commit()
+    again = await hub.post([manual("Settled", idempotency_key=KEY)], headers)
+    assert again.status_code == 200, again.text
+    result = again.json()["results"][0]
+    assert result == {"index": 0, "outcome": "printed", "item_id": None, "duplicate": True}
+    assert await count(InboxItem) == 1  # nothing was added, nothing looped
+
+
+_HOSTILE_QR = "https://evil.example.invalid/phish"
+_HOSTILE_ROW_QR = "https://evil-row.example.invalid/phish"
+
+
+async def test_source_down_fallback_keeps_display_fields_only(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("inbox")
+    read = await inbox_hub.make_key("read")
+    inbox_hub.plugin.behaviour = LookupFailedError(UPSTREAM_SECRET)
+    data = {
+        "title": "Milk 1 l",
+        "primary_id": "P-9",
+        "secondary": ["Fridge", "x" * 512],
+        "qr_payload": _HOSTILE_QR,
+        "items": [{"item": "Row", "qr_payload": _HOSTILE_ROW_QR}],
+    }
+    response = await inbox_hub.post([item("17", data=data)], headers)
+    assert response.status_code == 200, response.text
+    [line] = await all_items()
+    assert line.snapshot_complete is False and line.refreshable is True
+    assert line.snapshot == {
+        "title": "Milk 1 l",
+        "primary_id": "P-9",
+        "secondary": ["Fridge", "x" * 512],
+        "items": [],  # no client listing rows
+    }
+    assert "evil" not in json.dumps(line.snapshot)
+    listed = await inbox_hub.client.get("/api/v1/inbox", headers=read)
+    assert "evil" not in listed.text

@@ -3912,14 +3912,14 @@ export interface components {
             index: number;
             /**
              * Item Id
-             * Format: uuid
+             * @description The line; null when the record of a replayed key no longer has one (its outcome is the stored one).
              */
-            item_id: string;
+            item_id: string | null;
             /**
              * Outcome
              * @enum {string}
              */
-            outcome: "parked" | "merged";
+            outcome: "parked" | "merged" | "printed";
         };
         /** InboxExpiringSoon */
         InboxExpiringSoon: {

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 from uuid import UUID
@@ -213,7 +214,7 @@ class _Prepared:
 
 @dataclass
 class _Outcome:
-    item_id: UUID
+    item_id: UUID | None
     outcome: str
     duplicate: bool
     revision: int | None = None
@@ -223,6 +224,8 @@ class _Outcome:
 class _Written:
     outcomes: dict[int, _Outcome] = field(default_factory=dict)
     revision: int | None = None
+    replay: list[_Outcome] | None = None
+    """Set when the keyless window already holds this request: nothing was written."""
 
 
 class _LostRaceError(Exception):
@@ -293,8 +296,8 @@ def _conflict(index: int) -> HTTPException:
 
 
 def _duplicate(hit: IdempotencyHit) -> _Outcome:
-    assert hit.item_id is not None
-    outcome = hit.outcome if hit.outcome in ("parked", "merged") else "parked"
+    """A matching record answers as stored, with or without a line (never a second write)."""
+    outcome = hit.outcome if hit.outcome in ("parked", "merged", "printed") else "parked"
     return _Outcome(hit.item_id, outcome, True)
 
 
@@ -304,7 +307,7 @@ def _response(revision: int, outcomes: list[_Outcome], *, replay: bool = False) 
         results=[
             InboxAddResult(
                 index=i,
-                outcome="merged" if o.outcome == "merged" else "parked",
+                outcome=o.outcome,  # type: ignore[arg-type]
                 item_id=o.item_id,
                 duplicate=replay or o.duplicate,
             )
@@ -335,7 +338,7 @@ async def _fetch_all(
     return dict(zip(keys, found, strict=True))
 
 
-def _snapshot(label: LabelData | RawLabelData) -> RawLabelData:
+def _snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelData:
     try:
         return to_snapshot(label)
     except (ValidationError, TypeError, ValueError, AttributeError):
@@ -404,7 +407,15 @@ def _build_line(
             source_app=item.lookup.app,
             item_ref=item.lookup.identifier,
             layout=p.layout,
-            snapshot=_snapshot(item.data),
+            # Display fields only: a client-supplied QR payload or listing is never stored
+            # under an integration's name (spec 13.2); a refresh fetches the real data.
+            snapshot=_snapshot(
+                {
+                    "title": item.data.title,
+                    "primary_id": item.data.primary_id,
+                    "secondary": item.data.secondary,
+                }
+            ),
             copies=item.copies,
             refreshable=True,
             origin=origin,
@@ -420,13 +431,26 @@ async def _write(
     prepared: list[_Prepared],
     lines: dict[int, NewLabelLine],
     limits: InboxLimits,
+    window: tuple[DuplicateWindow, str, str] | None = None,
 ) -> _Written:
-    """One transaction: re-check the keys, insert the lines, record the keys."""
+    """One transaction: re-check the keys, insert the lines, record the keys.
+
+    ``window`` is (window, caller, request hash) of a keyless request: under the write lock the
+    entry is looked at again and, when this request is the first, reserved before the lines are
+    written, so a concurrent identical request is answered as a duplicate of it. A request that
+    then fails gives the entry back.
+    """
     written = _Written()
     for attempt in range(_MAX_WRITE_ATTEMPTS):
         written = _Written()
+        reserved = False
         try:
             async with write_transaction(session):
+                if window is not None:
+                    earlier = window[0].recall(window[1], window[2])
+                    if isinstance(earlier, list):
+                        written.replay = earlier
+                        return written
                 for p in prepared:
                     if p.scope is not None:
                         # Under the lock: a request that finished meanwhile is seen here.
@@ -434,7 +458,7 @@ async def _write(
                             hit = await lookup(session, p.scope, p.body_hash)
                         except IdempotencyConflictError:
                             raise _conflict(p.index) from None
-                        if hit is not None and hit.item_id is not None:
+                        if hit is not None:
                             written.outcomes[p.index] = _duplicate(hit)
                             continue
                     result = await add_label_line(session, lines[p.index], limits=limits)
@@ -455,11 +479,20 @@ async def _write(
                             raise _conflict(p.index) from None
                         if recorded.replayed:
                             raise _LostRaceError
+                if window is not None:
+                    window[0].remember(
+                        window[1], window[2], [written.outcomes[p.index] for p in prepared]
+                    )
+                    reserved = True
             await session.commit()
             return written
         except _LostRaceError:
             # The transaction is rolled back, our line included; the retry finds the winner.
             _log.info("inbox add lost an idempotency race (attempt %d)", attempt + 1)
+        except BaseException:
+            if reserved and window is not None:
+                window[0].forget(window[1], window[2])
+            raise
     raise RuntimeError("inbox add kept losing the idempotency race")
 
 
@@ -512,7 +545,7 @@ async def add_items(
             hit = await lookup(session, p.scope, p.body_hash)
         except IdempotencyConflictError:
             raise _conflict(p.index) from None
-        if hit is not None and hit.item_id is not None:
+        if hit is not None:
             hits[p.index] = _duplicate(hit)
 
     todo = [p for p in prepared if p.index not in hits]
@@ -539,10 +572,13 @@ async def add_items(
             for p in todo
         }
         limits = InboxLimits.from_store(state.settings_store)
-        written = await _write(session, todo, lines, limits)
+        guard = (window, caller, window_hash) if window is not None and window_hash else None
+        written = await _write(session, todo, lines, limits, guard)
+        if written.replay is not None:
+            return _response(await _current_revision(session), written.replay, replay=True)
         outcomes.update(written.outcomes)
         revision = written.revision
-        added = [o.item_id for o in written.outcomes.values() if not o.duplicate]
+        added = [o.item_id for o in written.outcomes.values() if not o.duplicate and o.item_id]
         if added:
             summary: InboxSummary = await inbox_summary(session)
             publish_changed(
@@ -556,7 +592,4 @@ async def add_items(
             )
     if revision is None:
         revision = await _current_revision(session)
-    ordered = [outcomes[p.index] for p in prepared]
-    if window is not None and window_hash is not None:
-        window.remember(caller, window_hash, ordered)
-    return _response(revision, ordered)
+    return _response(revision, [outcomes[p.index] for p in prepared])

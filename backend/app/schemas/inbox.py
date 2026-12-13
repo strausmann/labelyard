@@ -74,8 +74,13 @@ class InboxAddResult(BaseModel):
     """The answer for one item; it never carries the stored snapshot (spec 8.2)."""
 
     index: int
-    outcome: Literal["parked", "merged"]
-    item_id: UUID
+    outcome: Literal["parked", "merged", "printed"]
+    item_id: UUID | None = Field(
+        description=(
+            "The line; null when the record of a replayed key no longer has one "
+            "(its outcome is the stored one)."
+        )
+    )
     duplicate: bool
 
 
