@@ -123,7 +123,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
       </div>
     );
   }
-  return <ItemDetail item={lookup.data} />;
+  return <ItemDetail key={`${lookup.data.app}:${lookup.data.id}`} item={lookup.data} />;
 }
 
 function ItemDetail({ item }: { item: LookupResult }) {

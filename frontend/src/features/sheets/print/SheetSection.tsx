@@ -279,11 +279,12 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
     setAddedFor(null);
     void Promise.allSettled(items.filter(isCartLine).map((item) => cart.add(item))).then((results) => {
       const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      // Lines that were stored are in the inbox for this sheet type, whatever happened to the others.
+      if (typeKey && results.some((r) => r.status === "fulfilled")) lastType.set(printer.id, typeKey);
       if (failed) {
         setAddError(inboxErrorText(failed.reason));
         return;
       }
-      if (typeKey) lastType.set(printer.id, typeKey);
       setAddedFor(addKey);
     });
   };

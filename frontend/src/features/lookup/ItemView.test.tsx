@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
@@ -199,6 +199,18 @@ describe("ItemView", () => {
     await renderApp({ path: "/asset/42" });
     await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(words);
+    expect(screen.queryByText("Added to the print inbox.")).toBeNull();
+  });
+
+  it("the outcome of an add does not follow the user to another item", async () => {
+    mockApi({ ...routes("snipeit", "42"), ...routes("snipeit", "43") });
+    const { router } = await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByText("Added to the print inbox.")).toBeVisible();
+    await act(async () => {
+      await router.navigate({ to: "/asset/$id", params: { id: "43" } } as never);
+    });
+    await screen.findByRole("region", { name: "Print" });
     expect(screen.queryByText("Added to the print inbox.")).toBeNull();
   });
 

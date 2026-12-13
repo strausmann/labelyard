@@ -312,6 +312,12 @@ describe("the cart", () => {
     expect(storedCart()).toEqual([LINE("7", 2), LINE("9", 1)]);
   });
 
+  it("says so when the lines could not be taken out after an accepted sheet print", async () => {
+    await cartView("/inbox", [LINE("7", 1)], { ...routes({ extra: { [`POST ${PRINT}`]: accepted } }), "POST /api/v1/inbox/remove": () => respond(500, { detail: "boom" }) });
+    await pressPrint();
+    expect(await screen.findByText("Printed — the lines could not be taken out of the print inbox; remove them by hand.")).toBeVisible();
+  });
+
   it("keeps the cart when the print is refused", async () => {
     await cartView("/inbox", [LINE("7", 1)], routes({ print: conflict(409, "printer_disabled", "Off.") }));
     await pressPrint();

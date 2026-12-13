@@ -129,6 +129,37 @@ describe("spool list", () => {
     expect(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" })).toBeChecked();
   });
 
+  it("a successful add empties the selection, also of spools that were already in the inbox", async () => {
+    seedCart([{ app: "spoolman", id: "12", name: "Bambu Lab PLA Basic Red", content_type: "spool_classic", copies: 1 }]);
+    mockApi({ "GET /api/v1/lookup/spoolman": listing() });
+    await renderApp({ path: "/integrations/spoolman" });
+    await list();
+    await screen.findByRole("link", { name: "Print inbox, 1 item" });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
+    expect(await screen.findByText(/Added 1 to the print inbox/)).toBeVisible();
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+  });
+
+  it("several refusals with different reasons are all named", async () => {
+    let n = 0;
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing(),
+      "POST /api/v1/inbox/items": () => (++n === 1 ? respond(409, { detail: { error_code: "inbox_full", error_message: "full" } }) : respond(403, { detail: { error_code: "forbidden", error_message: "no" } })),
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    await list();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The print inbox is full. Remove labels or print some first.");
+    expect(alert).toHaveTextContent("This key may not change the print inbox.");
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  });
+
   it("a partly refused add keeps only the spools that failed selected", async () => {
     let n = 0;
     mockApi({

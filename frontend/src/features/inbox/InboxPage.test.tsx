@@ -87,6 +87,28 @@ describe("InboxPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This key may not change the print inbox.");
   });
 
+  it("a refused copies change shows why", async () => {
+    mockApi(routes({ "PATCH /api/v1/inbox/items/*": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) }));
+    await renderApp({ path: "/inbox" });
+    await userEvent.type(await screen.findByRole("spinbutton", { name: "Copies of PLA red" }), "3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This key may not change the print inbox.");
+  });
+
+  it("a refused layout change shows why", async () => {
+    mockApi(routes({ "PATCH /api/v1/inbox/items/*": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) }));
+    await renderApp({ path: "/inbox" });
+    const select = await screen.findByRole("combobox", { name: "Layout of Cordless drill" });
+    await userEvent.selectOptions(select, (select as HTMLSelectElement).options[1]!.value);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This key may not change the print inbox.");
+  });
+
+  it("a refused Empty shows why", async () => {
+    mockApi(routes({ "POST /api/v1/inbox/remove": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) }));
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Empty the print inbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This key may not change the print inbox.");
+  });
+
   it("Empty the print inbox takes out the listed lines and nothing else", async () => {
     const { calls } = mockApi(routes());
     await renderApp({ path: "/inbox" });
