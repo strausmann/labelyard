@@ -656,3 +656,65 @@ async def test_unpark_ignores_an_outcome_it_cannot_undo(hub: Hub) -> None:
             )
         rows = await _inbox_rows()
     assert [(row.id, row.copies) for row in rows] == [(item_id, 1)]
+
+
+# --- the version is recorded inside the park transaction (fix round 3) -------------------------
+
+
+async def test_an_edit_right_after_the_park_commit_is_not_undone(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window between the park commit and the next step must not count as "ours"."""
+    import app.db.engine as eng
+    from app.inbox import execute
+
+    real_summary = execute.inbox_summary
+    fired: list[bool] = []
+
+    async def edit_then_summary(session: Any, **kw: Any) -> Any:
+        if not fired:  # the first post-commit step of the park
+            fired.append(True)
+            async with eng.async_session() as s:
+                item = (await s.execute(select(InboxItem))).scalars().one()
+                item.copies = 5
+                item.version += 1
+                await s.commit()
+        return await real_summary(session, **kw)
+
+    async def boom(*_a: Any, **_k: Any) -> UUID:
+        raise RuntimeError("storage failure")
+
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX, [([], _outcome(INBOX, _print_now()))])
+        monkeypatch.setattr(execute, "inbox_summary", edit_then_summary)
+        monkeypatch.setattr(execute, "_accept", boom)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        rows = await _inbox_rows()
+    assert [row.copies for row in rows] == [5]
+
+
+@pytest.mark.parametrize("existing", [False, True], ids=["new-line", "merged-line"])
+async def test_two_decisions_on_one_line_are_undone_as_a_total(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    from app.inbox import execute
+
+    async def boom(*_a: Any, **_k: Any) -> UUID:
+        raise RuntimeError("storage failure")
+
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX)
+        if existing:
+            assert (await _post(client)).json()["outcome"] == "parked"
+            app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        before = [(row.id, row.copies) for row in await _inbox_rows()]
+        await _set_rules(INBOX, [([], _outcome(INBOX, INBOX, _print_now()))])
+        monkeypatch.setattr(execute, "_accept", boom)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        rows = await _inbox_rows()
+    # a new line (parked wins over the merge into it) goes entirely; a merged one loses both copies
+    assert [(row.id, row.copies) for row in rows] == before

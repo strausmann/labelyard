@@ -308,8 +308,8 @@ class _Added:
     version: int
 
 
-def _still_ours(item: InboxItem | None, a: _Added, now: datetime) -> bool:
-    return item is not None and item.version == a.version and not claim_is_live(item, now)
+def _still_ours(item: InboxItem, a: _Added, now: datetime) -> bool:
+    return item.version == a.version and not claim_is_live(item, now)
 
 
 async def _unpark(
@@ -338,7 +338,7 @@ async def _unpark(
                 if a.outcome not in ("parked", "merged"):
                     continue
                 item = found.get(a.item_id)
-                if not _still_ours(item, a, now):
+                if item is None or not _still_ours(item, a, now):
                     logger.warning(
                         "inbox line %s changed after its Grocy park; left in place", a.item_id
                     )
@@ -346,7 +346,6 @@ async def _unpark(
                 if a.outcome == "parked":
                     await delete_lines(session, [a.item_id])
                 else:
-                    assert item is not None
                     item.copies = max(1, item.copies - a.copies)
                     item.version += 1
                 undone.append(a.item_id)
@@ -370,28 +369,31 @@ async def _unpark(
         logger.exception("the lines of a failed Grocy label could not be taken back")
 
 
-async def _versioned(session: AsyncSession, added: list[_Added]) -> list[_Added]:
+async def _versioned(session: AsyncSession, parks: list[tuple[UUID, str, int]]) -> list[_Added]:
     """One entry per line with the version the park left and the copies this call added.
+
+    Called inside the park's write transaction, before the commit: no other writer can have
+    touched a line between its write and this read.
 
     Two decisions of one call can land on the same line: the line counts as new when any of them
     created it, and the copies add up.
     """
-    if not added:
+    if not parks:
         return []
-    found = await lines_by_id(session, [a.item_id for a in added])
+    found = await lines_by_id(session, [item_id for item_id, _o, _c in parks])
     per_line: dict[UUID, _Added] = {}
-    for a in added:
-        item = found.get(a.item_id)
+    for item_id, result_outcome, added_copies in parks:
+        item = found.get(item_id)
         if item is None:
             continue
-        before = per_line.get(a.item_id)
+        before = per_line.get(item_id)
         outcome = (
             "parked"
-            if a.outcome == "parked" or (before and before.outcome == "parked")
-            else a.outcome
+            if result_outcome == "parked" or (before and before.outcome == "parked")
+            else result_outcome
         )
-        copies = a.copies + (before.copies if before else 0)
-        per_line[a.item_id] = _Added(a.item_id, outcome, copies, item.version)
+        copies = added_copies + (before.copies if before else 0)
+        per_line[item_id] = _Added(item_id, outcome, copies, item.version)
     return list(per_line.values())
 
 
@@ -419,6 +421,7 @@ async def _park(
     snapshot = to_snapshot(label)  # the one bounds step
     ref = grocycode_ref(payload.grocycode)
     ids: list[UUID] = []
+    parks: list[tuple[UUID, str, int]] = []
     added: list[_Added] = []
     fresh = True
     reserved = False
@@ -449,10 +452,11 @@ async def _park(
                         limits=limits,
                     )
                     ids.append(result.item_id)
-                    added.append(_Added(result.item_id, result.outcome, p.decision.copies, 0))
+                    parks.append((result.item_id, result.outcome, p.decision.copies))
                     revision = result.revision
                     if result.outcome == "parked":
                         reason = "added"
+                added = await _versioned(session, parks)  # still under the lock, before commit
                 window.remember(caller, body_hash, ids)
                 reserved = True
         await session.commit()
@@ -471,7 +475,7 @@ async def _park(
             labels=summary.labels,
             waiting=summary.waiting,
         )
-    return ids, fresh, await _versioned(session, added)
+    return ids, fresh, added
 
 
 async def run(
