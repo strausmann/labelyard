@@ -50,6 +50,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.bounded_body import read_bounded
 from app.api.dependencies.token_auth import require_print_token
+from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext
 from app.db.session import get_session
 from app.inbox import execute
@@ -216,7 +217,9 @@ async def grocy_label_webhook(
     rule_set = await load_rule_set(session, SOURCE_APP, skip_corrupt=True)
     properties = RULE_SOURCES[SOURCE_APP].extract_properties(document)
     rule_id, decisions, skipped = execute.decide(rule_set, properties)
+    record_call(request, integration=SOURCE_APP, rule_id=rule_id)
     if skipped:
+        record_call(request, outcome="skipped")
         await session.commit()
         return GrocyLabelAccepted(job_id=None, outcome="skipped", item_ids=[], job_ids=[])
     prepared = await execute.prepare(request, session, auth, decisions, rule_id=rule_id)
@@ -240,6 +243,12 @@ async def grocy_label_webhook(
             auth=auth,
             source_ip=source_ip,
         )
+        record_call(
+            request,
+            outcome="rejected",
+            reason=error_code,
+            job_ids=[] if job_id is None else [job_id],
+        )
         return GrocyLabelAccepted(
             job_id=job_id,
             outcome="rejected",
@@ -256,6 +265,9 @@ async def grocy_label_webhook(
         auth=auth,
         body_hash=hashlib.sha256(raw).hexdigest(),
         source_ip=source_ip,
+    )
+    record_call(
+        request, outcome=result.outcome, inbox_item_ids=result.item_ids, job_ids=result.job_ids
     )
     return GrocyLabelAccepted(
         job_id=result.job_id,

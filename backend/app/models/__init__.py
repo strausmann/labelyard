@@ -41,6 +41,7 @@ from app.models.sheet import (
 )
 from app.models.sheet_type_log import SheetTypeLog
 from app.models.ui_session import UiSession
+from app.models.webhook_call import WebhookCall
 
 __all__ = [
     "ApiKey",
@@ -79,4 +80,5 @@ __all__ = [
     "SheetTypeVersion",
     "SheetWriteLock",
     "UiSession",
+    "WebhookCall",
 ]

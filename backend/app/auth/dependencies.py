@@ -37,6 +37,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.webhook_call_log import publish_auth
 from app.auth import csrf
 from app.auth import sessions as ui_sessions
 from app.auth.key_generator import KEY_PREFIX_LENGTH, key_prefix
@@ -485,6 +486,13 @@ def require_scope(
     required_scope: Scope = required
 
     async def _authenticate(
+        request: Request, key_header: str | None, session: AsyncSession
+    ) -> AuthContext:
+        context = await _resolve(request, key_header, session)
+        publish_auth(request, context.source, context.api_key_id)  # for the webhook call log
+        return context
+
+    async def _resolve(
         request: Request, key_header: str | None, session: AsyncSession
     ) -> AuthContext:
         effective_settings = settings or get_settings()

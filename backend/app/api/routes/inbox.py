@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.api.inbox_body import INBOX_BODY_LIMIT, body_openapi_extra, capped_json
+from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out
 from app.auth.scope_deps import require_inbox, require_print, require_read
 from app.db.session import get_session
@@ -600,6 +601,7 @@ async def add_items(
         revision = written.revision
         added = [o.item_id for o in written.outcomes.values() if not o.duplicate and o.item_id]
         if added:
+            record_call(request, inbox_item_ids=added)
             summary: InboxSummary = await inbox_summary(session)
             publish_changed(
                 getattr(state, "event_bus", None),

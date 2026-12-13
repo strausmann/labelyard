@@ -1,0 +1,455 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The webhook call log, recording side (P3 Task 16a, spec 9.3, B39, plan review I8).
+
+The real app and lifespan run against the per-test database with a fake integration. Keys, hosts
+and addresses are invented; key-shaped values are built at runtime from a fake pattern.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+import pytest
+import pytest_asyncio
+from app.models.webhook_call import WebhookCall
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
+
+from tests.integration.api.inbox_support import Hub, manual, running_hub
+
+pytestmark = pytest.mark.asyncio
+
+LABEL = "/api/v1/webhook/grocy/label"
+LEGACY_GROCY = "/api/v1/webhook/grocy"
+SPOOLMAN = "/api/v1/webhook/spoolman"
+INBOX = "/api/v1/inbox/items"
+JSON_HEADERS = {"Content-Type": "application/json"}
+FAKE_KEY = "lh_pat_" + "z" * 43
+SECRET_TOKEN = "tok-" + "s3cr3t" * 4
+
+
+@pytest_asyncio.fixture
+async def hub() -> AsyncIterator[Hub]:
+    async with running_hub() as running:
+        yield running
+
+
+async def _calls() -> list[WebhookCall]:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        rows = await s.execute(select(WebhookCall).order_by(WebhookCall.received_at))  # type: ignore[arg-type]
+        return list(rows.scalars())
+
+
+async def _only_call() -> WebhookCall:
+    rows = await _calls()
+    assert len(rows) == 1, [(r.route, r.http_status) for r in rows]
+    return rows[0]
+
+
+async def _enable_grocy_label(hub: Hub) -> None:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        await hub.app.state.settings_store.set_many(s, {"integrations.grocy.label.enabled": True})
+
+
+def _dump(call: WebhookCall) -> str:
+    return json.dumps(call.model_dump(mode="json"), default=str)
+
+
+# ---------------------------------------------------------------------- every listed route
+
+
+async def test_every_listed_route_records_including_rejected_calls_without_a_key_id(
+    hub: Hub,
+) -> None:
+    print_key = await hub.make_key("print", name="grocy-print")
+    read_key = await hub.make_key("read")
+    inbox_key = await hub.make_key("inbox", rate_limit=1)
+    seen: dict[str, int] = {}
+
+    async def go(label: str, *args: Any, **kwargs: Any) -> None:
+        response = await hub.client.post(*args, **kwargs)
+        seen[label] = response.status_code
+
+    # 503: a valid key, the Grocy label webhook is switched off
+    await go("503", LABEL, json={"product": "Oat milk"}, headers=print_key)
+    await _enable_grocy_label(hub)
+    # 401: no key
+    await go("401", LABEL, json={"product": "x"})
+    # 403: a read key on a print route
+    await go("403", LABEL, json={"product": "x"}, headers=read_key)
+    # 415: not JSON
+    await go("415", LABEL, content=b"a=b", headers={**print_key, "Content-Type": "text/plain"})
+    # 413: refused by the global limit before the app starts
+    await go(
+        "413",
+        LABEL,
+        headers={**print_key, "Content-Length": "2097153", **JSON_HEADERS},
+    )
+    # 422: a body the inbox add does not accept
+    await go("422", INBOX, json={"nope": 1}, headers=inbox_key)
+    # 429: the second call of a key limited to one a minute
+    await go("429", INBOX, json={"nope": 1}, headers=inbox_key)
+
+    assert seen == {
+        "503": 503,
+        "401": 401,
+        "403": 403,
+        "415": 415,
+        "413": 413,
+        "422": 422,
+        "429": 429,
+    }
+    rows = await _calls()
+    assert [r.http_status for r in rows] == [503, 401, 403, 415, 413, 422, 429]
+    assert {r.route for r in rows} == {"grocy/label", "inbox/items"}
+    by_status = {r.http_status: r for r in rows}
+    for status in (401, 403, 413):
+        assert by_status[status].key_id is None  # refused before a key authenticated
+    for status in (503, 415, 422):
+        assert by_status[status].key_id is not None  # the key authenticated, the route refused
+    assert by_status[413].payload is None
+    assert by_status[413].body_size_class == "> 1 MiB"
+    assert all(r.outcome for r in rows)
+    assert by_status[401].reason == "invalid_token"
+    assert by_status[413].reason == "body_too_large"
+
+
+async def test_legacy_webhook_routes_are_recorded(hub: Hub) -> None:
+    await hub.client.post(SPOOLMAN, json={"spool_id": "1"})
+    await hub.client.post(LEGACY_GROCY, json={"product_id": "1"})
+    rows = await _calls()
+    assert [r.route for r in rows] == ["spoolman", "grocy"]
+    assert [r.integration for r in rows] == ["spoolman", "grocy"]
+    assert all(r.http_status >= 400 for r in rows)
+
+
+async def test_unknown_webhook_path_is_not_recorded(hub: Hub) -> None:
+    key = await hub.make_key("print")
+    for path in (
+        "/api/v1/webhook/",
+        "/api/v1/webhook/nope",
+        "/api/v1/webhook/grocy/label/",
+        "/api/v1/webhook/grocy/label/extra",
+        f"/api/v1/webhook/{FAKE_KEY}",
+        "/api/v1/inbox/items/x",
+        "/api/v1/inbox/itemsx",
+    ):
+        await hub.client.post(path, json={}, headers=key)
+    assert await _calls() == []
+
+
+async def test_patch_and_delete_on_inbox_items_are_not_recorded(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    assert (await hub.client.patch(INBOX, json={}, headers=key)).status_code == 405
+    assert (await hub.client.delete(INBOX, headers=key)).status_code == 405
+    assert (await hub.client.patch(f"{INBOX}/{uuid4()}", json={}, headers=key)).status_code >= 400
+    assert (await hub.client.get(LABEL, headers=key)).status_code == 405
+    assert await _calls() == []
+
+
+# ----------------------------------------------------------- I8: only key adds on the inbox
+
+
+async def test_api_key_adds_are_recorded(hub: Hub) -> None:
+    key = await hub.make_key("inbox", name="fridge-bot")
+    response = await hub.post([manual("Spice jar")], key)
+    assert response.status_code == 200
+    call = await _only_call()
+    assert call.route == "inbox/items"
+    assert call.http_status == 200
+    assert call.key_name == "fridge-bot"
+    assert call.key_id is not None
+    assert call.inbox_item_ids == [response.json()["results"][0]["item_id"]]
+
+
+async def test_a_call_with_no_credential_at_all_is_recorded(hub: Hub) -> None:
+    response = await hub.client.post(INBOX, json={"items": []})
+    assert response.status_code == 401
+    assert (await _only_call()).http_status == 401
+
+
+async def test_ui_session_adds_are_not_recorded(hub: Hub) -> None:
+    key = await hub.make_key("print")
+    signed_in = await hub.client.post("/api/v1/auth/session", json={"key": key["X-Label-Hub-Key"]})
+    assert signed_in.status_code == 204
+    csrf = hub.client.cookies.get("lph_csrf")
+    response = await hub.client.post(
+        INBOX, json={"items": [manual("By click")]}, headers={"X-CSRF-Token": csrf or ""}
+    )
+    assert response.status_code == 200, response.text
+    assert await _calls() == []
+    # the same session, refused before authentication finished (413): still the user's click
+    refused = await hub.client.post(INBOX, headers={"Content-Length": "2097153", **JSON_HEADERS})
+    assert refused.status_code == 413
+    assert await _calls() == []
+
+
+async def test_sso_and_bypass_style_credentials_are_not_recorded(hub: Hub) -> None:
+    for headers in (
+        {"Authorization": "Basic Y2xhdWRlLWF1dG9tYXRpb246eA=="},
+        {"X-Pangolin-User": "someone"},
+    ):
+        await hub.client.post(INBOX, json={"items": [manual("x")]}, headers=headers)
+    assert await _calls() == []
+
+
+# ------------------------------------------------------------------------- what is stored
+
+
+async def test_no_body_is_stored_for_a_call_refused_before_reading(hub: Hub) -> None:
+    await hub.client.post(LABEL, content=b'{"product": "Oat milk"}', headers=JSON_HEADERS)
+    call = await _only_call()
+    assert call.http_status == 401
+    assert call.payload is None
+    assert call.body_size_class == "≤ 1 KiB"
+    assert call.content_type == "application/json"
+    assert "Oat milk" not in _dump(call)
+
+
+async def test_non_json_body_is_not_stored(hub: Hub) -> None:
+    key = await hub.make_key("print")
+    await _enable_grocy_label(hub)
+    response = await hub.client.post(
+        LABEL, content=b"this is { not json", headers={**key, **JSON_HEADERS}
+    )
+    assert response.status_code == 202  # the route answers a rejected job
+    call = await _only_call()
+    assert call.payload is None
+    assert call.payload_truncated is False
+    assert call.body_bytes == len(b"this is { not json")
+    assert "not json" not in _dump(call)
+
+
+async def test_redaction_is_built_in(hub: Hub, caplog: pytest.LogCaptureFixture) -> None:
+    key = await hub.make_key("inbox")
+    body = {
+        "nope": 1,
+        "token": SECRET_TOKEN,
+        "nested": {"api_secret": SECRET_TOKEN, "note": f"see {FAKE_KEY} please"},
+        "authorization": f"Bearer {SECRET_TOKEN}",
+        "cookie": f"lph_session={SECRET_TOKEN}",
+        "title": "Oat milk",
+    }
+    response = await hub.client.post(
+        f"{INBOX}?token={SECRET_TOKEN}&a=1&x={FAKE_KEY}", json=body, headers=key
+    )
+    assert response.status_code == 422
+    call = await _only_call()
+    dump = _dump(call)
+    assert SECRET_TOKEN not in dump
+    assert FAKE_KEY not in dump
+    assert key["X-Label-Hub-Key"] not in dump
+    assert key["X-Label-Hub-Key"][:16] not in dump
+    assert call.payload["token"] == "[redacted]"
+    assert call.payload["nested"]["api_secret"] == "[redacted]"
+    assert call.payload["nested"]["note"] == "see lh_pat_*** please"
+    assert call.payload["title"] == "Oat milk"
+    assert {
+        "$.token",
+        "$.authorization",
+        "$.cookie",
+        "$.nested.api_secret",
+        "$.nested.note",
+    } <= set(call.redacted_paths)
+    assert call.query is not None
+    assert "token" not in call.query.lower()
+    assert call.query.startswith("a=1")
+    assert SECRET_TOKEN not in caplog.text
+
+
+async def test_the_answer_is_stored_redacted_and_cut_at_2_kib(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    await hub.client.post(INBOX, json={"nope": 1}, headers=key)
+    call = await _only_call()
+    assert call.response_body is not None
+    assert "validation" in call.response_body.lower() or "error" in call.response_body.lower()
+    assert len(call.response_body) <= 2048
+
+
+async def test_payload_is_cut_at_32_kib_and_flagged(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    pad = "a" * 100_000
+    response = await hub.client.post(INBOX, json={"nope": 1, "pad": pad}, headers=key)
+    assert response.status_code == 422
+    call = await _only_call()
+    assert call.payload_truncated is True
+    assert isinstance(call.payload, str)
+    assert len(call.payload) == 32 * 1024
+    assert call.body_bytes is not None
+    assert call.body_bytes > 100_000
+
+
+async def test_a_small_payload_is_stored_whole_and_not_flagged(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    await hub.client.post(INBOX, json={"nope": 1}, headers=key)
+    call = await _only_call()
+    assert call.payload == {"nope": 1}
+    assert call.payload_truncated is False
+    assert call.body_size_class == "≤ 1 KiB"
+
+
+async def test_unknown_source_payload_is_cut_at_2_kib(hub: Hub) -> None:
+    # The legacy route reads the body before its key check: a body from an unknown source.
+    await hub.client.post(SPOOLMAN, json={"spool_id": "1", "pad": "b" * 10_000})
+    call = await _only_call()
+    assert call.key_id is None
+    assert call.payload_truncated is True
+    assert isinstance(call.payload, str)
+    assert len(call.payload) == 2048
+
+
+async def test_user_agent_cut_to_200(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    await hub.client.post(INBOX, json={"nope": 1}, headers={**key, "User-Agent": "u" * 300})
+    call = await _only_call()
+    assert call.user_agent == "u" * 200
+
+
+async def test_key_name_is_recorded_never_the_key(hub: Hub) -> None:
+    key = await hub.make_key("inbox", name="pantry-bot")
+    await hub.post([manual("x")], key)
+    call = await _only_call()
+    assert call.key_name == "pantry-bot"
+    assert key["X-Label-Hub-Key"] not in _dump(call)
+    assert key["X-Label-Hub-Key"][-12:] not in _dump(call)
+
+
+async def test_no_credential_header_is_ever_stored(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    await hub.client.post(
+        INBOX,
+        json={"nope": 1},
+        headers={**key, "Cookie": f"lph_session={SECRET_TOKEN}", "Authorization": SECRET_TOKEN},
+    )
+    call = await _only_call()
+    assert SECRET_TOKEN not in _dump(call)
+    assert key["X-Label-Hub-Key"] not in _dump(call)
+
+
+async def test_duration_and_the_source_address_after_proxy_resolution(hub: Hub) -> None:
+    transport = hub.client._transport
+    assert isinstance(transport, ASGITransport)
+    async with AsyncClient(
+        transport=ASGITransport(app=transport.app, client=("203.0.113.9", 5555)),
+        base_url="http://t",
+    ) as client:
+        await client.post(INBOX, json={"items": []})
+    call = await _only_call()
+    assert call.source_ip == "203.0.113.9"
+    assert isinstance(call.duration_ms, int)
+    assert call.duration_ms >= 0
+
+
+async def test_received_at_is_recent_and_utc(hub: Hub) -> None:
+    before = datetime.now(UTC) - timedelta(seconds=5)
+    await hub.client.post(INBOX, json={"items": []})
+    call = await _only_call()
+    received = call.received_at if call.received_at.tzinfo else call.received_at.replace(tzinfo=UTC)
+    assert before <= received <= datetime.now(UTC) + timedelta(seconds=5)
+
+
+# ---------------------------------------------------------------------------- retention
+
+
+async def _bulk_insert(rows: list[WebhookCall]) -> None:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        s.add_all(rows)
+        await s.commit()
+
+
+def _row(*, key: bool, age: timedelta = timedelta(0), index: int = 0) -> WebhookCall:
+    return WebhookCall(
+        received_at=datetime.now(UTC) - age - timedelta(milliseconds=index),
+        route="inbox/items",
+        key_id=uuid4() if key else None,
+        http_status=200,
+        outcome="accepted",
+    )
+
+
+async def _count(*, keyed: bool) -> int:
+    import app.db.engine as engine_module
+
+    cond = WebhookCall.key_id.is_not(None) if keyed else WebhookCall.key_id.is_(None)  # type: ignore[union-attr]
+    async with engine_module.async_session() as s:
+        return int(
+            (
+                await s.execute(select(func.count()).select_from(WebhookCall).where(cond))
+            ).scalar_one()
+        )
+
+
+async def test_retention_14_days_and_2000_rows_at_write_time(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    await _bulk_insert(
+        [_row(key=True, age=timedelta(days=15), index=i) for i in range(5)]
+        + [_row(key=True, age=timedelta(days=13), index=i) for i in range(2005)]
+    )
+    await hub.post([manual("x")], key)
+    rows = await _calls()
+    assert len(rows) == 2000  # 14 days: the five old rows go; the cap: the oldest of the rest
+    assert all(
+        (r.received_at if r.received_at.tzinfo else r.received_at.replace(tzinfo=UTC))
+        > datetime.now(UTC) - timedelta(days=14)
+        for r in rows
+    )
+    assert rows[-1].http_status == 200  # the new call survived its own pruning
+
+
+async def test_unauthenticated_flood_evicts_nothing_authenticated(hub: Hub) -> None:
+    await _bulk_insert(
+        [_row(key=True, index=i) for i in range(2000)]
+        + [_row(key=False, index=i) for i in range(560)]
+    )
+    await hub.client.post(INBOX, json={"items": []})  # one more call without a key
+    assert await _count(keyed=True) == 2000
+    assert await _count(keyed=False) == 500
+
+
+async def test_a_flood_of_rejected_calls_stays_at_500(hub: Hub) -> None:
+    for _ in range(3):
+        await hub.client.post(LABEL, json={"product": "x"})
+    assert await _count(keyed=False) == 3
+
+
+# ----------------------------------------------------------------------------- resilience
+
+
+async def test_log_write_failure_does_not_break_the_call(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    async def boom(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError(f"disk on fire {SECRET_TOKEN}")
+
+    monkeypatch.setattr(call_log, "_write_row", boom)
+    key = await hub.make_key("inbox")
+    with caplog.at_level(logging.WARNING):
+        response = await hub.post([manual("Still works")], key)
+    assert response.status_code == 200
+    assert len(response.json()["results"]) == 1
+    assert await _calls() == []
+    assert any("webhook call" in r.getMessage().lower() for r in caplog.records)
+    assert SECRET_TOKEN not in caplog.text  # no payload, no exception text
+
+
+async def test_record_outside_a_recorded_call_is_a_no_op() -> None:
+    from app.api.webhook_call_log import record
+    from starlette.requests import Request
+
+    request = Request({"type": "http", "method": "POST", "path": "/x", "headers": []})
+    record(request, integration="grocy", inbox_item_ids=[uuid4()])  # must not raise

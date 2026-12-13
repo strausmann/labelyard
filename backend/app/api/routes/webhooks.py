@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.webhook_auth import enforce_webhook_rate_limit, require_webhook_key
 from app.api.print_errors import print_error_response, print_error_responses
+from app.api.webhook_call_log import record as record_call
 from app.db.session import get_session
 from app.models.printer import is_page_printer
 from app.repositories import printers as printers_repo
@@ -154,6 +155,7 @@ async def _print_label(
         )
     except KNOWN_PRINT_ERROR_TYPES as exc:
         return print_error_response(exc, request)
+    record_call(request, outcome="printed", job_ids=[job_id])
     return WebhookAcceptedResponse(job_id=job_id)
 
 

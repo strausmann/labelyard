@@ -136,6 +136,7 @@ from app.api.routes.sheet_catalog import router as sheet_catalog_router
 from app.api.routes.sheet_types import router as sheet_types_router
 from app.api.routes.sheets import router as sheets_router
 from app.api.routes.tray_loading import router as tray_loading_router
+from app.api.webhook_call_log import install_webhook_call_log
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.auth.sessions import purge_expired as purge_expired_sessions
@@ -824,6 +825,8 @@ def create_app() -> _LifespanManager:
 
     # #164: inside the security headers and the access log, around every router.
     install_body_limit(app)
+    # M17/B39: outside the body limit, so a 413 or a refused call is recorded with its final status.
+    install_webhook_call_log(app)
     # D1: the same process serves the web app. Mounted after every router so the
     # catch-all only sees what no API route claimed.
     add_security_headers(app)
