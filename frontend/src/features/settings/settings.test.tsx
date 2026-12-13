@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
@@ -75,7 +75,7 @@ describe("Integrations", () => {
       "GET /api/v1/admin/api-keys": [KEY_ADMIN],
       "POST /api/v1/settings/integrations/grocy/test": { ok: true, status: 200, detail: "Grocy 4.2 answered" },
     });
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/connection" });
     const grocy = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.type(within(grocy).getByRole("textbox", { name: "Address the hub uses" }), "https://grocy.example.invalid");
     await userEvent.type(within(grocy).getByLabelText("API key"), "fake-key-for-tests");
@@ -95,7 +95,7 @@ describe("Integrations", () => {
       "GET /api/v1/admin/api-keys": [],
       "POST /api/v1/settings/integrations/spoolman/test": { ok: false, status: null, detail: "connection refused" },
     });
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/spoolman/connection" });
     const spoolman = await screen.findByRole("group", { name: "Spoolman" });
     await userEvent.click(within(spoolman).getByRole("button", { name: "Test connection" }));
     expect(await within(spoolman).findByText(/connection refused/)).toBeVisible();
@@ -108,7 +108,7 @@ describe("Integrations", () => {
       "GET /api/v1/admin/api-keys": [],
       "PUT /api/v1/settings": settingsList(),
     });
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/snipeit/connection" });
     const snipe = await screen.findByRole("group", { name: "Snipe-IT" });
     const save = within(snipe).getByRole("button", { name: "Save" });
     const url = within(snipe).getByRole("textbox", { name: "Address the hub uses" });
@@ -132,11 +132,15 @@ describe("Integrations", () => {
       "GET /api/v1/admin/api-keys": [],
       "PUT /api/v1/settings": () => respond(422, { detail: { error_code: "secret_required_for_new_url", error_message: "x", keys: [] } }),
     });
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/connection" });
     const grocy = await screen.findByRole("group", { name: "Grocy" });
     await userEvent.type(within(grocy).getByRole("textbox", { name: "Address the hub uses" }), "https://grocy.example.invalid");
     await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
-    expect(await within(grocy).findByRole("alert")).toHaveTextContent(/enter the secret again/i);
+    // The refusal is shown at the field that needs the value (I2): the secret asks for itself again, and Save waits for it.
+    const secret = await within(grocy).findByLabelText("API key");
+    expect(secret).toBeInvalid();
+    expect(secret).toHaveAccessibleDescription(/enter it again to use the new url/i);
+    expect(within(grocy).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("lists the clients by their API keys, with scope and last use", async () => {
@@ -165,7 +169,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("the Grocy section shows the label switch, five layout selects, one default and five per-type printer selects", async () => {
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(within(grocy).getByRole("switch", { name: "Print Grocy's labels" })).not.toBeChecked();
     expect(within(grocy).getAllByRole("button", { name: /Layout$/ })).toHaveLength(5);
@@ -183,7 +187,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("page printers are offered under their own group", async () => {
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
     const tape = await screen.findByRole("group", { name: "Tape printers" });
@@ -194,7 +198,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("a page printer shows the sheet type select with active types only", async () => {
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(within(grocy).queryByRole("button", { name: /Sheet type$/ })).toBeNull();
     await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
@@ -212,7 +216,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("no types empty state links to the catalog (#335)", async () => {
     mockApi(routes({ "GET /api/v1/sheet-types": [] }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(within(grocy).queryByText(/No sheet types are installed yet\./)).toBeNull(); // tape printer: no type needed
     await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
@@ -224,7 +228,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("save is disabled until a sheet type is chosen", async () => {
     const { calls } = mockApi(routes({ "PUT /api/v1/settings": settingsList() }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     const battery = within(grocy).getByRole("group", { name: "Battery" });
     await userEvent.click(within(battery).getByRole("button", { name: /Printer$/ }));
@@ -257,7 +261,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
         "PUT /api/v1/settings": settingsList(),
       }),
     );
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const battery = within(await panel()).getByRole("group", { name: "Battery" });
     expect(await within(battery).findByRole("button", { name: /Sheet type$/ })).toBeVisible();
     await userEvent.click(within(battery).getByRole("button", { name: /Printer$/ }));
@@ -280,7 +284,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
         }),
       }),
     );
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(await within(grocy).findByText("This sheet type is archived or no longer exists. Grocy labels for it are refused.")).toBeVisible();
     const field = within(grocy).getByRole("button", { name: /Sheet type$/ });
@@ -291,7 +295,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("saving sends only changed label keys", async () => {
     const { calls } = mockApi(routes({ "PUT /api/v1/settings": settingsList({ "integrations.grocy.label.enabled": { value: true } }) }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     const save = within(grocy).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
@@ -321,7 +325,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
         "PUT /api/v1/settings": settingsList(),
       }),
     );
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const chore = within(await panel()).getByRole("group", { name: "Chore" });
     const printer = within(chore).getByRole("button", { name: /Printer$/ });
     await waitFor(() => expect(printer).toHaveTextContent(PRINTER_A.name));
@@ -334,14 +338,14 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("keeps a saved printer that can no longer take labels visible", async () => {
     mockApi(routes({ "GET /api/v1/settings": settingsList({ "integrations.grocy.label.printer": { value: SPARE.slug, is_set: true } }) }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await waitFor(() => expect(within(grocy).getByRole("button", { name: /Default printer$/ })).toHaveTextContent(`${SPARE.slug} (not available)`));
   });
 
   it("warns that Grocy cannot reach a localhost public URL (newcomer walkthrough)", async () => {
     mockApi(routes({ "GET /api/v1/settings": settingsList({ "general.public_url": { value: "http://localhost:8000", is_set: true, locked: true } }) }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(
       within(grocy).getByText(
@@ -352,7 +356,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("has no localhost warning for a public URL Grocy can reach", async () => {
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(within(grocy).queryByText(/points to the hub's own machine/)).toBeNull();
   });
@@ -361,7 +365,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     const block = within(grocy).getByLabelText("Lines for Grocy's config.php");
     expect(block).toHaveTextContent("Setting('LABEL_PRINTER_WEBHOOK', 'https://hub.example.invalid/api/v1/webhook/grocy/label?token=<print-key>');");
@@ -380,7 +384,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
   it("says so when the block cannot be copied", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await userEvent.click(within(grocy).getByRole("button", { name: "Copy lines" }));
     expect(await within(grocy).findByText(/Copy failed/)).toBeVisible();
@@ -388,7 +392,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("a failed save shows the server error", async () => {
     mockApi(routes({ "PUT /api/v1/settings": respond(422, { detail: "integrations.grocy.label.printer: not a printer", code: "validation_error" }) }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
     await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
@@ -409,7 +413,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
           }),
       }),
     );
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
     await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
@@ -431,7 +435,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
         "GET /api/v1/admin/printers": respond(500, { detail: "boom" }),
       }),
     );
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     // While the list loads (a 5xx is asked again twice) the slug is shown as it is.
     expect(within(grocy).getByRole("button", { name: /Default printer$/ })).toHaveTextContent(PRINTER_A.slug);
@@ -445,7 +449,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("a save the server cannot be reached for says so", async () => {
     mockApi(routes({ "PUT /api/v1/settings": () => Promise.reject(new TypeError("Failed to fetch")) }));
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
     await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
@@ -454,7 +458,7 @@ describe("Grocy labels", { timeout: 15_000 }, () => {
 
   it("the warning names the Grocy user exposure and links to the keys", async () => {
     mockApi(routes());
-    await renderApp({ path: "/settings/integrations" });
+    await renderApp({ path: "/settings/integrations/grocy/labels" });
     const grocy = await panel();
     expect(
       within(grocy).getByText(
@@ -873,16 +877,17 @@ describe("fix round 1", () => {
 
   it("the integration card takes its state from /api/v1/info, like the sidebar", async () => {
     mockApi({ "GET /api/v1/settings": settingsList(), "GET /api/v1/admin/api-keys": [] });
-    await renderApp({
-      path: "/settings/integrations",
+    const { router } = await renderApp({
+      path: "/settings/integrations/snipeit/connection",
       info: { integrations: [{ name: "snipeit", configured: false, searchable: false }, { name: "grocy", configured: true, searchable: false }, { name: "spoolman", configured: true, searchable: false }] },
     });
     const snipe = await screen.findByRole("group", { name: "Snipe-IT" });
     // Settings say url + key are saved, but the plugin does not accept them.
     expect(within(snipe).getByText("Not set up")).toBeVisible();
     expect(within(snipe).getByText(/cannot be used/i)).toBeVisible();
-    // Grocy has nothing saved in settings, yet the plugin is configured (environment).
-    const grocy = screen.getByRole("group", { name: "Grocy" });
+    // Grocy has nothing saved in settings, yet the plugin is configured (environment). Each integration has its own page now.
+    await act(() => router.navigate({ to: "/settings/integrations/$app/$tab", params: { app: "grocy", tab: "connection" } }));
+    const grocy = await screen.findByRole("group", { name: "Grocy" });
     expect(within(grocy).getByText("Configured")).toBeVisible();
     expect(within(grocy).queryByText(/cannot be used/i)).toBeNull();
   });
@@ -892,7 +897,7 @@ describe("fix round 1", () => {
       "GET /api/v1/settings": settingsList({ "integrations.snipeit.api_key": { is_set: true, state: "undecryptable" } }),
       "GET /api/v1/admin/api-keys": [],
     });
-    await renderApp({ path: "/settings/integrations", info: { integrations: [{ name: "snipeit", configured: false, searchable: false }] } });
+    await renderApp({ path: "/settings/integrations/snipeit/connection", info: { integrations: [{ name: "snipeit", configured: false, searchable: false }] } });
     const snipe = await screen.findByRole("group", { name: "Snipe-IT" });
     expect(within(snipe).getByText("Not set up")).toBeVisible();
     expect(within(snipe).getByText(/cannot be used/i)).toBeVisible();

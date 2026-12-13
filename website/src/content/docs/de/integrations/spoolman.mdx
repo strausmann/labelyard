@@ -7,11 +7,23 @@ import { Image } from "astro:assets";
 import samples from "../../../../assets/spoolman/spoolman-swatch-samples.png";
 import swatchSamples from "../../../../assets/spoolman/spoolman-swatch-label-samples.png";
 
-Das Spoolman-Plugin schlägt Spulen in deinem Spoolman nach und druckt ihre Etiketten, mit einem QR-Code, der zurück zur Spule führt. Spoolman braucht keinen API-Schlüssel.
+Das Spoolman-Plugin schlägt Spulen in deinem Spoolman nach und druckt ihre Etiketten, mit einem QR-Code, der zurück zur Spule führt. Spoolman selbst braucht keinen API-Schlüssel; verlangt ein Reverse-Proxy davor eine Anmeldung, kann der Hub Basic-Auth oder einen Schlüssel-Header senden.
 
 ## Einrichtung
 
-Öffne **Einstellungen > Integrationen > Spoolman**, trag die Adresse von Spoolman ein und teste die Verbindung. Oder setz `LABELYARD_SPOOLMAN_URL`. Optional: Trag die **Öffentliche Webadresse** von Spoolman ein, die Adresse, die Leute öffnen, damit Spulen einen Link „In Spoolman öffnen“ zeigen und gedruckte Codes dorthin führen. Siehe [Öffentliche Webadresse](/de/integrations/#öffentliche-webadresse).
+Öffne **Einstellungen > Integrationen > Spoolman**, trag im Reiter **Verbindung** die Adresse von Spoolman ein und teste die Verbindung. Oder setz `LABELYARD_SPOOLMAN_URL`. Optional: Trag die **Öffentliche Webadresse** von Spoolman ein, die Adresse, die Leute öffnen, damit Spulen einen Link „In Spoolman öffnen“ zeigen und gedruckte Codes dorthin führen. Siehe [Öffentliche Webadresse](/de/integrations/#öffentliche-webadresse).
+
+### Anmeldung
+
+Unter **Anmeldung** im Reiter **Verbindung** wählst du, wie sich der Hub bei Spoolman anmeldet:
+
+| Modus | Der Hub sendet | Nimm ihn, wenn |
+|---|---|---|
+| **Keine** (Standard) | nichts | Spoolman in deinem Netz offen steht |
+| **Basic-Auth** | `Authorization: Basic` aus **Benutzername** und **Passwort** | ein Proxy vor Spoolman eine Anmeldung verlangt |
+| **Schlüssel-Header** | den **Header-Namen**, den du angibst, mit dem **Header-Wert** | ein Proxy einen Schlüssel in einem Header erwartet, zum Beispiel `X-Access-Key` |
+
+Nur die Felder des gewählten Modus werden benutzt. Die Variablen heißen `LABELYARD_SPOOLMAN_AUTH_MODE` (`none`, `basic` oder `header`), `LABELYARD_SPOOLMAN_USERNAME`, `LABELYARD_SPOOLMAN_PASSWORD`, `LABELYARD_SPOOLMAN_HEADER_NAME` und `LABELYARD_SPOOLMAN_HEADER_VALUE`. Das Passwort und der Header-Wert sind Geheimnisse: verschlüsselt gespeichert, nie wieder angezeigt und an die Spoolman-Adresse gebunden, mit der sie gespeichert wurden; gib sie neu ein, wenn du die Adresse änderst. Der Test-Knopf meldet **Zugriff verweigert**, wenn Spoolman oder der Proxy die Anmeldung ablehnt. Einzelheiten: [ADR 0073](https://github.com/strausmann/labelyard/blob/main/docs/decisions/0073-spoolman-authentication-modes.md).
 
 ## Drucken
 
@@ -133,7 +145,7 @@ Der Hub zeichnet es auch, wenn du eine Spule in einem anderen Layout druckst und
 
 ### Material und Filamentname
 
-Standardmäßig zeigt der Balken des Swatch-Etiketts das Material des Filaments und die Zeile darunter den Filamentnamen. Steht bei dir das Produkt im Namen, tausch die beiden: **Einstellungen > Integrationen > Spoolman > Etikettenfelder > Balken zeigt**, oder setz `LABELYARD_SPOOLMAN_LABEL_TITLE_SOURCE` auf `name`. Die Etiketten Classic und Tower folgen dieser Einstellung nicht: Sie drucken immer den Filamentnamen in Zeile 2 und das Material in Zeile 3.
+Standardmäßig zeigt der Balken des Swatch-Etiketts das Material des Filaments und die Zeile darunter den Filamentnamen. Steht bei dir das Produkt im Namen, tausch die beiden: **Einstellungen > Integrationen > Spoolman > Etiketten > Etikettenfelder > Balken zeigt**, oder setz `LABELYARD_SPOOLMAN_LABEL_TITLE_SOURCE` auf `name`. Die Etiketten Classic und Tower folgen dieser Einstellung nicht: Sie drucken immer den Filamentnamen in Zeile 2 und das Material in Zeile 3.
 
 ### Zusatzfelder
 
@@ -147,7 +159,7 @@ Die Düsentemperatur (`ET`) kommt aus dem Zusatzfeld von Spoolman, sonst aus der
 | Trocknungstemperatur | `drying_condiftions_temp` | Filament |
 | Trocknungsdauer | `drying_condiftions_time` | Filament |
 
-Nutzt dein Spoolman andere Schlüssel, änderst du sie unter **Einstellungen > Integrationen > Spoolman > Etikettenfelder**. Ein leerer Schlüssel liest nichts. Leg diese Zusatzfelder in Spoolman als Zahlenfelder (Ganzzahl oder Kommazahl) oder als Bereiche an; ein Textfeld speichert die Zahl als Text, und der Hub lässt diese Zeile weg. Ein Wert, der nicht zur Form seines Felds passt, oder ein Bereich, der von hoch nach niedrig eingetragen ist, lässt nur seine eigene Zeile weg.
+Nutzt dein Spoolman andere Schlüssel, änderst du sie unter **Einstellungen > Integrationen > Spoolman > Etiketten > Etikettenfelder**. Ein leerer Schlüssel liest nichts. Leg diese Zusatzfelder in Spoolman als Zahlenfelder (Ganzzahl oder Kommazahl) oder als Bereiche an; ein Textfeld speichert die Zahl als Text, und der Hub lässt diese Zeile weg. Ein Wert, der nicht zur Form seines Felds passt, oder ein Bereich, der von hoch nach niedrig eingetragen ist, lässt nur seine eigene Zeile weg.
 
 ### Wo es passt
 

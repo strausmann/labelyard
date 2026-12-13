@@ -99,8 +99,8 @@ function Start({ app }: { app: LookupApp }) {
         <section className={`${PANEL} flex flex-col items-start gap-3 ${SECTION_WIDTH}`}>
           <p>{t`${appName} is not set up yet, so there is nothing to look up.`}</p>
           {admin ? (
-            <Link to="/settings/integrations" className="text-link underline underline-offset-2">
-              {t`Open Settings › Integrations`}
+            <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className="text-link underline underline-offset-2">
+              {t`Set up ${appName}`}
             </Link>
           ) : (
             <p className="text-ink-2">{t`Ask an admin to set it up.`}</p>

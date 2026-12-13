@@ -120,5 +120,8 @@ async def test_plugin_runtime_exception_becomes_lookup_failed(monkeypatch) -> No
         classmethod(lambda _cls, _name: _Boom()),
     )
     svc = AppLookupService()
-    with pytest.raises(LookupFailedError, match="upstream HTTP 503"):
+    with pytest.raises(LookupFailedError, match=r"failed \(RuntimeError\)") as caught:
         await svc.lookup("snipeit", "123")
+    # Only the exception class is reported; the upstream message text stays out of the answer.
+    assert "503" not in str(caught.value)
+    assert "upstream" not in str(caught.value)

@@ -13,7 +13,9 @@ the integration lookups do.
 from __future__ import annotations
 
 import asyncio
-from typing import Final
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Final, Literal
 
 import httpx
 
@@ -21,6 +23,18 @@ from app.integrations.urls import STRIP_API, api_url
 
 PROBE_MAX_BODY_BYTES: Final = 65_536
 """The most the connection test reads of an answer's body; only the status counts."""
+
+ProbeOutcome = Literal["connected", "not_configured", "access_denied", "not_reachable", "error"]
+"""What a probe found out: the state an integration tile shows."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    ok: bool
+    status: int | None
+    detail: str
+    outcome: ProbeOutcome
+
 
 _PROBES: dict[str, tuple[str, str | None]] = {
     # name: (path, header template or None); {s} is replaced with the secret
@@ -36,31 +50,46 @@ _STRIP_API = STRIP_API
 
 
 async def probe_integration(
-    name: str, *, url: str, secret: str, timeout: float
-) -> tuple[bool, int | None, str]:
+    name: str,
+    *,
+    url: str,
+    secret: str,
+    timeout: float,
+    extra_headers: Mapping[str, str] | None = None,
+) -> ProbeResult:
+    """Probe ``name``. ``extra_headers`` (Spoolman's credentials) never replace the probe's own."""
     path, header = _PROBES[name]
-    headers: dict[str, str] = {"Accept": "application/json", "Accept-Encoding": "identity"}
+    headers: dict[str, str] = dict(extra_headers or {})
     if header and secret:
         hname, _, template = header.partition(": ")
         headers[hname] = template.replace("{s}", secret)
+    for own in [k for k in headers if k.lower() in ("accept", "accept-encoding")]:
+        del headers[own]
+    headers.update({"Accept": "application/json", "Accept-Encoding": "identity"})
     try:
         target = api_url(url, path, strip_api=name in _STRIP_API)
     except ValueError:
-        return False, None, "invalid URL"
+        return ProbeResult(False, None, "invalid URL", "error")
     try:
         async with asyncio.timeout(timeout):
             status, compressed = await _answer(target, headers, timeout)
     except UnicodeError:
-        return False, None, "invalid characters in the URL or secret"
+        return ProbeResult(False, None, "invalid characters in the URL or secret", "error")
     except (TimeoutError, httpx.TimeoutException):
-        return False, None, "timeout"
+        return ProbeResult(False, None, "timeout", "not_reachable")
+    except httpx.LocalProtocolError:
+        # The request itself is illegal (a bad header from a credential); nothing was sent.
+        return ProbeResult(False, None, "invalid request headers", "error")
     except httpx.HTTPError as exc:
-        return False, None, f"connection failed ({type(exc).__name__})"
+        return ProbeResult(
+            False, None, f"connection failed ({type(exc).__name__})", "not_reachable"
+        )
     if compressed:
-        return False, status, "probe_compressed_body"
+        return ProbeResult(False, status, "probe_compressed_body", "error")
     if 200 <= status < 300:
-        return True, status, "ok"
-    return False, status, f"HTTP {status}"
+        return ProbeResult(True, status, "ok", "connected")
+    outcome: ProbeOutcome = "access_denied" if status in (401, 403) else "error"
+    return ProbeResult(False, status, f"HTTP {status}", outcome)
 
 
 async def _answer(target: str, headers: dict[str, str], timeout: float) -> tuple[int, bool]:

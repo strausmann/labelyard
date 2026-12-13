@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderApp, widenAppWaits } from "../../test-utils";
+import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { CART_KEY, reloadCart } from "../lookup/cart";
 import { reloadRecent } from "../lookup/recent";
 import { statusKey } from "../printers/api";
@@ -409,5 +409,84 @@ describe("list helpers", () => {
 
   it("orders ids for the labels numerically", () => {
     expect(["100", "9", "41"].sort(byLabelOrder)).toEqual(["9", "41", "100"]);
+  });
+});
+
+describe("spool list: open in Spoolman (#243)", () => {
+  const WITH_URL = [
+    hit("13", "ELEGOO PETG-CF Black", { url: "https://spools.example.com/spool/show/13" }),
+    hit("12", "Bambu Lab PLA Basic Red", { url: "https://spools.example.com/spool/show/12" }),
+  ];
+  const open = (row: HTMLElement) => within(row).queryByRole("link", { name: /^Open .* in Spoolman/ });
+
+  it("gives a row with an address an icon link that opens the item in a new tab", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": listing(WITH_URL) });
+    await renderApp({ path: "/integrations/spoolman" });
+    const [first, second] = await rows();
+    const link = within(first!).getByRole("link", { name: "Open ELEGOO PETG-CF Black in Spoolman (opens in a new tab)" });
+    expect(link).toHaveAttribute("href", "https://spools.example.com/spool/show/13");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAttribute("title", "Open in Spoolman");
+    expect(within(second!).getByRole("link", { name: /^Open Bambu Lab PLA Basic Red in Spoolman/ })).toHaveAttribute("href", "https://spools.example.com/spool/show/12");
+    // The name still opens the item in the hub, and the checkbox is untouched.
+    expect(within(first!).getByRole("link", { name: "ELEGOO PETG-CF Black" })).toHaveAttribute("href", "/lookup/spoolman/13");
+    expect(within(first!).getByRole("checkbox")).toBeVisible();
+    expect(screen.getByText("Opens the item in Spoolman in a new tab.")).toBeVisible();
+  });
+
+  it("puts the link after the name in the tab order", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": listing(WITH_URL) });
+    await renderApp({ path: "/integrations/spoolman" });
+    const [first] = await rows();
+    const links = within(first!).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/lookup/spoolman/13", "https://spools.example.com/spool/show/13"]);
+  });
+
+  it("shows no link on a row without an address, and says why to an admin", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": listing([hit("13", "ELEGOO PETG-CF Black", { url: null })]) });
+    await renderApp({ path: "/integrations/spoolman" });
+    const [row] = await rows();
+    expect(open(row!)).toBeNull();
+    expect(screen.queryByText("Opens the item in Spoolman in a new tab.")).toBeNull();
+    expect(screen.getByText(/No public web address is set for Spoolman/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Settings › Integrations › Spoolman" })).toHaveAttribute("href", "/settings/integrations/spoolman/connection");
+  });
+
+  it("gives a key below admin no hint", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": listing([hit("13", "ELEGOO PETG-CF Black", { url: null })]) });
+    await renderApp({ path: "/integrations/spoolman", session: { ...SIGNED_IN, scope: "read" } });
+    await rows();
+    expect(screen.queryByText(/No public web address/)).toBeNull();
+  });
+
+  it("offers no link for an address that is not http(s)", async () => {
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing([
+        hit("13", "ELEGOO PETG-CF Black", { url: "javascript:alert(1)" }),
+        hit("12", "Bambu Lab PLA Basic Red", { url: "data:text/html,x" }),
+      ]),
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    for (const row of await rows()) expect(open(row)).toBeNull();
+  });
+
+  it("names the app in the link of a Grocy list", async () => {
+    mockApi({
+      "GET /api/v1/lookup/grocy": () => ({
+        app: "grocy",
+        items: [hit("5", "Oat milk", { url: "https://grocy.example.com/product/5" })],
+        page: 1,
+        page_size: 50,
+        total: 1,
+        truncated: false,
+      }),
+    });
+    await renderApp({
+      path: "/integrations/grocy",
+      info: { integrations: [{ name: "grocy", configured: true, searchable: true }] },
+    });
+    const link = await screen.findByRole("link", { name: "Open Oat milk in Grocy (opens in a new tab)" });
+    expect(link).toHaveAttribute("href", "https://grocy.example.com/product/5");
   });
 });

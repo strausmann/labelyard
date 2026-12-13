@@ -103,7 +103,7 @@ describe("integration start page: not set up", () => {
     await renderApp({ path: "/integrations/snipeit", info: { integrations: NOT_SET_UP } });
     expect(page().getByText("Not set up")).toBeVisible();
     expect(screen.queryByRole("textbox", { name: /Find/ })).toBeNull();
-    expect(page().getByRole("link", { name: "Open Settings › Integrations" })).toHaveAttribute("href", "/settings/integrations");
+    expect(page().getByRole("link", { name: "Set up Snipe-IT" })).toHaveAttribute("href", "/settings/integrations/snipeit/connection");
   });
 
   it("tells a non-admin to ask an admin, without a settings link", async () => {

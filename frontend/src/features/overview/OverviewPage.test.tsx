@@ -56,6 +56,27 @@ describe("Overview", () => {
     expect(questions.slice(0, 3)).toEqual(["Printing now", "Needs attention", "Material"]);
   });
 
+  it("shows when each recent job was made, in the hub's time zone, with the full time in the tooltip (#470)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T14:00:00Z") });
+    try {
+      mockApi(
+        base([
+          job("11111111-0000-4000-8000-000000000001", PRINTER_A.id, "done", { created_at: "2026-12-12T13:55:00Z" }),
+          job("11111111-0000-4000-8000-000000000002", PRINTER_A.id, "done", { created_at: "2026-12-11T13:02:00Z" }),
+        ]),
+      );
+      await renderApp({ path: "/", info: { time_zone: "Europe/Berlin" } });
+      const list = (await screen.findByRole("heading", { name: "Recent jobs" })).closest("section")!;
+      const times = await within(list).findAllByText(/ago|Yesterday/);
+      expect(times.map((t) => t.textContent)).toEqual(["5 min ago", "Yesterday 14:02"]);
+      expect(times[1]!.tagName).toBe("TIME");
+      expect(times[1]).toHaveAttribute("datetime", "2026-12-11T13:02:00Z");
+      expect(times[1]!.getAttribute("title")).toContain("14:02");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("links to the sheet archive and the calibration when their features are on, for every scope", async () => {
     mockApi(base());
     for (const scope of ["read", "print", "admin"] as const) {

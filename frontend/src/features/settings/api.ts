@@ -7,6 +7,7 @@ import type { components } from "../../api/schema.gen";
 import { INFO_KEY } from "../../app/session";
 import { printersKey } from "../printers/api";
 import { bumpWebAddressVersion } from "../lookup/useCartCheck";
+import { integrationStatusKey } from "./integrations/useIntegrationStatus";
 
 export type SettingView = components["schemas"]["SettingView"];
 export type AdminPrinter = components["schemas"]["app__api__routes__admin_printers_api__PrinterRead"];
@@ -37,6 +38,8 @@ export function useSaveSettings() {
     onSuccess: (fresh, values) => {
       client.setQueryData(settingsKey, fresh);
       void client.invalidateQueries({ queryKey: INFO_KEY });
+      // The hub forgot what it knew about the states when it saved: the overview and the page headers ask again.
+      void client.invalidateQueries({ queryKey: integrationStatusKey });
       // A public web address (#247) decides the "Open in" link and the code a print carries. What an open item, its
       // preview (cached for a minute) and the cart's verdicts hold was drawn under the old address, so it is asked again.
       for (const key of Object.keys(values)) {
@@ -44,6 +47,8 @@ export function useSaveSettings() {
         if (!app) continue;
         void client.invalidateQueries({ queryKey: ["lookup", app] });
         void client.invalidateQueries({ queryKey: ["preview", app] });
+        // The item lists carry a link per row, drawn under the old address (a list stays cached for 30 s).
+        void client.invalidateQueries({ queryKey: ["lookup-list", app] });
         bumpWebAddressVersion(client);
         if (app === "grocy") void client.invalidateQueries({ queryKey: ["grocy-object"] });
       }

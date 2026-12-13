@@ -18,6 +18,7 @@ function setup() {
   // What an open item and the cart hold: the lookup, its preview and the cart's render check, for two apps.
   for (const app of ["snipeit", "grocy"]) {
     client.setQueryData(["lookup", app, "42"], { id: "42" });
+    client.setQueryData(["lookup-list", app, ""], { items: [] });
     client.setQueryData(["preview", app, "42", "Drill", "qr_two_lines", 12, "null", "null"], "data:image/png;base64,AA==");
   }
   client.setQueryData(["render-check", 12, "x", []], {});
@@ -42,6 +43,16 @@ describe("saving a public web address (#247)", () => {
     expect(stale(["preview", "grocy", "42", "Drill", "qr_two_lines", 12, "null", "null"])).toBe(false);
   });
 
+  it("makes the cached item lists of that integration stale, whether the address is set or cleared", async () => {
+    for (const value of ["https://assets.example.com", ""]) {
+      const { hook, stale } = setup();
+      await act(async () => hook.result.current.mutate({ "integrations.snipeit.web_url": value }));
+      await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+      expect(stale(["lookup-list", "snipeit", ""])).toBe(true);
+      expect(stale(["lookup-list", "grocy", ""])).toBe(false);
+    }
+  });
+
   it("also covers Grocy's own object pages when Grocy's web address is saved", async () => {
     const { hook, stale } = setup();
     await act(async () => hook.result.current.mutate({ "integrations.grocy.web_url": "" }));
@@ -56,6 +67,7 @@ describe("saving a public web address (#247)", () => {
     await act(async () => hook.result.current.mutate({ "integrations.snipeit.timeout": 9 }));
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     expect(stale(["lookup", "snipeit", "42"])).toBe(false);
+    expect(stale(["lookup-list", "snipeit", ""])).toBe(false);
     expect(stale(["preview", "snipeit", "42", "Drill", "qr_two_lines", 12, "null", "null"])).toBe(false);
     expect(webAddressVersion(client)).toBe(0);
   });

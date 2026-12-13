@@ -194,7 +194,7 @@ How to read the calibration page: the guide in step 2 explains one crossing, whi
 
 ### Grocy's own labels
 
-Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations** you switch this on, choose the default printer and a layout and printer for each label type, and copy the lines for Grocy's `config.php`.
+Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations > Grocy > Labels** you switch this on, choose the default printer and a layout and printer for each label type, and copy the lines for Grocy's `config.php`.
 
 <p>
   <picture>
@@ -205,7 +205,7 @@ Grocy can send its own labels (products, stock entries, chores, batteries and re
 
 ### Public web address of an integration
 
-Snipe-IT, Grocy and Spoolman each have a **Public web address** under **Settings > Integrations**: the address people open, which is often not the one the hub uses. The "Open in …" link on an item and, once it is set, the QR codes on printed labels use it. Without it no link is shown and printed codes stay as they are.
+Snipe-IT, Grocy and Spoolman each have a **Public web address** on the **Connection** tab of their page under **Settings > Integrations**: the address people open, which is often not the one the hub uses. The "Open in …" link on an item and, once it is set, the QR codes on printed labels use it. Without it no link is shown and printed codes stay as they are.
 
 <p>
   <picture>

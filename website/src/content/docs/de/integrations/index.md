@@ -15,15 +15,15 @@ Eine App und Labelyard arbeiten auf drei Wegen zusammen:
 
 ## Eine App verbinden
 
-Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Trag für jede App ihre Adresse ein und, wo nötig, ihren API-Schlüssel oder ihr Token, und prüf die Verbindung mit dem Test-Knopf. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
+Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Die Seite zeigt je App eine Kachel mit ihrem Zustand: **Verbunden**, **Zugriff verweigert** (die App hat geantwortet, aber die Anmeldung abgelehnt), **Nicht erreichbar**, ein Fehler oder **Nicht eingerichtet** für eine App ohne Adresse. Öffne eine Kachel, um zur Seite der App zu kommen, unter `/settings/integrations/<app>/<tab>`. Ihr Reiter **Verbindung** nimmt die Adresse und, wo die App einen braucht, ihren API-Schlüssel oder ihr Token und hat einen Test-Knopf, der dieselben Zustände meldet. Grocy und Spoolman haben zusätzlich einen Reiter **Etiketten**. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
 
 Dieselben Werte lassen sich als Umgebungsvariablen setzen, zum Beispiel `LABELYARD_SNIPEIT_URL` und `LABELYARD_SNIPEIT_API_KEY` (alle stehen in der [Konfigurationsreferenz](/de/reference/configuration/)). Eine Variable gewinnt und sperrt das Feld in der Oberfläche.
 
-Ein Geheimnis gehört zu der Adresse, mit der es gespeichert wurde: Änderst du die Adresse einer App, gib ihr Geheimnis neu ein.
+Ein Geheimnis gehört zu der Adresse, mit der es gespeichert wurde: Änderst du die Adresse einer App, gib ihr Geheimnis neu ein. Das gilt auch für das Passwort und den Header-Wert von Spoolman.
 
 ## Öffentliche Webadresse
 
-Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Unter **Einstellungen > Integrationen** haben Snipe-IT, Grocy und Spoolman ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil der Hub keine Paperless-Einträge druckt.
+Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Im Reiter **Verbindung** von Snipe-IT, Grocy und Spoolman gibt es ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil der Hub keine Paperless-Einträge druckt.
 
 - **Links:** Der Link „In … öffnen“ an einem Eintrag entsteht daraus. Solange das Feld leer ist, gibt es keinen Link, und die Karte zeigt „Keine Links“.
 - **Gedruckte Codes:** Ist sie gesetzt, nutzen auch die QR-Codes auf gedruckten Etiketten sie, denn ein Code, den du mit dem Handy scannst, muss irgendwohin führen, wo das Handy hinkommt. Leer bleiben gedruckte Codes, wie sie sind.

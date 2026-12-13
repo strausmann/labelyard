@@ -64,6 +64,11 @@ def test_registry_has_exactly_the_specified_keys() -> None:
         "integrations.spoolman.url",
         "integrations.spoolman.web_url",
         "integrations.spoolman.timeout",
+        "integrations.spoolman.auth_mode",
+        "integrations.spoolman.username",
+        "integrations.spoolman.password",
+        "integrations.spoolman.header_name",
+        "integrations.spoolman.header_value",
         "integrations.paperless.url",
         "integrations.paperless.token",
         "integrations.paperless.timeout",
@@ -392,7 +397,7 @@ async def test_secret_alone_binds_to_current_url(store, async_session_factory) -
 
 
 def test_resolve_probe_uses_form_over_effective(store) -> None:
-    url, secret, timeout = store.resolve_probe(
+    url, secrets, timeout = store.resolve_probe(
         "grocy",
         {
             "integrations.grocy.url": "https://grocy.example.invalid/",
@@ -400,7 +405,8 @@ def test_resolve_probe_uses_form_over_effective(store) -> None:
             "integrations.grocy.timeout": 2,
         },
     )
-    assert (url, secret, timeout) == ("https://grocy.example.invalid", FAKE_TOKEN, 2.0)
+    assert (url, timeout) == ("https://grocy.example.invalid", 2.0)
+    assert secrets == {"integrations.grocy.api_key": FAKE_TOKEN}
 
 
 def test_resolve_probe_rejects_foreign_keys(store) -> None:
@@ -430,10 +436,11 @@ async def test_env_secret_with_env_url_is_usable(monkeypatch, store) -> None:
     get_settings.cache_clear()
     assert store.get("integrations.grocy.api_key") == FAKE_TOKEN
     # the locked URL wins over a form URL, so the secret still only goes to the env URL
-    url, secret, _ = store.resolve_probe(
+    url, secrets, _ = store.resolve_probe(
         "grocy", {"integrations.grocy.url": "https://evil.example.invalid"}
     )
-    assert (url, secret) == (GROCY_URL, FAKE_TOKEN)
+    assert url == GROCY_URL
+    assert secrets == {"integrations.grocy.api_key": FAKE_TOKEN}
     view = next(v for v in store.describe() if v.key == "integrations.grocy.api_key")
     assert view.state == "ok"
 

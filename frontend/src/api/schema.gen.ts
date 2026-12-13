@@ -580,7 +580,7 @@ export interface paths {
         };
         /**
          * List or search an integration's items
-         * @description One page of the integration's items, newest first, for picking several to print (#242, #383).  A blank ``q`` lists them all.  Spoolman matches every word of ``q`` against the spool id (a number, ``#12`` for the id only, ``41-50`` for a range) and against vendor, filament name, material, location and lot number.  An integration that cannot list its items answers 404 ``integration_search_unsupported``; errors otherwise map like the item lookup.  The hits carry no links: ``GET /api/v1/lookup/{app}/{id}`` has them.
+         * @description One page of the integration's items, newest first, for picking several to print (#242, #383).  A blank ``q`` lists them all.  Spoolman matches every word of ``q`` against the spool id (a number, ``#12`` for the id only, ``41-50`` for a range) and against vendor, filament name, material, location and lot number.  An integration that cannot list its items answers 404 ``integration_search_unsupported``; errors otherwise map like the item lookup.  Each hit's ``url`` is the item's page under the integration's web address, ``null`` without one.
          */
         get: operations["search_api_v1_lookup__app__get"];
         put?: never;
@@ -1409,6 +1409,23 @@ export interface paths {
         };
         /** Export the non-secret, non-locked settings */
         get: operations["export_settings_api_v1_settings_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/integrations/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State of every integration (cached for 60 s) */
+        get: operations["integrations_status_api_v1_settings_integrations_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3839,6 +3856,11 @@ export interface components {
             revision: string;
             /** Source Url */
             source_url: string;
+            /**
+             * Time Zone
+             * @description The hub's IANA time zone (setting ``general.time_zone``). Public display setting: the web app shows relative times such as 'Yesterday 14:02' in it.
+             */
+            time_zone: string;
             /** Version */
             version: string;
         };
@@ -3885,12 +3907,38 @@ export interface components {
              */
             prefix?: string | null;
         };
+        /**
+         * IntegrationStatus
+         * @description One integration tile: whether it has a URL and what the last probe found.
+         */
+        IntegrationStatus: {
+            /** Checked At */
+            checked_at?: string | null;
+            /** Configured */
+            configured: boolean;
+            /** Http Status */
+            http_status?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /** Web Url Set */
+            web_url_set?: boolean | null;
+        };
         /** IntegrationTestResult */
         IntegrationTestResult: {
             /** Detail */
             detail: string;
             /** Ok */
             ok: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
             /** Status */
             status?: number | null;
         };
@@ -4108,8 +4156,8 @@ export interface components {
          * @description One item of a listing or search (#242, #383): enough to recognise and pick it.
          *
          *     ``id`` is ready for ``GET /api/v1/lookup/{app}/{id}`` and for the batch print. The texts
-         *     come from the integration and are cut like a label's text; there is no link to the
-         *     integration here, the item view has it.
+         *     come from the integration and are cut like a label's text. ``url`` is the item's page
+         *     under the integration's web address, ``None`` without one (ADR 0033).
          */
         LookupHit: {
             /**
@@ -4142,6 +4190,11 @@ export interface components {
              * @description Spools only: the filament left on the spool, in grams
              */
             remaining_g?: number | null;
+            /**
+             * Url
+             * @description The item's page under the integration's web address; null without one
+             */
+            url?: string | null;
         };
         /**
          * LookupPage
@@ -10751,6 +10804,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsExport"];
+                };
+            };
+        };
+    };
+    integrations_status_api_v1_settings_integrations_status_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

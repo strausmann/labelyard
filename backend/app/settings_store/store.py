@@ -17,6 +17,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -34,8 +35,14 @@ from app.settings_store.registry import (
     ALWAYS_LOCKED,
     INTEGRATIONS,
     SETTINGS,
+    SPOOLMAN_AUTH_MODE_KEY,
+    SPOOLMAN_HEADER_VALUE_KEY,
+    SPOOLMAN_PASSWORD_KEY,
     SettingDef,
-    integration_secret_key,
+    credential_problem,
+    header_name_problem,
+    integration_active_secret_keys,
+    integration_secret_keys,
     integration_url_key,
 )
 from app.sheets.limits import MAX_ACTIVE_LIMIT
@@ -93,6 +100,10 @@ def _strip_userinfo(url: str) -> str:
         return ""
 
 
+_SPOOLMAN_HEADER_NAME_KEY = "integrations.spoolman.header_name"
+_SPOOLMAN_USERNAME_KEY = "integrations.spoolman.username"
+_SPOOLMAN_SENT_SECRET_KEYS = frozenset({SPOOLMAN_PASSWORD_KEY, SPOOLMAN_HEADER_VALUE_KEY})
+
 _SHEET_CAP_KEYS = frozenset({"sheets.max_active", "sheets.max_active_per_type"})
 
 
@@ -133,6 +144,8 @@ def _validate(d: SettingDef, value: Any) -> Any:
         # Printable ASCII only: the value ends up in an HTTP header.
         if len(value) > 4096 or any(not 0x20 <= ord(c) <= 0x7E for c in value):
             raise bad("must be printable ASCII")
+        if d.key in _SPOOLMAN_SENT_SECRET_KEYS and value and (problem := credential_problem(value)):
+            raise bad(problem)
         if d.key == "access.webhook_api_key":
             value = value.strip()
             if is_placeholder_secret(value):
@@ -173,6 +186,12 @@ def _validate(d: SettingDef, value: Any) -> Any:
     # str
     if len(text) > 256:
         raise bad("too long")
+    if d.key == _SPOOLMAN_HEADER_NAME_KEY and text:
+        problem = header_name_problem(text)
+        if problem:
+            raise bad(problem)
+    if d.key == _SPOOLMAN_USERNAME_KEY and ":" in text:
+        raise bad("must not contain a colon")
     if d.key == "general.time_zone":
         try:
             ZoneInfo(text)
@@ -348,7 +367,7 @@ class SettingsStore:
     @staticmethod
     def _url_key_for(secret_key: str) -> str | None:
         for name in INTEGRATIONS:
-            if integration_secret_key(name) == secret_key:
+            if secret_key in integration_secret_keys(name):
                 return integration_url_key(name)
         return None
 
@@ -380,12 +399,24 @@ class SettingsStore:
             else:
                 clean[key] = _validate(d, value)
 
-        # A secret goes only to the URL it was saved with.
+        # A secret goes only to the URL it was saved with; only the secrets that are sent
+        # (Spoolman: the active auth mode, taken from this call or the stored value) count.
+        # A mode switch alone activates a secret too: check it against the URL in force.
         for name in INTEGRATIONS:
-            url_key, sec_key = integration_url_key(name), integration_secret_key(name)
-            if url_key in clean and sec_key and sec_key not in clean:
-                new_url = clean[url_key] or ""
-                self._check_binding(sec_key, new_url)
+            url_key = integration_url_key(name)
+            mode_in_save = name == "spoolman" and SPOOLMAN_AUTH_MODE_KEY in clean
+            if url_key not in clean and not mode_in_save:
+                continue
+            mode_value = (
+                clean[SPOOLMAN_AUTH_MODE_KEY] or SETTINGS[SPOOLMAN_AUTH_MODE_KEY].default
+                if mode_in_save
+                else self.get(SPOOLMAN_AUTH_MODE_KEY)
+            )
+            active = integration_active_secret_keys(name, {SPOOLMAN_AUTH_MODE_KEY: mode_value})
+            effective_url = clean[url_key] if url_key in clean else self.get(url_key)
+            for sec_key in active:
+                if sec_key not in clean:
+                    self._check_binding(sec_key, str(effective_url or ""))
 
         for key, value in clean.items():
             pair_key = self._url_key_for(key)
@@ -465,14 +496,35 @@ class SettingsStore:
 
     # -- test connection ----------------------------------------------------
 
-    def resolve_probe(self, name: str, form: dict[str, Any]) -> tuple[str, str, float]:
-        """Merge unsaved form values over the effective ones: ``(url, secret, timeout)``.
+    def _pick(self, form: dict[str, Any], key: str) -> Any:
+        """The form's value for ``key`` when it is editable, else the effective one."""
+        if key in form and not self.is_locked(key):
+            return _validate(SETTINGS[key], form[key])
+        return self.get(key)
 
-        Raises :class:`SecretRequiredForNewUrlError` when a stored (or environment) secret
-        would be sent to a URL it was not saved with; nothing is sent in that case.
+    def resolve_spoolman_auth_fields(self, form: dict[str, Any]) -> tuple[str, str, str]:
+        """Spoolman's ``(auth_mode, username, header_name)`` for a connection test.
+
+        Form over stored, exactly as ``resolve_probe`` picks the URL; the secrets come from
+        ``resolve_probe`` (inactive ones blank, URL binding checked).
+        """
+        return (
+            str(self._pick(form, SPOOLMAN_AUTH_MODE_KEY) or "none"),
+            str(self._pick(form, _SPOOLMAN_USERNAME_KEY) or ""),
+            str(self._pick(form, _SPOOLMAN_HEADER_NAME_KEY) or ""),
+        )
+
+    def resolve_probe(self, name: str, form: dict[str, Any]) -> tuple[str, dict[str, str], float]:
+        """Merge unsaved form values over the effective ones: ``(url, secrets, timeout)``.
+
+        ``secrets`` maps every secret key of the integration to its value; one that must not
+        be sent (not active for the auth mode) is ``""``, even when a value is stored or typed.
+
+        Raises :class:`SecretRequiredForNewUrlError` when an active stored (or environment)
+        secret would be sent to a URL it was not saved with; nothing is sent in that case.
         """
         prefix = f"integrations.{name}."
-        url_key, sec_key = integration_url_key(name), integration_secret_key(name)
+        url_key = integration_url_key(name)
         timeout_key = f"{prefix}timeout"
         for key in form:
             if key not in SETTINGS:
@@ -482,17 +534,20 @@ class SettingsStore:
                     f"{key}: does not belong to integration {name}", keys=[key]
                 )
 
-        def pick(key: str) -> Any:
-            if key in form and not self.is_locked(key):
-                return _validate(SETTINGS[key], form[key])
-            return self.get(key)
-
+        pick = partial(self._pick, form)
         url = _norm_url(str(pick(url_key) or ""))
         timeout = float(pick(timeout_key))
-        secret = ""
-        if sec_key:
-            if sec_key in form and not self.is_locked(sec_key):
-                secret = _validate(SETTINGS[sec_key], form[sec_key])
+        values = (
+            {SPOOLMAN_AUTH_MODE_KEY: pick(SPOOLMAN_AUTH_MODE_KEY)} if name == "spoolman" else {}
+        )
+        active = integration_active_secret_keys(name, values)
+        secrets: dict[str, str] = {}
+        for sec_key in integration_secret_keys(name):
+            if sec_key not in active:
+                # Never handed out, whatever is stored, locked or typed into the form.
+                secrets[sec_key] = ""
+            elif sec_key in form and not self.is_locked(sec_key):
+                secrets[sec_key] = _validate(SETTINGS[sec_key], form[sec_key])
             elif self.is_locked(sec_key):
                 if not self.is_locked(url_key):
                     # Environment secret without an environment URL: unconfigured.
@@ -500,8 +555,8 @@ class SettingsStore:
                         "the secret comes from the environment; set the URL there too",
                         keys=[sec_key],
                     )
-                secret = str(self._env_raw(SETTINGS[sec_key]))
+                secrets[sec_key] = str(self._env_raw(SETTINGS[sec_key]))
             else:
                 self._check_binding(sec_key, url)
-                secret = self._secrets.get(sec_key, "")
-        return url, secret, timeout
+                secrets[sec_key] = self._secrets.get(sec_key, "")
+        return url, secrets, timeout

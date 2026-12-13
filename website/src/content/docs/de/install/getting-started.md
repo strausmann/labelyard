@@ -90,7 +90,7 @@ curl -X POST http://localhost:8000/api/v1/print \
 
 Die Antwort ist `202` mit einer `job_id`; `GET /api/v1/jobs/<job_id>` zeigt den Zustand. Statt `data` kannst du `"lookup": {"app": "snipeit", "identifier": "123"}` schicken, dann holt sich der Hub den Inhalt des Etiketts aus der App. Den vollständigen Anfragekörper und die Fehlercodes findest du in der [API-Referenz](/de/developers/api/); die interaktive Referenz liegt unter `/docs` eines laufenden Hubs.
 
-Um Snipe-IT, Grocy oder Spoolman für das Nachschlagen anzubinden, öffne **Einstellungen > Integrationen** und trag Adresse und Schlüssel der App ein. Änderungen gelten ab der nächsten Anfrage, ohne Neustart.
+Um Snipe-IT, Grocy oder Spoolman für das Nachschlagen anzubinden, öffne **Einstellungen > Integrationen**, wähl die App und trag im Reiter **Verbindung** Adresse und Schlüssel ein (Spoolman kann auch hinter Basic-Auth oder einem Schlüssel-Header liegen). Änderungen gelten ab der nächsten Anfrage, ohne Neustart.
 
 ## 4. Die Web-App auf dem Handy installieren
 

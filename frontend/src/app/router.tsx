@@ -32,7 +32,8 @@ import { JobsPage } from "../features/jobs/JobsPage";
 import { CartPage } from "../features/lookup/CartPage";
 import { AssetPage, LocPage, LookupPage, ProductPage, SpoolPage } from "../features/lookup/ItemView";
 import { AccessKeys } from "../features/settings/AccessKeys";
-import { Integrations } from "../features/settings/Integrations";
+import { IntegrationsOverview } from "../features/settings/integrations/IntegrationsOverview";
+import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/settings/integrations/IntegrationSettingsPage";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";
@@ -249,7 +250,9 @@ const routeTree = rootRoute.addChildren([
   settingsRoute.addChildren([
     settingsChild("/", General),
     settingsChild("/printers", SettingsPrinters),
-    settingsChild("/integrations", Integrations),
+    settingsChild("/integrations", IntegrationsOverview),
+    settingsChild("/integrations/$app", IntegrationSettingsIndex),
+    settingsChild("/integrations/$app/$tab", IntegrationSettingsPage),
     settingsChild("/access", AccessKeys),
     settingsChild("/jobs", Jobs),
     settingsChild("/system", System),

@@ -31,7 +31,8 @@ async function open(over: Parameters<typeof settingsList>[0] = {}, language: "en
     },
     "GET /api/v1/admin/api-keys": [KEY_ADMIN],
   });
-  await renderApp({ path: "/settings/integrations", info: { integrations: CONFIGURED }, language });
+  const slug = { "Snipe-IT": "snipeit", Grocy: "grocy", Spoolman: "spoolman", Paperless: "paperless" }[app];
+  await renderApp({ path: `/settings/integrations/${slug}/connection`, info: { integrations: CONFIGURED }, language });
   return { card: await screen.findByRole("group", { name: app }), calls };
 }
 
@@ -86,13 +87,6 @@ describe("public web address of an integration (#247)", () => {
   });
 
   // M11 (the approved mockup): the page, the URL block, the badge and the refusal line.
-  it("the page opens with the Public web address callout", async () => {
-    await open();
-    const note = await screen.findByRole("note", { name: "" }).catch(() => screen.getByRole("note"));
-    expect(within(note).getByText("Public web address")).toBeVisible();
-    expect(within(note).getByText(/Without it the hub shows no "Open in" link\. It never changes the address the hub itself uses to reach the integration\./)).toBeVisible();
-  });
-
   it("the URL block comes first, labelled Address the hub uses, with the internal-only hint", async () => {
     const { card } = await open({ "integrations.snipeit.url": { value: "https://example.invalid", is_set: true, locked: true } });
     const boxes = within(card).getAllByRole("textbox");
@@ -143,8 +137,7 @@ describe("public web address of an integration (#247)", () => {
   });
 
   it("Paperless has no web address field (it prints no items)", async () => {
-    await open();
-    const paperless = await screen.findByRole("group", { name: "Paperless" });
+    const { card: paperless } = await open({}, "en", "Paperless");
     expect(within(paperless).queryByRole("textbox", { name: "Public web address" })).toBeNull();
   });
 

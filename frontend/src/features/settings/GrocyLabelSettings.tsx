@@ -38,6 +38,8 @@ import {
   type LabelPrinter,
 } from "./grocyLabel";
 import { SettingField } from "./SettingField";
+import { ACTION_BAR } from "./integrations/styles";
+import { useUnsavedGuard } from "./integrations/useUnsavedGuard";
 
 function useTypeName(): (type: GrocyLabelType) => string {
   const { t } = useLingui();
@@ -189,7 +191,6 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
   const [saved, setSaved] = useState(false);
 
   const enabledView = draft.view(GROCY_LABEL_ENABLED_KEY);
-  if (!enabledView) return null;
 
   const keys = grocyLabelKeys();
   const { values, invalid } = draft.payload(keys);
@@ -200,6 +201,23 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
   const current = Object.fromEntries(keys.map((key) => [key, draft.valueOf(key)]));
   const issues = grocyTargetIssues(current, list, types);
   const required = Object.values(issues).includes("sheet_type_required");
+
+  const doSave = () =>
+    new Promise<boolean>((resolve) => {
+      setSaved(false);
+      // Only what this save sent is settled by it; an edit made while it is on its way stays in the draft.
+      const sent = Object.keys(values);
+      save.mutate(values, {
+        onSuccess: () => {
+          draft.clear(sent);
+          setSaved(true);
+          resolve(true);
+        },
+        onError: () => resolve(false),
+      });
+    });
+  const guard = useUnsavedGuard(changed, { save: doSave, canSave: invalid.length === 0 && !required });
+  if (!enabledView) return null;
   const enabled = Boolean(enabledView.value);
   const publicUrl = String(draft.view("general.public_url")?.value ?? "");
 
@@ -296,20 +314,10 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={ACTION_BAR}>
         <Button
           isDisabled={!changed || invalid.length > 0 || required || save.isPending}
-          onPress={() => {
-            setSaved(false);
-            // Only what this save sent is settled by it; an edit made while it is on its way stays in the draft.
-            const sent = Object.keys(values);
-            save.mutate(values, {
-              onSuccess: () => {
-                draft.clear(sent);
-                setSaved(true);
-              },
-            });
-          }}
+          onPress={() => void doSave()}
           className={PRIMARY_BUTTON}
         >
           {t`Save`}
@@ -318,6 +326,7 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
       </div>
 
       <ConfigBlock publicUrl={publicUrl} />
+      {guard}
     </div>
   );
 }

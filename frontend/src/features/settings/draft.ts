@@ -38,6 +38,9 @@ export function toPayloadValue(view: SettingView, draft: DraftValue): unknown {
   }
 }
 
+/** What `useSettingsDraft` hands out; a field group of a form takes it as one prop. */
+export type SettingsDraft = ReturnType<typeof useSettingsDraft>;
+
 /**
  * The edits of one form: only entries that differ from what the server has are kept, so a
  * save sends exactly what changed and nothing that is locked or secret-and-untouched.

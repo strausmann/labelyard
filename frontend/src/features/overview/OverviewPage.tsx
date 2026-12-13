@@ -6,6 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
+import { RelativeTime } from "../../shell/RelativeTime";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { IntegrationTiles } from "../integrations/IntegrationTiles";
 import type { Notification } from "../notifications/derive";
@@ -219,7 +220,9 @@ export function OverviewPage() {
                     <Link to="/jobs/$jobId" params={{ jobId: job.id }} className="font-bold text-link underline underline-offset-2">
                       {jobLabel(job, t`Label`)}
                     </Link>
-                    <span className="text-small text-ink-2">{name(job.printer_id)}</span>
+                    <span className="text-small text-ink-2">
+                      {name(job.printer_id)} · <RelativeTime iso={job.created_at} />
+                    </span>
                   </span>
                   <StatusBadge state={state.badge} label={state.label} />
                 </li>

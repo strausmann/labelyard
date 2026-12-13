@@ -30,6 +30,24 @@ describe("JobsPage", () => {
     expect(within(list).getByText("Failed")).toBeVisible();
   });
 
+  it("shows the time of each job in the relative format, with the full time in the tooltip (#470)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T14:00:00Z") });
+    try {
+      mockApi({
+        "GET /api/v1/printers": [PRINTER_A],
+        "GET /api/v1/jobs": [mk(1, "done", "2026-12-12T12:00:00Z"), mk(2, "done", "2026-11-28T08:15:00Z")],
+      });
+      await renderApp({ path: "/jobs", info: { time_zone: "Europe/Berlin" } });
+      const list = await screen.findByRole("list", { name: "Jobs" });
+      const times = await within(list).findAllByText(/ago|Nov/);
+      expect(times.map((t) => t.textContent)).toEqual(["2 h ago", "28 Nov, 09:15"]);
+      expect(times[0]).toHaveAttribute("datetime", "2026-12-12T12:00:00Z");
+      expect(times[0]!.getAttribute("title")).toContain("13:00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("filters by state through the API", async () => {
     const { calls } = mockApi({ "GET /api/v1/printers": [PRINTER_A], "GET /api/v1/jobs": [] });
     await renderApp({ path: "/jobs" });

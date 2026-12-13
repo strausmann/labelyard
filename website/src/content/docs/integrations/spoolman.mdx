@@ -7,11 +7,23 @@ import { Image } from "astro:assets";
 import samples from "../../../assets/spoolman/spoolman-swatch-samples.png";
 import swatchSamples from "../../../assets/spoolman/spoolman-swatch-label-samples.png";
 
-The Spoolman plugin looks up spools in your Spoolman and prints their labels, with a QR code that leads back to the spool. Spoolman needs no API key.
+The Spoolman plugin looks up spools in your Spoolman and prints their labels, with a QR code that leads back to the spool. Spoolman itself needs no API key; if a reverse proxy in front of it asks for a sign-in, the hub can send Basic auth or one key header.
 
 ## Setup
 
-Open **Settings > Integrations > Spoolman**, enter the Spoolman address and test the connection. Or set `LABELYARD_SPOOLMAN_URL`. Optional: enter the **Public web address** of Spoolman, the address people open, so spools show an "Open in Spoolman" link and printed codes lead there. See [Public web address](/integrations/#public-web-address).
+Open **Settings > Integrations > Spoolman**, enter the Spoolman address on the **Connection** tab and test the connection. Or set `LABELYARD_SPOOLMAN_URL`. Optional: enter the **Public web address** of Spoolman, the address people open, so spools show an "Open in Spoolman" link and printed codes lead there. See [Public web address](/integrations/#public-web-address).
+
+### Authentication
+
+Under **Authentication** on the **Connection** tab choose how the hub signs in to Spoolman:
+
+| Mode | The hub sends | Use it when |
+|---|---|---|
+| **None** (default) | nothing | Spoolman is open inside your network |
+| **Basic auth** | `Authorization: Basic` built from **Username** and **Password** | a proxy in front of Spoolman asks for a login |
+| **Key header** | the **Header name** you give, with the **Header value** | a proxy expects a key in a header, for example `X-Access-Key` |
+
+Only the fields of the chosen mode are used. The variables are `LABELYARD_SPOOLMAN_AUTH_MODE` (`none`, `basic` or `header`), `LABELYARD_SPOOLMAN_USERNAME`, `LABELYARD_SPOOLMAN_PASSWORD`, `LABELYARD_SPOOLMAN_HEADER_NAME` and `LABELYARD_SPOOLMAN_HEADER_VALUE`. The password and the header value are secrets: stored sealed, never shown again, and bound to the Spoolman address they were saved with, so enter them again when you change the address. The test button reports **Access denied** when Spoolman or the proxy refuses the sign-in. Details: [ADR 0073](https://github.com/strausmann/labelyard/blob/main/docs/decisions/0073-spoolman-authentication-modes.md).
 
 ## Printing
 
@@ -133,7 +145,7 @@ The hub also draws it when you print a spool in another layout and Spoolman retu
 
 ### Material and filament name
 
-By default the swatch label's bar shows the filament's material and the line under it the filament name. If your Spoolman keeps the product in the name, swap them: **Settings > Integrations > Spoolman > Label fields > Bar shows**, or set `LABELYARD_SPOOLMAN_LABEL_TITLE_SOURCE` to `name`. The Classic and Tower labels do not follow this setting: they always print the filament name on line 2 and the material on line 3.
+By default the swatch label's bar shows the filament's material and the line under it the filament name. If your Spoolman keeps the product in the name, swap them: **Settings > Integrations > Spoolman > Labels > Label fields > Bar shows**, or set `LABELYARD_SPOOLMAN_LABEL_TITLE_SOURCE` to `name`. The Classic and Tower labels do not follow this setting: they always print the filament name on line 2 and the material on line 3.
 
 ### Extra fields
 
@@ -147,7 +159,7 @@ The nozzle temperature (`ET`) comes from Spoolman's extra field, else from the f
 | Drying temperature | `drying_condiftions_temp` | filament |
 | Drying time | `drying_condiftions_time` | filament |
 
-If your Spoolman uses other keys, change them under **Settings > Integrations > Spoolman > Label fields**. An empty key reads nothing. Create these extra fields in Spoolman as number fields (integer or float) or as ranges; a text field holds its number as text, and the hub leaves that row out. A value that is not in the shape of its field, or a range entered high to low, leaves only its own row out.
+If your Spoolman uses other keys, change them under **Settings > Integrations > Spoolman > Labels > Label fields**. An empty key reads nothing. Create these extra fields in Spoolman as number fields (integer or float) or as ranges; a text field holds its number as text, and the hub leaves that row out. A value that is not in the shape of its field, or a range entered high to low, leaves only its own row out.
 
 ### Where it fits
 

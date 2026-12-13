@@ -165,11 +165,13 @@ LOOKUP_PAGE_MAX = 10_000
         "against vendor, filament name, material, location and lot number.  "
         "An integration that cannot list its items answers 404 "
         "``integration_search_unsupported``; errors otherwise map like the item lookup.  "
-        "The hits carry no links: ``GET /api/v1/lookup/{app}/{id}`` has them."
+        "Each hit's ``url`` is the item's page under the integration's web address, ``null`` "
+        "without one."
     ),
 )
 async def search(
     app: AppLiteral,
+    request: Request,
     _auth: ReadAuthDep,
     q: Annotated[str, Query(max_length=LOOKUP_QUERY_MAX, description="Words to match")] = "",
     page: Annotated[int, Query(ge=1, le=LOOKUP_PAGE_MAX)] = 1,
@@ -189,7 +191,7 @@ async def search(
         ) from exc
     return LookupPage(
         app=app,
-        items=list(found.hits),
+        items=[h.model_copy(update={"url": _public_link(app, h.url, request)}) for h in found.hits],
         page=page,
         page_size=page_size,
         total=found.total,

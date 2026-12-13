@@ -163,7 +163,51 @@ Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sper
 
 Standard: leer
 
-Basisadresse von Spoolman. Spoolman braucht keinen Schlüssel.
+Basisadresse von Spoolman. Spoolman selbst braucht keinen Schlüssel; für einen Proxy davor siehe die Anmeldeeinstellungen darunter.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_SPOOLMAN_AUTH_MODE`
+
+Standard: `none`
+
+Wie sich der Hub bei Spoolman anmeldet: `none` (Standard), `basic` (Benutzername und Passwort) oder `header` (ein Schlüssel-Header). Gesendet werden nur die Felder des gewählten Modus.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_SPOOLMAN_USERNAME`
+
+Standard: leer
+
+Benutzername für Basic-Auth bei Spoolman. Ohne Doppelpunkt.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_SPOOLMAN_PASSWORD`
+
+Standard: leer
+
+Passwort für Basic-Auth bei Spoolman. Ein Geheimnis, gebunden an die Spoolman-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.
+
+Geheim: wird nie protokolliert oder angezeigt.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_SPOOLMAN_HEADER_NAME`
+
+Standard: leer
+
+Name des Schlüssel-Headers, den der Hub im Modus `header` an Spoolman sendet, zum Beispiel `X-Access-Key`. Ein HTTP-Token mit höchstens 64 Zeichen; Header, die der Client selbst setzt (`Host`, `Cookie`, `Accept` und ähnliche), werden abgelehnt.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_SPOOLMAN_HEADER_VALUE`
+
+Standard: leer
+
+Wert des Schlüssel-Headers im Modus `header`. Ein Geheimnis, gebunden an die Spoolman-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.
+
+Geheim: wird nie protokolliert oder angezeigt.
 
 Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
 

@@ -3821,6 +3821,11 @@
             "title": "Source Url",
             "type": "string"
           },
+          "time_zone": {
+            "description": "The hub's IANA time zone (setting ``general.time_zone``). Public display setting: the web app shows relative times such as 'Yesterday 14:02' in it.",
+            "title": "Time Zone",
+            "type": "string"
+          },
           "version": {
             "title": "Version",
             "type": "string"
@@ -3834,6 +3839,7 @@
           "source_url",
           "default_language",
           "display_name",
+          "time_zone",
           "auth",
           "features",
           "integrations"
@@ -3929,6 +3935,71 @@
         "title": "InstallRequest",
         "type": "object"
       },
+      "IntegrationStatus": {
+        "description": "One integration tile: whether it has a URL and what the last probe found.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "connected",
+              "not_configured",
+              "access_denied",
+              "not_reachable",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "web_url_set": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Web Url Set"
+          }
+        },
+        "required": [
+          "name",
+          "configured",
+          "state"
+        ],
+        "title": "IntegrationStatus",
+        "type": "object"
+      },
       "IntegrationTestResult": {
         "properties": {
           "detail": {
@@ -3938,6 +4009,17 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "connected",
+              "not_configured",
+              "access_denied",
+              "not_reachable",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
           },
           "status": {
             "anyOf": [
@@ -3953,7 +4035,8 @@
         },
         "required": [
           "ok",
-          "detail"
+          "detail",
+          "outcome"
         ],
         "title": "IntegrationTestResult",
         "type": "object"
@@ -4395,7 +4478,7 @@
         "type": "object"
       },
       "LookupHit": {
-        "description": "One item of a listing or search (#242, #383): enough to recognise and pick it.\n\n``id`` is ready for ``GET /api/v1/lookup/{app}/{id}`` and for the batch print. The texts\ncome from the integration and are cut like a label's text; there is no link to the\nintegration here, the item view has it.",
+        "description": "One item of a listing or search (#242, #383): enough to recognise and pick it.\n\n``id`` is ready for ``GET /api/v1/lookup/{app}/{id}`` and for the batch print. The texts\ncome from the integration and are cut like a label's text. ``url`` is the item's page\nunder the integration's web address, ``None`` without one (ADR 0033).",
         "properties": {
           "colors": {
             "description": "Spools only: the filament colours as RRGGBB codes (several: multi-colour)",
@@ -4450,6 +4533,18 @@
             ],
             "description": "Spools only: the filament left on the spool, in grams",
             "title": "Remaining G"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item's page under the integration's web address; null without one",
+            "title": "Url"
           }
         },
         "required": [
@@ -13992,7 +14087,7 @@
     },
     "/api/v1/lookup/{app}": {
       "get": {
-        "description": "One page of the integration's items, newest first, for picking several to print (#242, #383).  A blank ``q`` lists them all.  Spoolman matches every word of ``q`` against the spool id (a number, ``#12`` for the id only, ``41-50`` for a range) and against vendor, filament name, material, location and lot number.  An integration that cannot list its items answers 404 ``integration_search_unsupported``; errors otherwise map like the item lookup.  The hits carry no links: ``GET /api/v1/lookup/{app}/{id}`` has them.",
+        "description": "One page of the integration's items, newest first, for picking several to print (#242, #383).  A blank ``q`` lists them all.  Spoolman matches every word of ``q`` against the spool id (a number, ``#12`` for the id only, ``41-50`` for a range) and against vendor, filament name, material, location and lot number.  An integration that cannot list its items answers 404 ``integration_search_unsupported``; errors otherwise map like the item lookup.  Each hit's ``url`` is the item's page under the integration's web address, ``null`` without one.",
         "operationId": "search_api_v1_lookup__app__get",
         "parameters": [
           {
@@ -16989,6 +17084,58 @@
           }
         ],
         "summary": "Export the non-secret, non-locked settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/integrations/status": {
+      "get": {
+        "operationId": "integrations_status_api_v1_settings_integrations_status_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IntegrationStatus"
+                  },
+                  "title": "Response Integrations Status Api V1 Settings Integrations Status Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "State of every integration (cached for 60 s)",
         "tags": [
           "settings"
         ]

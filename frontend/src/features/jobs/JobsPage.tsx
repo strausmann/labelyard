@@ -9,8 +9,9 @@ import { StatusBadge } from "../../shell/StatusBadge";
 import { usePrinters } from "../printers/api";
 import { useJobStateBadge } from "../printers/model";
 import { useJobs, type Job } from "./api";
+import { RelativeTime } from "../../shell/RelativeTime";
 import { HeldRuns } from "./HeldRuns";
-import { formatTime, JOB_FILTERS, type JobFilter } from "./model";
+import { JOB_FILTERS, type JobFilter } from "./model";
 import { usePageJobStatus } from "./pageJobText";
 import { useJobTitle } from "./useJobTitle";
 
@@ -90,7 +91,7 @@ function JobRow({ job, printerName }: { job: Job; printerName: string }) {
           {title ?? t`Label`}
         </Link>
         <span className="truncate text-small text-ink-2">
-          {printerName} · {formatTime(job.created_at)}
+          {printerName} · <RelativeTime iso={job.created_at} />
         </span>
         {status && <span className={`truncate text-small ${status.stopped ? "font-bold text-bad" : ""}`}>{status.text}</span>}
       </span>

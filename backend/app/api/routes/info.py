@@ -5,7 +5,7 @@
 
 ``GET /api/v1/info`` is public by design: the web shell and the sign-in screen need
 version, default language and auth hints before anyone is signed in. It returns
-build info and booleans only, never a secret.
+build info, booleans and display settings, never a secret.
 """
 
 from __future__ import annotations
@@ -78,6 +78,7 @@ async def get_info(request: Request, db: SessionDep) -> Info:
         source_url=source_url(HUB_REPO_URL, HUB_VERSION, HUB_REVISION),
         default_language=cast(Literal["en", "de"], language if language in ("en", "de") else "en"),
         display_name=str(store.get("general.display_name")),
+        time_zone=str(store.get("general.time_zone")),
         auth=InfoAuth(
             sso_configured=bool(settings.sso_trust_token),
             bootstrap_open=bootstrap_open,

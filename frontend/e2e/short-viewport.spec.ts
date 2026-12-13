@@ -825,7 +825,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
 
       test("web_url field stays in view with the keyboard open", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/spoolman/connection");
         // Spoolman has no web address in the e2e hub, so its field is empty and editable (Snipe-IT's comes from the container).
         const card = page.getByRole("group", { name: "Spoolman" });
         const field = card.getByRole("textbox", { name: "Public web address" });
@@ -843,9 +843,42 @@ test.describe("short viewport (on-screen keyboard)", () => {
         // Nothing was saved: the next test loads the page again with the stored values.
       });
 
+      /** Focusing a field (Tab or a tap) scrolls it into view; a sticky Save bar must not end up on top of it. */
+      async function expectFocusClearsSaveBar(field: Locator, scope: Locator, name: string) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await keyboard(mode);
+        await field.focus();
+        await expect(field).toBeFocused();
+        // The browser's focus scroll may animate or settle after a frame.
+        await expect
+          .poll(async () => {
+            const box = await field.boundingBox();
+            const bar = await scope.locator(".action-bar").boundingBox();
+            return box && bar ? bar.y - (box.y + box.height) : -1;
+          }, { message: `${name} ends above the top of the Save bar` })
+          .toBeGreaterThanOrEqual(-1);
+      }
+
+      test("Save bar: focusing the lowest field of the Spoolman connection scrolls it fully above the bar", async () => {
+        test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
+        await prepare(mode);
+        await page.goto("/settings/integrations/spoolman/connection");
+        const card = page.getByRole("group", { name: "Spoolman" });
+        await expectFocusClearsSaveBar(card.getByRole("textbox", { name: "Public web address" }), card, "the public web address field");
+      });
+
+      test("Save bar: focusing the lowest field of the Grocy labels scrolls it fully above the bar", async () => {
+        test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
+        await prepare(mode);
+        await page.goto("/settings/integrations/grocy/labels");
+        const panel = page.getByRole("group", { name: "Grocy labels" });
+        const lowest = panel.getByRole("button", { name: /Printer$/ }).last();
+        await expectFocusClearsSaveBar(lowest, panel, "the last printer select");
+      });
+
       test("Grocy labels: a printer list and the Save button can be brought into sight (inline panel, page scrolls)", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const recipe = panel.getByRole("group", { name: "Recipe" });
         const printer = recipe.getByRole("button", { name: /Printer$/ });
@@ -875,7 +908,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
 
       test("Grocy labels: the sheet type list of a page printer and the Save button can be brought into sight", async () => {
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const battery = panel.getByRole("group", { name: "Battery" });
         const printer = battery.getByRole("button", { name: /Printer$/ });
@@ -899,17 +932,21 @@ test.describe("short viewport (on-screen keyboard)", () => {
       test("Select: with the keyboard up, a select near the bottom shows its trigger and first option in sight", async () => {
         test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
         await prepare(mode);
-        await page.goto("/settings/integrations");
+        await page.goto("/settings/integrations/grocy/labels");
         const panel = page.getByRole("group", { name: "Grocy labels" });
         const printer = panel.getByRole("group", { name: "Recipe" }).getByRole("button", { name: /Printer$/ });
         await printer.scrollIntoViewIfNeeded();
         await coverWithKeyboard(page, mode.visible!);
-        // Place the trigger deterministically just above the keyboard, so the list has to open upwards.
-        const placed = await printer.boundingBox();
+        // The Save bar of the form sticks just above the keyboard and covers what lies under it (a click would hit the bar).
+        // The lowest place a person can reach a select is therefore just above that bar.
         const view = await visible(page);
-        await page.evaluate((dy) => window.scrollBy(0, dy), placed!.y + placed!.height - (view.bottom - 10));
+        const barTop = (await panel.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
+        const floor = Math.min(view.bottom, barTop);
+        // Place the trigger deterministically just above that floor, so the list has to open upwards.
+        const placed = await printer.boundingBox();
+        await page.evaluate((dy) => window.scrollBy(0, dy), placed!.y + placed!.height - (floor - 10));
         // A mispositioned run fails here, not later.
-        await expectWithin(printer, view.bottom - 60, view.bottom, "the Printer select");
+        await expectWithin(printer, floor - 60, floor, "the Printer select");
         await printer.click();
         await expectInSight(page, printer, "the Printer select");
         await expectInSight(page, page.locator('[role="option"]').first(), "the first printer option");

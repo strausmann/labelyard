@@ -61,8 +61,8 @@ async def test_probe_reads_at_most_64_kib(monkeypatch: pytest.MonkeyPatch) -> No
             yield b"x" * CHUNK
 
     _use_transport(monkeypatch, lambda request: httpx.Response(200, content=body()))
-    ok, status, detail = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
-    assert (ok, status, detail) == (True, 200, "ok")
+    result = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
+    assert (result.ok, result.status, result.detail) == (True, 200, "ok")
     assert counter.sent <= PROBE_MAX_BODY_BYTES + CHUNK
 
 
@@ -80,10 +80,10 @@ async def test_probe_refuses_a_compressed_body(monkeypatch: pytest.MonkeyPatch) 
             content=_streamed(b"\x1f\x8b not really gzip"),
         ),
     )
-    ok, status, detail = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
-    assert ok is False
-    assert status == 200
-    assert detail == "probe_compressed_body"
+    result = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
+    assert result.ok is False
+    assert result.status == 200
+    assert result.detail == "probe_compressed_body"
 
 
 async def test_probe_accepts_identity_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,7 +93,8 @@ async def test_probe_accepts_identity_encoding(monkeypatch: pytest.MonkeyPatch) 
             200, headers={"Content-Encoding": "identity"}, content=_streamed(b"{}")
         ),
     )
-    assert await probe_integration("grocy", url=URL, secret="s", timeout=5.0) == (True, 200, "ok")
+    result = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
+    assert (result.ok, result.status, result.detail) == (True, 200, "ok")
 
 
 async def test_probe_sends_identity_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -122,19 +123,16 @@ async def test_probe_deadline_covers_the_whole_read(monkeypatch: pytest.MonkeyPa
     started = time.monotonic()
     # The test's own bound: without the probe's deadline the read never ends.
     async with asyncio.timeout(10 * timeout):
-        ok, status, detail = await probe_integration("grocy", url=URL, secret="s", timeout=timeout)
+        result = await probe_integration("grocy", url=URL, secret="s", timeout=timeout)
     elapsed = time.monotonic() - started
-    assert (ok, status, detail) == (False, None, "timeout")
+    assert (result.ok, result.status, result.detail) == (False, None, "timeout")
     assert elapsed < 1.5 * timeout
 
 
 async def test_probe_non_2xx_keeps_its_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     _use_transport(monkeypatch, lambda request: httpx.Response(401, content=_streamed(b"nope")))
-    assert await probe_integration("grocy", url=URL, secret="s", timeout=5.0) == (
-        False,
-        401,
-        "HTTP 401",
-    )
+    result = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
+    assert (result.ok, result.status, result.detail) == (False, 401, "HTTP 401")
 
 
 async def test_probe_connection_error_names_the_class_only(
@@ -144,7 +142,8 @@ async def test_probe_connection_error_names_the_class_only(
         raise httpx.ConnectError("connect to grocy.example.invalid failed")
 
     _use_transport(monkeypatch, handler)
-    assert await probe_integration("grocy", url=URL, secret="s", timeout=5.0) == (
+    result = await probe_integration("grocy", url=URL, secret="s", timeout=5.0)
+    assert (result.ok, result.status, result.detail) == (
         False,
         None,
         "connection failed (ConnectError)",

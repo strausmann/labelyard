@@ -5,9 +5,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, RootModel
+
+from app.settings_store.probes import ProbeOutcome
 
 
 class SettingView(BaseModel):
@@ -37,6 +40,19 @@ class IntegrationTestResult(BaseModel):
     ok: bool
     status: int | None = None
     detail: str
+    outcome: ProbeOutcome
+
+
+class IntegrationStatus(BaseModel):
+    """One integration tile: whether it has a URL and what the last probe found."""
+
+    name: str
+    configured: bool
+    state: ProbeOutcome
+    http_status: int | None = None
+    checked_at: datetime | None = None
+    # None for Paperless, which has no separate web address.
+    web_url_set: bool | None = None
 
 
 class SettingsExport(RootModel[dict[str, Any]]):
