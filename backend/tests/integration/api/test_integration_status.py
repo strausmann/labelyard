@@ -15,6 +15,7 @@ import respx
 from app.config import get_settings
 from app.models.api_key import ApiKey
 
+FAKE_PASSWORD = "fake-password-value-for-tests"
 STATUS = "/api/v1/settings/integrations/status"
 GROCY = "https://grocy.example.invalid"
 SNIPE = "https://snipeit.example.invalid"
@@ -178,7 +179,7 @@ async def test_spoolman_status_sends_its_credentials(client) -> None:
             "integrations.spoolman.url": SPOOL,
             "integrations.spoolman.auth_mode": "basic",
             "integrations.spoolman.username": "u",
-            "integrations.spoolman.password": "p4ss-test",
+            "integrations.spoolman.password": FAKE_PASSWORD,
         },
     )
     with respx.mock() as router:

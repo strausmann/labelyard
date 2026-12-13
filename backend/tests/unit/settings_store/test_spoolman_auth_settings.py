@@ -21,6 +21,7 @@ from app.settings_store.registry import (
     integration_secret_keys,
 )
 
+FAKE_PASSWORD = "fake-password-value-for-tests"
 KEY_A = b"test-secret-key-0123456789abcdef"
 URL = "https://spool.example.invalid"
 OTHER_URL = "https://other.example.invalid"
@@ -102,7 +103,7 @@ async def test_url_change_requires_active_secret(
     store, async_session_factory, mode, secret_key
 ) -> None:
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: mode, secret_key: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: mode, secret_key: FAKE_PASSWORD})
         with pytest.raises(SecretRequiredForNewUrlError) as exc:
             await store.set_many(s, {URL_KEY: OTHER_URL})
     assert exc.value.keys == [secret_key]
@@ -110,7 +111,7 @@ async def test_url_change_requires_active_secret(
 
 async def test_inactive_secret_does_not_block_url_change(store, async_session_factory) -> None:
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
         await store.set_many(s, {MODE: "none"})
         await store.set_many(s, {URL_KEY: OTHER_URL})  # accepted: mode none, secret inactive
         # switching back activates the password bound to the OLD url: refused (I2)
@@ -119,15 +120,15 @@ async def test_inactive_secret_does_not_block_url_change(store, async_session_fa
         assert exc.value.keys == [PASSWORD]
         assert store.get(MODE) == "none"
         # with the password entered again it is bound to the new URL and accepted
-        await store.set_many(s, {MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {MODE: "basic", PASSWORD: FAKE_PASSWORD})
     assert store.get(MODE) == "basic"
-    assert store.get(PASSWORD) == "p4ss-test"
+    assert store.get(PASSWORD) == FAKE_PASSWORD
 
 
 async def test_mode_change_in_same_call_counts(store, async_session_factory) -> None:
     third = "https://third.example.invalid"
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
         # switching to none and moving the URL in one call is fine
         await store.set_many(s, {URL_KEY: OTHER_URL, MODE: "none"})
         # the reverse: moving the URL and switching to basic with the stale password is refused
@@ -147,14 +148,14 @@ async def test_probe_refuses_active_secret_on_new_url(
     store, async_session_factory, mode, secret_key
 ) -> None:
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: mode, secret_key: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: mode, secret_key: FAKE_PASSWORD})
     with pytest.raises(SecretRequiredForNewUrlError):
         store.resolve_probe("spoolman", {URL_KEY: OTHER_URL})
 
 
 async def test_probe_ignores_inactive_secret_on_new_url(store, async_session_factory) -> None:
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
     url, secrets, _ = store.resolve_probe("spoolman", {URL_KEY: OTHER_URL, MODE: "none"})
     assert url == OTHER_URL
     assert secrets == {PASSWORD: "", HEADER_VALUE: ""}  # inactive and bound elsewhere: not sent
@@ -163,30 +164,30 @@ async def test_probe_ignores_inactive_secret_on_new_url(store, async_session_fac
 async def test_env_locks_spoolman_auth(monkeypatch, store) -> None:
     monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", URL)
     monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "basic")
-    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", "p4ss-test")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", FAKE_PASSWORD)
     get_settings.cache_clear()
     assert store.is_locked(MODE) and store.is_locked(PASSWORD)
     assert store.get(MODE) == "basic"
-    assert store.get(PASSWORD) == "p4ss-test"
+    assert store.get(PASSWORD) == FAKE_PASSWORD
 
 
 async def test_secret_needs_url_first_for_spoolman(store, async_session_factory) -> None:
     async with async_session_factory() as s:
         for key in (PASSWORD, HEADER_VALUE):
             with pytest.raises(UrlRequiredForSecretError):
-                await store.set_many(s, {key: "p4ss-test"})
+                await store.set_many(s, {key: FAKE_PASSWORD})
 
 
 async def test_resolve_probe_returns_all_secrets(store, async_session_factory) -> None:
-    form = {URL_KEY: URL, MODE: "basic", USER: "u", PASSWORD: "p4ss-test"}
+    form = {URL_KEY: URL, MODE: "basic", USER: "u", PASSWORD: FAKE_PASSWORD}
     url, secrets, timeout = store.resolve_probe("spoolman", form)
     assert url == URL and timeout == 5.0
-    assert secrets == {PASSWORD: "p4ss-test", HEADER_VALUE: ""}
+    assert secrets == {PASSWORD: FAKE_PASSWORD, HEADER_VALUE: ""}
 
 
 async def test_probe_blanks_inactive_secret_same_url(store, async_session_factory) -> None:
     async with async_session_factory() as s:
-        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: "p4ss-test"})
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
         await store.set_many(s, {MODE: "header", HEADER_VALUE: "k3y-test"})
     _, secrets, _ = store.resolve_probe("spoolman", {})
     assert secrets == {PASSWORD: "", HEADER_VALUE: "k3y-test"}
@@ -198,7 +199,7 @@ async def test_probe_blanks_inactive_secret_same_url(store, async_session_factor
 async def test_probe_blanks_inactive_env_secret(monkeypatch, store) -> None:
     monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", URL)
     monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "header")
-    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", "p4ss-test")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", FAKE_PASSWORD)
     monkeypatch.setenv("LABELYARD_SPOOLMAN_HEADER_VALUE", "k3y-test")
     get_settings.cache_clear()
     _, secrets, _ = store.resolve_probe("spoolman", {})

@@ -18,6 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+const FAKE_PASSWORD = "fake-password-value-for-tests";
 const PATH = "/settings/integrations/spoolman/connection";
 const KEY = (suffix: string) => `integrations.spoolman.${suffix}`;
 const TEST_ROUTE = "POST /api/v1/settings/integrations/spoolman/test";
@@ -137,18 +138,18 @@ describe("the mode that is not chosen", () => {
 
 describe("sealed secrets", () => {
   it("never put a value into the page, even one the server should not have sent", async () => {
-    const { card } = await open({ ...BASIC, [KEY("password")]: { is_set: true, value: "p4ss-test" } });
+    const { card } = await open({ ...BASIC, [KEY("password")]: { is_set: true, value: FAKE_PASSWORD } });
     expect(within(card).getByLabelText("Password")).toHaveValue("");
-    expect(document.body.textContent).not.toContain("p4ss-test");
-    expect(document.body.innerHTML).not.toContain("p4ss-test");
+    expect(document.body.textContent).not.toContain(FAKE_PASSWORD);
+    expect(document.body.innerHTML).not.toContain(FAKE_PASSWORD);
   });
 
   it("send a typed replacement, and only that", async () => {
     const { card, calls } = await open(BASIC);
-    await userEvent.type(within(card).getByLabelText("Password"), "n3w-p4ss-test");
+    await userEvent.type(within(card).getByLabelText("Password"), `new-${FAKE_PASSWORD}`);
     await userEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("password")]: "n3w-p4ss-test" });
+    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("password")]: `new-${FAKE_PASSWORD}` });
   });
 
   it("Remove saved value clears the secret on save", async () => {
@@ -285,7 +286,7 @@ describe("a new address and the secret bound to the old one", () => {
     await retype(card);
     expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
     expect(within(card).getByText("This secret is saved for the old URL. Enter it again to use the new URL.")).toBeVisible();
-    await userEvent.type(within(card).getByLabelText("Password"), "p4ss-test");
+    await userEvent.type(within(card).getByLabelText("Password"), FAKE_PASSWORD);
     expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
@@ -317,7 +318,7 @@ describe("a new address and the secret bound to the old one", () => {
     expect(within(card).getByLabelText("Password")).toBeRequired();
     expect(within(card).queryByRole("alert")).toBeNull();
     expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.type(within(card).getByLabelText("Password"), "p4ss-test");
+    await userEvent.type(within(card).getByLabelText("Password"), FAKE_PASSWORD);
     expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled();
   });
 });

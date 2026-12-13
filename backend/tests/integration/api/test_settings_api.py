@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 from uuid import uuid4
 
 import app.models  # noqa: F401
@@ -16,6 +17,7 @@ from app.config import get_settings
 from app.models.api_key import ApiKey
 from sqlalchemy import select
 
+FAKE_PASSWORD = "fake-password-value-for-tests"
 FAKE_TOKEN = "fake-token-value-for-tests"
 GROCY = "https://grocy.example.invalid"
 SECRET_KEY = "integrations.grocy.api_key"
@@ -491,7 +493,7 @@ async def test_spoolman_test_sends_the_auth_of_the_form(client) -> None:
             "integrations.spoolman.url": host,
             "integrations.spoolman.auth_mode": "basic",
             "integrations.spoolman.username": "u",
-            "integrations.spoolman.password": "p4ss-test",
+            "integrations.spoolman.password": FAKE_PASSWORD,
         }
     }
     url = "/api/v1/settings/integrations/spoolman/test"
@@ -499,8 +501,11 @@ async def test_spoolman_test_sends_the_auth_of_the_form(client) -> None:
         route = router.get(f"{host}/api/v1/info").respond(200, json={})
         resp = await client.post(url, json=body)
         assert resp.json() == {"ok": True, "status": 200, "detail": "ok", "outcome": "connected"}
-        assert route.calls.last.request.headers["Authorization"] == "Basic dTpwNHNzLXRlc3Q="
-        assert "p4ss-test" not in resp.text
+        assert (
+            route.calls.last.request.headers["Authorization"]
+            == "Basic " + base64.b64encode(f"u:{FAKE_PASSWORD}".encode()).decode()
+        )
+        assert FAKE_PASSWORD not in resp.text
 
         body["values"]["integrations.spoolman.auth_mode"] = "header"
         body["values"]["integrations.spoolman.header_name"] = "X-Api-Key"
