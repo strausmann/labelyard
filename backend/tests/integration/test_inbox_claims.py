@@ -443,12 +443,72 @@ async def test_finish_publishes_nothing_on_rollback(
     assert row is not None and row.claim_id == claim_id  # nothing was removed
 
 
-async def test_finish_publishes_nothing_when_nothing_changed(session: AsyncSession) -> None:
+async def test_finish_of_an_unprinted_claim_releases_and_publishes_updated(
+    session: AsyncSession,
+) -> None:
     item_id = await _park(session)
     claim_id, _ = await claim_lines(session, [LineRef(item_id, 1)], now=NOW)
+    before = await _revision(session)
     bus = _Bus()
     await finish_print(session, claim_id, [], job_ids=[], now=NOW, bus=bus)  # type: ignore[arg-type]
-    assert bus.events == []
+    assert await _revision(session) == before + 1
+    (event,) = bus.events
+    assert event.data["reason"] == "updated" and event.data["item_ids"] == [str(item_id)]
+
+
+async def test_claim_moves_the_revision_and_publishes_updated_after_commit(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park(session)
+    before = await _revision(session)
+    bus = _Bus()
+    await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=bus)  # type: ignore[arg-type]
+    assert await _revision(session) == before + 1
+    (event,) = bus.events
+    assert event.event_type == "inbox.changed" and event.data["reason"] == "updated"
+    assert event.data["item_ids"] == [str(item_id)]
+    assert event.data["revision"] == before + 1
+
+
+async def test_refused_claim_moves_no_revision_and_publishes_nothing(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park(session)
+    await claim_lines(session, [LineRef(item_id, 1)], now=NOW)
+    before = await _revision(session)
+    bus = _Bus()
+    with pytest.raises(InboxItemPrintingError):
+        await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=bus)  # type: ignore[arg-type]
+    assert await _revision(session) == before and bus.events == []
+
+
+async def test_release_moves_the_revision_and_publishes_updated(session: AsyncSession) -> None:
+    item_id = await _park(session)
+    claim_id, _ = await claim_lines(session, [LineRef(item_id, 1)], now=NOW)
+    before = await _revision(session)
+    bus = _Bus()
+    assert await release_claim(session, claim_id, bus=bus) == 1  # type: ignore[arg-type]
+    assert await _revision(session) == before + 1
+    (event,) = bus.events
+    assert event.data["reason"] == "updated" and event.data["item_ids"] == [str(item_id)]
+    # releasing again changes nothing: no bump, no event
+    assert await release_claim(session, claim_id, bus=bus) == 0  # type: ignore[arg-type]
+    assert await _revision(session) == before + 1 and len(bus.events) == 1
+
+
+async def test_second_device_with_the_pre_claim_version_gets_printing(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park(session)
+    await claim_lines(session, [LineRef(item_id, 1)], now=NOW)
+    with pytest.raises(InboxItemPrintingError):
+        await claim_lines(session, [LineRef(item_id, 1)], now=NOW + timedelta(minutes=1))
+
+
+async def test_stale_version_on_an_unclaimed_line_is_still_changed(session: AsyncSession) -> None:
+    item_id = await _park(session)
+    with pytest.raises(InboxItemChangedError):
+        await claim_lines(session, [LineRef(item_id, 9)], now=NOW)
 
 
 async def test_apply_printed_runs_in_the_callers_transaction(session: AsyncSession) -> None:

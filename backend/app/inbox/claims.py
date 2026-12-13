@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from app.inbox.events import inbox_summary, publish_changed
+from app.inbox.events import ChangeReason, inbox_summary, publish_changed
 from app.inbox.layouts import InboxApiError
 from app.inbox.service import (
     InboxItemChangedError,
@@ -96,6 +96,8 @@ class FinishResult:
     removed: list[UUID] = field(default_factory=list)
     reduced: list[UUID] = field(default_factory=list)
     """Partly printed lines: ``copies`` dropped to the remainder."""
+    released: list[UUID] = field(default_factory=list)
+    """Claimed lines that stay: their claim was given back (a version bump)."""
 
 
 def _claimed(row: InboxItem) -> ClaimedLine:
@@ -121,14 +123,43 @@ def _release(row: InboxItem) -> None:
     row.version += 1
 
 
+async def _publish(
+    session: AsyncSession, bus: EventBus | None, reason: ChangeReason, item_ids: Sequence[UUID]
+) -> None:
+    """``inbox.changed`` after a commit; a failing read or subscriber never fails the caller."""
+    if bus is None or not item_ids:
+        return
+    try:
+        summary = await inbox_summary(session)
+    except Exception:
+        logger.exception("inbox summary after a claim change could not be read")
+        return
+    publish_changed(
+        bus,
+        revision=summary.revision,
+        reason=reason,
+        item_ids=list(item_ids),
+        lines=summary.lines,
+        labels=summary.labels,
+        waiting=summary.waiting,
+    )
+
+
 async def claim_lines(
-    session: AsyncSession, refs: Sequence[LineRef], *, now: datetime | None = None
+    session: AsyncSession,
+    refs: Sequence[LineRef],
+    *,
+    now: datetime | None = None,
+    bus: EventBus | None = None,
 ) -> tuple[UUID, list[ClaimedLine]]:
     """Claim ``refs`` for one print; all or none.
 
     Raises ``InboxItemNotFoundError`` (404), ``InboxItemChangedError`` (a stale version) and
     ``InboxItemPrintingError`` (a live claim of another print), all 409/404 and nothing claimed.
-    No lookup, render or network call runs here.
+    A live claim is reported before a stale version: a device holding the pre-claim version
+    learns that another print is running. A claim is an inbox write: the revision moves and
+    ``inbox.changed`` (``updated``) follows the commit. No lookup, render or network call runs
+    here.
     """
     when = now or datetime.now(UTC)
     claim_id = uuid4()
@@ -138,27 +169,32 @@ async def claim_lines(
             row = found.get(ref.id)
             if row is None:
                 raise InboxItemNotFoundError
-            if row.version != ref.version:
-                raise InboxItemChangedError(row)
             if claim_is_live(row, when):
                 raise InboxItemPrintingError
+            if row.version != ref.version:
+                raise InboxItemChangedError(row)
         rows = [found[i] for i in dict.fromkeys(ref.id for ref in refs)]
         for row in rows:
             row.claim_id = claim_id
             row.claimed_until = when + CLAIM_TTL
             row.version += 1
             session.add(row)
+        await bump_revision(session)
         await session.flush()
         lines = [_claimed(row) for row in rows]
     await session.commit()
+    await _publish(session, bus, "updated", [line.id for line in lines])
     return claim_id, lines
 
 
-async def release_claim(session: AsyncSession, claim_id: UUID) -> int:
+async def release_claim(
+    session: AsyncSession, claim_id: UUID, *, bus: EventBus | None = None
+) -> int:
     """Give a claim back: clear it and bump ``version``; return the lines released.
 
     A line that no longer exists or is claimed by another print is not touched, so releasing is
-    safe on every exit path, also twice.
+    safe on every exit path, also twice. Releasing moves the revision and publishes
+    ``inbox.changed`` (``updated``) after the commit; releasing nothing writes nothing.
     """
     async with write_transaction(session):
         rows = (
@@ -169,9 +205,13 @@ async def release_claim(session: AsyncSession, claim_id: UUID) -> int:
         for row in rows:
             _release(row)
             session.add(row)
+        if rows:
+            await bump_revision(session)
         await session.flush()
+        ids = [row.id for row in rows]
     await session.commit()
-    return len(rows)
+    await _publish(session, bus, "updated", ids)
+    return len(ids)
 
 
 async def apply_printed(
@@ -219,10 +259,11 @@ async def apply_printed(
         if row.id not in handled:
             _release(row)
             session.add(row)
+            result.released.append(row.id)
     await session.flush()
     await delete_lines(session, result.removed)
     await settle(session, result.removed, "printed", list(job_ids), now=now)
-    if result.removed or result.reduced:
+    if result.removed or result.reduced or result.released:
         await bump_revision(session)
     await session.flush()
     return result
@@ -245,19 +286,8 @@ async def finish_print(
         result = await apply_printed(session, claim_id, printed, job_ids=job_ids, now=now)
     await session.commit()
     changed = [*result.removed, *result.reduced]
-    if changed and bus is not None:
-        try:
-            summary = await inbox_summary(session)
-        except Exception:
-            logger.exception("inbox summary after a print could not be read")
-        else:
-            publish_changed(
-                bus,
-                revision=summary.revision,
-                reason="printed",
-                item_ids=changed,
-                lines=summary.lines,
-                labels=summary.labels,
-                waiting=summary.waiting,
-            )
+    if changed:
+        await _publish(session, bus, "printed", changed)
+    elif result.released:
+        await _publish(session, bus, "updated", result.released)
     return result
