@@ -4,48 +4,37 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { Button, Radio, RadioGroup } from "react-aria-components";
+import { useState } from "react";
+import { Button } from "react-aria-components";
 import { useSession } from "../../../app/session";
 import { cellsTaken, insufficientCells, planChanged, queuedJobs } from "../../../api/errorDetail";
 import { FIELD, PRIMARY_BUTTON } from "../../../shell/SignIn";
-import { useSheetTypes } from "../../archive/api";
 import { useInboxErrorText } from "../../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type CartItem } from "../../lookup/cart";
 import { ApiError } from "../../../api/client";
-import { usePrinterStatus, type Printer } from "../../printers/api";
+import { type Printer } from "../../printers/api";
 import { usePrinterWaiting } from "../../printers/flags";
 import { describePrinter } from "../../printers/model";
 import { ReasonLine } from "../../printers/PageStatus";
-import { HINT, LABEL, SelectField } from "../../settings/controls";
+import { HINT } from "../../settings/controls";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../../ui";
-import { useNextCode, usePrintSheets, useSheet, useSheetPreview, useSheets, type SheetPrintRequest, type SheetPrintResponse } from "../api";
-import type { GridCell } from "../cellState";
-import { SheetGrid } from "../SheetGrid";
-import { SheetTypeCombobox } from "../SheetTypeCombobox";
-import { typeLabel } from "../typeLabel";
+import { usePrintSheets, useSheetPreview, type SheetPrintRequest, type SheetPrintResponse } from "../api";
 import { CapacityAlert } from "./CapacityAlert";
 import { plannedCellsText } from "./plannedCells";
 import { usePrintDialogErrorText } from "./errors";
-import { lastType } from "./lastType";
 import {
   expandItems,
-  fittingFirst,
   cartLink,
-  freeOf,
-  judgeSheet,
   MAX_ITEMS,
   isCartLine,
-  pickTray,
   placementFor,
   type PrintLine,
-  type Fill,
   type PlacementIn,
-  type Target,
 } from "./plan";
+import { lastType } from "./lastType";
 import { PartialResult, PrintResult } from "./PrintResult";
 import { PrinterRow, printerWaits } from "./PrinterRow";
-import { SheetPicker } from "./SheetPicker";
+import { SheetChoiceFields, toggleCell, useSheetChoice } from "./SheetChoice";
 import { SheetPreview, ZoomToggle } from "./SheetPreview";
 import { useDebounced } from "./useDebounced";
 
@@ -86,7 +75,6 @@ const PREVIEW_DEBOUNCE_MS = 400;
 const NO_REQUEST: SheetPrintRequest = { items: [], placements: [] };
 
 type PrintedPages = SheetPrintResponse["pages"];
-const NO_CELLS: readonly number[] = [];
 
 type Changed = { kind: "plan"; sheets: string[] } | { kind: "cells"; sheet: string };
 
@@ -97,11 +85,6 @@ type Changed = { kind: "plan"; sheets: string[] } | { kind: "cells"; sheet: stri
  */
 export function SheetSection({ items, printer, preselectedSheet, preselectedTray, addToCart, onAccepted, onQueued, count, onCountChange }: SheetSectionProps) {
   const { t } = useLingui();
-  const status = usePrinterStatus(printer.id);
-  // Archived types are asked for too: their existing sheets keep printing, only new sheets are refused.
-  const types = useSheetTypes({ include_archived: true });
-  const sheetsQuery = useSheets({ state: "active" });
-  const linked = useSheet(preselectedSheet ?? "");
   const print = usePrintSheets(printer.id);
   const cart = useCart();
 
@@ -116,24 +99,13 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   // the server takes as many as the sheet holds, and everything else stays for the next run.
   const sentIdx = activeIdx.slice(0, MAX_ITEMS);
   const needed = activeIdx.length;
-  // An archived type is offered only while one of its active sheets still has a free cell; active types come first.
-  const typeList = useMemo(() => {
-    const roomy = (key: string) => (sheetsQuery.data ?? []).some((s) => s.type_key === key && s.state === "active" && freeOf(s) > 0);
-    const offered = (types.data ?? []).filter((x) => !x.archived_at || roomy(x.key));
-    return [...offered.filter((x) => !x.archived_at), ...offered.filter((x) => x.archived_at)];
-  }, [types.data, sheetsQuery.data]);
+  const choice = useSheetChoice({ printer, needed, preselectedSheet, preselectedTray, onReset: () => forget() });
+  const { status, typeKey, usable, target, sheetCode, fillMode, fill, chosen, skipped, setCellState, trays, tray, chosenReady } = choice;
 
-  // --- the choices; a null choice means "the default derived below" ---
-  const [typeChoice, setTypeChoice] = useState<string | null>(null);
-  const [targetChoice, setTargetChoice] = useState<Target | null>(null);
-  const [trayChoice, setTrayChoice] = useState<string | null>(null);
   // The sheet and type the item was added to the cart for; the status line holds only while they are still the choice.
   const [addedFor, setAddedFor] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const inboxErrorText = useInboxErrorText();
-  const [fillMode, setFillMode] = useState<Fill["mode"]>("first_free");
-  // Chosen and skipped cells are cells of one sheet; they are read back only while that sheet is the target.
-  const [cellState, setCellState] = useState<{ sheet: string; chosen: readonly number[]; skipped: readonly number[] } | null>(null);
   const [override, setOverride] = useState<{ key: string; placements: PlacementIn[] } | null>(null);
   const [zoom, setZoom] = useState<1 | 2>(1);
   const [changed, setChanged] = useState<Changed | null>(null);
@@ -142,82 +114,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const [rest, setRest] = useState<number | null>(null);
   const [partial, setPartial] = useState<{ jobIds: string[]; queued: number; left: number; words: string | null } | null>(null);
 
-  // --- the sheet of the link, if any ---
-  const linkedSheet = linked.data;
-  const linkedVerdict = linkedSheet ? judgeSheet(linkedSheet, linkedSheet.type_key) : null;
-  const linkedUsable = linkedSheet && linkedVerdict?.kind === "ok" ? linkedSheet : null;
-  const linkNote = !preselectedSheet
-    ? null
-    : linked.isError
-      ? t`The hub does not know a sheet ${preselectedSheet}.`
-      : linkedVerdict?.kind === "discarded"
-        ? t`${preselectedSheet} is discarded and cannot take labels any more.`
-        : linkedVerdict?.kind === "full"
-          ? t`${preselectedSheet} has no free cell left.`
-          : null;
-
-  // --- type ---
-  const remembered = lastType.get(printer.id);
-  const rememberedType = typeList.find((x) => x.key === remembered)?.key ?? null;
-  // Nothing chosen or remembered: a type that has a sheet with room, else the first.
-  const typeWithRoom = typeList.find((x) => (sheetsQuery.data ?? []).some((s) => s.type_key === x.key && s.state === "active" && freeOf(s) > 0))?.key ?? null;
-  // A hand-made choice holds only while its type is still offered: a sheet.updated event can take the last
-  // free cell of an archived type, and the picker then stops listing it. The choice gives way to the same
-  // default as when nothing was chosen, instead of keeping a type that can neither be listed nor get a new sheet.
-  const choiceOffered = typeChoice !== null && typeList.some((x) => x.key === typeChoice);
-  const typeKey = (choiceOffered ? typeChoice : null) ?? linkedUsable?.type_key ?? rememberedType ?? typeWithRoom ?? typeList[0]?.key ?? null;
-  const type = typeList.find((x) => x.key === typeKey) ?? null;
-  // The short name (vendor and code): it goes into one-line sentences ("New {name} sheet, becomes {code}") that cannot wrap.
-  const typeName = type ? typeLabel(type) : (typeKey ?? "");
-  // An archived type offers no new sheet: neither as target, nor as the place for a rest.
-  // Asked of the complete list, not of `typeList`, which leaves out an archived type without room.
-  const archivedType = !!(types.data ?? []).find((x) => x.key === typeKey)?.archived_at;
-
-  // --- sheets of the type ---
-  const usable = useMemo(
-    () => (sheetsQuery.data ?? []).filter((s) => s.type_key === typeKey && s.state === "active" && freeOf(s) > 0),
-    [sheetsQuery.data, typeKey],
-  );
-  const nextCode = useNextCode(archivedType ? null : typeKey);
-  const ranked = fittingFirst(usable, needed);
-  const linkedHere = linkedUsable && linkedUsable.type_key === typeKey ? linkedUsable.code : null;
-  const defaultTarget: Target | null = !typeKey
-    ? null
-    : linkedHere
-      ? { kind: "sheet", code: linkedHere }
-      : ranked[0]?.fits
-        ? { kind: "sheet", code: ranked[0].sheet.code }
-        : archivedType
-          ? ranked[0]
-            ? { kind: "sheet", code: ranked[0].sheet.code }
-            : null
-          : sheetsQuery.isPending || types.isPending
-            ? null
-            : { kind: "new" };
-  // A picked target counts only while it is valid for the CURRENT type, however the type came about (a choice,
-  // the link, the remembered type, a type with room): a sheet must still be one of the type's sheets with a free
-  // cell, a new sheet only for a type that is not archived. Anything else gives way to the default.
-  const targetValid =
-    targetChoice !== null && (targetChoice.kind === "sheet" ? usable.some((s) => s.code === targetChoice.code) : !archivedType);
-  const target = (targetValid ? targetChoice : null) ?? defaultTarget;
-  const sheetCode = target?.kind === "sheet" ? target.code : null;
-  // Chosen and skipped cells belong to the sheet they were made on. When the target moves to another sheet by itself (the
-  // labels no longer fit, the list changed), they are dropped for good: they are not brought back when it moves back (267-13).
-  if (cellState && cellState.sheet !== sheetCode) setCellState(null);
-  const mine = cellState && sheetCode !== null && cellState.sheet === sheetCode ? cellState : null;
-  const chosen = mine?.chosen ?? NO_CELLS;
-  const skipped = mine?.skipped ?? NO_CELLS;
-
-  // --- tray ---
-  const trays = (status.data?.trays ?? []).filter((x) => x.enabled);
-  const tray = pickTray(trays, trayChoice, preselectedTray);
-
   // --- the request ---
-  const fill: Fill = { mode: sheetCode ? fillMode : "first_free", chosen, skipped };
-  // Chosen cells take one label each; a sheet with fewer free cells than labels takes what it has (#277).
-  const targetSheet = usable.find((s) => s.code === sheetCode);
-  const chooseLimit = Math.min(needed, targetSheet ? freeOf(targetSheet) : needed);
-  const chosenReady = fill.mode !== "choose" || (chosen.length > 0 && chosen.length === chooseLimit);
   const planKey = JSON.stringify([target, typeKey, fill, needed]);
   const activeOverride = override && override.key === planKey ? override : null;
   const request: SheetPrintRequest | null =
@@ -249,8 +146,6 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const waitingOf = usePrinterWaiting();
   const view = describePrinter(printer, status.data, false, waitingOf(printer.id, status.data));
   const waits = printerWaits(view.kind);
-  const trayLabel = tray?.label ?? "";
-  const trayText = t`Tray: ${trayLabel}`;
 
   // --- reactions ---
   const forget = () => {
@@ -258,18 +153,6 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
     setOverride(null);
     // An error or a partial result belongs to the choices that were made; the result of a finished print stays.
     print.reset();
-  };
-  const chooseType = (key: string) => {
-    lastType.set(printer.id, key);
-    setTypeChoice(key);
-    setTargetChoice(null);
-    setCellState(null);
-    forget();
-  };
-  const chooseTarget = (next: Target) => {
-    setTargetChoice(next);
-    setCellState(null);
-    forget();
   };
   const addKey = JSON.stringify([target, typeKey]);
   const added = addedFor === addKey;
@@ -288,8 +171,6 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
       setAddedFor(addKey);
     });
   };
-  const toggle = (list: readonly number[], cell: number, limit = Infinity) =>
-    list.includes(cell) ? list.filter((n) => n !== cell) : list.length < limit ? [...list, cell].sort((a, b) => a - b) : list;
 
   // A refusal answers the request it was asked for. While the debounce still holds the request before (a sheet was just
   // picked), the refusal on screen is about the sheet before: shown under the new sheet's name it offered that sheet's
@@ -448,54 +329,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
               })}
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SheetTypeCombobox label={t`Sheet type`} types={typeList} value={typeKey ?? ""} onChange={chooseType} />
-            {tray && trays.length > 1 ? (
-              <SelectField label={t`Tray`} value={tray.key} options={trays.map((x) => ({ id: x.key, label: x.label }))} onChange={setTrayChoice} />
-            ) : tray ? (
-              <p className={`${HINT} self-end`}>{trayText}</p>
-            ) : (
-              <p className={`${HINT} self-end`}>{t`The printer chooses the tray itself.`}</p>
-            )}
-          </div>
-
-          {typeKey && (
-            <SheetPicker
-              typeKey={typeKey}
-              typeLabel={typeName}
-              sheets={usable}
-              needed={needed}
-              value={target}
-              onChange={chooseTarget}
-              newCode={nextCode.data?.code ?? null}
-              allowNew={!archivedType}
-            />
-          )}
-          {archivedType && (
-            <p className={`${HINT} m-0`}>{t`This sheet type is archived. It offers no new sheets, but the sheets you have keep printing.`}</p>
-          )}
-          {linkNote && <p role="alert" className="text-small font-bold">{linkNote}</p>}
-
-          {sheetCode && (
-            <RadioGroup
-              value={fillMode}
-              onChange={(v) => {
-                setFillMode(v as Fill["mode"]);
-                forget();
-              }}
-              className="flex flex-col gap-1"
-            >
-              <span className={LABEL}>{t`Cells`}</span>
-              <div className="flex flex-wrap gap-x-5">
-                <FillOption value="first_free" label={t`First free cells`} />
-                <FillOption value="choose" label={t`Choose cells`} />
-              </div>
-            </RadioGroup>
-          )}
-
-          {sheetCode && fillMode === "choose" && (
-            <ChooseCells code={sheetCode} chosen={chosen} needed={chooseLimit} labels={needed} onToggle={(cell) => setCellState({ sheet: sheetCode, chosen: toggle(chosen, cell, chooseLimit), skipped })} />
-          )}
+          <SheetChoiceFields choice={choice} needed={needed} />
         </>
       )}
 
@@ -516,10 +350,10 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
               typeKey={typeKey}
               fill={fill}
               others={otherSheets}
-              onChoose={(choice) => {
+              onChoose={(picked) => {
                 // A sheet with room replaces the target (one sheet per run, #277).
-                if (choice.target) chooseTarget(choice.target);
-                else setOverride({ key: planKey, placements: choice.placements });
+                if (picked.target) choice.chooseTarget(picked.target);
+                else setOverride({ key: planKey, placements: picked.placements });
               }}
             />
           ) : previewError ? (
@@ -545,7 +379,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
                 itemName={itemName}
                 zoom={zoom}
                 skipped={skipped}
-                onToggleSkip={sheetCode && fillMode === "first_free" && !activeOverride ? (cell) => { setCellState({ sheet: sheetCode, chosen, skipped: toggle(skipped, cell) }); forget(); } : undefined}
+                onToggleSkip={sheetCode && fillMode === "first_free" && !activeOverride ? (cell) => { setCellState({ sheet: sheetCode, chosen, skipped: toggleCell(skipped, cell) }); forget(); } : undefined}
               />
             </div>
           )}
@@ -583,54 +417,5 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
         </div>
       )}
     </section>
-  );
-}
-
-const RADIO =
-  "group flex min-h-11 cursor-pointer items-center gap-2 rounded-r2 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
-
-/** A radio with a visible ring and dot: the choice is never only a label. */
-function FillOption({ value, label }: { value: Fill["mode"]; label: string }) {
-  return (
-    <Radio value={value} className={RADIO}>
-      <span
-        aria-hidden="true"
-        className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-line-strong bg-sunken group-data-[selected]:border-accent"
-      >
-        <span className="size-2.5 scale-0 rounded-full bg-accent transition-transform duration-150 ease-out group-data-[selected]:scale-100" />
-      </span>
-      {label}
-    </Radio>
-  );
-}
-
-/** The sheet's own cells to pick from: free ones can be chosen, the ones chosen read as new. */
-function ChooseCells({ code, chosen, needed, labels, onToggle }: { code: string; chosen: readonly number[]; needed: number; labels: number; onToggle: (cell: number) => void }) {
-  const { t } = useLingui();
-  const sheet = useSheet(code);
-  const cells: GridCell[] = useMemo(() => {
-    const own = (sheet.data?.cells ?? []).map((c) => ({ cell: c.cell, state: c.state, ...(c.purpose ? { purpose: c.purpose } : {}) }));
-    return [...own, ...chosen.map((cell) => ({ cell, state: "new" as const }))];
-  }, [sheet.data, chosen]);
-  if (!sheet.data) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
-  const count = chosen.length;
-  const free = freeOf(sheet.data);
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {free < labels && (
-        <p role="status" className="font-bold">
-          {t`${code} has ${free} free cells: choose them for the first ${free} of ${labels} labels. The rest goes onto the next sheet.`}
-        </p>
-      )}
-      <p className="font-bold tabular-nums">{t`${count} of ${needed} cells chosen`}</p>
-      <SheetGrid
-        geometry={sheet.data.geometry}
-        cells={cells}
-        mode="select"
-        label={code}
-        onToggle={onToggle}
-        selectable={(c) => c.state === "free" || c.state === "new"}
-      />
-    </div>
   );
 }

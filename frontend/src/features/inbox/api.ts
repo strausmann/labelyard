@@ -1,19 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, apiFetch } from "../../api/client";
 import { randomUuid } from "../../api/randomId";
 import type { components } from "../../api/schema.gen";
 import type { LayoutOptions } from "../layout/ql";
-import { watchBatch } from "../jobs/printWatch";
+import { watchBatch, watchPrint } from "../jobs/printWatch";
+import { statusKey } from "../printers/api";
+import { SHEET_PREVIEW_KEY } from "../sheets/keys";
+import { previewRetry, previewRetryDelay, sheetsListKey, typesListKey } from "../sheets/api";
 import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
 import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
 export type InboxLine = components["schemas"]["InboxItemRead"];
 export type InboxPrintResponse = components["schemas"]["InboxPrintResponse"];
+export type InboxSheetRequest = components["schemas"]["InboxSheetRequest"];
+export type InboxSheetPreview = components["schemas"]["InboxSheetPreview"];
+export type InboxSheetPrintResponse = components["schemas"]["InboxSheetPrintResponse"];
 
 /** The one query key of the inbox; `inbox.changed` events invalidate it (api/events.ts). */
 export const INBOX_KEY = ["inbox"] as const;
@@ -199,4 +205,51 @@ export function usePrintInbox(): (printerKey: string, lines: readonly { id: stri
     await client.invalidateQueries({ queryKey: INBOX_KEY });
     return accepted;
   };
+}
+
+/** Stands in for the request while there is none: the query is off then and never sends it. */
+export const NO_SHEET_REQUEST: InboxSheetRequest = { items: [], placements: [], expected_cells: null, tray: null };
+
+/**
+ * The selected lines placed onto one sheet, drawn by the hub; nothing is written. The key sits under the sheet previews'
+ * (`sheet.updated` refreshes it when a placement names that sheet) and carries the lines' versions, so a changed line
+ * asks again. Only `too-many-previews` is retried.
+ */
+export const useInboxSheetPreview = (printerId: string, request: InboxSheetRequest, enabled = true) =>
+  useQuery({
+    queryKey: [SHEET_PREVIEW_KEY, printerId, request, "inbox"],
+    queryFn: () => apiFetch<InboxSheetPreview>(`/api/v1/inbox/sheet/preview/${encodeURIComponent(printerId)}`, { method: "POST", json: request }),
+    enabled,
+    retry: previewRetry,
+    retryDelay: previewRetryDelay,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+
+/**
+ * Prints the planned sheet. The hub takes the printed lines out of the inbox itself (`kept_changed` and `unsettled` say
+ * what it could not). A refusal that means the inbox moved reads the inbox again before it reaches the caller.
+ */
+export function usePrintInboxSheet(printerId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: InboxSheetRequest) =>
+      apiFetch<InboxSheetPrintResponse>(`/api/v1/inbox/sheet/print/${encodeURIComponent(printerId)}`, { method: "POST", json: request }),
+    onSuccess: (response) => void watchPrint({ kind: "sheet", printerId, jobIds: response.pages.map((p) => p.job_id) }),
+    onError: (error) => {
+      const jobs = error instanceof ApiError && Array.isArray(error.errorDetail?.job_ids) ? (error.errorDetail.job_ids as string[]) : [];
+      if (jobs.length > 0) watchPrint({ kind: "sheet", printerId, jobIds: jobs });
+      if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: INBOX_KEY });
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: INBOX_KEY });
+      void client.invalidateQueries({ queryKey: sheetsListKey });
+      void client.invalidateQueries({ queryKey: typesListKey });
+      void client.invalidateQueries({ queryKey: [SHEET_PREVIEW_KEY] });
+      void client.invalidateQueries({ queryKey: ["jobs"] });
+      void client.invalidateQueries({ queryKey: ["printers", printerId, "queue"] });
+      void client.invalidateQueries({ queryKey: statusKey(printerId) });
+    },
+  });
 }

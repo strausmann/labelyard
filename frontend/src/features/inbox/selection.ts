@@ -66,3 +66,17 @@ export function useSelection(lines: readonly { id: string }[]) {
     selectNone: () => set(new Set()),
   };
 }
+
+/** What this device has selected, read from the stored selection and the inbox (null while the inbox is not loaded). */
+export function selectedOf<T extends { id: string; kind: string; copies: number }>(items: readonly T[] | undefined): { lines: number; labels: number; allLines: number; allLabels: number } | null {
+  if (items === undefined) return null;
+  const labels = items.filter((l) => l.kind === "label");
+  const stored = readSelection();
+  const chosen = stored === null ? labels : labels.filter((l) => stored.has(l.id));
+  return {
+    lines: chosen.length,
+    labels: chosen.reduce((sum, l) => sum + l.copies, 0),
+    allLines: items.length,
+    allLabels: items.reduce((sum, l) => sum + l.copies, 0),
+  };
+}

@@ -10,6 +10,8 @@ import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
+import { useInbox } from "../inbox/api";
+import { selectedOf } from "../inbox/selection";
 import { useIsDesktop } from "../../shell/useIsDesktop";
 import { ClockIcon } from "../../shell/icons";
 import { Badge } from "../archive/fields";
@@ -93,6 +95,55 @@ function toGridCell(c: CellData, notes: { notRecorded: string; byHand: string })
   const said = kind === "recorded" ? cellLines(c) : kind === "not-recorded" ? [notes.notRecorded] : kind === "hand" ? [notes.byHand] : [];
   const words = [...said, ...(c.purpose ? [c.purpose] : [])].filter((w, i, all) => all.indexOf(w) === i);
   return { cell: c.cell, state: c.state, purpose: words.length > 0 ? words.join(" · ") : undefined, isId: c.is_id_cell };
+}
+
+/**
+ * "Print N labels onto this sheet" (scan to sheet): the device's selection of the print inbox goes onto this sheet. The
+ * link opens the inbox with the sheet chosen and the preview already built; an empty inbox says what to do instead.
+ */
+function InboxAction({ code }: { code: string }) {
+  const { t } = useLingui();
+  const inbox = useInbox();
+  const picked = selectedOf(inbox.data?.items);
+  if (picked === null) return null;
+  const { labels, allLabels, lines } = picked;
+  return (
+    <section aria-labelledby="inbox-action-heading" className={`${PANEL} flex flex-col gap-3`}>
+      <h2 id="inbox-action-heading" className={SECTION_HEADING}>
+        {t`Print inbox`}
+      </h2>
+      {picked.allLines === 0 ? (
+        <>
+          <p className="m-0 text-ink-2">{t`The print inbox is empty, so there is nothing to put on this sheet. Add items from an item page, or let another app park labels, then scan again.`}</p>
+          <span className="flex flex-wrap gap-2">
+            <Link to="/inbox" className={`${SECONDARY_BUTTON} no-underline`}>
+              {t`Open the print inbox`}
+            </Link>
+          </span>
+        </>
+      ) : lines === 0 ? (
+        <>
+          <p className="m-0 text-ink-2">{t`Nothing is selected in the print inbox on this device. Choose what to print onto this sheet.`}</p>
+          <span className="flex flex-wrap gap-2">
+            <Link to="/inbox" search={{ sheet: code }} className={`${SECONDARY_BUTTON} no-underline`}>
+              {t`Choose what to print`}
+            </Link>
+          </span>
+        </>
+      ) : (
+        <>
+          <p className="m-0 text-ink-2">
+            {t`Your selection on this device, ${labels} of the ${allLabels} labels in the print inbox, goes onto this sheet. What does not fit waits for the next sheet.`}
+          </p>
+          <span className="flex flex-wrap gap-2">
+            <Link to="/inbox" search={{ sheet: code }} className={`${PRIMARY_BUTTON} no-underline`}>
+              {plural(labels, { one: "Print # label onto this sheet", other: "Print # labels onto this sheet" })}
+            </Link>
+          </span>
+        </>
+      )}
+    </section>
+  );
 }
 
 function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean }) {
@@ -310,6 +361,8 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
 
           <SheetCodePanel sheet={sheet} canWrite={canWrite} />
 
+          {canEdit && mode === "view" && sheet.free > 0 ? <InboxAction code={code} /> : null}
+
           {canEdit && mode === "view" ? (
             <section aria-label={t`Actions`} className="flex flex-wrap items-center gap-3">
               {sheet.free > 0 ? (
@@ -321,11 +374,6 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
                 <Button onPress={() => enter("unmark")} className={SECONDARY_BUTTON}>
                   {t`Un-mark cells`}
                 </Button>
-              ) : null}
-              {sheet.free > 0 ? (
-                <Link to="/inbox" search={{ sheet: code }} className={`${PRIMARY_BUTTON} no-underline`}>
-                  {t`Print onto this sheet`}
-                </Link>
               ) : null}
               {sheet.reserved > 0 ? (
                 <span className="text-small text-ink-2">{t`In use by a running job`}</span>

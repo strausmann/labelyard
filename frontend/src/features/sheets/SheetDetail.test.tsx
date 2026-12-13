@@ -5,7 +5,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN } from "../../test-utils";
-import { apiErrorBody, mockApi, PAGE_CAPABILITIES, PAGE_PRINTER, respond, SHEET_TYPE, sheetRead, type Call } from "../test-api";
+import { apiErrorBody, inboxLine, inboxRead, mockApi, PAGE_CAPABILITIES, PAGE_PRINTER, respond, SHEET_TYPE, sheetRead, type Call } from "../test-api";
+import { SELECTION_KEY } from "../inbox/selection";
 import { sheetKey } from "./keys";
 import type { SheetRead } from "./api";
 
@@ -16,7 +17,10 @@ const PATH = `/api/v1/sheets/${CODE}`;
 
 // Whole-app renders with grids of 48 cells: under coverage and a loaded runner they need more than 5 s.
 vi.setConfig({ testTimeout: 15_000 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 /** Gives the listed cells the marks the server writes for a hand-marked cell, with a purpose. */
 function byHand(sheet: SheetRead, cells: number[], purpose: (n: number) => string | null = (n) => `item ${n}`): SheetRead {
@@ -84,7 +88,7 @@ describe("the sheet detail page", () => {
   it("names the discard date and that the ID is not used again, and offers no actions", async () => {
     await open(sheetRead(CODE, { used: [1] }, { state: "discarded", discarded_at: "2026-11-02T12:00:00Z" }));
     expect(screen.getByText("Discarded on Nov 2, 2026, this code is not used again.")).toBeVisible();
-    for (const name of [/Mark cells as used/, /Un-mark cells/, /Discard sheet/, /Print onto this sheet/]) {
+    for (const name of [/Mark cells as used/, /Un-mark cells/, /Discard sheet/, /onto this sheet/]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
       expect(screen.queryByRole("link", { name })).toBeNull();
     }
@@ -119,15 +123,36 @@ describe("the sheet detail page", () => {
     expect(screen.getByText("Feed mark printed").parentElement).toHaveTextContent("Feed mark printed: no");
   });
 
-  it("links to the cart with the sheet code", async () => {
-    await open(sheetRead(CODE));
-    expect(screen.getByRole("link", { name: "Print onto this sheet" })).toHaveAttribute("href", "/inbox?sheet=L4736-0001");
+  it("offers the device's selection for this sheet and names how many labels it is", async () => {
+    const lines = [inboxLine("1", { title: "Oat milk", copies: 1 }), inboxLine("2", { title: "PETG", copies: 4 }), inboxLine("3", { title: "Flour", copies: 2 })];
+    localStorage.clear();
+    localStorage.setItem(SELECTION_KEY, JSON.stringify([lines[0]!.id, lines[1]!.id]));
+    await open(sheetRead(CODE), { "GET /api/v1/inbox": () => inboxRead(lines) });
+    const link = await screen.findByRole("link", { name: "Print 5 labels onto this sheet" });
+    expect(link).toHaveAttribute("href", "/inbox?sheet=L4736-0001");
+    expect(screen.getByText(/5 of the 7 labels in the print inbox/)).toBeVisible();
+  });
+
+  it("says what to do when the print inbox is empty and offers no print action", async () => {
+    await open(sheetRead(CODE), { "GET /api/v1/inbox": () => inboxRead([]) });
+    expect(await screen.findByText(/The print inbox is empty, so there is nothing to put on this sheet\./)).toBeVisible();
+    expect(screen.queryByRole("link", { name: /onto this sheet/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
+  });
+
+  it("with lines in the inbox but none selected, it leads to the inbox to choose", async () => {
+    localStorage.setItem(SELECTION_KEY, "[]");
+    await open(sheetRead(CODE), { "GET /api/v1/inbox": () => inboxRead([inboxLine("1")]) });
+    expect(await screen.findByText(/Nothing is selected in the print inbox on this device/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Choose what to print" })).toHaveAttribute("href", "/inbox?sheet=L4736-0001");
+    expect(screen.queryByRole("link", { name: /^Print \d+ label/ })).toBeNull();
   });
 
   it("offers a read key nothing to change", async () => {
     await open(sheetRead(CODE, { used: [1], unconfirmed: [2] }), {}, READ_SESSION);
     expect(screen.queryByRole("button", { name: /Mark cells|Un-mark|Discard|^Printed/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Print onto this sheet" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /onto this sheet/ })).toBeNull();
+    expect(screen.queryByText(/Print inbox/)).toBeNull();
   });
 
   it("lists 'Cell n → purpose · source' with the source in words", async () => {

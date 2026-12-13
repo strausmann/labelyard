@@ -247,6 +247,10 @@ export interface SheetGridProps {
    * lines stay in the cell's name.
    */
   content?: (cell: GridCell) => CellContent | null;
+  /** A cell the page points at (the list beside the grid names it): drawn with a visible ring. */
+  highlightCell?: number | null;
+  /** Called with a cell's number when the pointer enters it and with `null` when it leaves. */
+  onHoverCell?: (cell: number | null) => void;
 }
 
 /** The text of one cell in the sheet view (#248). */
@@ -310,7 +314,7 @@ function CellText({ x, y, w, h, scale, number, content, round }: { x: number; y:
  * On phones, selecting opens a zoomed view in its own scroll container so every cell is at least
  * 44 × 44 px (spec 17.6); the page itself never scrolls sideways.
  */
-export function SheetGrid({ geometry: g, cells, mode, onToggle, onInspect, overlayPng, zoom = 1, label, selectable, containerWidth, zones = [], content, onOpen, openedCell = null }: SheetGridProps) {
+export function SheetGrid({ geometry: g, cells, mode, onToggle, onInspect, overlayPng, zoom = 1, label, selectable, containerWidth, zones = [], content, onOpen, openedCell = null, highlightCell = null, onHoverCell }: SheetGridProps) {
   const { i18n } = useLingui();
   const t = useCallback<Translate>((d) => i18n._(d), [i18n]);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -442,6 +446,8 @@ export function SheetGrid({ geometry: g, cells, mode, onToggle, onInspect, overl
                   }}
                   onKeyDown={(e) => onKeyDown(e, n, data)}
                   onClick={() => toggle(data)}
+                  onPointerEnter={onHoverCell ? () => onHoverCell(n) : undefined}
+                  onPointerLeave={onHoverCell ? () => onHoverCell(null) : undefined}
                   className={enabled || opens ? "group/cell outline-none cursor-pointer" : "group/cell outline-none"}
                 >
                   {/* One accessible name: the aria-label. A <title> child would be announced as a second description. */}
@@ -475,6 +481,20 @@ export function SheetGrid({ geometry: g, cells, mode, onToggle, onInspect, overl
                     <rect x={rect.x - ringMm / 2} y={rect.y - ringMm / 2} width={rect.w + ringMm} height={rect.h + ringMm}
                       rx={radius + ringMm / 2} fill="none" strokeWidth={ringMm}
                       data-ring="1" className="stroke-transparent group-focus-visible/cell:stroke-link" pointerEvents="none" />
+                  )}
+                  {highlightCell === n && (
+                    <rect
+                      data-highlighted="true"
+                      x={rect.x - ringMm / 2}
+                      y={rect.y - ringMm / 2}
+                      width={rect.w + ringMm}
+                      height={rect.h + ringMm}
+                      rx={round ? rect.w / 2 : radius + ringMm / 2}
+                      fill="none"
+                      strokeWidth={ringMm}
+                      className="stroke-link"
+                      pointerEvents="none"
+                    />
                   )}
                   {/* The touch target is the pitch box: the label plus half the gap on each side. */}
                   <rect

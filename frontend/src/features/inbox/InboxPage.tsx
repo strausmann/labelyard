@@ -15,15 +15,17 @@ import { tapeMmOfStatus, useLabelLayout, type LayoutOptions } from "../layout/ql
 import { LabelPreview } from "../lookup/LabelPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isSpoolLabel, useContentTypeLabel } from "../lookup/apps";
-import { type CartItem, type ContentType } from "../lookup/cart";
+import { type ContentType } from "../lookup/cart";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { notePrintError } from "../printers/coverRefusals";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { unsupportedRoll } from "../printers/roll";
-import { SheetSection } from "../sheets/print/SheetSection";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine } from "./api";
+import { ACTION_BAR_CLASS } from "./actionBar";
+import { InboxSheetSection } from "./InboxSheetSection";
+import { useLinkedSheetPrinter } from "./linkedSheetPrinter";
 import { distinctPreviews } from "./cartPreviews";
 import { useInboxErrorText } from "./errors";
 import { InboxLineView } from "./InboxLine";
@@ -143,7 +145,6 @@ export function InboxPage() {
 
   // A change of the inbox that the hub refused, in words; the page shows the real state again after the reload.
   const [actionError, setActionError] = useState<string | null>(null);
-  const [sheetTakeOutFailed, setSheetTakeOutFailed] = useState(false);
   const act = (work: Promise<void>) => {
     setActionError(null);
     work.catch((failure: unknown) => setActionError(inboxErrorText(failure)));
@@ -152,7 +153,7 @@ export function InboxPage() {
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
   const statuses = usePrinterStatuses(enabled);
-  const { usable, selected, choose } = usePrinterChoice(printers.data, statuses);
+  const { usable, selected: remembered, choose: rememberChoice } = usePrinterChoice(printers.data, statuses);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // `/inbox?sheet=<code>` (the link from a sheet's page) preselects that sheet in the sheet section.
@@ -160,6 +161,14 @@ export function InboxPage() {
   // The inbox empties when the hub accepts a sheet print, or queues all of it before a partial failure; the section
   // stays to show where the labels went (the result, or the partial-result note with the links to the queued jobs).
   const [sheetPrinted, setSheetPrinted] = useState(false);
+  // A link from a sheet's page (`?sheet=`) names the page printer to start with, until the user picks one here.
+  const [pickedHere, setPickedHere] = useState(false);
+  const linkedPrinter = useLinkedSheetPrinter(linkedSheet, usable.filter((p) => p.backend === "ipp"), selectedLines);
+  const selected = !pickedHere && linkedPrinter ? (usable.find((p) => p.id === linkedPrinter) ?? remembered) : remembered;
+  const choose = (id: string) => {
+    setPickedHere(true);
+    rememberChoice(id);
+  };
   const pagePrinter = selected?.backend === "ipp";
   const status = usePrinterStatus(selected?.id ?? "", !!selected && !pagePrinter);
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
@@ -182,11 +191,6 @@ export function InboxPage() {
   const claimed = outcome?.kind === "failed" && outcome.error instanceof ApiError && outcome.error.code === "inbox_item_printing";
 
   const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? line.item_ref ?? "", content_type: contentTypeOf(line) }));
-  const sheetItems: CartItem[] = selectedLines.flatMap((l) => {
-    const item = lineToCartItem(l);
-    return item === null ? [] : [item];
-  });
-
   const tooMany = selectedLabels > MAX_LABELS_PER_PRINT;
   const canPrint = !!selected && !readOnly && !rollBlocked && !busy && selectedLines.length > 0 && !tooMany;
 
@@ -244,6 +248,8 @@ export function InboxPage() {
   // The phone's bottom bar carries the count, "Clear selection" and the print button; where it is absent (a read key, a
   // page printer, a wide screen) the header carries "Clear selection" instead, so it is always one tap away (M4).
   const showBar = !wide && lines.length > 0 && !readOnly && !pagePrinter;
+  // A page printer's phone bar belongs to the sheet section (it carries the sheet's own print button).
+  const sheetBar = !wide && pagePrinter && !readOnly && selectedLines.length > 0;
   const clearSelection = selection.selected.size > 0 && (
     <button type="button" className="min-h-11 px-1 text-small font-bold text-link underline underline-offset-2" onClick={selection.selectNone}>
       {t`Clear selection`}
@@ -257,7 +263,7 @@ export function InboxPage() {
         : t`Labels print with current data from the source, or with the stored data if the source does not answer.`;
 
   return (
-    <div className={`flex flex-col gap-6 ${showBar ? "pb-40" : ""}`}>
+    <div className={`flex flex-col gap-6 ${showBar || sheetBar ? "pb-40" : ""}`}>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-bold">{t`Print inbox`}</h1>
         <p className="m-0 text-ink-2">{t`Every device sees the same list, and other apps can add to it.`}</p>
@@ -287,11 +293,6 @@ export function InboxPage() {
       {sent && sent.unsettled > 0 && (
         <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
           {plural(sent.unsettled, { one: "# printed line could not be taken out of the print inbox. Remove it by hand.", other: "# printed lines could not be taken out of the print inbox. Remove them by hand." })}
-        </p>
-      )}
-      {sheetTakeOutFailed && (
-        <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
-          {t`Printed — the lines could not be taken out of the print inbox; remove them by hand.`}
         </p>
       )}
       {actionError !== null && (
@@ -403,7 +404,7 @@ export function InboxPage() {
                     />
                   </span>
                   <span className="font-bold">{t`${selection.selected.size} selected`}</span>
-                  {!showBar && clearSelection}
+                  {!showBar && !sheetBar && clearSelection}
                 </div>
                 <p className={`${HINT} m-0`}>
                   {plural(lines.length, { one: "# line", other: "# lines" })} · {plural(totalLabels, { one: "# label", other: "# labels" })} · {t`Select what to print. The selection stays on this device.`}
@@ -439,19 +440,13 @@ export function InboxPage() {
 
           {/* Full width below the list and the Print panel: the printer picker always comes first. */}
           {pagePrinter && selected && (
-            <SheetSection
-              items={sheetItems}
+            <InboxSheetSection
+              lines={selectedLines}
+              selection={{ count: selection.selected.size, clear: selection.selectNone }}
               printer={selected}
               preselectedSheet={linkedSheet}
               preselectedTray={linkedTray}
-              onQueued={(queued) => {
-                mutations.takeOut(queued).catch(() => setSheetTakeOutFailed(true));
-                setSheetPrinted(true);
-              }}
-              onAccepted={(submitted) => {
-                mutations.takeOut(submitted).catch(() => setSheetTakeOutFailed(true));
-                setSheetPrinted(true);
-              }}
+              onPrinted={() => setSheetPrinted(true)}
             />
           )}
         </div>
@@ -459,7 +454,7 @@ export function InboxPage() {
 
       {/* Phone: the count, "Clear selection" and the print button stay in reach at the bottom, above the keyboard and the home indicator. */}
       {showBar && (
-        <div className="action-bar fixed inset-x-0 bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-10 flex items-center gap-3 border-t border-line bg-surface px-4 py-3 lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))]">
+        <div className={ACTION_BAR_CLASS}>
           <span className="shrink-0 text-small font-bold">{t`${selection.selected.size} selected`}</span>
           {clearSelection}
           {printButton}
