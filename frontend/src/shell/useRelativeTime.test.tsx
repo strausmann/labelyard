@@ -76,7 +76,7 @@ describe("useRelativeTime", () => {
     const set = vi.spyOn(globalThis, "setTimeout");
     const clear = vi.spyOn(globalThis, "clearTimeout");
     // The clock sits on a minute boundary, so our timer is the one that waits a full minute.
-    const ours = () => set.mock.calls.flatMap((call, n) => (call[1] === 60_000 ? [set.mock.results[n].value] : []));
+    const ours = () => set.mock.calls.flatMap((call, n) => (call[1] === 60_000 ? [set.mock.results[n]!.value] : []));
     const wrapper = wrapperFor("UTC");
     const a = renderHook(() => useRelativeTime("2026-12-12T13:58:30Z"), { wrapper });
     const b = renderHook(() => useRelativeTime("2026-12-12T13:50:00Z"), { wrapper });
