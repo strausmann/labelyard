@@ -123,6 +123,38 @@ describe("the page", () => {
   });
 });
 
+describe("the connection form", () => {
+  it("the web address help says it never changes the address the hub itself uses", async () => {
+    await open("/settings/integrations/grocy/connection");
+    const card = await screen.findByRole("group", { name: "Grocy" });
+    const field = within(card).getByRole("textbox", { name: "Public web address" });
+    const help = document.getElementById(field.getAttribute("aria-describedby")!.split(" ")[0]!)!;
+    expect(help.textContent).toContain("It never changes the address the hub itself uses.");
+  });
+
+  it("an edit made while a save is in flight survives the save", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await open("/settings/integrations/grocy/connection", {}, {
+      "PUT /api/v1/settings": async () => {
+        await gate;
+        return settingsList();
+      },
+    });
+    const card = await screen.findByRole("group", { name: "Grocy" });
+    const url = within(card).getByRole("textbox", { name: "Address the hub uses" });
+    const web = within(card).getByRole("textbox", { name: "Public web address" });
+    await userEvent.type(url, "https://grocy.example.invalid");
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    // The save is out; the admin keeps typing in another field.
+    await userEvent.type(web, "https://grocy-public.example.invalid");
+    release();
+    await waitFor(() => expect(url).toHaveValue(""));
+    expect(web).toHaveValue("https://grocy-public.example.invalid");
+    expect(within(card).getByText("Unsaved")).toBeVisible();
+  });
+});
+
 describe("the connection test in words", () => {
   const cases = [
     ["connected", true, "Connected"],
