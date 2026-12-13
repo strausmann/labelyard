@@ -552,3 +552,107 @@ async def test_a_failed_print_after_parking_leaves_no_line_behind(
         assert retry.status_code == 202, retry.text
         assert retry.json()["outcome"] == "mixed"
         await _ends(retry.json()["job_id"], "done")
+
+
+# --- the undo of a park is guarded (fix round 2) -----------------------------------------
+
+
+async def _interleaved_failure(
+    hub: Hub,
+    monkeypatch: pytest.MonkeyPatch,
+    between: Any,
+    *,
+    existing: bool = False,
+) -> tuple[list[Any], Any]:
+    """Post a mixed call whose print fails; ``between(session, item)`` runs after the park."""
+    import app.db.engine as eng
+    from app.inbox import execute
+
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX)
+        if existing:
+            assert (await _post(client)).json()["outcome"] == "parked"
+            app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX, [([], _outcome(INBOX, _print_now()))])
+
+        async def hook(*_a: Any, **_k: Any) -> UUID:
+            async with eng.async_session() as s:
+                item = (await s.execute(select(InboxItem))).scalars().one()
+                await between(s, item)
+                await s.commit()
+            raise RuntimeError("storage failure")
+
+        monkeypatch.setattr(execute, "_accept", hook)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        return await _inbox_rows(), app
+
+
+async def test_unpark_leaves_a_line_alone_that_another_caller_changed(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def edit(_s: Any, item: InboxItem) -> None:
+        item.copies = 4  # someone raised the copies after this call parked
+        item.version += 1
+
+    rows, _app = await _interleaved_failure(hub, monkeypatch, edit)
+    assert [(row.copies, row.version) for row in rows] == [(4, 2)]
+
+
+async def test_unpark_leaves_a_merged_line_alone_that_another_caller_changed(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def merge(_s: Any, item: InboxItem) -> None:
+        item.copies += 1  # a third caller merged into it
+        item.version += 1
+
+    rows, _app = await _interleaved_failure(hub, monkeypatch, merge, existing=True)
+    assert [row.copies for row in rows] == [3]  # 1 existing + 1 ours + 1 theirs, none taken back
+
+
+async def test_unpark_leaves_a_claimed_line_alone(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    async def claim(_s: Any, item: InboxItem) -> None:
+        item.claim_id = uuid4()  # a print holds the line; claiming does not change the version
+        item.claimed_until = datetime.now(UTC) + timedelta(minutes=5)
+
+    rows, _app = await _interleaved_failure(hub, monkeypatch, claim)
+    assert len(rows) == 1 and rows[0].claim_id is not None
+
+
+async def test_unpark_takes_back_an_untouched_line(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def nothing(_s: Any, _item: InboxItem) -> None:
+        return None
+
+    rows, _app = await _interleaved_failure(hub, monkeypatch, nothing)
+    assert rows == []
+
+
+async def test_unpark_ignores_an_outcome_it_cannot_undo(hub: Hub) -> None:
+    """Only ``parked`` and ``merged`` are undone; anything else leaves the line as it is."""
+    from types import SimpleNamespace
+
+    from app.inbox import execute
+
+    async with hub.running() as (client, app):
+        await _set_rules(INBOX)
+        item_id = UUID((await _post(client)).json()["item_ids"][0])
+        import app.db.engine as eng
+
+        async with eng.async_session() as s:
+            version = (await s.get(InboxItem, item_id)).version  # type: ignore[union-attr]
+            await execute._unpark(
+                SimpleNamespace(app=app),  # type: ignore[arg-type]
+                s,
+                [execute._Added(item_id, "unchanged", 1, version)],
+                auth=SimpleNamespace(api_key_id=uuid4()),  # type: ignore[arg-type]
+                body_hash="x",
+            )
+        rows = await _inbox_rows()
+    assert [(row.id, row.copies) for row in rows] == [(item_id, 1)]

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -40,11 +41,13 @@ from app.inbox.service import (
     NewLabelLine,
     add_label_line,
     bump_revision,
+    claim_is_live,
     delete_lines,
     lines_by_id,
 )
 from app.inbox.snapshot import to_snapshot
 from app.inbox.sources import RULE_SOURCES
+from app.models.inbox import InboxItem
 from app.models.printer import Printer, is_page_printer
 from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as types_repo
@@ -130,6 +133,8 @@ class ExecutionResult:
 
 def choose(rule_set: RuleSet, properties: dict[str, Any]) -> Rule | None:
     """The first enabled rule whose conditions all hold; an unreadable rule is skipped."""
+    # The real guard against a corrupt row is ``load_rule_set(..., skip_corrupt=True)``: an
+    # unreadable rule never gets here. This only covers a rule that loads but cannot be evaluated.
     source = RULE_SOURCES[rule_set.integration]
     for rule in sorted(rule_set.rules, key=lambda r: r.position):
         if not rule.enabled:
@@ -291,11 +296,20 @@ async def record_failed(
 
 @dataclass(frozen=True)
 class _Added:
-    """One park of this call: a new line (``parked``) or copies added to one (``merged``)."""
+    """What this call did to one line: ``parked`` (a new line) or ``merged`` (copies added).
+
+    ``version`` is the line's version right after the park committed; the undo only acts while
+    the line still has it.
+    """
 
     item_id: UUID
     outcome: str
     copies: int
+    version: int
+
+
+def _still_ours(item: InboxItem | None, a: _Added, now: datetime) -> bool:
+    return item is not None and item.version == a.version and not claim_is_live(item, now)
 
 
 async def _unpark(
@@ -306,38 +320,79 @@ async def _unpark(
     auth: AuthContext,
     body_hash: str,
 ) -> None:
-    """Take back what ``_park`` added, after a print could not be accepted.
+    """Take back what ``_park`` added, after a print could not be accepted (guarded).
 
-    A new line is deleted, a merged one loses the copies this call added. Best effort: a failure
-    here is logged and never hides the original error.
+    One write transaction. A line is only touched while it is exactly as this call left it: same
+    version and no live claim. Then a new line is deleted and a merged one loses the copies this
+    call added; any other outcome has nothing to undo. A line that changed meanwhile stays (it is
+    in the inbox, and someone else relies on it); that is logged by id only. Best effort: a
+    failure here is logged and never hides the original error.
     """
     state = request.app.state
+    undone: list[UUID] = []
     try:
         async with write_transaction(session):
+            now = datetime.now(UTC)
+            found = await lines_by_id(session, [a.item_id for a in added])
             for a in added:
+                if a.outcome not in ("parked", "merged"):
+                    continue
+                item = found.get(a.item_id)
+                if not _still_ours(item, a, now):
+                    logger.warning(
+                        "inbox line %s changed after its Grocy park; left in place", a.item_id
+                    )
+                    continue
                 if a.outcome == "parked":
                     await delete_lines(session, [a.item_id])
-                    continue
-                found = await lines_by_id(session, [a.item_id])
-                item = found.get(a.item_id)
-                if item is not None:
+                else:
+                    assert item is not None
                     item.copies = max(1, item.copies - a.copies)
                     item.version += 1
-            await bump_revision(session)
+                undone.append(a.item_id)
+            if undone:
+                await bump_revision(session)
         await session.commit()
+        if not undone:
+            return
         _window(request).forget(str(auth.api_key_id), body_hash)
         summary = await inbox_summary(session)
         publish_changed(
             getattr(state, "event_bus", None),
             revision=summary.revision,
             reason="removed",
-            item_ids=[a.item_id for a in added],
+            item_ids=undone,
             lines=summary.lines,
             labels=summary.labels,
             waiting=summary.waiting,
         )
     except Exception:
         logger.exception("the lines of a failed Grocy label could not be taken back")
+
+
+async def _versioned(session: AsyncSession, added: list[_Added]) -> list[_Added]:
+    """One entry per line with the version the park left and the copies this call added.
+
+    Two decisions of one call can land on the same line: the line counts as new when any of them
+    created it, and the copies add up.
+    """
+    if not added:
+        return []
+    found = await lines_by_id(session, [a.item_id for a in added])
+    per_line: dict[UUID, _Added] = {}
+    for a in added:
+        item = found.get(a.item_id)
+        if item is None:
+            continue
+        before = per_line.get(a.item_id)
+        outcome = (
+            "parked"
+            if a.outcome == "parked" or (before and before.outcome == "parked")
+            else a.outcome
+        )
+        copies = a.copies + (before.copies if before else 0)
+        per_line[a.item_id] = _Added(a.item_id, outcome, copies, item.version)
+    return list(per_line.values())
 
 
 async def _park(
@@ -394,7 +449,7 @@ async def _park(
                         limits=limits,
                     )
                     ids.append(result.item_id)
-                    added.append(_Added(result.item_id, result.outcome, p.decision.copies))
+                    added.append(_Added(result.item_id, result.outcome, p.decision.copies, 0))
                     revision = result.revision
                     if result.outcome == "parked":
                         reason = "added"
@@ -416,7 +471,7 @@ async def _park(
             labels=summary.labels,
             waiting=summary.waiting,
         )
-    return ids, fresh, added
+    return ids, fresh, await _versioned(session, added)
 
 
 async def run(
