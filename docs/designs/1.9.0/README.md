@@ -75,9 +75,9 @@ Screenshots: `png/p3-NN-<name>[-<view>]-<1280|390>-<light|dark>.png`, plus `-390
 - The Settings navigation keeps the two new sections "Print rules" and "Webhook log" (maintainer decision), eight in all.
 - Not mocked: the "Print inbox" section of Settings (limits, expiry, freshness), because section 17 does not list it; and the key form checkbox for the `inbox` scope.
 
-## Questions for the maintainer
+## Maintainer approval (2026-12-13)
 
-- Notification wording says "in the print inbox" while the page is titled "Cart": keep both, or rename the page "Print inbox"?
+The P3 mockups are approved. The page is renamed: "Cart" becomes "Print inbox" (German "Druck-Eingang") in the page title, navigation, the header icon's label and the notifications; the route `/cart` stays and gains `/inbox` as its name, with `/cart` redirecting. The screenshots still show the old title.
 
 ## P3-1 Cart / print inbox with selection
 

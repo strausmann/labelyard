@@ -659,6 +659,10 @@ Each in light and dark, desktop (1280 px) and phone (390 px) unless noted; Engli
 | B42 | `source_app`, `item_ref`, `data_source` reach tape jobs as internal keyword parameters of `submit_batch_job`/`dispatch_batch` | The public `/batch` schema and `schema.gen.ts` stay unchanged |
 | B43 | P3 ships as one PR into the milestone branch, tasks reviewed one by one | Same as P2; the inbox API stands alone after steps 1 to 3 |
 
-## 20. Open questions for the maintainer
+## 20. Maintainer approval
+
+2026-12-13: the mockups (P3-1 … P3-11) are approved, including builder's calls B8 and B29. The page "Cart" is renamed "Print inbox" (German "Druck-Eingang") everywhere it is named; the route becomes `/inbox`, and `/cart` (including `/cart?sheet=`) redirects to it so existing links and the sheet page keep working.
+
+## 21. Open questions for the maintainer
 
 None. Every point could be decided from the decisions and the code. The two the maintainer may still want to overrule are builder's calls B8 (no cut control until P5) and B29 (the central rules page).
