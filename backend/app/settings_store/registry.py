@@ -156,7 +156,10 @@ def header_name_problem(name: str) -> str | None:
     environment without passing the store is held to the same standard.
     """
     if not name or len(name) > 64 or any(c not in _TCHAR for c in name):
-        return "must be a header name of at most 64 characters (letters, digits, - _ .)"
+        return (
+            "must be a header name of at most 64 characters: letters, digits and "
+            "! # $ % & ' * + - . ^ _ ` | ~ (RFC 9110 token)"
+        )
     if name.lower() in FORBIDDEN_HEADER_NAMES:
         return "this header is managed by the HTTP client"
     return None
