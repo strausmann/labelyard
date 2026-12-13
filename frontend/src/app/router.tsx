@@ -38,7 +38,8 @@ import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/s
 import { RuleEditor } from "../features/settings/rules/RuleEditor";
 import { RulesPage } from "../features/settings/rules/RulesPage";
 import { RuleTesterRoute } from "../features/settings/rules/RuleTester";
-import { WebhookLogRoute } from "../features/settings/rules/stubs";
+import { WebhookCallRoute } from "../features/settings/webhooklog/WebhookCallDetail";
+import { WebhookLogRoute } from "../features/settings/webhooklog/WebhookLogPage";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";
@@ -272,6 +273,7 @@ const routeTree = rootRoute.addChildren([
     settingsChild("/access", AccessKeys),
     settingsChild("/jobs", Jobs),
     settingsChild("/webhook-log", WebhookLogRoute),
+    settingsChild("/webhook-log/$call", WebhookCallRoute),
     settingsChild("/system", System),
   ]),
   sheetsRoute,

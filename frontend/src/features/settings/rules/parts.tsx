@@ -12,7 +12,7 @@ import { segments } from "./ruleSummary";
 const CRUMB_LINK = "text-link underline underline-offset-2";
 
 /** Settings › Print rules › … ; the last item is the page. */
-export function Breadcrumb({ items }: { items: { label: string; to?: "/settings" | "/settings/rules" }[] }) {
+export function Breadcrumb({ items }: { items: { label: string; to?: "/settings" | "/settings/rules" | "/settings/webhook-log" }[] }) {
   const { t } = useLingui();
   return (
     <nav aria-label={t`Breadcrumb`}>

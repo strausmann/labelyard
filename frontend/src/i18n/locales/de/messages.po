@@ -11,6 +11,10 @@ msgstr ""
 msgid " and "
 msgstr " und "
 
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "“Label now” is read live from the inbox or the job, so it is never out of date."
+msgstr "„Label jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen und ist deshalb nie veraltet."
+
 #: src/features/sheets/CellPanel.tsx
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
 msgstr "„Öffnen in“ erscheint, sobald für {sourceName} eine öffentliche Webadresse eingetragen ist."
@@ -48,6 +52,11 @@ msgstr "{0, plural, one {# Spalte} other {# Spalten}}"
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "{0, plural, one {# field needs attention} other {# fields need attention}}"
 msgstr "{0, plural, one {# Feld braucht Aufmerksamkeit} other {# Felder brauchen Aufmerksamkeit}}"
+
+#. placeholder {0}: call.dropped_fields
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "{0, plural, one {# field not recorded} other {# fields not recorded}}"
+msgstr "{0, plural, one {# Feld nicht aufgezeichnet} other {# Felder nicht aufgezeichnet}}"
 
 #. placeholder {0}: type.free_labels
 #: src/features/archive/ArchivePage.tsx
@@ -233,6 +242,11 @@ msgstr "{0, plural, one {Markierung von # Zelle aufheben} other {Markierung von 
 msgid "{0} × {1} mm"
 msgstr "{0} × {1} mm"
 
+#. placeholder {0}: call.body_bytes
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "{0} bytes"
+msgstr "{0} Byte"
+
 #. placeholder {0}: item.remaining_g
 #: src/features/integrations/ItemList.tsx
 msgid "{0} g left"
@@ -247,6 +261,12 @@ msgstr "{0} hat keine Bögen. Beim Löschen verschwinden der Typ und alle seine 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "{0} is offline"
 msgstr "{0} ist offline"
+
+#. placeholder {0}: call.duration_ms
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "{0} ms"
+msgstr "{0} ms"
 
 #. placeholder {0}: entries.length
 #. placeholder {1}: entries.length
@@ -1041,6 +1061,10 @@ msgstr "Gerade wird ein Druck an den Drucker übergeben, dem diese Zellen gehör
 msgid "A print may not have finished — check the printer"
 msgstr "Ein Druck ist vielleicht nicht fertig – prüf den Drucker"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "A print rule decided; see Print rules"
+msgstr "Eine Druckregel hat entschieden, siehe Druckregeln"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "A print was refused"
 msgstr "Ein Druck wurde abgelehnt"
@@ -1061,6 +1085,10 @@ msgstr "Ein Produktcode hat höchstens {0} Zeichen."
 #: src/features/settings/AccessKeys.tsx
 msgid "a removed printer"
 msgstr "ein entfernter Drucker"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "A replay of an earlier call."
+msgstr "Eine Wiederholung eines früheren Aufrufs."
 
 #: src/features/calibration/LiveFit.tsx
 msgid "A residual over 0.3 mm is marked: read that crossing again before you save."
@@ -1160,6 +1188,7 @@ msgid "Above the cut"
 msgstr "Über dem Schnitt"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Accepted"
 msgstr "Angenommen"
 
@@ -1372,6 +1401,7 @@ msgstr "Nach dem ersten Schritt"
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/TypeLog.tsx
 #: src/features/jobs/JobsPage.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "All"
 msgstr "Alle"
 
@@ -1493,6 +1523,11 @@ msgstr "Ein anderer Typ verwendet dieses Code-Präfix schon."
 #: src/features/archive/ImportDialog.tsx
 msgid "Another type already uses this code prefix. Choose another one."
 msgstr "Ein anderer Typ verwendet dieses Code-Präfix schon. Wähle ein anderes."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Answer"
+msgstr "Antwort"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "any label"
@@ -1744,6 +1779,10 @@ msgstr "vor 1.8.0"
 msgid "Before you print"
 msgstr "Bevor du druckst"
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Being printed from the inbox"
+msgstr "Wird aus dem Eingang gedruckt"
+
 #: src/features/calibration/DirectionPicker.tsx
 msgid "Below the cut"
 msgstr "Unter dem Schnitt"
@@ -1862,6 +1901,14 @@ msgstr "Status der Kalibrierseite"
 msgid "Calibration pages"
 msgstr "Kalibrierseiten"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Call"
+msgstr "Aufruf"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Call {time}"
+msgstr "Aufruf {time}"
+
 #: src/features/scan/CameraScanner.tsx
 msgid "Camera view"
 msgstr "Kamerabild"
@@ -1914,6 +1961,7 @@ msgstr "{queued} wartende abbrechen"
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
@@ -2387,6 +2435,7 @@ msgid "contains"
 msgstr "enthält"
 
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "Content"
 msgstr "Inhalt"
@@ -2817,6 +2866,7 @@ msgstr "Passt nicht"
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/webhooklog/words.ts
 msgid "Done"
 msgstr "Fertig"
 
@@ -2905,6 +2955,7 @@ msgid "Drying time field"
 msgstr "Feld Trocknungsdauer"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Duplicate"
 msgstr "Doppelt"
 
@@ -3090,6 +3141,10 @@ msgstr "Schätze zwischen zwei Strichen auf 0,1 mm."
 msgid "Every calibration, check and probe page has a run number. A retry keeps its number."
 msgstr "Jede Kalibrier-, Kontroll- und Probeseite hat eine Laufnummer. Ein erneutes Senden behält seine Nummer."
 
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Every call to a hub webhook, rejected ones too: when, from where, what it carried, what the hub did with it, and what became of the label. Kept 14 days or 2,000 calls. Keys and tokens are never stored."
+msgstr "Jeder Aufruf eines Webhooks des Hubs, auch abgelehnte: wann, woher, was er enthielt, was der Hub damit gemacht hat und was aus dem Label wurde. Aufbewahrt werden 14 Tage oder 2.000 Aufrufe. Schlüssel und Token werden nie gespeichert."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Every crossing should be within 0.5 mm of the cut."
 msgstr "Jede Kreuzung sollte höchstens 0,5 mm neben dem Schnitt liegen."
@@ -3138,6 +3193,10 @@ msgstr "Beispiel: Die Mitte der Lücke liegt 0,6 mm links von der gedruckten Lin
 msgid "Existing installations keep every type they have. The catalog only adds entries and offers updates; it never changes an installed type by itself."
 msgstr "Bestehende Installationen behalten alle ihre Typen. Der Katalog fügt nur Einträge hinzu und bietet Aktualisierungen an; einen installierten Typ ändert er nie von selbst."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Expired and removed"
+msgstr "Abgelaufen und entfernt"
+
 #: src/features/archive/TypeDetail.tsx
 msgid "Export"
 msgstr "Exportieren"
@@ -3155,6 +3214,7 @@ msgstr "Version {0} exportieren"
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/webhooklog/words.ts
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
@@ -3339,6 +3399,10 @@ msgstr "Freie Etiketten"
 #: src/features/jobs/ReleaseCells.tsx
 msgid "freed {0}"
 msgstr "frei {0}"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "From"
+msgstr "Von"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "from {keyName}"
@@ -3747,6 +3811,7 @@ msgid "Installed (v{installed})"
 msgstr "Installiert (v{installed})"
 
 #: src/features/settings/rules/RuleTester.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Integration"
 msgstr "Integration"
 
@@ -3884,6 +3949,12 @@ msgstr "Seine Bögen"
 msgid "Its status was read at {0} and the printer did not answer. Switch it on, or choose another printer."
 msgstr "Sein Status wurde um {0} gelesen, und der Drucker hat nicht geantwortet. Schalte ihn ein oder wähle einen anderen Drucker."
 
+#. placeholder {0}: job.id.slice(0, 4)
+#. placeholder {1}: job.id.slice(-2)
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Job {0}…{1}"
+msgstr "Auftrag {0}…{1}"
+
 #: src/features/sheets/CellPanel.tsx
 msgid "job #{short}"
 msgstr "Auftrag #{short}"
@@ -3948,6 +4019,7 @@ msgstr "Behalten, weil sie nicht mehr passen: {keptCodes}"
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/TypeForm.tsx
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Key"
 msgstr "Schlüssel"
 
@@ -3958,6 +4030,11 @@ msgstr "Schlüssel-Header"
 #: src/features/settings/AccessKeys.tsx
 msgid "Key name"
 msgstr "Schlüsselname"
+
+#. placeholder {0}: call.key_name
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "key: {0}"
+msgstr "Schlüssel: {0}"
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Keys of the extra fields in your Spoolman."
@@ -4010,6 +4087,10 @@ msgstr "Etikettenhöhe (mm)"
 #: src/features/settings/PrinterForm.tsx
 msgid "Label layout on {layoutWidth} mm tape"
 msgstr "Etikettenlayout auf {layoutWidth}-mm-Band"
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Label now"
+msgstr "Label jetzt"
 
 #: src/features/lookup/LabelPreview.tsx
 msgid "Label preview"
@@ -4077,6 +4158,18 @@ msgstr "Labelyard"
 #: src/features/settings/sections.tsx
 msgid "Language"
 msgstr "Sprache"
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Last 14 days"
+msgstr "Letzte 14 Tage"
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Last 24 hours"
+msgstr "Letzte 24 Stunden"
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Last 7 days"
+msgstr "Letzte 7 Tage"
 
 #: src/features/printers/wiring.tsx
 msgid "Last attempt"
@@ -4387,6 +4480,9 @@ msgstr "Hersteller werden geladen …"
 #: src/features/settings/rules/RuleTester.tsx
 #: src/features/settings/sections.tsx
 #: src/features/settings/System.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+#: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/backSide/BackSideDialog.tsx
 #: src/features/sheets/print/SheetChoice.tsx
 #: src/features/sheets/SheetDetail.tsx
@@ -4753,6 +4849,10 @@ msgstr "Neue Version verfügbar"
 msgid "New versions"
 msgstr "Neue Versionen"
 
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Newer calls"
+msgstr "Neuere Aufrufe"
+
 #: src/features/scan/GrocycodePage.tsx
 msgid "Next charge"
 msgstr "Nächste Ladung"
@@ -4803,6 +4903,14 @@ msgstr "Aus diesem Fach wurde noch keine Kalibrierseite dieses Typs gedruckt. Di
 #: src/features/calibration/HistoryPanel.tsx
 msgid "No calibration, check or probe page printed from this tray yet."
 msgstr "Aus diesem Fach wurde noch keine Kalibrier-, Kontroll- oder Probeseite gedruckt."
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "No call matches these filters."
+msgstr "Kein Aufruf passt zu diesen Filtern."
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "No calls recorded yet."
+msgstr "Noch keine Aufrufe aufgezeichnet."
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "No calls yet."
@@ -4884,6 +4992,14 @@ msgstr "Keine Hardware-Kennung – ein Gerätewechsel wird nicht erkannt"
 msgid "No item has this ID:"
 msgstr "Kein Eintrag hat diese ID:"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "No job and no inbox line were made."
+msgstr "Es wurden weder ein Auftrag noch eine Eingangszeile angelegt."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "No job and no inbox line: the call was refused before anything was made."
+msgstr "Kein Auftrag und keine Eingangszeile: Der Aufruf wurde abgelehnt, bevor etwas angelegt wurde."
+
 #: src/features/overview/OverviewPage.tsx
 msgid "No jobs yet."
 msgstr "Noch keine Aufträge."
@@ -4891,6 +5007,14 @@ msgstr "Noch keine Aufträge."
 #: src/features/jobs/JobsPage.tsx
 msgid "No jobs."
 msgstr "Keine Aufträge."
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "no key"
+msgstr "kein Schlüssel"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "No key"
+msgstr "Kein Schlüssel"
 
 #: src/shell/SignIn.tsx
 msgid "No key? Ask the person who runs this hub."
@@ -4907,6 +5031,14 @@ msgstr "Für diese Zelle ist kein Etikett mehr gespeichert."
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "No links shown"
 msgstr "Keine Links"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "No longer in the inbox"
+msgstr "Nicht mehr im Eingang"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "No longer known"
+msgstr "Nicht mehr bekannt"
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "No other sheet of this type has a free cell."
@@ -4928,6 +5060,10 @@ msgstr "Es ist kein Seitendrucker eingerichtet."
 #: src/features/sheets/CellPanel.tsx
 msgid "No page printer is set up. Labels on sheets print on a page printer."
 msgstr "Es ist kein Seitendrucker eingerichtet. Etiketten auf Bögen druckt ein Seitendrucker."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "No payload was recorded for this call."
+msgstr "Für diesen Aufruf wurde keine Nutzlast aufgezeichnet."
 
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "No preprinted areas. The whole margin is free for the sheet code."
@@ -5401,6 +5537,10 @@ msgstr "Noch nichts zu zeigen."
 msgid "Nothing waits to be printed. Labels get here in three ways:"
 msgstr "Nichts wartet auf den Druck. Etiketten kommen auf drei Wegen hierher:"
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Nothing was made"
+msgstr "Es wurde nichts angelegt"
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Nothing was printed or stored"
 msgstr "Es wurde nichts gedruckt oder gespeichert"
@@ -5512,6 +5652,10 @@ msgstr "Versatz Y (mm)"
 #: src/shell/StatusBadge.tsx
 msgid "OK"
 msgstr "OK"
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Older calls"
+msgstr "Ältere Aufrufe"
 
 #: src/features/printers/PrinterDetail.tsx
 msgid "on"
@@ -5641,6 +5785,10 @@ msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm die anderen Etik
 msgid "Only the spool label prints on {tapeMm} mm tape. Remove this label or load 62 mm tape."
 msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm dieses Etikett heraus oder leg 62-mm-Band ein."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Only the start of the payload was stored."
+msgstr "Nur der Anfang der Nutzlast wurde gespeichert."
+
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Only these printers"
 msgstr "Nur diese Drucker"
@@ -5724,12 +5872,17 @@ msgstr "Aufrufprotokoll öffnen"
 msgid "Open the catalog"
 msgstr "Katalog öffnen"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Open the first call"
+msgstr "Den ersten Aufruf öffnen"
+
 #: src/features/printers/TestPrintButton.tsx
 #: src/shell/PrintToasts.tsx
 msgid "Open the job"
 msgstr "Auftrag öffnen"
 
 #: src/features/integrations/ItemList.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/SheetDetail.tsx
 msgid "Open the print inbox"
 msgstr "Druck-Eingang öffnen"
@@ -5808,6 +5961,7 @@ msgid "Otherwise → the {name} default"
 msgstr "Sonst → der Standard für {name}"
 
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Outcome"
 msgstr "Ergebnis"
 
@@ -5894,6 +6048,7 @@ msgid "Paperless ASN"
 msgstr "Paperless-ASN"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Parked"
 msgstr "Geparkt"
 
@@ -5957,6 +6112,7 @@ msgid "Paused by user"
 msgstr "Von Hand pausiert"
 
 #: src/features/settings/rules/RuleTester.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Payload"
 msgstr "Nutzlast"
 
@@ -6237,6 +6393,7 @@ msgstr "gedruckt"
 #: src/features/calibration/RunsTable.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/CellPanel.tsx
 msgid "Printed"
 msgstr "Gedruckt"
@@ -6245,6 +6402,10 @@ msgstr "Gedruckt"
 msgctxt "resolve an unconfirmed cell"
 msgid "Printed"
 msgstr "Gedruckt"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Printed and parked"
+msgstr "Gedruckt und abgelegt"
 
 #: src/features/calibration/RunsTable.tsx
 msgid "Printed from"
@@ -6363,6 +6524,7 @@ msgstr "Drucker, auf denen dieser Schlüssel drucken darf"
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Printing"
 msgstr "Druckt"
 
@@ -6603,6 +6765,7 @@ msgstr "Warteschlangen-Zeitlimit (Sekunden)"
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Queued"
 msgstr "Wartet"
 
@@ -6684,6 +6847,10 @@ msgstr "Wird 0,4 s nach deiner letzten Änderung neu berechnet."
 msgid "Recalculating…"
 msgstr "Wird neu berechnet …"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Received"
+msgstr "Eingegangen"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Recent jobs"
 msgstr "Letzte Aufträge"
@@ -6717,6 +6884,7 @@ msgid "Record check readings"
 msgstr "Kontrollmesswerte protokollieren"
 
 #: src/features/settings/rules/RuleTester.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Recorded calls"
 msgstr "Aufgezeichnete Aufrufe"
 
@@ -6732,6 +6900,10 @@ msgstr "Rechteck"
 msgid "Red"
 msgstr "Rot"
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Refused"
+msgstr "Verweigert"
+
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Refused by the server."
 msgstr "Vom Server abgelehnt."
@@ -6741,6 +6913,7 @@ msgid "Refused or does not fit"
 msgstr "Abgelehnt oder passt nicht"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Rejected"
 msgstr "Abgewiesen"
 
@@ -6829,9 +7002,17 @@ msgstr "Korrektur von {trayLabel} an {printerName} entfernen? Drucke aus diesem 
 msgid "Remove unused types"
 msgstr "Unbenutzte Typen entfernen"
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Removed from the inbox"
+msgstr "Aus dem Eingang entfernt"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Replace the device?"
 msgstr "Gerät ersetzen?"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replaced:"
+msgstr "Ersetzt:"
 
 #: src/features/archive/FeedbackLinks.tsx
 msgid "Report a problem with the dimensions"
@@ -6864,6 +7045,7 @@ msgid "Reserved"
 msgstr "Reserviert"
 
 #: src/features/calibration/HistoryPanel.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Reset"
 msgstr "Zurückgesetzt"
 
@@ -7062,10 +7244,19 @@ msgstr "Rund"
 msgid "Round labels must be as high as they are wide."
 msgstr "Runde Etiketten müssen so hoch wie breit sein."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "Route"
+msgstr "Route"
+
 #: src/features/archive/geometryRows.ts
 #: src/features/archive/TypeForm.tsx
 msgid "Rows"
 msgstr "Zeilen"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Rule"
+msgstr "Regel"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Rule {place} is never reached."
@@ -7410,8 +7601,9 @@ msgstr "Diesen Hub einrichten"
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/RuleTester.tsx
-#: src/features/settings/rules/stubs.tsx
 #: src/features/settings/SettingsPage.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 #: src/shell/labels.ts
 msgid "Settings"
 msgstr "Einstellungen"
@@ -7703,6 +7895,10 @@ msgstr "Die neuesten {0} Einträge. Der Hub behält die neuesten {HISTORY_KEPT} 
 msgid "Showing the newest {0} entries. The newest {LOG_KEPT} per type are kept."
 msgstr "Die neuesten {0} Einträge. Die neuesten {LOG_KEPT} je Bogentyp bleiben erhalten."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Shown as text. Fields named token, key, secret, signature or password are replaced before anything is stored."
+msgstr "Wird als Text angezeigt. Felder namens token, key, secret, signature oder password werden ersetzt, bevor etwas gespeichert wird."
+
 #: src/shell/SignIn.tsx
 msgid "Sign in"
 msgstr "Anmelden"
@@ -7750,6 +7946,7 @@ msgid "skipped"
 msgstr "übersprungen"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Skipped"
 msgstr "Übersprungen"
 
@@ -8257,6 +8454,10 @@ msgstr "Die für diesen Drucker gespeicherte Adresse ist nicht gültig. Gib die 
 msgid "The answer could not be saved."
 msgstr "Die Antwort konnte nicht gespeichert werden."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The answer was not recorded."
+msgstr "Die Antwort wurde nicht aufgezeichnet."
+
 #: src/features/sheets/print/errors.ts
 msgid "The app behind an item did not answer ({code}). Check Settings › Integrations."
 msgstr "Die App hinter einem Eintrag hat nicht geantwortet ({code}). Prüfe Einstellungen › Integrationen."
@@ -8310,6 +8511,14 @@ msgstr "Die Kalibrierseite ist gedruckt. Miss jetzt die Kreuzungen."
 #: src/features/calibration/CalibrationPage.tsx
 msgid "The calibration page was printed from {requestedLabel}, but you are saving for {trayLabel}."
 msgstr "Die Kalibrierseite wurde aus {requestedLabel} gedruckt, du speicherst aber für {trayLabel}."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The call"
+msgstr "Der Aufruf"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The call could not be loaded."
+msgstr "Der Aufruf konnte nicht geladen werden."
 
 #: src/features/scan/CameraScanner.tsx
 msgid "The camera did not start"
@@ -9626,9 +9835,13 @@ msgstr "Der vertikale Abstand"
 msgid "The vertical pitch must not be smaller than the label height."
 msgstr "Der vertikale Abstand darf nicht kleiner sein als die Etikettenhöhe."
 
-#: src/features/settings/rules/stubs.tsx
-msgid "The webhook call log is not available yet."
-msgstr "Das Webhook-Protokoll ist noch nicht verfügbar."
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "The webhook log could not be loaded."
+msgstr "Das Webhook-Protokoll konnte nicht geladen werden."
+
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
+msgid "The webhook log is for admins only."
+msgstr "Das Webhook-Protokoll ist nur für Admins."
 
 #: src/features/calibration/guide/StillOff.tsx
 msgid "The whole page is off by the same shift"
@@ -9739,6 +9952,10 @@ msgstr "Der Browser hat die Kamera für diese Seite gesperrt. Erlaube sie in den
 #: src/features/settings/rules/RuleTester.tsx
 msgid "This call has no readable payload."
 msgstr "Dieser Aufruf hat keine lesbare Nutzlast."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call is not in the log (any more)."
+msgstr "Dieser Aufruf steht (nicht mehr) im Protokoll."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "This cell holds the code of the sheet itself. The hub prints it so the sheet can be scanned and found again."
@@ -10090,6 +10307,8 @@ msgid "Tick at least one printer."
 msgstr "Kreuz mindestens einen Drucker an."
 
 #: src/features/settings/System.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Time"
 msgstr "Zeit"
 
@@ -10320,6 +10539,7 @@ msgid "unknown"
 msgstr "unbekannt"
 
 #: src/features/settings/rules/useRuleWords.ts
+#: src/features/settings/webhooklog/words.ts
 msgid "Unknown"
 msgstr "Unbekannt"
 
@@ -10638,6 +10858,7 @@ msgid "Waiting for you"
 msgstr "Wartet auf dich"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/webhooklog/words.ts
 msgid "Waiting in the inbox"
 msgstr "Wartet im Eingang"
 
@@ -10665,7 +10886,8 @@ msgstr "Web"
 msgid "Webhook key"
 msgstr "Webhook-Schlüssel"
 
-#: src/features/settings/rules/stubs.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 #: src/shell/labels.ts
 msgid "Webhook log"
 msgstr "Webhook-Protokoll"
@@ -10677,6 +10899,10 @@ msgstr "Webhooks"
 #: src/features/settings/PrinterForm.tsx
 msgid "What a print uses when it names no layout. The print dialog starts from this and can still change it."
 msgstr "Das nimmt ein Druck, der kein Layout nennt. Der Druckdialog startet damit und kann es trotzdem ändern."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "What became of it"
+msgstr "Was daraus wurde"
 
 #: src/features/archive/TypeForm.tsx
 #: src/features/archive/TypeVersions.tsx
@@ -10696,6 +10922,10 @@ msgstr "Was passiert"
 msgid "What happens to a Grocy label that no rule picks. Rules are checked first, in order."
 msgstr "Was mit einem Grocy-Etikett passiert, das keine Regel erfasst. Die Regeln werden zuerst geprüft, der Reihe nach."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "What the call carried"
+msgstr "Was der Aufruf enthielt"
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "What the cells show"
 msgstr "Was die Zellen zeigen"
@@ -10703,6 +10933,10 @@ msgstr "Was die Zellen zeigen"
 #: src/features/calibration/guide/StillOff.tsx
 msgid "What the deviation tells you"
 msgstr "Was die Abweichung dir sagt"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "What the hub answered"
+msgstr "Was der Hub geantwortet hat"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "What the hub read from the call"
@@ -10741,6 +10975,7 @@ msgid "What would happen"
 msgstr "Was passieren würde"
 
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "When"
 msgstr "Wenn"
 
