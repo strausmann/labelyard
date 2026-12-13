@@ -47,6 +47,7 @@ def upgrade() -> None:
         sa.Column("query", sa.String(length=512), nullable=True),
         sa.Column("payload", sa.JSON(), nullable=True),
         sa.Column("payload_truncated", sa.Boolean(), server_default="0", nullable=False),
+        sa.Column("dropped_fields", sa.Integer(), server_default="0", nullable=False),
         sa.Column("redacted_paths", sa.JSON(), nullable=False),
         sa.Column("http_status", sa.Integer(), nullable=False),
         sa.Column("outcome", sa.String(length=32), nullable=True),

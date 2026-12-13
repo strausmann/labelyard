@@ -26,8 +26,10 @@ a call refused before authentication finished is recorded only when it carries
 
 What is stored: the body is teed while the app reads it (at most :data:`TEE_CAP_BYTES`); a body
 that is not JSON, one larger than the tee, and any body of a call refused before it was read are
-not stored, only their size class. The JSON body is **redacted first** (:mod:`app.observability
-.call_redaction`) and only then cut (32 KiB, 2 KiB for a call without a key id). Of the headers
+not stored, only their size class. The JSON body is **projected onto the fields its route's schema declares**
+(:mod:`app.observability.payload_projection`, B50: any other key is dropped and only counted; an
+invalid body stores nothing), then redacted (:mod:`app.observability.call_redaction`) and only then
+cut (32 KiB, 2 KiB for an unauthenticated call). The query keeps only allow-listed names. Of the headers
 only the content type and the user agent (200 characters) are kept; never ``Authorization``,
 ``Cookie`` or ``X-Label-Hub-Key``. The key is named by id and name (looked up at write time),
 never by its value. The row is written after the final response message; a failing write is
@@ -43,6 +45,7 @@ A handler adds what only it knows with :func:`record`.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import time
@@ -62,7 +65,8 @@ from app.config import get_settings
 from app.models.api_key import ApiKey
 from app.models.webhook_call import WebhookCall
 from app.observability.access_log import KEY_HEADER
-from app.observability.call_redaction import redact_payload, redact_query
+from app.observability.call_redaction import redact_payload
+from app.observability.payload_projection import project_payload, project_query
 from app.observability.redact_query import hide_key_shapes
 
 if TYPE_CHECKING:
@@ -71,12 +75,26 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 INBOX_ITEMS_PATH: Final = "/api/v1/inbox/items"
-# The exact paths, POST only. ``(route label, integration the route belongs to)``.
-RECORDED_PATHS: Final[dict[str, tuple[str, str | None]]] = {
-    "/api/v1/webhook/grocy/label": ("grocy/label", "grocy"),
-    "/api/v1/webhook/grocy": ("grocy", "grocy"),
-    "/api/v1/webhook/spoolman": ("spoolman", "spoolman"),
-    INBOX_ITEMS_PATH: ("inbox/items", None),
+
+
+# The exact paths, POST only.
+@dataclass(frozen=True)
+class _Route:
+    label: str
+    integration: str | None
+    schema: str  # ``module:Class`` of the request body schema; imported late (import cycle)
+    query: frozenset[str] = frozenset()  # the only query parameters stored (B50)
+
+
+RECORDED_PATHS: Final[dict[str, _Route]] = {
+    "/api/v1/webhook/grocy/label": _Route(
+        "grocy/label", "grocy", "app.schemas.grocy_label:GrocyLabelPayload", frozenset({"token"})
+    ),
+    "/api/v1/webhook/grocy": _Route("grocy", "grocy", "app.schemas.webhook:GrocyWebhookPayload"),
+    "/api/v1/webhook/spoolman": _Route(
+        "spoolman", "spoolman", "app.schemas.webhook:SpoolmanWebhookPayload"
+    ),
+    INBOX_ITEMS_PATH: _Route("inbox/items", None, "app.schemas.inbox:InboxAddRequest"),
 }
 
 TEE_CAP_BYTES: Final = 256 * 1024  # a larger body is not parsed, so not stored
@@ -210,18 +228,34 @@ def _stored_response(raw: bytes, complete: bool) -> str | None:
     return hide_key_shapes(text)[:RESPONSE_CAP_BYTES]
 
 
-def _stored_payload(raw: bytes, *, keyed: bool) -> tuple[Any, bool, list[str]]:
-    """``(payload, truncated, redacted_paths)`` of a fully received JSON body."""
-    try:
-        document = json.loads(raw)
-    except (ValueError, RecursionError):
-        return None, False, []
-    redacted, paths = redact_payload(document)
+def _load_schema(path: str) -> Any:
+    module, _sep, name = path.partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
+def _stored_payload(projected: object, *, keyed: bool) -> tuple[Any, bool, list[str]]:
+    """``(payload, truncated, redacted_paths)`` of an already projected body."""
+    redacted, paths = redact_payload(projected)
     cap = PAYLOAD_CAP_BYTES if keyed else UNKEYED_PAYLOAD_CAP_BYTES
     text = json.dumps(redacted, separators=(",", ":"), ensure_ascii=True)
     if len(text) <= cap:
         return redacted, False, paths
     return text[:cap], True, paths
+
+
+def _projected_payload(
+    raw: bytes, route: _Route, *, keyed: bool
+) -> tuple[Any, bool, list[str], int]:
+    """``(payload, truncated, redacted_paths, dropped)``; nothing for an invalid body (B50)."""
+    try:
+        document = json.loads(raw)
+        projected = project_payload(_load_schema(route.schema), document)
+    except (ValueError, RecursionError):
+        return None, False, [], 0
+    if projected is None:
+        return None, False, [], 0
+    payload, truncated, paths = _stored_payload(projected[0], keyed=keyed)
+    return payload, truncated, paths, projected[1]
 
 
 class WebhookCallLogMiddleware:
@@ -306,7 +340,7 @@ class WebhookCallLogMiddleware:
     async def _record(
         self,
         scope: Scope,
-        route: tuple[str, str | None],
+        route: _Route,
         pending: _Pending,
         *,
         status: int,
@@ -353,7 +387,7 @@ class WebhookCallLogMiddleware:
     def _build(
         scope: Scope,
         headers: dict[bytes, bytes],
-        route: tuple[str, str | None],
+        route: _Route,
         pending: _Pending,
         *,
         status: int,
@@ -375,19 +409,22 @@ class WebhookCallLogMiddleware:
         payload: Any = None
         truncated = False
         paths: list[str] = []
+        dropped = 0
         if body_complete and _is_json_type(content_type):
             if overflow:
                 truncated = True
             elif body:
-                payload, truncated, paths = _stored_payload(body, keyed=authenticated)
+                payload, truncated, paths, dropped = _projected_payload(
+                    body, route, keyed=authenticated
+                )
         client = scope.get("client")
-        query = redact_query(scope.get("query_string", b""))
+        query, dropped_params = project_query(scope.get("query_string", b""), route.query)
         reason = pending.reason or (
             _reason_of(answer) if status >= 400 and answer_complete else None
         )
         return WebhookCall(
-            route=route[0],
-            integration=pending.integration or route[1],
+            route=route.label,
+            integration=pending.integration or route.integration,
             rule_id=pending.rule_id,
             source_ip=str(client[0])[:64] if client else None,
             user_agent=agent[:USER_AGENT_MAX] or None,
@@ -399,6 +436,7 @@ class WebhookCallLogMiddleware:
             query=query[:512] or None,
             payload=payload,
             payload_truncated=truncated,
+            dropped_fields=dropped + dropped_params,
             redacted_paths=paths,
             http_status=status,
             outcome=pending.outcome or ("accepted" if status < 400 else "rejected"),

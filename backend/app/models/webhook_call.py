@@ -57,6 +57,9 @@ class WebhookCall(SQLModel, table=True):
     payload_truncated: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default="0")
     )
+    dropped_fields: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default="0")
+    )
     redacted_paths: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     http_status: int = Field(sa_column=Column(Integer, nullable=False))
     outcome: str | None = Field(default=None, sa_column=Column(String(32), nullable=True))

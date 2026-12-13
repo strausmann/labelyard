@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from app.observability.call_redaction import redact_payload, redact_query, redact_target
+from app.observability.call_redaction import redact_payload
 
 FAKE_KEY = "lh_pat_" + "q" * 43
 
@@ -63,20 +63,6 @@ def test_a_pathologically_deep_value_is_cut_not_followed() -> None:
     assert "leaf" not in json.dumps(red)
 
 
-def test_query_is_stored_without_token_and_key_look_alikes() -> None:
-    out = redact_query(b"token=abc&x=1&TOKEN=def&%74oken=ghi&api_key=zzz&y=2")
-    assert out == "x=1&y=2"
-    assert redact_query(b"") == ""
-    assert FAKE_KEY not in redact_query(f"note={FAKE_KEY}".encode())
-
-
-def test_path_and_query_are_redacted_together() -> None:
-    out = redact_target(f"/api/v1/webhook/{FAKE_KEY}/x".encode(), b"token=abc&a=1")
-    assert FAKE_KEY not in out
-    assert "abc" not in out
-    assert out.endswith("?a=1")
-
-
 import pytest  # noqa: E402
 
 
@@ -124,8 +110,10 @@ def test_ordinary_names_are_left_alone(name: str) -> None:
 @pytest.mark.parametrize("label", ["name", "key", "header"])
 def test_a_name_value_pair_with_a_secret_name_redacts_the_value(label: str) -> None:
     red, paths = redact_payload({"headers": [{label: "Authorization", "value": "Bearer x"}]})
-    assert red["headers"][0] == {label: "Authorization", "value": "[redacted]"}
-    assert paths == ["$.headers[0].value"]
+    assert red["headers"][0]["value"] == "[redacted]"
+    # the label stays readable unless the name rule itself hides it (a field called "key")
+    assert red["headers"][0][label] in ("Authorization", "[redacted]")
+    assert "$.headers[0].value" in paths
 
 
 def test_a_name_value_pair_with_a_harmless_name_keeps_its_value() -> None:
@@ -141,19 +129,86 @@ def test_a_key_shaped_field_name_is_hidden_in_payload_and_paths() -> None:
 
 
 @pytest.mark.parametrize(
-    "query",
+    "name",
     [
-        b"apiTokens=a&x=1",
-        b"X-Api-Key=a&x=1",
-        b"client-secret=a&x=1",
-        b"PASSWD=a&x=1",
-        b"%70in=a&x=1",
+        "jwt",
+        "id_jwt",
+        "otp",
+        "totp",
+        "totp_code",
+        "passphrase",
+        "passcode",
+        "pass",
+        "pw",
+        "client_assertion",
+        "clientAssertion",
+        "mykey",
+        "apikey",
+        "x-auth",
+        "xbearer",
+        "bearerauth",
+        "stripekey",
+        "githubtoken",
+        "dbpass",
+        "dbpassword",
+        "AUTH",
     ],
 )
-def test_query_uses_the_same_name_rules(query: bytes) -> None:
-    assert redact_query(query) == "x=1"
+def test_the_wide_suffix_fallback_and_the_added_words_redact(name: str) -> None:
+    red, paths = redact_payload({name: "value-1"})
+    assert red == {name: "[redacted]"}, name
+    assert paths == [f"$.{name}"]
 
 
-def test_query_keeps_ordinary_names_and_hides_an_encoded_key_shape() -> None:
-    assert redact_query(b"keyboard=us&monkey=1") == "keyboard=us&monkey=1"
-    assert "lh_pat_zzz" not in redact_query(b"x=lh%5Fpat%5Fzzzzzzzzzzzz")
+@pytest.mark.parametrize(
+    "name",
+    [
+        "keyboard",
+        "monkey",
+        "turkey",
+        "hockey",
+        "donkey",
+        "author",
+        "passenger",
+        "bypass",
+        "compass",
+    ],
+)
+def test_the_false_positive_allow_list_stays_readable(name: str) -> None:
+    red, paths = redact_payload({name: "value-1"})
+    assert red == {name: "value-1"}
+    assert paths == []
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [
+        {"field": "Authorization", "val": "x"},
+        {"id": "api_key", "v": "x"},
+        {"k": "token", "content": "x"},
+        {"Name": "Cookie", "Value": "x"},
+        {"header": "X-Api-Key", "value": "x"},
+    ],
+)
+def test_pair_objects_with_other_labels_and_value_fields_redact_the_value(
+    pair: dict[str, str],
+) -> None:
+    red, _ = redact_payload({"entry": pair})
+    value_field = next(k for k in pair if k.lower() in {"val", "v", "content", "value"})
+    assert red["entry"][value_field] == "[redacted]"
+
+
+def test_array_pairs_redact_the_second_element() -> None:
+    red, paths = redact_payload({"headers": [["Authorization", "x"], ["Accept", "json"]]})
+    assert red["headers"] == [["Authorization", "[redacted]"], ["Accept", "json"]]
+    assert paths == ["$.headers[0][1]"]
+
+
+def test_pair_mode_never_weakens_name_redaction() -> None:
+    red, _ = redact_payload(
+        {"name": "Accept", "value": "json", "password": "S", "apikey": "S", "jwt": "S"}
+    )
+    assert red["password"] == red["apikey"] == red["jwt"] == "[redacted]"
+    assert red["value"] == "json"  # a harmless pair keeps its value
+    red, _ = redact_payload({"name": "Authorization", "value": "x", "password": "S", "jwt": "S"})
+    assert red["value"] == red["password"] == red["jwt"] == "[redacted]"

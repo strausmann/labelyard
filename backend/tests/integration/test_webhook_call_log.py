@@ -232,39 +232,35 @@ async def test_non_json_body_is_not_stored(hub: Hub) -> None:
 
 
 async def test_redaction_is_built_in(hub: Hub, caplog: pytest.LogCaptureFixture) -> None:
-    key = await hub.make_key("inbox")
+    """Grocy body with undeclared secrets and a query token: nothing of it is stored."""
+    key = await hub.make_key("print")
+    await _enable_grocy_label(hub)
     body = {
-        "nope": 1,
+        "product": "Oat milk",
+        "grocycode": "grcy:p:12",
         "token": SECRET_TOKEN,
-        "nested": {"api_secret": SECRET_TOKEN, "note": f"see {FAKE_KEY} please"},
+        "password": SECRET_TOKEN,
+        "jwt": SECRET_TOKEN,
+        "details": {"api_secret": SECRET_TOKEN, "note": f"see {FAKE_KEY} please"},
+        "headers": [{"field": "Authorization", "val": SECRET_TOKEN}],
         "authorization": f"Bearer {SECRET_TOKEN}",
         "cookie": f"lph_session={SECRET_TOKEN}",
-        "title": "Oat milk",
     }
     response = await hub.client.post(
-        f"{INBOX}?token={SECRET_TOKEN}&a=1&x={FAKE_KEY}", json=body, headers=key
+        f"{LABEL}?token={SECRET_TOKEN}&jwt={SECRET_TOKEN}&a=1&x={FAKE_KEY}",
+        json=body,
+        headers=key,
     )
-    assert response.status_code == 422
+    assert response.status_code == 202, response.text
     call = await _only_call()
     dump = _dump(call)
     assert SECRET_TOKEN not in dump
     assert FAKE_KEY not in dump
     assert key["X-Label-Hub-Key"] not in dump
     assert key["X-Label-Hub-Key"][:16] not in dump
-    assert call.payload["token"] == "[redacted]"
-    assert call.payload["nested"]["api_secret"] == "[redacted]"
-    assert call.payload["nested"]["note"] == "see lh_pat_*** please"
-    assert call.payload["title"] == "Oat milk"
-    assert {
-        "$.token",
-        "$.authorization",
-        "$.cookie",
-        "$.nested.api_secret",
-        "$.nested.note",
-    } <= set(call.redacted_paths)
-    assert call.query is not None
-    assert "token" not in call.query.lower()
-    assert call.query.startswith("a=1")
+    assert call.payload == {"product": "Oat milk", "grocycode": "grcy:p:12"}
+    assert call.dropped_fields >= 7 + 3  # the undeclared body keys and the query parameters
+    assert call.query == "token=[redacted]"
     assert SECRET_TOKEN not in caplog.text
 
 
@@ -279,34 +275,66 @@ async def test_the_answer_is_stored_redacted_and_cut_at_2_kib(hub: Hub) -> None:
 
 async def test_payload_is_cut_at_32_kib_and_flagged(hub: Hub) -> None:
     key = await hub.make_key("inbox")
-    pad = "a" * 100_000
-    response = await hub.client.post(INBOX, json={"nope": 1, "pad": pad}, headers=key)
-    assert response.status_code == 422
+    text = "a" * 400
+    line = {
+        "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+        "data": {"title": text, "primary_id": text, "qr_payload": text},
+    }
+    response = await hub.client.post(INBOX, json={"items": [line] * 50}, headers=key)
+    assert response.status_code == 200, response.text
     call = await _only_call()
     assert call.payload_truncated is True
     assert isinstance(call.payload, str)
     assert len(call.payload) == 32 * 1024
-    assert call.body_bytes is not None
-    assert call.body_bytes > 100_000
+    assert call.dropped_fields == 0
 
 
 async def test_a_small_payload_is_stored_whole_and_not_flagged(hub: Hub) -> None:
     key = await hub.make_key("inbox")
-    await hub.client.post(INBOX, json={"nope": 1}, headers=key)
+    body = {
+        "items": [
+            {
+                "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+                "data": {"title": "Jar"},
+            }
+        ]
+    }
+    await hub.client.post(INBOX, json=body, headers=key)
     call = await _only_call()
-    assert call.payload == {"nope": 1}
+    assert call.payload == body
     assert call.payload_truncated is False
     assert call.body_size_class == "≤ 1 KiB"
 
 
-async def test_unknown_source_payload_is_cut_at_2_kib(hub: Hub) -> None:
-    # The legacy route reads the body before its key check: a body from an unknown source.
-    await hub.client.post(SPOOLMAN, json={"spool_id": "1", "pad": "b" * 10_000})
+async def test_an_invalid_body_stores_no_payload_only_size_type_and_code(hub: Hub) -> None:
+    key = await hub.make_key("inbox")
+    response = await hub.client.post(
+        INBOX, json={"items": [], "password": SECRET_TOKEN, "jwt": SECRET_TOKEN}, headers=key
+    )
+    assert response.status_code == 422
     call = await _only_call()
-    assert call.key_id is None
-    assert call.payload_truncated is True
-    assert isinstance(call.payload, str)
-    assert len(call.payload) == 2048
+    assert call.payload is None
+    assert call.body_size_class == "≤ 1 KiB"
+    assert call.content_type == "application/json"
+    assert call.reason is not None
+    assert SECRET_TOKEN not in _dump(call)
+
+
+async def test_an_undeclared_nested_pair_object_in_a_valid_grocy_body_is_dropped(hub: Hub) -> None:
+    key = await hub.make_key("print")
+    await _enable_grocy_label(hub)
+    body = {
+        "product": "Oat milk",
+        "grocycode": "grcy:p:12",
+        "details": {"headers": [{"name": "X-Whatever", "value": SECRET_TOKEN}]},
+        "password": SECRET_TOKEN,
+        "jwt": SECRET_TOKEN,
+    }
+    await hub.client.post(LABEL, json=body, headers=key)
+    call = await _only_call()
+    assert call.payload == {"product": "Oat milk", "grocycode": "grcy:p:12"}
+    assert call.dropped_fields == 3
+    assert SECRET_TOKEN not in _dump(call)
 
 
 async def test_user_agent_cut_to_200(hub: Hub) -> None:
@@ -436,30 +464,26 @@ async def _set_legacy_key(hub: Hub) -> None:
         await hub.app.state.settings_store.set_many(s, {"access.webhook_api_key": LEGACY_KEY})
 
 
-async def test_a_legacy_webhook_call_counts_as_authenticated_with_its_full_payload_cap(
-    hub: Hub,
-) -> None:
+async def test_a_legacy_webhook_call_counts_as_authenticated(hub: Hub) -> None:
     await _set_legacy_key(hub)
-    pad = "p" * 10_000
-    await hub.client.post(
-        SPOOLMAN, json={"spool_id": "1", "pad": pad}, headers={"X-API-Key": LEGACY_KEY}
-    )
+    body = {"spool_id": "1", "type": "updated", "extra": {"jwt": SECRET_TOKEN}}
+    await hub.client.post(SPOOLMAN, json=body, headers={"X-API-Key": LEGACY_KEY})
     call = await _only_call()
     assert call.authenticated is True
     assert call.key_id is None  # not an api_keys row
-    assert call.payload == {"spool_id": "1", "pad": pad}  # beyond the 2 KiB unknown-source cap
-    assert call.payload_truncated is False
+    assert call.payload == {"spool_id": "1", "type": "updated"}
+    assert call.dropped_fields == 1
     assert LEGACY_KEY not in _dump(call)
+    assert SECRET_TOKEN not in _dump(call)
 
 
 async def test_a_wrong_legacy_key_is_not_authenticated(hub: Hub) -> None:
     await _set_legacy_key(hub)
-    await hub.client.post(
-        SPOOLMAN, json={"spool_id": "1", "pad": "p" * 5000}, headers={"X-API-Key": "x" * 40}
-    )
+    body = {"spool_id": "1", "type": "updated"}
+    await hub.client.post(SPOOLMAN, json=body, headers={"X-API-Key": "x" * 40})
     call = await _only_call()
     assert call.authenticated is False
-    assert len(call.payload) == 2048
+    assert call.http_status == 401
 
 
 async def test_an_anonymous_flood_cannot_evict_legacy_authenticated_rows(hub: Hub) -> None:

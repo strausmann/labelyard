@@ -89,6 +89,7 @@ async def test_m_c_upgrades_and_downgrades_on_a_populated_db(tmp_path: Path) -> 
         "settlements",
         "replay_of",
         "authenticated",
+        "dropped_fields",
         "payload_truncated",
         "body_size_class",
     } <= _columns(db)
