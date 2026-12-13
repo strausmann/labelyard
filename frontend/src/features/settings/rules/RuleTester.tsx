@@ -20,7 +20,6 @@ import {
   type PropertyRead,
   type RuleRead,
   type TesterDecision,
-  type TesterInput,
   type TesterResult,
   type TesterRule,
   type TesterWarning,
@@ -335,22 +334,32 @@ function TesterForm({ sources }: { sources: IntegrationRules[] }) {
   const [text, setText] = useState("");
   const [call, setCall] = useState("");
   const [logProblem, setLogProblem] = useState<string | null>(null);
+  const [pasteProblem, setPasteProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const test = useRuleTest();
   const source = sources.find((s) => s.integration === integration) ?? sources[0]!;
 
   const run = async () => {
     setLogProblem(null);
+    setPasteProblem(null);
     if (mode === "sample") return test.mutate({ integration, properties: samplePropertiesOf(source.properties, values) });
-    if (mode === "paste") return test.mutate({ integration, payloadText: text });
+    if (mode === "paste") {
+      let payload: unknown;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        // Not JSON: nothing is sent; the field says so.
+        return setPasteProblem(t`This is not valid JSON. Check the text you pasted.`);
+      }
+      return test.mutate({ integration, payload });
+    }
     if (call === "") return setLogProblem(t`Choose a recorded call first.`);
     setBusy(true);
     try {
       const detail = await fetchWebhookCall(call);
       if (detail.payload === null || detail.payload === undefined) return setLogProblem(t`This call has no readable payload.`);
       // The stored payload is already the projection the log kept: it goes to the tester as the body it is.
-      const input: TesterInput = { integration, payloadText: JSON.stringify(detail.payload) };
-      test.mutate(input);
+      test.mutate({ integration, payload: detail.payload });
     } catch (error) {
       setLogProblem(refusalText(error) ?? t`The recorded call could not be loaded.`);
     } finally {
@@ -358,7 +367,7 @@ function TesterForm({ sources }: { sources: IntegrationRules[] }) {
     }
   };
 
-  const refusal = test.isError ? (refusalText(test.error) ?? t`The hub could not be reached.`) : null;
+  const refusal = pasteProblem ?? (test.isError ? (refusalText(test.error) ?? t`The hub could not be reached.`) : null);
   const pending = test.isPending || busy;
   return (
     <>
@@ -367,7 +376,7 @@ function TesterForm({ sources }: { sources: IntegrationRules[] }) {
         <Segmented
           label={t`Input`}
           value={mode}
-          onChange={(m) => setMode(m as Mode)}
+          onChange={(m) => (setMode(m as Mode), setPasteProblem(null))}
           options={[
             { id: "sample", label: t`Sample values` },
             { id: "paste", label: t`Paste payload` },
@@ -376,7 +385,7 @@ function TesterForm({ sources }: { sources: IntegrationRules[] }) {
         />
         {mode === "sample" ? <SampleFields source={source} values={values} onChange={(name, value) => setValues((old) => ({ ...old, [name]: value }))} /> : null}
         {mode === "paste" ? (
-          <TextField value={text} onChange={setText} validationBehavior="aria" isInvalid={refusal !== null} maxLength={MAX_PASTE} className="flex min-w-0 flex-col gap-1.5">
+          <TextField value={text} onChange={(v) => (setText(v), setPasteProblem(null))} validationBehavior="aria" isInvalid={refusal !== null} maxLength={MAX_PASTE} className="flex min-w-0 flex-col gap-1.5">
             <Label className={LABEL}>{t`Payload`}</Label>
             <TextArea rows={7} spellCheck={false} autoCapitalize="none" autoCorrect="off" className={`${FIELD} h-auto py-2 font-mono data-[invalid]:border-bad`} />
             <Text slot="description" className={HINT}>

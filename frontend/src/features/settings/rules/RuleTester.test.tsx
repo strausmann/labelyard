@@ -49,30 +49,51 @@ describe("the rule tester", () => {
     expect(JSON.parse(lastTest(calls)!.body!)).toEqual({ integration: "grocy", properties: { label_type: "stock_entry", name: "Wheat flour 1 kg", entity_id: 5 } });
   });
 
-  it("paste payload runs the server extraction (no client parsing)", async () => {
+  it("paste payload runs the server extraction (no client extraction)", async () => {
     const { calls } = await open();
     await userEvent.click(await screen.findByRole("radio", { name: "Paste payload" }));
     await userEvent.click(screen.getByRole("textbox", { name: "Payload" }));
     await userEvent.paste('{"grocycode":"grcy:s:5:5f1c9e","product":"Wheat flour 1 kg"}');
     await run();
     await result();
-    // The text reaches the server as it was pasted; nothing was parsed or rebuilt here.
-    expect(lastTest(calls)!.body).toBe('{"integration":"grocy","payload":{"grocycode":"grcy:s:5:5f1c9e","product":"Wheat flour 1 kg"}}');
+    // The parsed body goes to the server as structured JSON; reading its values is the server's job.
+    expect(JSON.parse(lastTest(calls)!.body!)).toEqual({ integration: "grocy", payload: { grocycode: "grcy:s:5:5f1c9e", product: "Wheat flour 1 kg" } });
+    expect(Object.keys(JSON.parse(lastTest(calls)!.body!))).toEqual(["integration", "payload"]);
     expect(screen.getByText("What the hub read from the call")).toBeVisible();
   });
 
-  it("shows the API's refusal of a pasted payload at the field", async () => {
-    const { calls } = await open({ "POST /api/v1/print-rules/test": respond(422, apiErrorBody("invalid_request", "The payload is not valid JSON.", { field: "body" })) });
+  it("broken JSON shows the error at the field and sends no request", async () => {
+    const { calls } = await open();
     await userEvent.click(await screen.findByRole("radio", { name: "Paste payload" }));
     await userEvent.click(screen.getByRole("textbox", { name: "Payload" }));
     await userEvent.paste("{ not json");
     await run();
-    // Sent anyway: the server is the one that decides.
-    await waitFor(() => expect(lastTest(calls)!.body).toBe('{"integration":"grocy","payload":{ not json}'));
     const field = screen.getByRole("textbox", { name: "Payload" });
-    await waitFor(() => expect(field).toHaveAccessibleDescription(/The payload is not valid JSON\./));
+    await waitFor(() => expect(field).toHaveAccessibleDescription(/This is not valid JSON/));
     expect(field).toBeInvalid();
+    expect(lastTest(calls)).toBeUndefined();
     expect(screen.queryByRole("region", { name: "Result" })).toBeNull();
+  });
+
+  it("pasted text cannot change the request: an injected integration is a parse error", async () => {
+    const { calls } = await open();
+    await userEvent.click(await screen.findByRole("radio", { name: "Paste payload" }));
+    await userEvent.click(screen.getByRole("textbox", { name: "Payload" }));
+    await userEvent.paste('1,"integration":"other"');
+    await run();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Payload" })).toBeInvalid());
+    expect(lastTest(calls)).toBeUndefined();
+  });
+
+  it("shows the API's refusal of a valid pasted payload at the field", async () => {
+    await open({ "POST /api/v1/print-rules/test": respond(413, apiErrorBody("body_too_large", "The body is larger than 64 KiB.")) });
+    await userEvent.click(await screen.findByRole("radio", { name: "Paste payload" }));
+    await userEvent.click(screen.getByRole("textbox", { name: "Payload" }));
+    await userEvent.paste('{"a":1}');
+    await run();
+    const field = screen.getByRole("textbox", { name: "Payload" });
+    await waitFor(() => expect(field).toHaveAccessibleDescription(/larger than 64 KiB/));
+    expect(field).toBeInvalid();
   });
 
   it("shows the first failing condition per rule and the winner", async () => {

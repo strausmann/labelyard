@@ -9796,6 +9796,10 @@ msgstr "Das ist kein gültiger Export eines Bogentyps."
 msgid "This is not a valid web address."
 msgstr "Das ist keine gültige Webadresse."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "This is not valid JSON. Check the text you pasted."
+msgstr "Das ist kein gültiges JSON. Prüf den Text, den du eingefügt hast."
+
 #: src/features/lookup/ItemView.tsx
 msgid "This item cannot be shown"
 msgstr "Dieser Eintrag kann nicht angezeigt werden"

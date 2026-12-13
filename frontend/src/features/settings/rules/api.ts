@@ -76,23 +76,13 @@ export type TesterWarning = Schemas["TesterWarningRead"];
 export type WebhookCallSummary = Schemas["WebhookCallSummary"];
 export type WebhookCallDetail = Schemas["WebhookCallDetail"];
 
-/** What the tester is asked: extracted values, or the raw text of a body the server reads (never parsed here). */
-export type TesterInput = { integration: string; properties: Record<string, unknown> } | { integration: string; payloadText: string };
+/** What the tester is asked: extracted values, or the parsed body of a call (the server reads the values out of it). */
+export type TesterInput = { integration: string; properties: Record<string, unknown> } | { integration: string; payload: unknown };
 
-/**
- * `POST /api/v1/print-rules/test` (writes nothing). A pasted payload goes to the server as the text it is: the body is
- * assembled around it, so the server's extraction (and its refusals: not JSON, too large) is the only reader.
- */
+/** `POST /api/v1/print-rules/test` (writes nothing). The body is always built as an object and serialised, never assembled from text. */
 export const useRuleTest = () =>
   useMutation({
-    mutationFn: (input: TesterInput) =>
-      "payloadText" in input
-        ? apiFetch<TesterResult>("/api/v1/print-rules/test", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: `{"integration":${JSON.stringify(input.integration)},"payload":${input.payloadText}}`,
-          })
-        : apiFetch<TesterResult>("/api/v1/print-rules/test", { method: "POST", json: { integration: input.integration, properties: input.properties } }),
+    mutationFn: (input: TesterInput) => apiFetch<TesterResult>("/api/v1/print-rules/test", { method: "POST", json: input }),
   });
 
 /** The stored (projected) payload of one recorded call: what the tester reads for "From call log". */

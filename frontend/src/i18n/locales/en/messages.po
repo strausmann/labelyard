@@ -9796,6 +9796,10 @@ msgstr "This is not a valid sheet type export."
 msgid "This is not a valid web address."
 msgstr "This is not a valid web address."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "This is not valid JSON. Check the text you pasted."
+msgstr "This is not valid JSON. Check the text you pasted."
+
 #: src/features/lookup/ItemView.tsx
 msgid "This item cannot be shown"
 msgstr "This item cannot be shown"
