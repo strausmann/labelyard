@@ -3050,6 +3050,39 @@
         "title": "FieldChange",
         "type": "object"
       },
+      "FinalStatus": {
+        "description": "What became of a call, read live: the state of each produced line and of each produced job.\n\nThe list carries this so a page needs no detail request per row. It uses the same merge as\n``produced`` of the detail (the live line first, then the noted final status, else ``gone``).",
+        "properties": {
+          "items": {
+            "items": {
+              "enum": [
+                "parked",
+                "claimed",
+                "printed",
+                "removed",
+                "expired",
+                "gone"
+              ],
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "jobs"
+        ],
+        "title": "FinalStatus",
+        "type": "object"
+      },
       "FitRequest": {
         "properties": {
           "readings": {
@@ -9046,9 +9079,34 @@
       },
       "ProducedJob": {
         "properties": {
+          "cells": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cells"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "sheet_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Code"
           },
           "state": {
             "title": "State",
@@ -14410,6 +14468,9 @@
             "title": "Duration Ms",
             "type": "integer"
           },
+          "final_status": {
+            "$ref": "#/components/schemas/FinalStatus"
+          },
           "http_status": {
             "title": "Http Status",
             "type": "integer"
@@ -14555,6 +14616,17 @@
             ],
             "title": "Rule Id"
           },
+          "rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Name"
+          },
           "settlements": {
             "items": {
               "$ref": "#/components/schemas/Settlement"
@@ -14600,6 +14672,7 @@
           "inbox_item_count",
           "job_count",
           "replay_of",
+          "final_status",
           "source_ip",
           "user_agent",
           "content_type",
@@ -14612,6 +14685,7 @@
           "redacted_paths",
           "response_body",
           "rule_id",
+          "rule_name",
           "settlements",
           "produced"
         ],
@@ -14628,6 +14702,9 @@
           "duration_ms": {
             "title": "Duration Ms",
             "type": "integer"
+          },
+          "final_status": {
+            "$ref": "#/components/schemas/FinalStatus"
           },
           "http_status": {
             "title": "Http Status",
@@ -14738,7 +14815,8 @@
           "duration_ms",
           "inbox_item_count",
           "job_count",
-          "replay_of"
+          "replay_of",
+          "final_status"
         ],
         "title": "WebhookCallSummary",
         "type": "object"

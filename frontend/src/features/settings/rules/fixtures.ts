@@ -224,5 +224,6 @@ export const webhookCall = (id: string, over: Partial<Schemas["WebhookCallSummar
   key_id: null,
   key_name: null,
   replay_of: null,
+  final_status: { items: [], jobs: [] },
   ...over,
 });

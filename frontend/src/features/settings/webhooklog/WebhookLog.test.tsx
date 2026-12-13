@@ -18,12 +18,7 @@ const detailPath = (id: string) => `GET /api/v1/admin/webhook-calls/${id}`;
 const lastList = (calls: { path: string; search: string }[]) => calls.filter((c) => c.path === "/api/v1/admin/webhook-calls").at(-1)!.search;
 
 const openList = async (routes: Record<string, unknown> = {}) => {
-  const api = mockApi({
-    [LIST_PATH]: LIST,
-    [detailPath(CALL_IDS.parked)]: detail(CALL_IDS.parked),
-    [detailPath(CALL_IDS.printed)]: detail(CALL_IDS.printed, { outcome: "printed", produced: { items: [], jobs: [{ id: JOB_ID, state: "done" }] } }),
-    ...routes,
-  });
+  const api = mockApi({ [LIST_PATH]: LIST, ...routes });
   const app = await renderApp({ path: "/settings/webhook-log" });
   const list = await screen.findByRole("list", { name: "Recorded calls" });
   return { ...api, ...app, list };
@@ -49,21 +44,22 @@ describe("the webhook log list", () => {
     expect(unavailable).toHaveAttribute("data-tone", "warn");
   });
 
-  it("final status comes from the live join and falls back to the settlement", async () => {
-    const live = CALL_IDS.parked;
-    const gone = CALL_IDS.printed;
-    const { list } = await openList({
-      // Live line says parked although a settlement exists: the live join wins.
-      [detailPath(live)]: detail(live, { settlements: [{ item_id: LINE_ID, state: "printed", job_ids: [], at: new Date().toISOString() }] }),
-      // The line left the inbox: the noted settlement answers.
-      [detailPath(gone)]: detail(gone, { produced: { items: [{ id: LINE_ID, state: "gone" }], jobs: [] }, settlements: [{ item_id: LINE_ID, state: "printed", job_ids: [], at: new Date().toISOString() }] }),
-    });
-    const rows = within(list).getAllByRole("listitem");
-    await waitFor(() => expect(within(rows[0]!).getByText("Waiting in the inbox")).toBeVisible());
-    // The badge says "Printed" too; the settlement text must be the second one, and the gone state must not show.
-    await waitFor(() => expect(within(rows[1]!).getAllByText("Printed")).toHaveLength(2));
-    expect(within(rows[1]!).queryByText("No longer in the inbox")).toBeNull();
-    expect(within(rows[1]!).queryByText("Waiting in the inbox")).toBeNull();
+  it("final status comes from the list's live status, with no request per row", async () => {
+    const rows = [
+      summary(CALL_IDS.parked, { final_status: { items: ["parked", "claimed"], jobs: [] } }),
+      summary(CALL_IDS.printed, { outcome: "mixed", final_status: { items: ["removed", "removed"], jobs: ["done"] } }),
+      summary(CALL_IDS.rejected, { outcome: "accepted", final_status: { items: ["gone"], jobs: [] } }),
+      summary(CALL_IDS.unavailable, { outcome: "printed", final_status: { items: [], jobs: ["failed"] } }),
+    ];
+    const { list, calls } = await openList({ [LIST_PATH]: rows });
+    const li = within(list).getAllByRole("listitem");
+    expect(within(li[0]!).getByText("Waiting in the inbox, Being printed from the inbox")).toBeVisible();
+    expect(within(li[1]!).getByText("2× Removed from the inbox")).toBeVisible();
+    expect(within(li[2]!).getByText("No longer in the inbox")).toBeVisible();
+    expect(within(li[3]!).getByText("Failed")).toBeVisible();
+    // One request for the page; the detail of a call is read only when it is opened.
+    expect(calls.some((c) => /webhook-calls\/./.test(c.path))).toBe(false);
+    expect(calls.filter((c) => c.path.startsWith("/api/v1/admin/webhook-calls"))).toHaveLength(1);
   });
 
   it("filters build the query and page by the Link header", async () => {
@@ -148,8 +144,42 @@ describe("the webhook call detail", () => {
   it("long payload is shown cut with its flag", async () => {
     const { container } = await openDetail(CALL_IDS.parked, detail(CALL_IDS.parked, { payload: "x".repeat(2000), payload_truncated: true }));
     expect(screen.getByText("Only the start of the payload was stored.")).toBeVisible();
+    // jsdom has no layout: the classes that keep the box inside the page are what can be asserted.
     const pre = container.querySelector("pre")!;
-    expect(pre.className).toMatch(/overflow/);
+    expect(pre).toHaveClass("overflow-auto", "max-w-full", "max-h-96", "break-words");
+    expect(pre.closest("section")).toHaveClass("min-w-0");
+  });
+
+  it("detail: the live line state wins over the settlement, a gone line falls back to it", async () => {
+    const note = { item_id: LINE_ID, state: "printed" as const, job_ids: [], at: new Date().toISOString() };
+    const first = await openDetail(CALL_IDS.parked, detail(CALL_IDS.parked, { produced: { items: [{ id: LINE_ID, state: "parked" }], jobs: [] }, settlements: [note] }));
+    const region = screen.getByRole("region", { name: "What became of it" });
+    expect(within(region).getByText("Waiting in the inbox")).toBeVisible();
+    expect(within(region).queryByText("Printed")).toBeNull();
+    first.unmount();
+    vi.unstubAllGlobals();
+    await openDetail(CALL_IDS.printed, detail(CALL_IDS.printed, { produced: { items: [{ id: LINE_ID, state: "gone" }], jobs: [] }, settlements: [note] }));
+    expect(within(screen.getByRole("region", { name: "What became of it" })).getByText("Printed")).toBeVisible();
+  });
+
+  it("names the rule and the sheet and cells of a sheet job, as in the mockup", async () => {
+    await openDetail(
+      CALL_IDS.printed,
+      detail(CALL_IDS.printed, { rule_id: "f0000000-0000-4000-8000-000000000001", rule_name: "Stock labels", produced: { items: [], jobs: [{ id: JOB_ID, state: "done", sheet_code: "L4736-0012", cells: [25] }] } }),
+    );
+    const became = screen.getByRole("region", { name: "What became of it" });
+    expect(within(became).getByText("Printed on sheet L4736-0012, cell 25")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Stock labels" })).toHaveAttribute("href", "/settings/rules");
+    expect(screen.getByText("Rule")).toBeVisible();
+  });
+
+  it("several cells are listed and a deleted rule falls back to the plain note", async () => {
+    await openDetail(
+      CALL_IDS.printed,
+      detail(CALL_IDS.printed, { rule_id: "f0000000-0000-4000-8000-000000000001", rule_name: null, produced: { items: [], jobs: [{ id: JOB_ID, state: "done", sheet_code: "L4736-0012", cells: [25, 26] }] } }),
+    );
+    expect(screen.getByText("Printed on sheet L4736-0012, cells 25, 26")).toBeVisible();
+    expect(screen.getByRole("link", { name: "A print rule decided; see Print rules" })).toBeVisible();
   });
 
   it("says what became of the call: live job state and links", async () => {
@@ -165,6 +195,12 @@ describe("the webhook call detail", () => {
     expect(screen.getByText("No payload was recorded for this call.")).toBeVisible();
     expect(screen.getByText("No job and no inbox line: the call was refused before anything was made.")).toBeVisible();
     expect(screen.getByText("Key not valid")).toBeVisible();
+  });
+
+  it("a call that failed to load says so (server error)", async () => {
+    mockApi({ [detailPath(CALL_IDS.parked)]: () => respond(500, apiErrorBody("boom", "Boom")) });
+    await renderApp({ path: `/settings/webhook-log/${CALL_IDS.parked}` });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The call could not be loaded.");
   });
 
   it("a call that is not known says so", async () => {

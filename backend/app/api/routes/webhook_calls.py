@@ -12,8 +12,9 @@ when it was settled (B47).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -28,8 +29,10 @@ from app.db.session import get_session
 from app.inbox.layouts import InboxApiError
 from app.models.inbox import InboxItem
 from app.models.job import Job
+from app.models.rules import PrintRule
 from app.models.webhook_call import WebhookCall
 from app.schemas.webhook_calls import (
+    FinalStatus,
     LineStatus,
     Produced,
     ProducedItem,
@@ -58,7 +61,13 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def _summary_fields(row: WebhookCall) -> dict[str, Any]:
+def _final_status(produced: Produced) -> FinalStatus:
+    return FinalStatus(
+        items=[i.state for i in produced.items], jobs=[j.state for j in produced.jobs]
+    )
+
+
+def _summary_fields(row: WebhookCall, produced: Produced) -> dict[str, Any]:
     return {
         "id": row.id,
         "received_at": _aware(row.received_at),
@@ -74,6 +83,7 @@ def _summary_fields(row: WebhookCall) -> dict[str, Any]:
         "inbox_item_count": len(row.inbox_item_ids or []),
         "job_count": len(row.job_ids or []),
         "replay_of": row.replay_of,
+        "final_status": _final_status(produced),
     }
 
 
@@ -133,7 +143,9 @@ async def list_webhook_calls(
     response.headers.update(
         next_link(request, limit=limit, offset=offset, has_more=len(rows) > limit)
     )
-    return [WebhookCallSummary(**_summary_fields(row)) for row in rows[:limit]]
+    page = rows[:limit]
+    produced = await _produced_many(session, page, with_sheet=False)
+    return [WebhookCallSummary(**_summary_fields(row, produced[row.id])) for row in page]
 
 
 def _valid_notes(notes: Any) -> list[dict[str, Any]]:
@@ -155,12 +167,35 @@ def _uuid(value: str) -> UUID | None:
         return None
 
 
-async def _produced(session: AsyncSession, row: WebhookCall) -> Produced:
-    """Lines and jobs of the call, live first, then the noted final state."""
+def _sheet_of(payload: Any) -> tuple[str | None, list[int] | None]:
+    """Sheet code and cells of a stored sheet-page payload; ``(None, None)`` for any other."""
+    if not isinstance(payload, dict) or payload.get("kind") != "sheet_page":
+        return None, None
+    detail = payload.get("detail")
+    if not isinstance(detail, dict):
+        return None, None
+    code = detail.get("sheet_code")
+    cells = [
+        c["cell"]
+        for c in detail.get("cells") or []
+        if isinstance(c, dict) and isinstance(c.get("cell"), int)
+    ]
+    return (code if isinstance(code, str) else None), sorted(cells)
+
+
+async def _produced_many(
+    session: AsyncSession, rows: Sequence[WebhookCall], *, with_sheet: bool
+) -> dict[UUID, Produced]:
+    """Lines and jobs of the calls, live first, then the noted final state.
+
+    One select for every line and one for every job of all ``rows``, so a page of the list
+    costs two queries however many calls it holds. ``with_sheet`` also reads the job payloads
+    (the detail).
+    """
     now = datetime.now(UTC)
-    item_ids = list(dict.fromkeys(row.inbox_item_ids or []))
+    wanted_items = {i for row in rows for i in (row.inbox_item_ids or [])}
+    parsed = {i: u for i in wanted_items if (u := _uuid(i)) is not None}
     live: dict[str, InboxItem] = {}
-    parsed = {i: u for i in item_ids if (u := _uuid(i)) is not None}
     if parsed:
         found = (
             (await session.execute(select(InboxItem).where(col(InboxItem.id).in_(parsed.values()))))
@@ -168,39 +203,71 @@ async def _produced(session: AsyncSession, row: WebhookCall) -> Produced:
             .all()
         )
         live = {str(r.id): r for r in found}
-    noted: dict[str, str] = {}
-    job_ids: list[str] = list(dict.fromkeys(row.job_ids or []))
-    for note in _valid_notes(row.settlements):
-        noted[str(note.get("item_id"))] = str(note.get("state"))
-        job_ids.extend(j for j in note.get("job_ids", []) if j not in job_ids)
-    items: list[ProducedItem] = []
-    for item_id in item_ids:
-        line = live.get(item_id)
-        state: LineStatus
-        if line is not None:
-            claimed = (
-                line.claim_id is not None
-                and line.claimed_until is not None
-                and _aware(line.claimed_until) > now
-            )
-            state = "claimed" if claimed else "parked"
-        elif item_id in noted:
-            state = noted[item_id]  # type: ignore[assignment]
-        else:
-            state = "gone"
-        items.append(ProducedItem(id=item_id, state=state))
-    job_uuids = {j: u for j in job_ids if (u := _uuid(j)) is not None}
+    per_row_jobs: dict[UUID, list[str]] = {}
+    noted_by_row: dict[UUID, dict[str, str]] = {}
+    for row in rows:
+        noted: dict[str, str] = {}
+        job_ids: list[str] = list(dict.fromkeys(row.job_ids or []))
+        for note in _valid_notes(row.settlements):
+            noted[str(note.get("item_id"))] = str(note.get("state"))
+            job_ids.extend(j for j in note.get("job_ids", []) if j not in job_ids)
+        per_row_jobs[row.id] = job_ids
+        noted_by_row[row.id] = noted
+    job_uuids = {j: u for ids in per_row_jobs.values() for j in ids if (u := _uuid(j)) is not None}
     states: dict[UUID, str] = {}
+    sheets: dict[UUID, tuple[str | None, list[int] | None]] = {}
     if job_uuids:
-        found_jobs = await session.execute(
-            select(col(Job.id), col(Job.state)).where(col(Job.id).in_(job_uuids.values()))
-        )
-        states = dict(found_jobs.all())
-    jobs = [
-        ProducedJob(id=j, state=states.get(job_uuids[j], "gone") if j in job_uuids else "gone")
-        for j in job_ids
-    ]
-    return Produced(items=items, jobs=jobs)
+        wanted = list(job_uuids.values())
+        if with_sheet:
+            for job_id, job_state, payload in (
+                await session.execute(
+                    select(col(Job.id), col(Job.state), col(Job.payload)).where(
+                        col(Job.id).in_(wanted)
+                    )
+                )
+            ).all():
+                states[job_id] = job_state
+                sheets[job_id] = _sheet_of(payload)
+        else:
+            for job_id, job_state in (
+                await session.execute(
+                    select(col(Job.id), col(Job.state)).where(col(Job.id).in_(wanted))
+                )
+            ).all():
+                states[job_id] = job_state
+    out: dict[UUID, Produced] = {}
+    for row in rows:
+        noted = noted_by_row[row.id]
+        items: list[ProducedItem] = []
+        for item_id in dict.fromkeys(row.inbox_item_ids or []):
+            line = live.get(item_id)
+            line_state: LineStatus
+            if line is not None:
+                claimed = (
+                    line.claim_id is not None
+                    and line.claimed_until is not None
+                    and _aware(line.claimed_until) > now
+                )
+                line_state = "claimed" if claimed else "parked"
+            elif item_id in noted:
+                line_state = cast(LineStatus, noted[item_id])
+            else:
+                line_state = "gone"
+            items.append(ProducedItem(id=item_id, state=line_state))
+        jobs: list[ProducedJob] = []
+        for j in per_row_jobs[row.id]:
+            uid = job_uuids.get(j)
+            code, cells = sheets.get(uid, (None, None)) if uid is not None else (None, None)
+            jobs.append(
+                ProducedJob(
+                    id=j,
+                    state=states.get(uid, "gone") if uid is not None else "gone",
+                    sheet_code=code,
+                    cells=cells,
+                )
+            )
+        out[row.id] = Produced(items=items, jobs=jobs)
+    return out
 
 
 @router.get(
@@ -221,8 +288,10 @@ async def get_webhook_call(
     row = await session.get(WebhookCall, call_id)
     if row is None:
         raise WebhookCallNotFoundError
+    produced = (await _produced_many(session, [row], with_sheet=True))[row.id]
+    rule = await session.get(PrintRule, row.rule_id) if row.rule_id is not None else None
     return WebhookCallDetail(
-        **_summary_fields(row),
+        **_summary_fields(row, produced),
         source_ip=row.source_ip,
         user_agent=row.user_agent,
         content_type=row.content_type,
@@ -235,6 +304,7 @@ async def get_webhook_call(
         redacted_paths=list(row.redacted_paths or []),
         response_body=row.response_body,
         rule_id=row.rule_id,
+        rule_name=rule.name if rule is not None else None,
         settlements=[Settlement(**n) for n in _valid_notes(row.settlements)],
-        produced=await _produced(session, row),
+        produced=produced,
     )

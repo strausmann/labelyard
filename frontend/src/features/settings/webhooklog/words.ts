@@ -3,8 +3,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { BadgeState } from "../../../shell/StatusBadge";
-import type { CallDetail, CallSummary, LineStatus } from "./api";
-import { lineState } from "./api";
+import type { CallSummary, LineStatus } from "./api";
 
 export const outcomeBadge = (outcome: string | null): BadgeState => {
   switch (outcome) {
@@ -79,19 +78,20 @@ export function useLogWords() {
         return state;
     }
   };
-  /** "Label now": what became of the lines, else of the jobs, else why nothing was made. */
-  const labelNow = (summary: CallSummary, call: CallDetail | undefined): string => {
-    if (call !== undefined && call.produced.items.length > 0) {
+  /** The state of a job as the list's "Label now" words it: a finished job is a printed label. */
+  const jobNow = (state: string): string => (state === "done" ? t`Printed` : job(state));
+  /** "Label now": what became of the lines, else of the jobs, else why nothing was made. The server joins it live. */
+  const labelNow = (summary: CallSummary): string => {
+    const { items, jobs } = summary.final_status;
+    if (items.length > 0) {
       const counts = new Map<LineStatus, number>();
-      for (const item of call.produced.items) {
-        const state = lineState(call, item);
-        counts.set(state, (counts.get(state) ?? 0) + 1);
-      }
+      for (const state of items) counts.set(state, (counts.get(state) ?? 0) + 1);
       return [...counts.entries()].map(([state, n]) => (n > 1 ? `${n}× ${line(state)}` : line(state))).join(", ");
     }
-    if (call !== undefined && call.produced.jobs.length > 0) return call.produced.jobs.map((j) => job(j.state)).join(", ");
-    if (summary.reason) return summary.reason;
-    return summary.inbox_item_count + summary.job_count > 0 ? t`Loading…` : t`Nothing was made`;
+    if (jobs.length > 0) return jobs.map(jobNow).join(", ");
+    return summary.reason ? summary.reason : t`Nothing was made`;
   };
-  return { outcome, line, job, labelNow };
+  /** The cells of a sheet job: "cell 25" or "cells 25, 26". */
+  const cellsText = (cells: readonly number[]): string => (cells.length === 1 ? t`cell ${cells[0]}` : t`cells ${cells.join(", ")}`);
+  return { outcome, line, job, labelNow, cellsText };
 }

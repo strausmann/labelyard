@@ -34,6 +34,7 @@ export const summary = (id: string, over: Partial<Schemas["WebhookCallSummary"]>
   inbox_item_count: 1,
   job_count: 0,
   replay_of: null,
+  final_status: { items: ["parked"], jobs: [] },
   ...over,
 });
 
@@ -51,6 +52,7 @@ export const detail = (id: string, over: Partial<Schemas["WebhookCallDetail"]> =
   redacted_paths: [],
   response_body: '{"outcome":"parked","item_ids":["' + LINE_ID + '"]}',
   rule_id: null,
+  rule_name: null,
   settlements: [],
   produced: { items: [{ id: LINE_ID, state: "parked" }], jobs: [] },
   ...over,
@@ -58,7 +60,7 @@ export const detail = (id: string, over: Partial<Schemas["WebhookCallDetail"]> =
 
 export const LIST = [
   summary(CALL_IDS.parked),
-  summary(CALL_IDS.printed, { received_at: minutesAgo(29), outcome: "printed", inbox_item_count: 0, job_count: 1, duration_ms: 412 }),
-  summary(CALL_IDS.rejected, { received_at: minutesAgo(1500), authenticated: false, key_id: null, key_name: null, http_status: 401, outcome: "rejected", reason: "Key not valid", inbox_item_count: 0, duration_ms: 4 }),
-  summary(CALL_IDS.unavailable, { received_at: minutesAgo(3000), http_status: 503, outcome: "rejected", reason: "Not printed: the printer is switched off", inbox_item_count: 0, duration_ms: 9 }),
+  summary(CALL_IDS.printed, { received_at: minutesAgo(29), outcome: "printed", inbox_item_count: 0, job_count: 1, duration_ms: 412, final_status: { items: [], jobs: ["done"] } }),
+  summary(CALL_IDS.rejected, { received_at: minutesAgo(1500), authenticated: false, key_id: null, key_name: null, http_status: 401, outcome: "rejected", reason: "Key not valid", inbox_item_count: 0, duration_ms: 4, final_status: { items: [], jobs: [] } }),
+  summary(CALL_IDS.unavailable, { received_at: minutesAgo(3000), http_status: 503, outcome: "rejected", reason: "Not printed: the printer is switched off", inbox_item_count: 0, duration_ms: 9, final_status: { items: [], jobs: [] } }),
 ];

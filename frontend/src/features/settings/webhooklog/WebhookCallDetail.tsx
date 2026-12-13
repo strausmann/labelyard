@@ -74,14 +74,18 @@ function Became({ call }: { call: CallDetail }) {
           {t`Open the print inbox`}
         </Link>
       ) : null}
-      {jobs.map((job) => (
-        <div key={job.id} className="flex flex-col gap-0.5">
-          <Link to="/jobs/$jobId" params={{ jobId: job.id }} className={LINK}>
-            {t`Job ${job.id.slice(0, 4)}…${job.id.slice(-2)}`}
-          </Link>
-          <span className="text-small text-ink-2">{words.job(job.state)}</span>
-        </div>
-      ))}
+      {jobs.map((job) => {
+        const sheet = job.sheet_code ? (job.cells && job.cells.length > 0 ? `${job.sheet_code}, ${words.cellsText(job.cells)}` : job.sheet_code) : null;
+        return (
+          <div key={job.id} className="flex flex-col gap-0.5">
+            {sheet && job.state === "done" ? <p className="font-bold">{t`Printed on sheet ${sheet}`}</p> : null}
+            <Link to="/jobs/$jobId" params={{ jobId: job.id }} className={LINK}>
+              {t`Job ${job.id.slice(0, 4)}…${job.id.slice(-2)}`}
+            </Link>
+            <span className="text-small text-ink-2">{sheet ? t`Sheet ${sheet} · ${words.job(job.state)}` : words.job(job.state)}</span>
+          </div>
+        );
+      })}
     </Card>
   );
 }
@@ -163,7 +167,7 @@ export function WebhookCallRoute() {
               {call.rule_id ? (
                 <Row label={t`Rule`}>
                   <Link to="/settings/rules" className={LINK}>
-                    {t`A print rule decided; see Print rules`}
+                    {call.rule_name ?? t`A print rule decided; see Print rules`}
                   </Link>
                 </Row>
               ) : null}

@@ -20,6 +20,17 @@ from pydantic import BaseModel
 LineStatus = Literal["parked", "claimed", "printed", "removed", "expired", "gone"]
 
 
+class FinalStatus(BaseModel):
+    """What became of a call, read live: the state of each produced line and of each produced job.
+
+    The list carries this so a page needs no detail request per row. It uses the same merge as
+    ``produced`` of the detail (the live line first, then the noted final status, else ``gone``).
+    """
+
+    items: list[LineStatus]
+    jobs: list[str]
+
+
 class WebhookCallSummary(BaseModel):
     """One row of the list (no payload)."""
 
@@ -37,6 +48,7 @@ class WebhookCallSummary(BaseModel):
     inbox_item_count: int
     job_count: int
     replay_of: UUID | None
+    final_status: FinalStatus
 
 
 class ProducedItem(BaseModel):
@@ -47,6 +59,9 @@ class ProducedItem(BaseModel):
 class ProducedJob(BaseModel):
     id: str
     state: str
+    # Only for a sheet job, read from the job's stored payload (the detail only).
+    sheet_code: str | None = None
+    cells: list[int] | None = None
 
 
 class Produced(BaseModel):
@@ -76,5 +91,7 @@ class WebhookCallDetail(WebhookCallSummary):
     redacted_paths: list[str]
     response_body: str | None
     rule_id: UUID | None
+    # The current name of the rule that decided; null when the rule was deleted or has no name.
+    rule_name: str | None
     settlements: list[Settlement]
     produced: Produced

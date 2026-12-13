@@ -3910,6 +3910,19 @@ export interface components {
             /** Old */
             old: number | string | null;
         };
+        /**
+         * FinalStatus
+         * @description What became of a call, read live: the state of each produced line and of each produced job.
+         *
+         *     The list carries this so a page needs no detail request per row. It uses the same merge as
+         *     ``produced`` of the detail (the live line first, then the noted final status, else ``gone``).
+         */
+        FinalStatus: {
+            /** Items */
+            items: ("parked" | "claimed" | "printed" | "removed" | "expired" | "gone")[];
+            /** Jobs */
+            jobs: string[];
+        };
         /** FitRequest */
         FitRequest: {
             /** Readings */
@@ -6592,8 +6605,12 @@ export interface components {
         };
         /** ProducedJob */
         ProducedJob: {
+            /** Cells */
+            cells?: number[] | null;
             /** Id */
             id: string;
+            /** Sheet Code */
+            sheet_code?: string | null;
             /** State */
             state: string;
         };
@@ -8735,6 +8752,7 @@ export interface components {
             dropped_fields: number;
             /** Duration Ms */
             duration_ms: number;
+            final_status: components["schemas"]["FinalStatus"];
             /** Http Status */
             http_status: number;
             /**
@@ -8778,6 +8796,8 @@ export interface components {
             route: string;
             /** Rule Id */
             rule_id: string | null;
+            /** Rule Name */
+            rule_name: string | null;
             /** Settlements */
             settlements: components["schemas"]["Settlement"][];
             /** Source Ip */
@@ -8794,6 +8814,7 @@ export interface components {
             authenticated: boolean;
             /** Duration Ms */
             duration_ms: number;
+            final_status: components["schemas"]["FinalStatus"];
             /** Http Status */
             http_status: number;
             /**

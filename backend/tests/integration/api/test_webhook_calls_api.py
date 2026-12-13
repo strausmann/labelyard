@@ -78,7 +78,9 @@ async def test_final_status_follows_a_parked_line_to_printed(hub: Hub) -> None:
         )
     done = await _detail(hub, admin, call_id)
     assert done["produced"]["items"] == [{"id": str(item_id), "state": "printed"}]
-    assert {"id": "job-77", "state": "gone"} in done["produced"]["jobs"]
+    assert {"id": "job-77", "state": "gone", "sheet_code": None, "cells": None} in done["produced"][
+        "jobs"
+    ]
     assert [(n["item_id"], n["state"]) for n in done["settlements"]] == [(str(item_id), "printed")]
 
 
@@ -191,3 +193,145 @@ async def test_unknown_id_answers_the_envelope_404(hub: Hub) -> None:
     assert resp.json()["detail"]["error_code"] == "webhook_call_not_found"
     bad = await hub.client.get(URL, params={"limit": "x"}, headers=admin)
     assert bad.status_code == 422 and "detail" in bad.json()
+
+
+async def _page_job(state: str, *, code: str | None, cells: list[int]) -> UUID:
+    import app.db.engine as engine_module
+    from app.models.job import Job
+    from app.models.printer import Printer
+
+    async with engine_module.async_session() as s:
+        tag = uuid4().hex[:6]
+        printer = Printer(name=f"P {tag}", slug=f"p-{tag}", model="m", backend="mock")
+        s.add(printer)
+        await s.flush()
+        job = Job(
+            printer_id=printer.id,
+            state=state,
+            payload={
+                "kind": "sheet_page",
+                "detail": {
+                    "sheet_id": str(uuid4()),
+                    "sheet_code": code,
+                    "cells": [{"cell": c} for c in cells],
+                },
+            },
+        )
+        s.add(job)
+        await s.commit()
+        return job.id
+
+
+async def _statements_of(hub: Hub, admin: dict[str, str]) -> int:
+    """How many SQL statements one list request runs."""
+    import app.db.engine as engine_module
+
+    seen: list[str] = []
+
+    def count(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
+        seen.append(statement)
+
+    from sqlalchemy import event
+
+    sync_engine = engine_module.engine.sync_engine
+    event.listen(sync_engine, "before_cursor_execute", count)
+    try:
+        resp = await hub.client.get(URL, headers=admin)
+        assert resp.status_code == 200, resp.text
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", count)
+    return len(seen)
+
+
+async def test_list_carries_the_live_final_status(hub: Hub) -> None:
+    import app.db.engine as engine_module
+
+    admin = await hub.make_key("admin")
+    parked = await seed_line("Milk")
+    claimed = await seed_line("Tea")
+    removed = await seed_line("Gone")
+    job_id = await _page_job("done", code="L4736-0012", cells=[25])
+    async with engine_module.async_session() as s:
+        await claim_lines(s, [LineRef(claimed, 1)], bus=None)
+    a = await _row(inbox_item_ids=[str(parked), str(claimed)])
+    b = await _row(inbox_item_ids=[str(removed)], job_ids=[str(job_id), str(uuid4())])
+    resp = await hub.client.post(
+        "/api/v1/inbox/remove", json={"items": [{"id": str(removed), "version": 1}]}, headers=admin
+    )
+    assert resp.status_code == 200, resp.text
+    c = await _row(outcome="rejected", http_status=401)
+
+    rows = {r["id"]: r for r in (await hub.client.get(URL, headers=admin)).json()}
+    assert rows[str(a)]["final_status"] == {"items": ["parked", "claimed"], "jobs": []}
+    assert rows[str(b)]["final_status"] == {"items": ["removed"], "jobs": ["done", "gone"]}
+    assert rows[str(c)]["final_status"] == {"items": [], "jobs": []}
+    # The list reads states only: no job payload (sheet facts belong to the detail).
+    assert "sheet_code" not in rows[str(b)]
+
+
+async def test_a_list_page_costs_the_same_statements_for_one_call_or_many(hub: Hub) -> None:
+    admin = await hub.make_key("admin")
+    line = await seed_line("One")
+    await _row(
+        inbox_item_ids=[str(line)], job_ids=[str(await _page_job("done", code="A", cells=[1]))]
+    )
+    one = await _statements_of(hub, admin)
+    for _ in range(8):
+        extra = await seed_line("More")
+        job = await _page_job("queued", code="B", cells=[2])
+        await _row(inbox_item_ids=[str(extra)], job_ids=[str(job)])
+    many = await _statements_of(hub, admin)
+    assert many == one
+
+
+async def test_detail_names_the_rule_and_the_sheet_of_a_sheet_job(hub: Hub) -> None:
+    import app.db.engine as engine_module
+    from app.models.rules import PrintRule
+
+    admin = await hub.make_key("admin")
+    rule_id = uuid4()
+    async with engine_module.async_session() as s:
+        s.add(
+            PrintRule(
+                id=rule_id,
+                integration="grocy",
+                position=0,
+                name="Stock labels",
+                conditions=[],
+                outcome={"kind": "print", "decisions": [{"target": "inbox"}]},
+            )
+        )
+        await s.commit()
+    sheet_job = await _page_job("done", code="L4736-0012", cells=[26, 25])
+    call_id = await _row(rule_id=rule_id, job_ids=[str(sheet_job)])
+    body = await _detail(hub, admin, call_id)
+    assert body["rule_name"] == "Stock labels"
+    assert body["produced"]["jobs"] == [
+        {"id": str(sheet_job), "state": "done", "sheet_code": "L4736-0012", "cells": [25, 26]}
+    ]
+    assert body["final_status"] == {"items": [], "jobs": ["done"]}
+
+    async with engine_module.async_session() as s:
+        await s.delete(await s.get(PrintRule, rule_id))
+        await s.commit()
+    assert (await _detail(hub, admin, call_id))["rule_name"] is None
+
+
+async def test_detail_of_a_tape_job_has_no_sheet(hub: Hub) -> None:
+    import app.db.engine as engine_module
+    from app.models.job import Job
+    from app.models.printer import Printer
+
+    admin = await hub.make_key("admin")
+    async with engine_module.async_session() as s:
+        printer = Printer(name="T", slug="t-one", model="m", backend="mock")
+        s.add(printer)
+        await s.flush()
+        job = Job(printer_id=printer.id, state="done", payload={"label": "x"})
+        s.add(job)
+        await s.commit()
+        job_id = job.id
+    body = await _detail(hub, admin, await _row(job_ids=[str(job_id)]))
+    assert body["produced"]["jobs"] == [
+        {"id": str(job_id), "state": "done", "sheet_code": None, "cells": None}
+    ]

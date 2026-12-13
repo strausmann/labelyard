@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui } from "@lingui/react/macro";
-import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "react-aria-components";
@@ -12,7 +11,7 @@ import { StatusBadge } from "../../../shell/StatusBadge";
 import { SECONDARY_BUTTON } from "../../ui";
 import { SelectField } from "../controls";
 import { Breadcrumb } from "../rules/parts";
-import { callKey, fetchCall, firstPage, NO_FILTER, useCallPage, type CallDetail, type CallFilter, type CallSummary } from "./api";
+import { firstPage, NO_FILTER, useCallPage, type CallFilter, type CallSummary } from "./api";
 import { callTone, outcomeBadge, useLogWords } from "./words";
 
 const DAY = 24 * 60 * 60_000;
@@ -32,7 +31,7 @@ function Cell({ label, children, className = "" }: { label: string; children: Re
   );
 }
 
-function CallRow({ call, detail }: { call: CallSummary; detail: CallDetail | undefined }) {
+function CallRow({ call }: { call: CallSummary }) {
   const { t } = useLingui();
   const words = useLogWords();
   return (
@@ -52,7 +51,7 @@ function CallRow({ call, detail }: { call: CallSummary; detail: CallDetail | und
           <StatusBadge state={outcomeBadge(call.outcome)} label={words.outcome(call.outcome)} />
         </span>
       </Cell>
-      <Cell label={t`Label now`}>{words.labelNow(call, detail)}</Cell>
+      <Cell label={t`Label now`}>{words.labelNow(call)}</Cell>
       <Cell label={t`Time`} className="md:text-right">
         {t`${call.duration_ms} ms`}
       </Cell>
@@ -72,12 +71,6 @@ export function WebhookLogRoute() {
   const url = trail.at(-1) ?? firstPage(filter);
   const page = useCallPage(url);
   const rows = page.data?.rows ?? [];
-  // "Label now" is joined live per call; only calls that made something need the detail.
-  const details = useQueries({
-    queries: rows.map((row) => ({ queryKey: callKey(row.id), queryFn: () => fetchCall(row.id), enabled: row.inbox_item_count + row.job_count > 0, staleTime: 5_000 })),
-  });
-  const detailOf = (index: number): CallDetail | undefined => details[index]?.data;
-
   const change = (next: Partial<CallFilter>, nextRange: Range = range) => {
     setFilter({ ...filter, ...next, since: sinceFor(nextRange) });
     setRange(nextRange);
@@ -138,8 +131,8 @@ export function WebhookLogRoute() {
             <span className="text-right">{t`Time`}</span>
           </div>
           <ul aria-label={t`Recorded calls`}>
-            {rows.map((row, index) => (
-              <CallRow key={row.id} call={row} detail={detailOf(index)} />
+            {rows.map((row) => (
+              <CallRow key={row.id} call={row} />
             ))}
           </ul>
         </div>

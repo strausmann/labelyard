@@ -1993,6 +1993,11 @@ msgstr "Katalogversion {revision}"
 msgid "Cell"
 msgstr "Zelle"
 
+#. placeholder {0}: cells[0]
+#: src/features/settings/webhooklog/words.ts
+msgid "cell {0}"
+msgstr "Zelle {0}"
+
 #. placeholder {0}: r.cell
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Cell {0}"
@@ -2040,6 +2045,11 @@ msgstr "Zelle zu Eintrag"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Cells"
 msgstr "Zellen"
+
+#. placeholder {0}: cells.join(", ")
+#: src/features/settings/webhooklog/words.ts
+msgid "cells {0}"
+msgstr "Zellen {0}"
 
 #: src/features/jobs/RetryError.tsx
 msgid "Cells {cells} are in use by something else now. Print the labels again as a new page."
@@ -4482,7 +4492,6 @@ msgstr "Hersteller werden geladen …"
 #: src/features/settings/System.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
-#: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/backSide/BackSideDialog.tsx
 #: src/features/sheets/print/SheetChoice.tsx
 #: src/features/sheets/SheetDetail.tsx
@@ -6427,6 +6436,10 @@ msgstr "Aus gespeichertem Stand gedruckt"
 msgid "Printed in black only: lines are told apart by number and line style, never by colour."
 msgstr "Nur in Schwarz gedruckt: Linien unterscheiden sich durch Nummer und Linienart, nie durch Farbe."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Printed on sheet {sheet}"
+msgstr "Gedruckt auf Bogen {sheet}"
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "Printed, cell {n}"
 msgstr "Gedruckt, Zelle {n}"
@@ -7639,6 +7652,11 @@ msgstr "Bogen {code} wurde hinzugefügt, aber sein ID-Etikett konnte nicht in di
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Sheet {code} was added."
 msgstr "Bogen {code} wurde hinzugefügt."
+
+#. placeholder {0}: words.job(job.state)
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Sheet {sheet} · {0}"
+msgstr "Bogen {sheet} · {0}"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/overview/SheetTiles.tsx
