@@ -15,7 +15,9 @@ Frames (``text/event-stream``):
   re-checked and the stream ends with ``event: auth.expired`` once they are gone.
 
 The stream subscribes to ``hub``, to ``sheets`` (``sheet.updated``; sheets carry no printer
-restriction) and to ``printer:{id}:{queue,state,tape}`` of each
+restriction), to ``inbox`` (``inbox.changed``, ``inbox.expiring``; no printer restriction, counts
+and ids only; the snapshot ends with one ``inbox.changed`` frame, ``reason: "snapshot"``) and to
+``printer:{id}:{queue,state,tape}`` of each
 enabled printer (or only the requested one), never to printers outside the caller's
 ``allowed_printer_ids``. Printers that appear later (``hub.printers_changed``) are
 picked up without reconnecting.
@@ -49,6 +51,7 @@ from app.auth.dependencies import AuthContext
 from app.auth.ownership import owner_key_of, owner_only
 from app.auth.scope_deps import require_read_stream
 from app.config import Settings, get_settings
+from app.inbox.events import INBOX_CHANGED, INBOX_CHANNEL, InboxSummary, inbox_summary
 from app.models.job import Job
 from app.models.print_batch import PrintBatch
 from app.observability.sse_metrics import (
@@ -131,6 +134,23 @@ def _snapshot_frame(item: dict[str, Any]) -> str:
             "data": item["data"],
         },
     )
+
+
+def _inbox_snapshot_item(summary: InboxSummary) -> dict[str, Any]:
+    """Counts on connect, so a reconnect resyncs; ``reason`` ``snapshot`` marks it as no change."""
+    return {
+        "channel": INBOX_CHANNEL,
+        "type": INBOX_CHANGED,
+        "ts": datetime.now(UTC),
+        "data": {
+            "revision": summary.revision,
+            "reason": "snapshot",
+            "item_ids": [],
+            "lines": summary.lines,
+            "labels": summary.labels,
+            "waiting": summary.waiting,
+        },
+    }
 
 
 def _expired_frame() -> str:
@@ -301,6 +321,7 @@ async def _event_stream(
     printer_ids: list[str],
     only_printer: str | None,
     allowed: list[str],
+    inbox_snapshot: dict[str, Any],
 ) -> AsyncGenerator[str, None]:
     queue: PrintQueue | None = getattr(request.app.state, "print_queue", None)
     runtime: PrinterRuntime | None = getattr(request.app.state, "printer_runtime", None)
@@ -325,6 +346,7 @@ async def _event_stream(
                 snapshot.extend(
                     await build_snapshot(db, uuid.UUID(pid), queue=queue, runtime=runtime, **scope)
                 )
+        snapshot.append(inbox_snapshot)
         for item in snapshot:
             yield _snapshot_frame(item)
 
@@ -441,8 +463,10 @@ async def _follow_printer_change(
         "``text/event-stream`` with JSON frames ``{channel, printer_id, type, ts, data}``. "
         "Without ``printer_id`` it carries every printer the caller may see plus the "
         "``hub`` channel (``hub.printers_changed``) and the ``sheets`` channel "
-        "(``sheet.updated``). An API key without ``admin`` scope gets ``job.state_changed`` "
-        "and ``run.state_changed`` (live and in the snapshot) only for the jobs and tape runs "
+        "(``sheet.updated``) and the ``inbox`` channel (``inbox.changed``, "
+        "``inbox.expiring``; counts and ids only). An API key without ``admin`` scope gets "
+        "``job.state_changed`` and ``run.state_changed`` (live and in the snapshot) only for the "
+        "jobs and tape runs "
         "it submitted. Ends with ``auth.expired`` when the "
         "session or key stops being valid. Returns 404 for an unknown ``printer_id``, 403 "
         "when the credentials exclude it, 429 when ``LABELYARD_SSE_MAX_SUBSCRIBERS`` "
@@ -500,7 +524,7 @@ async def stream_events(
         )
     subscriber_id = str(uuid.uuid4())
     subs = _Subscriptions(bus, subscriber_id)
-    subs.add([HUB_CHANNEL, SHEETS_CHANNEL])
+    subs.add([HUB_CHANNEL, SHEETS_CHANNEL, INBOX_CHANNEL])
 
     try:
         if printer_id is not None:
@@ -512,6 +536,10 @@ async def stream_events(
                     for p in await printers_repo.list_all(db)
                     if not allowed or str(p.id) in allowed
                 ]
+        # Read before the response starts (subscriptions are in place): a client that drops right
+        # after the headers cannot cancel a query in flight, and the first frame needs no DB.
+        async with db_engine.async_session() as db:
+            inbox_snapshot = _inbox_snapshot_item(await inbox_summary(db))
     except BaseException:
         subs.close()
         raise
@@ -529,6 +557,7 @@ async def stream_events(
             printer_ids=printer_ids,
             only_printer=str(printer_id) if printer_id else None,
             allowed=allowed,
+            inbox_snapshot=inbox_snapshot,
         ),
         media_type="text/event-stream",
         headers={
