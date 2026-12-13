@@ -38,6 +38,7 @@ def upgrade() -> None:
         sa.Column("rule_id", sa.Uuid(), nullable=True),
         sa.Column("source_ip", sa.String(length=64), nullable=True),
         sa.Column("user_agent", sa.String(length=200), nullable=True),
+        sa.Column("authenticated", sa.Boolean(), server_default="0", nullable=False),
         sa.Column("key_id", sa.Uuid(), nullable=True),
         sa.Column("key_name", sa.String(length=200), nullable=True),
         sa.Column("content_type", sa.String(length=128), nullable=True),
@@ -60,12 +61,14 @@ def upgrade() -> None:
     )
     op.create_index("ix_webhook_calls_received_at", "webhook_calls", ["received_at"])
     op.create_index(
-        "ix_webhook_calls_key_id_received_at", "webhook_calls", ["key_id", "received_at"]
+        "ix_webhook_calls_authenticated_received_at",
+        "webhook_calls",
+        ["authenticated", "received_at"],
     )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_index("ix_webhook_calls_key_id_received_at", table_name="webhook_calls")
+    op.drop_index("ix_webhook_calls_authenticated_received_at", table_name="webhook_calls")
     op.drop_index("ix_webhook_calls_received_at", table_name="webhook_calls")
     op.drop_table("webhook_calls")

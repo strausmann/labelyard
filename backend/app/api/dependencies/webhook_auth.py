@@ -41,6 +41,7 @@ import hmac
 
 from fastapi import Header, HTTPException, Request, status
 
+from app.api.webhook_call_log import publish_auth
 from app.auth.dependencies import enforce_key_rate_limit
 from app.config import get_settings
 from app.settings_store import SettingsStore
@@ -75,6 +76,7 @@ async def require_webhook_key(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid API key",
         )
+    publish_auth(request, "webhook-key", None)  # for the webhook call log
 
 
 async def enforce_webhook_rate_limit(

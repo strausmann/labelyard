@@ -32,7 +32,7 @@ class WebhookCall(SQLModel, table=True):
     __tablename__ = "webhook_calls"
     __table_args__ = (
         Index("ix_webhook_calls_received_at", "received_at"),
-        Index("ix_webhook_calls_key_id_received_at", "key_id", "received_at"),
+        Index("ix_webhook_calls_authenticated_received_at", "authenticated", "received_at"),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -44,6 +44,9 @@ class WebhookCall(SQLModel, table=True):
     rule_id: UUID | None = Field(default=None, sa_column=Column(Uuid(), nullable=True))
     source_ip: str | None = Field(default=None, sa_column=Column(String(64), nullable=True))
     user_agent: str | None = Field(default=None, sa_column=Column(String(200), nullable=True))
+    authenticated: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default="0")
+    )
     key_id: UUID | None = Field(default=None, sa_column=Column(Uuid(), nullable=True))
     key_name: str | None = Field(default=None, sa_column=Column(String(200), nullable=True))
     content_type: str | None = Field(default=None, sa_column=Column(String(128), nullable=True))

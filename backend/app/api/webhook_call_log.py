@@ -34,7 +34,7 @@ never by its value. The row is written after the final response message; a faili
 logged without any payload and swallowed, so recording never breaks a webhook.
 
 Retention at write time (builder's call B23): rows older than 14 days go; the newest 2000 rows
-with a key id stay; rows without one have their own cap of 500, so an unauthenticated flood never
+that authenticated stay; unauthenticated rows have their own cap of 500, so an anonymous flood never
 evicts the authenticated history.
 
 A handler adds what only it knows with :func:`record`.
@@ -366,6 +366,7 @@ class WebhookCallLogMiddleware:
         answer_complete: bool,
     ) -> WebhookCall:
         key_id = scope.get("state", {}).get("api_key_id")
+        authenticated = scope.get("state", {}).get("auth_source") is not None
         content_type = headers.get(b"content-type", b"").decode("latin-1")
         agent = hide_key_shapes(headers.get(b"user-agent", b"").decode("latin-1"))
         declared = _declared_length(headers)
@@ -378,7 +379,7 @@ class WebhookCallLogMiddleware:
             if overflow:
                 truncated = True
             elif body:
-                payload, truncated, paths = _stored_payload(body, keyed=key_id is not None)
+                payload, truncated, paths = _stored_payload(body, keyed=authenticated)
         client = scope.get("client")
         query = redact_query(scope.get("query_string", b""))
         reason = pending.reason or (
@@ -390,6 +391,7 @@ class WebhookCallLogMiddleware:
             rule_id=pending.rule_id,
             source_ip=str(client[0])[:64] if client else None,
             user_agent=agent[:USER_AGENT_MAX] or None,
+            authenticated=authenticated,
             key_id=key_id if isinstance(key_id, UUID) else None,
             content_type=hide_key_shapes(content_type)[:128] or None,
             body_bytes=size,
@@ -432,16 +434,16 @@ async def _write_row(row: WebhookCall) -> None:
 
 
 async def _prune(session: Any, now: datetime) -> None:
-    received, key_id, row_id = (
+    received, authed, row_id = (
         col(WebhookCall.received_at),
-        col(WebhookCall.key_id),
+        col(WebhookCall.authenticated),
         col(WebhookCall.id),
     )
     await session.execute(
         delete(WebhookCall).where(received < now - timedelta(days=RETENTION_DAYS))
     )
     for keyed, cap in ((True, MAX_KEYED_ROWS), (False, MAX_UNKEYED_ROWS)):
-        bucket = key_id.is_not(None) if keyed else key_id.is_(None)
+        bucket = authed.is_(True) if keyed else authed.is_(False)
         newest = select(row_id).where(bucket).order_by(received.desc(), row_id.desc()).limit(cap)
         await session.execute(delete(WebhookCall).where(bucket, row_id.not_in(newest)))
 

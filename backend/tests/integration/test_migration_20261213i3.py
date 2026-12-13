@@ -85,10 +85,16 @@ async def test_m_c_upgrades_and_downgrades_on_a_populated_db(tmp_path: Path) -> 
 
     await migrate(db, _REV)
     assert "webhook_calls" in _tables(db)
-    assert {"settlements", "replay_of", "payload_truncated", "body_size_class"} <= _columns(db)
+    assert {
+        "settlements",
+        "replay_of",
+        "authenticated",
+        "payload_truncated",
+        "body_size_class",
+    } <= _columns(db)
     assert _indexes(db) == {
         "ix_webhook_calls_received_at",
-        "ix_webhook_calls_key_id_received_at",
+        "ix_webhook_calls_authenticated_received_at",
     }
     assert _rows(db, "SELECT id, printer_id, state, payload FROM jobs") == jobs_before
     _insert_call(db)

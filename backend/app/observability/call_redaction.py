@@ -26,25 +26,65 @@ from urllib.parse import unquote
 from app.observability.redact_query import hide_key_shapes
 
 REDACTED: Final = "[redacted]"
+# A name is split into words (camelCase boundaries and any non-alphanumeric separator, so
+# ``apiTokens``, ``X-Api-Key`` and ``client_secret`` all give their parts); a trailing plural
+# ``s`` is ignored. A word is secret when it *is* one of the short words, or *ends with* one of
+# the long compound words (``accesstoken``, ``APIKey``). ``keyboard`` and ``monkey`` are single
+# words that are neither, so they stay readable.
+_SECRET_WORDS: Final = frozenset(
+    {
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "pwd",
+        "pin",
+        "key",
+        "apikey",
+        "credential",
+        "private",
+        "sig",
+        "signature",
+        "auth",
+        "oauth",
+        "authorization",
+        "bearer",
+        "session",
+        "sessionid",
+        "cookie",
+    }
+)
 _SECRET_SUFFIXES: Final = (
     "token",
-    "key",
     "secret",
-    "signature",
     "password",
-    "authorization",
-    "auth",
-    "bearer",
+    "passwd",
+    "credential",
+    "signature",
     "cookie",
+    "authorization",
+    "apikey",
+    "sessionid",
 )
 MAX_DEPTH: Final = 32
 _TOO_DEEP: Final = "[too deep]"
 _QUERY_SPLIT: Final = re.compile(rb"[&;]")
+_CAMEL: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_NOT_ALNUM: Final = re.compile(r"[^A-Za-z0-9]+")
+_LABEL_FIELDS: Final = ("name", "key", "header")
 
 
 def is_secret_name(name: str) -> bool:
-    """True when ``name`` equals or ends with one of the secret words (any case)."""
-    return name.lower().endswith(_SECRET_SUFFIXES)
+    """True when a word of ``name`` is secret-named (see the module docstring)."""
+    for word in _NOT_ALNUM.split(_CAMEL.sub(" ", name)):
+        word = word.lower()
+        if not word:
+            continue
+        forms = (word, word[:-1]) if word.endswith("s") and len(word) > 3 else (word,)
+        for form in forms:
+            if form in _SECRET_WORDS or form.endswith(_SECRET_SUFFIXES):
+                return True
+    return False
 
 
 def redact_payload(obj: object) -> tuple[object, list[str]]:
@@ -58,14 +98,31 @@ def _walk(value: Any, path: str, depth: int, paths: list[str]) -> Any:
         paths.append(path)
         return _TOO_DEEP
     if isinstance(value, dict):
+        # A name/value pair (``{"name": "Authorization", "value": "x"}``): the value is secret
+        # when the label names a secret; the label itself stays readable.
+        pair_label = next(
+            (
+                f
+                for f in _LABEL_FIELDS
+                if isinstance(value.get(f), str) and is_secret_name(value[f]) and "value" in value
+            ),
+            None,
+        )
         out: dict[str, Any] = {}
         for name, child in value.items():
-            child_path = f"{path}.{name}"
-            if isinstance(name, str) and is_secret_name(name):
-                paths.append(child_path)
-                out[name] = REDACTED
+            shown = hide_key_shapes(name) if isinstance(name, str) else name
+            child_path = f"{path}.{shown}"
+            if pair_label is not None:
+                secret = name == "value"
             else:
-                out[name] = _walk(child, child_path, depth + 1, paths)
+                secret = isinstance(name, str) and is_secret_name(name)
+            if secret:
+                paths.append(child_path)
+                out[shown] = REDACTED
+            else:
+                if shown != name:
+                    paths.append(child_path)
+                out[shown] = _walk(child, child_path, depth + 1, paths)
         return out
     if isinstance(value, list):
         return [_walk(child, f"{path}[{i}]", depth + 1, paths) for i, child in enumerate(value)]
@@ -93,7 +150,10 @@ def redact_query(raw_query: bytes) -> str:
         name, _sep, _value = part.partition(b"=")
         if is_secret_name(_decoded_name(name)):
             continue
-        kept.append(hide_key_shapes(part.decode("latin-1")))
+        text = part.decode("latin-1")
+        decoded = _decoded_name(part)  # the value may be percent-encoded too
+        hidden = hide_key_shapes(decoded)
+        kept.append(hidden if hidden != decoded else hide_key_shapes(text))
     return "&".join(kept)
 
 

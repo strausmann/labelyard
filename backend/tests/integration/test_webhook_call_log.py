@@ -375,6 +375,7 @@ def _row(*, key: bool, age: timedelta = timedelta(0), index: int = 0) -> Webhook
         received_at=datetime.now(UTC) - age - timedelta(milliseconds=index),
         route="inbox/items",
         key_id=uuid4() if key else None,
+        authenticated=key,
         http_status=200,
         outcome="accepted",
     )
@@ -383,7 +384,7 @@ def _row(*, key: bool, age: timedelta = timedelta(0), index: int = 0) -> Webhook
 async def _count(*, keyed: bool) -> int:
     import app.db.engine as engine_module
 
-    cond = WebhookCall.key_id.is_not(None) if keyed else WebhookCall.key_id.is_(None)  # type: ignore[union-attr]
+    cond = WebhookCall.authenticated.is_(keyed)  # type: ignore[attr-defined]
     async with engine_module.async_session() as s:
         return int(
             (
@@ -419,10 +420,59 @@ async def test_unauthenticated_flood_evicts_nothing_authenticated(hub: Hub) -> N
     assert await _count(keyed=False) == 500
 
 
-async def test_a_flood_of_rejected_calls_stays_at_500(hub: Hub) -> None:
-    for _ in range(3):
-        await hub.client.post(LABEL, json={"product": "x"})
-    assert await _count(keyed=False) == 3
+async def test_anonymous_rows_are_capped_at_500_even_with_no_key_ids_anywhere(hub: Hub) -> None:
+    await _bulk_insert([_row(key=False, index=i) for i in range(520)])
+    await hub.client.post(LABEL, json={"product": "x"})
+    assert await _count(keyed=False) == 500
+
+
+LEGACY_KEY = "legacy-webhook-key-" + "w" * 20
+
+
+async def _set_legacy_key(hub: Hub) -> None:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        await hub.app.state.settings_store.set_many(s, {"access.webhook_api_key": LEGACY_KEY})
+
+
+async def test_a_legacy_webhook_call_counts_as_authenticated_with_its_full_payload_cap(
+    hub: Hub,
+) -> None:
+    await _set_legacy_key(hub)
+    pad = "p" * 10_000
+    await hub.client.post(
+        SPOOLMAN, json={"spool_id": "1", "pad": pad}, headers={"X-API-Key": LEGACY_KEY}
+    )
+    call = await _only_call()
+    assert call.authenticated is True
+    assert call.key_id is None  # not an api_keys row
+    assert call.payload == {"spool_id": "1", "pad": pad}  # beyond the 2 KiB unknown-source cap
+    assert call.payload_truncated is False
+    assert LEGACY_KEY not in _dump(call)
+
+
+async def test_a_wrong_legacy_key_is_not_authenticated(hub: Hub) -> None:
+    await _set_legacy_key(hub)
+    await hub.client.post(
+        SPOOLMAN, json={"spool_id": "1", "pad": "p" * 5000}, headers={"X-API-Key": "x" * 40}
+    )
+    call = await _only_call()
+    assert call.authenticated is False
+    assert len(call.payload) == 2048
+
+
+async def test_an_anonymous_flood_cannot_evict_legacy_authenticated_rows(hub: Hub) -> None:
+    await _bulk_insert(
+        [
+            WebhookCall(route="spoolman", authenticated=True, http_status=202, outcome="printed")
+            for _ in range(30)
+        ]
+        + [_row(key=False, index=i) for i in range(700)]
+    )
+    await hub.client.post(LABEL, json={"product": "x"})
+    assert await _count(keyed=True) == 30
+    assert await _count(keyed=False) == 500
 
 
 # ----------------------------------------------------------------------------- resilience
