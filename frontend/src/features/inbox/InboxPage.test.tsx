@@ -72,6 +72,29 @@ describe("InboxPage", () => {
     expect(screen.getByRole("spinbutton", { name: "Copies of PLA red" })).toHaveValue(5);
   });
 
+  it("says so when the lines could not be taken out after an accepted print", async () => {
+    mockApi(routes({ "POST /api/v1/inbox/remove": () => respond(500, { detail: "boom" }) }));
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Print 3 labels" }));
+    expect(await screen.findByText(/3 labels sent to Workshop PT-P750W/)).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Printed — the lines could not be taken out of the print inbox; remove them by hand.");
+  });
+
+  it("a refused remove shows why instead of failing silently", async () => {
+    mockApi(routes({ "DELETE /api/v1/inbox/items/*": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) }));
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Remove PLA red" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This key may not change the print inbox.");
+  });
+
+  it("Empty the print inbox takes out the listed lines and nothing else", async () => {
+    const { calls } = mockApi(routes());
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Empty the print inbox" }));
+    await waitFor(() => expect(storedCart()).toEqual([]));
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/v1/inbox")).toBe(false);
+  });
+
   it("asks for no printer status while no printer is selected", async () => {
     const { calls } = mockApi(routes({ "GET /api/v1/printers": [] }));
     await renderApp({ path: "/inbox" });

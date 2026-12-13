@@ -115,6 +115,35 @@ describe("spool list", () => {
     expect(screen.getByText(/Added 1 to the print inbox\. 1 was already in it\./)).toBeVisible();
   });
 
+  it("a refused add shows the reason, claims nothing and keeps the selection", async () => {
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing(),
+      "POST /api/v1/inbox/items": () => respond(409, { detail: { error_code: "inbox_full", error_message: "full" } }),
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    await list();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the print inbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The print inbox is full. Remove labels or print some first.");
+    expect(screen.queryByText(/Added 1 to the print inbox/)).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" })).toBeChecked();
+  });
+
+  it("a partly refused add keeps only the spools that failed selected", async () => {
+    let n = 0;
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing(),
+      "POST /api/v1/inbox/items": () => (++n === 1 ? { results: [{ index: 0, item_id: null, outcome: "parked", duplicate: false }], revision: 2 } : respond(409, { detail: { error_code: "inbox_full", error_message: "full" } })),
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    await list();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
+  });
+
   it("puts the chosen layout and copies on every label it adds", async () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });

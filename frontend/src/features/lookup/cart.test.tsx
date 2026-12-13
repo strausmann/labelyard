@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import { inboxLine, inboxRead, mockApi, respond } from "../test-api";
-import { BatchStatusError, useCart, type CartItem } from "./cart";
+import { BatchStatusError, TakeOutError, useCart, type CartItem } from "./cart";
 
 const BATCH_ID = "cccccccc-0000-4000-8000-000000000001";
 const PRINTER = "11111111-1111-4111-8111-111111111111";
@@ -118,6 +118,32 @@ describe("useCart on the print inbox", () => {
       await expect(result.current.print(PRINTER)).rejects.toBeInstanceOf(ApiError);
     });
     expect(calls.some((c) => c.path === "/api/v1/inbox/remove")).toBe(false);
+  });
+
+  it("clear removes only the lines this page lists, never the whole inbox", async () => {
+    const shown = inboxLine("42", { source_app: "snipeit", version: 2 });
+    const hidden = inboxLine("9", { item_ref: null, refreshable: false, source_app: "manual" });
+    const { calls } = mockApi({
+      "GET /api/v1/inbox": inboxRead([shown, hidden]),
+      "POST /api/v1/inbox/remove": { removed: [shown.id], revision: 3 },
+    });
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    await act(async () => result.current.clear());
+    expect(JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/remove")?.body ?? "{}")).toEqual({ items: [{ id: shown.id, version: 2 }] });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("a failed take-out after an accepted print is reported with the batch, not swallowed", async () => {
+    const line = inboxLine("42", { source_app: "snipeit" });
+    mockApi(batchRoutes({ "GET /api/v1/inbox": inboxRead([line]), "POST /api/v1/inbox/remove": () => respond(500, { detail: "boom" }) }));
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    await act(async () => {
+      const failure = await result.current.print(PRINTER).then(() => null, (e: unknown) => e);
+      expect(failure).toBeInstanceOf(TakeOutError);
+      expect((failure as TakeOutError).batch?.id).toBe(BATCH_ID);
+    });
   });
 
   it("printing an empty cart sends nothing", async () => {

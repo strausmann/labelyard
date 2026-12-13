@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sheet, routes } from "./testkit";
 import { LINE, cartView, itemView, resetBetweenTests } from "./SheetSection.kit";
 import { lastType } from "./lastType";
-import { PAGE_PRINTER, storedCart } from "../../test-api";
+import { PAGE_PRINTER, respond, storedCart } from "../../test-api";
 import type * as Debounced from "./useDebounced";
 
 vi.mock("./useDebounced", async (importOriginal) => {
@@ -27,6 +27,16 @@ describe("Add to print inbox in the sheet section", () => {
     await waitFor(() => expect(addButton()).toBeEnabled());
     await userEvent.click(addButton());
     expect(stored()).toEqual([expect.objectContaining({ id: "7", copies: 3 })]);
+  });
+
+  it("a refused add shows why and neither confirms nor remembers the sheet type", async () => {
+    await itemView({ ...routes(), "POST /api/v1/inbox/items": () => respond(409, { detail: { error_code: "inbox_full", error_message: "The print inbox is full." } }) }, 1);
+    await waitFor(() => expect(addButton()).toBeEnabled());
+    await userEvent.click(addButton());
+    expect(await within(section()).findByRole("alert")).toHaveTextContent("The print inbox is full.");
+    expect(within(section()).queryByRole("link", { name: "Open print inbox" })).toBeNull();
+    expect(within(section()).queryByText("Added to the print inbox.")).toBeNull();
+    expect(lastType.get(PAGE_PRINTER.id)).toBeNull();
   });
 
   it("remembers the sheet type for the printer", async () => {

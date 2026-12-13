@@ -12,6 +12,7 @@ import { useAdminPrinters, useApiKeyAdmin, useApiKeys, useSaveSettings, type Api
 import { KeyPrinterChoice } from "./KeyPrinterChoice";
 import { createBody, onlyKnownPrinters, printerNames, restrictionOf, type Restriction } from "./keyPrinters";
 import { CheckboxChoices, ModalDialog, TextInput } from "./controls";
+import { randomHex } from "../../api/randomId";
 import { useSettingsDraft } from "./draft";
 import { SaveFeedback, useErrorText } from "./feedback";
 import { LastUsed } from "./LastUsed";
@@ -21,10 +22,7 @@ import { SettingField } from "./SettingField";
 const SCOPES = ["inbox", "read", "print", "admin"] as const;
 const MIN_WEBHOOK_KEY = 32;
 
-function randomKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+const randomKey = (): string => randomHex(24);
 
 /** The key as it was created: kept in this component's memory until the dialog is closed, never stored. */
 function NewKeyDialog({ plaintext, onClose }: { plaintext: string | null; onClose: () => void }) {

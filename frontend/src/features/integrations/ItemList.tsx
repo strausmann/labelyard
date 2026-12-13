@@ -13,6 +13,7 @@ import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
 import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { useInboxErrorText } from "../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
@@ -49,6 +50,8 @@ export function ItemList({ app }: { app: LookupApp }) {
   const list = useItemList(app, query);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [added, setAdded] = useState<{ added: number; already: number } | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const errorText = useInboxErrorText();
   // The printer picked here, remembered like in the cart and the item view (#491): the preview, the layouts and the
   // labels added follow it, and the cart opens on the same one.
   const printers = usePrinters();
@@ -110,11 +113,19 @@ export function ItemList({ app }: { app: LookupApp }) {
     const inCart = new Set(cart.items.filter((i) => i.app === app).map((i) => i.id));
     const ids = [...selected.keys()].sort(byLabelOrder);
     const fresh = ids.filter((itemId) => !inCart.has(itemId));
-    for (const itemId of fresh) {
-      void cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies }).catch(() => undefined);
-    }
-    setAdded({ added: fresh.length, already: ids.length - fresh.length });
-    setSelected(new Map());
+    setAddError(null);
+    void Promise.allSettled(fresh.map((itemId) => cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies }))).then((results) => {
+      // What was added leaves the selection; what failed stays, so a second press does not add the rest twice.
+      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [{ id: fresh[i]!, reason: r.reason as unknown }] : []));
+      const done = fresh.length - failed.length;
+      setSelected((prev) => new Map([...prev].filter(([key]) => failed.some((f) => f.id === key) || !fresh.includes(key))));
+      if (failed.length > 0) {
+        setAddError(errorText(failed[0]!.reason));
+        setAdded(done > 0 ? { added: done, already: 0 } : null);
+      } else {
+        setAdded({ added: done, already: ids.length - fresh.length });
+      }
+    });
   };
 
   const count = selected.size;
@@ -203,6 +214,7 @@ export function ItemList({ app }: { app: LookupApp }) {
         </Button>
       </div>
 
+      {addError !== null && <p role="alert" className="m-0 font-bold text-bad">{addError}</p>}
       <p role="status" className="min-h-5 text-small text-ink">
         {added !== null ? (
           <>

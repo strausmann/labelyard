@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN } from "../../test-utils";
 import { recordRecent, reloadRecent } from "../lookup/recent";
-import { mockApi, seedCart, storedCart } from "../test-api";
+import { mockApi, respond, seedCart, storedCart } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
@@ -146,6 +146,15 @@ describe("recently opened", () => {
       { app: "snipeit", id: "HH-AK0042", name: "Tool chest", content_type: "qr_two_lines", copies: 1 },
     ]);
     expect(await screen.findByText(/Added to the print inbox: Tool chest/)).toBeVisible();
+  });
+
+  it("a refused Print chip says why and does not claim the item was added", async () => {
+    recordRecent("snipeit", { id: "HH-AK0042", name: "Tool chest" });
+    mockApi({ "POST /api/v1/inbox/items": () => respond(409, { detail: { error_code: "inbox_full", error_message: "full" } }) });
+    await renderApp({ path: "/integrations/snipeit" });
+    await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The print inbox is full. Remove labels or print some first.");
+    expect(screen.queryByText(/Added to the print inbox/)).toBeNull();
   });
 
   // #407: the top-bar cart button is the only way to the cart; the page carries no second link.

@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, apiFetch } from "../../api/client";
+import { randomUuid } from "../../api/randomId";
 import type { components } from "../../api/schema.gen";
 import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
 import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
@@ -60,7 +61,7 @@ const MAX_COPIES = 10;
 const clamp = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 
 /** A random key per user action: a retry of the same request is safe, a second click is a second copy. */
-const newKey = () => globalThis.crypto.randomUUID();
+const newKey = randomUuid;
 
 export interface InboxMutations {
   add(item: CartItem): Promise<void>;

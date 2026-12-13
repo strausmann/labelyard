@@ -12,6 +12,7 @@ import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
 import { defaultContentTypeFor, isLookupApp, useAppName } from "../lookup/apps";
+import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { resolveInput } from "../lookup/labelUrl";
 import { useRecent, type RecentItem, type RecentKind } from "../lookup/recent";
@@ -166,6 +167,8 @@ function Recent({ app }: { app: LookupApp }) {
   const cart = useCart();
   const [now] = useState(() => Date.now());
   const [added, setAdded] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errorText = useInboxErrorText();
 
   return (
     <section aria-labelledby="recent-h" className={`${PANEL} flex flex-col gap-3`}>
@@ -182,13 +185,18 @@ function Recent({ app }: { app: LookupApp }) {
               kind={_(KIND_LABEL[item.kind])}
               age={ago(item.at, now)}
               onPrint={() => {
-                void cart.add({ app, id: item.id, name: item.name, content_type: defaultContentTypeFor(app), copies: 1 }).catch(() => undefined);
-                setAdded(item.name);
+                setError(null);
+                setAdded(null);
+                cart.add({ app, id: item.id, name: item.name, content_type: defaultContentTypeFor(app), copies: 1 }).then(
+                  () => setAdded(item.name),
+                  (failure: unknown) => setError(errorText(failure)),
+                );
               }}
             />
           ))}
         </ul>
       )}
+      {error !== null && <p role="alert" className="m-0 text-small font-bold text-bad">{error}</p>}
       <p role="status" className="min-h-5 text-small text-ink">
         {added !== null && t`Added to the print inbox: ${added} — open it with the print inbox button at the top`}
       </p>

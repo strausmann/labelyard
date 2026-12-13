@@ -16,8 +16,9 @@ import { notePrintError } from "../printers/coverRefusals";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import { cartContentTypesFor, isSpoolLabel, useAppName, useContentTypeLabel } from "../lookup/apps";
-import { BatchStatusError, MAX_COPIES, useCart, type BatchRead, type CartItem, type ContentType } from "../lookup/cart";
+import { BatchStatusError, MAX_COPIES, TakeOutError, useCart, type BatchRead, type CartItem, type ContentType } from "../lookup/cart";
 import { useInbox } from "./api";
+import { useInboxErrorText } from "./errors";
 import { distinctPreviews, itemKey } from "./cartPreviews";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { useInboxCheck, type RenderCheckResult } from "./useInboxCheck";
@@ -86,7 +87,7 @@ function useFlagText(): (result: RenderCheckResult) => string {
  * The copies of one line. What the user types stays on screen while the change is on its way and when the server
  * answers 409 (another device changed the line first): the inbox is read again, the typed number is not thrown away.
  */
-function CopiesInput({ item, label, onChange }: { item: CartItem; label: string; onChange: (copies: number) => Promise<void> }) {
+function CopiesInput({ item, label, onChange, onError }: { item: CartItem; label: string; onChange: (copies: number) => Promise<void>; onError: (error: unknown) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   // Changes go one after the other: a second change must see the version the first one produced.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -102,14 +103,14 @@ function CopiesInput({ item, label, onChange }: { item: CartItem; label: string;
       onChange={(e) => {
         const value = e.target.value;
         setDraft(value);
-        queue.current = queue.current.then(() => onChange(Number(value))).catch(() => undefined);
+        queue.current = queue.current.then(() => onChange(Number(value))).catch(onError);
       }}
       onBlur={() => setDraft(null)}
     />
   );
 }
 
-type Outcome = { kind: "sent"; labels: number; printer: string; batch: BatchRead | null } | { kind: "failed"; error: unknown };
+type Outcome = { kind: "sent"; labels: number; printer: string; batch: BatchRead | null; takeOutFailed: boolean } | { kind: "failed"; error: unknown };
 
 /** The print inbox: everything collected from item views, printed as ONE batch (ADR 0046). */
 export function InboxPage() {
@@ -120,6 +121,14 @@ export function InboxPage() {
   // A read key fills the cart but may not print it: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
   const cart = useCart();
+  const inboxErrorText = useInboxErrorText();
+  // A change of the inbox that the hub refused, in words; the page shows the real state again after the reload.
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [sheetTakeOutFailed, setSheetTakeOutFailed] = useState(false);
+  const act = (work: Promise<void>) => {
+    setActionError(null);
+    work.catch((failure: unknown) => setActionError(inboxErrorText(failure)));
+  };
   // Lines that are not integration items (a manual label, an image) are kept but not printable here yet.
   const otherLines = Math.max(0, (useInbox().data?.items.length ?? 0) - cart.items.length);
   const printers = usePrinters();
@@ -154,12 +163,18 @@ export function InboxPage() {
     setBusy(true);
     try {
       const batch = await cart.print(selected.id, layout.options);
-      setOutcome({ kind: "sent", labels: count, printer: selected.name, batch });
+      setOutcome({ kind: "sent", labels: count, printer: selected.name, batch, takeOutFailed: false });
     } catch (error) {
       // A refusal on the open cover makes the cover a problem at once (#376); one item names its label.
       notePrintError(selected.id, cart.items.length === 1 ? (cart.items[0]?.name ?? "") : "", error);
       // The labels are queued even though their status could not be read.
-      setOutcome(error instanceof BatchStatusError ? { kind: "sent", labels: count, printer: selected.name, batch: null } : { kind: "failed", error });
+      setOutcome(
+        error instanceof TakeOutError
+          ? { kind: "sent", labels: count, printer: selected.name, batch: error.batch, takeOutFailed: true }
+          : error instanceof BatchStatusError
+            ? { kind: "sent", labels: count, printer: selected.name, batch: null, takeOutFailed: false }
+            : { kind: "failed", error },
+      );
     } finally {
       setBusy(false);
     }
@@ -179,6 +194,13 @@ export function InboxPage() {
           </Link>
         </p>
       )}
+
+      {(sent?.takeOutFailed === true || sheetTakeOutFailed) && (
+        <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>
+          {t`Printed — the lines could not be taken out of the print inbox; remove them by hand.`}
+        </p>
+      )}
+      {actionError !== null && <p role="alert" className={`${PANEL} m-0 font-bold text-bad`}>{actionError}</p>}
 
       {cart.items.length === 0 && (!sheetPrinted || !pagePrinter) && (
         <>
@@ -219,7 +241,7 @@ export function InboxPage() {
                     value={item.content_type}
                     aria-label={t`Layout of ${itemName}`}
                     className={`${FIELD} min-w-0 flex-1 2xl:min-w-56`}
-                    onChange={(e) => void cart.setContentType(item, e.target.value as ContentType).catch(() => undefined)}
+                    onChange={(e) => act(cart.setContentType(item, e.target.value as ContentType))}
                   >
                     {cartContentTypesFor(item.app, item.content_type, medium).map((c) => (
                       <option key={c} value={c}>
@@ -230,9 +252,9 @@ export function InboxPage() {
                 </label>
                 <label className="flex items-center gap-2 text-small">
                   <span>{t`Copies`}</span>
-                  <CopiesInput item={item} label={t`Copies of ${itemName}`} onChange={(copies) => cart.setCopies(item, copies)} />
+                  <CopiesInput item={item} label={t`Copies of ${itemName}`} onChange={(copies) => cart.setCopies(item, copies)} onError={(failure) => setActionError(inboxErrorText(failure))} />
                 </label>
-                <Button className={SECONDARY_BUTTON} aria-label={t`Remove ${itemName}`} onPress={() => void cart.remove(item).catch(() => undefined)}>
+                <Button className={SECONDARY_BUTTON} aria-label={t`Remove ${itemName}`} onPress={() => act(cart.remove(item))}>
                   {t`Remove`}
                 </Button>
               </li>
@@ -272,7 +294,7 @@ export function InboxPage() {
                 </Button>
               )}
               {cart.items.length > 0 && (
-                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => void cart.clear().catch(() => undefined)}>
+                <Button className={SECONDARY_BUTTON} isDisabled={busy} onPress={() => act(cart.clear())}>
                   {t`Empty the print inbox`}
                 </Button>
               )}
@@ -296,11 +318,11 @@ export function InboxPage() {
               preselectedSheet={linkedSheet}
               preselectedTray={linkedTray}
               onQueued={(queued) => {
-                void cart.removeItems(queued).catch(() => undefined);
+                cart.removeItems(queued).catch(() => setSheetTakeOutFailed(true));
                 setSheetPrinted(true);
               }}
               onAccepted={(submitted) => {
-                void cart.removeItems(submitted).catch(() => undefined);
+                cart.removeItems(submitted).catch(() => setSheetTakeOutFailed(true));
                 setSheetPrinted(true);
               }}
             />

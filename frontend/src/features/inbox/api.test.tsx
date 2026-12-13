@@ -104,3 +104,19 @@ describe("useInboxMutations", () => {
     expect(JSON.parse(calls.find((c) => c.method === "DELETE" && c.path === "/api/v1/inbox")?.body ?? "{}")).toEqual({ revision: 9 });
   });
 });
+
+describe("idempotency keys outside a secure context", () => {
+  it("an add still works and carries distinct keys when crypto.randomUUID is missing", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+    const { calls } = mockApi({ "GET /api/v1/inbox": inboxRead(), "POST /api/v1/inbox/items": addAnswer });
+    const { result } = renderHook(() => useInboxMutations(), { wrapper });
+    const item = { app: "grocy" as const, id: "7", name: "Milk", content_type: "qr_two_lines" as const, copies: 1 };
+    await act(async () => {
+      await result.current.add(item);
+      await result.current.add(item);
+    });
+    const keys = calls.filter((c) => c.method === "POST").map((c) => (JSON.parse(c.body ?? "{}") as { items: { idempotency_key: string }[] }).items[0]?.idempotency_key);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+});

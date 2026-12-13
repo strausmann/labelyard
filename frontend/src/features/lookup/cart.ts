@@ -48,6 +48,20 @@ export function submitBatch(printerKey: string, list: CartItem[], layout?: Layou
   });
 }
 
+/**
+ * The batch was accepted (the labels are queued), but the lines could not be taken out of the print inbox afterwards.
+ * They stay there and would print again: the page says so instead of hiding it.
+ */
+export class TakeOutError extends Error {
+  /** The accepted batch, or null when its status could not be read either. */
+  readonly batch: BatchRead | null;
+  constructor(batch: BatchRead | null, cause: unknown) {
+    super("The batch was sent, but its lines could not be taken out of the print inbox.", { cause });
+    this.name = "TakeOutError";
+    this.batch = batch;
+  }
+}
+
 /** The labels are queued but their status could not be read: the cart is already empty. */
 export class BatchStatusError extends Error {
   readonly batchId: string;
@@ -88,14 +102,24 @@ export function useCart(): Cart {
     if (items.length === 0) throw new Error("The print inbox is empty.");
     const accepted = await submitBatch(printerKey, items, layout);
     // Only now: a rejected batch leaves the inbox as it was. Lines added meanwhile stay.
-    await removeItems(items).catch(() => undefined);
+    let takeOutError: unknown = null;
+    try {
+      await removeItems(items);
+    } catch (error) {
+      takeOutError = error;
+    }
     watchBatch("cart", accepted);
     void client.invalidateQueries({ queryKey: ["jobs"] });
+    let batch: BatchRead | null = null;
+    let statusError: unknown = null;
     try {
-      return await apiFetch<BatchRead>(`/api/v1/batches/${encodeURIComponent(accepted.batch_id)}`);
+      batch = await apiFetch<BatchRead>(`/api/v1/batches/${encodeURIComponent(accepted.batch_id)}`);
     } catch (error) {
-      throw new BatchStatusError(accepted.batch_id, error);
+      statusError = error;
     }
+    if (takeOutError !== null) throw new TakeOutError(batch, takeOutError);
+    if (batch === null) throw new BatchStatusError(accepted.batch_id, statusError);
+    return batch;
   };
   return {
     items,
@@ -104,7 +128,8 @@ export function useCart(): Cart {
     removeItems,
     setCopies: (key, copies) => mutations.setCopies(key, copies),
     setContentType: (key, type) => mutations.setLayout(key, type),
-    clear: mutations.clear,
+    // Only the lines this page lists: manual, image and parked lines are not shown here yet, so they are not its to remove.
+    clear: () => mutations.removeMany(items.map(({ app, id }) => ({ app, id }))),
     print,
   };
 }

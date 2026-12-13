@@ -10,6 +10,7 @@ import { useSession } from "../../../app/session";
 import { cellsTaken, insufficientCells, planChanged, queuedJobs } from "../../../api/errorDetail";
 import { FIELD, PRIMARY_BUTTON } from "../../../shell/SignIn";
 import { useSheetTypes } from "../../archive/api";
+import { useInboxErrorText } from "../../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type CartItem } from "../../lookup/cart";
 import { ApiError } from "../../../api/client";
 import { usePrinterStatus, type Printer } from "../../printers/api";
@@ -128,6 +129,8 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const [trayChoice, setTrayChoice] = useState<string | null>(null);
   // The sheet and type the item was added to the cart for; the status line holds only while they are still the choice.
   const [addedFor, setAddedFor] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const inboxErrorText = useInboxErrorText();
   const [fillMode, setFillMode] = useState<Fill["mode"]>("first_free");
   // Chosen and skipped cells are cells of one sheet; they are read back only while that sheet is the target.
   const [cellState, setCellState] = useState<{ sheet: string; chosen: readonly number[]; skipped: readonly number[] } | null>(null);
@@ -272,9 +275,17 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
   const added = addedFor === addKey;
   const addItemsToCart = () => {
     // A raw label (a cell printed again) never goes into the cart: the cart holds integration items only.
-    for (const item of items) if (isCartLine(item)) void cart.add(item).catch(() => undefined);
-    if (typeKey) lastType.set(printer.id, typeKey);
-    setAddedFor(addKey);
+    setAddError(null);
+    setAddedFor(null);
+    void Promise.allSettled(items.filter(isCartLine).map((item) => cart.add(item))).then((results) => {
+      const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (failed) {
+        setAddError(inboxErrorText(failed.reason));
+        return;
+      }
+      if (typeKey) lastType.set(printer.id, typeKey);
+      setAddedFor(addKey);
+    });
   };
   const toggle = (list: readonly number[], cell: number, limit = Infinity) =>
     list.includes(cell) ? list.filter((n) => n !== cell) : list.length < limit ? [...list, cell].sort((a, b) => a - b) : list;
@@ -558,6 +569,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
               </Button>
             )}
           </div>
+          {addToCart && addError !== null && <p role="alert" className="m-0 font-bold text-bad">{addError}</p>}
           {addToCart && added && (
             <p role="status" className="m-0">
               {t`Added to the print inbox.`}{" "}

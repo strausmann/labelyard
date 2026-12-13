@@ -1151,6 +1151,7 @@ msgstr "Von Hand aufgebracht"
 msgid "Added to the print inbox: {added} — open it with the print inbox button at the top"
 msgstr "In den Druck-Eingang gelegt: {added} — öffne ihn über den Druck-Eingang-Button oben"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Added to the print inbox."
 msgstr "In den Druck-Eingang gelegt."
@@ -1273,6 +1274,10 @@ msgstr "Ein anderer Rechner hat Zellen auf {changedSheet} belegt, während du ge
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Another computer used some of the cells while you were looking. Check the new plan, then confirm."
 msgstr "Ein anderer Rechner hat einige der Zellen belegt, während du geschaut hast. Prüfe den neuen Plan und bestätige dann noch einmal."
+
+#: src/features/inbox/errors.ts
+msgid "Another device changed the print inbox first. It was reloaded; try again."
+msgstr "Ein anderes Gerät hat den Druck-Eingang zuerst geändert. Er wurde neu geladen; versuche es noch einmal."
 
 #: src/features/archive/CatalogTab.tsx
 msgid "Another type already uses the code prefix of this entry. Add it with a new prefix:"
@@ -5488,6 +5493,10 @@ msgctxt "resolve an unconfirmed cell"
 msgid "Printed"
 msgstr "Gedruckt"
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Printed — the lines could not be taken out of the print inbox; remove them by hand."
+msgstr "Gedruckt — die Zeilen konnten nicht aus dem Druck-Eingang genommen werden; entferne sie von Hand."
+
 #: src/features/calibration/RunsTable.tsx
 msgid "Printed from"
 msgstr "Gedruckt aus"
@@ -7615,6 +7624,10 @@ msgstr "Der Hub kann den Status dieses Druckers nicht lesen. Ein Admin kann sein
 msgid "The hub carries on without it, so nothing else is held up. Nothing can be printed on it until it is wired."
 msgstr "Der Hub läuft ohne ihn weiter, nichts anderes wird aufgehalten. Auf ihm lässt sich nichts drucken, bis er angebunden ist."
 
+#: src/features/inbox/errors.ts
+msgid "The hub could not be reached. Nothing was changed."
+msgstr "Der Hub ist nicht erreichbar. Es wurde nichts geändert."
+
 #: src/features/jobs/RetryError.tsx
 msgid "The hub could not be reached. Try again."
 msgstr "Der Hub ist nicht erreichbar. Versuche es erneut."
@@ -8070,9 +8083,17 @@ msgstr "Die Vorschau hat zu lange gedauert. Versuch es später noch einmal."
 msgid "The print failed (error code {code})."
 msgstr "Der Druck ist fehlgeschlagen (Fehlercode {code})."
 
+#: src/features/inbox/errors.ts
+msgid "The print inbox could not be changed."
+msgstr "Der Druck-Eingang konnte nicht geändert werden."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "The print inbox is empty."
 msgstr "Der Druck-Eingang ist leer."
+
+#: src/features/inbox/errors.ts
+msgid "The print inbox is full. Remove labels or print some first."
+msgstr "Der Druck-Eingang ist voll. Entferne Etiketten oder drucke zuerst einige."
 
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "The print is off by more than the scale shows (±{halfText} mm). Check the tray, the sheet type or the printer."
@@ -8788,6 +8809,10 @@ msgstr "Dieser Schlüssel wird nur einmal angezeigt. Lege ihn in deinem Passwort
 #: src/shell/BootstrapKeyCreated.tsx
 msgid "This key is shown only once. Store it in your password manager before you continue."
 msgstr "Dieser Schlüssel wird nur einmal angezeigt. Speichere ihn in deinem Passwortmanager, bevor du weitermachst."
+
+#: src/features/inbox/errors.ts
+msgid "This key may not change the print inbox."
+msgstr "Dieser Schlüssel darf den Druck-Eingang nicht ändern."
 
 #: src/features/archive/errors.ts
 msgid "This key may not do this."
