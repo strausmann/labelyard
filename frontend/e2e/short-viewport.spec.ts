@@ -843,6 +843,39 @@ test.describe("short viewport (on-screen keyboard)", () => {
         // Nothing was saved: the next test loads the page again with the stored values.
       });
 
+      /** Focusing a field (Tab or a tap) scrolls it into view; a sticky Save bar must not end up on top of it. */
+      async function expectFocusClearsSaveBar(field: Locator, scope: Locator, name: string) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await keyboard(mode);
+        await field.focus();
+        await expect(field).toBeFocused();
+        // The browser's focus scroll may animate or settle after a frame.
+        await expect
+          .poll(async () => {
+            const box = await field.boundingBox();
+            const bar = await scope.locator(".action-bar").boundingBox();
+            return box && bar ? bar.y - (box.y + box.height) : -1;
+          }, { message: `${name} ends above the top of the Save bar` })
+          .toBeGreaterThanOrEqual(-1);
+      }
+
+      test("Save bar: focusing the lowest field of the Spoolman connection scrolls it fully above the bar", async () => {
+        test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
+        await prepare(mode);
+        await page.goto("/settings/integrations/spoolman/connection");
+        const card = page.getByRole("group", { name: "Spoolman" });
+        await expectFocusClearsSaveBar(card.getByRole("textbox", { name: "Public web address" }), card, "the public web address field");
+      });
+
+      test("Save bar: focusing the lowest field of the Grocy labels scrolls it fully above the bar", async () => {
+        test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
+        await prepare(mode);
+        await page.goto("/settings/integrations/grocy/labels");
+        const panel = page.getByRole("group", { name: "Grocy labels" });
+        const lowest = panel.getByRole("button", { name: /Printer$/ }).last();
+        await expectFocusClearsSaveBar(lowest, panel, "the last printer select");
+      });
+
       test("Grocy labels: a printer list and the Save button can be brought into sight (inline panel, page scrolls)", async () => {
         await prepare(mode);
         await page.goto("/settings/integrations/grocy/labels");
