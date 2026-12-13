@@ -119,11 +119,24 @@ def is_inbox_path(path: str) -> bool:
     return path == INBOX_PREFIX or path.startswith(INBOX_PREFIX + "/")
 
 
+RULES_PREFIX = "/api/v1/print-rules"
+"""The rules admin API and tester: the same envelope; a rejected rule value is never repeated."""
+
+
+def is_rules_path(path: str) -> bool:
+    return path == RULES_PREFIX or path.startswith(RULES_PREFIX + "/")
+
+
 def answers_with_envelope(path: str) -> bool:
     """Whether a validation error on ``path`` is answered with the error envelope (field paths,
     no input). The one predicate for the answer (``_validation_handler``) and for the OpenAPI
     document (``app.main._declare_sheet_error_envelope``), so they cannot drift apart."""
-    return is_sheet_path(path) or path.startswith(WEBHOOK_PREFIX) or is_inbox_path(path)
+    return (
+        is_sheet_path(path)
+        or path.startswith(WEBHOOK_PREFIX)
+        or is_inbox_path(path)
+        or is_rules_path(path)
+    )
 
 
 MAX_ERROR_PATHS = 20

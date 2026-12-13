@@ -65,6 +65,41 @@ _LIST_OPS = frozenset({"is_one_of", "is_none_of"})
 _NO_VALUE_OPS = frozenset({"is_set", "is_not_set"})
 
 
+_OP_ORDER = (
+    "is",
+    "is_not",
+    "is_one_of",
+    "is_none_of",
+    "contains",
+    "starts_with",
+    "lt",
+    "le",
+    "gt",
+    "ge",
+    "is_set",
+    "is_not_set",
+)
+
+
+def property_operators(prop: PropertyDef) -> list[tuple[str, Literal["none", "one", "list"]]]:
+    """The operators the editor may offer for ``prop``, each with the shape of its value.
+
+    Every operator the type allows, minus ``is_not_set`` where it can never match: a missing
+    property matches no operator, so ``is_not_set`` only matches an empty text the source can
+    actually deliver (``PropertyDef.can_be_blank``).
+    """
+    allowed = _OPERATORS[prop.type]
+    result: list[tuple[str, Literal["none", "one", "list"]]] = []
+    for op in _OP_ORDER:
+        if op not in allowed or (op == "is_not_set" and not prop.can_be_blank):
+            continue
+        shape: Literal["none", "one", "list"] = (
+            "none" if op in _NO_VALUE_OPS else "list" if op in _LIST_OPS else "one"
+        )
+        result.append((op, shape))
+    return result
+
+
 class RuleValidationError(InboxApiError):
     """A rule, condition or order that the rule set refuses; nothing of the input is echoed."""
 
@@ -187,13 +222,14 @@ def preset_default(source: RuleSource) -> Decision:
 async def load_rule_set(session: AsyncSession, integration: str) -> RuleSet:
     """Load the default and the rules (enabled or not) of ``integration`` ordered by position."""
     source = _source(integration)
-    row = await session.get(IntegrationPrintDefault, integration)
+    row = await session.get(IntegrationPrintDefault, integration, populate_existing=True)
     rows = (
         (
             await session.execute(
                 select(PrintRule)
                 .where(col(PrintRule.integration) == integration)
                 .order_by(col(PrintRule.position))
+                .execution_options(populate_existing=True)
             )
         )
         .scalars()
@@ -349,22 +385,33 @@ def _condition_holds(prop: PropertyDef, condition: Condition, raw: Any) -> bool:
     )
 
 
-def _matches(source: RuleSource, rule: Rule, properties: dict[str, Any]) -> bool:
-    for condition in rule.conditions:
+def first_failing_condition(
+    source: RuleSource, rule: Rule, properties: dict[str, Any]
+) -> int | None:
+    """Index of the first condition that does not hold, ``None`` when all hold (or none exist)."""
+    for index, condition in enumerate(rule.conditions):
         prop = source.property(condition.property)
         if prop is None:
-            return False  # the source no longer declares it: never match by accident
+            return index  # the source no longer declares it: never match by accident
         if not _condition_holds(prop, condition, properties.get(condition.property)):
-            return False
-    return True
+            return index
+    return None
+
+
+def select_rule(rule_set: RuleSet, properties: dict[str, Any]) -> Rule | None:
+    """Pure: the first enabled rule by ``position`` whose conditions all hold, else ``None``."""
+    source = _source(rule_set.integration)
+    for rule in sorted(rule_set.rules, key=lambda r: r.position):
+        if rule.enabled and first_failing_condition(source, rule, properties) is None:
+            return rule
+    return None
 
 
 def evaluate(rule_set: RuleSet, properties: dict[str, Any]) -> SkipOutcome | PrintOutcome:
-    """Pure: the first enabled rule by ``position`` whose conditions all hold, else the default."""
-    source = _source(rule_set.integration)
-    for rule in sorted(rule_set.rules, key=lambda r: r.position):
-        if rule.enabled and _matches(source, rule, properties):
-            return rule.outcome
+    """Pure: the winning rule's outcome, else the default as a ``print`` outcome."""
+    rule = select_rule(rule_set, properties)
+    if rule is not None:
+        return rule.outcome
     return PrintOutcome(decisions=[rule_set.default])
 
 

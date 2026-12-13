@@ -1,0 +1,194 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The rule tester (P3 Task 13, spec 7.6): evaluate a sample against the stored rules, read-only.
+
+It runs the receiver's code: the source's ``extract_properties`` for a payload, then
+``select_rule``/``evaluate``/``resolve`` of the rule engine. It writes nothing, prints nothing
+and parks nothing. The sample is untrusted: a ``properties`` sample is cut down to the properties
+the source declares, text is bounded, and nothing else of the sample is echoed.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.inbox.rule_admin import IntegrationNotFoundError, source_of
+from app.inbox.rules import (
+    PrintOutcome,
+    ResolvedDecision,
+    RuleValidationError,
+    evaluate,
+    first_failing_condition,
+    load_rule_set,
+    resolve,
+    select_rule,
+    unreachable_rules,
+)
+from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
+from app.models.printer import Printer, is_page_printer
+from app.repositories import printers as printers_repo
+from app.repositories import sheet_types as sheet_types_repo
+from app.schemas.print_rules import (
+    FailingConditionRead,
+    TesterDecisionRead,
+    TesterResultRead,
+    TesterRuleRead,
+    TesterWarningRead,
+    TesterWinnerRead,
+)
+
+
+def declared_properties(source: RuleSource, sample: dict[str, Any]) -> dict[str, Any]:
+    """The declared properties of ``sample`` that are a bounded scalar; nothing else survives."""
+    kept: dict[str, Any] = {}
+    for prop in source.properties:
+        value = sample.get(prop.name)
+        if isinstance(value, str):
+            kept[prop.name] = value[:MAX_PROPERTY_TEXT]
+        elif isinstance(value, bool | int) or (isinstance(value, float) and math.isfinite(value)):
+            kept[prop.name] = value
+    return kept
+
+
+def _words(decision: ResolvedDecision, printer: Printer | None) -> str:
+    where = (
+        f"on {printer.name}"
+        if printer is not None
+        else "on the first enabled tape printer"
+        if decision.target == "print_now"
+        else ""
+    )
+    if decision.target == "print_now":
+        action = f"Print now {where}"
+        if decision.sheet_type:
+            action += f", sheet type {decision.sheet_type}"
+    else:
+        action = "Park in the inbox" + (f" for {printer.name}" if printer is not None else "")
+    layout = decision.layout.get("content_type") if decision.layout else None
+    parts = [action]
+    if layout:
+        parts.append(f"layout {layout}")
+    parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
+    return ", ".join(parts)
+
+
+async def _decision_checks(
+    session: AsyncSession, source: RuleSource, resolved: list[ResolvedDecision]
+) -> tuple[list[TesterDecisionRead], list[TesterWarningRead]]:
+    decisions: list[TesterDecisionRead] = []
+    warnings: list[TesterWarningRead] = []
+    printers: dict[str, Printer | None] = {}
+    for index, decision in enumerate(resolved):
+        printer: Printer | None = None
+        if decision.printer is not None:
+            if decision.printer not in printers:
+                printers[decision.printer] = await printers_repo.get_by_slug(
+                    session, decision.printer
+                )
+            printer = printers[decision.printer]
+            if printer is None:
+                warnings.append(TesterWarningRead(code="printer_missing", decision_index=index))
+            elif not printer.enabled and decision.target == "print_now":
+                warnings.append(TesterWarningRead(code="printer_disabled", decision_index=index))
+            elif (
+                printer.enabled
+                and decision.target == "print_now"
+                and is_page_printer(printer)
+                and not await _sheet_type_usable(session, decision.sheet_type)
+            ):
+                warnings.append(
+                    TesterWarningRead(code="sheet_type_unavailable", decision_index=index)
+                )
+        if (
+            decision.layout is None
+            or decision.layout.get("content_type") not in source.content_types
+        ):
+            warnings.append(TesterWarningRead(code="layout_unknown", decision_index=index))
+        decisions.append(
+            TesterDecisionRead(
+                target=decision.target,
+                printer=decision.printer,
+                printer_name=printer.name if printer is not None else None,
+                sheet_type=decision.sheet_type,
+                layout=decision.layout,
+                cut=decision.cut,
+                copies=decision.copies,
+                summary=_words(decision, printer),
+            )
+        )
+    return decisions, warnings
+
+
+async def _sheet_type_usable(session: AsyncSession, key: str | None) -> bool:
+    if key is None:
+        return False
+    row = await sheet_types_repo.get_by_key(session, key)
+    return row is not None and row.archived_at is None
+
+
+async def run_test(
+    session: AsyncSession,
+    integration: str,
+    *,
+    properties: dict[str, Any] | None,
+    payload: Any,
+) -> TesterResultRead:
+    try:
+        source = source_of(integration)
+    except IntegrationNotFoundError:
+        error = RuleValidationError("The integration is not known.")
+        error.detail = {"field": "integration"}
+        raise error from None
+    if properties is not None:
+        props = declared_properties(source, properties)
+    else:
+        props = declared_properties(source, source.extract_properties(payload))
+    rule_set = await load_rule_set(session, integration)
+    winner = select_rule(rule_set, props)
+    outcome = evaluate(rule_set, props)
+    hidden = unreachable_rules(rule_set.rules)
+    rules: list[TesterRuleRead] = []
+    for rule in sorted(rule_set.rules, key=lambda r: r.position):
+        failing = first_failing_condition(source, rule, props)
+        rules.append(
+            TesterRuleRead(
+                id=rule.id,
+                position=rule.position,
+                name=rule.name,
+                enabled=rule.enabled,
+                matched=rule.enabled and failing is None,
+                first_failing=(
+                    None
+                    if failing is None
+                    else FailingConditionRead(
+                        index=failing,
+                        property=rule.conditions[failing].property,
+                        op=rule.conditions[failing].op,
+                    )
+                ),
+                unreachable=rule.id in hidden,
+            )
+        )
+    resolved = resolve(outcome, rule_set.default)
+    decisions, warnings = await _decision_checks(session, source, resolved)
+    warnings.extend(
+        TesterWarningRead(code="rule_unreachable", rule_id=rule.id)
+        for rule in sorted(rule_set.rules, key=lambda r: r.position)
+        if rule.id in hidden
+    )
+    return TesterResultRead(
+        integration=integration,
+        properties=props,
+        rules=rules,
+        winner=TesterWinnerRead(
+            kind="default" if winner is None else "rule",
+            rule_id=None if winner is None else winner.id,
+        ),
+        outcome="print" if isinstance(outcome, PrintOutcome) else "skip",
+        decisions=decisions,
+        warnings=warnings,
+    )

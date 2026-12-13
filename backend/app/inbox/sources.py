@@ -35,6 +35,11 @@ class PropertyDef:
     type: PropertyType
     label: str
     choices: tuple[str, ...] = ()
+    can_be_blank: bool = False
+    """Whether the source can deliver the property as an empty text (a text property only).
+
+    Only then can ``is_not_set`` match; a property the source leaves out when it is blank
+    matches no operator when missing (spec 7.3, B35), so the editor must not offer it."""
 
 
 @dataclass(frozen=True)

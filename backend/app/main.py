@@ -97,6 +97,7 @@ from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA_NAME,
     answers_with_envelope,
     is_inbox_path,
+    is_rules_path,
     is_sheet_path,
     register_error_handlers,
 )
@@ -129,6 +130,7 @@ from app.api.routes.inbox_sheet import router as inbox_sheet_router
 from app.api.routes.preprint_presets import router as preprint_presets_router
 from app.api.routes.print import render_router
 from app.api.routes.print import router as print_router
+from app.api.routes.print_rules import router as print_rules_router
 from app.api.routes.settings_api import router as settings_api_router
 from app.api.routes.sheet_catalog import router as sheet_catalog_router
 from app.api.routes.sheet_types import router as sheet_types_router
@@ -276,7 +278,7 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
     for path, item in schema.get("paths", {}).items():
         if not answers_with_envelope(path):
             continue
-        sheet = is_sheet_path(path) or is_inbox_path(path)
+        sheet = is_sheet_path(path) or is_inbox_path(path) or is_rules_path(path)
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
                 # Every documented 4xx and 5xx of a sheet route carries the same error envelope
@@ -809,6 +811,7 @@ def create_app() -> _LifespanManager:
         inbox_print_router,
         inbox_preview_router,
         inbox_sheet_router,
+        print_rules_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)

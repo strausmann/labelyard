@@ -913,6 +913,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The rules page: every integration with its rules, default and vocabulary
+         * @description One answer for the whole rules page: per integration its properties (with the operators that can match), offered layouts, `version`, default (`preset: true` while the preset applies) and ordered rules (each with `unreachable`), plus the registered layout kinds. Scope `admin`.
+         */
+        get: operations["get_rules_api_v1_print_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a sample against the rules (writes nothing)
+         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings. Scope `admin`.
+         */
+        post: operations["test_rules_api_v1_print_rules_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace an integration's default decision
+         * @description Body `{version, decision}`. A default is never a skip. Scope `admin`.
+         */
+        put: operations["put_default_api_v1_print_rules__integration__default_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the rules
+         * @description Body `{version, ids}`; `ids` names every rule of the integration once. Scope `admin`.
+         */
+        put: operations["put_order_api_v1_print_rules__integration__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a rule
+         * @description Body `{version, rule}`; `rule.position` inserts at that place, absent appends. At most 100 rules per integration. Scope `admin`.
+         */
+        post: operations["create_rule_api_v1_print_rules__integration__rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a rule
+         * @description The positions of the remaining rules close the gap. Scope `admin`.
+         */
+        delete: operations["delete_rule_api_v1_print_rules__integration__rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a rule
+         * @description Body `{version, rule}`; only the fields sent change (`name: null` clears it, `position` moves the rule). Scope `admin`.
+         */
+        patch: operations["patch_rule_api_v1_print_rules__integration__rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/v1/print/{printer_key}/batch": {
         parameters: {
             query?: never;
@@ -3606,6 +3730,18 @@ export interface components {
             status: "ok" | "fail" | "skipped" | "stale";
         };
         /**
+         * Condition
+         * @description One comparison of a payload property; all conditions of a rule must hold.
+         */
+        Condition: {
+            /** Op */
+            op: string;
+            /** Property */
+            property: string;
+            /** Value */
+            value?: unknown;
+        };
+        /**
          * ContentType
          * @description Tape-independent semantic content types for label rendering.
          *
@@ -3615,6 +3751,41 @@ export interface components {
          * @enum {string}
          */
         ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower";
+        /**
+         * Decision
+         * @description One print decision (spec 7.1).
+         */
+        Decision: {
+            /**
+             * Copies
+             * @default 1
+             */
+            copies: number;
+            /**
+             * Cut
+             * @default printer_default
+             */
+            cut: string;
+            /** Layout */
+            layout?: {
+                [key: string]: unknown;
+            } | null;
+            /** Printer */
+            printer?: string | null;
+            /** Sheet Type */
+            sheet_type?: string | null;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print_now" | "inbox";
+        };
+        /** DefaultWriteRequest */
+        DefaultWriteRequest: {
+            decision: components["schemas"]["Decision"];
+            /** Version */
+            version: number;
+        };
         /** DeleteUnusedRequest */
         DeleteUnusedRequest: {
             /** Keys */
@@ -3682,6 +3853,15 @@ export interface components {
             count: number;
             /** Value */
             value: string;
+        };
+        /** FailingConditionRead */
+        FailingConditionRead: {
+            /** Index */
+            index: number;
+            /** Op */
+            op: string;
+            /** Property */
+            property: string;
         };
         /** FieldChange */
         FieldChange: {
@@ -4716,6 +4896,24 @@ export interface components {
              */
             prefix?: string | null;
         };
+        /** IntegrationRulesRead */
+        IntegrationRulesRead: {
+            default: components["schemas"]["Decision"];
+            /** Display Name */
+            display_name: string;
+            /** Integration */
+            integration: string;
+            /** Layouts */
+            layouts: string[];
+            /** Preset */
+            preset: boolean;
+            /** Properties */
+            properties: components["schemas"]["PropertyRead"][];
+            /** Rules */
+            rules: components["schemas"]["RuleRead"][];
+            /** Version */
+            version: number;
+        };
         /**
          * IntegrationStatus
          * @description One integration tile: whether it has a URL and what the last probe found.
@@ -5274,6 +5472,23 @@ export interface components {
              */
             hint: "probable";
         };
+        /** OperatorRead */
+        OperatorRead: {
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "none" | "one" | "list";
+        };
+        /** OrderRequest */
+        OrderRequest: {
+            /** Ids */
+            ids: string[];
+            /** Version */
+            version: number;
+        };
         /** PageJobAccepted */
         PageJobAccepted: {
             /**
@@ -5732,6 +5947,19 @@ export interface components {
             orientation?: components["schemas"]["LabelOrientation"] | null;
         };
         /**
+         * PrintOutcome
+         * @description One to four decisions.
+         */
+        PrintOutcome: {
+            /** Decisions */
+            decisions: components["schemas"]["Decision"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "print";
+        };
+        /**
          * PrintRequest
          * @description POST /api/v1/print body.
          *
@@ -5751,6 +5979,13 @@ export interface components {
              *     }
              */
             options: components["schemas"]["PrintOptions"];
+        };
+        /** PrintRulesRead */
+        PrintRulesRead: {
+            /** Integrations */
+            integrations: components["schemas"]["IntegrationRulesRead"][];
+            /** Layout Kinds */
+            layout_kinds: string[];
         };
         /**
          * PrintedPage
@@ -6238,6 +6473,22 @@ export interface components {
              */
             type: string;
         };
+        /** PropertyRead */
+        PropertyRead: {
+            /** Choices */
+            choices: string[];
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Operators */
+            operators: components["schemas"]["OperatorRead"][];
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "enum" | "text" | "number" | "bool";
+        };
         /**
          * PurgeRequest
          * @description ``POST /api/v1/sheets/purge`` (#204, S5): a dry run unless ``dry_run`` is false.
@@ -6622,6 +6873,99 @@ export interface components {
              * @description Width of the roll last seen, in mm
              */
             width_mm?: number | null;
+        };
+        /**
+         * RuleBody
+         * @description A new rule; ``position`` None appends.
+         */
+        RuleBody: {
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"];
+            /**
+             * Position
+             * @default null
+             */
+            position: number | null;
+        };
+        /**
+         * RulePatchBody
+         * @description The fields of a rule to change; only the ones sent are touched.
+         */
+        RulePatchBody: {
+            /**
+             * Conditions
+             * @default null
+             */
+            conditions: components["schemas"]["Condition"][] | null;
+            /**
+             * Enabled
+             * @default null
+             */
+            enabled: boolean | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Outcome
+             * @default null
+             */
+            outcome: (components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"]) | null;
+            /**
+             * Position
+             * @default null
+             */
+            position: number | null;
+        };
+        /** RulePatchRequest */
+        RulePatchRequest: {
+            rule: components["schemas"]["RulePatchBody"];
+            /** Version */
+            version: number;
+        };
+        /** RuleRead */
+        RuleRead: {
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"];
+            /** Position */
+            position: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "user" | "migration" | "preset";
+            /** Unreachable */
+            unreachable: boolean;
+        };
+        /** RuleWriteRequest */
+        RuleWriteRequest: {
+            rule: components["schemas"]["RuleBody"];
+            /** Version */
+            version: number;
         };
         /**
          * SNMPConfig
@@ -7573,6 +7917,17 @@ export interface components {
             key: string;
         };
         /**
+         * SkipOutcome
+         * @description "Do not print" (D21).
+         */
+        SkipOutcome: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "skip";
+        };
+        /**
          * SpoolSwatch
          * @description What the swatch label prints for one spool; every field but the id is optional.
          */
@@ -7815,6 +8170,112 @@ export interface components {
              * @description Tray key (page printers only); the default tray when omitted.
              */
             tray?: string | null;
+        };
+        /** TesterDecisionRead */
+        TesterDecisionRead: {
+            /** Copies */
+            copies: number;
+            /** Cut */
+            cut: string;
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /** Printer */
+            printer: string | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Sheet Type */
+            sheet_type: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print_now" | "inbox";
+        };
+        /**
+         * TesterRequest
+         * @description A sample for the tester: extracted ``properties`` or the raw webhook ``payload``.
+         */
+        TesterRequest: {
+            /** Integration */
+            integration: string;
+            /**
+             * Payload
+             * @default null
+             */
+            payload: unknown;
+            /**
+             * Properties
+             * @default null
+             */
+            properties: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** TesterResultRead */
+        TesterResultRead: {
+            /** Decisions */
+            decisions: components["schemas"]["TesterDecisionRead"][];
+            /** Integration */
+            integration: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "skip" | "print";
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /** Rules */
+            rules: components["schemas"]["TesterRuleRead"][];
+            /** Warnings */
+            warnings: components["schemas"]["TesterWarningRead"][];
+            winner: components["schemas"]["TesterWinnerRead"];
+        };
+        /** TesterRuleRead */
+        TesterRuleRead: {
+            /** Enabled */
+            enabled: boolean;
+            first_failing: components["schemas"]["FailingConditionRead"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Matched */
+            matched: boolean;
+            /** Name */
+            name: string | null;
+            /** Position */
+            position: number;
+            /** Unreachable */
+            unreachable: boolean;
+        };
+        /** TesterWarningRead */
+        TesterWarningRead: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "printer_disabled" | "printer_missing" | "sheet_type_unavailable" | "layout_unknown" | "rule_unreachable";
+            /** Decision Index */
+            decision_index?: number | null;
+            /** Rule Id */
+            rule_id?: string | null;
+        };
+        /** TesterWinnerRead */
+        TesterWinnerRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rule" | "default";
+            /** Rule Id */
+            rule_id: string | null;
         };
         /** TrayCapability */
         TrayCapability: {
@@ -10763,6 +11224,396 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_rules_api_v1_print_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintRulesRead"];
+                };
+            };
+        };
+    };
+    test_rules_api_v1_print_rules_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TesterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TesterResultRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    put_default_api_v1_print_rules__integration__default_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    put_order_api_v1_print_rules__integration__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    create_rule_api_v1_print_rules__integration__rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_rule_api_v1_print_rules__integration__rules__rule_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                integration: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_rule_api_v1_print_rules__integration__rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
             };
         };
     };

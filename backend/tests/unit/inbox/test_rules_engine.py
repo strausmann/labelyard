@@ -404,3 +404,18 @@ async def test_reorder_rules_is_two_phase_and_dense(session: AsyncSession) -> No
     for bad in ([ids[0]], [ids[0], ids[0], ids[1]], [*ids, uuid4()]):
         with pytest.raises(RuleValidationError):
             await reorder_rules(session, "grocy", bad)
+
+
+def test_property_operators_leave_out_what_can_never_match() -> None:
+    from app.inbox.rules import property_operators
+    from app.inbox.sources import RULE_SOURCES, PropertyDef
+
+    props = {p.name: p for p in RULE_SOURCES["grocy"].properties}
+    assert "is_not_set" not in {o for o, _ in property_operators(props["name"])}
+    assert "is_not_set" not in {o for o, _ in property_operators(props["entity_id"])}
+    blank = PropertyDef("note", "text", "Note", can_be_blank=True)
+    shapes = dict(property_operators(blank))
+    assert shapes["is_not_set"] == "none"
+    assert shapes["is_one_of"] == "list"
+    assert shapes["contains"] == "one"
+    assert list(dict(property_operators(PropertyDef("on", "bool", "On")))) == ["is"]
