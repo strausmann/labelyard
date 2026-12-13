@@ -71,13 +71,12 @@ Screenshots: `png/p3-NN-<name>[-<view>]-<1280|390>-<light|dark>.png`, plus `-390
 - Rules live on one central page, `/settings/rules` (groups per integration, because order matters and the first match wins); the integration's Labels tab keeps the default, setup and a read-only summary. The settings navigation gains "Print rules" and "Webhook log". P3 registers only Grocy: the Kept group (preset rules) and Fridge Assistant (no rules) are drawn to check the layout and arrive with P5.
 - No cut control anywhere (P5). No image can be printed yet: an image line is listed, thumbnailed and not selectable.
 - Phone: condition rows stack, decisions are cards, the diff is a full-height sheet with before above after, the cell list collapses to three rows; the Save bar and the print bar stay above the keyboard.
+- "Print N of M labels" counts only the device's selection everywhere, the sheet page action included.
+- The Settings navigation keeps the two new sections "Print rules" and "Webhook log" (maintainer decision), eight in all.
 - Not mocked: the "Print inbox" section of Settings (limits, expiry, freshness), because section 17 does not list it; and the key form checkbox for the `inbox` scope.
 
 ## Questions for the maintainer
 
-- Selection and button counts: is "Print 9 of 12 labels onto …" meant to count only the device's selection (as drawn), or the whole inbox?
-- The sheet page action reads "(15 labels)" (the whole inbox) while the preview places the device's selection (12). Should the action name the selection instead?
-- Two new Settings sections ("Print rules", "Webhook log") make eight; is that the wanted place, or should the call log live under Integrations?
 - Notification wording says "in the print inbox" while the page is titled "Cart": keep both, or rename the page "Print inbox"?
 
 ## P3-1 Cart / print inbox with selection
@@ -94,7 +93,7 @@ Links: [page](./p3-02-sheet-preview.html), [1280 dark](png/p3-02-sheet-preview-1
 
 ## P3-3 Scan to sheet
 
-The sheet page with the new action “Print the inbox onto this sheet (15 labels)” (view `sheet`), the empty-inbox variant (`sheet-empty`), and the cart state it leads to with the sheet preselected and the preview already built (`cart`).
+The sheet page with the new action “Print 12 labels onto this sheet” (the device's selection) (view `sheet`), the empty-inbox variant (`sheet-empty`), and the cart state it leads to with the sheet preselected and the preview already built (`cart`).
 [![P3-3 Scan to sheet, 1280 px, light](png/p3-03-scan-to-sheet-sheet-1280-light.png)](png/p3-03-scan-to-sheet-sheet-1280-light.png)
 Links: [page](./p3-03-scan-to-sheet.html), [cart 1280 dark](png/p3-03-scan-to-sheet-cart-1280-dark.png), [cart 1280 light](png/p3-03-scan-to-sheet-cart-1280-light.png), [cart 390 dark](png/p3-03-scan-to-sheet-cart-390-dark.png), [cart 390 light](png/p3-03-scan-to-sheet-cart-390-light.png), [sheet 1280 dark](png/p3-03-scan-to-sheet-sheet-1280-dark.png), [sheet 390 dark](png/p3-03-scan-to-sheet-sheet-390-dark.png), [sheet 390 light](png/p3-03-scan-to-sheet-sheet-390-light.png), [sheet-empty 1280 dark](png/p3-03-scan-to-sheet-sheet-empty-1280-dark.png), [sheet-empty 1280 light](png/p3-03-scan-to-sheet-sheet-empty-1280-light.png), [sheet-empty 390 dark](png/p3-03-scan-to-sheet-sheet-empty-390-dark.png), [sheet-empty 390 light](png/p3-03-scan-to-sheet-sheet-empty-390-light.png)
 
