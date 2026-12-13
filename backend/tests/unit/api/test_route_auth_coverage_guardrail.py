@@ -180,6 +180,10 @@ def test_the_inbox_routes_exist_and_are_guarded_not_allowlisted() -> None:
         ("GET", "/api/v1/inbox"),
         ("GET", "/api/v1/inbox/items/{item_id}/image"),
         ("POST", "/api/v1/inbox/items"),
+        ("PATCH", "/api/v1/inbox/items/{item_id}"),
+        ("DELETE", "/api/v1/inbox/items/{item_id}"),
+        ("POST", "/api/v1/inbox/remove"),
+        ("DELETE", "/api/v1/inbox"),
     } <= found
     assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
     for route in routes:

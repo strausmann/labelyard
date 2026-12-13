@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,7 +27,7 @@ from sqlmodel import col
 
 from app.api.inbox_body import INBOX_BODY_LIMIT, body_openapi_extra, capped_json
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out
-from app.auth.scope_deps import require_inbox, require_read
+from app.auth.scope_deps import require_inbox, require_print, require_read
 from app.db.session import get_session
 from app.inbox.events import InboxSummary, inbox_summary, publish_changed
 from app.inbox.idempotency import (
@@ -41,7 +41,15 @@ from app.inbox.idempotency import (
 )
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.lookup import lookup_snapshot
-from app.inbox.service import InboxLimits, NewLabelLine, add_label_line
+from app.inbox.service import (
+    InboxItemChangedError,
+    InboxLimits,
+    NewLabelLine,
+    add_label_line,
+    clear,
+    remove_lines,
+    update_item,
+)
 from app.inbox.snapshot import to_snapshot
 from app.models.inbox import InboxImage, InboxItem, InboxState
 from app.repositories import api_keys as api_keys_repo
@@ -51,10 +59,15 @@ from app.schemas.inbox import (
     InboxAddRequest,
     InboxAddResponse,
     InboxAddResult,
+    InboxClearRequest,
     InboxImageRead,
     InboxItemIn,
+    InboxItemRead,
     InboxLimitsRead,
+    InboxPatchRequest,
     InboxRead,
+    InboxRemoveRequest,
+    InboxRemoveResponse,
     item_read,
     summary_read,
 )
@@ -75,6 +88,7 @@ router = APIRouter(prefix="/api/v1/inbox", tags=["inbox"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 ReadAuth = Annotated[AuthContext, Depends(require_read)]
 InboxAuth = Annotated[AuthContext, Depends(require_inbox)]
+PrintAuth = Annotated[AuthContext, Depends(require_print)]
 
 # Stateless, like the lookup router's service: it reads the plugin registry on every call.
 _lookup_service = AppLookupService()
@@ -593,3 +607,167 @@ async def add_items(
     if revision is None:
         revision = await _current_revision(session)
     return _response(revision, [outcomes[p.index] for p in prepared])
+
+
+# ------------------------------------------------------------------ changing and removing
+
+_CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    404: {"description": "`inbox_item_not_found`."},
+    409: {
+        "description": (
+            "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
+        )
+    },
+    413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
+    422: {"description": "`invalid_request` or `layout_kind_not_supported`."},
+}
+
+
+async def _line_detail(session: AsyncSession, item: InboxItem) -> dict[str, Any]:
+    """A line as the API shows it, for an error detail: never the model raw (no QR payload)."""
+    images = await _image_metadata(session)
+    return item_read(item, image=images.get(item.id)).model_dump(mode="json")
+
+
+async def _changed_error(session: AsyncSession, exc: InboxItemChangedError) -> HTTPException:
+    current = await session.get(InboxItem, exc.item_id, populate_existing=True)
+    if current is None:  # removed in between: the caller's line is gone
+        return _error(404, "inbox_item_not_found", "The inbox line does not exist.")
+    return _error(409, exc.error_code, exc.message, await _line_detail(session, current))
+
+
+async def _publish_removed(request: Request, session: AsyncSession, removed: list[UUID]) -> int:
+    summary: InboxSummary = await inbox_summary(session)
+    publish_changed(
+        getattr(request.app.state, "event_bus", None),
+        revision=summary.revision,
+        reason="removed",
+        item_ids=removed,
+        lines=summary.lines,
+        labels=summary.labels,
+        waiting=summary.waiting,
+    )
+    return summary.revision
+
+
+@router.patch(
+    "/items/{item_id}",
+    response_model=InboxItemRead,
+    summary="Change a line of the print inbox",
+    description=(
+        "Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` "
+        "is still current; a change bumps `version`. A stale version answers 409 "
+        "`inbox_item_changed` with the current line. Scope `print`."
+    ),
+    openapi_extra=body_openapi_extra(InboxPatchRequest),
+    responses=_CHANGE_RESPONSES,
+)
+async def patch_item(
+    item_id: Annotated[UUID, Path()],
+    request: Request,
+    session: SessionDep,
+    _auth: PrintAuth,
+    body: Annotated[InboxPatchRequest, Depends(capped_json(InboxPatchRequest, INBOX_BODY_LIMIT))],
+) -> InboxItemRead:
+    limits = InboxLimits.from_store(request.app.state.settings_store)
+    try:
+        async with write_transaction(session):
+            item = await update_item(
+                session,
+                item_id,
+                body.version,
+                copies=body.copies,
+                layout=body.layout,
+                limits=limits,
+            )
+        await session.commit()
+    except InboxItemChangedError as exc:
+        raise await _changed_error(session, exc) from None
+    summary: InboxSummary = await inbox_summary(session)
+    publish_changed(
+        getattr(request.app.state, "event_bus", None),
+        revision=summary.revision,
+        reason="updated",
+        item_ids=[item.id],
+        lines=summary.lines,
+        labels=summary.labels,
+        waiting=summary.waiting,
+    )
+    images = await _image_metadata(session)
+    return item_read(item, image=images.get(item.id))
+
+
+@router.delete(
+    "/items/{item_id}",
+    response_model=InboxRemoveResponse,
+    summary="Remove one line from the print inbox",
+    description="Removes the line if `version` is still current. Scope `print`.",
+    responses=_CHANGE_RESPONSES,
+)
+async def delete_item(
+    item_id: Annotated[UUID, Path()],
+    request: Request,
+    session: SessionDep,
+    _auth: PrintAuth,
+    version: Annotated[int, Query(ge=1)],
+) -> InboxRemoveResponse:
+    return await _remove(request, session, [(item_id, version)])
+
+
+@router.post(
+    "/remove",
+    response_model=InboxRemoveResponse,
+    summary="Remove several lines from the print inbox",
+    description=(
+        "Removes the listed lines, all or nothing: one unknown line (404) or stale version "
+        "(409 `inbox_item_changed`) removes none. Scope `print`."
+    ),
+    openapi_extra=body_openapi_extra(InboxRemoveRequest),
+    responses=_CHANGE_RESPONSES,
+)
+async def remove_items(
+    request: Request,
+    session: SessionDep,
+    _auth: PrintAuth,
+    body: Annotated[InboxRemoveRequest, Depends(capped_json(InboxRemoveRequest, INBOX_BODY_LIMIT))],
+) -> InboxRemoveResponse:
+    return await _remove(request, session, [(ref.id, ref.version) for ref in body.items])
+
+
+async def _remove(
+    request: Request, session: AsyncSession, refs: list[tuple[UUID, int]]
+) -> InboxRemoveResponse:
+    try:
+        async with write_transaction(session):
+            removed = await remove_lines(session, refs)
+        await session.commit()
+    except InboxItemChangedError as exc:
+        raise await _changed_error(session, exc) from None
+    revision = await _publish_removed(request, session, removed)
+    return InboxRemoveResponse(revision=revision, removed=removed)
+
+
+@router.delete(
+    "",
+    response_model=InboxRemoveResponse,
+    summary="Clear the print inbox",
+    description=(
+        "Removes every line if `revision` is the current inbox revision, otherwise 409 "
+        "`inbox_changed` with the current revision. Scope `print`."
+    ),
+    openapi_extra=body_openapi_extra(InboxClearRequest),
+    responses=_CHANGE_RESPONSES,
+)
+async def clear_inbox(
+    request: Request,
+    session: SessionDep,
+    _auth: PrintAuth,
+    body: Annotated[InboxClearRequest, Depends(capped_json(InboxClearRequest, INBOX_BODY_LIMIT))],
+) -> InboxRemoveResponse:
+    async with write_transaction(session):
+        removed = await clear(session, body.revision)
+    await session.commit()
+    if not removed:
+        return InboxRemoveResponse(revision=await _current_revision(session), removed=[])
+    revision = await _publish_removed(request, session, removed)
+    return InboxRemoveResponse(revision=revision, removed=removed)

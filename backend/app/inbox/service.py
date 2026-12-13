@@ -11,17 +11,19 @@ Every write bumps ``inbox_state.revision`` in the same transaction.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.inbox.images import CheckedImage
 from app.inbox.layouts import InboxApiError, validate_layout
+from app.inbox.settlements import settle
 from app.inbox.snapshot import snapshot_hash
 from app.models.inbox import INBOX_ORIGINS, InboxImage, InboxItem, InboxState
 from app.schemas.print_request import RawLabelData
@@ -54,6 +56,39 @@ class InboxLineError(InboxApiError):
     status = 422
     error_code = "invalid_request"
     message = "The inbox line is not valid."
+
+
+class InboxItemNotFoundError(InboxApiError):
+    status = 404
+    error_code = "inbox_item_not_found"
+    message = "The inbox line does not exist."
+
+
+class InboxItemChangedError(InboxApiError):
+    """The line changed since the caller read it.
+
+    It carries the id only: the failed transaction is rolled back, which expires the instance, so
+    the route reads the line again and serialises it through ``item_read`` (never the model raw:
+    the snapshot holds the QR payload).
+    """
+
+    status = 409
+    error_code = "inbox_item_changed"
+    message = "The inbox line was changed by someone else."
+
+    def __init__(self, item: InboxItem) -> None:
+        super().__init__()
+        self.item_id = item.id
+
+
+class InboxChangedError(InboxApiError):
+    status = 409
+    error_code = "inbox_changed"
+    message = "The print inbox changed since it was read."
+
+    def __init__(self, revision: int) -> None:
+        super().__init__()
+        self.detail = {"revision": revision}
 
 
 @dataclass(frozen=True)
@@ -281,3 +316,103 @@ async def add_image_line(
     item.image_id = image.id
     await session.flush()
     return AddResult(item.id, "parked", await _bump_revision(session))
+
+
+async def _lines_by_id(session: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, InboxItem]:
+    rows = (
+        (await session.execute(select(InboxItem).where(col(InboxItem.id).in_(list(ids)))))
+        .scalars()
+        .all()
+    )
+    return {row.id: row for row in rows}
+
+
+async def update_item(
+    session: AsyncSession,
+    item_id: UUID,
+    version: int,
+    *,
+    copies: int | None = None,
+    layout: dict[str, Any] | None = None,
+    limits: InboxLimits | None = None,
+    now: datetime | None = None,
+) -> InboxItem:
+    """Change a line's copies and/or layout if ``version`` is still current (optimistic lock).
+
+    The caller holds the write lock. A change bumps ``version`` and the hub revision. With
+    ``limits`` an increase of ``copies`` must still fit the inbox (limit M14).
+    """
+    if copies is None and layout is None:
+        raise InboxLineError("nothing to change")
+    item = (await _lines_by_id(session, [item_id])).get(item_id)
+    if item is None:
+        raise InboxItemNotFoundError
+    if item.version != version:
+        raise InboxItemChangedError(item)
+    if copies is not None:
+        if not 1 <= copies <= MAX_COPIES:
+            raise InboxLineError(f"copies must be between 1 and {MAX_COPIES}")
+        if limits is not None:
+            await _check_room(session, limits, copies - item.copies)
+        item.copies = copies
+    if layout is not None:
+        if item.kind != "label":
+            raise InboxLineError("only a label line has a layout")
+        item.layout = validate_layout(layout)
+    item.version += 1
+    item.updated_at = now or datetime.now(UTC)
+    session.add(item)
+    await _bump_revision(session)
+    await session.flush()
+    return item
+
+
+async def delete_lines(session: AsyncSession, ids: Sequence[UUID]) -> None:
+    """Delete lines and their ``inbox_images`` rows in the caller's transaction.
+
+    The one deleter: the API (remove, clear), a finished print and expiry all use it, so an
+    image line's bytes never outlive it. It does not settle or bump the revision.
+    """
+    if not ids:
+        return
+    await session.execute(delete(InboxImage).where(col(InboxImage.item_id).in_(list(ids))))
+    await session.execute(delete(InboxItem).where(col(InboxItem.id).in_(list(ids))))
+    await session.flush()
+    session.expire_all()
+
+
+async def remove_lines(session: AsyncSession, refs: Sequence[tuple[UUID, int]]) -> list[UUID]:
+    """Remove lines by ``(id, version)``: all or nothing, settled as ``removed``.
+
+    An unknown id raises ``InboxItemNotFoundError``, a stale version ``InboxItemChangedError``;
+    in both cases nothing was removed. The caller holds the write lock and commits.
+    """
+    ids = list(dict.fromkeys(ref[0] for ref in refs))
+    found = await _lines_by_id(session, ids)
+    for item_id, version in refs:
+        item = found.get(item_id)
+        if item is None:
+            raise InboxItemNotFoundError
+        if item.version != version:
+            raise InboxItemChangedError(item)
+    await delete_lines(session, ids)
+    await settle(session, ids, "removed")
+    await _bump_revision(session)
+    await session.flush()
+    return ids
+
+
+async def clear(session: AsyncSession, revision: int) -> list[UUID]:
+    """Remove every line if ``revision`` is the current one; return the removed ids."""
+    state = await session.get(InboxState, 1)
+    current = state.revision if state is not None else 0
+    if revision != current:
+        raise InboxChangedError(current)
+    ids = list((await session.execute(select(col(InboxItem.id)))).scalars())
+    if not ids:
+        return []
+    await delete_lines(session, ids)
+    await settle(session, ids, "removed")
+    await _bump_revision(session)
+    await session.flush()
+    return ids

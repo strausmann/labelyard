@@ -89,6 +89,55 @@ class InboxAddResponse(BaseModel):
     results: list[InboxAddResult]
 
 
+# ---------------------------------------------------------------- changing and removing
+
+MAX_REMOVE_REFS = 500
+
+
+class InboxPatchRequest(BaseModel):
+    """Change a line: ``copies`` and/or ``layout`` (the tagged format), guarded by ``version``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1, description="The line's `version` as the caller last saw it.")
+    copies: int | None = Field(default=None, ge=1, le=MAX_COPIES)
+    layout: dict[str, Any] | None = Field(
+        default=None,
+        max_length=8,
+        description="A tagged layout reference; a label line only. Bumps `version`.",
+    )
+
+    @model_validator(mode="after")
+    def _needs_a_change(self) -> Self:
+        if self.copies is None and self.layout is None:
+            raise ValueError("a change needs copies, layout or both")
+        return self
+
+
+class InboxRemoveRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    version: int = Field(ge=1)
+
+
+class InboxRemoveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_REMOVE_REFS)
+
+
+class InboxClearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision: int = Field(ge=0, description="The inbox `revision` the caller last saw.")
+
+
+class InboxRemoveResponse(BaseModel):
+    revision: int
+    removed: list[UUID]
+
+
 # ---------------------------------------------------------------- reading
 
 
@@ -216,10 +265,15 @@ __all__ = [
     "InboxAddRequest",
     "InboxAddResponse",
     "InboxAddResult",
+    "InboxClearRequest",
     "InboxImageRead",
     "InboxItemIn",
     "InboxItemRead",
+    "InboxPatchRequest",
     "InboxRead",
+    "InboxRemoveRef",
+    "InboxRemoveRequest",
+    "InboxRemoveResponse",
     "InboxSummaryRead",
     "item_read",
     "summary_read",

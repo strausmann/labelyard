@@ -388,7 +388,11 @@ export interface paths {
         get: operations["get_inbox_api_v1_inbox_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Clear the print inbox
+         * @description Removes every line if `revision` is the current inbox revision, otherwise 409 `inbox_changed` with the current revision. Scope `print`.
+         */
+        delete: operations["clear_inbox_api_v1_inbox_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -414,6 +418,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one line from the print inbox
+         * @description Removes the line if `version` is still current. Scope `print`.
+         */
+        delete: operations["delete_item_api_v1_inbox_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a line of the print inbox
+         * @description Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.
+         */
+        patch: operations["patch_item_api_v1_inbox_items__item_id__patch"];
+        trace?: never;
+    };
     "/api/v1/inbox/items/{item_id}/image": {
         parameters: {
             query?: never;
@@ -425,6 +453,26 @@ export interface paths {
         get: operations["get_inbox_image_api_v1_inbox_items__item_id__image_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove several lines from the print inbox
+         * @description Removes the listed lines, all or nothing: one unknown line (404) or stale version (409 `inbox_item_changed`) removes none. Scope `print`.
+         */
+        post: operations["remove_items_api_v1_inbox_remove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3921,6 +3969,14 @@ export interface components {
              */
             outcome: "parked" | "merged" | "printed";
         };
+        /** InboxClearRequest */
+        InboxClearRequest: {
+            /**
+             * Revision
+             * @description The inbox `revision` the caller last saw.
+             */
+            revision: number;
+        };
         /** InboxExpiringSoon */
         InboxExpiringSoon: {
             /** Count */
@@ -4023,6 +4079,30 @@ export interface components {
             /** Max Items */
             max_items: number;
         };
+        /**
+         * InboxPatchRequest
+         * @description Change a line: ``copies`` and/or ``layout`` (the tagged format), guarded by ``version``.
+         */
+        InboxPatchRequest: {
+            /**
+             * Copies
+             * @default null
+             */
+            copies: number | null;
+            /**
+             * Layout
+             * @description A tagged layout reference; a label line only. Bumps `version`.
+             * @default null
+             */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Version
+             * @description The line's `version` as the caller last saw it.
+             */
+            version: number;
+        };
         /** InboxRead */
         InboxRead: {
             /** Freshness */
@@ -4033,6 +4113,28 @@ export interface components {
             /** Revision */
             revision: number;
             summary: components["schemas"]["InboxSummaryRead"];
+        };
+        /** InboxRemoveRef */
+        InboxRemoveRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /** InboxRemoveRequest */
+        InboxRemoveRequest: {
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+        };
+        /** InboxRemoveResponse */
+        InboxRemoveResponse: {
+            /** Removed */
+            removed: string[];
+            /** Revision */
+            revision: number;
         };
         /**
          * InboxSnapshotRead
@@ -8655,6 +8757,66 @@ export interface operations {
             };
         };
     };
+    clear_inbox_api_v1_inbox_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxClearRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     add_items_api_v1_inbox_items_post: {
         parameters: {
             query?: never;
@@ -8735,6 +8897,128 @@ export interface operations {
             };
         };
     };
+    delete_item_api_v1_inbox_items__item_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_item_api_v1_inbox_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItemRead"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     get_inbox_image_api_v1_inbox_items__item_id__image_get: {
         parameters: {
             query?: never;
@@ -8757,6 +9041,66 @@ export interface operations {
                 };
             };
             /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_items_api_v1_inbox_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` or `layout_kind_not_supported`. */
             422: {
                 headers: {
                     [name: string]: unknown;
