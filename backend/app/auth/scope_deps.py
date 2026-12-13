@@ -41,6 +41,7 @@ from __future__ import annotations
 from app.auth.dependencies import require_scope
 
 # Named singletons — importable and overridable by tests
+require_inbox = require_scope("inbox")
 require_read = require_scope("read")
 require_print = require_scope("print")
 require_admin = require_scope("admin")

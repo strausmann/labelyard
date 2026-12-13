@@ -119,3 +119,110 @@ async def test_key_with_empty_scopes_returns_401():
         f"Expected 401/403 for key with empty scopes, got {resp.status_code}"
     )
     await eng.dispose()
+
+
+# --------------------------------------------------------------------------
+# Scope ``inbox``: the lowest scope, below ``read``
+# --------------------------------------------------------------------------
+
+
+def test_inbox_hierarchy():
+    from app.auth.dependencies import _scope_satisfies
+
+    for higher in ("read", "print", "admin"):
+        assert _scope_satisfies(higher, "inbox") is True
+    assert _scope_satisfies("inbox", "inbox") is True
+    # The lowest scope grants nothing above itself.
+    for required in ("read", "print", "admin"):
+        assert _scope_satisfies("inbox", required) is False
+
+
+def test_cli_scopes_start_with_inbox():
+    from app import cli
+    from app.auth.dependencies import _SCOPE_ORDER
+
+    assert _SCOPE_ORDER[0] == "inbox"
+    assert cli._SCOPES[0] == "inbox"
+
+
+async def _key_request(scopes: list[str], required: str):
+    """Send one request with a fresh key holding ``scopes`` to a route needing ``required``."""
+    import bcrypt
+    from app.auth.dependencies import require_scope
+    from app.config import Settings
+    from app.db.session import get_session
+    from app.models.api_key import ApiKey
+    from fastapi import Depends, FastAPI
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlmodel import SQLModel
+
+    plaintext = "lh_pat_inbox_scope_test_0001aa"
+    hashed = bcrypt.hashpw(plaintext.encode(), bcrypt.gensalt(rounds=4)).decode()
+    eng = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with eng.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
+    factory = async_sessionmaker(eng, expire_on_commit=False)
+    async with factory() as s:
+        s.add(
+            ApiKey(
+                name="inbox-scope",
+                key_hash=hashed,
+                key_prefix=plaintext[:16],
+                scopes=scopes,
+                allowed_printer_ids=[],
+                enabled=True,
+            )
+        )
+        await s.commit()
+
+    settings = Settings(_env_file=None)
+    app_t = FastAPI()
+
+    @app_t.get("/test")
+    async def ep(ctx=Depends(require_scope(required, settings=settings))):  # type: ignore[arg-type]
+        return {"scope": ctx.scope}
+
+    async def _session():
+        async with factory() as s:
+            yield s
+
+    app_t.dependency_overrides[get_session] = _session
+    async with AsyncClient(transport=ASGITransport(app=app_t), base_url="http://t") as client:
+        resp = await client.get("/test", headers={"X-Label-Hub-Key": plaintext})
+    await eng.dispose()
+    return resp
+
+
+@pytest.mark.asyncio
+async def test_inbox_only_key_gets_scope_inbox():
+    resp = await _key_request(["inbox"], "inbox")
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"scope": "inbox"}
+
+
+@pytest.mark.asyncio
+async def test_inbox_plus_read_key_gets_scope_read():
+    resp = await _key_request(["inbox", "read"], "inbox")
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"scope": "read"}
+
+
+@pytest.mark.asyncio
+async def test_inbox_key_is_refused_on_read_route():
+    resp = await _key_request(["inbox"], "read")
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["error_code"] == "insufficient_scope"
+
+
+@pytest.mark.asyncio
+async def test_unknown_scopes_are_still_key_no_scopes():
+    resp = await _key_request(["bogus"], "inbox")
+    assert resp.status_code == 401
+    assert resp.json()["detail"]["error_code"] == "key_no_scopes"
+
+
+@pytest.mark.asyncio
+async def test_require_inbox_singleton_exists():
+    from app.auth.scope_deps import require_inbox
+
+    assert callable(require_inbox)

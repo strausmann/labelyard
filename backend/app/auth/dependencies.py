@@ -65,9 +65,10 @@ _api_key_header = APIKeyHeader(name="X-Label-Hub-Key", auto_error=False)
 
 # Scope hierarchy: each scope also satisfies all scopes listed after it
 _SCOPE_HIERARCHY: dict[str, list[str]] = {
-    "admin": ["admin", "print", "read"],
-    "print": ["print", "read"],
-    "read": ["read"],
+    "admin": ["admin", "print", "read", "inbox"],
+    "print": ["print", "read", "inbox"],
+    "read": ["read", "inbox"],
+    "inbox": ["inbox"],
 }
 
 # #321: no key is longer than this; a longer value is refused before lookup and bcrypt
@@ -75,10 +76,10 @@ _SCOPE_HIERARCHY: dict[str, list[str]] = {
 MAX_KEY_LENGTH = 128
 
 # Scope → HTTP status for insufficient scope
-_SCOPE_ORDER = ["read", "print", "admin"]
+_SCOPE_ORDER = ["inbox", "read", "print", "admin"]
 
 
-Scope = Literal["read", "print", "admin"]
+Scope = Literal["inbox", "read", "print", "admin"]
 
 # D7: the only routes a bootstrap session may use.
 _BOOTSTRAP_ALLOWED: frozenset[tuple[str, str]] = frozenset(
@@ -109,7 +110,8 @@ class AuthContext(BaseModel):
 def _scope_satisfies(key_scope: str, required_scope: str) -> bool:
     """Return True if ``key_scope`` satisfies ``required_scope``.
 
-    admin satisfies everything; print satisfies read and print; read only read.
+    admin satisfies everything; print satisfies print, read and inbox; read satisfies read and
+    inbox; inbox only inbox.
 
     Raises:
         ValueError: if ``key_scope`` is not a known scope value.  Fail-closed:
@@ -330,10 +332,10 @@ async def _validate_api_key(
         )
 
     # Determine the effective scope from the key's scopes list.
-    # admin > print > read; a key with no recognised scopes has no access.
+    # admin > print > read > inbox; a key with no recognised scopes has no access.
     key_scopes = key_row.scopes or []
     effective_scope: str | None = None
-    for s in ["admin", "print", "read"]:
+    for s in ["admin", "print", "read", "inbox"]:
         if s in key_scopes:
             effective_scope = s
             break
@@ -459,7 +461,7 @@ def _session_context(
 
 
 def require_scope(
-    required: Literal["read", "print", "admin"],
+    required: Literal["inbox", "read", "print", "admin"],
     *,
     settings: Settings | None = None,
     own_session: bool = False,
@@ -467,7 +469,7 @@ def require_scope(
     """Return a FastAPI dependency that enforces the required scope.
 
     Args:
-        required: One of "read", "print", "admin".
+        required: One of "inbox", "read", "print", "admin".
         settings: Override settings (for testing). Defaults to ``get_settings()``,
             read on every request so configuration changes in tests take effect.
         own_session: Authenticate in a short-lived DB session that is closed before the

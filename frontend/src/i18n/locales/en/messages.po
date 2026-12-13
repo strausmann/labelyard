@@ -1638,6 +1638,10 @@ msgstr "Calibration pages"
 msgid "Camera view"
 msgstr "Camera view"
 
+#: src/features/settings/AccessKeys.tsx
+msgid "Can add items to the print inbox"
+msgstr "Can add items to the print inbox"
+
 #: src/features/settings/SettingField.tsx
 msgid "Can't be read with the current secret key — enter it again"
 msgstr "Can't be read with the current secret key — enter it again"

@@ -18,7 +18,7 @@ import { LastUsed } from "./LastUsed";
 import { Section, WithSettings } from "./sections";
 import { SettingField } from "./SettingField";
 
-const SCOPES = ["read", "print", "admin"] as const;
+const SCOPES = ["inbox", "read", "print", "admin"] as const;
 const MIN_WEBHOOK_KEY = 32;
 
 function randomKey(): string {
@@ -64,7 +64,11 @@ function CreateKey({ onCreated }: { onCreated: (plaintext: string) => void }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["read"]);
   const [printers, setPrinters] = useState<Restriction>({ mode: "all", ids: [] });
-  const scopeOptions = SCOPES.map((id) => ({ id, label: id }));
+  const scopeOptions = SCOPES.map((id) => ({
+    id,
+    label: id,
+    description: id === "inbox" ? t`Can add items to the print inbox` : undefined,
+  }));
   const isAdmin = scopes.includes("admin");
   const noPrinter = !isAdmin && printers.mode === "only" && printers.ids.length === 0;
 
