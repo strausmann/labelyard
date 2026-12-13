@@ -268,6 +268,14 @@ class SettingsStore:
             return self._env_raw(d)
         return self._values.get(key, d.default)
 
+    def stored(self, key: str) -> Any:
+        """The value stored for ``key``, ``None`` when none is: no default, no environment.
+
+        For readers that must tell "never set" from "set to the default" (the Grocy label
+        migration, ``app.inbox.legacy_grocy``).
+        """
+        return self._values.get(key)
+
     def _secret_value(self, key: str) -> str:
         """Plaintext of a secret, only if it may be sent to the effective URL (S1/S2)."""
         d = SETTINGS[key]
@@ -298,6 +306,8 @@ class SettingsStore:
     def describe(self) -> list[SettingView]:
         views: list[SettingView] = []
         for key, d in SETTINGS.items():
+            if d.deprecated:
+                continue  # registered and still read, but no longer offered
             locked = self.is_locked(key)
             if d.kind == "secret":
                 is_set = bool(self._env_raw(d)) if locked else key in self._secret_present

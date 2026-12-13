@@ -23,6 +23,8 @@ class SettingDef:
     default: Any
     env_field: str | None
     choices: tuple[str, ...] = ()
+    deprecated: bool = False
+    """Registered and still loaded, but hidden from ``describe`` (replaced by something newer)."""
 
 
 def _integration(
@@ -75,11 +77,15 @@ def _grocy_label() -> list[SettingDef]:
     (``integrations.grocy.label.printer``), whose ``""`` is the first enabled tape printer
     (maintainer ruling on #281, 2026-11-14). A target on a page printer also names a sheet
     type key (R-281-13); it is read only for a page printer and checked at request time.
+
+    P3 (spec 14.2): every key but ``enabled`` is deprecated. The mapping is the Grocy default
+    plus rules (``print_rules``); the migration copied it, the keys stay stored for a downgrade
+    and are hidden from ``describe``.
     """
     defs = [
         SettingDef("integrations.grocy.label.enabled", "bool", False, None),
-        SettingDef(GROCY_LABEL_DEFAULT_PRINTER_KEY, "str", "", None),
-        SettingDef(GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, "str", "", None),
+        SettingDef(GROCY_LABEL_DEFAULT_PRINTER_KEY, "str", "", None, deprecated=True),
+        SettingDef(GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, "str", "", None, deprecated=True),
     ]
     for label_type in GROCY_LABEL_TYPES:
         default = "qr_three_lines" if label_type == "stock_entry" else "qr_two_lines"
@@ -90,10 +96,15 @@ def _grocy_label() -> list[SettingDef]:
                 default,
                 None,
                 choices=GROCY_LABEL_CONTENT_TYPES,
+                deprecated=True,
             )
         )
-        defs.append(SettingDef(grocy_label_printer_key(label_type), "str", "", None))
-        defs.append(SettingDef(grocy_label_sheet_type_key(label_type), "str", "", None))
+        defs.append(
+            SettingDef(grocy_label_printer_key(label_type), "str", "", None, deprecated=True)
+        )
+        defs.append(
+            SettingDef(grocy_label_sheet_type_key(label_type), "str", "", None, deprecated=True)
+        )
     return defs
 
 

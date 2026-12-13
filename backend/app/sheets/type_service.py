@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.models.app_setting import AppSetting
+from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.models.sheet import SheetType, SheetTypeVersion
 from app.repositories import sheet_types as repo
 from app.repositories.sheet_types import NO_USAGE, TypeUsage, UsageState
@@ -639,6 +640,12 @@ async def _set_archived(session: AsyncSession, key: str, archived: bool, actor: 
     async with write_transaction(session):
         t = await get_type(session, key)
         if archived and t.archived_at is None:
+            # A rule or integration default that names the type would print onto an archived
+            # type. Only the rule set is checked: the deprecated Grocy settings keep the 1.8.x
+            # behaviour (an archived type is answered at request time, R-281-14).
+            named = (await types_in_rules(session, {t.key})).get(t.key)
+            if named is not None:
+                raise SheetTypeInUseError("type_in_settings", setting=named)
             t.archived_at = _now()
         elif not archived:
             t.archived_at = None
@@ -670,11 +677,45 @@ def _sheet_type_setting_keys() -> tuple[str, ...]:
     )
 
 
-async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, str]:
-    """For each of ``keys`` a setting names, the first such setting (in registry order).
+def _decision_sheet_type(decision: Any) -> str | None:
+    value = decision.get("sheet_type") if isinstance(decision, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
-    Read from the stored rows inside the caller's transaction, so a setting written before the
-    write lock was taken is seen. These settings have no environment override.
+
+async def types_in_rules(session: AsyncSession, keys: set[str]) -> dict[str, str]:
+    """For each of ``keys`` a rule set names, where: ``integration_print_defaults.<integration>``
+    (an integration default) or ``print_rules.<integration>`` (a rule decision, enabled or not).
+
+    The rule set is the source of truth for what prints where (P3); the deprecated Grocy settings
+    alone would leave a delete or archive guard blind to it. Defaults come first.
+    """
+    found: dict[str, str] = {}
+    defaults = (await session.execute(select(IntegrationPrintDefault))).scalars().all()
+    for row in sorted(defaults, key=lambda r: r.integration):
+        key = _decision_sheet_type(row.decision)
+        if key is not None and key in keys:
+            found.setdefault(key, f"integration_print_defaults.{row.integration}")
+    rules = (
+        (await session.execute(select(PrintRule).order_by(col(PrintRule.integration))))
+        .scalars()
+        .all()
+    )
+    for rule in rules:
+        outcome = rule.outcome if isinstance(rule.outcome, dict) else {}
+        for decision in outcome.get("decisions") or []:
+            key = _decision_sheet_type(decision)
+            if key is not None and key in keys:
+                found.setdefault(key, f"print_rules.{rule.integration}")
+    return found
+
+
+async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, str]:
+    """For each of ``keys`` the first setting or rule set that names it.
+
+    The deprecated Grocy label settings (registry order), then integration defaults and rule
+    decisions (``types_in_rules``). Read from the stored rows inside the caller's transaction,
+    so a write made before the write lock was taken is seen. The settings have no environment
+    override.
     """
     names = _sheet_type_setting_keys()
     rows = (
@@ -695,6 +736,8 @@ async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, 
         value = stored.get(name)
         if value is not None and value in keys and value not in found:
             found[value] = name
+    for key, where in (await types_in_rules(session, keys)).items():
+        found.setdefault(key, where)
     return found
 
 
