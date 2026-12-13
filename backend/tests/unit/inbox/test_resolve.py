@@ -1,0 +1,304 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Freshness resolution of a claimed inbox line (P3 spec 10.1, Task 9)."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from app.inbox.claims import ClaimedLine
+from app.inbox.resolve import LinePreviewCache, resolve_line
+from app.schemas.label_data import LabelData
+from app.services.errors import (
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+    LookupDeadlineError,
+    LookupFailedError,
+)
+from app.services.lookup_gate import BatchDeadline
+
+LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
+
+
+class FakeLookup:
+    """Stands in for ``AppLookupService``; ``behaviour`` is a label factory or an exception."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.behaviour: Exception | None = None
+        self.title = "Fresh title"
+
+    async def lookup(self, app: str, identifier: str) -> LabelData:
+        self.calls.append((app, identifier))
+        if self.behaviour is not None:
+            raise self.behaviour
+        return LabelData(source_app=app, title=self.title, primary_id="NEW")
+
+
+def _line(**kw: Any) -> ClaimedLine:
+    base: dict[str, Any] = {
+        "id": uuid4(),
+        "version": 2,
+        "kind": "label",
+        "source_app": "grocy",
+        "item_ref": "grcy:p:12",
+        "layout": LAYOUT,
+        "copies": 1,
+        "snapshot": {"title": "Stored title", "primary_id": "OLD"},
+        "refreshable": True,
+        "snapshot_complete": True,
+        "image_id": None,
+        "medium_key": None,
+    }
+    base.update(kw)
+    return ClaimedLine(**base)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+async def test_snapshot_mode_makes_zero_client_calls() -> None:
+    lookup = FakeLookup()
+    resolved = await resolve_line(
+        _line(),
+        freshness="snapshot",
+        lookup=lookup,
+        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+    )
+    assert len(lookup.calls) == 0
+    assert resolved.data_source == "snapshot"
+    assert resolved.label is not None and resolved.label.title == "Stored title"
+
+
+async def test_fresh_mode_prints_the_looked_up_data() -> None:
+    lookup = FakeLookup()
+    resolved = await resolve_line(
+        _line(),
+        freshness="fresh",
+        lookup=lookup,
+        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+    )
+    assert lookup.calls == [("grocy", "grcy:p:12")]
+    assert resolved.data_source == "fresh"
+    assert resolved.label is not None and resolved.label.title == "Fresh title"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        LookupFailedError("down"),
+        IntegrationNotConfiguredError("grocy"),
+        AppLookupNotFoundError("gone"),
+        LookupDeadlineError(),
+    ],
+)
+async def test_fresh_mode_refuses_on_failure_with_the_integration_error(error: Exception) -> None:
+    lookup = FakeLookup()
+    lookup.behaviour = error
+    with pytest.raises(type(error)):
+        await resolve_line(
+            _line(),
+            freshness="fresh",
+            lookup=lookup,
+            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        LookupFailedError("down"),
+        IntegrationNotConfiguredError("grocy"),
+        AppLookupNotFoundError("gone"),
+        LookupDeadlineError(),
+    ],
+)
+async def test_fallback_prints_the_snapshot_after_a_call_was_made_and_flags_it(
+    error: Exception,
+) -> None:
+    lookup = FakeLookup()
+    lookup.behaviour = error
+    resolved = await resolve_line(
+        _line(),
+        freshness="fresh_with_fallback",
+        lookup=lookup,  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
+    )
+    assert len(lookup.calls) == 1
+    assert resolved.data_source == "snapshot_fallback"
+    assert resolved.label is not None and resolved.label.title == "Stored title"
+
+
+async def test_fallback_mode_reports_fresh_when_the_lookup_works() -> None:
+    lookup = FakeLookup()
+    resolved = await resolve_line(
+        _line(),
+        freshness="fresh_with_fallback",
+        lookup=lookup,  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.data_source == "fresh"
+
+
+async def test_an_unexpected_error_is_not_swallowed_by_the_fallback() -> None:
+    lookup = FakeLookup()
+    lookup.behaviour = RuntimeError("bug")
+    with pytest.raises(RuntimeError):
+        await resolve_line(
+            _line(),
+            freshness="fresh_with_fallback",
+            lookup=lookup,  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
+        )
+
+
+@pytest.mark.parametrize("freshness", ["snapshot", "fresh", "fresh_with_fallback"])
+async def test_lines_without_a_source_report_stored_under_every_setting(freshness: str) -> None:
+    lookup = FakeLookup()
+    for line in (
+        _line(refreshable=False),
+        _line(item_ref=None),
+        _line(source_app="manual", refreshable=False, item_ref=None),
+    ):
+        resolved = await resolve_line(
+            line,
+            freshness=freshness,
+            lookup=lookup,
+            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        )
+        assert resolved.data_source == "stored"
+        assert resolved.label is not None and resolved.label.title == "Stored title"
+    assert lookup.calls == []
+
+
+async def test_image_line_reports_stored_without_a_label() -> None:
+    lookup = FakeLookup()
+    line = _line(kind="image", snapshot=None, refreshable=False, item_ref=None, layout=None)
+    resolved = await resolve_line(
+        line,
+        freshness="fresh",
+        lookup=lookup,
+        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+    )
+    assert resolved.data_source == "stored"
+    assert resolved.label is None
+    assert lookup.calls == []
+
+
+async def test_lookup_does_not_overwrite_the_snapshot() -> None:
+    lookup = FakeLookup()
+    line = _line()
+    before = dict(line.snapshot or {})
+    resolved = await resolve_line(
+        line,
+        freshness="fresh",
+        lookup=lookup,
+        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+    )
+    assert resolved.line.snapshot == before
+    assert line.snapshot == before
+
+
+async def test_incomplete_snapshot_prints_name_only() -> None:
+    lookup = FakeLookup()
+    line = _line(snapshot={"title": "Name only"}, snapshot_complete=False)
+    for freshness in ("snapshot", "fresh_with_fallback"):
+        lookup.behaviour = LookupFailedError("down")
+        resolved = await resolve_line(
+            line,
+            freshness=freshness,
+            lookup=lookup,
+            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        )
+        label = resolved.label
+        assert label is not None
+        assert label.title == "Name only"
+        assert (label.primary_id, label.qr_payload, label.secondary, label.items) == (
+            None,
+            None,
+            (),
+            (),
+        )
+
+
+async def test_over_long_upstream_value_is_clipped_on_resolve() -> None:
+    lookup = FakeLookup()
+    lookup.title = "x" * 5000
+    resolved = await resolve_line(
+        _line(),
+        freshness="fresh",
+        lookup=lookup,
+        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+    )
+    assert resolved.label is not None
+    assert resolved.label.title is not None and len(resolved.label.title) == 512
+
+
+async def test_preview_cache_holds_failures_for_60_seconds() -> None:
+    clock = _Clock()
+    cache = LinePreviewCache(ttl_s=60, clock=clock)
+    lookup = FakeLookup()
+    lookup.behaviour = LookupFailedError("down")
+
+    async def preview(freshness: str = "fresh_with_fallback", **kw: Any) -> str:
+        resolved = await resolve_line(
+            _line(),
+            freshness=freshness,
+            lookup=lookup,  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
+            **kw,
+        )
+        return resolved.data_source
+
+    assert await preview(cache=cache) == "snapshot_fallback"
+    assert await preview(cache=cache) == "snapshot_fallback"
+    assert len(lookup.calls) == 1  # the failure was cached
+    clock.now += 59.0
+    await preview(cache=cache)
+    assert len(lookup.calls) == 1
+    clock.now += 2.0  # 61 s after the entry
+    await preview(cache=cache)
+    assert len(lookup.calls) == 2
+    # The print path passes no cache and looks up every time.
+    await preview()
+    await preview()
+    assert len(lookup.calls) == 4
+
+
+async def test_preview_cache_replays_a_failure_under_fresh() -> None:
+    clock = _Clock()
+    cache = LinePreviewCache(ttl_s=60, clock=clock)
+    lookup = FakeLookup()
+    lookup.behaviour = LookupFailedError("down")
+    for _ in range(2):
+        with pytest.raises(LookupFailedError):
+            await resolve_line(
+                _line(),
+                freshness="fresh",
+                lookup=lookup,  # type: ignore[arg-type]
+                deadline=BatchDeadline(30),
+                cache=cache,
+            )
+    assert len(lookup.calls) == 1
+
+
+async def test_preview_cache_serves_a_success_and_keys_by_app_and_ref() -> None:
+    cache = LinePreviewCache(ttl_s=60, clock=_Clock())
+    lookup = FakeLookup()
+    for ref in ("a", "a", "b"):
+        await resolve_line(
+            _line(item_ref=ref),
+            freshness="fresh",
+            lookup=lookup,  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
+            cache=cache,
+        )
+    assert [c[1] for c in lookup.calls] == ["a", "b"]

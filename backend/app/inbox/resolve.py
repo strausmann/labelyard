@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Resolve a claimed inbox line to the data a print uses (P3 spec 10.1, Task 9).
+
+Only a refreshable line (one with a lookup source) has fresh data. Every other line prints as
+stored under every setting and is never looked up. A lookup never overwrites the stored
+snapshot; what it returns goes through ``to_snapshot`` (the one bounds step), so an over-long
+upstream value is clipped and never answered with a 500.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from app.inbox.claims import ClaimedLine
+from app.inbox.lookup import lookup_snapshot
+from app.inbox.snapshot import snapshot_to_label, to_snapshot
+from app.schemas.label_data import LabelData
+from app.schemas.print_request import RawLabelData
+from app.services.errors import (
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+    LookupDeadlineError,
+    LookupFailedError,
+)
+from app.services.lookup_gate import BatchDeadline
+from app.services.lookup_service import AppLookupService
+
+DataSource = Literal["fresh", "stored", "snapshot", "snapshot_fallback"]
+
+# The failures ``fresh_with_fallback`` answers with the snapshot (spec 10.1). Anything else is a
+# bug and propagates.
+FALLBACK_ERRORS = (
+    LookupFailedError,
+    IntegrationNotConfiguredError,
+    AppLookupNotFoundError,
+    LookupDeadlineError,
+)
+
+
+@dataclass(frozen=True)
+class ResolvedLine:
+    """A line with the label to print; ``label`` is ``None`` for an image line (no label data)."""
+
+    line: ClaimedLine
+    label: LabelData | None
+    data_source: DataSource
+
+
+class LinePreviewCache:
+    """Lookups made for a preview, per ``(app, ref)`` for ``ttl_s``; failures are held too.
+
+    The print path passes no cache and always looks up again. ``clock`` is injectable so tests
+    move time without waiting.
+    """
+
+    def __init__(self, ttl_s: float = 60.0, clock: Callable[[], float] = time.monotonic) -> None:
+        self._ttl = ttl_s
+        self._clock = clock
+        self._entries: dict[tuple[str, str], tuple[float, LabelData | Exception]] = {}
+
+    def get(self, key: tuple[str, str]) -> LabelData | Exception | None:
+        entry = self._entries.get(key)
+        if entry is None:
+            return None
+        stored_at, value = entry
+        if self._clock() - stored_at >= self._ttl:
+            del self._entries[key]
+            return None
+        return value
+
+    def put(self, key: tuple[str, str], value: LabelData | Exception) -> None:
+        self._entries[key] = (self._clock(), value)
+
+
+def _stored(line: ClaimedLine) -> LabelData:
+    snapshot = RawLabelData.model_validate(line.snapshot or {})
+    return snapshot_to_label(snapshot, source_app=line.source_app)
+
+
+async def _fetch(
+    line: ClaimedLine,
+    *,
+    lookup: AppLookupService,
+    deadline: BatchDeadline,
+    cache: LinePreviewCache | None,
+) -> LabelData:
+    """The looked-up label, clipped to the snapshot bounds; raises the integration's error."""
+    assert line.item_ref is not None
+    key = (line.source_app, line.item_ref)
+    cached = cache.get(key) if cache is not None else None
+    if isinstance(cached, Exception):
+        raise cached
+    if cached is not None:
+        return cached
+    try:
+        found = await lookup_snapshot(lookup, line.source_app, line.item_ref, deadline)
+    except FALLBACK_ERRORS as exc:
+        if cache is not None:
+            cache.put(key, exc)
+        raise
+    label = snapshot_to_label(to_snapshot(found), source_app=line.source_app)
+    if cache is not None:
+        cache.put(key, label)
+    return label
+
+
+async def resolve_line(
+    line: ClaimedLine,
+    *,
+    freshness: str,
+    lookup: AppLookupService,
+    deadline: BatchDeadline,
+    cache: LinePreviewCache | None = None,
+) -> ResolvedLine:
+    """The data ``line`` prints with under the ``inbox.freshness`` setting.
+
+    Raises the integration's own error under ``fresh``; ``fresh_with_fallback`` answers
+    ``FALLBACK_ERRORS`` with the stored snapshot flagged ``snapshot_fallback``.
+    """
+    if line.kind != "label":
+        return ResolvedLine(line, None, "stored")
+    if not line.refreshable or line.item_ref is None:
+        return ResolvedLine(line, _stored(line), "stored")
+    if freshness == "snapshot":
+        return ResolvedLine(line, _stored(line), "snapshot")
+    if freshness == "fresh":
+        return ResolvedLine(
+            line, await _fetch(line, lookup=lookup, deadline=deadline, cache=cache), "fresh"
+        )
+    if freshness != "fresh_with_fallback":
+        raise ValueError(f"unknown freshness setting: {freshness!r}")
+    try:
+        label = await _fetch(line, lookup=lookup, deadline=deadline, cache=cache)
+    except FALLBACK_ERRORS:
+        return ResolvedLine(line, _stored(line), "snapshot_fallback")
+    return ResolvedLine(line, label, "fresh")

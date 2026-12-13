@@ -163,7 +163,7 @@ async def _image_bytes_in_inbox(session: AsyncSession) -> int:
     return int(total)
 
 
-async def _bump_revision(session: AsyncSession) -> int:
+async def bump_revision(session: AsyncSession) -> int:
     state = await session.get(InboxState, 1)
     if state is None:  # the migration seeds the row; a schema from create_all does not
         state = InboxState(id=1, revision=0)
@@ -172,7 +172,17 @@ async def _bump_revision(session: AsyncSession) -> int:
     return state.revision
 
 
-async def _find_label(session: AsyncSession, line: NewLabelLine, digest: str) -> InboxItem | None:
+def claim_is_live(item: InboxItem, now: datetime) -> bool:
+    """A print holds the line: a claim whose ``claimed_until`` has not passed yet."""
+    until = item.claimed_until
+    if item.claim_id is None or until is None:
+        return False
+    return (until if until.tzinfo is not None else until.replace(tzinfo=UTC)) > now
+
+
+async def _find_label(
+    session: AsyncSession, line: NewLabelLine, digest: str, now: datetime
+) -> InboxItem | None:
     ref = (
         col(InboxItem.item_ref).is_(None)
         if line.item_ref is None
@@ -190,7 +200,11 @@ async def _find_label(session: AsyncSession, line: NewLabelLine, digest: str) ->
             .order_by(col(InboxItem.created_at))
         )
     ).scalars()
-    return next((row for row in rows if row.layout == line.layout), None)
+    # A claimed line is being printed: merging into it would add copies the print never sees
+    # and then loses (it removes or reduces the line by its own count). Park a new line instead.
+    return next(
+        (row for row in rows if row.layout == line.layout and not claim_is_live(row, now)), None
+    )
 
 
 def _merge(item: InboxItem, copies: int, now: datetime) -> None:
@@ -219,13 +233,13 @@ async def add_label_line(
     when = now or datetime.now(UTC)
     digest = snapshot_hash(line.snapshot)
     stored_line = NewLabelLine(**{**line.__dict__, "layout": layout})
-    existing = await _find_label(session, stored_line, digest)
+    existing = await _find_label(session, stored_line, digest, when)
     if existing is not None:
         await _check_room(
             session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
         )
         _merge(existing, line.copies, when)
-        return AddResult(existing.id, "merged", await _bump_revision(session))
+        return AddResult(existing.id, "merged", await bump_revision(session))
     await _check_room(session, limits, line.copies)
     item = InboxItem(
         kind="label",
@@ -248,7 +262,7 @@ async def add_label_line(
     )
     session.add(item)
     await session.flush()
-    return AddResult(item.id, "parked", await _bump_revision(session))
+    return AddResult(item.id, "parked", await bump_revision(session))
 
 
 async def add_image_line(
@@ -261,28 +275,25 @@ async def add_image_line(
     _check_common(line.source_app, line.origin, line.copies)
     when = now or datetime.now(UTC)
     sha = line.image.sha256
-    existing = (
-        (
-            await session.execute(
-                select(InboxItem)
-                .where(
-                    col(InboxItem.kind) == "image",
-                    col(InboxItem.source_app) == line.source_app,
-                    col(InboxItem.medium_key) == line.medium_key,
-                    col(InboxItem.snapshot_hash) == sha,
-                )
-                .order_by(col(InboxItem.created_at))
+    candidates = (
+        await session.execute(
+            select(InboxItem)
+            .where(
+                col(InboxItem.kind) == "image",
+                col(InboxItem.source_app) == line.source_app,
+                col(InboxItem.medium_key) == line.medium_key,
+                col(InboxItem.snapshot_hash) == sha,
             )
+            .order_by(col(InboxItem.created_at))
         )
-        .scalars()
-        .first()
-    )
+    ).scalars()
+    existing = next((row for row in candidates if not claim_is_live(row, when)), None)
     if existing is not None:
         await _check_room(
             session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
         )
         _merge(existing, line.copies, when)
-        return AddResult(existing.id, "merged", await _bump_revision(session))
+        return AddResult(existing.id, "merged", await bump_revision(session))
     await _check_room(session, limits, line.copies)
     if await _image_bytes_in_inbox(session) + line.image.size_bytes > limits.max_image_bytes:
         raise InboxImageBudgetError
@@ -315,10 +326,10 @@ async def add_image_line(
     await session.flush()
     item.image_id = image.id
     await session.flush()
-    return AddResult(item.id, "parked", await _bump_revision(session))
+    return AddResult(item.id, "parked", await bump_revision(session))
 
 
-async def _lines_by_id(session: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, InboxItem]:
+async def lines_by_id(session: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, InboxItem]:
     rows = (
         (await session.execute(select(InboxItem).where(col(InboxItem.id).in_(list(ids)))))
         .scalars()
@@ -344,7 +355,7 @@ async def update_item(
     """
     if copies is None and layout is None:
         raise InboxLineError("nothing to change")
-    item = (await _lines_by_id(session, [item_id])).get(item_id)
+    item = (await lines_by_id(session, [item_id])).get(item_id)
     if item is None:
         raise InboxItemNotFoundError
     if item.version != version:
@@ -362,7 +373,7 @@ async def update_item(
     item.version += 1
     item.updated_at = now or datetime.now(UTC)
     session.add(item)
-    await _bump_revision(session)
+    await bump_revision(session)
     await session.flush()
     return item
 
@@ -388,7 +399,7 @@ async def remove_lines(session: AsyncSession, refs: Sequence[tuple[UUID, int]]) 
     in both cases nothing was removed. The caller holds the write lock and commits.
     """
     ids = list(dict.fromkeys(ref[0] for ref in refs))
-    found = await _lines_by_id(session, ids)
+    found = await lines_by_id(session, ids)
     for item_id, version in refs:
         item = found.get(item_id)
         if item is None:
@@ -397,7 +408,7 @@ async def remove_lines(session: AsyncSession, refs: Sequence[tuple[UUID, int]]) 
             raise InboxItemChangedError(item)
     await delete_lines(session, ids)
     await settle(session, ids, "removed")
-    await _bump_revision(session)
+    await bump_revision(session)
     await session.flush()
     return ids
 
@@ -413,6 +424,6 @@ async def clear(session: AsyncSession, revision: int) -> list[UUID]:
         return []
     await delete_lines(session, ids)
     await settle(session, ids, "removed")
-    await _bump_revision(session)
+    await bump_revision(session)
     await session.flush()
     return ids
