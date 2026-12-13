@@ -11,7 +11,7 @@ whole.
 from __future__ import annotations
 
 import itertools
-import time
+import sys
 
 from app.sheets.free_rects import Rect, free_rects
 from hypothesis import given, settings
@@ -196,12 +196,41 @@ def _staircase(count: int) -> list[Rect]:
     return [Rect(500 + 250 * i, 600 + 812 * i, 12000, 100) for i in range(count)]
 
 
-def test_the_staircase_of_the_audit_is_cut_in_bounded_time() -> None:
-    """R31-1: 16 zones of a type plus 16 of its preset took about 30 s per band, quadratic in the
-    rectangles found. The staircase of 32 now returns well within a second."""
+def _python_calls(zones: int) -> tuple[int, int]:
+    """(rectangles found, Python function calls made) cutting the staircase of ``zones`` zones."""
+    calls = 0
+
+    def count(_frame: object, event: str, _arg: object) -> None:
+        nonlocal calls
+        if event == "call":
+            calls += 1
+
     band = Rect(1000, 500, 19000, 27500)  # the top band of a sheet whose grid starts at 280 mm
-    started = time.perf_counter()
-    found = free_rects(band, _staircase(32), min_depth=300, horizontal=True)
-    elapsed = time.perf_counter() - started
+    previous = sys.getprofile()
+    sys.setprofile(count)
+    try:
+        found = free_rects(band, _staircase(zones), min_depth=300, horizontal=True)
+    finally:
+        sys.setprofile(previous)
+    return len(found), calls
+
+
+def test_the_staircase_of_the_audit_is_cut_with_bounded_work() -> None:
+    """R31-1: 16 zones of a type plus 16 of its preset took about 30 s per band, quadratic in the
+    rectangles found (every pair compared for containment).
+
+    The bound counts Python function calls, not seconds, so a slow or busy runner cannot fail it
+    (#531). The kept cutting makes about 4 * zones**3 calls (60 000 for 16 zones); the pairwise
+    containment check made about 6.4 million, a hundred times more. The limit of 40 * zones**3
+    sits between the two, and a quadratic regression crosses it long before 32 zones.
+    """
+    zones = 16
+    found, calls = _python_calls(zones)
     assert found  # still a real cutting
-    assert elapsed < 2.0, f"{elapsed:.2f} s"
+    assert calls <= 40 * zones**3, f"{calls} calls for {zones} zones"
+
+
+def test_the_staircase_of_32_zones_is_still_cut() -> None:
+    """The size of the audit run: the cutting returns a result (no time limit, see above)."""
+    band = Rect(1000, 500, 19000, 27500)
+    assert free_rects(band, _staircase(32), min_depth=300, horizontal=True)
