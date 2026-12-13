@@ -35,7 +35,10 @@ from tests.integration.api.test_auth_session import (
 )
 
 STREAM_PATH = "/api/v1/events"
-FRAME_TIMEOUT_S = 3.0
+# A hang guard, not a property under test: the tests assert which frames arrive, never how fast,
+# so a loaded runner must not turn a slow frame into a red build (#534). No test asserts that a
+# frame is absent by waiting for a timeout; absence is proven by a following frame or the close.
+FRAME_TIMEOUT_S = 30.0
 # For the one test that opens many streams at once: it fails on a pinned connection, never on
 # elapsed time, so the bound only limits how long a defect can hold the run (#509).
 LOAD_BOUND_S = 60.0
@@ -164,7 +167,7 @@ class Stream:
         self._disconnect.set()
         self._task.cancel()
         # Bounded: a stream that does not end must fail the test, not hang the run.
-        await asyncio.wait({self._task}, timeout=2.0)
+        await asyncio.wait({self._task}, timeout=FRAME_TIMEOUT_S)
 
 
 async def _open(app, headers: dict[str, str], query: str = "") -> Stream:
@@ -701,8 +704,8 @@ async def test_revoked_session_is_noticed_on_a_busy_stream(hub_app, monkeypatch)
 
     pump = asyncio.create_task(publisher())
     try:
-        # One budget for everything: a stream that never notices must fail, not hang.
-        await asyncio.wait_for(scenario(), timeout=8.0)
+        # One budget for everything: a stream that never notices must fail, not hang (a hang guard).
+        await asyncio.wait_for(scenario(), timeout=LOAD_BOUND_S)
     finally:
         pump.cancel()
         await stream.close()
