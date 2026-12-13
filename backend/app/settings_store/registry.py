@@ -192,6 +192,33 @@ def _spoolman_auth() -> list[SettingDef]:
     ]
 
 
+INBOX_FRESHNESS_CHOICES: tuple[str, ...] = ("snapshot", "fresh", "fresh_with_fallback")
+INBOX_INT_RANGES: dict[str, tuple[int, int]] = {
+    "inbox.max_items": (1, 500),
+    "inbox.expiry_days": (1, 365),
+    "inbox.expiry_warning_days": (1, 30),
+    "inbox.idempotency_days": (1, 90),
+    "inbox.max_image_mib": (1, 1024),
+}
+INBOX_EXPIRY_KEY = "inbox.expiry_days"
+INBOX_WARNING_KEY = "inbox.expiry_warning_days"
+
+
+def _inbox() -> list[SettingDef]:
+    defaults = {
+        "inbox.max_items": 500,
+        INBOX_EXPIRY_KEY: 30,
+        INBOX_WARNING_KEY: 3,
+        "inbox.idempotency_days": 7,
+        "inbox.max_image_mib": 64,
+    }
+    defs = [SettingDef(key, "int", default, None) for key, default in defaults.items()]
+    defs.append(
+        SettingDef("inbox.freshness", "enum", "fresh_with_fallback", None, INBOX_FRESHNESS_CHOICES)
+    )
+    return defs
+
+
 _DEFS: list[SettingDef] = [
     SettingDef("general.display_name", "str", "Labelyard", None),
     SettingDef("general.language", "enum", "en", None, choices=("en", "de")),
@@ -225,6 +252,8 @@ _DEFS: list[SettingDef] = [
     # #204: caps on active sheets (1 to 10000), checked when a sheet is created.
     SettingDef("sheets.max_active", "int", DEFAULT_MAX_ACTIVE, None),
     SettingDef("sheets.max_active_per_type", "int", DEFAULT_MAX_ACTIVE_PER_TYPE, None),
+    # 1.9.0 P3 (spec 6.4): the server-side print inbox. No environment variables.
+    *_inbox(),
 ]
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}

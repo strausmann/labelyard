@@ -1,0 +1,282 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The only writers of inbox lines (P3 spec 6.2, 6.3, 6.4).
+
+The caller holds ``write_transaction`` (the sheet write lock), so the merge and limit checks
+here cannot interleave with another writer. Nothing is committed here; the caller commits.
+Every write bumps ``inbox_state.revision`` in the same transaction.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
+
+from app.inbox.images import CheckedImage
+from app.inbox.layouts import InboxApiError, validate_layout
+from app.inbox.snapshot import snapshot_hash
+from app.models.inbox import INBOX_ORIGINS, InboxImage, InboxItem, InboxState
+from app.schemas.print_request import RawLabelData
+from app.settings_store import SettingsStore
+
+MAX_COPIES = 10
+_SOURCE_APP = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+_MIB = 1024 * 1024
+
+
+class InboxFullError(InboxApiError):
+    status = 409
+    error_code = "inbox_full"
+    message = "The print inbox is full."
+
+    def __init__(self, labels: int, max_labels: int) -> None:
+        super().__init__()
+        self.labels = labels
+        self.max = max_labels
+
+
+class InboxImageBudgetError(InboxApiError):
+    status = 409
+    error_code = "inbox_image_budget"
+    message = "The images in the print inbox would exceed the allowed total size."
+
+
+class InboxLineError(InboxApiError):
+    status = 422
+    error_code = "invalid_request"
+    message = "The inbox line is not valid."
+
+
+@dataclass(frozen=True)
+class InboxLimits:
+    max_items: int
+    expiry_days: int
+    max_image_bytes: int
+
+    @classmethod
+    def from_store(cls, store: SettingsStore) -> InboxLimits:
+        return cls(
+            max_items=int(store.get("inbox.max_items")),
+            expiry_days=int(store.get("inbox.expiry_days")),
+            max_image_bytes=int(store.get("inbox.max_image_mib")) * _MIB,
+        )
+
+
+@dataclass(frozen=True)
+class NewLabelLine:
+    source_app: str
+    item_ref: str | None
+    layout: dict[str, Any]
+    snapshot: RawLabelData
+    copies: int
+    refreshable: bool
+    origin: str
+    origin_detail: str | None
+    origin_rule_id: UUID | None = None
+    intended_printer_id: UUID | None = None
+    snapshot_complete: bool = True
+
+
+@dataclass(frozen=True)
+class NewImageLine:
+    source_app: str
+    origin: str
+    origin_detail: str | None
+    image: CheckedImage
+    data: bytes
+    medium_key: str
+    copies: int = 1
+
+
+@dataclass(frozen=True)
+class AddResult:
+    item_id: UUID
+    outcome: Literal["parked", "merged"]
+    revision: int
+
+
+def _check_common(source_app: str, origin: str, copies: int) -> None:
+    if not _SOURCE_APP.fullmatch(source_app):
+        raise InboxLineError("source_app is not valid")
+    if origin not in INBOX_ORIGINS:
+        raise InboxLineError("origin is not valid")
+    if not 1 <= copies <= MAX_COPIES:
+        raise InboxLineError(f"copies must be between 1 and {MAX_COPIES}")
+
+
+async def labels_in_inbox(session: AsyncSession) -> int:
+    """The number of labels, copies included (limit M14)."""
+    total = (
+        await session.execute(select(func.coalesce(func.sum(InboxItem.copies), 0)))
+    ).scalar_one()
+    return int(total)
+
+
+async def _image_bytes_in_inbox(session: AsyncSession) -> int:
+    total = (
+        await session.execute(select(func.coalesce(func.sum(InboxImage.size_bytes), 0)))
+    ).scalar_one()
+    return int(total)
+
+
+async def _bump_revision(session: AsyncSession) -> int:
+    state = await session.get(InboxState, 1)
+    if state is None:  # the migration seeds the row; a schema from create_all does not
+        state = InboxState(id=1, revision=0)
+        session.add(state)
+    state.revision += 1
+    return state.revision
+
+
+async def _find_label(session: AsyncSession, line: NewLabelLine, digest: str) -> InboxItem | None:
+    ref = (
+        col(InboxItem.item_ref).is_(None)
+        if line.item_ref is None
+        else col(InboxItem.item_ref) == line.item_ref
+    )
+    rows = (
+        await session.execute(
+            select(InboxItem)
+            .where(
+                col(InboxItem.kind) == "label",
+                col(InboxItem.source_app) == line.source_app,
+                ref,
+                col(InboxItem.snapshot_hash) == digest,
+            )
+            .order_by(col(InboxItem.created_at))
+        )
+    ).scalars()
+    return next((row for row in rows if row.layout == line.layout), None)
+
+
+def _merge(item: InboxItem, copies: int, now: datetime) -> None:
+    item.copies = min(MAX_COPIES, item.copies + copies)
+    item.version += 1
+    item.updated_at = now
+
+
+async def _check_room(session: AsyncSession, limits: InboxLimits, extra: int) -> None:
+    if extra <= 0:
+        return
+    current = await labels_in_inbox(session)
+    if current + extra > limits.max_items:
+        raise InboxFullError(current, limits.max_items)
+
+
+async def add_label_line(
+    session: AsyncSession,
+    line: NewLabelLine,
+    *,
+    limits: InboxLimits,
+    now: datetime | None = None,
+) -> AddResult:
+    _check_common(line.source_app, line.origin, line.copies)
+    layout = validate_layout(line.layout)
+    when = now or datetime.now(UTC)
+    digest = snapshot_hash(line.snapshot)
+    stored_line = NewLabelLine(**{**line.__dict__, "layout": layout})
+    existing = await _find_label(session, stored_line, digest)
+    if existing is not None:
+        await _check_room(
+            session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
+        )
+        _merge(existing, line.copies, when)
+        return AddResult(existing.id, "merged", await _bump_revision(session))
+    await _check_room(session, limits, line.copies)
+    item = InboxItem(
+        kind="label",
+        source_app=line.source_app,
+        item_ref=line.item_ref,
+        refreshable=line.refreshable,
+        layout=layout,
+        snapshot=line.snapshot.model_dump(mode="json", exclude_none=True),
+        snapshot_at=when,
+        snapshot_complete=line.snapshot_complete,
+        snapshot_hash=digest,
+        copies=line.copies,
+        origin=line.origin,
+        origin_detail=line.origin_detail,
+        origin_rule_id=line.origin_rule_id,
+        intended_printer_id=line.intended_printer_id,
+        created_at=when,
+        updated_at=when,
+        expires_at=when + timedelta(days=limits.expiry_days),
+    )
+    session.add(item)
+    await session.flush()
+    return AddResult(item.id, "parked", await _bump_revision(session))
+
+
+async def add_image_line(
+    session: AsyncSession,
+    line: NewImageLine,
+    *,
+    limits: InboxLimits,
+    now: datetime | None = None,
+) -> AddResult:
+    _check_common(line.source_app, line.origin, line.copies)
+    when = now or datetime.now(UTC)
+    sha = line.image.sha256
+    existing = (
+        (
+            await session.execute(
+                select(InboxItem)
+                .where(
+                    col(InboxItem.kind) == "image",
+                    col(InboxItem.source_app) == line.source_app,
+                    col(InboxItem.medium_key) == line.medium_key,
+                    col(InboxItem.snapshot_hash) == sha,
+                )
+                .order_by(col(InboxItem.created_at))
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing is not None:
+        await _check_room(
+            session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
+        )
+        _merge(existing, line.copies, when)
+        return AddResult(existing.id, "merged", await _bump_revision(session))
+    await _check_room(session, limits, line.copies)
+    if await _image_bytes_in_inbox(session) + line.image.size_bytes > limits.max_image_bytes:
+        raise InboxImageBudgetError
+    # The item first, then its image, then the link back; one transaction (the caller commits).
+    item = InboxItem(
+        kind="image",
+        source_app=line.source_app,
+        snapshot_hash=sha,
+        medium_key=line.medium_key,
+        copies=line.copies,
+        origin=line.origin,
+        origin_detail=line.origin_detail,
+        created_at=when,
+        updated_at=when,
+        snapshot_at=when,
+        expires_at=when + timedelta(days=limits.expiry_days),
+    )
+    session.add(item)
+    await session.flush()
+    image = InboxImage(
+        item_id=item.id,
+        data=line.data,
+        mime=line.image.mime,
+        width_px=line.image.width_px,
+        height_px=line.image.height_px,
+        sha256=sha,
+        size_bytes=line.image.size_bytes,
+    )
+    session.add(image)
+    await session.flush()
+    item.image_id = image.id
+    await session.flush()
+    return AddResult(item.id, "parked", await _bump_revision(session))
