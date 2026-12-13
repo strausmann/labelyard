@@ -80,6 +80,10 @@ async def probe_integration(
     except httpx.LocalProtocolError:
         # The request itself is illegal (a bad header from a credential); nothing was sent.
         return ProbeResult(False, None, "invalid request headers", "error")
+    except (httpx.UnsupportedProtocol, httpx.InvalidURL):
+        # The client cannot use the address (ftp://, a malformed host); no host was asked.
+        # ``InvalidURL`` is not an ``HTTPError``, so without this it would escape as a 500.
+        return ProbeResult(False, None, "invalid URL", "error")
     except httpx.HTTPError as exc:
         return ProbeResult(
             False, None, f"connection failed ({type(exc).__name__})", "not_reachable"

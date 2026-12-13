@@ -88,5 +88,17 @@ export function useSettingsDraft(views: SettingView[] | undefined) {
     });
   }, []);
 
-  return { valueOf, set, isDirty, payload, clear, view: (key: string) => byKey.get(key) };
+  /** The draft entries of `only` as they are now; hand it to `clearSettled` once a save of them succeeded. */
+  const snapshot = (only: readonly string[]): Record<string, DraftValue> => Object.fromEntries(only.filter((key) => key in draft).map((key) => [key, draft[key]!]));
+
+  /** Drops the entries of `saved` that still hold the value that was saved; an edit made since stays. */
+  const clearSettled = useCallback((saved: Record<string, DraftValue>) => {
+    setDraft((current) => {
+      const next = { ...current };
+      for (const [key, value] of Object.entries(saved)) if (next[key] === value) delete next[key];
+      return next;
+    });
+  }, []);
+
+  return { valueOf, set, isDirty, payload, clear, snapshot, clearSettled, view: (key: string) => byKey.get(key) };
 }

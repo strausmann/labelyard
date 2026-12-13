@@ -83,9 +83,11 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const doSave = () =>
     new Promise<boolean>((resolve) => {
       setSaved(false);
+      // What this save carries: an edit typed while it is in flight is not in it and must outlive it.
+      const sent = draft.snapshot([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
       save.mutate(values, {
         onSuccess: () => {
-          draft.clear([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
+          draft.clearSettled(sent);
           setSaved(true);
           resolve(true);
         },
@@ -156,6 +158,8 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
 
   // The hub names the setting it refused ("<key>: <why>"); the words go under that field, not into a line at the bottom.
   const refusal422 = save.error instanceof ApiError && save.error.code === "invalid_value" ? save.error.detail : null;
+  // The message format is the settings store's: `_validate` in backend/app/settings_store/store.py raises
+  // InvalidSettingValueError(f"{key}: {msg}"). Change one side and the other must follow.
   const fieldRefusal = (key: string): string | null => (refusal422?.startsWith(`${key}: `) ? refusal422.slice(key.length + 2) : null);
   // Only the fields that show a refusal count: a secret or the mode choice shows none, so its refusal stays in the line below.
   const shownErrorKeys = [urlKey, timeoutKey, ...(webUrlView ? [webUrlKey] : []), ...authKeys.filter((key) => draft.view(key)?.kind === "str")];
@@ -199,7 +203,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
               label={t`Public web address`}
               value={draft.valueOf(webUrlKey)}
               onChange={change(webUrlKey)}
-              description={t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now.`}
+              description={t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`}
               error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
               envName={envName("WEB_URL")}
             />

@@ -471,6 +471,24 @@ describe("spool list: open in Spoolman (#243)", () => {
     for (const row of await rows()) expect(open(row)).toBeNull();
   });
 
+  it("offers no link for a relative or protocol-relative address", async () => {
+    // Opened as they stand, these would resolve against the hub's own origin or leave for a host of the sender's choosing.
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing([
+        hit("13", "ELEGOO PETG-CF Black", { url: "//evil.example.invalid/spool/show/13" }),
+        hit("12", "Bambu Lab PLA Basic Red", { url: "/spool/show/12" }),
+        hit("11", "Bambu Lab PLA Matte Charcoal", { url: "spool/show/11" }),
+        hit("10", "Polymaker PolyTerra", { url: "\\evil.example.invalid\\x" }),
+        hit("9", "Sunlu ABS", { url: " https://spools.example.com/spool/show/9" }),
+      ]),
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    const found = await rows();
+    for (const row of found.slice(0, 4)) expect(open(row)).toBeNull();
+    // Counter-case: surrounding space is trimmed by the URL parser, so a real address still links.
+    expect(open(found[4]!)).toHaveAttribute("href", "https://spools.example.com/spool/show/9");
+  });
+
   it("names the app in the link of a Grocy list", async () => {
     mockApi({
       "GET /api/v1/lookup/grocy": () => ({

@@ -36,7 +36,7 @@ from app.settings_store import (
     SettingsError,
     SettingsStore,
 )
-from app.settings_store.probes import ProbeResult, probe_integration
+from app.settings_store.probes import ProbeOutcome, ProbeResult, probe_integration
 from app.settings_store.registry import (
     INTEGRATIONS,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -233,7 +233,9 @@ async def _integration_status(store: SettingsStore, name: str) -> IntegrationSta
     web_url_set = bool(store.get(web_key)) if web_key in SETTINGS else None
     configured = bool(store.get(integration_url_key(name)))
 
-    def status(state: Any, result: ProbeResult | None = None, *, cfg: bool) -> IntegrationStatus:
+    def status(
+        state: ProbeOutcome, result: ProbeResult | None = None, *, cfg: bool
+    ) -> IntegrationStatus:
         return IntegrationStatus(
             name=name,
             configured=cfg,

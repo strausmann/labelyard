@@ -260,8 +260,7 @@ async def test_spoolman_secrets_never_in_errors_or_logs(
     plugin = SpoolmanPlugin()
     plugin.bind(store)
     with pytest.raises(httpx.HTTPError) as lookup_error:
-        response = await plugin.lookup("7")  # a 401 surfaces as HTTPStatusError
-        del response
+        await plugin.lookup("7")  # a 401 surfaces as HTTPStatusError, a refusal as ConnectError
     _clean(str(lookup_error.value))
     _clean(repr(lookup_error.value))
     _clean(caplog.text)
@@ -269,9 +268,10 @@ async def test_spoolman_secrets_never_in_errors_or_logs(
 
 @pytest.mark.parametrize("secret", _SECRETS, ids=["password", "header_value", "token"])
 def test_secret_guard_goes_red_when_a_secret_is_in_the_text(secret: str) -> None:
-    """Counter-test of the redaction tests above: ``_clean`` refuses a text with a secret in it.
+    """The detector ``_clean`` itself works: it refuses a text that holds a secret.
 
-    The text is built in memory and never passes through a logger.
+    This proves only the helper the redaction tests use, not that any code under test is clean:
+    the text is built in memory and never passes through the application or a logger.
     """
     with pytest.raises(AssertionError):
         _clean(f"captured output carrying {secret} in the middle")

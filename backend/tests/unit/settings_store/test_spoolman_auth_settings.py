@@ -204,3 +204,51 @@ async def test_probe_blanks_inactive_env_secret(monkeypatch, store) -> None:
     get_settings.cache_clear()
     _, secrets, _ = store.resolve_probe("spoolman", {})
     assert secrets == {PASSWORD: "", HEADER_VALUE: "k3y-test"}
+
+
+@pytest.mark.parametrize("env_url", [URL + "/", f" {URL}/ "])
+async def test_mode_only_save_normalises_the_environment_url(
+    monkeypatch, store, async_session_factory, env_url
+) -> None:
+    """A mode switch compares the env URL after normalising it, like the stored binding."""
+    async with async_session_factory() as s:
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
+        await store.set_many(s, {MODE: "none"})
+        monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", env_url)
+        get_settings.cache_clear()
+        assert store.is_locked(URL_KEY)
+        # Same address as the binding, only spelled with a slash or spaces: no re-entry needed.
+        await store.set_many(s, {MODE: "basic"})
+    assert store.get(MODE) == "basic"
+
+
+async def test_resetting_the_mode_in_a_save_means_the_default(store, async_session_factory) -> None:
+    """``None`` resets the mode to ``none``; the stored mode must not stay in force."""
+    async with async_session_factory() as s:
+        await store.set_many(s, {URL_KEY: URL, MODE: "basic", PASSWORD: FAKE_PASSWORD})
+        # The reset deactivates the password, so the URL move in the same save is accepted.
+        await store.set_many(s, {URL_KEY: OTHER_URL, MODE: None})
+    assert store.get(MODE) == "none"
+    assert store.get(URL_KEY) == OTHER_URL
+
+
+async def test_describe_flags_only_the_active_env_secret(monkeypatch, store) -> None:
+    """An env secret of the inactive auth mode is not a configuration problem."""
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_PASSWORD", FAKE_PASSWORD)
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "header")
+    get_settings.cache_clear()
+    assert not store.is_locked(URL_KEY)
+    view = next(v for v in store.describe() if v.key == PASSWORD)
+    assert view.state == "ok"
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_AUTH_MODE", "basic")
+    get_settings.cache_clear()
+    view = next(v for v in store.describe() if v.key == PASSWORD)
+    assert view.state == "env_secret_needs_env_url"
+
+
+async def test_header_name_message_names_the_whole_token_set(store, async_session_factory) -> None:
+    async with async_session_factory() as s:
+        with pytest.raises(InvalidSettingValueError) as exc:
+            await store.set_many(s, {HEADER_NAME: "X Api"})
+    message = str(exc.value)
+    assert "RFC 9110" in message and "~" in message and FAKE_PASSWORD not in message

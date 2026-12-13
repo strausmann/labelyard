@@ -15,7 +15,6 @@ URL = "https://grocy.example.invalid"
 INFO = f"{URL}/api/system/info"
 
 
-@pytest.mark.asyncio
 async def _probe() -> ProbeResult:
     return await probe_integration("grocy", url=URL, secret="k3y-test", timeout=5.0)
 
@@ -62,6 +61,28 @@ async def test_compressed_body_is_an_error() -> None:
     )
     result = await _probe()
     assert (result.ok, result.outcome) == (False, "error")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.UnsupportedProtocol("ftp is not supported"), httpx.InvalidURL("bad address")],
+)
+@pytest.mark.asyncio
+@respx.mock
+async def test_unusable_address_is_an_error_not_unreachable(failure: Exception) -> None:
+    """A URL the client cannot use says nothing about the host; nothing is sent either."""
+    respx.get(INFO).mock(side_effect=failure)
+    result = await _probe()
+    assert (result.ok, result.status, result.outcome) == (False, None, "error")
+    assert "ftp" not in result.detail and "bad address" not in result.detail
+
+
+@pytest.mark.asyncio
+async def test_ftp_url_is_an_error() -> None:
+    result = await probe_integration(
+        "grocy", url="ftp://grocy.example.invalid", secret="k", timeout=5.0
+    )
+    assert result.outcome == "error"
 
 
 # Counter-test: a 2xx is never access_denied and a 401 is never connected.

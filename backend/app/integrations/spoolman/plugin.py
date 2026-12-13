@@ -291,8 +291,8 @@ class SpoolmanPlugin(StoreBoundPlugin):
         self._require_configured()
         terms = _terms(query)
         if not terms:
-            spools, total, full = await self._list(offset=offset, limit=limit)
-            base = self._base_url
+            # The links use the address the page was read from, not the one in force by now.
+            spools, total, full, base = await self._list(offset=offset, limit=limit)
             hits = tuple(_hit(s, i, base) for s in spools if (i := _spool_id(s)) is not None)
             if total is None:
                 # No total: a full page may be followed by more, so the list can offer "show more".
@@ -366,7 +366,7 @@ class SpoolmanPlugin(StoreBoundPlugin):
         try:
             async with asyncio.timeout(SCAN_BUDGET_S):
                 while True:
-                    spools, total, full = await self._list(
+                    spools, total, full, _used = await self._list(
                         offset=scanned, limit=page_size, base=base
                     )
                     pages += 1
@@ -387,11 +387,12 @@ class SpoolmanPlugin(StoreBoundPlugin):
 
     async def _list(
         self, *, offset: int, limit: int, base: str | None = None
-    ) -> tuple[list[Mapping[str, Any]], int | None, bool]:
+    ) -> tuple[list[Mapping[str, Any]], int | None, bool, str]:
         """One page of Spoolman's spool listing, newest first.
 
-        Returns the spools, how many spools there are (``None`` when Spoolman did not say) and
-        whether the page was full. With ``base``, the page must have been read from that address.
+        Returns the spools, how many spools there are (``None`` when Spoolman did not say),
+        whether the page was full and the address the page was read from. With ``base``, the
+        page must have been read from that address.
         """
         response, used = await self._get(
             f"/api/v1/spool?sort=id:desc&limit={limit}&offset={offset}",
@@ -405,7 +406,7 @@ class SpoolmanPlugin(StoreBoundPlugin):
             raise ValueError("Spoolman's spool listing is not a list")
         spools = [s for s in payload if isinstance(s, Mapping)]
         declared = response.headers.get("x-total-count", "")
-        return spools, int(declared) if declared.isdigit() else None, len(payload) >= limit
+        return spools, int(declared) if declared.isdigit() else None, len(payload) >= limit, used
 
     def _swatch(self, payload: dict[str, Any]) -> SpoolSwatch | None:
         """The swatch label's data (#346), read with the settings as they are now."""

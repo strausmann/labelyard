@@ -4966,6 +4966,11 @@ msgstr "Only these printers"
 msgid "Open"
 msgstr "Open"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgctxt "integration action"
+msgid "Open"
+msgstr "Open"
+
 #. placeholder {0}: item.name
 #: src/features/integrations/ItemList.tsx
 msgid "Open {0} in {appName} (opens in a new tab)"
@@ -7299,8 +7304,8 @@ msgid "The address or the key contains characters that cannot be sent."
 msgstr "The address or the key contains characters that cannot be sent."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
-msgid "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
-msgstr "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now."
+msgid "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses."
+msgstr "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."

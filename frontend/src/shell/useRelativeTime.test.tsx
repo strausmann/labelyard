@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO_KEY } from "../app/session";
 import { i18n, initI18n } from "../i18n";
 import { INFO } from "../test-utils";
-import { useRelativeTime } from "./relativeTime";
+import { subscribeMinute, useRelativeTime } from "./relativeTime";
 
 function wrapperFor(timeZone: string) {
   const client = new QueryClient();
@@ -56,22 +56,48 @@ describe("useRelativeTime", () => {
     expect(result.current.text).toBe("3 min ago");
   });
 
-  it("shares one interval among many rows and clears it with the last one", async () => {
+  it("ticks on the minute boundary, not a minute after mounting", async () => {
     await initI18n("en");
-    const set = vi.spyOn(globalThis, "setInterval");
-    const clear = vi.spyOn(globalThis, "clearInterval");
+    vi.setSystemTime(new Date("2026-12-12T14:00:20Z")); // 20 s into the minute
+    const { result } = renderHook(() => useRelativeTime("2026-12-12T13:58:30Z"), { wrapper: wrapperFor("UTC") });
+    expect(result.current.text).toBe("1 min ago"); // now reads as 14:00:00
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(39_000);
+    });
+    expect(result.current.text).toBe("1 min ago"); // 14:00:59: still the same minute
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(result.current.text).toBe("2 min ago"); // 14:01:00 sharp, not 14:01:20
+  });
+
+  it("shares one timer among many rows and clears it with the last one", async () => {
+    await initI18n("en");
+    const set = vi.spyOn(globalThis, "setTimeout");
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    // The clock sits on a minute boundary, so our timer is the one that waits a full minute.
+    const ours = () => set.mock.calls.flatMap((call, n) => (call[1] === 60_000 ? [set.mock.results[n]!.value] : []));
     const wrapper = wrapperFor("UTC");
     const a = renderHook(() => useRelativeTime("2026-12-12T13:58:30Z"), { wrapper });
     const b = renderHook(() => useRelativeTime("2026-12-12T13:50:00Z"), { wrapper });
-    expect(set).toHaveBeenCalledTimes(1);
+    expect(ours()).toHaveLength(1);
+    const [first] = ours();
     a.unmount();
-    expect(clear).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalledWith(first);
     b.unmount();
-    expect(clear).toHaveBeenCalledTimes(1);
-    // A mount after that starts a fresh interval; nothing leaked from before.
+    expect(clear).toHaveBeenCalledWith(first);
+    // A mount after that starts a fresh timer; nothing leaked from before.
     const c = renderHook(() => useRelativeTime("2026-12-12T13:50:00Z"), { wrapper });
-    expect(set).toHaveBeenCalledTimes(2);
+    expect(ours()).toHaveLength(2);
     c.unmount();
-    expect(clear).toHaveBeenCalledTimes(2);
+    expect(clear).toHaveBeenCalledWith(ours()[1]);
+  });
+
+  it("leaves no timer behind when the last listener unsubscribes inside the tick", async () => {
+    const idle = vi.getTimerCount();
+    const off = subscribeMinute(() => off());
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(idle);
   });
 });
