@@ -105,19 +105,23 @@ export type SettingsPath =
   | "/settings"
   | "/settings/printers"
   | "/settings/integrations"
+  | "/settings/rules"
   | "/settings/access"
   | "/settings/jobs"
+  | "/settings/webhook-log"
   | "/settings/system";
 
 /** The settings sections in the order of the settings navigation; labels in `useNavLabels().sections`. */
 export const SETTINGS_SECTIONS: {
-  id: "general" | "printers" | "integrations" | "access" | "jobs" | "system";
+  id: "general" | "printers" | "integrations" | "rules" | "access" | "jobs" | "webhook-log" | "system";
   to: SettingsPath;
 }[] = [
   { id: "general", to: "/settings" },
   { id: "printers", to: "/settings/printers" },
   { id: "integrations", to: "/settings/integrations" },
+  { id: "rules", to: "/settings/rules" },
   { id: "access", to: "/settings/access" },
   { id: "jobs", to: "/settings/jobs" },
+  { id: "webhook-log", to: "/settings/webhook-log" },
   { id: "system", to: "/settings/system" },
 ];

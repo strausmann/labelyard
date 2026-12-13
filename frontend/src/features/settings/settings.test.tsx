@@ -27,7 +27,7 @@ describe("Settings", () => {
     expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
   });
 
-  it("offers the six sections and hides sheets and notifications", async () => {
+  it("offers the eight sections and hides sheets and notifications", async () => {
     mockApi({ "GET /api/v1/settings": settingsList() });
     await renderApp({ path: "/settings" });
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
@@ -35,8 +35,10 @@ describe("Settings", () => {
       "General",
       "Printers",
       "Integrations",
+      "Print rules",
       "Access and keys",
       "Jobs",
+      "Webhook log",
       "System",
     ]);
     expect(within(nav).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/settings/integrations");

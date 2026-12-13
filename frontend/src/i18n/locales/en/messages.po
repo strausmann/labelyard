@@ -7,6 +7,10 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid " and "
+msgstr " and "
+
 #: src/features/sheets/CellPanel.tsx
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
 msgstr "\"Open in\" appears once a public web address is set for {sourceName}."
@@ -39,6 +43,11 @@ msgstr "{0, plural, one {# cell marked as used} other {# cells marked as used}}"
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "{0, plural, one {# column} other {# columns}}"
 msgstr "{0, plural, one {# column} other {# columns}}"
+
+#. placeholder {0}: found.count
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "{0, plural, one {# field needs attention} other {# fields need attention}}"
+msgstr "{0, plural, one {# field needs attention} other {# fields need attention}}"
 
 #. placeholder {0}: type.free_labels
 #: src/features/archive/ArchivePage.tsx
@@ -278,6 +287,11 @@ msgstr "{0} of {total} entries"
 msgid "{0} reports no tape: drawn for {tapeMm} mm tape."
 msgstr "{0} reports no tape: drawn for {tapeMm} mm tape."
 
+#. placeholder {0}: source.display_name
+#: src/features/settings/rules/RulesPage.tsx
+msgid "{0} rules"
+msgstr "{0} rules"
+
 #. placeholder {0}: selection.count
 #. placeholder {0}: selection.selected.size
 #: src/features/inbox/InboxPage.tsx
@@ -370,6 +384,10 @@ msgstr "{complete} readings"
 msgid "{copyNo} of {copyTotal}"
 msgstr "{copyNo} of {copyTotal}"
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "{count, plural, one {# rule} other {# rules}}"
+msgstr "{count, plural, one {# rule} other {# rules}}"
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "{count, plural, one {Release cell {list} on sheet {sheetCode}?} other {Release cells {list} on sheet {sheetCode}?}}"
 msgstr "{count, plural, one {Release cell {list} on sheet {sheetCode}?} other {Release cells {list} on sheet {sheetCode}?}}"
@@ -381,6 +399,10 @@ msgstr "{count, plural, one {The job ended without settling cell {list}.} other 
 #: src/features/jobs/ReleaseCells.tsx
 msgid "{count, plural, one {The job still says it is running and holds cell {list} on this sheet. Release it only if the job is stuck: the hub refuses while its queue still runs the job.} other {The job still says it is running and holds # cells on this sheet. Release them only if the job is stuck: the hub refuses while its queue still runs the job.}}"
 msgstr "{count, plural, one {The job still says it is running and holds cell {list} on this sheet. Release it only if the job is stuck: the hub refuses while its queue still runs the job.} other {The job still says it is running and holds # cells on this sheet. Release them only if the job is stuck: the hub refuses while its queue still runs the job.}}"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "{count} copies"
+msgstr "{count} copies"
 
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "{count} of {needed} cells chosen"
@@ -693,6 +715,15 @@ msgstr "{printer}: Unsupported roll loaded: {inline}"
 msgid "{printerName} · {trayLabel}. This adds a new entry; nothing is deleted."
 msgstr "{printerName} · {trayLabel}. This adds a new entry; nothing is deleted."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "{prop} {op}"
+msgstr "{prop} {op}"
+
+#. placeholder {0}: em(value)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "{prop} {op} {0}"
+msgstr "{prop} {op} {0}"
+
 #: src/features/sheets/PurgeDialog.tsx
 msgid "{purged, plural, one {# sheet purged.} other {# sheets purged.}}"
 msgstr "{purged, plural, one {# sheet purged.} other {# sheets purged.}}"
@@ -727,6 +758,7 @@ msgid "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 msgstr "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "{slug} (not available)"
 msgstr "{slug} (not available)"
 
@@ -1043,6 +1075,10 @@ msgstr "A type with the key {0} exists already. Add this entry under a new key a
 msgid "A type you changed yourself shows \"The catalog has a newer version\" without this button. Export it, compare, or delete it and add it again."
 msgstr "A type you changed yourself shows \"The catalog has a newer version\" without this button. Export it, compare, or delete it and add it again."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "A value is longer than 120 characters."
+msgstr "A value is longer than 120 characters."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "A webhook key needs at least {MIN_WEBHOOK_KEY} characters."
 msgstr "A webhook key needs at least {MIN_WEBHOOK_KEY} characters."
@@ -1168,6 +1204,14 @@ msgstr "Add area"
 msgid "Add as new version"
 msgstr "Add as new version"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Add condition"
+msgstr "Add condition"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Add decision"
+msgstr "Add decision"
+
 #: src/features/inbox/InboxPage.tsx
 msgid "Add items to print onto {linkedSheet}."
 msgstr "Add items to print onto {linkedSheet}."
@@ -1183,6 +1227,10 @@ msgstr "Add printer"
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Add reading"
 msgstr "Add reading"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Add rule"
+msgstr "Add rule"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Add sheet"
@@ -1283,6 +1331,10 @@ msgstr "After the first step"
 msgid "All"
 msgstr "All"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "All conditions must be true. For “or”, make two rules. No conditions: the rule fits every label."
+msgstr "All conditions must be true. For “or”, make two rules. No conditions: the rule fits every label."
+
 #: src/features/integrations/ItemList.tsx
 msgid "All items"
 msgstr "All items"
@@ -1332,6 +1384,10 @@ msgstr "An area is at least 1 mm wide and 1 mm high."
 #: src/features/settings/sections.tsx
 msgid "An IANA name such as Europe/Berlin."
 msgstr "An IANA name such as Europe/Berlin."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "An integration holds at most 100 rules."
+msgstr "An integration holds at most 100 rules."
 
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/sheets/print/SheetSection.tsx
@@ -1393,6 +1449,10 @@ msgstr "Another type already uses this code prefix."
 #: src/features/archive/ImportDialog.tsx
 msgid "Another type already uses this code prefix. Choose another one."
 msgstr "Another type already uses this code prefix. Choose another one."
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "any label"
+msgstr "any label"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/CatalogTab.tsx
@@ -1518,6 +1578,10 @@ msgstr "At every crossing sits a small scale."
 msgid "At most {0} product codes."
 msgstr "At most {0} product codes."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "At most 50 values."
+msgstr "At most 50 values."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "At most 500 labels per print"
 msgstr "At most 500 labels per print"
@@ -1620,7 +1684,12 @@ msgstr "Bar shows"
 msgid "Basic auth"
 msgstr "Basic auth"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "battery"
+msgstr "battery"
+
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Battery"
 msgstr "Battery"
 
@@ -1666,6 +1735,7 @@ msgid "bottom of the print first"
 msgstr "bottom of the print first"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
+#: src/features/settings/rules/parts.tsx
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
 
@@ -1780,6 +1850,7 @@ msgstr "Can't be read with the current secret key — enter it again"
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/PrinterForm.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 #: src/features/sheets/PurgeDialog.tsx
@@ -2019,6 +2090,7 @@ msgid "Choose a printer and a tray to print the sheet code."
 msgstr "Choose a printer and a tray to print the sheet code."
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Choose a sheet type"
 msgstr "Choose a sheet type"
@@ -2031,9 +2103,25 @@ msgstr "Choose a sheet type for this page printer."
 msgid "Choose a sheet type to see its measurements and versions."
 msgstr "Choose a sheet type to see its measurements and versions."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Choose a sheet type."
+msgstr "Choose a sheet type."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Choose a sheet type. {printerName} prints onto sheets."
+msgstr "Choose a sheet type. {printerName} prints onto sheets."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Choose a value."
+msgstr "Choose a value."
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Choose any cell. It is left out of planning."
 msgstr "Choose any cell. It is left out of planning."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Choose at least one value."
+msgstr "Choose at least one value."
 
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "Choose cells"
@@ -2055,7 +2143,16 @@ msgstr "Choose the printer's model."
 msgid "Choose what to print"
 msgstr "Choose what to print"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Choose yes or no."
+msgstr "Choose yes or no."
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "chore"
+msgstr "chore"
+
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Chore"
 msgstr "Chore"
 
@@ -2179,6 +2276,11 @@ msgstr "Columns"
 msgid "Compact"
 msgstr "Compact"
 
+#. placeholder {0}: index + 1
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Condition {0}"
+msgstr "Condition {0}"
+
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/IntegrationTiles.tsx
 #: src/features/settings/AccessKeys.tsx
@@ -2234,6 +2336,10 @@ msgstr "Connection"
 msgid "Connection failed"
 msgstr "Connection failed"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "contains"
+msgstr "contains"
+
 #: src/features/archive/MarginPlacement.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "Content"
@@ -2264,6 +2370,7 @@ msgstr "Copied"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Copies"
 msgstr "Copies"
 
@@ -2444,6 +2551,11 @@ msgstr "Dark theme"
 msgid "Date"
 msgstr "Date"
 
+#. placeholder {0}: index + 1
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Decision {0}"
+msgstr "Decision {0}"
+
 #: src/features/archive/IdPositionControls.tsx
 msgid "Decrease the offset by 0.5 mm"
 msgstr "Decrease the offset by 0.5 mm"
@@ -2459,6 +2571,10 @@ msgstr "Default"
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Default for this sheet"
 msgstr "Default for this sheet"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "default printer"
+msgstr "default printer"
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Default printer"
@@ -2476,6 +2592,14 @@ msgstr "Default: {0}"
 #: src/features/settings/System.tsx
 msgid "Degraded"
 msgstr "Degraded"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Delete rule"
+msgstr "Delete rule"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Delete this rule?"
+msgstr "Delete this rule?"
 
 #: src/features/archive/TypeDetail.tsx
 msgid "Delete this type?"
@@ -2629,6 +2753,12 @@ msgstr "Dismiss notification"
 msgid "Display name"
 msgstr "Display name"
 
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Do not print"
+msgstr "Do not print"
+
 #: src/features/archive/MarginPlacement.tsx
 msgid "Does not fit"
 msgstr "Does not fit"
@@ -2680,6 +2810,10 @@ msgstr "Downloading…"
 #: src/features/archive/SheetFrontPanel.tsx
 msgid "Draft areas, saved code position"
 msgstr "Draft areas, saved code position"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Drag to reorder"
+msgstr "Drag to reorder"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Draw it again"
@@ -2737,6 +2871,7 @@ msgid "Earlier prints of {item}"
 msgstr "Earlier prints of {item}"
 
 #: src/features/settings/Printers.tsx
+#: src/features/settings/rules/RulesPage.tsx
 msgid "Edit"
 msgstr "Edit"
 
@@ -2755,6 +2890,10 @@ msgstr "Edit {label}"
 msgid "Edit area {0}"
 msgstr "Edit area {0}"
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Edit default"
+msgstr "Edit default"
+
 #: src/features/archive/TypeDetail.tsx
 msgid "Edit details"
 msgstr "Edit details"
@@ -2772,6 +2911,15 @@ msgstr "Edit details of {0}"
 msgid "Edit geometry"
 msgstr "Edit geometry"
 
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Edit rule"
+msgstr "Edit rule"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Edit the default"
+msgstr "Edit the default"
+
 #: src/features/archive/TypeLog.tsx
 msgid "Edit verdict and note"
 msgstr "Edit verdict and note"
@@ -2783,6 +2931,10 @@ msgstr "empty"
 #: src/features/inbox/InboxPage.tsx
 msgid "Empty the print inbox"
 msgstr "Empty the print inbox"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Empty: the rule is shown as a sentence."
+msgstr "Empty: the rule is shown as a sentence."
 
 #: src/features/settings/Printers.tsx
 msgid "Enable"
@@ -2806,9 +2958,25 @@ msgstr "Enabled"
 msgid "Enabled: {0}"
 msgstr "Enabled: {0}"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Enter a number."
+msgstr "Enter a number."
+
 #: src/features/settings/SectionForm.tsx
 msgid "Enter a valid number."
 msgstr "Enter a valid number."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Enter a value. An empty text would fit every label."
+msgstr "Enter a value. An empty text would fit every label."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Enter at least one number, one per line."
+msgstr "Enter at least one number, one per line."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Enter at least one value, one per line."
+msgstr "Enter at least one value, one per line."
 
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Enter at least three readings to fit."
@@ -2896,6 +3064,10 @@ msgstr "Every word must match: vendor, filament, material, location or lot. A nu
 msgid "Every word must match."
 msgstr "Every word must match."
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Everything follows the default."
+msgstr "Everything follows the default."
+
 #: src/features/archive/CatalogTab.tsx
 msgid "Evidence"
 msgstr "Evidence"
@@ -2939,6 +3111,10 @@ msgstr "Feed mark: no free place on this sheet"
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "Feed variance"
 msgstr "Feed variance"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Fewer copies"
+msgstr "Fewer copies"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Fewer copies of {name}"
@@ -3210,6 +3386,10 @@ msgstr "Grocy has no battery with the ID {id}."
 msgid "Grocy has no chore with the ID {id}."
 msgstr "Grocy has no chore with the ID {id}."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Grocy ID"
+msgstr "Grocy ID"
+
 #: src/features/scan/GrocycodePage.tsx
 msgid "Grocy is not set up yet, so this cannot be shown."
 msgstr "Grocy is not set up yet, so this cannot be shown."
@@ -3450,6 +3630,10 @@ msgstr "In use by a running job"
 msgid "In use now"
 msgstr "In use now"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "inbox"
+msgstr "inbox"
+
 #: src/features/inbox/InboxLine.tsx
 msgid "Incomplete"
 msgstr "Incomplete"
@@ -3487,6 +3671,23 @@ msgstr "Installed"
 msgid "Installed (v{installed})"
 msgstr "Installed (v{installed})"
 
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Integration default"
+msgstr "Integration default"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Integration default ({defaultLayout})"
+msgstr "Integration default ({defaultLayout})"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Integration default ({defaultPrinter})"
+msgstr "Integration default ({defaultPrinter})"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Integration default (preset)"
+msgstr "Integration default (preset)"
+
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 msgid "Integration tabs"
 msgstr "Integration tabs"
@@ -3515,9 +3716,49 @@ msgstr "IPP address"
 msgid "IPP UUID"
 msgstr "IPP UUID"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is"
+msgstr "is"
+
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Is “TOP” next to the cross?"
 msgstr "Is “TOP” next to the cross?"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is at least"
+msgstr "is at least"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is at most"
+msgstr "is at most"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is greater than"
+msgstr "is greater than"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is less than"
+msgstr "is less than"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is none of"
+msgstr "is none of"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is not"
+msgstr "is not"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is not set"
+msgstr "is not set"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is one of"
+msgstr "is one of"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "is set"
+msgstr "is set"
 
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Is the print on the side with the cross?"
@@ -3592,6 +3833,7 @@ msgid "Keep finished jobs for (days)"
 msgstr "Keep finished jobs for (days)"
 
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Keep it"
 msgstr "Keep it"
 
@@ -3702,6 +3944,14 @@ msgstr "Label shape"
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Label size"
 msgstr "Label size"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "label type"
+msgstr "label type"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Label type"
+msgstr "Label type"
 
 #: src/features/archive/geometryRows.ts
 msgid "Label width"
@@ -3823,8 +4073,14 @@ msgstr "Later check passes on this sheet will print without their run line."
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Layout"
 msgstr "Layout"
+
+#. placeholder {0}: em(layout)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "layout {0}"
+msgstr "layout {0}"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Layout of {name}"
@@ -4042,6 +4298,8 @@ msgstr "Loading vendors…"
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/Integrations.tsx
 #: src/features/settings/Printers.tsx
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/sections.tsx
 #: src/features/settings/System.tsx
 #: src/features/sheets/backSide/BackSideDialog.tsx
@@ -4241,6 +4499,11 @@ msgstr "Menu"
 msgid "Message"
 msgstr "Message"
 
+#. placeholder {0}: source.display_name
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Migrated from {0} label settings"
+msgstr "Migrated from {0} label settings"
+
 #: src/features/sheets/SheetCodePanel.tsx
 msgctxt "back side"
 msgid "missing"
@@ -4250,6 +4513,10 @@ msgstr "missing"
 #: src/features/settings/PrinterForm.tsx
 msgid "Model"
 msgstr "Model"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "More copies"
+msgstr "More copies"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "More copies of {name}"
@@ -4267,9 +4534,26 @@ msgstr "More on labelyard.app"
 msgid "More: {label}"
 msgstr "More: {label}"
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Move down"
+msgstr "Move down"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Move up"
+msgstr "Move up"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "name"
+msgstr "name"
+
 #: src/features/settings/PrinterForm.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Name"
 msgstr "Name"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Name (optional)"
+msgstr "Name (optional)"
 
 #: src/features/settings/PrinterForm.tsx
 msgid "Name and host are required."
@@ -4286,6 +4570,10 @@ msgstr "Needs three readings. Recalculated 0.4 s after your last change."
 #: src/features/scan/GrocycodePage.tsx
 msgid "Never"
 msgstr "Never"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Never reached"
+msgstr "Never reached"
 
 #: src/features/archive/RemoveUnusedDialog.tsx
 msgid "never used"
@@ -4331,6 +4619,10 @@ msgstr "New code prefix (optional)"
 #: src/features/archive/ImportDialog.tsx
 msgid "New key"
 msgstr "New key"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "New rule"
+msgstr "New rule"
 
 #: src/features/calibration/CheckPrintDialog.tsx
 #: src/features/sheets/print/SheetPreview.tsx
@@ -4381,11 +4673,13 @@ msgstr "Next due"
 msgid "Next sheet"
 msgstr "Next sheet"
 
+#: src/features/settings/rules/useRuleWords.ts
 #: src/features/sheets/SheetDetail.tsx
 msgid "no"
 msgstr "no"
 
 #: src/features/settings/IppPrinterFields.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "No"
 msgstr "No"
@@ -4592,6 +4886,10 @@ msgstr "no purpose"
 #: src/features/archive/MarginPlacement.tsx
 msgid "No room for the QR here: the code is printed as text."
 msgstr "No room for the QR here: the code is printed as text."
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "No rules"
+msgstr "No rules"
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "No second pass. One cell holds the code and cannot take a label."
@@ -4876,6 +5174,10 @@ msgstr "Notes"
 msgid "Nothing answers at this path. Enter the base address, without /api."
 msgstr "Nothing answers at this path. Enter the base address, without /api."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Nothing changed yet."
+msgstr "Nothing changed yet."
+
 #. placeholder {0}: result.key
 #: src/features/archive/ImportDialog.tsx
 msgid "Nothing changed: {0} already has this geometry."
@@ -5123,6 +5425,10 @@ msgstr "On those printers a new sheet gets no sheet code in the margin: the prin
 msgid "On your printers"
 msgstr "On your printers"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "One decision per label to make: two decisions make two labels. Up to 4."
+msgstr "One decision per label to make: two decisions make two labels. Up to 4."
+
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "One extra pass: turn the sheet over and the hub prints the code on the back. No label is used."
 msgstr "One extra pass: turn the sheet over and the hub prints the code on the back. No label is used."
@@ -5130,6 +5436,10 @@ msgstr "One extra pass: turn the sheet over and the hub prints the code on the b
 #: src/features/sheets/errors.ts
 msgid "One of those cells is already in use. The sheet shows the current state."
 msgstr "One of those cells is already in use. The sheet shows the current state."
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "One ordered set of rules decides, for each label another app sends, whether it prints now, waits in the inbox or is not printed. The first rule that fits wins; everything else follows the integration's default."
+msgstr "One ordered set of rules decides, for each label another app sends, whether it prints now, waits in the inbox or is not printed. The first rule that fits wins; everything else follows the integration's default."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "One row per enabled page printer, with the tray its sheets use. Pick another tray on a row to check it."
@@ -5307,6 +5617,10 @@ msgstr "Opens the item in {appName} in a new tab."
 msgid "Operating system packages of the image are listed in its SBOM; their licence texts are in /usr/share/doc inside the image."
 msgstr "Operating system packages of the image are listed in its SBOM; their licence texts are in /usr/share/doc inside the image."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Operator"
+msgstr "Operator"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Optional: Snipe-IT, Grocy or Spoolman, so a scan finds the item and its label."
 msgstr "Optional: Snipe-IT, Grocy or Spoolman, so a scan finds the item and its label."
@@ -5342,6 +5656,14 @@ msgstr "Other types use the same backing design and cannot take the catalog's ch
 #: src/features/archive/errors.ts
 msgid "Other types use the same preprint preset and cannot take the catalog's change: {types}. Nothing was changed."
 msgstr "Other types use the same preprint preset and cannot take the catalog's change: {types}. Nothing was changed."
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Otherwise"
+msgstr "Otherwise"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Outcome"
+msgstr "Outcome"
 
 #: src/features/printers/flags.ts
 msgid "Output tray full"
@@ -5397,6 +5719,7 @@ msgid "Page printer (IPP)"
 msgstr "Page printer (IPP)"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Page printers"
 msgstr "Page printers"
 
@@ -5530,6 +5853,7 @@ msgid "Preprinted areas"
 msgstr "Preprinted areas"
 
 #: src/features/archive/PreprintZonesEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
 msgid "Preset"
 msgstr "Preset"
 
@@ -5555,6 +5879,7 @@ msgstr "Preview of {name}"
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Print"
 msgstr "Print"
@@ -5609,6 +5934,15 @@ msgstr "Print confirmation"
 msgid "Print Grocy's labels"
 msgstr "Print Grocy's labels"
 
+#. placeholder {0}: em(inbox)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Print in the {0}"
+msgstr "Print in the {0}"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Print in the inbox"
+msgstr "Print in the inbox"
+
 #: src/features/inbox/InboxPage.tsx
 #: src/features/sheets/SheetDetail.tsx
 #: src/shell/PrintToasts.tsx
@@ -5636,8 +5970,19 @@ msgid "Print margin code"
 msgstr "Print margin code"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Print now"
 msgstr "Print now"
+
+#. placeholder {0}: em(printer)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Print now on {0}"
+msgstr "Print now on {0}"
+
+#. placeholder {0}: em(defaultPrinter)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Print now on the {0}"
+msgstr "Print now on the {0}"
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Print on the back of the liner"
@@ -5674,6 +6019,13 @@ msgstr "Print pass {passNo} of {total}"
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Print probe page"
 msgstr "Print probe page"
+
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/stubs.tsx
+#: src/shell/labels.ts
+msgid "Print rules"
+msgstr "Print rules"
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Print sheet code"
@@ -5770,6 +6122,7 @@ msgstr "Printed, cell {n}"
 #: src/features/lookup/PrinterPicker.tsx
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 #: src/features/sheets/SheetCodePanel.tsx
@@ -5807,6 +6160,10 @@ msgstr "Printer is stopped"
 #: src/features/printers/TestPrintButton.tsx
 msgid "Printer is stopped: {reasons}"
 msgstr "Printer is stopped: {reasons}"
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Printer not available"
+msgstr "Printer not available"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Printer or sheet type?"
@@ -5955,8 +6312,13 @@ msgstr "Probe print on plain paper"
 msgid "Problem"
 msgstr "Problem"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "product"
+msgstr "product"
+
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Product"
 msgstr "Product"
 
@@ -5968,6 +6330,10 @@ msgstr "Product codes"
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Product ID or barcode."
 msgstr "Product ID or barcode."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Property"
+msgstr "Property"
 
 #: src/features/settings/sections.tsx
 msgid "Public URL"
@@ -6169,7 +6535,12 @@ msgstr "Recent warnings and errors"
 msgid "Recently opened"
 msgstr "Recently opened"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "recipe"
+msgstr "recipe"
+
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Recipe"
 msgstr "Recipe"
 
@@ -6214,6 +6585,7 @@ msgid "Release to reload"
 msgstr "Release to reload"
 
 #: src/features/notifications/NotificationCentre.tsx
+#: src/features/settings/rules/parts.tsx
 #: src/shell/PhoneMenu.tsx
 #: src/shell/UpdateNotice.tsx
 msgid "Reload"
@@ -6238,6 +6610,7 @@ msgstr "Reloading…"
 
 #: src/features/calibration/ReadingsHelper.tsx
 #: src/features/inbox/InboxLine.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Remove"
 msgstr "Remove"
 
@@ -6256,6 +6629,16 @@ msgstr "Remove <0>{variableName}</0> from the container; it no longer works once
 #: src/features/printers/RollColourPrompt.tsx
 msgid "Remove colour"
 msgstr "Remove colour"
+
+#. placeholder {0}: index + 1
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Remove condition {0}"
+msgstr "Remove condition {0}"
+
+#. placeholder {0}: index + 1
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Remove decision {0}"
+msgstr "Remove decision {0}"
 
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Remove reading {n}"
@@ -6511,6 +6894,15 @@ msgstr "Round labels must be as high as they are wide."
 msgid "Rows"
 msgstr "Rows"
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Rule enabled"
+msgstr "Rule enabled"
+
+#. placeholder {0}: existing.name
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Rule: {0}"
+msgstr "Rule: {0}"
+
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Rulers with a tick every 0.5 mm run along every gap line on all four edges of the grid."
 msgstr "Rulers with a tick every 0.5 mm run along every gap line on all four edges of the grid."
@@ -6577,6 +6969,10 @@ msgstr "Save printer"
 #: src/features/settings/AccessKeys.tsx
 msgid "Save printers"
 msgstr "Save printers"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Save rule"
+msgstr "Save rule"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "Save webhook key"
@@ -6822,6 +7218,9 @@ msgstr "Set up this hub"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/integrations/IntegrationsOverview.tsx
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/stubs.tsx
 #: src/features/settings/SettingsPage.tsx
 #: src/shell/labels.ts
 msgid "Settings"
@@ -6964,12 +7363,18 @@ msgstr "Sheet print"
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/print/SheetChoice.tsx
 #: src/features/sheets/SheetDetail.tsx
 #: src/features/sheets/SheetsPage.tsx
 msgid "Sheet type"
 msgstr "Sheet type"
+
+#. placeholder {0}: em(sheetType)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "sheet type {0}"
+msgstr "sheet type {0}"
 
 #: src/features/archive/ArchivePage.tsx
 msgid "Sheet types"
@@ -7290,6 +7695,10 @@ msgstr "Starting the camera…"
 msgid "Starts every sheet code, for example L4736."
 msgstr "Starts every sheet code, for example L4736."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "starts with"
+msgstr "starts with"
+
 #: src/features/archive/ArchivePage.tsx
 #: src/features/printers/wiring.tsx
 #: src/features/settings/IppPrinterFields.tsx
@@ -7338,7 +7747,12 @@ msgstr "Still off after the check print?"
 msgid "Still off after the check print? The card under Current values says whether to calibrate again or to correct the sheet type."
 msgstr "Still off after the check print? The card under Current values says whether to calibrate again or to correct the sheet type."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "stock entry"
+msgstr "stock entry"
+
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Stock entry"
 msgstr "Stock entry"
 
@@ -7455,6 +7869,7 @@ msgid "Tape printer"
 msgstr "Tape printer"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "Tape printers"
 msgstr "Tape printers"
 
@@ -7492,6 +7907,15 @@ msgstr "Test print"
 #: src/features/printers/TestPrintButton.tsx
 msgid "Test print sent."
 msgstr "Test print sent."
+
+#: src/features/settings/rules/RulesPage.tsx
+#: src/features/settings/rules/stubs.tsx
+msgid "Test rules"
+msgstr "Test rules"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Test this rule"
+msgstr "Test this rule"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Testing…"
@@ -7732,6 +8156,10 @@ msgstr "The cells could not be resolved."
 #: src/features/sheets/SheetDetail.tsx
 msgid "The cells could not be un-marked."
 msgstr "The cells could not be un-marked."
+
+#: src/features/settings/rules/RulesPage.tsx
+msgid "The change could not be saved."
+msgstr "The change could not be saved."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "The check could not be run."
@@ -8655,6 +9083,27 @@ msgstr "The roll could not be read."
 msgid "The roll was changed"
 msgstr "The roll was changed"
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "The rule could not be saved."
+msgstr "The rule could not be saved."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "The rule stops deciding. Labels it caught fall through to the next rule that fits, or to the default."
+msgstr "The rule stops deciding. Labels it caught fall through to the next rule that fits, or to the default."
+
+#: src/features/settings/rules/stubs.tsx
+msgid "The rule tester is not available yet."
+msgstr "The rule tester is not available yet."
+
+#: src/features/settings/rules/parts.tsx
+msgid "The rules changed. Reload."
+msgstr "The rules changed. Reload."
+
+#: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RulesPage.tsx
+msgid "The rules could not be loaded."
+msgstr "The rules could not be loaded."
+
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The saved correction was measured on this same type, so a pitch error would be absorbed into it. Print a check page on another sheet type first."
 msgstr "The saved correction was measured on this same type, so a pitch error would be absorbed into it. Print a check page on another sheet type first."
@@ -8693,9 +9142,17 @@ msgstr "The server cannot be reached."
 msgid "The server did not accept this ({code})."
 msgstr "The server did not accept this ({code})."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "The server did not accept this condition. Check it and try again."
+msgstr "The server did not accept this condition. Check it and try again."
+
 #: src/features/archive/errors.ts
 msgid "The server did not accept this value. {what} ({reason})."
 msgstr "The server did not accept this value. {what} ({reason})."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "The server did not accept this. Check the field and try again."
+msgstr "The server did not accept this. Check the field and try again."
 
 #: src/features/archive/ImportDialog.tsx
 msgid "The server refused the file: it is larger than 64 KB."
@@ -8932,6 +9389,10 @@ msgstr "The vertical pitch"
 msgid "The vertical pitch must not be smaller than the label height."
 msgstr "The vertical pitch must not be smaller than the label height."
 
+#: src/features/settings/rules/stubs.tsx
+msgid "The webhook call log is not available yet."
+msgstr "The webhook call log is not available yet."
+
 #: src/features/calibration/guide/StillOff.tsx
 msgid "The whole page is off by the same shift"
 msgstr "The whole page is off by the same shift"
@@ -8943,6 +9404,10 @@ msgstr "Theme"
 #: src/shell/ThemeSwitch.tsx
 msgid "Theme: {chosen}. Switch to {next}"
 msgstr "Theme: {chosen}. Switch to {next}"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Then"
+msgstr "Then"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/calibration/CalibrationPage.tsx
@@ -9065,6 +9530,10 @@ msgstr "This hub has no admin key. Create the first one on the machine that runs
 #: src/features/about/AboutPage.tsx
 msgid "This hub is free software under the GNU Affero General Public License, version 3 or later. You can get the source of exactly this version at any time."
 msgstr "This hub is free software under the GNU Affero General Public License, version 3 or later. You can get the source of exactly this version at any time."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This integration does not offer this layout."
+msgstr "This integration does not offer this layout."
 
 #: src/features/calibration/errors.ts
 msgid "This is a tape printer. Calibration is only for page printers."
@@ -9216,6 +9685,10 @@ msgstr "This printer cannot print PDF, which the hub needs for sheets."
 msgid "This printer cannot use that tray now: shown on its default tray."
 msgstr "This printer cannot use that tray now: shown on its default tray."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This printer does not exist any more. Choose another one."
+msgstr "This printer does not exist any more. Choose another one."
+
 #: src/features/printers/PrinterDetail.tsx
 msgid "This printer does not exist."
 msgstr "This printer does not exist."
@@ -9244,6 +9717,10 @@ msgstr "This printer may be a different device now. An admin has to confirm it o
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "This printer reports no trays, so it cannot print the ID label."
 msgstr "This printer reports no trays, so it cannot print the ID label."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This rule says"
+msgstr "This rule says"
 
 #: src/features/settings/SettingField.tsx
 msgid "This secret is saved for the old URL. Enter it again to use the new URL."
@@ -9277,6 +9754,10 @@ msgstr "This sheet takes {total} check passes. This is pass 1, on a fresh sheet:
 msgid "This sheet takes one check pass: the check page uses up the sheet."
 msgstr "This sheet takes one check pass: the check page uses up the sheet."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This sheet type does not exist any more. Choose another one."
+msgstr "This sheet type does not exist any more. Choose another one."
+
 #: src/features/calibration/SuggestionCard.tsx
 msgid "This sheet type has a newer version than the one the check print was made for. Print a new check page and read it again."
 msgstr "This sheet type has a newer version than the one the check print was made for. Print a new check page and read it again."
@@ -9292,6 +9773,10 @@ msgstr "This sheet type has too many labels for a probe page."
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "This sheet type is archived or no longer exists. Grocy labels for it are refused."
 msgstr "This sheet type is archived or no longer exists. Grocy labels for it are refused."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This sheet type is archived. Choose another one."
+msgstr "This sheet type is archived. Choose another one."
 
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "This sheet type is archived. It offers no new sheets, but the sheets you have keep printing."
@@ -9744,6 +10229,10 @@ msgstr "Username"
 msgid "Usually public."
 msgstr "Usually public."
 
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Value"
+msgstr "Value"
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Values from the readings of {typeName} v{version}, not the sheet type chosen above."
 msgstr "Values from the readings of {typeName} v{version}, not the sheet type chosen above."
@@ -9759,6 +10248,10 @@ msgstr "Values from the readings of {typeName} v{version}, print #{run}."
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Values from the readings of {typeName} v{version}."
 msgstr "Values from the readings of {typeName} v{version}."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Values, one per line"
+msgstr "Values, one per line"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/CatalogTab.tsx
@@ -9911,6 +10404,11 @@ msgstr "Web"
 msgid "Webhook key"
 msgstr "Webhook key"
 
+#: src/features/settings/rules/stubs.tsx
+#: src/shell/labels.ts
+msgid "Webhook log"
+msgstr "Webhook log"
+
 #: src/features/settings/AccessKeys.tsx
 msgid "Webhooks"
 msgstr "Webhooks"
@@ -9927,6 +10425,10 @@ msgstr "What changed"
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "What did you see?"
 msgstr "What did you see?"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "What happens"
+msgstr "What happens"
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "What the cells show"
@@ -9963,6 +10465,10 @@ msgstr "What was printed on this cell could not be read."
 #: src/features/jobs/JobDetail.tsx
 msgid "What went wrong"
 msgstr "What went wrong"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "When"
+msgstr "When"
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "When you activate a new sheet, the hub asks you to turn it over and prints the code on the back of the liner. One extra pass through the printer."
@@ -10055,11 +10561,13 @@ msgstr "y"
 msgid "Yellow"
 msgstr "Yellow"
 
+#: src/features/settings/rules/useRuleWords.ts
 #: src/features/sheets/SheetDetail.tsx
 msgid "yes"
 msgstr "yes"
 
 #: src/features/settings/IppPrinterFields.tsx
+#: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Yes"
 msgstr "Yes"

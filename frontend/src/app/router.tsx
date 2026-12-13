@@ -35,6 +35,9 @@ import { AssetPage, LocPage, LookupPage, ProductPage, SpoolPage } from "../featu
 import { AccessKeys } from "../features/settings/AccessKeys";
 import { IntegrationsOverview } from "../features/settings/integrations/IntegrationsOverview";
 import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/settings/integrations/IntegrationSettingsPage";
+import { RuleEditor } from "../features/settings/rules/RuleEditor";
+import { RulesPage } from "../features/settings/rules/RulesPage";
+import { RuleTesterRoute, WebhookLogRoute } from "../features/settings/rules/stubs";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";
@@ -262,8 +265,12 @@ const routeTree = rootRoute.addChildren([
     settingsChild("/integrations", IntegrationsOverview),
     settingsChild("/integrations/$app", IntegrationSettingsIndex),
     settingsChild("/integrations/$app/$tab", IntegrationSettingsPage),
+    settingsChild("/rules", RulesPage),
+    settingsChild("/rules/test", RuleTesterRoute),
+    settingsChild("/rules/$integration/$rule", RuleEditor),
     settingsChild("/access", AccessKeys),
     settingsChild("/jobs", Jobs),
+    settingsChild("/webhook-log", WebhookLogRoute),
     settingsChild("/system", System),
   ]),
   sheetsRoute,

@@ -32,7 +32,7 @@ describe("PhoneMenu", () => {
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("an admin menu lists every sidebar entry and the six settings sections", async () => {
+  it("an admin menu lists every sidebar entry and the eight settings sections", async () => {
     mockApi({});
     await renderApp({ path: "/", info: { features: FEATURES } });
     const menu = await open();
@@ -48,7 +48,7 @@ describe("PhoneMenu", () => {
       calibration: "Calibration", asn: "Paperless ASN", kept: "Kept / Hangar / Grocy",
     };
     for (const id of expected) expect(names).toContain(labelOf[id]);
-    expect(names).toEqual(expect.arrayContaining(["General", "Printers", "Integrations", "Access and keys", "Jobs", "System"]));
+    expect(names).toEqual(expect.arrayContaining(["General", "Printers", "Integrations", "Print rules", "Access and keys", "Jobs", "Webhook log", "System"]));
     expect(names.filter((n) => n === "Jobs")).toHaveLength(2);
   });
 
