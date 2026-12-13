@@ -4062,6 +4062,11 @@ export interface components {
              */
             outcome: "parked" | "merged" | "refused";
             /**
+             * Reason
+             * @description Why a line was refused; null otherwise.
+             */
+            reason?: ("inbox_full" | "integration_unknown_app" | "app-lookup-not-found" | "integration_not_configured") | null;
+            /**
              * Snapshot Complete
              * @description Null for a line that was refused or whose stored line is gone.
              */

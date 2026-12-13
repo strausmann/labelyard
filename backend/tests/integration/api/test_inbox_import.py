@@ -18,6 +18,7 @@ from app.inbox.legacy_cart import (
     legacy_content_type,
 )
 from app.models.inbox import InboxIdempotency
+from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
 from app.services.lookup_service import LookupFailedError
 
 from tests.integration.api.inbox_support import FAKE_APP, all_items, count, item, revision
@@ -72,11 +73,8 @@ async def test_import_looks_up_and_merges_by_identity(inbox_hub) -> None:
     assert lines["17"].copies == 3
     assert lines["18"].snapshot is not None
     assert lines["18"].snapshot["title"] == "Item 18"  # the looked-up title, not the old name
-    assert (lines["18"].origin, lines["18"].origin_detail, lines["18"].refreshable) == (
-        "ui",
-        None,
-        True,
-    )
+    assert lines["18"].origin == "api"  # a key-driven import (the session case is below)
+    assert lines["18"].refreshable is True
 
 
 @pytest.mark.parametrize(
@@ -221,3 +219,121 @@ async def test_the_mapping_matches_the_frontend_constants() -> None:
     assert legacy_content_type("spoolman", "gone") == SPOOL_CLASSIC
     assert legacy_content_type("snipeit", "spool_tower").value == "spool_tower"
     assert legacy_content_type("grocy", "gone").value == default
+
+
+# ------------------------------------------------------------- fix round 1
+
+
+async def _key_id(name: str) -> str:
+    import app.db.engine as engine_module
+    from app.models.api_key import ApiKey
+    from sqlalchemy import select
+
+    async with engine_module.async_session() as s:
+        return str((await s.execute(select(ApiKey.id).where(ApiKey.name == name))).scalar_one())  # type: ignore[arg-type]
+
+
+async def test_an_import_cannot_touch_the_add_routes_records(inbox_hub) -> None:
+    add_headers = await inbox_hub.make_key("inbox", name="adder")
+    key_id = await _key_id("adder")
+    read_headers = await inbox_hub.make_key("read")
+    # The import uses the adder's key id as its device id: same text as the add route's caller.
+    imported = await _import(inbox_hub, read_headers, [line("5")], device_id=key_id)
+    assert imported.status_code == 200, imported.text
+    added = await inbox_hub.post(
+        [
+            {
+                "layout": {"kind": "content_type", "content_type": "qr_one_line"},
+                "data": {"title": "x"},
+                "idempotency_key": f"{FAKE_APP}:5",
+            }
+        ],
+        add_headers,
+    )
+    assert added.status_code == 200, added.text  # no spurious idempotency_conflict
+    assert added.json()["results"][0]["duplicate"] is False
+    # And the reverse: an add record never makes an import a duplicate or a conflict.
+    again = await _import(inbox_hub, read_headers, [line("5")], device_id=key_id)
+    assert again.status_code == 200
+    assert again.json()["results"][0]["duplicate"] is True  # its own earlier import
+
+
+async def test_an_add_record_does_not_abort_an_import(inbox_hub) -> None:
+    add_headers = await inbox_hub.make_key("inbox", name="adder2")
+    key_id = await _key_id("adder2")
+    await inbox_hub.post(
+        [
+            {
+                "layout": {"kind": "content_type", "content_type": "qr_one_line"},
+                "data": {"title": "x"},
+                "idempotency_key": f"{FAKE_APP}:7",
+            }
+        ],
+        add_headers,
+    )
+    read_headers = await inbox_hub.make_key("read")
+    response = await _import(inbox_hub, read_headers, [line("7")], device_id=key_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["results"][0]["duplicate"] is False
+
+
+async def test_import_origin_is_api_with_the_key_name_for_a_key(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("read", name="migrator")
+    response = await _import(inbox_hub, headers, [line("1")])
+    assert response.status_code == 200, response.text
+    [stored] = await all_items()
+    assert (stored.origin, stored.origin_detail) == ("api", "migrator")
+
+
+async def test_import_origin_is_ui_for_a_session(inbox_hub) -> None:
+    from app.auth.dependencies import AuthContext
+    from app.auth.scope_deps import require_read
+
+    inbox_hub.app.dependency_overrides[require_read] = lambda: AuthContext(
+        source="pangolin-bypass", scope="read", api_key_id=None, ip="127.0.0.1"
+    )
+    try:
+        response = await inbox_hub.client.post(
+            "/api/v1/inbox/import", json={"device_id": DEVICE, "lines": [line("1")]}
+        )
+    finally:
+        inbox_hub.app.dependency_overrides.pop(require_read, None)
+    assert response.status_code == 200, response.text
+    [stored] = await all_items()
+    assert (stored.origin, stored.origin_detail) == ("ui", None)
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (None, "integration_unknown_app"),
+        (AppLookupNotFoundError("x"), "app-lookup-not-found"),
+        (IntegrationNotConfiguredError("x"), "integration_not_configured"),
+    ],
+)
+async def test_an_unknown_item_is_refused_per_line(
+    inbox_hub, failure: Exception | None, reason: str
+) -> None:
+    headers = await inbox_hub.make_key("read")
+    if failure is None:  # an app no plugin serves
+        response = await _import(inbox_hub, headers, [line("9", app="nosuchapp")])
+    else:
+        inbox_hub.plugin.behaviour = failure
+        response = await _import(inbox_hub, headers, [line("9")])
+    assert response.status_code == 200, response.text
+    [result] = response.json()["results"]
+    assert (result["outcome"], result["reason"], result["item_id"]) == ("refused", reason, None)
+    assert await all_items() == []
+    assert await count(InboxIdempotency) == 0  # a retry may succeed once the source knows it
+
+
+async def test_a_refused_line_does_not_stop_the_others(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("read")
+    inbox_hub.plugin.behaviour = lambda ident: (_ for _ in ()).throw(
+        AppLookupNotFoundError("x") if ident == "bad" else LookupFailedError("down")
+    )
+    response = await _import(inbox_hub, headers, [line("bad"), line("ok")])
+    assert response.status_code == 200, response.text
+    first, second = response.json()["results"]
+    assert (first["outcome"], first["reason"]) == ("refused", "app-lookup-not-found")
+    assert (second["outcome"], second["snapshot_complete"]) == ("parked", False)  # source down

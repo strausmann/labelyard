@@ -661,26 +661,44 @@ def _import_prepare(body: InboxImportRequest) -> list[_ImportLine]:
                 name=item.name,
                 layout=legacy_layout(item.app, item.content_type),
                 copies=min(MAX_COPIES, max(1, item.copies)),
+                # The "import" prefix keeps these records out of the add route's namespace
+                # (``<caller>:<key>``): a device id can equal an API key id or an auth source.
                 # One record per device, app and id, so two tabs or a retry import once. The
                 # hash is the identity too: the same line with other copies is still the same
                 # line, never a conflict.
-                scope=scope_key(body.device_id, f"{item.app}:{item.id}"),
+                scope=scope_key("import", f"{body.device_id}:{item.app}:{item.id}"),
                 body_hash=request_hash({"app": item.app, "id": item.id}),
             )
         )
     return prepared
 
 
-def _import_line(p: _ImportLine, found: LabelData | Exception | None) -> NewLabelLine:
-    """A looked-up line, or (any lookup failure) the name only, incomplete (B31)."""
-    complete = isinstance(found, LabelData)
+_IMPORT_REFUSALS: tuple[tuple[type[Exception], str], ...] = (
+    (UnknownAppError, "integration_unknown_app"),  # before LookupFailedError: its subclass
+    (AppLookupNotFoundError, "app-lookup-not-found"),
+    (IntegrationNotConfiguredError, "integration_not_configured"),
+)
+
+
+def _import_refusal(found: LabelData | Exception | None) -> str | None:
+    """Why a looked-up line is refused: the source does not know it (nothing is stored)."""
+    if isinstance(found, Exception):
+        for cls, code in _IMPORT_REFUSALS:
+            if isinstance(found, cls):
+                return code
+    return None
+
+
+def _import_line(
+    p: _ImportLine,
+    found: LabelData | Exception | None,
+    *,
+    origin: str,
+    origin_detail: str | None,
+) -> NewLabelLine:
+    """A looked-up line; when the source is down (only then) the name only, incomplete (B31)."""
     if isinstance(found, Exception) and not isinstance(
-        found,
-        AppLookupNotFoundError
-        | IntegrationNotConfiguredError
-        | UnknownAppError
-        | LookupFailedError
-        | LookupDeadlineError,
+        found, LookupFailedError | LookupDeadlineError
     ):
         raise found  # not a lookup error class: a bug, answered 500 and logged
     return NewLabelLine(
@@ -690,9 +708,9 @@ def _import_line(p: _ImportLine, found: LabelData | Exception | None) -> NewLabe
         snapshot=_snapshot(found if isinstance(found, LabelData) else {"title": p.name}),
         copies=p.copies,
         refreshable=True,
-        origin="ui",
-        origin_detail=None,
-        snapshot_complete=complete,
+        origin=origin,
+        origin_detail=origin_detail,
+        snapshot_complete=isinstance(found, LabelData),
     )
 
 
@@ -786,11 +804,20 @@ async def import_cart(
             done.outcomes[p.index] = _duplicate(hit)
     todo = [p for p in prepared if p.index not in done.outcomes]
     lines: dict[int, NewLabelLine] = {}
+    reasons: dict[int, str] = {}
     if todo:
         wanted = {(p.app, p.identifier): None for p in todo}
         charge_lookup_fan_out(auth, len(wanted))
         found = await _fetch_all(wanted)
-        lines = {p.index: _import_line(p, found.get((p.app, p.identifier))) for p in todo}
+        origin, origin_detail = await _origin(session, auth)
+        for p in todo:
+            result = found.get((p.app, p.identifier))
+            reason = _import_refusal(result)
+            if reason is not None:
+                reasons[p.index] = reason
+            else:
+                lines[p.index] = _import_line(p, result, origin=origin, origin_detail=origin_detail)
+        todo = [p for p in todo if p.index in lines]
         limits = InboxLimits.from_store(state.settings_store)
         written = await _import_write(session, todo, lines, limits)
         written.outcomes = {**done.outcomes, **written.outcomes}
@@ -800,7 +827,7 @@ async def import_cart(
     results: list[InboxImportResult] = []
     for p in prepared:
         outcome = done.outcomes.get(p.index)
-        if outcome is None:  # refused: the inbox was full
+        if outcome is None:  # refused: the source does not know it, or the inbox was full
             results.append(
                 InboxImportResult(
                     index=p.index,
@@ -808,6 +835,7 @@ async def import_cart(
                     item_id=None,
                     duplicate=False,
                     snapshot_complete=None,
+                    reason=reasons.get(p.index, "inbox_full"),  # type: ignore[arg-type]
                 )
             )
             continue

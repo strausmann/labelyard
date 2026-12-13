@@ -121,6 +121,15 @@ class InboxImportResult(BaseModel):
     snapshot_complete: bool | None = Field(
         description="Null for a line that was refused or whose stored line is gone."
     )
+    reason: (
+        Literal[
+            "inbox_full",
+            "integration_unknown_app",
+            "app-lookup-not-found",
+            "integration_not_configured",
+        ]
+        | None
+    ) = Field(default=None, description="Why a line was refused; null otherwise.")
 
 
 class InboxImportResponse(BaseModel):
