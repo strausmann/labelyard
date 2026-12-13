@@ -709,3 +709,46 @@ async def test_item_ref_and_data_source_payload_keys_are_readable_by_1_7_1() -> 
         assert job.payload["label_data"]["source_app"] == "grocy"
         parsed = v171.TapeJobPayload.model_validate(job.payload)
         assert parsed.label_data["source_app"] == "grocy"
+
+
+# ---------------------------------------------------------------- P3 Task 11: inbox sheet keys
+async def test_cell_data_source_payload_key_is_readable_by_1_7_1() -> None:
+    """A page job printed from the inbox carries ``data_source`` on each cell (plan review I3).
+
+    1.7.1 reads a cell through ``SheetCellPayload`` (``extra="ignore"``), so the key is dropped
+    there; ``jobs.data_source`` is a column its schema never saw (the downgrade migration drops
+    it). The key is built by the production builder with an item that came from a fallback.
+    """
+    info = sps._TypeInfo(
+        key="acme-48", label="ACME48", id_title="Acme ACME48", allow_qr=True, geometry=G48
+    )
+    page = ReservedPage(
+        job_id=uuid4(),
+        sheet_id=uuid4(),
+        sheet_code="ACME48-0001",
+        type_version_id=uuid4(),
+        assignments=[CellAssignment(cell=2, item_index=0, source="grocy", purpose="x", ref="r")],
+        id_cell=None,
+        margin_id=False,
+        hw_margin_cells=[],
+    )
+    item = sps.ResolvedItem(
+        label=LabelData(source_app="grocy", title="Drill", primary_id="T-1", qr_payload="x"),
+        content_type=ContentType.QR_TWO_LINES,
+        meta=ItemMeta(source="grocy", purpose="x", ref="r", data_source="snapshot_fallback"),
+        lookup=None,
+    )
+    raw = sps._page_payload(
+        page,
+        [item],
+        info,
+        tray="auto",
+        render_dpi=600,
+        calibration=None,
+        scan=lambda code: f"https://hub.example.invalid/s/{code}",
+    ).model_dump(mode="json")
+
+    assert raw["detail"]["cells"][0]["data_source"] == "snapshot_fallback"
+    read = _read_by_1_7_1(raw)
+    detail = v171.SheetPageDetail.model_validate(read.detail)
+    assert [c.cell for c in detail.cells] == [2]

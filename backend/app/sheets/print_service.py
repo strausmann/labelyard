@@ -30,7 +30,7 @@ import logging
 import threading
 import traceback
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
@@ -357,6 +357,32 @@ class ResolvedItem:
     lookup: PrintLookupRequest | None
 
 
+@dataclass(frozen=True)
+class ItemHint:
+    """What the print inbox knows about one raw item that the item itself cannot carry (P3).
+
+    ``source_app`` is the ``label_data.source_app`` of the cell (a raw item gets ``manual``
+    otherwise); ``from_lookup``: the data comes from a lookup source, so a spool layout without
+    spool data falls back to ``spool_basic`` as it does for a lookup item (#503);
+    ``data_source``: where the data came from, kept on the cell (``fresh``, ``stored``,
+    ``snapshot``, ``snapshot_fallback``).
+    """
+
+    source_app: str
+    from_lookup: bool = False
+    data_source: str | None = None
+
+
+_DATA_SOURCE_RANK = {"fresh": 0, "stored": 1, "snapshot": 2, "snapshot_fallback": 3}
+
+
+def worst_data_source(values: Iterable[str | None]) -> str | None:
+    """The worst of ``values`` (``snapshot_fallback`` > ``snapshot`` > ``stored`` > ``fresh``),
+    what a page job holding several lines stores; ``None`` when no cell has one."""
+    known = [v for v in values if v in _DATA_SOURCE_RANK]
+    return max(known, key=lambda v: _DATA_SOURCE_RANK[v]) if known else None
+
+
 def default_purpose(title: str | None, primary_id: str | None) -> str:
     """A cell's purpose when the request gave none: the title, else the primary id, cleaned and
     cut to 120, never refused (OC-43). One rule for the print and for the retry of an old
@@ -419,7 +445,11 @@ def _lookup_error(exc: Exception, index: int) -> ItemLookupFailedError | None:
 
 
 async def resolve_items(
-    items: Sequence[SheetItem], lookup: AppLookupService, *, source_app: str = "manual"
+    items: Sequence[SheetItem],
+    lookup: AppLookupService,
+    *,
+    source_app: str = "manual",
+    item_hints: Sequence[ItemHint] | None = None,
 ) -> list[ResolvedItem]:
     """Label data and record keeping per item, in request order.
 
@@ -458,11 +488,11 @@ async def resolve_items(
         )
     )
 
-    def raw_label(item: SheetItem) -> LabelData:
+    def raw_label(index: int, item: SheetItem) -> LabelData:
         assert item.data is not None  # the schema: exactly one of data and lookup
         raw = item.data
         return LabelData(
-            source_app=source_app,
+            source_app=source_app if item_hints is None else item_hints[index].source_app,
             title=raw.title,
             primary_id=raw.primary_id,
             qr_payload=raw.qr_payload,
@@ -472,8 +502,8 @@ async def resolve_items(
         )
 
     results: list[LabelData | BaseException] = [
-        raw_label(it) if it.lookup is None else fetched[(it.lookup.app, it.lookup.identifier)]
-        for it in items
+        raw_label(i, it) if it.lookup is None else fetched[(it.lookup.app, it.lookup.identifier)]
+        for i, it in enumerate(items)
     ]
     resolved: list[ResolvedItem] = []
     for index, (item, result) in enumerate(zip(items, results, strict=True)):
@@ -496,8 +526,11 @@ async def resolve_items(
             result = _capped_lookup_label(result, index)
         # #503: a spool layout for a looked-up spool without spool data is drawn as spool_basic, as
         # a tape print draws it; data the client sent itself is never replaced.
+        hint = None if item_hints is None else item_hints[index]
         drawn_as, fallback = content_type_for_data(
-            item.content_type, result, from_lookup=item.lookup is not None
+            item.content_type,
+            result,
+            from_lookup=item.lookup is not None or (hint is not None and hint.from_lookup),
         )
         resolved.append(
             ResolvedItem(
@@ -510,6 +543,7 @@ async def resolve_items(
                     content_type=drawn_as,
                     label_data=result.model_dump(mode="json"),  # what the cell keeps (#248)
                     fallback=fallback,
+                    data_source=None if hint is None else hint.data_source,
                 ),
                 lookup=item.lookup,
             )
@@ -1205,6 +1239,7 @@ async def preview(
     renderer: CellRenderer,
     language: str | None,
     viewer: AuthContext | None = None,
+    item_hints: Sequence[ItemHint] | None = None,
 ) -> SheetPreview:
     """The plan and the pictures of a sheet print, written nowhere.
 
@@ -1216,6 +1251,7 @@ async def preview(
     before anything is read or planned), tray, sheets and the plan (only the item count is
     needed), then the integration lookups, then the pictures. A refused request makes no lookup.
     ``language`` is the hub's ``general.language``; it picks the feed-direction mark's text.
+    ``item_hints``: the print inbox's facts about each raw item (see ``ItemHint``), in item order.
 
     No database connection is held while the lookups run or the pictures are drawn (R10-1): the
     reads happen in one short session before them, the reprint hints in another one after.
@@ -1259,7 +1295,9 @@ async def preview(
                     row.cell_no: (row.state, row.purpose)
                     for row in await repo.cells_of(session, sheet_id)
                 }
-    items = await resolve_items(request.items, lookup)
+    items = await resolve_items(
+        request.items, lookup, item_hints=None if item_hints is None else list(item_hints[:placed])
+    )
     withheld: set[int] = set()
     if viewer is not None:
         items, withheld = _items_for_viewer(items, viewer)
@@ -1392,6 +1430,7 @@ class PageQueue(Protocol):
         api_key_id: UUID | None,
         source_ip: str | None,
         job_id: UUID | None = None,
+        data_source: str | None = None,
     ) -> UUID: ...
 
     async def submit_stored_page_job(
@@ -1645,6 +1684,7 @@ def _cell_payload(
         ref=item.meta.ref,
         requested_content_type=item.content_type,
         content_type_fallback=item.meta.fallback,
+        data_source=item.meta.data_source,
     )
 
 
@@ -1829,6 +1869,14 @@ def _printed_page(page: ReservedPage) -> PrintedPage:
     )
 
 
+def _data_source_kwargs(page: ReservedPage, items: Sequence[ResolvedItem]) -> dict[str, str]:
+    """``data_source`` of a page job: the worst of its cells, or nothing for a page without one."""
+    worst = worst_data_source(
+        items[a.item_index].meta.data_source for a in page.assignments if a.item_index is not None
+    )
+    return {} if worst is None else {"data_source": worst}
+
+
 async def _queue_pages(
     session_factory: async_sessionmaker[AsyncSession],
     session: AsyncSession,
@@ -1902,12 +1950,16 @@ async def _queue_pages(
                         printer.id, payload, api_key_id=api_key_id, job_id=page.job_id
                     )
                 else:
+                    # Only a page with inbox lines names its data source: any other queue call
+                    # is exactly what it was.
+                    extra = _data_source_kwargs(page, items)
                     await queue.submit_page_job(
                         printer.id,
                         payload,
                         api_key_id=api_key_id,
                         source_ip=source_ip,
                         job_id=page.job_id,
+                        **extra,
                     )
             except KeyError:
                 raise PrinterUnavailableError() from None
@@ -1944,6 +1996,7 @@ async def print_sheets(
     job_id: UUID | None = None,
     source_app: str = "manual",
     retry_of: UUID | None = None,
+    item_hints: Sequence[ItemHint] | None = None,
 ) -> SheetPrintResponse:
     """Print the items onto sheets: one page job per planned page, one batch for all of them.
 
@@ -1951,7 +2004,8 @@ async def print_sheets(
     reservation takes the id, the hand-off swaps the row's payload, and a failure frees the
     cell unless the row already is a queued page. A run prints one sheet, so one page.
     ``source_app`` reaches the label data of raw items. ``retry_of`` (with ``job_id``): the
-    id of the failed Grocy label this run repeats, kept in the page payload.
+    id of the failed Grocy label this run repeats, kept in the page payload. ``item_hints``: the
+    print inbox's facts about each raw item (see ``ItemHint``), in item order.
 
     Order: printer kind, tray and the calibration snapshot (once, before anything is reserved),
     a dry plan for the cheap refusals, the integration lookups, the per-item check against the
@@ -1991,7 +2045,12 @@ async def print_sheets(
         # plans exactly the placed ones, so a changed sheet still answers ``plan_changed``.
         request = request.model_copy(update={"items": request.items[:placed]})
         await session.commit()  # no read transaction stays open while the lookups run
-        items = await resolve_items(request.items, lookup, source_app=source_app)
+        items = await resolve_items(
+            request.items,
+            lookup,
+            source_app=source_app,
+            item_hints=None if item_hints is None else list(item_hints[:placed]),
+        )
         await asyncio.to_thread(_check_plan_items, dry.pages, items, facts.render_dpi, scan)
 
         expected = (
@@ -2863,6 +2922,7 @@ def _retry_meta(cell: SheetCellPayload) -> ItemMeta:
         label_data=cell.label_data,
         drawn=(cell.content_type.value, cell.mapped),
         fallback=cell.content_type_fallback,
+        data_source=cell.data_source,
     )
 
 

@@ -117,6 +117,11 @@ def _claimed(row: InboxItem) -> ClaimedLine:
     )
 
 
+def claimed_view(row: InboxItem) -> ClaimedLine:
+    """A frozen copy of ``row`` for a read-only caller (a preview: no claim is taken)."""
+    return _claimed(row)
+
+
 def _release(row: InboxItem) -> None:
     row.claim_id = None
     row.claimed_until = None

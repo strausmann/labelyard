@@ -125,6 +125,7 @@ from app.api.routes.capabilities import router as capabilities_router
 from app.api.routes.inbox import router as inbox_router
 from app.api.routes.inbox_preview import router as inbox_preview_router
 from app.api.routes.inbox_print import router as inbox_print_router
+from app.api.routes.inbox_sheet import router as inbox_sheet_router
 from app.api.routes.preprint_presets import router as preprint_presets_router
 from app.api.routes.print import render_router
 from app.api.routes.print import router as print_router
@@ -807,6 +808,7 @@ def create_app() -> _LifespanManager:
         inbox_router,
         inbox_print_router,
         inbox_preview_router,
+        inbox_sheet_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)

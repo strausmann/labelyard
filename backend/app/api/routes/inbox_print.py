@@ -78,10 +78,10 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 PrintAuth = Annotated[AuthContext, Depends(require_print)]
 
 # Stateless, like the add route's service: it reads the plugin registry on every call.
-_lookup_service = AppLookupService()
+lookup_service = AppLookupService()
 
 RETRY_AFTER_S = 30
-_FRESH_MODES = ("fresh", "fresh_with_fallback")
+FRESH_MODES = ("fresh", "fresh_with_fallback")
 
 
 class ImageLinesNotPrintableError(InboxApiError):
@@ -112,7 +112,7 @@ def _error(
     )
 
 
-def _lookup_refusal(exc: Exception, item_id: UUID) -> Exception:
+def lookup_refusal(exc: Exception, item_id: UUID) -> Exception:
     """The answer for a lookup error under ``fresh``: fixed text, never the upstream's."""
     detail = {"item_id": str(item_id)}
     if isinstance(exc, AppLookupNotFoundError):
@@ -138,25 +138,25 @@ def _lookup_refusal(exc: Exception, item_id: UUID) -> Exception:
     return exc  # not a lookup error class: a bug, answered 500 and logged
 
 
-def _lookups_needed(lines: list[ClaimedLine], freshness: str) -> int:
-    if freshness not in _FRESH_MODES:
+def lookups_needed(lines: list[ClaimedLine], freshness: str) -> int:
+    if freshness not in FRESH_MODES:
         return 0
     return sum(1 for line in lines if line.kind == "label" and line.refreshable and line.item_ref)
 
 
-async def _resolve_all(lines: list[ClaimedLine], freshness: str) -> list[ResolvedLine]:
+async def resolve_all(lines: list[ClaimedLine], freshness: str) -> list[ResolvedLine]:
     """Each line's data, looked up under one deadline; the first failure (in line order) wins."""
     deadline = BatchDeadline()
     outcomes = await asyncio.gather(
         *(
-            resolve_line(line, freshness=freshness, lookup=_lookup_service, deadline=deadline)
+            resolve_line(line, freshness=freshness, lookup=lookup_service, deadline=deadline)
             for line in lines
         ),
         return_exceptions=True,
     )
     for line, outcome in zip(lines, outcomes, strict=True):
         if isinstance(outcome, Exception):
-            raise _lookup_refusal(outcome, line.id) from None
+            raise lookup_refusal(outcome, line.id) from None
         if isinstance(outcome, BaseException):
             raise outcome
     return [o for o in outcomes if isinstance(o, ResolvedLine)]
@@ -194,7 +194,7 @@ def _build(resolved: list[ResolvedLine]) -> _Built:
     return _Built(items, meta)
 
 
-async def _release_quietly(session: AsyncSession, claim_id: UUID, bus: Any) -> None:
+async def release_quietly(session: AsyncSession, claim_id: UUID, bus: Any) -> None:
     try:
         await release_claim(session, claim_id, bus=bus)
     except Exception:
@@ -287,10 +287,10 @@ async def print_inbox(
             raise SelectionTooLargeError(labels)
 
         # The request's token pays for the first lookup; 429 here, before any lookup runs.
-        wanted = _lookups_needed(lines, freshness)
+        wanted = lookups_needed(lines, freshness)
         if wanted:
             charge_lookup_fan_out(auth, wanted)
-        built = _build(await _resolve_all(lines, freshness))
+        built = _build(await resolve_all(lines, freshness))
 
         use_half_cut = resolve_half_cut(
             body.half_cut_override,
@@ -328,7 +328,7 @@ async def print_inbox(
         )
     except BaseException:
         if not queued:
-            await asyncio.shield(_release_quietly(session, claim_id, bus))
+            await asyncio.shield(release_quietly(session, claim_id, bus))
         raise
 
     kept, unsettled = await _settle(session, claim_id, lines, job_ids, bus)

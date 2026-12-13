@@ -559,6 +559,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/sheet/preview/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview inbox lines placed on a sheet
+         * @description Plans the selected lines onto the one sheet of the run (the sheet route's plan and pictures) and writes nothing. Lines expand to one item per copy, in the order sent: `item_map` names the line and copy behind every placed cell. What the sheet does not take is `next_sheet` (a line may be split: `copies_placed` of `copies_total`); a second placement is never added. A line the sheet type cannot show, an image line, or (under `fresh`) a line whose lookup failed is in `not_printable` with its reason, and the rest is placed. `data_sources` says where each line's data came from. A caller without the `print` scope sees a stand-in code (`qr_withheld`), never a payload. Scope `read`.
+         */
+        post: operations["preview_inbox_sheet_api_v1_inbox_sheet_preview__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/sheet/print/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print inbox lines onto a sheet
+         * @description Prints the selected lines onto the one sheet of the run, as the sheet print does for the same items (send the preview's `expected_cells` to be refused with `plan_changed` if the plan moved). Each line is resolved per the `inbox.freshness` setting; under `fresh` a failing lookup refuses the print and nothing is printed. Only lines the queue accepted leave the inbox: a fully placed line is removed, a partly placed line keeps the unplaced copies as its `copies` with a new `version`, and `next_sheet` and `not_printable` lines stay. A line another print holds answers 409 `inbox_item_printing`, a stale version 409 `inbox_item_changed`. Scope `print`.
+         */
+        post: operations["print_inbox_sheet_api_v1_inbox_sheet_print__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/info": {
         parameters: {
             query?: never;
@@ -4261,6 +4301,19 @@ export interface components {
             /** Max Items */
             max_items: number;
         };
+        /** InboxNotPrintable */
+        InboxNotPrintable: {
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "content_type_not_supported" | "unavailable" | "image_print_not_available";
+        };
         /**
          * InboxPatchRequest
          * @description Change a line: ``copies`` and/or ``layout`` (the tagged format), guarded by ``version``.
@@ -4420,6 +4473,153 @@ export interface components {
             removed: string[];
             /** Revision */
             revision: number;
+        };
+        /**
+         * InboxSheetMapEntry
+         * @description One item of the run: which line and which copy it is. ``index`` is the cell's
+         *     ``item_index`` in the preview.
+         */
+        InboxSheetMapEntry: {
+            /**
+             * Copy
+             * @description 1-based number of the copy within its line.
+             */
+            copy: number;
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+            /** Index */
+            index: number;
+            /** Source App */
+            source_app: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * InboxSheetNext
+         * @description A line with copies this sheet does not take: ``copies_placed`` of ``copies_total`` are on
+         *     it (0 when the line is left for the next sheet entirely).
+         */
+        InboxSheetNext: {
+            /** Copies Placed */
+            copies_placed: number;
+            /** Copies Total */
+            copies_total: number;
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+        };
+        /**
+         * InboxSheetPreview
+         * @description The sheet preview plus how the inbox lines map onto it.
+         */
+        InboxSheetPreview: {
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /**
+             * Expected Cells
+             * @description Send this back as `expected_cells` when printing.
+             */
+            expected_cells: components["schemas"]["ExpectedPageModel"][];
+            /**
+             * Free After
+             * @description Free cells left on each page's sheet afterwards.
+             */
+            free_after: number[];
+            /** Item Map */
+            item_map: components["schemas"]["InboxSheetMapEntry"][];
+            /** Next Sheet */
+            next_sheet: components["schemas"]["InboxSheetNext"][];
+            /** Not Printable */
+            not_printable: components["schemas"]["InboxNotPrintable"][];
+            /** Pages */
+            pages: components["schemas"]["PreviewPage"][];
+            /**
+             * Placed
+             * @description Items this run places: the first ones of `items`, as many as the sheet takes.
+             */
+            placed: number;
+            /**
+             * Remaining
+             * @description Items left out because one run prints one sheet; print them in another run.
+             */
+            remaining: number;
+            /**
+             * Reprint Hints
+             * @description Where lookup items were printed before: the newest ones per item, on the first copy of the item. `reprint_totals` has the full count.
+             */
+            reprint_hints: components["schemas"]["ReprintHint"][];
+            /**
+             * Reprint Totals
+             * @description One entry per item that has `reprint_hints`: the count of all its earlier prints.
+             */
+            reprint_totals: components["schemas"]["ReprintTotal"][];
+        };
+        /**
+         * InboxSheetPrintResponse
+         * @description The accepted sheet print plus what happened to the inbox lines.
+         */
+        InboxSheetPrintResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /**
+             * Kept Changed
+             * @description Lines that stay in the inbox because they were changed or removed while the print ran.
+             */
+            kept_changed: string[];
+            /** Next Sheet */
+            next_sheet: components["schemas"]["InboxSheetNext"][];
+            /** Not Printable */
+            not_printable: components["schemas"]["InboxNotPrintable"][];
+            /** Pages */
+            pages: components["schemas"]["PrintedPage"][];
+            /**
+             * Placed
+             * @description Items printed: the first ones of `items`.
+             */
+            placed: number;
+            /**
+             * Remaining
+             * @description Items left out because one run prints one sheet; print them in another run.
+             */
+            remaining: number;
+            /**
+             * Unsettled
+             * @description Lines that were printed but could not be removed from the inbox (the settlement failed twice). Their claim is held for up to five minutes; remove them yourself.
+             */
+            unsettled?: string[];
+        };
+        /**
+         * InboxSheetRequest
+         * @description The lines (id and version as the client read them) and where they go on one sheet.
+         *
+         *     ``placements`` and ``expected_cells`` are the sheet routes': one run plans one sheet, and the
+         *     print refuses a plan that differs from the preview's (``409 plan_changed``).
+         */
+        InboxSheetRequest: {
+            /**
+             * Expected Cells
+             * @default null
+             */
+            expected_cells: components["schemas"]["ExpectedPageModel"][] | null;
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+            /** Placements */
+            placements: components["schemas"]["PlacementInModel"][];
+            /**
+             * Tray
+             * @default null
+             */
+            tray: string | null;
         };
         /**
          * InboxSnapshotRead
@@ -9691,6 +9891,204 @@ export interface operations {
             };
             /** @description `invalid_request` or `layout_kind_not_supported`. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_inbox_sheet_api_v1_inbox_sheet_preview__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID. */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxSheetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSheetPreview"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `sheet_not_found`, `inbox_item_not_found`, or (print, under `inbox.freshness` `fresh`) `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large` (more than 500 labels, copies counted), `nothing_printable` (every line is set aside), `tray_unknown`, `preview_too_large` (more than one placement) or an invalid body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-previews`, `rate_limit_exceeded` (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `print_interrupted`: the page was queued, then the print stopped. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    print_inbox_sheet_api_v1_inbox_sheet_print__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID. */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxSheetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSheetPrintResponse"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `sheet_not_found`, `inbox_item_not_found`, or (print, under `inbox.freshness` `fresh`) `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large` (more than 500 labels, copies counted), `nothing_printable` (every line is set aside), `tray_unknown`, `preview_too_large` (more than one placement) or an invalid body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-previews`, `rate_limit_exceeded` (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `print_interrupted`: the page was queued, then the print stopped. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

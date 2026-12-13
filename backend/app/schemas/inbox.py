@@ -24,6 +24,12 @@ from app.models.inbox import InboxItem
 from app.schemas._datetime import serialize_datetime_utc
 from app.schemas.print_batch import BatchResponse
 from app.schemas.print_request import PrintLookupRequest, RawLabelData
+from app.schemas.sheet_print import (
+    ExpectedPageModel,
+    PlacementInModel,
+    SheetPreview,
+    SheetPrintResponse,
+)
 
 MAX_ITEMS_PER_REQUEST = 50
 IDEMPOTENCY_KEY_PATTERN = r"^[\x20-\x7e]{1,128}$"
@@ -322,12 +328,19 @@ __all__ = [
     "InboxImportResult",
     "InboxItemIn",
     "InboxItemRead",
+    "InboxNotPrintable",
     "InboxPatchRequest",
     "InboxRead",
     "InboxRemoveRef",
     "InboxRemoveRequest",
     "InboxRemoveResponse",
+    "InboxSheetMapEntry",
+    "InboxSheetNext",
+    "InboxSheetPreview",
+    "InboxSheetPrintResponse",
+    "InboxSheetRequest",
     "InboxSummaryRead",
+    "NotPrintableReason",
     "item_read",
     "summary_read",
 ]
@@ -435,3 +448,82 @@ class InboxCheckResult(BaseModel):
 
 class InboxCheckResponse(BaseModel):
     results: list[InboxCheckResult]
+
+
+# ---------------------------------------------------------------- sheet preview and print (Task 11)
+
+NotPrintableReason = Literal[
+    "content_type_not_supported", "unavailable", "image_print_not_available"
+]
+"""Why a line is left out of a sheet run: the sheet type cannot show it, its lookup failed under
+``fresh``, or it is an image line (printing images arrives with P5; no size is checked in P3)."""
+
+
+class InboxSheetRequest(BaseModel):
+    """The lines (id and version as the client read them) and where they go on one sheet.
+
+    ``placements`` and ``expected_cells`` are the sheet routes': one run plans one sheet, and the
+    print refuses a plan that differs from the preview's (``409 plan_changed``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_PRINT_LINES)
+    placements: list[PlacementInModel] = Field(min_length=1, max_length=50)
+    tray: str | None = Field(default=None, min_length=1, max_length=100)
+    expected_cells: list[ExpectedPageModel] | None = Field(default=None, max_length=50)
+
+
+class InboxSheetMapEntry(BaseModel):
+    """One item of the run: which line and which copy it is. ``index`` is the cell's
+    ``item_index`` in the preview."""
+
+    index: int
+    inbox_item_id: UUID
+    # ``copy`` is the wire name; the attribute differs because ``BaseModel.copy`` exists.
+    copy_no: int = Field(alias="copy", description="1-based number of the copy within its line.")
+    source_app: str
+    title: str | None
+
+
+class InboxSheetNext(BaseModel):
+    """A line with copies this sheet does not take: ``copies_placed`` of ``copies_total`` are on
+    it (0 when the line is left for the next sheet entirely)."""
+
+    inbox_item_id: UUID
+    copies_placed: int
+    copies_total: int
+
+
+class InboxNotPrintable(BaseModel):
+    inbox_item_id: UUID
+    reason: NotPrintableReason
+
+
+class InboxSheetPreview(SheetPreview):
+    """The sheet preview plus how the inbox lines map onto it."""
+
+    item_map: list[InboxSheetMapEntry]
+    next_sheet: list[InboxSheetNext]
+    not_printable: list[InboxNotPrintable]
+    data_sources: list[InboxPrintDataSource]
+
+
+class InboxSheetPrintResponse(SheetPrintResponse):
+    """The accepted sheet print plus what happened to the inbox lines."""
+
+    data_sources: list[InboxPrintDataSource]
+    next_sheet: list[InboxSheetNext]
+    not_printable: list[InboxNotPrintable]
+    kept_changed: list[UUID] = Field(
+        description=(
+            "Lines that stay in the inbox because they were changed or removed while the print ran."
+        )
+    )
+    unsettled: list[UUID] = Field(
+        default_factory=list,
+        description=(
+            "Lines that were printed but could not be removed from the inbox (the settlement "
+            "failed twice). Their claim is held for up to five minutes; remove them yourself."
+        ),
+    )

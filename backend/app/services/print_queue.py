@@ -2147,8 +2147,12 @@ class PrintQueue:
         api_key_id: UUID | None,
         source_ip: str | None,
         job_id: UUID | None = None,
+        data_source: str | None = None,
     ) -> UUID:
         """Persist a QUEUED page job and hand it to the printer's worker.
+
+        ``data_source``: the worst data source of the print inbox lines on the page (spec 10.2),
+        stored on the row; ``None`` for every other page.
 
         Raises:
             MediaKindMismatchError: *printer_id* is a tape printer.
@@ -2167,6 +2171,7 @@ class PrintQueue:
             payload=payload.model_dump(mode="json", exclude=unset_retry_of(payload)),
             api_key_id=api_key_id,
             source_ip=source_ip,
+            data_source=data_source,
         )
         job = self._new_page_job(row.id, printer_id, payload)
         try:
