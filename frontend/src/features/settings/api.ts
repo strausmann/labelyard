@@ -47,6 +47,8 @@ export function useSaveSettings() {
         if (!app) continue;
         void client.invalidateQueries({ queryKey: ["lookup", app] });
         void client.invalidateQueries({ queryKey: ["preview", app] });
+        // The item lists carry a link per row, drawn under the old address (a list stays cached for 30 s).
+        void client.invalidateQueries({ queryKey: ["lookup-list", app] });
         bumpWebAddressVersion(client);
         if (app === "grocy") void client.invalidateQueries({ queryKey: ["grocy-object"] });
       }
