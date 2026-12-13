@@ -97,6 +97,20 @@ async def test_a_blank_query_lists_spoolman_page_by_page_newest_first() -> None:
 
 
 @respx.mock
+async def test_blank_listing_links_to_the_address_the_page_came_from() -> None:
+    """The address changes while the page is in flight: its links name the old instance."""
+    plugin = bound(SpoolmanPlugin)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        plugin._base_url = "https://other-spoolman.example"  # a save lands mid-request
+        return httpx.Response(200, json=[spool(13)], headers={"x-total-count": "1"})
+
+    respx.get(LIST_URL).mock(side_effect=answer)
+    found = await plugin.search("", offset=0, limit=50)
+    assert [hit.url for hit in found.hits] == ["https://spoolman.example/spool/show/13"]
+
+
+@respx.mock
 async def test_a_hit_has_the_label_title_material_weight_location_and_colours() -> None:
     serve(
         [
