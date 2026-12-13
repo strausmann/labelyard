@@ -149,8 +149,8 @@ async def claim_lines(
     session: AsyncSession,
     refs: Sequence[LineRef],
     *,
+    bus: EventBus | None,
     now: datetime | None = None,
-    bus: EventBus | None = None,
 ) -> tuple[UUID, list[ClaimedLine]]:
     """Claim ``refs`` for one print; all or none.
 
@@ -187,9 +187,7 @@ async def claim_lines(
     return claim_id, lines
 
 
-async def release_claim(
-    session: AsyncSession, claim_id: UUID, *, bus: EventBus | None = None
-) -> int:
+async def release_claim(session: AsyncSession, claim_id: UUID, *, bus: EventBus | None) -> int:
     """Give a claim back: clear it and bump ``version``; return the lines released.
 
     A line that no longer exists or is claimed by another print is not touched, so releasing is
@@ -275,12 +273,14 @@ async def finish_print(
     printed: Sequence[PrintedLine],
     *,
     job_ids: Sequence[str],
+    bus: EventBus | None,
     now: datetime | None = None,
-    bus: EventBus | None = None,
 ) -> FinishResult:
     """The second short transaction of a print (``apply_printed``), then ``inbox.changed``.
 
     The event (``reason=printed``) goes out after the commit and never on a rollback.
+    ``bus`` is required: a forgotten bus is a type error, not a silently missing event (``None``
+    only when passed explicitly, by a caller with no bus).
     """
     async with write_transaction(session):
         result = await apply_printed(session, claim_id, printed, job_ids=job_ids, now=now)
