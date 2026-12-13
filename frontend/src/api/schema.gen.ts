@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check inbox lines against a printer's medium
+         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`.
+         */
+        post: operations["check_lines_api_v1_inbox_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/import": {
         parameters: {
             query?: never;
@@ -473,6 +493,26 @@ export interface paths {
         get: operations["get_inbox_image_api_v1_inbox_items__item_id__image_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw an inbox line from its stored snapshot
+         * @description Draws one line as a PNG for the printer's loaded tape (tape printer; the width the hub last read from the printer) or as the first cell of `sheet_type` (page printer). `layout` previews a layout that is not saved yet. The stored snapshot is drawn: no lookup runs, so a webhook, manual or incomplete line previews too. A caller without `print` scope gets a stand-in code of the same size instead of the stored one (`X-Labelyard-QR: withheld`). Scope `read`.
+         */
+        post: operations["preview_line_api_v1_inbox_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4009,6 +4049,51 @@ export interface components {
              */
             outcome: "parked" | "merged" | "printed";
         };
+        /**
+         * InboxCheckRequest
+         * @description Lines to check against a printer's medium. The versions are accepted and not compared.
+         */
+        InboxCheckRequest: {
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+            /**
+             * Printer Key
+             * @description Printer slug or UUID.
+             */
+            printer_key: string;
+            /**
+             * Sheet Type
+             * @description Page printer only (as for the preview).
+             * @default null
+             */
+            sheet_type: string | null;
+        };
+        /** InboxCheckResponse */
+        InboxCheckResponse: {
+            /** Results */
+            results: components["schemas"]["InboxCheckResult"][];
+        };
+        /**
+         * InboxCheckResult
+         * @description The verdict for one line; texts are fixed and the detail never carries label data.
+         */
+        InboxCheckResult: {
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Detail */
+            error_detail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Ok */
+            ok: boolean;
+        };
         /** InboxClearRequest */
         InboxClearRequest: {
             /**
@@ -4199,6 +4284,36 @@ export interface components {
              * @description The line's `version` as the caller last saw it.
              */
             version: number;
+        };
+        /**
+         * InboxPreviewRequest
+         * @description One line drawn from its stored snapshot for a printer's medium.
+         */
+        InboxPreviewRequest: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Layout
+             * @description A tagged layout not saved yet; omitted: the line's own layout.
+             * @default null
+             */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Printer Key
+             * @description Printer slug or UUID.
+             */
+            printer_key: string;
+            /**
+             * Sheet Type
+             * @description Page printer only: the sheet type whose first cell the line is drawn into.
+             * @default null
+             */
+            sheet_type: string | null;
         };
         /**
          * InboxPrintDataSource
@@ -8994,6 +9109,66 @@ export interface operations {
             };
         };
     };
+    check_lines_api_v1_inbox_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxCheckResponse"];
+                };
+            };
+            /** @description `printer_not_found` or `sheet_type_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No tape width known for the printer (`no_tape_loaded`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `sheet_type_required` (a page printer) or an invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     import_cart_api_v1_inbox_import_post: {
         parameters: {
             query?: never;
@@ -9279,6 +9454,84 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_line_api_v1_inbox_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description PNG of the line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description `inbox_item_not_found`, `printer_not_found`, `sheet_type_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No tape width known (`no_tape_loaded`) or an unsupported tape */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `sheet_type_required`, `image_line_not_previewable`, an invalid layout, data missing for the layout or a code too long for the tape */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description A render of this key is in progress (`too-many-previews`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `render_failed` */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

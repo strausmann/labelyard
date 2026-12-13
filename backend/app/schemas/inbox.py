@@ -385,3 +385,53 @@ class InboxPrintResponse(BatchResponse):
             "`inbox_item_printing`; remove them yourself."
         ),
     )
+
+
+# ---------------------------------------------------------------- preview and check (Task 10a)
+
+MAX_CHECK_LINES = 50
+
+
+class InboxPreviewRequest(BaseModel):
+    """One line drawn from its stored snapshot for a printer's medium."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    printer_key: str = Field(min_length=1, max_length=128, description="Printer slug or UUID.")
+    layout: dict[str, Any] | None = Field(
+        default=None,
+        max_length=8,
+        description="A tagged layout not saved yet; omitted: the line's own layout.",
+    )
+    sheet_type: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Page printer only: the sheet type whose first cell the line is drawn into.",
+    )
+
+
+class InboxCheckRequest(BaseModel):
+    """Lines to check against a printer's medium. The versions are accepted and not compared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    printer_key: str = Field(min_length=1, max_length=128, description="Printer slug or UUID.")
+    sheet_type: str | None = Field(
+        default=None, max_length=128, description="Page printer only (as for the preview)."
+    )
+    items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_CHECK_LINES)
+
+
+class InboxCheckResult(BaseModel):
+    """The verdict for one line; texts are fixed and the detail never carries label data."""
+
+    item_id: UUID
+    ok: bool
+    error_code: str | None = None
+    error_message: str | None = None
+    error_detail: dict[str, Any] | None = None
+
+
+class InboxCheckResponse(BaseModel):
+    results: list[InboxCheckResult]

@@ -23,6 +23,7 @@ from app.printer_backends.exceptions import (
 )
 from app.schemas.content_type import ContentType, is_spool_label
 from app.schemas.label_data import LabelData
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.render_check import (
     RenderCheckItem,
     RenderCheckRequest,
@@ -80,6 +81,64 @@ def validate_layout(request: RenderCheckRequest) -> None:
     resolve_layout(request.tape_mm, request.orientation, request.layout_preset, None)
 
 
+async def check_label(
+    content_type: ContentType,
+    data: LabelData,
+    *,
+    tape_mm: int,
+    orientation: LabelOrientation | None,
+    layout_preset: QlLayoutPreset | None,
+    engine: LayoutEngine,
+    from_lookup: bool,
+) -> _Verdict:
+    """The verdict for label data already in hand: would it draw on this tape and layout?
+
+    The lookup-free half of the cart check (the print inbox checks its stored snapshots with
+    it). ``from_lookup`` is the print's own: a spool layout for data without spool data is drawn
+    as ``spool_basic`` only when the data came from a lookup (#503), and the check says the same.
+    Error texts are fixed; ``detail`` holds lengths and field names, never the payload.
+    """
+    # The print draws a spool without spool data as spool_basic (#503): the check says the same.
+    content_type, _ = content_type_for_data(content_type, data, from_lookup=from_lookup)
+    try:
+        await asyncio.to_thread(
+            engine.render,
+            tape_mm,
+            content_type,
+            data,
+            orientation=orientation,
+            preset=layout_preset,
+        )
+    except ContentTypeDataMismatchError as exc:
+        return (
+            "content_type_data_mismatch",
+            "The label data is missing fields required for the selected content type.",
+            {"missing_fields": list(exc.missing_fields)},
+        )
+    except QrPayloadTooLongError as exc:
+        return (
+            "qr_payload_too_long",
+            "The QR payload does not fit the fixed QR code of this tape.",
+            {"length": exc.length, "max_bytes": exc.max_bytes},
+        )
+    except UnsupportedTapeError as exc:
+        only_swatch = exc.tape_mm in SPOOL_QL_DOTS and exc.tape_mm not in TAPE_GEOMETRY
+        if not is_spool_label(content_type) and only_swatch:
+            # #346: a DK width only the spool label has (until #258).
+            return (
+                "unsupported_tape",
+                f"Only the spool label prints on {exc.tape_mm} mm tape; this layout needs "
+                "62 mm tape.",
+                {"tape_mm": exc.tape_mm, "spool_label_only": True, "layout": "spool_classic"},
+            )
+        # #346: a layout of one tape width checked on another.
+        detail: dict[str, object] = {"tape_mm": exc.tape_mm}
+        if exc.layout is not None:
+            detail["layout"] = exc.layout  # #493: the spool layout this tape does not carry
+        return ("unsupported_tape", "This layout is not available for this tape.", detail)
+    return None
+
+
 async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderCheckResponse:
     """One verdict per request item, in request order.
 
@@ -126,45 +185,15 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
                 "The requested integration is not configured.",
                 None,
             )
-        # The print draws a spool without spool data as spool_basic (#503): the check says the same.
-        content_type, _ = content_type_for_data(content_type, data, from_lookup=True)
-        try:
-            await asyncio.to_thread(
-                engine.render,
-                request.tape_mm,
-                content_type,
-                data,
-                orientation=request.orientation,
-                preset=request.layout_preset,
-            )
-        except ContentTypeDataMismatchError as exc:
-            return (
-                "content_type_data_mismatch",
-                "The label data is missing fields required for the selected content type.",
-                {"missing_fields": list(exc.missing_fields)},
-            )
-        except QrPayloadTooLongError as exc:
-            return (
-                "qr_payload_too_long",
-                "The QR payload does not fit the fixed QR code of this tape.",
-                {"length": exc.length, "max_bytes": exc.max_bytes},
-            )
-        except UnsupportedTapeError as exc:
-            only_swatch = exc.tape_mm in SPOOL_QL_DOTS and exc.tape_mm not in TAPE_GEOMETRY
-            if not is_spool_label(content_type) and only_swatch:
-                # #346: a DK width only the spool label has (until #258).
-                return (
-                    "unsupported_tape",
-                    f"Only the spool label prints on {exc.tape_mm} mm tape; this layout needs "
-                    "62 mm tape.",
-                    {"tape_mm": exc.tape_mm, "spool_label_only": True, "layout": "spool_classic"},
-                )
-            # #346: a layout of one tape width checked on another.
-            detail: dict[str, object] = {"tape_mm": exc.tape_mm}
-            if exc.layout is not None:
-                detail["layout"] = exc.layout  # #493: the spool layout this tape does not carry
-            return ("unsupported_tape", "This layout is not available for this tape.", detail)
-        return None
+        return await check_label(
+            content_type,
+            data,
+            tape_mm=request.tape_mm,
+            orientation=request.orientation,
+            layout_preset=request.layout_preset,
+            engine=engine,
+            from_lookup=True,
+        )
 
     async def _verdict(key: _Key) -> _Verdict:
         # Whatever else goes wrong in one item stays that item's verdict: an exception that
