@@ -89,6 +89,45 @@ class InboxAddResponse(BaseModel):
     results: list[InboxAddResult]
 
 
+# ---------------------------------------------------------------- importing
+
+MAX_IMPORT_LINES = 500
+
+
+class InboxImportLine(BaseModel):
+    """One line of the browser's old local cart (the shape ``lph.cart`` stored)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    app: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(max_length=500)
+    content_type: str = Field(max_length=64)
+    copies: int = Field(description="Clamped to 1..10: an old cart may hold any number.")
+
+
+class InboxImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    lines: list[InboxImportLine] = Field(max_length=MAX_IMPORT_LINES)
+
+
+class InboxImportResult(BaseModel):
+    index: int
+    outcome: Literal["parked", "merged", "refused"]
+    item_id: UUID | None
+    duplicate: bool
+    snapshot_complete: bool | None = Field(
+        description="Null for a line that was refused or whose stored line is gone."
+    )
+
+
+class InboxImportResponse(BaseModel):
+    revision: int
+    results: list[InboxImportResult]
+
+
 # ---------------------------------------------------------------- changing and removing
 
 MAX_REMOVE_REFS = 500
@@ -267,6 +306,10 @@ __all__ = [
     "InboxAddResult",
     "InboxClearRequest",
     "InboxImageRead",
+    "InboxImportLine",
+    "InboxImportRequest",
+    "InboxImportResponse",
+    "InboxImportResult",
     "InboxItemIn",
     "InboxItemRead",
     "InboxPatchRequest",

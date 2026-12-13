@@ -40,8 +40,11 @@ from app.inbox.idempotency import (
     scope_key,
 )
 from app.inbox.layouts import InboxApiError, validate_layout
+from app.inbox.legacy_cart import legacy_layout
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.service import (
+    MAX_COPIES,
+    InboxFullError,
     InboxItemChangedError,
     InboxLimits,
     NewLabelLine,
@@ -61,6 +64,9 @@ from app.schemas.inbox import (
     InboxAddResult,
     InboxClearRequest,
     InboxImageRead,
+    InboxImportRequest,
+    InboxImportResponse,
+    InboxImportResult,
     InboxItemIn,
     InboxItemRead,
     InboxLimitsRead,
@@ -607,6 +613,241 @@ async def add_items(
     if revision is None:
         revision = await _current_revision(session)
     return _response(revision, [outcomes[p.index] for p in prepared])
+
+
+# ------------------------------------------------------------------ importing the old local cart
+
+_IMPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    403: {"description": "The key has the `inbox` scope only: an import needs `read`."},
+    409: {
+        "description": (
+            "`inbox_full`: the lines that fitted are kept; `error_detail` holds the revision "
+            "and one result per line, the others with outcome `refused`."
+        )
+    },
+    413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
+    422: {"description": "`invalid_request`: for example more than 500 lines."},
+}
+
+
+@dataclass
+class _ImportLine:
+    index: int
+    app: str
+    identifier: str
+    name: str
+    layout: dict[str, Any]
+    copies: int
+    scope: str
+    body_hash: str
+
+
+@dataclass
+class _Imported:
+    outcomes: dict[int, _Outcome] = field(default_factory=dict)
+    complete: dict[int, bool] = field(default_factory=dict)
+    refused: list[int] = field(default_factory=list)
+    revision: int | None = None
+
+
+def _import_prepare(body: InboxImportRequest) -> list[_ImportLine]:
+    prepared: list[_ImportLine] = []
+    for index, item in enumerate(body.lines):
+        prepared.append(
+            _ImportLine(
+                index=index,
+                app=item.app,
+                identifier=item.id,
+                name=item.name,
+                layout=legacy_layout(item.app, item.content_type),
+                copies=min(MAX_COPIES, max(1, item.copies)),
+                # One record per device, app and id, so two tabs or a retry import once. The
+                # hash is the identity too: the same line with other copies is still the same
+                # line, never a conflict.
+                scope=scope_key(body.device_id, f"{item.app}:{item.id}"),
+                body_hash=request_hash({"app": item.app, "id": item.id}),
+            )
+        )
+    return prepared
+
+
+def _import_line(p: _ImportLine, found: LabelData | Exception | None) -> NewLabelLine:
+    """A looked-up line, or (any lookup failure) the name only, incomplete (B31)."""
+    complete = isinstance(found, LabelData)
+    if isinstance(found, Exception) and not isinstance(
+        found,
+        AppLookupNotFoundError
+        | IntegrationNotConfiguredError
+        | UnknownAppError
+        | LookupFailedError
+        | LookupDeadlineError,
+    ):
+        raise found  # not a lookup error class: a bug, answered 500 and logged
+    return NewLabelLine(
+        source_app=p.app,
+        item_ref=p.identifier,
+        layout=p.layout,
+        snapshot=_snapshot(found if isinstance(found, LabelData) else {"title": p.name}),
+        copies=p.copies,
+        refreshable=True,
+        origin="ui",
+        origin_detail=None,
+        snapshot_complete=complete,
+    )
+
+
+async def _import_write(
+    session: AsyncSession,
+    prepared: list[_ImportLine],
+    lines: dict[int, NewLabelLine],
+    limits: InboxLimits,
+) -> _Imported:
+    """One transaction: lines in order until the inbox is full; the rest are refused."""
+    for attempt in range(_MAX_WRITE_ATTEMPTS):
+        done = _Imported()
+        try:
+            async with write_transaction(session):
+                for p in prepared:
+                    try:
+                        hit = await lookup(session, p.scope, p.body_hash)
+                    except IdempotencyConflictError:  # cannot differ: the hash is the identity
+                        raise _conflict(p.index) from None
+                    if hit is not None:
+                        done.outcomes[p.index] = _duplicate(hit)
+                        continue
+                    if done.refused:
+                        done.refused.append(p.index)  # the inbox is full: no line is skipped
+                        continue
+                    try:
+                        result = await add_label_line(session, lines[p.index], limits=limits)
+                    except InboxFullError:
+                        done.refused.append(p.index)  # raised before any change to the line
+                        continue
+                    done.revision = result.revision
+                    done.complete[p.index] = lines[p.index].snapshot_complete
+                    done.outcomes[p.index] = _Outcome(
+                        result.item_id, result.outcome, False, result.revision
+                    )
+                    recorded = await remember(
+                        session,
+                        p.scope,
+                        p.body_hash,
+                        item_id=result.item_id,
+                        outcome=result.outcome,
+                    )
+                    if recorded.replayed:
+                        raise _LostRaceError
+            await session.commit()
+            return done
+        except _LostRaceError:
+            _log.info("inbox import lost an idempotency race (attempt %d)", attempt + 1)
+    raise RuntimeError("inbox import kept losing the idempotency race")
+
+
+async def _stored_completeness(session: AsyncSession, ids: list[UUID]) -> dict[UUID, bool]:
+    if not ids:
+        return {}
+    rows = (await session.execute(select(InboxItem).where(col(InboxItem.id).in_(ids)))).scalars()
+    return {row.id: row.snapshot_complete for row in rows}
+
+
+@router.post(
+    "/import",
+    response_model=InboxImportResponse,
+    summary="Import the browser's old local cart (once)",
+    description=(
+        "Moves up to 500 lines of the old `lph.cart` into the print inbox. Each line is "
+        "looked up for a snapshot; when the source cannot answer, the line is stored with its "
+        "name only and `snapshot_complete: false`. Lines merge by identity. One record per "
+        "`device_id`, app and id makes a second import of the same device (two tabs, a retry "
+        "after a lost answer) a duplicate. When the inbox is full the lines that fitted are "
+        "kept and the answer is 409 `inbox_full` with a result per line. Scope `read`; a key "
+        "with the `inbox` scope only is refused."
+    ),
+    openapi_extra=body_openapi_extra(InboxImportRequest),
+    responses=_IMPORT_RESPONSES,
+)
+async def import_cart(
+    request: Request,
+    session: SessionDep,
+    auth: ReadAuth,
+    body: Annotated[InboxImportRequest, Depends(capped_json(InboxImportRequest, INBOX_BODY_LIMIT))],
+) -> InboxImportResponse:
+    state = request.app.state
+    prepared = _import_prepare(body)
+    # Idempotency first: a retry answers from the records with no upstream call.
+    done = _Imported()
+    for p in prepared:
+        try:
+            hit = await lookup(session, p.scope, p.body_hash)
+        except IdempotencyConflictError:
+            raise _conflict(p.index) from None
+        if hit is not None:
+            done.outcomes[p.index] = _duplicate(hit)
+    todo = [p for p in prepared if p.index not in done.outcomes]
+    lines: dict[int, NewLabelLine] = {}
+    if todo:
+        wanted = {(p.app, p.identifier): None for p in todo}
+        charge_lookup_fan_out(auth, len(wanted))
+        found = await _fetch_all(wanted)
+        lines = {p.index: _import_line(p, found.get((p.app, p.identifier))) for p in todo}
+        limits = InboxLimits.from_store(state.settings_store)
+        written = await _import_write(session, todo, lines, limits)
+        written.outcomes = {**done.outcomes, **written.outcomes}
+        done = written
+    ids = [o.item_id for o in done.outcomes.values() if o.duplicate and o.item_id is not None]
+    stored = await _stored_completeness(session, ids)
+    results: list[InboxImportResult] = []
+    for p in prepared:
+        outcome = done.outcomes.get(p.index)
+        if outcome is None:  # refused: the inbox was full
+            results.append(
+                InboxImportResult(
+                    index=p.index,
+                    outcome="refused",
+                    item_id=None,
+                    duplicate=False,
+                    snapshot_complete=None,
+                )
+            )
+            continue
+        results.append(
+            InboxImportResult(
+                index=p.index,
+                outcome=outcome.outcome,  # type: ignore[arg-type]
+                item_id=outcome.item_id,
+                duplicate=outcome.duplicate,
+                snapshot_complete=(
+                    stored.get(outcome.item_id)
+                    if outcome.duplicate and outcome.item_id is not None
+                    else done.complete.get(p.index)
+                ),
+            )
+        )
+    revision = done.revision if done.revision is not None else await _current_revision(session)
+    added = [o.item_id for o in done.outcomes.values() if not o.duplicate and o.item_id]
+    if added:
+        summary: InboxSummary = await inbox_summary(session)
+        publish_changed(
+            getattr(state, "event_bus", None),
+            revision=summary.revision,
+            reason="added",
+            item_ids=added,
+            lines=summary.lines,
+            labels=summary.labels,
+            waiting=summary.waiting,
+        )
+    if done.refused:
+        raise _error(
+            409,
+            "inbox_full",
+            "The print inbox is full; the lines that fitted were imported.",
+            {
+                "revision": revision,
+                "results": [r.model_dump(mode="json") for r in results],
+            },
+        )
+    return InboxImportResponse(revision=revision, results=results)
 
 
 # ------------------------------------------------------------------ changing and removing

@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the browser's old local cart (once)
+         * @description Moves up to 500 lines of the old `lph.cart` into the print inbox. Each line is looked up for a snapshot; when the source cannot answer, the line is stored with its name only and `snapshot_complete: false`. Lines merge by identity. One record per `device_id`, app and id makes a second import of the same device (two tabs, a retry after a lost answer) a duplicate. When the inbox is full the lines that fitted are kept and the answer is 409 `inbox_full` with a result per line. Scope `read`; a key with the `inbox` scope only is refused.
+         */
+        post: operations["import_cart_api_v1_inbox_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/items": {
         parameters: {
             query?: never;
@@ -3994,6 +4014,58 @@ export interface components {
             size_bytes: number;
             /** Width Px */
             width_px: number;
+        };
+        /**
+         * InboxImportLine
+         * @description One line of the browser's old local cart (the shape ``lph.cart`` stored).
+         */
+        InboxImportLine: {
+            /** App */
+            app: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Copies
+             * @description Clamped to 1..10: an old cart may hold any number.
+             */
+            copies: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** InboxImportRequest */
+        InboxImportRequest: {
+            /** Device Id */
+            device_id: string;
+            /** Lines */
+            lines: components["schemas"]["InboxImportLine"][];
+        };
+        /** InboxImportResponse */
+        InboxImportResponse: {
+            /** Results */
+            results: components["schemas"]["InboxImportResult"][];
+            /** Revision */
+            revision: number;
+        };
+        /** InboxImportResult */
+        InboxImportResult: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Index */
+            index: number;
+            /** Item Id */
+            item_id: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "parked" | "merged" | "refused";
+            /**
+             * Snapshot Complete
+             * @description Null for a line that was refused or whose stored line is gone.
+             */
+            snapshot_complete: boolean | null;
         };
         /**
          * InboxItemIn
@@ -8807,6 +8879,66 @@ export interface operations {
                 };
             };
             /** @description `invalid_request` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    import_cart_api_v1_inbox_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxImportResponse"];
+                };
+            };
+            /** @description The key has the `inbox` scope only: an import needs `read`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_full`: the lines that fitted are kept; `error_detail` holds the revision and one result per line, the others with outcome `refused`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`: for example more than 500 lines. */
             422: {
                 headers: {
                     [name: string]: unknown;
