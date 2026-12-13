@@ -36,6 +36,11 @@ class JobState(StrEnum):
     FAILED_RESTART = "failed_restart"
 
 
+# Where the data of a job came from (P3): looked up now, taken from the inbox line, or the
+# line's snapshot (also when a failed lookup fell back to it). Null for jobs older than 1.9.0.
+JOB_DATA_SOURCES = ("fresh", "stored", "snapshot", "snapshot_fallback")
+
+
 def json_at(path: str) -> str:
     """``json_extract`` of ``path`` in a job's payload, ``NULL`` if the payload is not valid JSON.
 
@@ -89,6 +94,11 @@ class Job(SQLModel, table=True):
             f"state IN ({','.join(repr(s.value) for s in JobState)})",
             name="ck_jobs_state",
         ),
+        CheckConstraint(
+            "data_source IS NULL OR data_source IN "
+            f"({','.join(repr(s) for s in JOB_DATA_SOURCES)})",
+            name="ck_jobs_data_source",
+        ),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -123,6 +133,11 @@ class Job(SQLModel, table=True):
     # Both nullable so historical pre-7c jobs retain integrity (no backfill).
     api_key_id: UUID | None = Field(default=None, nullable=True)
     source_ip: str | None = Field(
+        default=None,
+        sa_column=Column(String, nullable=True),
+    )
+    # P3: where the label data came from (``JOB_DATA_SOURCES``); null before 1.9.0.
+    data_source: str | None = Field(
         default=None,
         sa_column=Column(String, nullable=True),
     )
