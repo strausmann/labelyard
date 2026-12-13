@@ -13,17 +13,25 @@ const setLanguage = (page: Page, lang: "de" | "en") => page.evaluate((l) => loca
 const clearZones = (page: Page) =>
   page.request.patch(`/api/v1/sheet-types/${TYPE}`, { data: { preprint_zones: [], preprint_preset: null }, headers: KEY() });
 
-/** The cart holds one Grocy label and the page printer is the chosen one; then `path` opens. */
+/** The print inbox holds one label (stored on the hub, selected on the page) and the page printer is the chosen one; then `path` opens. */
 async function openCart(page: Page, path: string) {
   const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
   const printerId = printers.find((p) => p.name === "Office page printer")!.id;
   await page.goto("/");
-  await page.evaluate((id) => {
-    localStorage.setItem("lph.printer", id);
-    localStorage.setItem("lph.cart", JSON.stringify([{ app: "grocy", id: "7", name: "Flour", content_type: "qr_two_lines", copies: 1 }]));
-  }, printerId);
+  await page.evaluate((id) => localStorage.setItem("lph.printer", id), printerId);
+  await clearInbox(page);
+  // Since P3 the inbox lives on the hub, not in localStorage; a line is added through the API.
+  const added = await page.request.post("/api/v1/inbox/items", {
+    data: { items: [{ layout: { kind: "content_type", content_type: "qr_two_lines" }, data: { title: "Flour", primary_id: "7" }, copies: 1 }] },
+    headers: KEY(),
+  });
+  expect(added.ok()).toBe(true);
   await page.goto(path);
+  // Nothing is selected on arrival; the sheet preview shows the selected lines.
+  await page.getByRole("checkbox", { name: "Select all lines" }).check();
 }
+
+const clearInbox = (page: Page) => page.request.delete("/api/v1/inbox", { headers: KEY() });
 
 test.describe.serial("preprinted areas", () => {
   let page: Page;
@@ -35,7 +43,7 @@ test.describe.serial("preprinted areas", () => {
   });
   test.afterAll(async () => {
     await clearZones(page);
-    await page.evaluate(() => localStorage.removeItem("lph.cart"));
+    await clearInbox(page);
     await page.context().close();
   });
 
