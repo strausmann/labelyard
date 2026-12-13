@@ -26,11 +26,13 @@ a call refused before authentication finished is recorded only when it carries
 
 What is stored: the body is teed while the app reads it (at most :data:`TEE_CAP_BYTES`); a body
 that is not JSON, one larger than the tee, and any body of a call refused before it was read are
-not stored, only their size class. The JSON body is **projected onto the fields its route's schema declares**
-(:mod:`app.observability.payload_projection`, B50: any other key is dropped and only counted; an
-invalid body stores nothing), then redacted (:mod:`app.observability.call_redaction`) and only then
-cut (32 KiB, 2 KiB for an unauthenticated call). The query keeps only allow-listed names. Of the headers
-only the content type and the user agent (200 characters) are kept; never ``Authorization``,
+not stored, only their size class. The JSON body is **projected onto the fields its route's
+schema declares**
+(:mod:`app.observability.payload_projection`, B50: any other key is dropped and only counted;
+an invalid body stores nothing), then redacted (:mod:`app.observability.call_redaction`) and
+only then cut (32 KiB, 2 KiB for an unauthenticated call). The query keeps only allow-listed
+names. Of the headers only the content type and the user agent (200 characters) are kept;
+never ``Authorization``,
 ``Cookie`` or ``X-Label-Hub-Key``. The key is named by id and name (looked up at write time),
 never by its value. The row is written after the final response message; a failing write is
 logged without any payload and swallowed, so recording never breaks a webhook.
