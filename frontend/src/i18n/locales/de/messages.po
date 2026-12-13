@@ -7585,7 +7585,7 @@ msgstr "Einige dieser Typen haben inzwischen Bögen. Nichts wurde entfernt."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Some pages were queued and will print. Their lines were taken out of the print inbox; the rest stays in it."
-msgstr "Einige Seiten sind in der Warteschlange und werden gedruckt. Ihre Zeilen wurden aus dem Druck-Eingang genommen; der Rest bleibt darin."
+msgstr "Einige Seiten sind in der Warteschlange und werden gedruckt. Die Zeilen dieser Seiten wurden aus dem Druck-Eingang genommen; der Rest bleibt darin."
 
 #: src/features/printers/MarkerSwatch.tsx
 msgid "some remaining"

@@ -227,6 +227,17 @@ describe("the rule editor: saving", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/rules"));
   });
 
+  it("the unsaved guard fires when leaving an edited rule for another rule", async () => {
+    const { router } = await open(`/settings/rules/grocy/${RULE_IDS.skip}`);
+    await userEvent.type(screen.getByRole("textbox", { name: "Name (optional)" }), " edited");
+    void router.navigate({ to: "/settings/rules/$integration/$rule", params: { integration: "grocy", rule: RULE_IDS.stock } });
+    const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    // Keep editing stays on the edited rule with the edit in place.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe(`/settings/rules/grocy/${RULE_IDS.skip}`);
+    expect(screen.getByRole("textbox", { name: "Name (optional)" })).toHaveValue("Skip test labels edited");
+  });
+
   it("an unknown integration is not found", async () => {
     await open("/settings/rules/nope/new");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
