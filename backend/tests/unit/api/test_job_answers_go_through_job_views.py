@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from uuid import uuid4
 
 APP = Path(__file__).resolve().parents[3] / "app"
 ALLOWED = {APP / "api" / "job_views.py"}
@@ -51,3 +52,27 @@ def test_the_guard_sees_a_direct_build() -> None:
     # Not an answer: a local name, and the redacted path.
     assert not PATTERN.search("    payload = job.payload")
     assert not PATTERN.search('            "payload": job_payload(j.payload, _auth, request),')
+
+
+def test_job_read_derives_printed_from_snapshot_from_the_data_source() -> None:
+    """P3 Task 10: the flag is computed in ``JobRead``, so every answer built by ``job_views``
+    carries it and no route has to remember to set it."""
+    from app.models.job import Job
+    from app.schemas.job import JobRead
+
+    printer_id = uuid4()
+    flags = {
+        source: JobRead.model_validate(
+            Job(printer_id=printer_id, data_source=source)
+        ).printed_from_snapshot
+        for source in (None, "fresh", "stored", "snapshot", "snapshot_fallback")
+    }
+    assert flags == {
+        None: False,
+        "fresh": False,
+        "stored": False,
+        "snapshot": True,
+        "snapshot_fallback": True,
+    }
+    read = JobRead.model_validate(Job(printer_id=printer_id, data_source="snapshot"))
+    assert read.model_dump(mode="json")["data_source"] == "snapshot"

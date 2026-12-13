@@ -10,13 +10,13 @@ sofort an service.submit_batch_job(items, half_cut=...).
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from app.schemas.content_type import ContentType
 from app.schemas.print_request import PrintRequest, RawLabelData
-from app.services.batch_dispatch import dispatch_batch
+from app.services.batch_dispatch import BatchItemMeta, dispatch_batch
 
 
 class TestBatchDispatch:
@@ -113,3 +113,59 @@ class TestBatchDispatch:
         await dispatch_batch(service=service, items=items, half_cut=True)
         _, kwargs = service.submit_batch_job.call_args
         assert kwargs["half_cut"] is True
+
+
+def _items(n: int) -> list[PrintRequest]:
+    return [
+        PrintRequest(
+            content_type=ContentType.QR_ONLY,
+            data=RawLabelData(qr_payload=f"https://example.com/{i}"),
+        )
+        for i in range(n)
+    ]
+
+
+class TestItemMeta:
+    """P3 Task 10 (B42): per-item source facts reach ``submit_batch_job`` as a keyword."""
+
+    @pytest.mark.asyncio
+    async def test_item_meta_is_forwarded_without_a_queue(self) -> None:
+        service = AsyncMock()
+        service.submit_batch_job = AsyncMock(return_value=[uuid4(), uuid4()])
+        meta = [
+            BatchItemMeta("grocy", "grcy:p:1", "fresh"),
+            BatchItemMeta("manual", None, "stored"),
+        ]
+        await dispatch_batch(service=service, items=_items(2), item_meta=meta)
+        assert service.submit_batch_job.call_args.kwargs["item_meta"] == meta
+
+    @pytest.mark.asyncio
+    async def test_item_meta_is_forwarded_with_a_queue_slot(self) -> None:
+        service = AsyncMock()
+        service.submit_batch_job = AsyncMock(return_value=[uuid4()])
+        queue = MagicMock()
+        meta = [BatchItemMeta("grocy", "grcy:p:1", "snapshot")]
+        await dispatch_batch(
+            service=service, items=_items(1), queue=queue, printer_id=uuid4(), item_meta=meta
+        )
+        assert service.submit_batch_job.call_args.kwargs["item_meta"] == meta
+        queue.release_run_slot.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_public_batch_passes_no_item_meta_at_all(self) -> None:
+        """The public route never names it: the call is the one it always was."""
+        service = AsyncMock()
+        service.submit_batch_job = AsyncMock(return_value=[uuid4()])
+        await dispatch_batch(service=service, items=_items(1))
+        assert "item_meta" not in service.submit_batch_job.call_args.kwargs
+
+    @pytest.mark.asyncio
+    async def test_item_meta_must_match_the_items(self) -> None:
+        service = AsyncMock()
+        with pytest.raises(ValueError, match="item_meta"):
+            await dispatch_batch(
+                service=service,
+                items=_items(2),
+                item_meta=[BatchItemMeta("manual", None, "stored")],
+            )
+        service.submit_batch_job.assert_not_called()

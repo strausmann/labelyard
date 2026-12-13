@@ -88,7 +88,12 @@ class Hub:
     keys: dict[str, str] = field(default_factory=dict)
 
     async def make_key(
-        self, scope: str, *, name: str | None = None, rate_limit: int = 600
+        self,
+        scope: str,
+        *,
+        name: str | None = None,
+        rate_limit: int = 600,
+        allowed_printer_ids: list[str] | None = None,
     ) -> dict[str, str]:
         """A fresh key of ``scope`` as a header dict."""
         import app.db.engine as engine_module
@@ -101,7 +106,7 @@ class Hub:
                     key_hash=bcrypt.hashpw(plaintext.encode(), bcrypt.gensalt(rounds=4)).decode(),
                     key_prefix=plaintext[:16],
                     scopes=[scope],
-                    allowed_printer_ids=[],
+                    allowed_printer_ids=allowed_printer_ids or [],
                     enabled=True,
                     rate_limit_per_minute=rate_limit,
                 )
@@ -148,6 +153,7 @@ async def seed_line(
     item_ref: str | None = None,
     extra: dict[str, Any] | None = None,
     when: datetime | None = None,
+    refreshable: bool = False,
 ) -> UUID:
     """Park one label line through the service, as the routes do."""
     import app.db.engine as engine_module
@@ -163,7 +169,7 @@ async def seed_line(
                     layout=LAYOUT,
                     snapshot=snapshot,
                     copies=copies,
-                    refreshable=False,
+                    refreshable=refreshable,
                     origin="ui",
                     origin_detail=None,
                 ),

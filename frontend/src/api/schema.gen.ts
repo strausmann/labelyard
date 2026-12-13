@@ -479,6 +479,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/print/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print inbox lines on a tape printer
+         * @description Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.
+         */
+        post: operations["print_inbox_api_v1_inbox_print__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/remove": {
         parameters: {
             query?: never;
@@ -4180,6 +4200,74 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * InboxPrintDataSource
+         * @description Where the data of one printed line came from.
+         */
+        InboxPrintDataSource: {
+            /**
+             * Data Source
+             * @description `fresh`: looked up for this print. `stored`: a line without a source, printed as stored. `snapshot`: the stored data, as the setting asks. `snapshot_fallback`: the stored data because the lookup failed (a warning for the client).
+             * @enum {string}
+             */
+            data_source: "fresh" | "stored" | "snapshot" | "snapshot_fallback";
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+        };
+        /**
+         * InboxPrintRequest
+         * @description The lines to print as the client read them (id and version) and an optional cut.
+         */
+        InboxPrintRequest: {
+            /**
+             * Half Cut Override
+             * @description Half cut between the labels. Omitted: the printer's 'Half cut by default' decides; never a half cut on a printer without a half cutter.
+             * @default null
+             */
+            half_cut_override: boolean | null;
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+        };
+        /**
+         * InboxPrintResponse
+         * @description The batch answer plus what happened to the inbox lines.
+         */
+        InboxPrintResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /** Job Ids */
+            job_ids: string[];
+            /**
+             * Kept Changed
+             * @description Lines that stay in the inbox: changed or removed while the print ran, or not settled after the queue accepted the batch. They were not removed.
+             */
+            kept_changed: string[];
+            /**
+             * Label Job Ids
+             * @description The job of every label (copies included) in print order (#277). The labels are printed in sub-jobs of `sub_job_size`; each further sub-job waits for `POST /api/v1/batches/{batch_id}/continue`.
+             */
+            label_job_ids?: string[];
+            /**
+             * Printer Id
+             * Format: uuid
+             */
+            printer_id: string;
+            /** Queued At */
+            queued_at: string;
+            /**
+             * Sub Job Size
+             * @description Labels per sub-job (#277).
+             */
+            sub_job_size: number;
+        };
         /** InboxRead */
         InboxRead: {
             /** Freshness */
@@ -4366,6 +4454,8 @@ export interface components {
         JobRead: {
             /** Created At */
             created_at: string;
+            /** Data Source */
+            data_source?: string | null;
             /** Error */
             error: string | null;
             /** Finished At */
@@ -4379,6 +4469,11 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /**
+             * Printed From Snapshot
+             * @description True when the label was printed from the stored snapshot, also after a failed lookup.
+             */
+            readonly printed_from_snapshot: boolean;
             /**
              * Printer Id
              * Format: uuid
@@ -9179,6 +9274,105 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    print_inbox_api_v1_inbox_print__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPrintResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `inbox_item_not_found` or `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-queued-runs` or `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Known printer or render errors: `integration_lookup_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Known printer or render errors: `lookup-timeout`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

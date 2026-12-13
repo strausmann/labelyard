@@ -22,6 +22,7 @@ from app.inbox.events import InboxSummary
 from app.inbox.service import MAX_COPIES
 from app.models.inbox import InboxItem
 from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.print_batch import BatchResponse
 from app.schemas.print_request import PrintLookupRequest, RawLabelData
 
 MAX_ITEMS_PER_REQUEST = 50
@@ -330,3 +331,50 @@ __all__ = [
     "item_read",
     "summary_read",
 ]
+
+
+# ---------------------------------------------------------------- printing (spec 8.4)
+
+MAX_PRINT_LINES = 500
+MAX_PRINT_LABELS = 500
+"""Labels (copies included) one print takes; more answers 422 ``selection_too_large``."""
+
+
+class InboxPrintRequest(BaseModel):
+    """The lines to print as the client read them (id and version) and an optional cut."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_PRINT_LINES)
+    half_cut_override: bool | None = Field(
+        default=None,
+        description=(
+            "Half cut between the labels. Omitted: the printer's 'Half cut by default' decides; "
+            "never a half cut on a printer without a half cutter."
+        ),
+    )
+
+
+class InboxPrintDataSource(BaseModel):
+    """Where the data of one printed line came from."""
+
+    item_id: UUID
+    data_source: Literal["fresh", "stored", "snapshot", "snapshot_fallback"] = Field(
+        description=(
+            "`fresh`: looked up for this print. `stored`: a line without a source, printed as "
+            "stored. `snapshot`: the stored data, as the setting asks. `snapshot_fallback`: the "
+            "stored data because the lookup failed (a warning for the client)."
+        )
+    )
+
+
+class InboxPrintResponse(BatchResponse):
+    """The batch answer plus what happened to the inbox lines."""
+
+    data_sources: list[InboxPrintDataSource]
+    kept_changed: list[UUID] = Field(
+        description=(
+            "Lines that stay in the inbox: changed or removed while the print ran, or not "
+            "settled after the queue accepted the batch. They were not removed."
+        )
+    )
