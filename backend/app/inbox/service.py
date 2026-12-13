@@ -41,6 +41,7 @@ class InboxFullError(InboxApiError):
         super().__init__()
         self.labels = labels
         self.max = max_labels
+        self.detail = {"labels": labels, "max": max_labels}
 
 
 class InboxImageBudgetError(InboxApiError):

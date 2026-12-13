@@ -32,6 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.print_errors import print_error_problem, problem_response
+from app.inbox.layouts import InboxApiError
 from app.printer_backends.exceptions import (
     PrinterCoverOpenError,
     PrinterOfflineError,
@@ -71,6 +72,23 @@ def register_error_handlers(app: FastAPI) -> None:
         if exc_class not in _MAPPING:
             app.add_exception_handler(exc_class, _known_print_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_handler)
+    app.add_exception_handler(InboxApiError, _inbox_error_handler)
+
+
+async def _inbox_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """The print inbox's domain errors answer the hub's error envelope (P3 spec 8)."""
+    if not isinstance(exc, InboxApiError):
+        raise TypeError("inbox handler registered for another exception type")
+    return JSONResponse(
+        status_code=exc.status,
+        content={
+            "detail": {
+                "error_code": exc.error_code,
+                "error_message": exc.message,
+                "error_detail": exc.detail,
+            }
+        },
+    )
 
 
 async def _known_print_error_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -92,11 +110,20 @@ WEBHOOK_PREFIX = "/api/v1/webhook/"
 """Webhook bodies are the integrations' own: a rejected value is not repeated (run-12 R12-1)."""
 
 
+INBOX_PREFIX = "/api/v1/inbox"
+"""The print inbox API: every error is the envelope, a validation error names field paths only
+(inbox bodies carry label text, idempotency keys and lookup identifiers)."""
+
+
+def is_inbox_path(path: str) -> bool:
+    return path == INBOX_PREFIX or path.startswith(INBOX_PREFIX + "/")
+
+
 def answers_with_envelope(path: str) -> bool:
     """Whether a validation error on ``path`` is answered with the error envelope (field paths,
     no input). The one predicate for the answer (``_validation_handler``) and for the OpenAPI
     document (``app.main._declare_sheet_error_envelope``), so they cannot drift apart."""
-    return is_sheet_path(path) or path.startswith(WEBHOOK_PREFIX)
+    return is_sheet_path(path) or path.startswith(WEBHOOK_PREFIX) or is_inbox_path(path)
 
 
 MAX_ERROR_PATHS = 20

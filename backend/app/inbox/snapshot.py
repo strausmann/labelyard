@@ -27,7 +27,7 @@ from app.schemas.print_request import (
 from app.schemas.sheet_print import SheetRawLabelData
 
 
-def _field(source: LabelData | Mapping[str, Any], name: str) -> Any:
+def _field(source: LabelData | RawLabelData | Mapping[str, Any], name: str) -> Any:
     return source.get(name) if isinstance(source, Mapping) else getattr(source, name, None)
 
 
@@ -43,7 +43,7 @@ def _clip_item(entry: Any) -> dict[str, Any]:
     return {"item": _clip(text, RAW_TEXT_MAX), "qr_payload": _clip(payload, QR_PAYLOAD_MAX)}
 
 
-def to_snapshot(label: LabelData | Mapping[str, Any]) -> RawLabelData:
+def to_snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelData:
     """Clip ``label`` to the ``RawLabelData`` bounds; unknown keys (``source_app``) are dropped."""
     secondary = _field(label, "secondary") or ()
     items = _field(label, "items") or ()

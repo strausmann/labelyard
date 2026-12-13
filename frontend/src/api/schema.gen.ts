@@ -363,9 +363,66 @@ export interface paths {
         };
         /**
          * Server-Sent Events stream for the web UI
-         * @description ``text/event-stream`` with JSON frames ``{channel, printer_id, type, ts, data}``. Without ``printer_id`` it carries every printer the caller may see plus the ``hub`` channel (``hub.printers_changed``) and the ``sheets`` channel (``sheet.updated``). An API key without ``admin`` scope gets ``job.state_changed`` and ``run.state_changed`` (live and in the snapshot) only for the jobs and tape runs it submitted. Ends with ``auth.expired`` when the session or key stops being valid. Returns 404 for an unknown ``printer_id``, 403 when the credentials exclude it, 429 when ``LABELYARD_SSE_MAX_SUBSCRIBERS`` connections are open.
+         * @description ``text/event-stream`` with JSON frames ``{channel, printer_id, type, ts, data}``. Without ``printer_id`` it carries every printer the caller may see plus the ``hub`` channel (``hub.printers_changed``) and the ``sheets`` channel (``sheet.updated``) and the ``inbox`` channel (``inbox.changed``, ``inbox.expiring``; counts and ids only). An API key without ``admin`` scope gets ``job.state_changed`` and ``run.state_changed`` (live and in the snapshot) only for the jobs and tape runs it submitted. Ends with ``auth.expired`` when the session or key stops being valid. Returns 404 for an unknown ``printer_id``, 403 when the credentials exclude it, 429 when ``LABELYARD_SSE_MAX_SUBSCRIBERS`` connections are open.
          */
         get: operations["stream_events_api_v1_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the print inbox
+         * @description The lines of the inbox, oldest first, with the hub-wide `revision`, the limits and the counts clients resync from. A label line shows the `title` and `primary_id` of its snapshot only; an image line shows its image metadata and no snapshot.
+         */
+        get: operations["get_inbox_api_v1_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add lines to the print inbox
+         * @description Adds 1 to 50 lines. Each has a `lookup`, `data` or both: a lookup is resolved now (through the lookup gate, one deadline) and stored as the snapshot; `data` alone is a `manual` line; `data` with a lookup is display data used only when the source cannot be reached (the line is then parked incomplete). All or nothing per request. A retry with the same `idempotency_key` (or `Idempotency-Key` header for a single item) adds nothing and answers the first result with `duplicate: true`; without a key the same request within 60 seconds is a duplicate. The answer never contains the stored snapshot. Scope `inbox`, which `read`, `print` and `admin` satisfy.
+         */
+        post: operations["add_items_api_v1_inbox_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/items/{item_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The image of an image line */
+        get: operations["get_inbox_image_api_v1_inbox_items__item_id__image_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3831,6 +3888,171 @@ export interface components {
             outcome: "created" | "unchanged" | "version_added" | "created_as_new_key";
             /** Version */
             version: number;
+        };
+        /** InboxAddRequest */
+        InboxAddRequest: {
+            /** Items */
+            items: components["schemas"]["InboxItemIn"][];
+        };
+        /** InboxAddResponse */
+        InboxAddResponse: {
+            /** Results */
+            results: components["schemas"]["InboxAddResult"][];
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * InboxAddResult
+         * @description The answer for one item; it never carries the stored snapshot (spec 8.2).
+         */
+        InboxAddResult: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Index */
+            index: number;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "parked" | "merged";
+        };
+        /** InboxExpiringSoon */
+        InboxExpiringSoon: {
+            /** Count */
+            count: number;
+            /** Labels */
+            labels: number;
+        };
+        /** InboxImageRead */
+        InboxImageRead: {
+            /** Height Px */
+            height_px: number;
+            /** Mime */
+            mime: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Width Px */
+            width_px: number;
+        };
+        /**
+         * InboxItemIn
+         * @description One line to add: a ``lookup``, ``data`` or both (display data when the source is down).
+         *
+         *     No ``image`` field in P3 (spec 6.3): an unknown field is refused 422.
+         */
+        InboxItemIn: {
+            /**
+             * Copies
+             * @default 1
+             */
+            copies: number;
+            /** @default null */
+            data: components["schemas"]["RawLabelData"] | null;
+            /**
+             * Idempotency Key
+             * @description 1 to 128 printable ASCII characters; a retry with it adds nothing.
+             * @default null
+             */
+            idempotency_key: string | null;
+            /**
+             * Layout
+             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}.
+             */
+            layout: {
+                [key: string]: unknown;
+            };
+            /** @default null */
+            lookup: components["schemas"]["PrintLookupRequest"] | null;
+        };
+        /** InboxItemRead */
+        InboxItemRead: {
+            /** Copies */
+            copies: number;
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /** Expires In Days */
+            expires_in_days: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            image: components["schemas"]["InboxImageRead"] | null;
+            /** Intended Printer Id */
+            intended_printer_id: string | null;
+            /** Item Ref */
+            item_ref: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "label" | "image";
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /** Origin */
+            origin: string;
+            /** Origin Detail */
+            origin_detail: string | null;
+            /** Refreshable */
+            refreshable: boolean;
+            snapshot: components["schemas"]["InboxSnapshotRead"] | null;
+            /** Snapshot At */
+            snapshot_at: string;
+            /** Snapshot Complete */
+            snapshot_complete: boolean;
+            /** Source App */
+            source_app: string;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+        };
+        /** InboxLimitsRead */
+        InboxLimitsRead: {
+            /** Expiry Days */
+            expiry_days: number;
+            /** Max Items */
+            max_items: number;
+        };
+        /** InboxRead */
+        InboxRead: {
+            /** Freshness */
+            freshness: string;
+            /** Items */
+            items: components["schemas"]["InboxItemRead"][];
+            limits: components["schemas"]["InboxLimitsRead"];
+            /** Revision */
+            revision: number;
+            summary: components["schemas"]["InboxSummaryRead"];
+        };
+        /**
+         * InboxSnapshotRead
+         * @description What the list shows of a label snapshot: title and primary id, never the QR payload.
+         */
+        InboxSnapshotRead: {
+            /** Primary Id */
+            primary_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** InboxSummaryRead */
+        InboxSummaryRead: {
+            expiring_soon: components["schemas"]["InboxExpiringSoon"];
+            /** Labels */
+            labels: number;
+            /** Lines */
+            lines: number;
+            /** Waiting */
+            waiting: number;
         };
         /** Info */
         Info: {
@@ -8409,6 +8631,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inbox_api_v1_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRead"];
+                };
+            };
+        };
+    };
+    add_items_api_v1_inbox_items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxAddResponse"];
+                };
+            };
+            /** @description `app-lookup-not-found`: the source does not know the item. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_full` or `idempotency_conflict` (names the item index only). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`, `integration_unknown_app` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` (Retry-After: 30, nothing stored) or `integration_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_inbox_image_api_v1_inbox_items__item_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
         };

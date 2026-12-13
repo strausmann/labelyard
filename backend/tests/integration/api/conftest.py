@@ -95,3 +95,21 @@ async def no_spa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterat
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         yield c
     get_settings.cache_clear()
+
+
+@pytest_asyncio.fixture
+async def inbox_hub() -> AsyncIterator:
+    """The real hub with a fake integration (``fakeapp``) for the inbox API tests."""
+    from tests.integration.api.inbox_support import running_hub
+
+    async with running_hub() as hub:
+        yield hub
+
+
+@pytest_asyncio.fixture
+async def inbox_hub_500() -> AsyncIterator:
+    """Like ``inbox_hub`` but an unhandled error answers 500 instead of reaching the test."""
+    from tests.integration.api.inbox_support import running_hub
+
+    async with running_hub(raise_app_exceptions=False) as hub:
+        yield hub

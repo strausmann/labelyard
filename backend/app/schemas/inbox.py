@@ -1,0 +1,221 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Schemas of the print inbox API (P3 spec 8.1, 8.2).
+
+``InboxItemRead`` is the one serialiser of a stored line: ``GET /inbox``, the 409 details, the
+PATCH answer and the import answer all go through :func:`item_read`. A label line shows the
+``title`` and ``primary_id`` of its snapshot and nothing else: the QR payload and the listing
+rows stay in the database (ADR 0033), and no route returns the model raw.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import UTC, datetime
+from typing import Any, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
+
+from app.inbox.events import InboxSummary
+from app.inbox.service import MAX_COPIES
+from app.models.inbox import InboxItem
+from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.print_request import PrintLookupRequest, RawLabelData
+
+MAX_ITEMS_PER_REQUEST = 50
+IDEMPOTENCY_KEY_PATTERN = r"^[\x20-\x7e]{1,128}$"
+"""1 to 128 printable ASCII characters (spec 8.2)."""
+_SECONDS_PER_DAY = 86_400
+
+
+# ---------------------------------------------------------------- adding
+
+
+class InboxItemIn(BaseModel):
+    """One line to add: a ``lookup``, ``data`` or both (display data when the source is down).
+
+    No ``image`` field in P3 (spec 6.3): an unknown field is refused 422.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    layout: dict[str, Any] = Field(
+        max_length=8,
+        description=(
+            'A tagged layout reference, e.g. {"kind": "content_type", '
+            '"content_type": "qr_two_lines"}.'
+        ),
+    )
+    copies: int = Field(default=1, ge=1, le=MAX_COPIES)
+    lookup: PrintLookupRequest | None = None
+    data: RawLabelData | None = None
+    idempotency_key: str | None = Field(
+        default=None,
+        pattern=IDEMPOTENCY_KEY_PATTERN,
+        description="1 to 128 printable ASCII characters; a retry with it adds nothing.",
+    )
+
+    @model_validator(mode="after")
+    def _needs_content(self) -> Self:
+        if self.lookup is None and self.data is None:
+            raise ValueError("an item needs a lookup, data, or both")
+        return self
+
+
+class InboxAddRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InboxItemIn] = Field(min_length=1, max_length=MAX_ITEMS_PER_REQUEST)
+
+
+class InboxAddResult(BaseModel):
+    """The answer for one item; it never carries the stored snapshot (spec 8.2)."""
+
+    index: int
+    outcome: Literal["parked", "merged"]
+    item_id: UUID
+    duplicate: bool
+
+
+class InboxAddResponse(BaseModel):
+    revision: int
+    results: list[InboxAddResult]
+
+
+# ---------------------------------------------------------------- reading
+
+
+class InboxSnapshotRead(BaseModel):
+    """What the list shows of a label snapshot: title and primary id, never the QR payload."""
+
+    title: str | None = None
+    primary_id: str | None = None
+
+
+class InboxImageRead(BaseModel):
+    mime: str
+    width_px: int
+    height_px: int
+    size_bytes: int
+
+
+class InboxItemRead(BaseModel):
+    id: UUID
+    kind: Literal["label", "image"]
+    source_app: str
+    item_ref: str | None
+    layout: dict[str, Any] | None
+    copies: int
+    title: str | None
+    snapshot: InboxSnapshotRead | None
+    image: InboxImageRead | None
+    snapshot_at: datetime
+    snapshot_complete: bool
+    refreshable: bool
+    version: int
+    origin: str
+    origin_detail: str | None
+    intended_printer_id: UUID | None
+    created_at: datetime
+    expires_at: datetime
+    expires_in_days: int
+
+    @field_serializer("snapshot_at", "created_at", "expires_at")
+    def _serialise_time(self, dt: datetime, _info: object) -> str:
+        return serialize_datetime_utc(dt, _info)
+
+
+class InboxLimitsRead(BaseModel):
+    max_items: int
+    expiry_days: int
+
+
+class InboxExpiringSoon(BaseModel):
+    count: int
+    labels: int
+
+
+class InboxSummaryRead(BaseModel):
+    lines: int
+    labels: int
+    waiting: int
+    expiring_soon: InboxExpiringSoon
+
+
+class InboxRead(BaseModel):
+    revision: int
+    items: list[InboxItemRead]
+    limits: InboxLimitsRead
+    freshness: str
+    summary: InboxSummaryRead
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def item_read(
+    item: InboxItem, *, image: InboxImageRead | None = None, now: datetime | None = None
+) -> InboxItemRead:
+    """The one serialiser of a stored line."""
+    snapshot = item.snapshot if isinstance(item.snapshot, dict) else None
+    title = _text(snapshot.get("title")) if snapshot is not None else None
+    remaining = _aware(item.expires_at) - (now or datetime.now(UTC))
+    return InboxItemRead(
+        id=item.id,
+        kind=item.kind,  # type: ignore[arg-type]
+        source_app=item.source_app,
+        item_ref=item.item_ref,
+        layout=item.layout,
+        copies=item.copies,
+        title=title,
+        snapshot=(
+            InboxSnapshotRead(title=title, primary_id=_text(snapshot.get("primary_id")))
+            if snapshot is not None
+            else None
+        ),
+        image=image,
+        snapshot_at=item.snapshot_at,
+        snapshot_complete=item.snapshot_complete,
+        refreshable=item.refreshable,
+        version=item.version,
+        origin=item.origin,
+        origin_detail=item.origin_detail,
+        intended_printer_id=item.intended_printer_id,
+        created_at=item.created_at,
+        expires_at=item.expires_at,
+        expires_in_days=max(0, math.ceil(remaining.total_seconds() / _SECONDS_PER_DAY)),
+    )
+
+
+def summary_read(summary: InboxSummary) -> InboxSummaryRead:
+    """``InboxSummary`` is internal; the API serialises it as spec 8.1 (F7)."""
+    return InboxSummaryRead(
+        lines=summary.lines,
+        labels=summary.labels,
+        waiting=summary.waiting,
+        expiring_soon=InboxExpiringSoon(
+            count=summary.expiring_soon_lines, labels=summary.expiring_soon_labels
+        ),
+    )
+
+
+__all__ = [
+    "IDEMPOTENCY_KEY_PATTERN",
+    "InboxAddRequest",
+    "InboxAddResponse",
+    "InboxAddResult",
+    "InboxImageRead",
+    "InboxItemIn",
+    "InboxItemRead",
+    "InboxRead",
+    "InboxSummaryRead",
+    "item_read",
+    "summary_read",
+]

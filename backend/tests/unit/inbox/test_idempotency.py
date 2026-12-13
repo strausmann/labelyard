@@ -128,10 +128,12 @@ async def test_remember_after_a_unique_violation_returns_the_existing_hit(
         # Both passed the lookup before either wrote: the race window.
         assert await lookup(a, sk, h) is None
         assert await lookup(b, sk, h) is None
-        await remember(a, sk, h, item_id=winner, outcome="parked")
+        first = await remember(a, sk, h, item_id=winner, outcome="parked")
+        assert first.replayed is False  # the caller's own record
         await a.commit()
         hit = await remember(b, sk, h, item_id=loser, outcome="parked")
         assert hit.item_id == winner
+        assert hit.replayed is True  # the winner's record: the route rolls its own work back
         await b.commit()
     async with async_session_factory() as c:
         assert await _count(c) == 1

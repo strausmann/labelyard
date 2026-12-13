@@ -15,7 +15,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -41,6 +41,8 @@ class IdempotencyHit:
     job_ids: list[str] | None
     final_state: str | None
     settled: bool
+    replayed: bool = False
+    """True when ``remember`` lost a race: this is the winner's record, not the caller's."""
 
 
 def scope_key(caller: str, key: str) -> str:
@@ -104,7 +106,7 @@ async def remember(
             raise
         if existing.request_hash != body_hash:
             raise IdempotencyConflictError() from None
-        return _hit(existing)
+        return replace(_hit(existing), replayed=True)
     return _hit(row)
 
 

@@ -96,9 +96,11 @@ from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA,
     SHEET_ERROR_SCHEMA_NAME,
     answers_with_envelope,
+    is_inbox_path,
     is_sheet_path,
     register_error_handlers,
 )
+from app.api.inbox_body import declare_body_schemas
 from app.api.routes import auth_session as auth_session_routes
 from app.api.routes import batch as batch_routes
 from app.api.routes import batches as batches_routes
@@ -120,6 +122,7 @@ from app.api.routes.admin_printers_api import router as admin_printers_api_route
 from app.api.routes.backing_designs import router as backing_designs_router
 from app.api.routes.calibration import router as calibration_router
 from app.api.routes.capabilities import router as capabilities_router
+from app.api.routes.inbox import router as inbox_router
 from app.api.routes.preprint_presets import router as preprint_presets_router
 from app.api.routes.print import render_router
 from app.api.routes.print import router as print_router
@@ -251,6 +254,7 @@ def _pinned_openapi_schema(app: FastAPI) -> Any:
         license_info=app.license_info,
     )
     _declare_sheet_error_envelope(app.openapi_schema)
+    declare_body_schemas(app.openapi_schema)
     return app.openapi_schema
 
 
@@ -269,7 +273,7 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
     for path, item in schema.get("paths", {}).items():
         if not answers_with_envelope(path):
             continue
-        sheet = is_sheet_path(path)
+        sheet = is_sheet_path(path) or is_inbox_path(path)
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
                 # Every documented 4xx and 5xx of a sheet route carries the same error envelope
@@ -798,6 +802,7 @@ def create_app() -> _LifespanManager:
         capabilities_router,
         info_routes.router,
         notices_routes.router,
+        inbox_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)

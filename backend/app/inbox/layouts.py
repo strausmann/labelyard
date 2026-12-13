@@ -26,6 +26,8 @@ class InboxApiError(Exception):
 
     def __init__(self, message: str | None = None) -> None:
         self.message = message if message is not None else type(self).message
+        self.detail: dict[str, Any] | None = None
+        """Machine-readable context for the answer's ``error_detail``; never caller input."""
         super().__init__(self.message)
 
 

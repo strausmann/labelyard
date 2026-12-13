@@ -164,3 +164,25 @@ def test_allowlist_entries_still_exist_as_routes() -> None:
     assert not stale, (
         f"Allowlist entries that no longer match any live route (stale — remove or fix): {stale}"
     )
+
+
+def test_the_inbox_routes_exist_and_are_guarded_not_allowlisted() -> None:
+    """The print inbox API (P3 Task 6) is covered: present, authenticated, never allowlisted."""
+    routes = iter_api_routes(_build_real_app().routes)
+    found = {
+        (method, route.path)
+        for route in routes
+        if route.path.startswith("/api/v1/inbox")
+        for method in route.methods or []
+        if method != "HEAD"
+    }
+    assert {
+        ("GET", "/api/v1/inbox"),
+        ("GET", "/api/v1/inbox/items/{item_id}/image"),
+        ("POST", "/api/v1/inbox/items"),
+    } <= found
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        if route.path.startswith("/api/v1/inbox"):
+            names = _collect_dependency_qualnames(route.dependant)
+            assert any("require_scope" in name for name in names), route.path
