@@ -23,7 +23,12 @@ from pathlib import Path
 from uuid import uuid4
 
 APP = Path(__file__).resolve().parents[3] / "app"
-ALLOWED = {APP / "api" / "job_views.py"}
+ALLOWED = {
+    APP / "api" / "job_views.py",
+    # ``WebhookCallDetail.payload`` is the recorded webhook body, projected and redacted when the
+    # recorder stored it; it is not a job payload, and the file builds no ``JobRead``.
+    APP / "api" / "routes" / "webhook_calls.py",
+}
 PATTERN = re.compile(
     r"\bJobRead\s*\.\s*model_validate\s*\(|\bJobRead\s*\("
     # A stored payload put into an answer by hand: ``"payload": job.payload`` or
