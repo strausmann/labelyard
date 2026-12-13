@@ -52,16 +52,10 @@ function Tile({ app, status, views, loading }: { app: IntegrationApp; status: In
       </dl>
       {urlLocked ? <p className="text-small text-ink-2">{t`Address set by ${`LABELYARD_${app.toUpperCase()}_URL`}`}</p> : null}
       <div className="mt-auto pt-1">
-        {loading ? (
-          // The action depends on the state ("Set up" or "Settings"): until it is known, hold the place and show nothing that would flip.
-          <span aria-hidden className={`${SECONDARY_BUTTON} invisible`}>
-            {t`Settings`}
-          </span>
-        ) : (
-          <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className={notSetUp ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
-            {notSetUp ? t({ message: "Set up", context: "integration action" }) : t`Settings`}
-          </Link>
-        )}
+        {/* While the state is out the link stays, with a neutral word: a broken integration's settings must stay reachable. */}
+        <Link to="/settings/integrations/$app/$tab" params={{ app, tab: "connection" }} className={notSetUp ? PRIMARY_BUTTON : SECONDARY_BUTTON}>
+          {loading ? t({ message: "Open", context: "integration action" }) : notSetUp ? t({ message: "Set up", context: "integration action" }) : t`Settings`}
+        </Link>
       </div>
     </li>
   );

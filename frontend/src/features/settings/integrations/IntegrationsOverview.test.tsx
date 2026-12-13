@@ -129,7 +129,7 @@ describe("the integrations overview", () => {
     expect(screen.getAllByRole("alert").some((a) => a.textContent === "The check could not be run.")).toBe(true);
   });
 
-  it("holds the action back while the states load, so a tile never flips from Settings to Set up", async () => {
+  it("keeps a neutral Open link while the states load, so a tile never flips from Settings to Set up", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     mockApi({
@@ -144,9 +144,11 @@ describe("the integrations overview", () => {
     const tiles = within(await screen.findByRole("region", { name: "Integrations" })).getByRole("list", { name: "Integrations" });
     const paperless = tile(tiles, "Paperless");
     expect(within(paperless).getByText("Checking…")).toBeVisible();
-    // Nothing to click, and nothing that reads Settings, while the answer is out.
-    expect(within(tiles).queryAllByRole("link")).toHaveLength(0);
+    // The settings stay reachable while the answer is out, under a word that cannot flip.
+    const neutral = within(paperless).getByRole("link", { name: "Open" });
+    expect(neutral).toHaveAttribute("href", "/settings/integrations/paperless/connection");
     expect(within(paperless).queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(within(paperless).queryByRole("link", { name: "Set up" })).toBeNull();
     release();
     expect(await within(paperless).findByRole("link", { name: "Set up" })).toBeVisible();
     expect(within(paperless).queryByText("Checking…")).toBeNull();

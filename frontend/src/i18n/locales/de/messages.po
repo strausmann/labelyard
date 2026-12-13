@@ -4966,6 +4966,11 @@ msgstr "Nur diese Drucker"
 msgid "Open"
 msgstr "Öffnen"
 
+#: src/features/settings/integrations/IntegrationsOverview.tsx
+msgctxt "integration action"
+msgid "Open"
+msgstr "Öffnen"
+
 #. placeholder {0}: item.name
 #: src/features/integrations/ItemList.tsx
 msgid "Open {0} in {appName} (opens in a new tab)"
