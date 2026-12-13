@@ -94,24 +94,32 @@ export function formatRelative(iso: string, now: Date, locale: string, timeZone:
   return { text: `${new Intl.DateTimeFormat(layout.intl, { ...layout.dateNoYear, timeZone: zone }).format(date)}${layout.join}${time}`, full };
 }
 
-// One timer for all rows on the screen, alive only while a row is mounted.
+// One timer for all rows on the screen, alive only while a row is mounted. It fires on the minute
+// boundary (the clock `minuteNow` reads), so a row never shows a minute-old phrase for up to a minute.
 const listeners = new Set<() => void>();
-let timer: ReturnType<typeof setInterval> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
 const minuteNow = () => Math.floor(Date.now() / MINUTE);
+
+function scheduleTick(): void {
+  timer = setTimeout(() => {
+    listeners.forEach((l) => l());
+    scheduleTick();
+  }, MINUTE - (Date.now() % MINUTE));
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  timer ??= setInterval(() => listeners.forEach((l) => l()), MINUTE);
+  if (timer === undefined) scheduleTick();
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0 && timer !== undefined) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = undefined;
     }
   };
 }
 
-/** `formatRelative` in the hub's time zone and the active language; it re-renders once a minute. */
+/** `formatRelative` in the hub's time zone and the active language; it re-renders on every minute boundary. */
 export function useRelativeTime(iso: string): RelativeTime {
   const { t, i18n } = useLingui();
   const words = useMemo<RelativeWords>(
