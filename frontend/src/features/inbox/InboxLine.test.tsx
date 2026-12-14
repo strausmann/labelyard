@@ -5,7 +5,7 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
@@ -120,11 +120,30 @@ describe("InboxLineView", () => {
     expect(props.onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it("selecting the title with the mouse does not toggle the row; a plain click afterwards does", async () => {
+    const props = await renderLine();
+    const row = screen.getByRole("listitem");
+    const text = [...row.querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === "Oat milk") ?? row;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    // A drag ends in a click with the selection still in place (user-event's own press would clear it).
+    fireEvent.click(row);
+    expect(props.onToggle).not.toHaveBeenCalled();
+    selection.removeAllRanges();
+    await userEvent.click(row);
+    expect(props.onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it("the layout choice wraps under its label and keeps a width that shows a German layout name", async () => {
     await renderLine();
     const select = screen.getByRole("combobox", { name: "Layout of Oat milk" });
     // "QR-Code, Code und Titel" was cut to "QR-Code, Code und" in a 190 px select next to the label.
-    expect(select.className).toContain("min-w-60");
+    expect(select.className).toContain("sm:min-w-60");
+    // On a phone the select may shrink: 15 rem is wider than the text column of a row at 320 px.
+    expect(select.className.split(/\s+/)).toContain("min-w-0");
     expect(select.closest("label")!.className).toContain("flex-wrap");
   });
 

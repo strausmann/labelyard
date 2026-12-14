@@ -131,6 +131,8 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
       onClick={(e) => {
         // The name link, the copies field, a button or the layout choice do their own thing; the rest of the row ticks it.
         if (isImage || (e.target as HTMLElement).closest("a, button, input, select, label, [data-no-toggle]")) return;
+        // Dragging across the title to select text ends in a click on the row: that is not a tick.
+        if (window.getSelection()?.toString().trim()) return;
         onToggle();
       }}
     >
@@ -215,7 +217,8 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               <select
                 value={stored ?? ""}
                 aria-label={t`Layout of ${name}`}
-                className="h-11 min-w-60 max-w-full flex-1 rounded-r2 border border-line-strong bg-sunken px-3 text-ink sm:max-w-72"
+                // min-w-0 below sm: the row's text column is about 220 px wide at 320 px, narrower than the 15 rem the select keeps from sm up.
+                className="h-11 min-w-0 max-w-full flex-1 rounded-r2 border border-line-strong bg-sunken px-3 text-ink sm:min-w-60 sm:max-w-72"
                 onChange={(e) => onLayout(e.target.value as ContentType)}
               >
                 {stored === null && <option value="" disabled />}
