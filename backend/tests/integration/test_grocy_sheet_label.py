@@ -62,6 +62,29 @@ MAPPING = {
 }
 
 
+class AnswerClock:
+    """Notes when the app hands the last byte of each answer to the server.
+
+    ``httpx.ASGITransport`` returns a response only after the whole ASGI call has finished, so
+    the time ``client.post`` takes also contains what runs after the answer (the call log write
+    of the middleware). Grocy, behind a real server, has its answer when the last body message
+    is sent: that moment, not the end of the call, is what its 2 s timeout and the route's
+    ``GROCY_LABEL_BUDGET_S`` are about.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+        self.answered_at: list[float] = []
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        async def timed_send(message: Any) -> None:
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                self.answered_at.append(time.monotonic())
+
+        await self._app(scope, receive, timed_send)
+
+
 @dataclass
 class Rig:
     client: httpx.AsyncClient
@@ -72,6 +95,7 @@ class Rig:
     token: str
     restricted: str
     key: dict[str, str]
+    clock: AnswerClock
     events: list[BusEvent] = field(default_factory=list)
 
     async def post(self, body: Any = BATTERY, *, token: str | None = None, **kw: Any) -> Any:
@@ -151,15 +175,16 @@ async def running(
     fake = fake or FakeIppPrinter(job_script=[9])  # done at the first poll
     page_id, token, restricted, key = seeded or await _seed_base()
     app = create_app()._app
+    clock = AnswerClock(app)
     app.state.ipp_transport_factory = lambda _uri: ASGITransport(app=fake)
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client,
+        httpx.AsyncClient(transport=ASGITransport(app=clock), base_url="http://t") as client,
     ):
         async with _factory()() as s:
             await app.state.settings_store.set_many(s, {**MAPPING, **(settings or {})})
             await seed_rules_from_legacy_settings(s, app.state.settings_store)
-        rig = Rig(client, app, fake, tape, page_id, token, restricted, key)
+        rig = Rig(client, app, fake, tape, page_id, token, restricted, key, clock)
         channel = f"printer:{page_id}:queue"
         queue = app.state.event_bus.subscribe(channel, "t8b-events")
 
@@ -337,9 +362,11 @@ async def test_response_does_not_wait_for_the_reservation(
     async with running(_tape_backend, seeded=seeded) as rig:
         started = time.monotonic()
         resp = await rig.post()
-        elapsed = time.monotonic() - started
         assert resp.status_code == 202, resp.text
-        assert elapsed < GROCY_LABEL_BUDGET_S, elapsed
+        # The answer is complete when the app sends its last byte (see AnswerClock). A route that
+        # waited for the 3 s reservation sends it after the delay and fails here.
+        (answered_at,) = rig.clock.answered_at
+        assert answered_at - started < GROCY_LABEL_BUDGET_S, answered_at - started
         # The proof: when the answer is there, the delayed reservation has not happened yet.
         assert [c for c in await _grocy_cells() if c[:2] == (code, 6)] == []
 
@@ -351,6 +378,35 @@ async def test_response_does_not_wait_for_the_reservation(
 
         await _until(taken, timeout=WAIT_S + delay_s)
         await _until(lambda: _used(code, 6))
+
+
+async def test_response_does_not_wait_for_the_call_log_write(
+    _tape_backend: MockPrinterBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The middleware records the call after the answer (P3 spec 9.3): a slow write (insert plus
+    prune under the write lock) must not delay what Grocy waits for. ``client.post`` itself does
+    wait for it (``ASGITransport`` returns after the whole call), so the answer's own time is
+    compared with the end of the call."""
+    from app.api import webhook_call_log
+
+    seeded = await _seed_base()
+    original = webhook_call_log.write_call_row
+    delay_s = 3.0
+
+    async def slow(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(delay_s)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(webhook_call_log, "write_call_row", slow)
+    async with running(_tape_backend, seeded=seeded) as rig:
+        started = time.monotonic()
+        resp = await rig.post()
+        finished = time.monotonic()
+        assert resp.status_code == 202, resp.text
+        (answered_at,) = rig.clock.answered_at
+        assert answered_at - started < GROCY_LABEL_BUDGET_S, answered_at - started
+        # The delayed write ran inside the call, after the answer: the proof the delay was hit.
+        assert finished - answered_at >= delay_s * 0.9, finished - answered_at
 
 
 async def test_two_labels_at_once_take_different_cells(
