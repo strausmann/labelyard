@@ -3,7 +3,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import { Button } from "react-aria-components";
 import { SECONDARY_BUTTON } from "../../ui";
 import { printRulesKey } from "./api";
@@ -11,8 +11,8 @@ import { segments } from "./ruleSummary";
 
 const CRUMB_LINK = "text-link underline underline-offset-2";
 
-/** Settings › Print rules › … ; the last item is the page. */
-export function Breadcrumb({ items }: { items: { label: string; to?: "/settings" | "/settings/rules" | "/settings/webhook-log" }[] }) {
+/** Settings › Print rules › … ; the last item is the page. A crumb links to any route of the router, so a new route needs no change here. */
+export function Breadcrumb({ items }: { items: { label: string; to?: LinkProps["to"] }[] }) {
   const { t } = useLingui();
   return (
     <nav aria-label={t`Breadcrumb`}>
