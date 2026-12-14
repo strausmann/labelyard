@@ -1,43 +1,149 @@
 ---
-title: Cart and bulk printing
-description: Collect labels from several lookups and print them together, on tape or onto a sheet.
+title: Print inbox
+description: A list of labels that waits for printing, kept on the hub and shared by every device and every app. Add, check, refresh and print them together, on tape or onto a sheet.
 ---
 
 import Screenshot from "../../../components/Screenshot.astro";
 
-The **cart** collects labels before you print them, much like a shopping cart. Use it when you want several labels at once: a shelf of assets, the products of one delivery, a box of spools.
+The **print inbox** is the list of labels that wait to be printed. Think of a tray on a desk: you, a script or another app puts labels into it, and later someone prints them together. Use it when you want several labels at once: a shelf of assets, the products of one delivery, a box of spools.
 
-## Filling the cart
+The list lives on the hub, not in your browser. Every device you sign in with shows the same list, and apps can add to it without anyone having a page open. Before 1.9.0 this page was called the cart and lived in each browser; see [what changed](/admin/upgrades/to-1-9-0/).
 
-Look up or scan an item and choose **Add to cart** instead of printing it right away. The cart lives in the browser you use; another device has its own.
+## Filling the inbox
 
-In an item's **Print onto a sheet**, **Add to cart** collects the item for one sheet run; **Open cart** keeps the sheet and tray you chose.
+There are three ways in, and all of them end in the same list:
 
-To collect many Spoolman spools at once, tick them in the spool list of the Spoolman page (see [Spoolman](/integrations/spoolman/#many-spools-at-once)).
+- **By hand.** Look up or scan an item and choose **Add to print inbox** instead of printing it right away. In an item's **Print onto a sheet**, **Add to print inbox** collects the item for one sheet run; **Open print inbox** keeps the sheet and tray you chose. To collect many Spoolman spools at once, tick them in the spool list of the Spoolman page (see [Spoolman](/integrations/spoolman/#many-spools-at-once)).
+- **From another app.** Grocy can send its labels here: a rule decides whether a label prints at once, waits in the inbox or is not printed at all (see [rules](#rules-decide-what-happens-to-a-label)). A script can also add items with `POST /api/v1/inbox/items`, with a key that has the [`inbox` scope](/admin/api-keys/#scopes).
+- **From your old cart.** The first time you open the hub after the update, the labels your browser still held in its cart move to the inbox (see [what changed](/admin/upgrades/to-1-9-0/#your-cart-moves-to-the-server)).
+
+The same label added twice is one line with more copies. A different date or a different code is a new line.
+
+### Limits
+
+A line is removed when it gets old, and the list has a size limit. You set both under **Settings > Jobs**, in the **Print inbox** section:
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Most labels in the inbox** | 500 | Copies count. A call that would go over the limit is refused with `inbox_full` and nothing of it is stored |
+| **Remove lines after (days)** | 30 | A line that was not printed leaves the inbox after this many days |
+| **Warn before removal (days)** | 3 | How many days ahead the hub warns about lines that are about to go |
+| **Remember sent requests for (days)** | 7 | An app that sends the same request twice within this time adds it once, even after the line was printed |
+| **Image storage (MiB)** | 64 | All images in the inbox together. An image that would not fit is refused with `inbox_image_budget` |
+| **Data when printing** | Current data, stored as fallback | Where printed labels take their data from (see [fresh or stored data](#fresh-or-stored-data)) |
+
+These settings have no environment variables; you change them in the web UI or through the settings API.
+
+A line never disappears without a notice. When lines are about to expire, the hub warns you in the notifications; when they are removed, it tells you how many labels went (see [notifications](/using/notifications/#the-print-inbox)).
 
 ## What each label shows
 
-Every line of the cart has its own **Layout**, the same choice as in the item view: QR code, code and title, QR code only, code only, the spool label for Spoolman spools, and so on. Change it there to make one label different from the others; the preview follows.
+Every line of the inbox has its own **Layout**, the same choice as in the item view: QR code, code and title, QR code only, code only, the spool label for Spoolman spools, and so on. Change it there to make one label different from the others; the preview follows. A line shows where it came from, for example **from Grocy**, and how long it has left.
 
-## The cart icon
+A line can carry a badge:
 
-The cart icon sits in the top bar on every page, on a computer and on a phone, next to the notification bell. A badge shows how many **items** the cart holds, the rows of the cart page, not the number of copies: two items with three and four copies each count as 2. Above 99 the badge reads **99+**. An empty cart shows no badge, and the icon still opens the cart. Screen readers hear "Cart, 2 items" or "Cart, empty". The count follows the cart live, also when you change it in another tab of the same browser.
+| Badge | Meaning |
+|---|---|
+| **Show changes** | Shown after a refresh when the source has newer data than the line holds |
+| **Source unreachable** | The app the label came from did not answer |
+| **Deleted at source** | The item is gone from its app |
+| **Expires in N days** | The line will be removed on its own; shown when 3 days or fewer are left |
+| **Printing on another device** | Another device is printing this line right now |
+| **Incomplete** | The hub could only store the name, because the source was down when the line was added |
+
+## Selecting what to print
+
+Tick the lines you want to print. The tick box in the header selects all lines, or clears the selection when all are selected, and **Clear selection** appears while anything is selected. The whole row toggles, not the name, the copies field or **Remove**. Your selection stays on this device only.
+
+When you open the page with nothing chosen yet, all lines are selected. A line that another app adds while you look at the page is **not** selected, so a label cannot slip into a print you have already checked.
+
+The print button names what it will print, copies included: **Print 7 of 12 labels**. It stays off with nothing selected, and when the selection is over 500 labels.
+
+## The inbox icon
+
+The inbox icon sits in the top bar on every page, on a computer and on a phone, next to the notification bell. A badge shows how many **lines** the inbox holds, not the number of copies: two lines with three and four copies each count as 2. Above 99 the badge reads **99+**. An empty inbox shows no badge, and the icon still opens the inbox. Screen readers hear "Print inbox, 2 items" or "Print inbox, empty". The count follows the list live, also when someone changes it on another device.
 
 ## Previews and warnings
 
-With a tape printer chosen, a Brother QL or a P-touch, the cart shows a preview for each layout in it, not only for the first item. Labels with the same layout look alike, so the cart draws the first item of each one, in the order of the cart. It shows at most four previews and says how many more layouts it leaves out.
+With a tape printer chosen, a Brother QL or a P-touch, the inbox shows a preview for each layout in the selection, not only for the first line. Labels with the same layout look alike, so it draws the first line of each one, in the order of the list. It shows at most four previews and says how many more layouts it leaves out.
 
 <Screenshot shot="cart-check" lang="en" alt="The print inbox with all lines selected and a red note under the line the hub cannot draw on the chosen tape." />
 
-Once the printer reports its tape, the cart also checks every item against that tape and the chosen arrangement, without printing anything. An item that cannot be drawn gets a red note under its name, for example **The QR code does not fit this tape: 812 of at most 122 bytes.** Above the print button, the cart says how many items will not print.
+Once the printer reports its tape, the inbox also checks every line against that tape and the chosen arrangement, without printing anything. A line that cannot be drawn gets a red note under its name, for example **The QR code does not fit this tape: 812 of at most 122 bytes.** Above the print button, the inbox says how many lines will not print.
 
-The warning does not stop you: the print button stays on. Remove the item, pick another arrangement or a shorter link, then check again; or print anyway: the hub then refuses the whole batch, and the cart stays as it was. One item that cannot be drawn is enough, so remove the flagged items first. If the check itself fails or is busy, the cart says **Could not check the items; the print still checks them.** and shows no warnings. The print always checks every item again.
+The warning does not stop you: the print button stays on. Remove the line, pick another arrangement or a shorter link, then check again; or print anyway: the hub then refuses the whole batch, and the inbox stays as it was. One line that cannot be drawn is enough, so remove the flagged lines first. If the check itself fails or is busy, the inbox says **Could not check the items; the print still checks them.** and shows no warnings. The print always checks every line again.
 
-## Printing the cart
+## Fresh or stored data
 
-Open the cart and print everything in it:
+When a label is added from a lookup, the hub stores what it knew at that moment. The setting **Data when printing** decides what a later print uses:
 
-- **On a tape printer** the labels go into the printer's queue together, as one batch (see [print queue](/using/queue/)). Between the labels the printer cuts as **Half cut by default** in the printer's settings says: with it on, a half cut keeps the labels on one strip; with it off, each label is cut off. A printer without a half cutter always cuts fully. The same setting is the default of every print with several labels on that printer. The API can override it per print; the web interface cannot yet.
-- **Onto a sheet** the preview places the labels on the free cells. What does not fit stays in the cart for the next sheet (see [sheets](/using/sheets/)).
+| Choice | A printed label uses |
+|---|---|
+| **Stored data** | The data kept with the line. The app is not asked. Nothing changes until you accept a refresh |
+| **Current data** | A fresh lookup. If the app does not answer, the print is refused |
+| **Current data, stored as fallback** (the default) | A fresh lookup, or the stored data when the app does not answer. The line is marked, and the job in the list says **Printed from snapshot** |
 
-If an item was deleted in its app since you added it, the hub cannot print it and tells you. Remove it from the cart and print again.
+A label that came from Grocy's own label feature, a hand-typed label and an image have no app to ask. They always print as stored, and that is not a fallback.
+
+## Refreshing and comparing
+
+**Refresh data** asks the apps again for every line that has a source and shows what changed, without changing the list. The summary reads like "4 of 12 changed, 1 unreachable, 1 deleted at the source". Open a changed line to see the old and the new label side by side, then the fields that differ. Choose **Accept** or **Keep** per line, or **Accept all changes** and **Keep all** at the top. Only an accept writes the new data into the line; the preview then rebuilds. If a line changed in the meantime, the hub says so and you refresh again.
+
+## Printing the inbox
+
+Select the lines and print them:
+
+- **On a tape printer** the labels go into the printer's queue together, as one batch (see [print queue](/using/queue/)). Between the labels the printer cuts as **Half cut by default** in the printer's settings says: with it on, a half cut keeps the labels on one strip; with it off, each label is cut off. A printer without a half cutter always cuts fully. The API can override it per print; the web interface cannot yet.
+- **Onto a sheet** the preview places the labels on the free cells and numbers them, so you can see which label goes where. What does not fit is listed under **Next sheet** and stays in the inbox, still selected; a line that fits only in part says "n of m copies". A line the sheet type cannot draw is listed under **Not printable here**, with the reason (see [sheets](/using/sheets/)).
+
+  If you scan a sheet's code, the sheet page shows your selection on this device and offers **Print N labels onto this sheet**. What does not fit waits for the next sheet.
+
+The hub removes a line when it accepts the print, not when the printer is done. A job that fails later is retried from the job list. Two devices that print the same lines at the same time print them once: the second one is told that the lines are already being printed. A line that someone changed in between stays in the inbox and is reported.
+
+If an item was deleted in its app since you added it and the data is not stored, the hub cannot print it and tells you. Remove it from the inbox and print again.
+
+Images the inbox holds cannot be printed yet; they show a thumbnail and a disabled tick box.
+
+### Who may do what
+
+| Key scope | May do |
+|---|---|
+| `inbox` | Add lines with the API, nothing else |
+| `read` | The above, and read the list |
+| `print` | The above, and change copies, remove, refresh and print |
+| `admin` | Everything, including the rules and the webhook log |
+
+Read-only access can add lines and select them, but not print, change copies or remove: an add is harmless, a removal could take away what someone else parked. The page says that printing needs a print key.
+
+## Rules decide what happens to a label
+
+When an app such as Grocy sends a label, one ordered list of **print rules** decides what to do with it: print it now, put it into the inbox, or not print it at all. You find the rules under **Settings > Print rules**.
+
+- A rule has conditions, for example **label type is stock entry**, and an outcome. All conditions of a rule must hold. For "or", write two rules.
+- The rules are checked in order and the first that fits wins. A rule with no condition fits every label, so the rules below it are marked **Never reached**.
+- When no rule fits, the integration's **default** applies. It is the last row of each group, labelled **Otherwise**. A newly set-up integration has no default saved: its labels wait in the inbox until you choose otherwise, so nothing prints by accident.
+- An outcome is **Print** with one to four decisions, or **Do not print**. A decision names whether to print now or put into the inbox, the printer, the sheet type for a page printer, the layout and the copies. Anything left at the integration's default follows it.
+- **Test rules** shows what a label would do, with sample values, a pasted body or a recorded call. It prints and stores nothing.
+
+Rules cannot run code or fetch anything, and there are no patterns: a condition compares a value with a fixed list. A rule can never widen what a key may do: a decision that prints now still needs a key that may use the chosen printer.
+
+The default of an integration lives on its own page. For Grocy it is **Settings > Integrations > Grocy > Labels**, see [Grocy](/integrations/grocy/#printing-grocys-own-labels).
+
+## Checking what an app sent
+
+Every call to a webhook and every add through the API with a key is recorded: **Settings > Webhook log** lists them, with what the hub answered, which rule decided and which lines and jobs came out of it. See [the webhook log](/integrations/webhooks/#the-webhook-log).
+
+## When something does not work
+
+| You see | What it means |
+|---|---|
+| `inbox_full` | The inbox holds as many labels as **Most labels in the inbox** allows. Print or remove some |
+| `inbox_image_budget` | The images in the inbox would go over **Image storage**. Remove an image first |
+| `nothing_printable` | None of the selected lines can be printed onto this sheet type; the reasons are listed under **Not printable here** |
+| `inbox_item_changed` | Another device changed the line first. The page reloads; check and try again |
+| `inbox_item_printing` | Another device is printing this line right now |
+| `selection_too_large` | More than 500 labels in one print, copies counted |
+
+## On a phone
+
+On a phone the inbox is one column. The selection count, **Clear selection** and the print button stay in a bar at the bottom, above the on-screen keyboard when it is open.
