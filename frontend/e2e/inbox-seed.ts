@@ -30,24 +30,35 @@ export async function clearInbox(request: APIRequestContext): Promise<void> {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
+/** The hub takes at most this many lines in one add request. */
+const PER_REQUEST = 50;
+
 /** Replaces the inbox by `lines` and returns the stored line ids in order. */
 export async function seedInbox(request: APIRequestContext, lines: SeedLine[]): Promise<string[]> {
   await clearInbox(request);
-  const response = await request.post("/api/v1/inbox/items", {
-    headers: KEY(),
-    data: {
-      items: lines.map((l) => ({
-        ...(l.app ? { lookup: { app: l.app, identifier: l.ref ?? l.primaryId ?? "7" } } : {}),
-        layout: { kind: "content_type", content_type: l.contentType ?? "qr_two_lines" },
-        data: { title: l.title, primary_id: l.primaryId ?? "7", ...(l.qrPayload ? { qr_payload: l.qrPayload } : {}) },
-        copies: l.copies ?? 1,
-        // A key of its own: an identical keyless add within seconds is answered as a duplicate of the first and writes nothing,
-        // which would swallow a second seed of the same lines after a clear.
-        idempotency_key: randomUUID(),
-      })),
-    },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-  const body = (await response.json()) as { results: Array<{ item_id: string | null }> };
-  return body.results.map((r) => r.item_id ?? "");
+  const ids: string[] = [];
+  for (let from = 0; from < lines.length; from += PER_REQUEST) {
+    const response = await request.post("/api/v1/inbox/items", {
+      headers: KEY(),
+      data: {
+        items: lines.slice(from, from + PER_REQUEST).map((l) => ({
+          ...(l.app ? { lookup: { app: l.app, identifier: l.ref ?? l.primaryId ?? "7" } } : {}),
+          layout: { kind: "content_type", content_type: l.contentType ?? "qr_two_lines" },
+          data: { title: l.title, primary_id: l.primaryId ?? "7", ...(l.qrPayload ? { qr_payload: l.qrPayload } : {}) },
+          copies: l.copies ?? 1,
+          // A key of its own: an identical keyless add within seconds is answered as a duplicate of the first and writes nothing,
+          // which would swallow a second seed of the same lines after a clear.
+          idempotency_key: randomUUID(),
+        })),
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const body = (await response.json()) as { results: Array<{ item_id: string | null }> };
+    ids.push(...body.results.map((r) => r.item_id ?? ""));
+  }
+  return ids;
 }
+
+/** `count` printable lines of one label each, for specs that need an inbox of some size. */
+export const numberedLines = (count: number): SeedLine[] =>
+  Array.from({ length: count }, (_, i) => ({ title: `Item ${i + 1}`, primaryId: String(i + 1), qrPayload: `https://example.invalid/grocy/${i + 1}`, copies: 1 }));
