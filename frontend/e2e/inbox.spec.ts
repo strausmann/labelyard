@@ -94,6 +94,16 @@ test.describe.serial("print inbox", () => {
   const sendGrocyLabel = (page: Page, name: string, code: string) =>
     page.request.post(`/api/v1/webhook/grocy/label?token=${encodeURIComponent(webhookToken)}`, { data: { grocycode: code, chore: name } });
 
+  test("inbox: the old cart addresses lead to the print inbox", async () => {
+    // Bookmarks, scanned sheet codes and old links point at /cart: they land on the inbox and keep the sheet and the tray.
+    await one.goto("/cart");
+    await expect(one).toHaveURL(/\/inbox$/);
+    await expect(one.getByRole("heading", { level: 1, name: "Print inbox" })).toBeVisible();
+    await one.goto(`/cart?sheet=${SHEET}&tray=main-tray`);
+    await expect(one).toHaveURL(new RegExp(`/inbox\\?sheet=${SHEET}&tray=main-tray$`));
+    await expect(one.getByRole("heading", { level: 1, name: "Print inbox" })).toBeVisible();
+  });
+
   test("inbox: two contexts stay in sync", async () => {
     await clearInbox(one.request);
     await two.goto("/inbox");
@@ -255,6 +265,50 @@ test.describe.serial("print inbox", () => {
       await expect(lines(one)).toHaveCount(1);
     } finally {
       await one.request.post(`${MAIN.url}/__e2e/lookup/reset`);
+    }
+  });
+
+  // Artifacts, not a gate: the inbox, the sheet preview and the diff sheet in light and dark, desktop and phone.
+  test("inbox: screenshots (artifact)", async () => {
+    test.skip(!SHOTS, "screenshots are an artifact, taken only with E2E_SHOTS_DIR");
+    mkdirSync(SHOTS!, { recursive: true });
+    test.setTimeout(120_000);
+    await seedInbox(one.request, [{ app: "grocy", ref: "7", title: "Flour", primaryId: "7", copies: 2 }, ...numberedLines(2)]);
+    const renamed = await one.request.post(`${MAIN.url}/__e2e/lookup/state`, { data: { suffix: " (renamed)" } });
+    expect(renamed.ok()).toBe(true);
+    try {
+      for (const scheme of ["light", "dark"] as const) {
+        await one.emulateMedia({ colorScheme: scheme });
+        for (const [width, height] of [
+          [1280, 900],
+          [390, 844],
+        ] as const) {
+          await one.setViewportSize({ width, height });
+          const name = (view: string) => resolve(SHOTS!, `task-29-${view}-${width}-${scheme}.png`);
+          await choosePrinter(one, "Bench PT-P750W");
+          await one.goto("/inbox");
+          await selectAll(one);
+          await expect(lines(one)).toHaveCount(3);
+          await one.screenshot({ path: name("inbox"), fullPage: true });
+          await one.getByRole("button", { name: "Refresh data" }).click();
+          const changes = one.getByRole("button", { name: /^Show changes: / });
+          await expect(changes).toBeVisible({ timeout: 20_000 });
+          await changes.click();
+          await expect(one.getByRole("dialog")).toBeVisible();
+          await one.screenshot({ path: name("diff") });
+          await one.goBack();
+          await choosePrinter(one, "Office page printer");
+          await one.goto(`/inbox?sheet=${SHEET}`);
+          await selectAll(one);
+          await expect(one.getByText(/printed now/)).toBeVisible({ timeout: 30_000 });
+          await one.screenshot({ path: name("preview"), fullPage: true });
+          expect(await noSideScroll(one)).toBe(true);
+        }
+      }
+    } finally {
+      await one.request.post(`${MAIN.url}/__e2e/lookup/reset`);
+      await one.emulateMedia({ colorScheme: "light" });
+      await one.setViewportSize({ width: 1280, height: 900 });
     }
   });
 });
