@@ -199,6 +199,17 @@ describe("InboxPage", () => {
     expect(screen.getAllByRole("button", { name: /^Print \d/ })).toHaveLength(1);
   });
 
+  // "3 von 3 Etiketten drucken" wrapped to three lines inside the fixed 44 px height at 390 px and spilled out of the button.
+  it("the print button grows with its label and the phone bar wraps it onto its own row instead of squeezing it", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    server([oat(), flour()]);
+    await renderApp({ path: "/inbox" });
+    const button = await screen.findByRole("button", { name: "Print 3 of 3 labels" });
+    expect(button.className).toContain("min-h-11");
+    expect(button.className).not.toMatch(/(^|\s)h-11(\s|$)/);
+    expect(button.parentElement!.className).toContain("flex-wrap");
+  });
+
   it("Clear selection is reachable on a phone for a read-only key and for a page printer", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     server([oat(), flour()]);

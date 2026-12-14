@@ -121,6 +121,9 @@ type Outcome = { kind: "sent"; labels: number; printer: string; keptChanged: num
 const INBOX_PRINT_CODES = new Set(["inbox_item_changed", "inbox_changed", "selection_too_large", "image_lines_not_printable", "media_kind_mismatch"]);
 
 /** The print inbox: everything collected from item views, apps and webhooks, printed as ONE batch (ADR 0046). */
+/** The primary button, but free to grow with its label: a long German label ("3 von 3 Etiketten drucken") wrapped to three lines inside the fixed 44 px height and spilled out. */
+export const PRINT_BUTTON_CLASS = `${PRIMARY_BUTTON.replace(" h-11 ", " min-h-11 py-2 ")} min-w-0 flex-auto text-center leading-tight`;
+
 export function InboxPage() {
   const { t } = useLingui();
   const client = useQueryClient();
@@ -273,7 +276,7 @@ export function InboxPage() {
   const failedText = outcome?.kind === "failed" && !claimed ? (outcome.error instanceof ApiError && outcome.error.code !== null && INBOX_PRINT_CODES.has(outcome.error.code) ? inboxErrorText(outcome.error) : errorText(outcome.error)) : null;
   const printLabel = plural(totalLabels, { one: `Print ${selectedLabels} of # label`, other: `Print ${selectedLabels} of # labels` });
   const printButton = (
-    <Button className={`${PRIMARY_BUTTON} min-w-0 flex-1`} isDisabled={!canPrint} aria-describedby={tooMany ? "inbox-too-many" : undefined} onPress={() => void send()}>
+    <Button className={PRINT_BUTTON_CLASS} isDisabled={!canPrint} aria-describedby={tooMany ? "inbox-too-many" : undefined} onPress={() => void send()}>
       {printLabel}
     </Button>
   );
@@ -295,7 +298,7 @@ export function InboxPage() {
         : t`Labels print with current data from the source, or with the stored data if the source does not answer.`;
 
   return (
-    <div className={`flex flex-col gap-6 ${showBar || sheetBar ? "pb-40" : ""}`}>
+    <div className={`flex flex-col gap-6 ${showBar || sheetBar ? "pb-56" : ""}`}>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-bold">{t`Print inbox`}</h1>
         <p className="m-0 text-ink-2">{t`Every device sees the same list, and other apps can add to it.`}</p>
