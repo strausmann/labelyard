@@ -145,6 +145,39 @@ describe("migrateLocalCart", () => {
     expect(localStorage.getItem(CART)).toBeNull();
   });
 
+  it("a refusal without a reason is named unknown, not inbox_full", async () => {
+    seed();
+    mockApi({ "POST /api/v1/inbox/import": { revision: 2, results: [accepted(0), { index: 1, item_id: null, outcome: "refused", duplicate: false, snapshot_complete: null }] } });
+    await migrateLocalCart(client());
+    expect(getMigrationNote()?.lines).toEqual([{ name: "Flour", reason: "unknown" }]);
+  });
+
+  it("a retry that finds the cart already gone clears the note an earlier try left", async () => {
+    seed();
+    mockApi({ "POST /api/v1/inbox/import": () => respond(503, { detail: "down" }) });
+    expect(await migrateLocalCart(client())).toBe("failed");
+    expect(getMigrationNote()).not.toBeNull();
+    // Another tab moved the cart meanwhile.
+    localStorage.removeItem(CART);
+    expect(await migrateLocalCart(client())).toBe("none");
+    expect(getMigrationNote()).toBeNull();
+    // The same after the marker is set.
+    seed();
+    expect(await migrateLocalCart(client())).toBe("failed");
+    localStorage.setItem(DONE, "1");
+    expect(await migrateLocalCart(client())).toBe("none");
+    expect(getMigrationNote()).toBeNull();
+  });
+
+  it("a run that throws is shown as the note's error and rejects nobody", async () => {
+    seed();
+    mockApi({ "POST /api/v1/inbox/import": { revision: 2, results: [accepted(0), accepted(1)] } });
+    const broken = client();
+    vi.spyOn(broken, "invalidateQueries").mockRejectedValue(new Error("cache broke"));
+    await expect(migrateLocalCart(broken)).resolves.toBe("failed");
+    expect(getMigrationNote()).toMatchObject({ error: expect.objectContaining({ message: "cache broke" }) });
+  });
+
   it("junk in lph.cart is ignored", async () => {
     const { calls } = mockApi({ "POST /api/v1/inbox/import": { revision: 1, results: [] } });
     seed("{not json");

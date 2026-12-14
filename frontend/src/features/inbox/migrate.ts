@@ -19,8 +19,8 @@ type ImportLine = components["schemas"]["InboxImportLine"];
 type ImportResult = components["schemas"]["InboxImportResult"];
 type ImportResponse = components["schemas"]["InboxImportResponse"];
 
-/** Why a line was refused by the import. */
-export type RefusalReason = NonNullable<ImportResult["reason"]>;
+/** Why a line was refused by the import; `unknown` when the server named no reason (or one this version does not know). */
+export type RefusalReason = NonNullable<ImportResult["reason"]> | "unknown";
 
 export interface MigrationNote {
   /** How many lines are still in this browser. */
@@ -126,9 +126,12 @@ function resultsOf(error: unknown): ImportResult[] | null {
 }
 
 async function run(client: QueryClient): Promise<"none" | "done" | "failed"> {
-  if (storage.get(MIGRATED_KEY) !== null) return "none";
-  const sent = readLines();
-  if (sent.length === 0) return "none";
+  // Nothing left to move (done, or the cart is gone: another tab moved or cleared it): a note an earlier try left is stale.
+  const sent = storage.get(MIGRATED_KEY) !== null ? [] : readLines();
+  if (sent.length === 0) {
+    setNote(null);
+    return "none";
+  }
 
   const accepted = new Set<string>();
   const refused = new Map<string, RefusalReason>();
@@ -146,7 +149,7 @@ async function run(client: QueryClient): Promise<"none" | "done" | "failed"> {
     for (const r of results ?? []) {
       const line = chunk[r.index];
       if (line === undefined) continue;
-      if (r.outcome === "refused") refused.set(keyOf(line), r.reason ?? "inbox_full");
+      if (r.outcome === "refused") refused.set(keyOf(line), r.reason ?? "unknown");
       else accepted.add(keyOf(line));
     }
   }
@@ -178,9 +181,16 @@ async function run(client: QueryClient): Promise<"none" | "done" | "failed"> {
  * itself: the caller runs it again on a page load or on a user's press.
  */
 export function migrateLocalCart(client: QueryClient): Promise<"none" | "done" | "failed"> {
-  running ??= run(client).finally(() => {
-    running = null;
-  });
+  // A run that throws (a storage or cache error) must not end as an unhandled rejection in whoever started it: it is
+  // shown as the note's error, and the lines stay where they are.
+  running ??= run(client)
+    .catch((error: unknown): "failed" => {
+      setNote({ count: readLines().length, lines: [], error });
+      return "failed";
+    })
+    .finally(() => {
+      running = null;
+    });
   return running;
 }
 

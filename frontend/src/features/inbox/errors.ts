@@ -35,6 +35,9 @@ export function useRefusalText(): (reason: RefusalReason) => string {
         return t`The app has no such item any more.`;
       case "integration_not_configured":
         return t`This app is not set up in the hub.`;
+      // No reason, or one a newer hub sends: never blank.
+      default:
+        return t`The hub did not take this item.`;
     }
   };
 }

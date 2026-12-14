@@ -60,6 +60,15 @@ describe("moving the local cart", () => {
     await waitFor(() => expect(importCalls(calls)).toHaveLength(2));
   });
 
+  it("a refusal with no reason, or a reason from a newer hub, is never blank", async () => {
+    mockApi({
+      "POST /api/v1/inbox/import": () => ({ revision: 3, results: [no(0, "something_new"), { index: 1, item_id: null, outcome: "refused", duplicate: false, snapshot_complete: null }] }),
+    });
+    await renderApp({ path: "/inbox" });
+    await screen.findByText("2 items from this browser could not be moved yet");
+    expect(screen.getAllByText("The hub did not take this item.")).toHaveLength(2);
+  });
+
   it("a failed request says so and keeps every line", async () => {
     mockApi({ "POST /api/v1/inbox/import": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) });
     await renderApp({ path: "/inbox" });
