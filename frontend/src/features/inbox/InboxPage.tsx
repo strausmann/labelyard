@@ -51,11 +51,11 @@ const contentTypeOf = (line: InboxLine): ContentType => (line.layout?.kind === "
 
 type PreviewLine = { line: InboxLine; name: string; content_type: ContentType };
 
-function LinePreview({ entry, printerKey, layout }: { entry: PreviewLine; printerKey: string; layout: LayoutOptions | undefined }) {
+function LinePreview({ entry, printerKey, layout, tape }: { entry: PreviewLine; printerKey: string; layout: LayoutOptions | undefined; tape: string | number | null }) {
   const { t } = useLingui();
   const contentLabel = useContentTypeLabel();
   // The spool label is one fixed layout: no direction or arrangement ever travels with it (#346).
-  const preview = useInboxPreview(entry.line, printerKey, isSpoolLabel(entry.content_type) ? undefined : layout);
+  const preview = useInboxPreview(entry.line, printerKey, isSpoolLabel(entry.content_type) ? undefined : layout, tape);
   const name = entry.name;
   const kind = contentLabel(entry.content_type);
   return (
@@ -67,14 +67,14 @@ function LinePreview({ entry, printerKey, layout }: { entry: PreviewLine; printe
 }
 
 /** One preview per layout: the labels of one layout look alike, so the selection is shown by its different layouts. */
-function InboxPreviews({ entries, printerKey, layout }: { entries: PreviewLine[]; printerKey: string; layout: LayoutOptions | undefined }) {
+function InboxPreviews({ entries, printerKey, layout, tape }: { entries: PreviewLine[]; printerKey: string; layout: LayoutOptions | undefined; tape: string | number | null }) {
   const { t } = useLingui();
   const { shown, hiddenTypes } = distinctPreviews(entries);
   return (
     <div className="flex flex-col gap-4">
       <h3 className="font-bold">{t`Preview`}</h3>
       {shown.map((entry) => (
-        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} layout={layout} />
+        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} layout={layout} tape={tape} />
       ))}
       {hiddenTypes > 0 && <p className="text-small text-ink-2">{plural(hiddenTypes, { one: "# more layout is not shown.", other: "# more layouts are not shown." })}</p>}
     </div>
@@ -193,7 +193,9 @@ export function InboxPage() {
   const medium = { backend: selected?.backend, tapeMm: selected && (pagePrinter || typeof status.data?.tape_width_mm === "number") ? tapeMm : undefined };
   // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag lines against a guess.
   const tapeKnown = !!selected && !pagePrinter && (typeof status.data?.tape_width_mm === "number" || !!status.data?.tape_loaded);
-  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null, layoutOptions, status.data?.tape_width_mm ?? status.data?.tape_loaded ?? null);
+  // The tape the printer reports now: every picture and verdict is drawn for it, so it belongs in their query keys.
+  const loadedTape = status.data?.tape_width_mm ?? status.data?.tape_loaded ?? null;
+  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null, layoutOptions, loadedTape);
   const failing = selectedLines.filter((l) => check.flags.get(l.id)?.ok === false);
   const claimedIds = useMemo(() => {
     const ids = outcome?.kind === "failed" && outcome.error instanceof ApiError ? outcome.error.errorDetail?.item_ids : undefined;
@@ -287,9 +289,9 @@ export function InboxPage() {
   const [sheetType, setSheetType] = useState<string | null>(null);
   const renderTarget: RenderTarget | null =
     selected && !pagePrinter
-      ? { printer: selected.id, sheetType: null }
+      ? { printer: selected.id, sheetType: null, tape: loadedTape }
       : selected && pagePrinter && sheetType !== null
-        ? { printer: selected.id, sheetType }
+        ? { printer: selected.id, sheetType, tape: null }
         : null;
   const pendingIds = useMemo(() => refreshFlow.pending.map((i) => i.item_id), [refreshFlow.pending]);
   const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
@@ -415,7 +417,7 @@ export function InboxPage() {
                   widthMm={tapeMm}
                 />
               )}
-              {selected && tapeKnown && previewEntries.length > 0 && <InboxPreviews entries={previewEntries} printerKey={selected.id} layout={layoutOptions} />}
+              {selected && tapeKnown && previewEntries.length > 0 && <InboxPreviews entries={previewEntries} printerKey={selected.id} layout={layoutOptions} tape={loadedTape} />}
               {failing.length > 0 && (
                 <p role="status" className="m-0 font-bold text-bad">
                   {plural(failing.length, { one: "# item will not print.", other: "# items will not print." })}

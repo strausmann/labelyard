@@ -32,6 +32,8 @@ export function needsNewRefresh(error: unknown): boolean {
 export interface RenderTarget {
   printer: string;
   sheetType: string | null;
+  /** The tape the printer reports now (a tape printer's pictures are drawn for it); null for a page printer. */
+  tape: string | number | null;
 }
 
 export function useRefreshRender(refreshId: string, itemId: string, side: "before" | "after", target: RenderTarget | null) {
