@@ -286,7 +286,7 @@ function LastCalls() {
   );
 }
 
-/** The default panel: the decision for a label no rule picks, with the Save bar of the tab. */
+/** The default panel: the decision for a label no rule picks. The Save bar of the tab is not in it (see the tab's root). */
 function DefaultPanel({
   source,
   draft,
@@ -295,7 +295,6 @@ function DefaultPanel({
   printers,
   types,
   printersFailed,
-  bar,
 }: {
   source: IntegrationRules;
   draft: GrocyDefaultDraft;
@@ -304,7 +303,6 @@ function DefaultPanel({
   printers: readonly LabelPrinter[] | null;
   types: readonly SheetTypeRead[] | null;
   printersFailed: boolean;
-  bar: React.ReactNode;
 }) {
   const { t } = useLingui();
   return (
@@ -318,7 +316,6 @@ function DefaultPanel({
       </div>
       <DefaultFields source={source} draft={draft} onChange={onChange} printers={printers} types={types} />
       {printersFailed ? <p className={HINT}>{t`The printers could not be loaded. A saved printer is shown by its short name.`}</p> : null}
-      {bar}
     </section>
   );
 }
@@ -432,15 +429,17 @@ export function GrocyLabelSettings({ views }: { views: SettingView[] }) {
             printers={list}
             types={types}
             printersFailed={printers.isError}
-            bar={bar}
           />
           <RulesSummary source={source} printers={list} />
         </>
       ) : null}
-      {!source ? bar : null}
 
       <ConfigBlock publicUrl={publicUrl} />
       <LastCalls />
+      {/* The last child of the tab: a sticky bar holds to the bottom of the view only while its parent is in view, and the tab
+          is the one parent that spans the switch above and the default below, so Save stays in reach wherever the page is
+          scrolled and with the keyboard up (390 x 500), not only while the default panel is on screen. */}
+      {bar}
       {guard}
     </div>
   );

@@ -38,7 +38,7 @@ const open = async (seed: Partial<FakeRulesState> = {}, over: Record<string, unk
   const defaults = await screen.findByRole("region", { name: "Default" });
   return { ...fake, ...api, ...app, defaults };
 };
-const saveButton = () => within(screen.getByRole("region", { name: "Default" })).getByRole("button", { name: "Save" });
+const saveButton = () => screen.getByRole("button", { name: "Save" });
 const printNow = async () => userEvent.click(await screen.findByRole("radio", { name: "Print now" }));
 const pickPrinter = async (name: string) => {
   await userEvent.click(screen.getByRole("button", { name: /Printer$/ }));
@@ -88,6 +88,14 @@ describe("the Grocy Labels tab", () => {
     expect(await screen.findByText("Saved")).toBeVisible();
     // A default alone touches no setting.
     expect(calls.some((c) => c.method === "PUT" && c.path === "/api/v1/settings")).toBe(false);
+  });
+
+  it("keeps Save outside the Default panel, so its sticky bar spans the switch above and the default below", async () => {
+    const { defaults } = await open();
+    // A sticky bar holds to the bottom of the view only while its parent is in view: inside the Default panel it was out of reach
+    // at the top of a short page (390 x 500, keyboard up) after the switch was toggled. e2e/integration-settings.spec.ts shows it.
+    expect(within(defaults).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(saveButton()).toBeVisible();
   });
 
   it("the page printer shows the sheet type field and a tape printer hides it", async () => {
