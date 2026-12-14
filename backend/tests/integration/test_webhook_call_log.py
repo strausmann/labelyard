@@ -685,3 +685,11 @@ async def test_budget_key_groups_ipv6_by_prefix_and_ipv4_by_address() -> None:
     assert key("2001:db8:1:2::1") != key("2001:db8:1:3::1")
     assert key("198.51.100.1") != key("198.51.100.2")
     assert key("not-an-address") == key("") == key("also bad")
+
+
+async def test_budget_key_uses_the_ipv4_address_of_a_mapped_ipv6_address() -> None:
+    import app.api.webhook_call_log as call_log
+
+    key = call_log._budget_key
+    assert key("::ffff:198.51.100.1") != key("::ffff:198.51.100.2")
+    assert key("::ffff:198.51.100.1") == key("198.51.100.1")

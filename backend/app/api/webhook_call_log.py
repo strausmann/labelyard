@@ -283,6 +283,8 @@ def _budget_key(address: str) -> str:
     except ValueError:
         return _UNKNOWN_SOURCE
     if isinstance(parsed, ipaddress.IPv6Address):
+        if parsed.ipv4_mapped is not None:  # a dual-stack socket reports IPv4 clients this way
+            return str(parsed.ipv4_mapped)
         return str(ipaddress.ip_network((parsed, 64), strict=False))
     return str(parsed)
 
