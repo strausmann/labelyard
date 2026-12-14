@@ -21,7 +21,7 @@ What the replay is, and is not:
   record, and a record that was replayed successfully is not replayed again
   (``replay_already_done``). A replay that was refused again leaves the record open for a retry.
 
-Everything here is self-contained; the only shared code it calls is :mod:`app.inbox.execute`.
+Everything here is self-contained; the only shared code it calls is :mod:`app.inbox.grocy_execute`.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from sqlmodel import col
 
 from app.api.webhook_call_log import write_call_row
 from app.auth.dependencies import AuthContext, effective_scope, key_is_expired
-from app.inbox import execute
+from app.inbox import grocy_execute
 from app.inbox.layouts import InboxApiError
 from app.models.api_key import ApiKey
 from app.models.webhook_call import WebhookCall
@@ -166,9 +166,9 @@ async def _run(
     attempt_id: UUID,
 ) -> None:
     """The route's gates and flow for one stored payload: the very code the webhook runs."""
-    execute.require_enabled(request)
+    grocy_execute.require_enabled(request)
     # The window key is this attempt's own id: a deliberate re-run is never a "duplicate".
-    done = await execute.process_label(
+    done = await grocy_execute.process_label(
         request,
         session,
         auth,
@@ -220,7 +220,7 @@ async def replay_call(
                 id=attempt_id,
                 received_at=datetime.now(UTC),
                 route=ROUTE,
-                integration=execute.SOURCE_APP,
+                integration=grocy_execute.SOURCE_APP,
                 rule_id=result.rule_id,
                 source_ip=request.client.host[:64] if request.client else None,
                 authenticated=True,

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The pure parts of ``app.inbox.execute``: tolerant rule choice and the answer's outcome."""
+"""The pure parts of ``app.inbox.grocy_execute``: tolerant rule choice and the answer's outcome."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import logging
 from uuid import uuid4
 
 import pytest
-from app.inbox.execute import choose, combine, decide
+from app.inbox.grocy_execute import choose, combine, decide
 from app.inbox.rules import (
     Condition,
     Decision,

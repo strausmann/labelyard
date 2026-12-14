@@ -25,8 +25,8 @@ from fastapi import HTTPException, Request, status
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.routes.webhooks import _resolve_default_printer_id
 from app.auth.dependencies import AuthContext, check_printer_access
+from app.inbox.default_printer import resolve_default_printer_id
 from app.inbox.events import inbox_summary, publish_changed
 from app.inbox.idempotency import DuplicateWindow
 from app.inbox.rules import (
@@ -201,7 +201,7 @@ async def _print_target(
             raise _unavailable()  # before the access check: reveals nothing about printers
         printer_id: UUID = printer.id
     else:
-        printer_id = UUID(await _resolve_default_printer_id(session))
+        printer_id = UUID(await resolve_default_printer_id(session))
     check_printer_access(auth, printer_id, default_printer=True)
     if printer is not None and not printer.enabled:
         raise _unavailable()

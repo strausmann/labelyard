@@ -546,7 +546,7 @@ async def test_full_inbox_answers_409_and_leaves_nothing_behind(hub: Hub) -> Non
 async def test_a_failed_print_after_parking_leaves_no_line_behind(
     hub: Hub, monkeypatch: pytest.MonkeyPatch, merge: bool
 ) -> None:
-    from app.inbox import execute
+    from app.inbox import grocy_execute
 
     async with hub.running() as (client, app):
         app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
@@ -561,12 +561,12 @@ async def test_a_failed_print_after_parking_leaves_no_line_behind(
         async def boom(*_a: Any, **_k: Any) -> UUID:
             raise RuntimeError("storage failure")
 
-        real_accept = execute._accept
-        monkeypatch.setattr(execute, "_accept", boom)
+        real_accept = grocy_execute._accept
+        monkeypatch.setattr(grocy_execute, "_accept", boom)
         with pytest.raises(RuntimeError):
             await _post(client)
         assert [(row.id, row.copies) for row in await _inbox_rows()] == before
-        monkeypatch.setattr(execute, "_accept", real_accept)
+        monkeypatch.setattr(grocy_execute, "_accept", real_accept)
         retry = await _post(client)  # the failed call left no window entry behind
         assert retry.status_code == 202, retry.text
         assert retry.json()["outcome"] == "mixed"
@@ -585,7 +585,7 @@ async def _interleaved_failure(
 ) -> tuple[list[Any], Any]:
     """Post a mixed call whose print fails; ``between(session, item)`` runs after the park."""
     import app.db.engine as eng
-    from app.inbox import execute
+    from app.inbox import grocy_execute
 
     async with hub.running() as (client, app):
         app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
@@ -602,7 +602,7 @@ async def _interleaved_failure(
                 await s.commit()
             raise RuntimeError("storage failure")
 
-        monkeypatch.setattr(execute, "_accept", hook)
+        monkeypatch.setattr(grocy_execute, "_accept", hook)
         with pytest.raises(RuntimeError):
             await _post(client)
         return await _inbox_rows(), app
@@ -657,7 +657,7 @@ async def test_unpark_ignores_an_outcome_it_cannot_undo(hub: Hub) -> None:
     """Only ``parked`` and ``merged`` are undone; anything else leaves the line as it is."""
     from types import SimpleNamespace
 
-    from app.inbox import execute
+    from app.inbox import grocy_execute
 
     async with hub.running() as (client, app):
         await _set_rules(INBOX)
@@ -666,10 +666,10 @@ async def test_unpark_ignores_an_outcome_it_cannot_undo(hub: Hub) -> None:
 
         async with eng.async_session() as s:
             version = (await s.get(InboxItem, item_id)).version  # type: ignore[union-attr]
-            await execute._unpark(
+            await grocy_execute._unpark(
                 SimpleNamespace(app=app),  # type: ignore[arg-type]
                 s,
-                [execute._Added(item_id, "unchanged", 1, version)],
+                [grocy_execute._Added(item_id, "unchanged", 1, version)],
                 auth=SimpleNamespace(api_key_id=uuid4()),  # type: ignore[arg-type]
                 body_hash="x",
             )
@@ -685,9 +685,9 @@ async def test_an_edit_right_after_the_park_commit_is_not_undone(
 ) -> None:
     """The window between the park commit and the next step must not count as "ours"."""
     import app.db.engine as eng
-    from app.inbox import execute
+    from app.inbox import grocy_execute
 
-    real_summary = execute.inbox_summary
+    real_summary = grocy_execute.inbox_summary
     fired: list[bool] = []
 
     async def edit_then_summary(session: Any, **kw: Any) -> Any:
@@ -706,8 +706,8 @@ async def test_an_edit_right_after_the_park_commit_is_not_undone(
     async with hub.running() as (client, app):
         app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
         await _set_rules(INBOX, [([], _outcome(INBOX, _print_now()))])
-        monkeypatch.setattr(execute, "inbox_summary", edit_then_summary)
-        monkeypatch.setattr(execute, "_accept", boom)
+        monkeypatch.setattr(grocy_execute, "inbox_summary", edit_then_summary)
+        monkeypatch.setattr(grocy_execute, "_accept", boom)
         with pytest.raises(RuntimeError):
             await _post(client)
         rows = await _inbox_rows()
@@ -718,7 +718,7 @@ async def test_an_edit_right_after_the_park_commit_is_not_undone(
 async def test_two_decisions_on_one_line_are_undone_as_a_total(
     hub: Hub, monkeypatch: pytest.MonkeyPatch, existing: bool
 ) -> None:
-    from app.inbox import execute
+    from app.inbox import grocy_execute
 
     async def boom(*_a: Any, **_k: Any) -> UUID:
         raise RuntimeError("storage failure")
@@ -731,7 +731,7 @@ async def test_two_decisions_on_one_line_are_undone_as_a_total(
             app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
         before = [(row.id, row.copies) for row in await _inbox_rows()]
         await _set_rules(INBOX, [([], _outcome(INBOX, INBOX, _print_now()))])
-        monkeypatch.setattr(execute, "_accept", boom)
+        monkeypatch.setattr(grocy_execute, "_accept", boom)
         with pytest.raises(RuntimeError):
             await _post(client)
         rows = await _inbox_rows()

@@ -51,7 +51,7 @@ from app.api.dependencies.token_auth import require_print_token
 from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext
 from app.db.session import get_session
-from app.inbox import execute
+from app.inbox import grocy_execute
 from app.schemas.grocy_label import (
     MAX_GROCY_LABEL_BODY,
     GrocyLabelAccepted,
@@ -63,7 +63,7 @@ router = APIRouter(prefix="/api/v1/webhook", tags=["webhooks"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 TokenAuth = Annotated[AuthContext, Depends(require_print_token)]
 
-SOURCE_APP = execute.SOURCE_APP
+SOURCE_APP = grocy_execute.SOURCE_APP
 
 
 def _error(http_status: int, code: str, message: str) -> HTTPException:
@@ -189,7 +189,7 @@ async def grocy_label_webhook(
     request: Request, session: SessionDep, auth: TokenAuth
 ) -> GrocyLabelAccepted:
     """Route one Grocy label through the rule set (R-281-8, R-281-11, P3 spec 9)."""
-    execute.require_enabled(request)
+    grocy_execute.require_enabled(request)
     if not _is_json(request.headers.get("content-type", "")):
         raise _error(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
@@ -197,12 +197,12 @@ async def grocy_label_webhook(
             "Send the label as JSON: set LABEL_PRINTER_HOOK_JSON to true in Grocy's config.php.",
         )
     raw = await read_bounded(request, MAX_GROCY_LABEL_BODY, _too_large)
-    result = await execute.process_label(
+    result = await grocy_execute.process_label(
         request,
         session,
         auth,
         _decode(raw),
-        body_hash=execute.body_hash_of(raw),
+        body_hash=grocy_execute.body_hash_of(raw),
         on_rule=lambda rule_id: record_call(request, integration=SOURCE_APP, rule_id=rule_id),
     )
     if result.reason is not None:

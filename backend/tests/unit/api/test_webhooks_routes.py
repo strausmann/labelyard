@@ -274,7 +274,7 @@ async def test_grocy_webhook_malformed_payload_returns_422(session) -> None:
 async def test_spoolman_webhook_no_enabled_printers_returns_503(session) -> None:
     """POST /api/v1/webhook/spoolman with no enabled printers returns 503.
 
-    _resolve_default_printer_id raises 503 when the printers table has no
+    resolve_default_printer_id raises 503 when the printers table has no
     enabled rows (lines 77-83 of webhooks.py).
     """
     # Do NOT seed any printer — table is empty.
@@ -292,7 +292,7 @@ async def test_spoolman_webhook_no_enabled_printers_returns_503(session) -> None
 async def test_grocy_webhook_no_enabled_printers_returns_503(session) -> None:
     """POST /api/v1/webhook/grocy with no enabled printers returns 503.
 
-    Exercises _resolve_default_printer_id (lines 77-83) via the grocy handler.
+    Exercises resolve_default_printer_id (lines 77-83) via the grocy handler.
     """
     # Do NOT seed any printer — table is empty.
     client = TestClient(_build_app(session), raise_server_exceptions=False)
@@ -309,7 +309,7 @@ async def test_grocy_webhook_no_enabled_printers_returns_503(session) -> None:
 async def test_spoolman_webhook_disabled_printer_returns_503(session) -> None:
     """POST /api/v1/webhook/spoolman when only printer is disabled returns 503.
 
-    _resolve_default_printer_id filters out disabled printers; with only a
+    resolve_default_printer_id filters out disabled printers; with only a
     disabled printer present the enabled list is empty → 503.
     """
     printer = Printer(
@@ -386,15 +386,15 @@ async def test_grocy_webhook_without_quantity_returns_202(session) -> None:
 
 @pytest.mark.asyncio
 async def test_resolve_default_printer_id_raises_503_when_no_printers(session) -> None:
-    """_resolve_default_printer_id raises HTTP 503 when printers table is empty.
+    """resolve_default_printer_id raises HTTP 503 when printers table is empty.
 
     Directly exercises lines 76-83 in the pytest async loop where coverage tracks.
     """
-    from app.api.routes.webhooks import _resolve_default_printer_id
+    from app.inbox.default_printer import resolve_default_printer_id
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as exc_info:
-        await _resolve_default_printer_id(session)
+        await resolve_default_printer_id(session)
 
     assert exc_info.value.status_code == 503
     assert "No enabled printers" in exc_info.value.detail
@@ -402,11 +402,11 @@ async def test_resolve_default_printer_id_raises_503_when_no_printers(session) -
 
 @pytest.mark.asyncio
 async def test_resolve_default_printer_id_raises_503_when_only_disabled(session) -> None:
-    """_resolve_default_printer_id raises 503 when all printers are disabled.
+    """resolve_default_printer_id raises 503 when all printers are disabled.
 
     Exercises the ``enabled`` filter (line 77) and the 503 branch (lines 79-82).
     """
-    from app.api.routes.webhooks import _resolve_default_printer_id
+    from app.inbox.default_printer import resolve_default_printer_id
     from fastapi import HTTPException
 
     printer = Printer(
@@ -420,22 +420,22 @@ async def test_resolve_default_printer_id_raises_503_when_only_disabled(session)
     await session.commit()
 
     with pytest.raises(HTTPException) as exc_info:
-        await _resolve_default_printer_id(session)
+        await resolve_default_printer_id(session)
 
     assert exc_info.value.status_code == 503
 
 
 @pytest.mark.asyncio
 async def test_resolve_default_printer_id_returns_first_enabled_printer(session) -> None:
-    """_resolve_default_printer_id returns the first enabled printer's ID string.
+    """resolve_default_printer_id returns the first enabled printer's ID string.
 
     Exercises line 83 (the successful return path).
     """
-    from app.api.routes.webhooks import _resolve_default_printer_id
+    from app.inbox.default_printer import resolve_default_printer_id
 
     printer = await _seed_printer(session)
 
-    result = await _resolve_default_printer_id(session)
+    result = await resolve_default_printer_id(session)
 
     assert result == str(printer.id)
 
@@ -592,7 +592,7 @@ async def test_webhook_rate_limit_is_per_key_and_shared(session, route: str, mon
 @pytest.mark.asyncio
 async def test_resolve_default_printer_id_skips_an_ipp_page_printer(session) -> None:
     """Spec 11.4: a webhook is a tape job; the first enabled printer may be a page printer."""
-    from app.api.routes.webhooks import _resolve_default_printer_id
+    from app.inbox.default_printer import resolve_default_printer_id
 
     page = Printer(
         name="Office laser",
@@ -612,12 +612,12 @@ async def test_resolve_default_printer_id_skips_an_ipp_page_printer(session) -> 
     session.add(tape)
     await session.commit()
 
-    assert await _resolve_default_printer_id(session) == str(tape.id)
+    assert await resolve_default_printer_id(session) == str(tape.id)
 
 
 @pytest.mark.asyncio
 async def test_resolve_default_printer_id_503_when_only_a_page_printer_exists(session) -> None:
-    from app.api.routes.webhooks import _resolve_default_printer_id
+    from app.inbox.default_printer import resolve_default_printer_id
     from fastapi import HTTPException
 
     session.add(
@@ -632,7 +632,7 @@ async def test_resolve_default_printer_id_503_when_only_a_page_printer_exists(se
     await session.commit()
 
     with pytest.raises(HTTPException) as exc_info:
-        await _resolve_default_printer_id(session)
+        await resolve_default_printer_id(session)
 
     assert exc_info.value.status_code == 503
     assert "No enabled printers" in exc_info.value.detail
