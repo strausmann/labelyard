@@ -321,7 +321,7 @@ async def _event_stream(
     printer_ids: list[str],
     only_printer: str | None,
     allowed: list[str],
-    inbox_snapshot: dict[str, Any],
+    inbox_snapshot: dict[str, Any] | None,
 ) -> AsyncGenerator[str, None]:
     queue: PrintQueue | None = getattr(request.app.state, "print_queue", None)
     runtime: PrinterRuntime | None = getattr(request.app.state, "printer_runtime", None)
@@ -346,7 +346,8 @@ async def _event_stream(
                 snapshot.extend(
                     await build_snapshot(db, uuid.UUID(pid), queue=queue, runtime=runtime, **scope)
                 )
-        snapshot.append(inbox_snapshot)
+        if inbox_snapshot is not None:
+            snapshot.append(inbox_snapshot)
         for item in snapshot:
             yield _snapshot_frame(item)
 
@@ -538,8 +539,14 @@ async def stream_events(
                 ]
         # Read before the response starts (subscriptions are in place): a client that drops right
         # after the headers cannot cancel a query in flight, and the first frame needs no DB.
-        async with db_engine.async_session() as db:
-            inbox_snapshot = _inbox_snapshot_item(await inbox_summary(db))
+        inbox_snapshot: dict[str, Any] | None = None
+        try:
+            async with db_engine.async_session() as db:
+                inbox_snapshot = _inbox_snapshot_item(await inbox_summary(db))
+        except Exception:
+            # One event degrades (no inbox counts frame; the client refetches on the next
+            # inbox.changed), the printer and job stream stays open.
+            _log.exception("the inbox summary could not be read for the event stream")
     except BaseException:
         subs.close()
         raise

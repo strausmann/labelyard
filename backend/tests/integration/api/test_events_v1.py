@@ -1018,3 +1018,31 @@ async def test_inbox_key_cannot_open_the_event_stream(hub_app):
     finally:
         await stream.close()
     assert _bus(app).subscriber_count("inbox") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_failing_inbox_summary_degrades_one_frame_and_keeps_the_stream_open(
+    hub_app, monkeypatch
+):
+    from app.api.routes import events_v1
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("inbox tables unreadable")
+
+    monkeypatch.setattr(events_v1, "inbox_summary", broken)
+    app, _ = hub_app
+    await _insert_printer("degraded")
+    key, _ = await _insert_key(["read"])
+    stream = await _open(app, _key_header(key))
+    try:
+        await _connected(stream)  # 200, connected, hello: the stream is open
+        from app.inbox.events import publish_changed
+
+        publish_changed(
+            _bus(app), revision=1, reason="added", item_ids=[], lines=1, labels=1, waiting=0
+        )
+        live = await stream.event_of_type("inbox.changed")  # no snapshot frame; live events flow
+        assert live["id"] != "0"
+        assert live["payload"]["data"]["reason"] == "added"
+    finally:
+        await stream.close()
