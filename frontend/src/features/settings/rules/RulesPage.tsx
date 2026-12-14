@@ -72,12 +72,6 @@ function RuleRow({
   const named = rule.name !== null && rule.name !== "";
   return (
     <li
-      draggable
-      onDragStart={(event) => {
-        drag.start();
-        event.dataTransfer?.setData?.("text/plain", rule.id);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-      }}
       onDragOver={(event) => {
         event.preventDefault();
         drag.over();
@@ -89,7 +83,21 @@ function RuleRow({
       onDragEnd={drag.end}
       className={`grid grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-x-1 gap-y-1 rounded-r2 border border-line px-2 py-2 transition-colors duration-150 md:grid-cols-[auto_auto_minmax(0,1fr)_auto] md:items-center ${rule.enabled ? "bg-surface" : "bg-sunken"} ${dragging ? "opacity-60" : ""} ${dropTarget ? "border-accent bg-accent-soft" : ""}`}
     >
-      <span role="img" aria-label={t`Drag to reorder`} className="flex size-11 cursor-grab items-center justify-center text-ink-3 active:cursor-grabbing">
+      {/* Only the grip drags, so the text of the row can be selected; the move buttons are the keyboard's way. */}
+      <span
+        role="img"
+        aria-label={t`Drag to reorder`}
+        draggable
+        onDragStart={(event) => {
+          drag.start();
+          event.dataTransfer?.setData?.("text/plain", rule.id);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+          // The whole row follows the pointer, not just the grip.
+          const row = event.currentTarget.closest("li");
+          if (row) event.dataTransfer?.setDragImage?.(row, 16, 16);
+        }}
+        className="flex size-11 cursor-grab items-center justify-center text-ink-3 active:cursor-grabbing"
+      >
         <GripIcon />
       </span>
       <RuleSwitch checked={rule.enabled} disabled={busy} onChange={onToggle} />

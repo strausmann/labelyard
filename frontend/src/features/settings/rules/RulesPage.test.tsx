@@ -66,10 +66,15 @@ describe("the rules page", () => {
     expect(screen.getByText("4 rules")).toBeVisible();
     const rows = rowsOf(list);
     expect(rows).toHaveLength(5);
-    rows.slice(0, 4).forEach((row) => expect(row).toHaveAttribute("draggable", "true"));
+    // Only the grip drags: the text of a row stays selectable.
+    rows.slice(0, 4).forEach((row) => {
+      expect(row).not.toHaveAttribute("draggable", "true");
+      expect(within(row).getByRole("img", { name: "Drag to reorder" })).toHaveAttribute("draggable", "true");
+    });
     const last = rows[4]!;
     expect(last).toHaveTextContent(/^Otherwise/);
     expect(last).not.toHaveAttribute("draggable", "true");
+    expect(within(last).queryByRole("img", { name: "Drag to reorder" })).toBeNull();
     expect(within(last).queryByRole("button", { name: /Move/ })).toBeNull();
     expect(within(last).getByRole("link", { name: "Edit the default" })).toHaveAttribute("href", "/settings/integrations/grocy/labels");
   });
@@ -88,7 +93,7 @@ describe("the rules page", () => {
   it("drag reorder sends the same order", async () => {
     const { list, calls } = await open();
     const rows = rowsOf(list);
-    fireEvent.dragStart(rows[0]!, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+    fireEvent.dragStart(within(rows[0]!).getByRole("img", { name: "Drag to reorder" }), { dataTransfer: { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: "" } });
     fireEvent.dragOver(rows[2]!, { dataTransfer: { dropEffect: "" } });
     fireEvent.drop(rows[2]!, { dataTransfer: {} });
     await waitFor(() => expect(body(calls, "PUT", "/grocy/order")).toBeDefined());
