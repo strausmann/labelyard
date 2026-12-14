@@ -23,7 +23,7 @@ Grocy's label call keeps asking for a `print` key (see [keys in a URL](#keys-in-
 ## Creating a key
 
 1. Sign in with an admin key and open **Settings > Access and keys**.
-2. Create a key with a name that says who uses it, its scope and its printers: **All printers**, or **Only these printers** and tick them. With the `admin` scope the choice stays on all printers. **Printers** on a key's row changes the list later; the key itself is not shown again. The form sets no rate limit; set `rate_limit_per_minute` through the API, with `POST /api/v1/admin/api-keys` or `PATCH /api/v1/admin/api-keys/{id}` (which also take `allowed_printer_ids`).
+2. Create a key with a name that says who uses it, its scope and its printers: **All printers**, or **Only these printers** and tick them. With the `admin` scope the choice stays on all printers. The printer choice appears only while a scope that can print (`print` or `admin`) is ticked; an `inbox` or `read` key has no printers to choose. **Printers** on a key's row changes the list later; a key that cannot print but still holds a printer list from an earlier version shows the list on its row with a note that it has no effect, and **Clear the list** removes it; the key itself is not shown again. The form sets no rate limit; set `rate_limit_per_minute` through the API, with `POST /api/v1/admin/api-keys` or `PATCH /api/v1/admin/api-keys/{id}` (which also take `allowed_printer_ids`).
 3. Copy the key. It is shown **once**; the hub stores only a bcrypt hash of it.
 
 Create one key per caller, so you can revoke one without touching the others.

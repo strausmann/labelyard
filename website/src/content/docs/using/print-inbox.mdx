@@ -34,7 +34,7 @@ A line is removed when it gets old, and the list has a size limit. You set both 
 
 These settings have no environment variables; you change them in the web UI or through the settings API.
 
-A line never disappears without a notice. When lines are about to expire, the hub warns you in the notifications; when they are removed, it tells you how many labels went (see [notifications](/using/notifications/#the-print-inbox)).
+A line never disappears without a notice. When lines are about to expire, the hub warns you in the notifications; when they are removed, it tells you how many labels went (see [notifications](/using/notifications/#the-print-inbox)). The hub reads the counts for that notice in the same step that removes the lines. If it cannot read them, it removes nothing in that round: the lines stay, and the next round tries again, until the problem is fixed. The log names the error each time.
 
 ## What each label shows
 
@@ -87,7 +87,7 @@ A label that came from Grocy's own label feature, a hand-typed label and an imag
 
 ## Refreshing and comparing
 
-**Refresh data** asks the apps again for every line that has a source and shows what changed, without changing the list. The summary reads like "4 of 12 changed, 1 unreachable, 1 deleted at the source". Open a changed line to see the old and the new label side by side, then the fields that differ. Choose **Accept** or **Keep** per line, or **Accept all changes** and **Keep all** at the top. Only an accept writes the new data into the line; the preview then rebuilds. If a line changed in the meantime, the hub says so and you refresh again.
+**Refresh data** asks the apps again for every line that has a source and shows what changed, without changing the list. The summary reads like "4 of 12 changed, 1 unreachable, 1 deleted at the source". Open a changed line to see the old and the new label side by side, then the fields that differ. Choose **Accept** or **Keep** per line, or **Accept all changes** and **Keep all** at the top. Only an accept writes the new data into the line; the preview then rebuilds. If a line changed in the meantime, the hub says so and you refresh again. Closing the comparison, or accepting from it, goes back one step in the browser history like **Back**; it does not add a page.
 
 ## Printing the inbox
 
@@ -99,6 +99,8 @@ Select the lines and print them:
   If you scan a sheet's code, the sheet page shows your selection on this device and offers **Print N labels onto this sheet**. What does not fit waits for the next sheet.
 
 The hub removes a line when it accepts the print, not when the printer is done. A job that fails later is retried from the job list. Two devices that print the same lines at the same time print them once: the second one is told that the lines are already being printed. A line that someone changed in between stays in the inbox and is reported.
+
+There is one gap: if the hub stops between accepting a print and removing the line (a crash or a power cut), the line stays in the inbox, and its hold on the print runs out after five minutes. It can then be printed again, so that label may come out twice. Look at the job list before you print it again.
 
 If an item was deleted in its app since you added it and the data is not stored, the hub cannot print it and tells you. Remove it from the inbox and print again.
 
@@ -123,6 +125,7 @@ When an app such as Grocy sends a label, one ordered list of **print rules** dec
 - The rules are checked in order and the first that fits wins. A rule with no condition fits every label, so the rules below it are marked **Never reached**.
 - When no rule fits, the integration's **default** applies. It is the last row of each group, labelled **Otherwise**. A newly set-up integration has no default saved: its labels wait in the inbox until you choose otherwise, so nothing prints by accident.
 - An outcome is **Print** with one to four decisions, or **Do not print**. A decision names whether to print now or put into the inbox, the printer, the sheet type for a page printer, the layout and the copies. Anything left at the integration's default follows it.
+- Opened from an integration's page (for Grocy, **Edit rules**), the page shows that integration's group; **Show all integrations** brings the others back.
 - **Test rules** shows what a label would do, with sample values, a pasted body or a recorded call. It prints and stores nothing.
 
 Rules cannot run code or fetch anything, and there are no patterns: a condition compares a value with a fixed list. A rule can never widen what a key may do: a decision that prints now still needs a key that may use the chosen printer.

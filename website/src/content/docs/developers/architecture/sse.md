@@ -189,7 +189,7 @@ no label content. A client reacts by reading the held runs again.
 `inbox.changed` frame at the end of the snapshot on connect, so a client that reconnects learns the current `revision` and counts
 without a request. `lines` and `labels` count the whole inbox (copies included in `labels`), `waiting` the labels that apps other than
 the web UI parked. The event carries ids and counts only, never a title or any text from another app. Like `sheet.updated` it
-reaches every stream, whatever `allowed_printer_ids` says. A client reads `GET /api/v1/inbox` again when `revision` is higher than the one it holds.
+reaches every stream, whatever `allowed_printer_ids` says. The counts of an `expired` frame are the real counts of the inbox after the removal, read in the same transaction. A client reads `GET /api/v1/inbox` again when `revision` is higher than the one it holds.
 
 `inbox.expiring` (channel `inbox`) is published once a day by the cleanup when lines are about to be removed:
 `{"lines": int, "labels": int, "earliest_expires_at": ISO-8601}`.

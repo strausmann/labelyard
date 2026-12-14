@@ -140,7 +140,7 @@ Der Strom abonniert den Kanal `hub`, den Kanal `sheets`, den Kanal `inbox` und `
 `inbox.changed`-Frame am Ende des Schnappschusses beim Verbinden, damit ein Client, der sich neu verbindet, die aktuelle `revision` und die
 Zahlen ohne Anfrage erfährt. `lines` und `labels` zählen den ganzen Druck-Eingang (in `labels` mit Kopien), `waiting` die Etiketten, die
 andere Apps als die Weboberfläche dort abgelegt haben. Das Ereignis trägt nur IDs und Zahlen, nie einen Titel oder Text einer anderen App. Wie
-`sheet.updated` erreicht es jeden Strom, was auch immer `allowed_printer_ids` sagt. Ein Client liest `GET /api/v1/inbox` neu, wenn `revision` höher ist als die, die er hält.
+`sheet.updated` erreicht es jeden Strom, was auch immer `allowed_printer_ids` sagt. Die Zahlen eines `expired`-Frames sind die echten Zahlen des Eingangs nach dem Entfernen, in derselben Transaktion gelesen. Ein Client liest `GET /api/v1/inbox` neu, wenn `revision` höher ist als die, die er hält.
 
 `inbox.expiring` (Kanal `inbox`) wird einmal täglich von der Bereinigung veröffentlicht, wenn Zeilen bald entfernt werden:
 `{"lines": int, "labels": int, "earliest_expires_at": ISO-8601}`.

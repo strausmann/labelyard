@@ -34,7 +34,7 @@ Eine Zeile wird entfernt, wenn sie alt wird, und die Liste hat eine Größengren
 
 Diese Einstellungen haben keine Umgebungsvariablen; du änderst sie in der Weboberfläche oder über die Einstellungs-API.
 
-Eine Zeile verschwindet nie ohne Hinweis. Laufen Zeilen bald ab, warnt dich der Hub in den Benachrichtigungen; werden sie entfernt, sagt er, wie viele Etiketten gegangen sind (siehe [Benachrichtigungen](/de/using/notifications/#der-druck-eingang)).
+Eine Zeile verschwindet nie ohne Hinweis. Laufen Zeilen bald ab, warnt dich der Hub in den Benachrichtigungen; werden sie entfernt, sagt er, wie viele Etiketten gegangen sind (siehe [Benachrichtigungen](/de/using/notifications/#der-druck-eingang)). Die Zahlen für diesen Hinweis liest der Hub im selben Schritt, der die Zeilen entfernt. Kann er sie nicht lesen, entfernt er in dieser Runde nichts: Die Zeilen bleiben, und die nächste Runde versucht es wieder, bis das Problem behoben ist. Das Protokoll nennt den Fehler jedes Mal.
 
 ## Was jedes Etikett zeigt
 
@@ -87,7 +87,7 @@ Ein Etikett, das aus Grocys eigener Etikettenfunktion kommt, ein von Hand getipp
 
 ## Aktualisieren und vergleichen
 
-**Daten aktualisieren** fragt die Apps für jede Zeile mit Quelle noch einmal und zeigt, was sich geändert hat, ohne die Liste zu ändern. Die Zusammenfassung liest sich etwa „4 von 12 geändert, 1 nicht erreichbar, 1 an der Quelle gelöscht“. Öffne eine geänderte Zeile, um das alte und das neue Etikett nebeneinander zu sehen, danach die Felder, die sich unterscheiden. Wähle je Zeile **Übernehmen** oder **Behalten**, oder oben **Alle Änderungen übernehmen** und **Alle behalten**. Erst ein Übernehmen schreibt die neuen Daten in die Zeile; die Vorschau baut sich dann neu auf. Hat sich eine Zeile inzwischen geändert, sagt der Hub das, und du aktualisierst noch einmal.
+**Daten aktualisieren** fragt die Apps für jede Zeile mit Quelle noch einmal und zeigt, was sich geändert hat, ohne die Liste zu ändern. Die Zusammenfassung liest sich etwa „4 von 12 geändert, 1 nicht erreichbar, 1 an der Quelle gelöscht“. Öffne eine geänderte Zeile, um das alte und das neue Etikett nebeneinander zu sehen, danach die Felder, die sich unterscheiden. Wähle je Zeile **Übernehmen** oder **Behalten**, oder oben **Alle Änderungen übernehmen** und **Alle behalten**. Erst ein Übernehmen schreibt die neuen Daten in die Zeile; die Vorschau baut sich dann neu auf. Hat sich eine Zeile inzwischen geändert, sagt der Hub das, und du aktualisierst noch einmal. Den Vergleich zu schließen oder daraus zu übernehmen geht im Browserverlauf einen Schritt zurück, wie **Zurück**; es fügt keine Seite hinzu.
 
 ## Den Druck-Eingang drucken
 
@@ -99,6 +99,8 @@ Wähle die Zeilen aus und drucke sie:
   Scannst du den Code eines Bogens, zeigt die Bogenseite deine Auswahl auf diesem Gerät und bietet **N Etiketten auf diesen Bogen drucken** an. Was nicht passt, wartet auf den nächsten Bogen.
 
 Der Hub entfernt eine Zeile, wenn er den Druck annimmt, nicht wenn der Drucker fertig ist. Ein Auftrag, der später scheitert, wird aus der Auftragsliste wiederholt. Zwei Geräte, die dieselben Zeilen gleichzeitig drucken, drucken sie nur einmal: Das zweite erfährt, dass die Zeilen schon gedruckt werden. Eine Zeile, die jemand zwischendurch geändert hat, bleibt im Druck-Eingang und wird gemeldet.
+
+Eine Lücke gibt es: Bleibt der Hub zwischen dem Annehmen eines Drucks und dem Entfernen der Zeile stehen (Absturz oder Stromausfall), bleibt die Zeile im Druck-Eingang, und ihre Reservierung für den Druck läuft nach fünf Minuten ab. Danach lässt sie sich wieder drucken, dieses Etikett kann also doppelt herauskommen. Sieh in die Auftragsliste, bevor du es noch einmal druckst.
 
 Wurde ein Eintrag in seiner App gelöscht, seit du ihn hinzugefügt hast, und sind seine Daten nicht gespeichert, kann der Hub ihn nicht drucken und sagt es dir. Nimm ihn aus dem Druck-Eingang heraus und drucke noch einmal.
 
@@ -123,6 +125,7 @@ Schickt eine App wie Grocy ein Etikett, entscheidet eine geordnete Liste von **D
 - Die Regeln werden der Reihe nach geprüft, und die erste, die passt, gewinnt. Eine Regel ohne Bedingung passt auf jedes Etikett, die Regeln darunter sind dann als **Wird nie erreicht** markiert.
 - Passt keine Regel, gilt der **Standard** der Integration. Er ist die letzte Zeile jeder Gruppe und heißt **Sonst**. Eine neu eingerichtete Integration hat noch keinen gespeicherten Standard: Ihre Etiketten warten im Druck-Eingang, bis du etwas anderes wählst, damit nichts versehentlich druckt.
 - Ein Ergebnis ist **Drucken** mit ein bis vier Entscheidungen oder **Nicht drucken**. Eine Entscheidung nennt, ob sofort gedruckt oder in den Druck-Eingang gelegt wird, den Drucker, den Bogentyp bei einem Seitendrucker, das Layout und die Kopien. Was beim Standard der Integration bleibt, folgt ihm.
+- Von der Seite einer Integration aus geöffnet (bei Grocy **Regeln bearbeiten**), zeigt die Seite die Gruppe dieser Integration; **Alle Integrationen anzeigen** bringt die anderen zurück.
 - **Regeln testen** zeigt, was ein Etikett auslösen würde, mit Beispielwerten, einem eingefügten Inhalt oder einem aufgezeichneten Aufruf. Es druckt und speichert nichts.
 
 Regeln führen keinen Code aus und holen nichts ab, und es gibt keine Muster: Eine Bedingung vergleicht einen Wert mit einer festen Liste. Eine Regel kann nie erweitern, was ein Schlüssel darf: Eine Entscheidung, die sofort druckt, braucht weiter einen Schlüssel, der den gewählten Drucker benutzen darf.
