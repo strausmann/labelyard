@@ -16,7 +16,8 @@ import { clearInbox, numberedLines, seedInbox } from "./inbox-seed";
  */
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
-const SHEET = "L4736-0001"; // 48 cells, seeded partly used (other specs print onto it too: counts are relative)
+const SHEET = "L4736-0001"; // 48 cells, seeded partly used: tests here only look at it, none prints onto it
+const TYPE_48 = "avery-zweckform-l4736rev";
 
 const KEY = () => ({ "X-Label-Hub-Key": mainKey() });
 const list = (page: Page) => page.getByRole("list", { name: "Print inbox" });
@@ -139,25 +140,44 @@ test.describe.serial("print inbox", () => {
   });
 
   test("inbox: scan to sheet prints and removes the line", async () => {
+    // A sheet of its own: this test prints onto it, and the seeded L4736-0001 keeps the count the page-printer spec asserts.
+    await one.request.post(`${MAIN.url}/__e2e/tray-loading/reset`);
+    await resetPagePrinter(one);
+    const first = [{ content_type: "text_two_lines", data: { title: "E2E inbox sheet", primary_id: "S-1" } }];
+    const created = await one.request.post("/api/v1/print/office-page/sheet", {
+      data: { items: first, placements: [{ new_sheet: { type: TYPE_48 } }] },
+      headers: KEY(),
+    });
+    expect(created.ok()).toBe(true);
+    const sheetCode = ((await created.json()) as { pages: { sheet_code: string }[] }).pages[0]!.sheet_code;
+    await expect
+      .poll(async () => ((await (await one.request.get(`/api/v1/sheets/${sheetCode}`, { headers: KEY() })).json()) as { id_printed: boolean }).id_printed, {
+        timeout: 20_000,
+      })
+      .toBe(true);
     await setPagePrinter(one, { job_script: [3, 5, 9] });
     await choosePrinter(one, "Office page printer");
     await seedInbox(
       one.request,
       [{ app: "grocy", ref: "7", title: "Flour", primaryId: "7", copies: 2 }, { app: "grocy", ref: "8", title: "Oats", primaryId: "8", copies: 1 }],
     );
-    const before = await sheetUsed(one, SHEET);
+    const before = await sheetUsed(one, sheetCode);
     // What a scan of the sheet's code opens: the sheet page, with the device's selection offered for this sheet.
-    await one.goto(`/sheet/${SHEET}`);
-    await expect(one.getByRole("heading", { level: 1, name: SHEET })).toBeVisible();
+    await one.goto(`/sheet/${sheetCode}`);
+    await expect(one.getByRole("heading", { level: 1, name: sheetCode })).toBeVisible();
     await one.getByRole("link", { name: "Print 3 labels onto this sheet" }).click();
-    await expect(one).toHaveURL(new RegExp(`/inbox\\?sheet=${SHEET}`));
-    await expect(one.getByRole("combobox", { name: "Sheet", exact: true })).toHaveValue(SHEET);
+    await expect(one).toHaveURL(new RegExp(`/inbox\\?sheet=${sheetCode}`));
+    await expect(one.getByRole("combobox", { name: "Sheet", exact: true })).toHaveValue(sheetCode);
     await expect(one.getByText("3 printed now")).toBeVisible({ timeout: 30_000 });
-    await one.getByRole("button", { name: `Print 3 of 3 labels onto ${SHEET}` }).click();
+    await one.getByRole("button", { name: `Print 3 of 3 labels onto ${sheetCode}` }).click();
     await expect(one.getByRole("status", { name: "Sent to the print queue" })).toBeVisible();
     // The line is gone and the cells are used once the printer reports the job done.
     await expect.poll(() => inboxLines(one), { timeout: 20_000 }).toBe(0);
-    await expect.poll(() => sheetUsed(one, SHEET), { timeout: 40_000, intervals: [1000] }).toBe(before + 3);
+    await expect.poll(() => sheetUsed(one, sheetCode), { timeout: 40_000, intervals: [1000] }).toBe(before + 3);
+    await one.request.post(`${MAIN.url}/__e2e/tray-loading/reset`);
+    await expect
+      .poll(async () => (await one.request.post(`/api/v1/sheets/${sheetCode}/discard`, { headers: KEY() })).status(), { timeout: 20_000 })
+      .toBeLessThan(300);
   });
 
   test("inbox: unselected lines survive a partial print and a reload", async () => {
