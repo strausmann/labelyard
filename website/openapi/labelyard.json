@@ -4752,11 +4752,16 @@
           "max_items": {
             "title": "Max Items",
             "type": "integer"
+          },
+          "warning_days": {
+            "title": "Warning Days",
+            "type": "integer"
           }
         },
         "required": [
           "max_items",
-          "expiry_days"
+          "expiry_days",
+          "warning_days"
         ],
         "title": "InboxLimitsRead",
         "type": "object"
@@ -12346,7 +12351,7 @@
         "type": "object"
       },
       "SheetTypeNotice": {
-        "description": "A shipped sheet type was marked verified or got new dimensions (spec 10i, R-334-4).\n\nInformation only: it carries no secret and no write path. ``code`` is the type's product\ncode without its pack-size suffix, as it stood when the notice was written.\n\n``catalog_migration_failed`` (#335, ADR 0060): the one-time step that links the installed\nsheet types to the catalog failed and runs again on the next start; ``key`` and ``code``\nare empty, the notice names no type.",
+        "description": "A shipped sheet type was marked verified or got new dimensions (spec 10i, R-334-4).\n\nInformation only: it carries no secret and no write path. ``code`` is the type's product\ncode without its pack-size suffix, as it stood when the notice was written.\n\n``catalog_migration_failed`` (#335, ADR 0060): the one-time step that links the installed\nsheet types to the catalog failed and runs again on the next start; ``key`` and ``code``\nare empty, the notice names no type.\n\n``inbox_expired`` (P3, M14): the print inbox removed ``count`` lines that stayed unprinted\nuntil their expiry; ``key`` and ``code`` are empty. An older image skips the kind (its\n``_parse`` rejects the unknown literal), so the kind is additive.",
         "properties": {
           "at": {
             "title": "At",
@@ -12356,6 +12361,18 @@
             "description": "Product code of the type, or its key when it has none.",
             "title": "Code",
             "type": "string"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lines the notice counts (``inbox_expired``: lines removed unprinted).",
+            "title": "Count"
           },
           "id": {
             "description": "Stable id of the notice; a browser keeps its read state under it.",
@@ -12371,7 +12388,8 @@
             "enum": [
               "sheet_type_verified",
               "sheet_type_updated",
-              "catalog_migration_failed"
+              "catalog_migration_failed",
+              "inbox_expired"
             ],
             "title": "Kind",
             "type": "string"

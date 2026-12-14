@@ -37,7 +37,7 @@ async def test_get_inbox_lists_lines_with_counts(inbox_hub) -> None:
     body = response.json()
     assert [i["title"] for i in body["items"]] == ["First", "Second"]  # oldest first
     assert body["revision"] == await revision() == 2
-    assert body["limits"] == {"max_items": 500, "expiry_days": 30}
+    assert body["limits"] == {"max_items": 500, "expiry_days": 30, "warning_days": 3}
     assert body["freshness"] == "fresh_with_fallback"
     assert body["summary"] == {
         "lines": 2,
@@ -146,3 +146,15 @@ async def test_a_bad_item_id_is_an_envelope_not_an_echo(inbox_hub) -> None:
     assert response.status_code == 422
     assert response.json()["detail"]["error_code"] == "invalid_request"
     assert "not-a-uuid-zzz" not in response.text
+
+
+async def test_get_inbox_reports_the_configured_warning_days(inbox_hub) -> None:
+    """The page words its expiry note with the stored value, not with a built-in 3."""
+    import app.db.engine as engine_module
+
+    headers = await inbox_hub.make_key("read")
+    async with engine_module.async_session() as s:
+        await inbox_hub.app.state.settings_store.set_many(s, {"inbox.expiry_warning_days": 5})
+    response = await inbox_hub.client.get("/api/v1/inbox", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["limits"]["warning_days"] == 5

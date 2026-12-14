@@ -190,7 +190,11 @@ async def get_inbox(request: Request, session: SessionDep, _auth: ReadAuth) -> I
     return InboxRead(
         revision=summary.revision,
         items=[item_read(item, image=images.get(item.id)) for item in items],
-        limits=InboxLimitsRead(max_items=limits.max_items, expiry_days=limits.expiry_days),
+        limits=InboxLimitsRead(
+            max_items=limits.max_items,
+            expiry_days=limits.expiry_days,
+            warning_days=int(store.get("inbox.expiry_warning_days")),
+        ),
         freshness=str(store.get("inbox.freshness")),
         summary=summary_read(summary),
     )

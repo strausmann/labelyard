@@ -4670,6 +4670,8 @@ export interface components {
             expiry_days: number;
             /** Max Items */
             max_items: number;
+            /** Warning Days */
+            warning_days: number;
         };
         /** InboxNotPrintable */
         InboxNotPrintable: {

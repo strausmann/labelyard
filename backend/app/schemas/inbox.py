@@ -240,6 +240,8 @@ class InboxItemRead(BaseModel):
 class InboxLimitsRead(BaseModel):
     max_items: int
     expiry_days: int
+    # Lines that expire within this many days are warned about (``summary.expiring_soon``).
+    warning_days: int
 
 
 class InboxExpiringSoon(BaseModel):
