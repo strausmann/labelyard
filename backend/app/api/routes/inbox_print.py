@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.batch_target import (
     DISPATCH_REFUSALS,
+    batch_response,
     dispatch_refusal,
     record_batch,
     resolve_tape_target,
@@ -282,6 +283,7 @@ async def print_inbox(
 ) -> InboxPrintResponse:
     target = await resolve_tape_target(session, request, auth, printer_key)
     printer = target.printer
+    printer_id = printer.id  # read before any rollback expires the row
     bus = getattr(request.app.state, "event_bus", None)
     freshness = str(request.app.state.settings_store.get("inbox.freshness"))
     refs = list({ref.id: LineRef(ref.id, ref.version) for ref in body.items}.values())
@@ -327,14 +329,22 @@ async def print_inbox(
             # refused queue wastes them (accepted, spec 8.4 note).
             raise dispatch_refusal(exc, request) from exc
         queued = True
-        batch = await record_batch(
-            session,
-            auth,
-            printer_id=printer.id,
-            run_id=run_id,
-            job_ids=job_ids,
-            label_ids=label_ids,
-        )
+        try:
+            batch = await record_batch(
+                session,
+                auth,
+                printer_id=printer.id,
+                run_id=run_id,
+                job_ids=job_ids,
+                label_ids=label_ids,
+            )
+        except Exception:
+            # The queue has the batch: the labels print. Only the tracking row is lost, which must
+            # neither become an error answer (a retry would print twice) nor leave the claim to
+            # expire with the printed lines still in the inbox. Settle them as usual.
+            _log.exception("claim %s: the batch tracking row could not be stored", claim_id)
+            await session.rollback()
+            batch = batch_response(printer_id, run_id, job_ids, label_ids)
     except BaseException:
         if not queued:
             await asyncio.shield(release_quietly(session, claim_id, bus))

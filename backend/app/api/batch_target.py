@@ -188,9 +188,15 @@ async def record_batch(
         created_by=created_by,
     )
     await batches_repo.create(session, batch_row)
+    return batch_response(printer_id, run_id, job_ids, label_ids)
 
+
+def batch_response(
+    printer_id: UUID, run_id: UUID, job_ids: list[UUID], label_ids: list[UUID]
+) -> BatchResponse:
+    """The answer for an accepted batch (also used when its tracking row could not be stored)."""
     return BatchResponse(
-        batch_id=batch_row.id,
+        batch_id=run_id,
         printer_id=printer_id,
         queued_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         job_ids=[str(jid) for jid in job_ids],

@@ -571,6 +571,21 @@ async def test_crash_after_the_queue_accepted_keeps_the_printed_line_and_never_l
     await _assert_kept_and_free(unprinted[0])
 
 
+async def test_a_failing_batch_record_after_the_queue_accepted_still_settles_the_lines(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    printed = await _park("Printed")
+    record = AsyncMock(side_effect=RuntimeError("db went away"))
+    monkeypatch.setattr(route_module, "record_batch", record)
+    response = await rig.print([printed])
+    assert response.status_code == 202, response.text  # never an answer that invites a retry
+    assert rig.queued() and len(rig.jobs) == 1
+    body = response.json()
+    assert body["unsettled"] == [] and body["kept_changed"] == []
+    assert await _by_id(printed[0]) is None  # settled: it cannot be printed a second time
+    assert await count(PrintBatch) == 0  # only the tracking row is missing
+
+
 # ------------------------------------------------------------------ cut and contract
 
 
