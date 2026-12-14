@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../../api/schema.gen";
@@ -85,10 +85,12 @@ const posts = (calls: { method: string; path: string; body?: string }[], path: s
 const acceptPath = `/api/v1/inbox/refresh/${REFRESH_ID}/accept`;
 
 async function refreshed() {
-  await renderApp({ path: "/inbox" });
+  const app = await renderApp({ path: "/inbox" });
   await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
   await screen.findByRole("heading", { name: /of 5 changed/ });
+  return app;
 }
+const diffParam = (app: { router: { state: { location: { search: unknown } } } }) => (app.router.state.location.search as { diff?: string }).diff;
 const openRouter = async () => {
   const list = screen.getByRole("list", { name: "Print inbox" });
   await userEvent.click(within(list).getAllByRole("button", { name: /Show changes/ })[0]!);
@@ -295,14 +297,60 @@ describe("refresh and diff", () => {
     expect(within(list).getAllByRole("button", { name: /^Show changes: / })).toHaveLength(2);
   });
 
-  it("the Back button closes the detail sheet", async () => {
-    server();
-    await refreshed();
+  it("the open detail is in the URL, and the Back button closes it as a navigation", async () => {
+    const { lines } = server();
+    const app = await refreshed();
+    expect(diffParam(app)).toBeUndefined();
     await openRouter();
-    window.history.back();
+    expect(diffParam(app)).toBe(lines[0]!.id);
+    await act(async () => app.router.history.back());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // The page is still the inbox.
+    expect(diffParam(app)).toBeUndefined();
     expect(screen.getByRole("list", { name: "Print inbox" })).toBeVisible();
+  });
+
+  it("Escape and Accept leave no extra history entry", async () => {
+    server();
+    const app = await refreshed();
+    await openRouter();
+    const opened = app.router.history.length;
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(diffParam(app)).toBeUndefined();
+    expect(app.router.history.length).toBe(opened);
+    const dialog = await openRouter();
+    const again = app.router.history.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(diffParam(app)).toBeUndefined();
+    expect(app.router.history.length).toBe(again);
+  });
+
+  it("navigating away while the detail is open leaves nothing open behind", async () => {
+    server();
+    const app = await refreshed();
+    await openRouter();
+    await act(async () => app.router.navigate({ to: "/printers" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => app.router.history.back());
+    // Back lands on the inbox: the page is new, so there is no refresh and no sheet.
+    expect(await screen.findByRole("list", { name: "Print inbox" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a diff value that names no pending line shows no sheet", async () => {
+    server();
+    await renderApp({ path: "/inbox?diff=unknown" });
+    await screen.findByRole("list", { name: "Print inbox" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("the old /cart link keeps its search parameters on the way to /inbox", async () => {
+    server();
+    const app = await renderApp({ path: "/cart?sheet=L4736-0001" });
+    await screen.findByRole("list", { name: "Print inbox" });
+    expect(app.router.state.location.pathname).toBe("/inbox");
+    expect((app.router.state.location.search as { sheet?: string }).sheet).toBe("L4736-0001");
   });
 
   it("after Accept the focus moves to the next line's Show changes", async () => {

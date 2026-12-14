@@ -132,7 +132,6 @@ export function InboxPage() {
   const inbox = useInbox();
   const appName = useAppName();
   const refreshFlow = useRefreshFlow();
-  const [diff, setDiff] = useState<{ id: string; refreshId: string } | null>(null);
   const mutations = useInboxMutations();
   const printInbox = usePrintInbox();
   const lines = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
@@ -164,7 +163,8 @@ export function InboxPage() {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // `/inbox?sheet=<code>` (the link from a sheet's page) preselects that sheet in the sheet section.
-  const { sheet: linkedSheet, tray: linkedTray } = inboxApi.useSearch();
+  const { sheet: linkedSheet, tray: linkedTray, diff: diffId } = inboxApi.useSearch();
+  const navigate = inboxApi.useNavigate();
   // The inbox empties when the hub accepts a sheet print, or queues all of it before a partial failure; the section
   // stays to show where the labels went (the result, or the partial-result note with the links to the queued jobs).
   const [sheetPrinted, setSheetPrinted] = useState(false);
@@ -244,8 +244,15 @@ export function InboxPage() {
   }, [someSelected, lines.length]);
 
   // The changes of one line, opened from its badge; they close by themselves once the line is decided.
-  // A detail belongs to the refresh it was opened from: a later refresh does not bring an old one back.
-  const diffItem = diff === null || diff.refreshId !== refreshFlow.result?.refresh_id ? undefined : refreshFlow.pending.find((i) => i.item_id === diff.id);
+  // The open detail is the `diff` parameter of the URL: opening is a normal navigation (Back closes it), the other ways
+  // of closing replace the entry. A value that names no pending line shows nothing.
+  const diffItem = diffId === undefined ? undefined : refreshFlow.pending.find((i) => i.item_id === diffId);
+  const closeDiff = () => void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: undefined }), replace: true });
+  // A line decided in the sheet (accepted or kept) is no longer pending: the sheet closes by replacing its entry.
+  const refreshed = refreshFlow.result !== null && !refreshFlow.busy;
+  useEffect(() => {
+    if (diffId !== undefined && diffItem === undefined && refreshed) void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: undefined }), replace: true });
+  }, [diffId, diffItem, refreshed, navigate]);
   const diffLine = diffItem === undefined ? undefined : lines.find((l) => l.id === diffItem.item_id);
   // The two pictures are drawn for a tape: the chosen one, else any other tape printer (a sheet's cell needs a sheet type).
   // A page printer draws one cell of the sheet type of the sheet section below; without a type there is nothing to draw.
@@ -456,7 +463,7 @@ export function InboxPage() {
                         layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
                         claimed={claimedIds.has(line.id)}
                         refreshed={refreshFlow.badges.get(line.id) ?? null}
-                        onOpenChanges={() => setDiff({ id: line.id, refreshId: refreshFlow.result?.refresh_id ?? "" })}
+                        onOpenChanges={() => void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: line.id }) })}
                         onToggle={() => selection.toggle(line.id)}
                         onFocusRow={() => setActiveId(line.id)}
                         onCopies={(copies) => mutations.setCopies({ id: line.id, version: line.version }, copies)}
@@ -493,7 +500,7 @@ export function InboxPage() {
           name={diffLine.title ?? diffLine.snapshot?.title ?? diffLine.item_ref ?? t`Untitled`}
           source={[isLookupApp(diffLine.source_app) ? appName(diffLine.source_app) : diffLine.source_app, diffLine.item_ref].filter(Boolean).join(" · ")}
           target={renderTarget}
-          onClose={() => setDiff(null)}
+          onClose={closeDiff}
         />
       )}
 

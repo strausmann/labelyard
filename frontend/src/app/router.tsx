@@ -169,9 +169,16 @@ const sheetTypeKey = (value: unknown): string | undefined => {
 // here so the typed links compile; the pages read them. A value that is not a sheet code is dropped.
 // Every key stays in the result even when rejected: the router merges the result over the raw
 // query string, so leaving it out would let the unchecked value through.
-const inboxSearch = (search: Record<string, unknown>): { sheet?: string | undefined; tray?: string | undefined } => {
+// `diff` names the line whose refresh detail is open (a line id), so Back closes the sheet; a value that names no
+// pending line shows nothing.
+const inboxSearch = (search: Record<string, unknown>): { sheet?: string | undefined; tray?: string | undefined; diff?: string | undefined } => {
   const sheet = text(search.sheet);
-  return { sheet: sheet && parseSheetCode(`sheet:${sheet}`) ? sheet : undefined, tray: sheetTypeKey(search.tray) };
+  const diff = text(search.diff);
+  return {
+    sheet: sheet && parseSheetCode(`sheet:${sheet}`) ? sheet : undefined,
+    tray: sheetTypeKey(search.tray),
+    diff: diff && /^[A-Za-z0-9-]{1,64}$/.test(diff) ? diff : undefined,
+  };
 };
 
 const inboxRoute = createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: InboxPage, validateSearch: inboxSearch });

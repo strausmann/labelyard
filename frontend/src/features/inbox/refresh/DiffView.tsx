@@ -3,7 +3,6 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useEffect, useRef } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { PRIMARY_BUTTON } from "../../../shell/SignIn";
 import { useBackdropClose } from "../../../shell/useBackdropClose";
@@ -76,47 +75,6 @@ function FieldDiff({ changes }: { changes: readonly RefreshChange[] }) {
   );
 }
 
-/** Entries this view pushed and then took back itself: their `popstate` is not a press on Back. */
-let ownPops = 0;
-// Always installed, so the pop of an entry taken back after the view is gone is still recognised (and kept from the router).
-if (typeof window !== "undefined") {
-  window.addEventListener("popstate", (event) => {
-    if (ownPops > 0) {
-      ownPops -= 1;
-      event.stopImmediatePropagation();
-    }
-  });
-}
-
-/**
- * On a phone the sheet covers the page, so the Back button closes it instead of leaving the inbox: opening pushes one
- * history entry (a copy of the current state, so the router keeps its place), Back pops it and closes, and a close by
- * another way takes the entry back.
- */
-function useBackClose(onClose: () => void) {
-  const latest = useRef(onClose);
-  useEffect(() => {
-    latest.current = onClose;
-  });
-  useEffect(() => {
-    const marker = { ...(window.history.state as object | null), labelyardDiffSheet: true };
-    window.history.pushState(marker, "");
-    let popped = false;
-    const onPop = () => {
-      popped = true;
-      latest.current();
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      if (!popped && (window.history.state as { labelyardDiffSheet?: boolean } | null)?.labelyardDiffSheet) {
-        ownPops += 1;
-        window.history.back();
-      }
-    };
-  }, []);
-}
-
 export interface DiffViewProps {
   flow: RefreshFlow;
   item: RefreshItem;
@@ -137,7 +95,6 @@ export function DiffView({ flow, item, name, source, target, onClose }: DiffView
   const { t } = useLingui();
   const refreshId = flow.result?.refresh_id ?? "";
   const backdrop = useBackdropClose(true, onClose);
-  useBackClose(onClose);
   const failure = flow.failure !== null && flow.failure.where === item.item_id ? flow.failure : null;
   const stale = failure !== null && needsNewRefresh(failure.error);
   const count = item.changes.length;
