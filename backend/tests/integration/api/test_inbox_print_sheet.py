@@ -870,3 +870,30 @@ async def test_the_answers_never_carry_a_qr_payload() -> None:
         printed = await rig.print([line], code)
         for response in (preview, printed):
             assert QR not in response.text and "qr_payload" not in response.text
+
+
+@pytest.mark.parametrize("layout", [None, {"kind": "content_type"}, {"content_type": "nonsense"}])
+async def test_a_line_without_a_usable_content_type_is_set_aside_not_a_500(
+    layout: dict[str, str] | None,
+) -> None:
+    """The sheet path sees the tape path's three damaged layouts: set aside, never a 500."""
+    import app.db.engine as engine_module
+    from sqlalchemy import update
+
+    async with running() as rig:
+        code = await _sheet()
+        good = await _park("Good")
+        bad = await _park("Bad")
+        async with engine_module.async_session() as s:  # a row no writer would produce
+            await s.execute(update(InboxItem).where(InboxItem.id == bad[0]).values(layout=layout))
+            await s.commit()
+        expected = [{"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported"}]
+
+        preview = await rig.preview([good, bad], code)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["not_printable"] == expected
+
+        printed = await rig.print([good, bad], code)
+        assert printed.status_code == 202, printed.text
+        assert printed.json()["not_printable"] == expected
+        assert printed.json()["placed"] == 1

@@ -64,6 +64,7 @@ from app.inbox.sheet_plan import Expansion, expand, next_sheet, placed_counts
 from app.integrations.links import preview_label_data, preview_qr_for
 from app.models.job import Job
 from app.models.printer import is_page_printer
+from app.schemas.content_type import ContentType
 from app.schemas.inbox import (
     MAX_PRINT_LABELS,
     InboxNotPrintable,
@@ -137,9 +138,16 @@ class _Resolved:
         ]
 
 
+_CONTENT_TYPE_VALUES = frozenset(c.value for c in ContentType)
+
+
 def _has_content_type(line: ClaimedLine) -> bool:
+    """Whether the layout names a content type the hub knows (``expand`` builds the enum)."""
     layout = line.layout
-    return layout is not None and isinstance(layout.get("content_type"), str)
+    if layout is None:
+        return False
+    value = layout.get("content_type")
+    return isinstance(value, str) and value in _CONTENT_TYPE_VALUES
 
 
 def _set_aside(
