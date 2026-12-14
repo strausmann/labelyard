@@ -55,7 +55,7 @@ from app.sheets.errors import (
     TrayUnknownError,
 )
 from app.sheets.geometry import Geometry
-from app.sheets.print_service import resolve_items
+from app.sheets.print_service import ItemHint, resolve_items
 from app.sheets.printer_facts import load_printer_facts
 from app.sheets.sheet_page import FeedMarkPayload, MarginIdPayload
 from app.sheets.sheet_service import MarkedCell
@@ -611,6 +611,37 @@ async def test_preview_reprint_hint_ignores_other_sources_and_raw_items(
     out = await run_preview(session, printer, req([grocy(42), raw(0)], [on(target)]))
 
     assert out.reprint_hints == []
+
+
+async def test_preview_reprint_hint_for_an_inbox_item_backed_by_an_integration(
+    session: AsyncSession,
+) -> None:
+    """The inbox expands an item with source and reference into raw data, with no ``lookup``.
+
+    Its earlier prints are still shown (Codex review of the P3 inbox): the hint says the data
+    comes from a lookup source. A raw inbox item without that hint stays without hints.
+    """
+    printer = await make_printer(session, record())
+    old = await make_sheet(session)
+    await _printed_before(session, old, 5, "used", "42")
+    target = await make_sheet(session)
+    items = [raw(0, source="grocy", ref="42"), raw(1, source="grocy", ref="42")]
+    hints = [ItemHint(source_app="grocy", from_lookup=True), ItemHint(source_app="manual")]
+
+    out = await print_service.preview(
+        async_sessionmaker(bind=session.bind, expire_on_commit=False),
+        printer=printer,
+        request=req(items, [on(target)]),
+        lookup=FakeLookup(),
+        renderer=DEFAULT_CELL_RENDERER,
+        language="en",
+        item_hints=hints,
+    )
+
+    (hint,) = out.reprint_hints
+    assert (hint.item_index, hint.sheet_code, hint.cell) == (0, old, 5)
+    (total,) = out.reprint_totals
+    assert (total.item_index, total.total) == (0, 1)
 
 
 # ---------------------------------------------------------------------------- new sheets

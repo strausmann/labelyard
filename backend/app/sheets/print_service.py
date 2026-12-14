@@ -355,6 +355,11 @@ class ResolvedItem:
     content_type: ContentType
     meta: ItemMeta
     lookup: PrintLookupRequest | None
+    from_lookup: bool = False
+    """The data comes from a lookup source: ``lookup`` is set, or the inbox says so (``ItemHint``).
+
+    Earlier prints are only looked up for such an item: a raw item's ``source``/``ref`` are the
+    caller's own labels and name no record in an app."""
 
 
 @dataclass(frozen=True)
@@ -546,6 +551,7 @@ async def resolve_items(
                     data_source=None if hint is None else hint.data_source,
                 ),
                 lookup=item.lookup,
+                from_lookup=item.lookup is not None or (hint is not None and hint.from_lookup),
             )
         )
     return resolved
@@ -1208,7 +1214,9 @@ async def _reprint_hints(
     hints: list[ReprintHint] = []
     totals: list[ReprintTotal] = []
     for index, item in enumerate(items):
-        if item.lookup is None:
+        # An inbox item backed by an integration (source and reference) carries no ``lookup``
+        # here - its data was resolved before - but is the same record as a lookup item.
+        if not item.from_lookup:
             continue
         if item.meta.ref is None:
             continue
