@@ -558,6 +558,10 @@ export function fakeInbox(seed: SeedItem[] = []) {
   const idOf = (url: URL) => url.pathname.split("/").pop() ?? "";
   const routes: Record<string, Handler> = {
     "GET /api/v1/inbox": () => inboxRead(lines, { revision }),
+    "GET /api/v1/inbox/summary": () => {
+      const { revision: current, limits, summary } = inboxRead(lines, { revision });
+      return { revision: current, limits, summary };
+    },
     "POST /api/v1/inbox/items": (init) => {
       const results = (body(init).items as Record<string, any>[]).map((entry, index) => { // eslint-disable-line @typescript-eslint/no-explicit-any
         const app = String(entry.lookup?.app ?? "manual");

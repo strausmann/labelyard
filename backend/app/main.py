@@ -158,6 +158,7 @@ from app.db.lifespan import (
     verify_alembic_at_head,
 )
 from app.db.session import get_session
+from app.inbox import events as inbox_events
 from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
 from app.integrations.registry import IntegrationRegistry
@@ -392,6 +393,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     lookup_gate.bind_batch_deadline(
         lambda: float(settings_store.get("integrations.lookup_batch_deadline_s"))
     )
+    # P3 (M14): the summary's "expiring soon" window follows the daily warning's setting.
+    _previous_warning_days = inbox_events.bind_warning_days(
+        lambda: int(settings_store.get("inbox.expiry_warning_days"))
+    )
     # #405: the number of concurrent renders follows the setting (applies once idle).
     render_slots.bind_max_concurrent(lambda: int(settings_store.get("render.max_concurrent")))
     # #204: the caps on active sheets follow the settings live.
@@ -515,6 +520,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # already been closed.
         IntegrationRegistry.clear()
         integration_links.bind_settings(_previous_link_settings)
+        inbox_events.bind_warning_days(_previous_warning_days)
         sheet_limits.bind_caps(_previous_sheet_caps)
 
 

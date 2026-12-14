@@ -74,13 +74,16 @@ def _label(ref: str = "grcy:p:1", title: str = "Milk") -> NewLabelLine:
     )
 
 
-async def _park(session: AsyncSession, expires_at: datetime, ref: str = "grcy:p:1") -> UUID:
+async def _park(
+    session: AsyncSession, expires_at: datetime, ref: str = "grcy:p:1", copies: int = 1
+) -> UUID:
     """A line whose ``expires_at`` is exactly ``expires_at``."""
     async with write_transaction(session):
         result = await add_label_line(session, _label(ref), limits=LIMITS, now=NOW)
         item = await session.get(InboxItem, result.item_id)
         assert item is not None
         item.expires_at = expires_at
+        item.copies = copies
         session.add(item)
     await session.commit()
     return result.item_id
@@ -370,3 +373,13 @@ async def test_unknown_notice_kind_is_skipped_by_an_older_parser() -> None:
         OldNotice.model_validate(record)
     (new,) = route._parse([record])
     assert isinstance(new, SheetTypeNotice) and new.count == 2
+
+
+async def test_removal_notice_counts_labels_not_lines(factory, session) -> None:
+    """One line of three copies and one of two: five labels expired, from two lines (M9: labels)."""
+    await _park(session, NOW, "grcy:p:1", copies=3)
+    await _park(session, NOW - timedelta(hours=1), "grcy:p:2", copies=2)
+    result = await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
+    assert result.removed == 2
+    (notice,) = await _notices(session)
+    assert notice["count"] == 5

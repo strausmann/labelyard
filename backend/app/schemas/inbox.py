@@ -264,6 +264,14 @@ class InboxRead(BaseModel):
     summary: InboxSummaryRead
 
 
+class InboxSummaryResponse(BaseModel):
+    """``GET /inbox/summary``: the counts and limits of ``GET /inbox`` without the lines."""
+
+    revision: int
+    limits: InboxLimitsRead
+    summary: InboxSummaryRead
+
+
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
@@ -343,6 +351,7 @@ __all__ = [
     "InboxSheetPrintResponse",
     "InboxSheetRequest",
     "InboxSummaryRead",
+    "InboxSummaryResponse",
     "NotPrintableReason",
     "item_read",
     "summary_read",

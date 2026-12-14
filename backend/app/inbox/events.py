@@ -13,7 +13,7 @@ new state.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -31,8 +31,30 @@ logger = logging.getLogger(__name__)
 INBOX_CHANNEL = "inbox"
 INBOX_CHANGED = "inbox.changed"
 INBOX_EXPIRING = "inbox.expiring"
-# The warning window of M14: lines expiring within this many days count as "expiring soon".
+# The default warning window of M14 (``inbox.expiry_warning_days``): lines expiring within this
+# many days count as "expiring soon". The live value comes from the settings store through
+# ``bind_warning_days``.
 EXPIRING_SOON_DAYS = 3
+
+WarningDaysSource = Callable[[], int]
+_warning_days_source: WarningDaysSource | None = None
+
+
+def bind_warning_days(source: WarningDaysSource | None) -> WarningDaysSource | None:
+    """Read the warning window from ``source`` (the settings store at startup).
+
+    Returns the source it replaces.
+    """
+    global _warning_days_source
+    previous, _warning_days_source = _warning_days_source, source
+    return previous
+
+
+def warning_days() -> int:
+    """The one warning window: the summary count, the page text and the daily warning follow it."""
+    source = _warning_days_source
+    return EXPIRING_SOON_DAYS if source is None else int(source())
+
 
 ChangeReason = Literal["added", "updated", "removed", "printed", "expired", "accepted"]
 
@@ -114,7 +136,7 @@ class InboxSummary:
 
 async def inbox_summary(session: AsyncSession, *, now: datetime | None = None) -> InboxSummary:
     """Counts labels (copies included), not lines; ``waiting`` = labels of lines not from the UI."""
-    horizon = (now or datetime.now(UTC)) + timedelta(days=EXPIRING_SOON_DAYS)
+    horizon = (now or datetime.now(UTC)) + timedelta(days=warning_days())
     soon = col(InboxItem.expires_at) <= horizon
     copies = col(InboxItem.copies)
     row = (

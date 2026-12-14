@@ -16,6 +16,7 @@ import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
 export type InboxLine = components["schemas"]["InboxItemRead"];
+export type InboxSummary = components["schemas"]["InboxSummaryResponse"];
 export type InboxPrintResponse = components["schemas"]["InboxPrintResponse"];
 export type InboxSheetRequest = components["schemas"]["InboxSheetRequest"];
 export type InboxSheetPreview = components["schemas"]["InboxSheetPreview"];
@@ -23,6 +24,8 @@ export type InboxSheetPrintResponse = components["schemas"]["InboxSheetPrintResp
 
 /** The one query key of the inbox; `inbox.changed` events invalidate it (api/events.ts). */
 export const INBOX_KEY = ["inbox"] as const;
+/** The counts without the lines. A child of `INBOX_KEY`, so the same events (and every mutation) refresh it. */
+export const INBOX_SUMMARY_KEY = [...INBOX_KEY, "summary"] as const;
 
 const APPS = new Set<string>(["snipeit", "grocy", "spoolman"]);
 
@@ -49,6 +52,11 @@ export function lineToCartItem(line: InboxLine): CartItem | null {
 
 export function useInbox() {
   return useQuery({ queryKey: INBOX_KEY, queryFn: () => apiFetch<InboxRead>("/api/v1/inbox") });
+}
+
+/** The counts and limits only (`GET /inbox/summary`): what the bell needs on every page, without up to 500 lines. */
+export function useInboxSummary() {
+  return useQuery({ queryKey: INBOX_SUMMARY_KEY, queryFn: () => apiFetch<InboxSummary>("/api/v1/inbox/summary") });
 }
 
 /** The lines the cart-shaped UI shows, with the server line each belongs to (for its `version`). */

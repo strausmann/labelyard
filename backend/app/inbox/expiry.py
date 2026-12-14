@@ -109,9 +109,12 @@ async def _remove(
                 ).scalars()
             )
             # A line a print holds stays until the claim is released or has lapsed.
-            ids = [row.id for row in due if not claim_is_live(row, now)]
+            gone = [row for row in due if not claim_is_live(row, now)]
+            ids = [row.id for row in gone]
             if not ids:
                 return 0
+            # The notice counts labels (copies included), like every number the inbox shows.
+            labels = sum(row.copies for row in gone)
             await delete_lines(session, ids)
             await settle(session, ids, "expired", now=now)
             await bump_revision(session)
@@ -120,7 +123,7 @@ async def _remove(
                 kind="inbox_expired",
                 notice_id=f"inbox-expired:{now.isoformat()}",
                 now=now,
-                count=len(ids),
+                count=labels,
             )
         await session.commit()
         try:

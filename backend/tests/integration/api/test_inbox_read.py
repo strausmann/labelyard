@@ -158,3 +158,34 @@ async def test_get_inbox_reports_the_configured_warning_days(inbox_hub) -> None:
     response = await inbox_hub.client.get("/api/v1/inbox", headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["limits"]["warning_days"] == 5
+
+
+async def test_expiring_soon_and_the_echoed_warning_days_agree(inbox_hub) -> None:
+    """With the window at 5 days a line expiring on day 4 counts, and the echo says 5."""
+    import app.db.engine as engine_module
+
+    headers = await inbox_hub.make_key("read")
+    now = datetime.now(UTC)
+    await seed_line("Soon", copies=3, when=now - timedelta(days=26))  # expires in about 4 days
+    async with engine_module.async_session() as s:
+        await inbox_hub.app.state.settings_store.set_many(s, {"inbox.expiry_warning_days": 5})
+    body = (await inbox_hub.client.get("/api/v1/inbox", headers=headers)).json()
+    assert body["limits"]["warning_days"] == 5
+    assert body["summary"]["expiring_soon"] == {"count": 1, "labels": 3}
+
+
+async def test_summary_route_answers_the_counts_without_the_lines(inbox_hub) -> None:
+    """The bell reads this instead of the whole list; the numbers are the list's own."""
+    headers = await inbox_hub.make_key("read")
+    await seed_line("First", copies=2)
+    await seed_line("Second", copies=3, source_app="grocy", extra=None)
+    full = (await inbox_hub.client.get("/api/v1/inbox", headers=headers)).json()
+    light = await inbox_hub.client.get("/api/v1/inbox/summary", headers=headers)
+    assert light.status_code == 200, light.text
+    body = light.json()
+    assert "items" not in body
+    assert body == {key: full[key] for key in ("revision", "limits", "summary")}
+
+
+async def test_summary_route_needs_a_key(inbox_hub) -> None:
+    assert (await inbox_hub.client.get("/api/v1/inbox/summary")).status_code in (401, 403)

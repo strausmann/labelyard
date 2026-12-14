@@ -8,7 +8,7 @@ import { useFeature } from "../../app/session";
 import { useUpdateNotice } from "../../app/updates";
 import { printerStatusQuery, usePrinters, type PrinterStatus } from "../printers/api";
 import { observeStatuses, useCoverRefusals } from "../printers/coverRefusals";
-import { useInbox } from "../inbox/api";
+import { useInboxSummary } from "../inbox/api";
 import { useSheets } from "../sheets/api";
 import { deriveNotifications, deriveUpdate, mergeFeed, NOTICES_KEY, type Notification, type SheetTypeNotice } from "./derive";
 import { notificationJobsQuery } from "./jobsQuery";
@@ -49,9 +49,9 @@ export function useNotifications(): Feed {
   const printers = usePrinters();
   const statusResults = useQueries({ queries: (printers.data ?? []).map((p) => printerStatusQuery(p.id)) });
   const sheets = useSheets({}, sheetsOn);
-  // The print inbox's summary: labels that wait and labels that expire soon. The page reads the same query, and the
-  // `inbox.changed` events refresh it. A failed read is no feed error: the bell then has no inbox entries.
-  const inbox = useInbox();
+  // The print inbox's summary: labels that wait and labels that expire soon, read without the lines. The
+  // `inbox.changed` events refresh it (it sits under the inbox's key). A failed read is no feed error: the bell then has no inbox entries.
+  const inbox = useInboxSummary();
   // The hub's notices (a sheet type marked verified or updated, lines the print inbox removed). A failed read is no feed
   // error: the bell then simply has none of them. Read even without the sheets feature: the inbox notices do not need it.
   const notices = useQuery({ queryKey: NOTICES_KEY, queryFn: () => apiFetch<SheetTypeNotice[]>("/api/v1/notices") });

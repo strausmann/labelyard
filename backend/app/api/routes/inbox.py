@@ -30,7 +30,7 @@ from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out
 from app.auth.scope_deps import require_inbox, require_print, require_read
 from app.db.session import get_session
-from app.inbox.events import InboxSummary, inbox_summary, publish_changed
+from app.inbox.events import InboxSummary, inbox_summary, publish_changed, warning_days
 from app.inbox.idempotency import (
     DuplicateWindow,
     IdempotencyConflictError,
@@ -75,6 +75,7 @@ from app.schemas.inbox import (
     InboxRead,
     InboxRemoveRequest,
     InboxRemoveResponse,
+    InboxSummaryResponse,
     item_read,
     summary_read,
 )
@@ -190,13 +191,36 @@ async def get_inbox(request: Request, session: SessionDep, _auth: ReadAuth) -> I
     return InboxRead(
         revision=summary.revision,
         items=[item_read(item, image=images.get(item.id)) for item in items],
-        limits=InboxLimitsRead(
-            max_items=limits.max_items,
-            expiry_days=limits.expiry_days,
-            warning_days=int(store.get("inbox.expiry_warning_days")),
-        ),
+        limits=_limits_read(limits),
         freshness=str(store.get("inbox.freshness")),
         summary=summary_read(summary),
+    )
+
+
+def _limits_read(limits: InboxLimits) -> InboxLimitsRead:
+    return InboxLimitsRead(
+        max_items=limits.max_items,
+        expiry_days=limits.expiry_days,
+        warning_days=warning_days(),
+    )
+
+
+@router.get(
+    "/summary",
+    response_model=InboxSummaryResponse,
+    summary="Count the print inbox",
+    description=(
+        "The `revision`, the limits and the counts of `GET /inbox` without the lines: what a "
+        "client that only shows numbers (the notification centre) reads after an event."
+    ),
+)
+async def get_inbox_summary(
+    request: Request, session: SessionDep, _auth: ReadAuth
+) -> InboxSummaryResponse:
+    summary = await inbox_summary(session)
+    limits = InboxLimits.from_store(request.app.state.settings_store)
+    return InboxSummaryResponse(
+        revision=summary.revision, limits=_limits_read(limits), summary=summary_read(summary)
     )
 
 

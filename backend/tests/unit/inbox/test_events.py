@@ -150,3 +150,22 @@ async def test_summary_of_an_empty_inbox_is_all_zero(session: AsyncSession) -> N
     assert (summary.lines, summary.labels, summary.waiting) == (0, 0, 0)
     assert (summary.expiring_soon_lines, summary.expiring_soon_labels) == (0, 0)
     assert summary.revision >= 0
+
+
+async def test_expiring_soon_follows_the_bound_warning_days(session: AsyncSession) -> None:
+    """One window for count, page text and warning job: a line on day 4 counts at 5, not at 3."""
+    session.add_all(
+        [
+            _item(copies=2, origin="ui", expires_in_days=4),
+            _item(copies=1, origin="ui", expires_in_days=30),
+        ]
+    )
+    await session.commit()
+    assert (await inbox_summary(session, now=NOW)).expiring_soon_labels == 0
+    previous = events.bind_warning_days(lambda: 5)
+    try:
+        assert events.warning_days() == 5
+        summary = await inbox_summary(session, now=NOW)
+        assert (summary.expiring_soon_lines, summary.expiring_soon_labels) == (1, 2)
+    finally:
+        events.bind_warning_days(previous)

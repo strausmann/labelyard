@@ -699,6 +699,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the print inbox
+         * @description The `revision`, the limits and the counts of `GET /inbox` without the lines: what a client that only shows numbers (the notification centre) reads after an event.
+         */
+        get: operations["get_inbox_summary_api_v1_inbox_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/info": {
         parameters: {
             query?: never;
@@ -5055,6 +5075,16 @@ export interface components {
             /** Waiting */
             waiting: number;
         };
+        /**
+         * InboxSummaryResponse
+         * @description ``GET /inbox/summary``: the counts and limits of ``GET /inbox`` without the lines.
+         */
+        InboxSummaryResponse: {
+            limits: components["schemas"]["InboxLimitsRead"];
+            /** Revision */
+            revision: number;
+            summary: components["schemas"]["InboxSummaryRead"];
+        };
         /** Info */
         Info: {
             auth: components["schemas"]["InfoAuth"];
@@ -7999,9 +8029,9 @@ export interface components {
          *     sheet types to the catalog failed and runs again on the next start; ``key`` and ``code``
          *     are empty, the notice names no type.
          *
-         *     ``inbox_expired`` (P3, M14): the print inbox removed ``count`` lines that stayed unprinted
-         *     until their expiry; ``key`` and ``code`` are empty. An older image skips the kind (its
-         *     ``_parse`` rejects the unknown literal), so the kind is additive.
+         *     ``inbox_expired`` (P3, M14): the print inbox removed ``count`` labels (copies included) that
+         *     stayed unprinted until their expiry; ``key`` and ``code`` are empty. An older image skips
+         *     the kind (its ``_parse`` rejects the unknown literal), so the kind is additive.
          */
         SheetTypeNotice: {
             /** At */
@@ -8013,7 +8043,7 @@ export interface components {
             code: string;
             /**
              * Count
-             * @description Lines the notice counts (``inbox_expired``: lines removed unprinted).
+             * @description Labels the notice counts (``inbox_expired``: labels removed unprinted, copies included).
              */
             count?: number | null;
             /**
@@ -11279,6 +11309,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_inbox_summary_api_v1_inbox_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSummaryResponse"];
                 };
             };
         };

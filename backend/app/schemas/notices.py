@@ -23,9 +23,9 @@ class SheetTypeNotice(BaseModel):
     sheet types to the catalog failed and runs again on the next start; ``key`` and ``code``
     are empty, the notice names no type.
 
-    ``inbox_expired`` (P3, M14): the print inbox removed ``count`` lines that stayed unprinted
-    until their expiry; ``key`` and ``code`` are empty. An older image skips the kind (its
-    ``_parse`` rejects the unknown literal), so the kind is additive.
+    ``inbox_expired`` (P3, M14): the print inbox removed ``count`` labels (copies included) that
+    stayed unprinted until their expiry; ``key`` and ``code`` are empty. An older image skips
+    the kind (its ``_parse`` rejects the unknown literal), so the kind is additive.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -39,7 +39,10 @@ class SheetTypeNotice(BaseModel):
     at: datetime
     count: int | None = Field(
         default=None,
-        description="Lines the notice counts (``inbox_expired``: lines removed unprinted).",
+        description=(
+            "Labels the notice counts (``inbox_expired``: labels removed unprinted,"
+            " copies included)."
+        ),
     )
 
     @field_serializer("at")

@@ -4,7 +4,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useInbox } from "../features/inbox/api";
+import { useInboxSummary } from "../features/inbox/api";
 import { CartIcon } from "./icons";
 
 /** The badge text for a number of inbox lines: nothing for an empty inbox, "99+" above 99. */
@@ -20,7 +20,7 @@ export function cartBadge(entries: number): string | null {
 export function CartButton() {
   const { t } = useLingui();
   // Lines of the inbox, not copies and not only the integration items: the badge says how much waits.
-  const entries = useInbox().data?.items.length ?? 0;
+  const entries = useInboxSummary().data?.summary.lines ?? 0;
   const badge = cartBadge(entries);
   const name =
     entries === 0
