@@ -513,37 +513,46 @@ async def test_the_read_transaction_ends_before_the_upstream_lookup(inbox_hub) -
 
 
 async def test_a_failing_commit_is_rolled_back_by_the_write_block(inbox_hub_500) -> None:
-    from app.repositories import write_lock
+    """The commit inside the write block fails; the block rolls that session back.
+
+    Only the request's own session is watched: the app's background tasks (expiry, call log) run
+    on other sessions in the same process and also take the write lock and commit, so a flag
+    that is global to the process was set by them before the request got to its commit (the CI
+    failure this replaces). The request's session is the one that inserts the line.
+    """
+    import app.api.routes.inbox as inbox_routes
     from sqlalchemy.ext.asyncio import AsyncSession
 
     hub = inbox_hub_500
     headers = await hub.make_key("inbox")
     original_commit, original_rollback = AsyncSession.commit, AsyncSession.rollback
-    original_lock = write_lock.acquire_sheet_write_lock
-    state = {"locked": False, "rollbacks_after_lock": 0}
+    original_add = inbox_routes.add_label_line
+    request_sessions: set[int] = set()
+    rollbacks_after_insert: list[int] = []
 
-    async def lock(session: AsyncSession) -> None:
-        await original_lock(session)
-        state["locked"] = True
+    async def recording_add(session: AsyncSession, *args: Any, **kwargs: Any) -> Any:
+        request_sessions.add(id(session))  # only the inbox add route calls this
+        return await original_add(session, *args, **kwargs)
 
     async def failing_commit(self: AsyncSession) -> None:
-        if state["locked"]:  # the commit inside the write block
+        if id(self) in request_sessions:  # the commit inside the write block
             raise RuntimeError("commit failed")
         await original_commit(self)
 
     async def spy_rollback(self: AsyncSession) -> None:
-        if state["locked"]:
-            state["rollbacks_after_lock"] += 1
+        if id(self) in request_sessions:
+            rollbacks_after_insert.append(id(self))
         await original_rollback(self)
 
     with (
-        patch.object(write_lock, "acquire_sheet_write_lock", lock),
+        patch.object(inbox_routes, "add_label_line", recording_add),
         patch.object(AsyncSession, "commit", failing_commit),
         patch.object(AsyncSession, "rollback", spy_rollback),
     ):
         response = await hub.post([manual("Commit fails")], headers)
     assert response.status_code == 500
-    assert state["rollbacks_after_lock"] >= 1  # the block rolled the failed commit back
+    assert request_sessions, "the request never reached the insert"
+    assert rollbacks_after_insert  # the block rolled the failed commit back
     assert await count(InboxItem) == 0
 
 
