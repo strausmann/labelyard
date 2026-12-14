@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { apiErrorBody, mockApi, respond } from "../../test-api";
-import { fakeRules, RULE_IDS, type FakeRulesState } from "./fixtures";
+import { fakeRules, RULE_IDS, type FakeRulesState } from "./testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 20_000 });

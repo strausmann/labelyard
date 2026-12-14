@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../test-utils";
 import { apiErrorBody, mockApi, respond, SHEET_TYPE, settingsList } from "../test-api";
-import { CALL_IDS, fakeRules, type DecisionFixture, type FakeRulesState, webhookCall } from "./rules/fixtures";
+import { CALL_IDS, fakeRules, type DecisionFixture, type FakeRulesState, webhookCall } from "./rules/testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 // Several React Aria selects are opened per test; the 5 s default left no margin under coverage.
