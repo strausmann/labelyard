@@ -537,7 +537,7 @@ export interface paths {
         head?: never;
         /**
          * Change a line of the print inbox
-         * @description Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.
+         * @description Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A request that asks for what the line already is changes nothing: the line comes back as it is, with no new `version`, no new `revision` and no event. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.
          */
         patch: operations["patch_item_api_v1_inbox_items__item_id__patch"];
         trace?: never;
@@ -1084,7 +1084,7 @@ export interface paths {
         put?: never;
         /**
          * Try a sample against the rules (writes nothing)
-         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings. Scope `admin`.
+         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). It takes no `version` and never answers `409`. Scope `admin`.
          */
         post: operations["test_rules_api_v1_print_rules_test_post"];
         delete?: never;

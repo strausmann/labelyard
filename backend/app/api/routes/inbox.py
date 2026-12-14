@@ -993,8 +993,10 @@ async def _publish_removed(request: Request, session: AsyncSession, removed: lis
     summary="Change a line of the print inbox",
     description=(
         "Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` "
-        "is still current; a change bumps `version`. A stale version answers 409 "
-        "`inbox_item_changed` with the current line. Scope `print`."
+        "is still current; a change bumps `version`. A request that asks for what the line "
+        "already is changes nothing: the line comes back as it is, with no new `version`, no "
+        "new `revision` and no event. A stale version answers 409 `inbox_item_changed` with "
+        "the current line. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxPatchRequest),
     responses=_CHANGE_RESPONSES,

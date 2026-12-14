@@ -13877,7 +13877,8 @@
               "printer_missing",
               "sheet_type_unavailable",
               "layout_unknown",
-              "rule_unreachable"
+              "rule_unreachable",
+              "rule_unevaluable"
             ],
             "title": "Code",
             "type": "string"
@@ -17134,16 +17135,6 @@
             },
             "description": "Successful Response"
           },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SheetApiErrorResponse"
-                }
-              }
-            },
-            "description": "`inbox_item_not_found`."
-          },
           "409": {
             "content": {
               "application/json": {
@@ -17152,7 +17143,7 @@
                 }
               }
             },
-            "description": "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
+            "description": "`inbox_changed`: the current revision is in `error_detail`."
           },
           "413": {
             "content": {
@@ -17172,7 +17163,7 @@
                 }
               }
             },
-            "description": "`invalid_request` or `layout_kind_not_supported`."
+            "description": "`invalid_request`."
           }
         },
         "security": [
@@ -17213,7 +17204,7 @@
     },
     "/api/v1/inbox/check": {
       "post": {
-        "description": "One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`.",
+        "description": "One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`. This is a pre-flight from the cached tape width: a printer that is offline now, a die-cut roll or a label too long for the tape passes the check and is refused at print time.",
         "operationId": "check_lines_api_v1_inbox_check_post",
         "requestBody": {
           "content": {
@@ -17275,6 +17266,36 @@
               }
             },
             "description": "`sheet_type_required` (a page printer) or an invalid body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "A render of this key is in progress (`too-many-previews`)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "No render slot is free (`render-unavailable`)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The render timed out (`render-timeout`)"
           }
         },
         "security": [
@@ -17536,17 +17557,7 @@
                 }
               }
             },
-            "description": "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SheetApiErrorResponse"
-                }
-              }
-            },
-            "description": "`body_too_large`: the body is larger than 256 KiB."
+            "description": "`inbox_item_changed`: the current line is in `error_detail`."
           },
           "422": {
             "content": {
@@ -17556,7 +17567,7 @@
                 }
               }
             },
-            "description": "`invalid_request` or `layout_kind_not_supported`."
+            "description": "`invalid_request`: `version` is missing or below 1."
           }
         },
         "security": [
@@ -17570,7 +17581,7 @@
         ]
       },
       "patch": {
-        "description": "Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.",
+        "description": "Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A request that asks for what the line already is changes nothing: the line comes back as it is, with no new `version`, no new `revision` and no event. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.",
         "operationId": "patch_item_api_v1_inbox_items__item_id__patch",
         "parameters": [
           {
@@ -17623,7 +17634,7 @@
                 }
               }
             },
-            "description": "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
+            "description": "`inbox_item_changed`: the current line is in `error_detail`."
           },
           "413": {
             "content": {
@@ -18077,7 +18088,7 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "`not_changed`: a named line has no change to accept."
           }
         },
         "security": [
@@ -18260,7 +18271,7 @@
                 }
               }
             },
-            "description": "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
+            "description": "`inbox_item_changed`: the current line is in `error_detail`."
           },
           "413": {
             "content": {
@@ -18280,7 +18291,7 @@
                 }
               }
             },
-            "description": "`invalid_request` or `layout_kind_not_supported`."
+            "description": "`invalid_request`."
           }
         },
         "security": [
@@ -19602,7 +19613,7 @@
     },
     "/api/v1/print-rules/test": {
       "post": {
-        "description": "Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings. Scope `admin`.",
+        "description": "Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). It takes no `version` and never answers `409`. Scope `admin`.",
         "operationId": "test_rules_api_v1_print_rules_test_post",
         "requestBody": {
           "content": {
@@ -19625,26 +19636,6 @@
             },
             "description": "Successful Response"
           },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SheetApiErrorResponse"
-                }
-              }
-            },
-            "description": "`integration_not_found` or `rule_not_found`."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SheetApiErrorResponse"
-                }
-              }
-            },
-            "description": "`rules_changed`: `error_detail.version` is the current version."
-          },
           "413": {
             "content": {
               "application/json": {
@@ -19663,7 +19654,7 @@
                 }
               }
             },
-            "description": "`invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`."
+            "description": "`invalid_request` (the `error_detail.field` names the path), including an unknown integration."
           }
         },
         "security": [

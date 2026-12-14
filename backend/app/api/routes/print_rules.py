@@ -263,7 +263,12 @@ async def put_order(
         "Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, "
         "run through the integration's property extraction). Prints, parks and records "
         "nothing. Answers the properties, every rule with its match or first failing "
-        "condition, the winner, the resolved decisions in words and warnings. Scope `admin`."
+        "condition, the winner, the resolved decisions in words and warnings "
+        "(`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, "
+        "`rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a "
+        "stored rule whose condition no longer fits its property: the receiver skips such a rule, "
+        "so the tester names it instead of failing). It takes no `version` and never answers "
+        "`409`. Scope `admin`."
     ),
     openapi_extra=body_openapi_extra(TesterRequest),
     responses=_TEST_RESPONSES,
