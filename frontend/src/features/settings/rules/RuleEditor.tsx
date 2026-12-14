@@ -289,6 +289,10 @@ function DecisionCard({
   if (decision.sheetType !== "" && !typeOptions.some((o) => o.id === decision.sheetType)) typeOptions.push({ id: decision.sheetType, label: decision.sheetType, description: decision.sheetType });
   const serverText = (field: string) => (serverFields?.has(field) ? serverMessage(serverFields.get(field)!, field) : undefined);
   const showSheetType = needsSheetType(decision, printers);
+  // A refusal for a field that has no control on screen (the target, the cut, the decision as a whole, or a printer or
+  // sheet type that is hidden for this target) is said here, so it is never silent.
+  const shownFields = new Set(["layout", "copies", ...(decision.target === "print_now" ? ["printer"] : []), ...(showSheetType ? ["sheet_type"] : [])]);
+  const unplaced = [...(serverFields?.keys() ?? [])].filter((field) => !shownFields.has(field));
   const sheetTypeMessage = missingSheetType ? t`Choose a sheet type. ${printerName} prints onto sheets.` : serverText("sheet_type");
 
   return (
@@ -356,6 +360,11 @@ function DecisionCard({
           {serverText("copies") ? <span className="text-small font-bold text-bad">{serverText("copies")}</span> : null}
         </div>
       </div>
+      {unplaced.length > 0 ? (
+        <p role="alert" className="text-small font-bold text-bad">
+          {serverText(unplaced[0]!)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -377,6 +386,8 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
   // The version this edit started from: a rule set that moved on since is refused, never overwritten.
   const [baseVersion, setBaseVersion] = useState(source.version);
   const [done, setDone] = useState(false);
+  // The rule is not on the server any more (deleted elsewhere, seen after a reload): nothing here can be saved.
+  const [gone, setGone] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const leaving = useRef(false);
   const write = existing ? patch : create;
@@ -385,7 +396,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
 
   const found = useMemo(() => problems(draft, source, printers), [draft, source, printers]);
   const dirty = fingerprint(draft) !== baseline;
-  const canSave = found.count === 0 && (existing === null || dirty) && !write.isPending && !conflict;
+  const canSave = found.count === 0 && (existing === null || dirty) && !write.isPending && !conflict && !gone;
   const errorCode = error instanceof ApiError ? error.code : null;
   const server = useMemo(() => (conflict || !error ? null : placeServerFields(errorFields(error), errorCode, draft)), [error, errorCode, conflict, draft]);
 
@@ -411,7 +422,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
       if (existing) patch.mutate({ integration: source.integration, id: existing.id, version: baseVersion, rule: body }, done_);
       else create.mutate({ integration: source.integration, version: baseVersion, rule: body }, done_);
     });
-  const guard = useUnsavedGuard(dirty && !done, { save: () => save(true), canSave });
+  const guard = useUnsavedGuard(dirty && !done && !gone, { save: () => save(true), canSave });
 
   const reload = () => {
     write.reset();
@@ -425,7 +436,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
       const next = draftFromRule(fresh, live);
       setDraft(next);
       setBaseline(fingerprint(next));
-    }
+    } else if (existing) setGone(true);
   };
 
   const sentence = ruleSummary(toBody(draft, source, printers), source, printers, words);
@@ -433,6 +444,8 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
   const reason = found.count > 0 ? plural(found.count, { one: "# field needs attention", other: "# fields need attention" }) : existing && !dirty ? t`Nothing changed yet.` : null;
   const decisionProblems = server?.decisions;
   const types = (sheetTypes.data ?? []).filter((s) => s.archived_at === null);
+  // The server's own reason, when it names one field only: with several fields it would be one reason for all of them.
+  const reasonOfServer = error instanceof ApiError && errorFields(error).length === 1 && error.detail ? error.detail : null;
   const generic = error && !conflict && server && (server.elsewhere || (server.conditions.size === 0 && server.decisions.size === 0 && server.name === null));
 
   return (
@@ -467,7 +480,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
                     condition={c}
                     source={source}
                     error={found.conditions.get(c.id) ?? null}
-                    serverError={server?.conditions.has(c.id) ? t`The server did not accept this condition. Check it and try again.` : null}
+                    serverError={server?.conditions.has(c.id) ? (reasonOfServer ? t`The server did not accept this condition: ${reasonOfServer}` : t`The server did not accept this condition. Check it and try again.`) : null}
                     onChange={(next) => setCondition(c.id, next)}
                     onRemove={() => edit((d) => ({ ...d, conditions: d.conditions.filter((x) => x.id !== c.id) }))}
                   />
@@ -539,7 +552,12 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
             {errorCode === "too_many_rules" ? t`An integration holds at most 100 rules.` : t`The rule could not be saved.`}
           </p>
         ) : null}
-        {existing ? (
+        {gone ? (
+          <p role="alert" className="text-small font-bold text-bad">
+            {t`This rule was deleted elsewhere, so your changes cannot be saved. Go back to the rules.`}
+          </p>
+        ) : null}
+        {existing && !gone ? (
           <div>
             <Button onPress={() => setConfirmDelete(true)} className={DANGER_BUTTON}>
               {t`Delete rule`}

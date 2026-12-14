@@ -229,6 +229,41 @@ describe("the rule editor: saving", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(true);
   });
 
+  it("a refusal for a field with no control (the target, the cut, the decision) is said in the decision card", async () => {
+    await open("/settings/rules/grocy/new", {}, {
+      "POST /api/v1/print-rules/grocy/rules": () => respond(422, apiErrorBody("invalid_request", "Bad decision.", { field: "rule.outcome.decisions[0].cut" })),
+    });
+    await userEvent.click(saveButton());
+    expect(await within(decisionCard(1)).findByRole("alert")).toHaveTextContent("The server did not accept this. Check the field and try again.");
+  });
+
+  it("a condition the server refuses shows the server's reason", async () => {
+    const reason = "This property is never blank, so is_not_set never matches.";
+    await open("/settings/rules/grocy/new", {}, {
+      "POST /api/v1/print-rules/grocy/rules": () => respond(422, apiErrorBody("invalid_request", reason, { field: "rule.conditions[0]" })),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.click(within(condition(1)).getByRole("radio", { name: "Stock entry" }));
+    await userEvent.click(saveButton());
+    expect(await within(condition(1)).findByText(`The server did not accept this condition: ${reason}`)).toBeVisible();
+  });
+
+  it("a rule deleted elsewhere cannot be saved after the reload says so", async () => {
+    const { state, calls } = await open(`/settings/rules/grocy/${RULE_IDS.skip}`);
+    const name = screen.getByRole("textbox", { name: "Name (optional)" });
+    await userEvent.type(name, " edited");
+    state.rules = state.rules.filter((r) => r.id !== RULE_IDS.skip);
+    state.version = 9;
+    await userEvent.click(saveButton());
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(within(alert).getByRole("button", { name: "Reload" }));
+    expect(await screen.findByText(/This rule was deleted elsewhere/)).toBeVisible();
+    expect(saveButton()).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Delete rule" })).toBeNull();
+    // Nothing more is sent to a rule that is not there.
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  });
+
   it("deleting a rule asks first and sends the version", async () => {
     const { calls, router } = await open(`/settings/rules/grocy/${RULE_IDS.hidden}`);
     await userEvent.click(screen.getByRole("button", { name: "Delete rule" }));
