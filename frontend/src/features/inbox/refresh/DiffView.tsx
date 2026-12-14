@@ -3,11 +3,12 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { useEffect, useRef } from "react";
 import { Button, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { PRIMARY_BUTTON } from "../../../shell/SignIn";
 import { useBackdropClose } from "../../../shell/useBackdropClose";
 import { SECONDARY_BUTTON } from "../../ui";
-import { needsNewRefresh, useRefreshRender, type RefreshChange, type RefreshFlow, type RefreshItem } from "./api";
+import { needsNewRefresh, useRefreshRender, type RefreshChange, type RenderTarget, type RefreshFlow, type RefreshItem } from "./api";
 import { FailureNotice } from "./RefreshBar";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
@@ -19,9 +20,9 @@ function Value({ text }: { text: string | null }) {
 }
 
 /** One rendered label (before or after): the hub's own picture, or the reason there is none. */
-function RenderedLabel({ refreshId, itemId, side, printerKey, alt }: { refreshId: string; itemId: string; side: "before" | "after"; printerKey: string; alt: string }) {
+function RenderedLabel({ refreshId, itemId, side, target, alt }: { refreshId: string; itemId: string; side: "before" | "after"; target: RenderTarget; alt: string }) {
   const { t } = useLingui();
-  const picture = useRefreshRender(refreshId, itemId, side, printerKey);
+  const picture = useRefreshRender(refreshId, itemId, side, target);
   return (
     <div aria-busy={picture.isPending} className="grid min-h-24 place-items-center overflow-x-auto rounded-r2 bg-sunken p-3">
       {picture.url ? (
@@ -75,14 +76,55 @@ function FieldDiff({ changes }: { changes: readonly RefreshChange[] }) {
   );
 }
 
+/** Entries this view pushed and then took back itself: their `popstate` is not a press on Back. */
+let ownPops = 0;
+// Always installed, so the pop of an entry taken back after the view is gone is still recognised (and kept from the router).
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (event) => {
+    if (ownPops > 0) {
+      ownPops -= 1;
+      event.stopImmediatePropagation();
+    }
+  });
+}
+
+/**
+ * On a phone the sheet covers the page, so the Back button closes it instead of leaving the inbox: opening pushes one
+ * history entry (a copy of the current state, so the router keeps its place), Back pops it and closes, and a close by
+ * another way takes the entry back.
+ */
+function useBackClose(onClose: () => void) {
+  const latest = useRef(onClose);
+  useEffect(() => {
+    latest.current = onClose;
+  });
+  useEffect(() => {
+    const marker = { ...(window.history.state as object | null), labelyardDiffSheet: true };
+    window.history.pushState(marker, "");
+    let popped = false;
+    const onPop = () => {
+      popped = true;
+      latest.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (!popped && (window.history.state as { labelyardDiffSheet?: boolean } | null)?.labelyardDiffSheet) {
+        ownPops += 1;
+        window.history.back();
+      }
+    };
+  }, []);
+}
+
 export interface DiffViewProps {
   flow: RefreshFlow;
   item: RefreshItem;
   /** The line's name as the inbox shows it. */
   name: string;
   source: string;
-  /** A tape printer to draw the two pictures for; null: the pictures are left out. */
-  printerKey: string | null;
+  /** What to draw the two pictures for (a tape printer, or a page printer with its sheet type); null: they are left out. */
+  target: RenderTarget | null;
   onClose: () => void;
 }
 
@@ -91,10 +133,11 @@ export interface DiffViewProps {
  * wide screen and stacked on a phone, then the changed fields. On a phone it is a sheet of the visible height (screen
  * minus the keyboard) whose buttons stay at its foot while the content scrolls.
  */
-export function DiffView({ flow, item, name, source, printerKey, onClose }: DiffViewProps) {
+export function DiffView({ flow, item, name, source, target, onClose }: DiffViewProps) {
   const { t } = useLingui();
   const refreshId = flow.result?.refresh_id ?? "";
   const backdrop = useBackdropClose(true, onClose);
+  useBackClose(onClose);
   const failure = flow.failure !== null && flow.failure.where === item.item_id ? flow.failure : null;
   const stale = failure !== null && needsNewRefresh(failure.error);
   const count = item.changes.length;
@@ -124,19 +167,19 @@ export function DiffView({ flow, item, name, source, printerKey, onClose }: Diff
 
             {failure !== null && <FailureNotice failure={failure} flow={flow} withRefresh={false} />}
 
-            {printerKey !== null ? (
+            {target !== null ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 <section aria-label={t`Stored now`} className="flex min-w-0 flex-col gap-2">
                   <h3 className="m-0 text-body font-bold">{t`Stored now`}</h3>
-                  <RenderedLabel refreshId={refreshId} itemId={item.item_id} side="before" printerKey={printerKey} alt={t`Label as stored`} />
+                  <RenderedLabel refreshId={refreshId} itemId={item.item_id} side="before" target={target} alt={t`Label as stored`} />
                 </section>
                 <section aria-label={t`After accepting`} className="flex min-w-0 flex-col gap-2">
                   <h3 className="m-0 text-body font-bold">{t`After accepting`}</h3>
-                  <RenderedLabel refreshId={refreshId} itemId={item.item_id} side="after" printerKey={printerKey} alt={t`Label after accepting`} />
+                  <RenderedLabel refreshId={refreshId} itemId={item.item_id} side="after" target={target} alt={t`Label after accepting`} />
                 </section>
               </div>
             ) : (
-              <p className="m-0 text-small text-ink-2">{t`Pick a tape printer to see the label before and after.`}</p>
+              <p className="m-0 text-small text-ink-2">{t`Choose a sheet type to see the label before and after.`}</p>
             )}
 
             <h3 className="m-0 text-body font-bold">{t`Changed fields`}</h3>

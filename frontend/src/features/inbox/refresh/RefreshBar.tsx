@@ -85,14 +85,14 @@ export function RefreshBar({ flow, freshness, readOnly }: { flow: RefreshFlow; f
 
       {result !== null && (
         <section aria-labelledby="refresh-summary-h" className="flex flex-col gap-3 rounded-r3 border-2 border-link bg-surface p-4">
-          <h2 id="refresh-summary-h" className="m-0 text-section font-bold [overflow-wrap:anywhere]">
+          <h2 id="refresh-summary-h" tabIndex={-1} className="m-0 text-section font-bold outline-none [overflow-wrap:anywhere]">
             {summarySentence(result.summary)}
           </h2>
           {result.summary.errors > 0 && (
             <p className="m-0 font-bold text-bad">
               {plural(result.summary.errors, {
-                one: "# line could not be checked because of an error in the hub.",
-                other: "# lines could not be checked because of an error in the hub.",
+                one: "# of the unreachable lines could not be checked because of an error in the hub.",
+                other: "# of the unreachable lines could not be checked because of an error in the hub.",
               })}
             </p>
           )}
@@ -136,8 +136,9 @@ export function RefreshBar({ flow, freshness, readOnly }: { flow: RefreshFlow; f
 /** "4 of 12 changed · 1 unreachable · 1 deleted at the source": the counts, each in its own plural. */
 function summarySentence(summary: NonNullable<RefreshFlow["result"]>["summary"]): string {
   const total = summary.total;
-  // A line the hub itself could not check is counted in `errors`; it is told apart, not counted as unreachable twice.
-  const unreachable = Math.max(0, summary.unavailable - summary.errors);
+  // Every `unavailable` line wears the "Source unreachable" badge (the answer does not say which one the hub itself failed
+  // on), so the headline counts the same lines; `errors` is told apart in its own sentence.
+  const unreachable = summary.unavailable;
   const parts = [plural(summary.changed, { one: `# of ${total} changed`, other: `# of ${total} changed` })];
   if (unreachable > 0) parts.push(plural(unreachable, { one: "# unreachable", other: "# unreachable" }));
   if (summary.deleted > 0) parts.push(plural(summary.deleted, { one: "# deleted at the source", other: "# deleted at the source" }));

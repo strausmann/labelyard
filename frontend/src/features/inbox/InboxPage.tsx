@@ -26,7 +26,8 @@ import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxL
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { InboxSheetSection } from "./InboxSheetSection";
 import { useLinkedSheetPrinter } from "./linkedSheetPrinter";
-import { useRefreshFlow } from "./refresh/api";
+import { useRefreshFlow, type RenderTarget } from "./refresh/api";
+import { useFocusAfterDecision } from "./refresh/focusAfterDecision";
 import { DiffView } from "./refresh/DiffView";
 import { RefreshBar, RefreshButton } from "./refresh/RefreshBar";
 import { distinctPreviews } from "./cartPreviews";
@@ -247,7 +248,17 @@ export function InboxPage() {
   const diffItem = diff === null || diff.refreshId !== refreshFlow.result?.refresh_id ? undefined : refreshFlow.pending.find((i) => i.item_id === diff.id);
   const diffLine = diffItem === undefined ? undefined : lines.find((l) => l.id === diffItem.item_id);
   // The two pictures are drawn for a tape: the chosen one, else any other tape printer (a sheet's cell needs a sheet type).
-  const renderPrinter = selected && !pagePrinter ? selected.id : (usable.find((p) => p.backend !== "ipp")?.id ?? null);
+  // A page printer draws one cell of the sheet type of the sheet section below; without a type there is nothing to draw.
+  const [sheetType, setSheetType] = useState<string | null>(null);
+  const renderTarget: RenderTarget | null =
+    selected && !pagePrinter
+      ? { printer: selected.id, sheetType: null }
+      : selected && pagePrinter && sheetType !== null
+        ? { printer: selected.id, sheetType }
+        : null;
+  const pendingIds = useMemo(() => refreshFlow.pending.map((i) => i.item_id), [refreshFlow.pending]);
+  const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
+  useFocusAfterDecision(diffItem?.item_id ?? null, pendingIds, lineIds);
 
   const sent = outcome?.kind === "sent" ? outcome : null;
   const sentLabels = sent?.labels ?? 0;
@@ -469,6 +480,7 @@ export function InboxPage() {
               preselectedSheet={linkedSheet}
               preselectedTray={linkedTray}
               onPrinted={() => setSheetPrinted(true)}
+              onSheetType={setSheetType}
             />
           )}
         </div>
@@ -480,7 +492,7 @@ export function InboxPage() {
           item={diffItem}
           name={diffLine.title ?? diffLine.snapshot?.title ?? diffLine.item_ref ?? t`Untitled`}
           source={[isLookupApp(diffLine.source_app) ? appName(diffLine.source_app) : diffLine.source_app, diffLine.item_ref].filter(Boolean).join(" · ")}
-          printerKey={renderPrinter}
+          target={renderTarget}
           onClose={() => setDiff(null)}
         />
       )}

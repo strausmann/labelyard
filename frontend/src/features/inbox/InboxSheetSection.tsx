@@ -4,7 +4,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { cellsTaken, planChanged, queuedJobs } from "../../api/errorDetail";
@@ -50,6 +50,8 @@ export interface InboxSheetSectionProps {
   preselectedTray?: string | undefined;
   /** Called once the hub accepted (part of) a print: the inbox may be empty then, and the page keeps this section to show the result. */
   onPrinted?: () => void;
+  /** Tells the page which sheet type this section works with (null: none known), for pictures that need one cell. */
+  onSheetType?: (typeKey: string | null) => void;
 }
 
 /**
@@ -57,7 +59,7 @@ export interface InboxSheetSectionProps {
  * preview is rebuilt, debounced, when the selection or a line changes; the print sends back what the preview promised
  * (`expected_cells`), and a changed plan is shown again and confirmed again. Only what was printed leaves the inbox.
  */
-export function InboxSheetSection({ lines, selection, printer, preselectedSheet, preselectedTray, onPrinted }: InboxSheetSectionProps) {
+export function InboxSheetSection({ lines, selection, printer, preselectedSheet, preselectedTray, onPrinted, onSheetType }: InboxSheetSectionProps) {
   const { t } = useLingui();
   const wide = useIsWide();
   const session = useSession();
@@ -83,6 +85,9 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
   };
   const choice = useSheetChoice({ printer, needed, preselectedSheet, preselectedTray, onReset: forget });
   const { status, typeKey, typeName, target, sheetCode, fillMode, fill, chosen, skipped, setCellState, tray, chosenReady } = choice;
+  useEffect(() => {
+    onSheetType?.(typeKey);
+  }, [onSheetType, typeKey]);
 
   // --- the request ---
   const request: InboxSheetRequest | null =

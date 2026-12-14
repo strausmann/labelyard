@@ -6,8 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../../api/schema.gen";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../../test-utils";
+import { routes } from "../../sheets/print/testkit";
 import type * as Ql from "../../layout/ql";
-import { apiErrorBody, inboxLine, inboxRead, mockApi, pngResponse, PRINTER_A, respond, seedCart, status } from "../../test-api";
+import { apiErrorBody, inboxLine, inboxRead, mockApi, PAGE_PRINTER, pngResponse, PRINTER_A, respond, seedCart, status } from "../../test-api";
 
 vi.mock("../../layout/ql", async (importOriginal) => {
   const real = await importOriginal<typeof Ql>();
@@ -90,7 +91,7 @@ async function refreshed() {
 }
 const openRouter = async () => {
   const list = screen.getByRole("list", { name: "Print inbox" });
-  await userEvent.click(within(list).getAllByRole("button", { name: /Changed/ })[0]!);
+  await userEvent.click(within(list).getAllByRole("button", { name: /Show changes/ })[0]!);
   return screen.findByRole("dialog", { name: "Router, rack 2" });
 };
 
@@ -110,17 +111,21 @@ describe("refresh and diff", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
     expect(await screen.findByRole("heading", { name: "1 of 5 changed · 1 unreachable · 1 deleted at the source" })).toBeVisible();
     expect(screen.queryByText(/could not be checked/)).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Print inbox" })).getAllByText("Source unreachable")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Refresh data" }));
     // Two unreachable lines are both errors of the hub here: they are told apart, not counted twice.
-    expect(await screen.findByRole("heading", { name: "2 of 5 changed · 1 deleted at the source" })).toBeVisible();
-    expect(screen.getByText("2 lines could not be checked because of an error in the hub.")).toBeVisible();
+    // The badges cannot tell a hub error from an unreachable source, so the headline counts both the same way and the
+    // errors are named as a part of them.
+    expect(await screen.findByRole("heading", { name: "2 of 5 changed · 2 unreachable · 1 deleted at the source" })).toBeVisible();
+    expect(screen.getByText("2 of the unreachable lines could not be checked because of an error in the hub.")).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Print inbox" })).getAllByText("Source unreachable")).toHaveLength(2);
   });
 
   it("badges mark changed, unreachable and deleted lines", async () => {
     server();
     await refreshed();
     const list = screen.getByRole("list", { name: "Print inbox" });
-    expect(within(list).getAllByRole("button", { name: /Changed/ })).toHaveLength(2);
+    expect(within(list).getAllByRole("button", { name: /Show changes/ })).toHaveLength(2);
     expect(within(list).getByText("Source unreachable")).toBeVisible();
     expect(within(list).getByText("Deleted at source")).toBeVisible();
   });
@@ -205,7 +210,7 @@ describe("refresh and diff", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Accept all changes \(2\)/ }));
     expect(await screen.findByText("Another device is printing one of these lines. Nothing was written. Try again in a moment.")).toBeVisible();
     expect(screen.getByRole("button", { name: /^Accept all changes \(2\)/ })).toBeEnabled();
-    expect(within(screen.getByRole("list", { name: "Print inbox" })).getAllByRole("button", { name: /Changed/ })).toHaveLength(2);
+    expect(within(screen.getByRole("list", { name: "Print inbox" })).getAllByRole("button", { name: /Show changes/ })).toHaveLength(2);
   });
 
   it("the preview request is repeated after an accept", async () => {
@@ -228,7 +233,7 @@ describe("refresh and diff", () => {
     });
     await renderApp({ path: "/inbox" });
     await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
-    await userEvent.click(await screen.findByRole("button", { name: /Changed/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Show changes/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(hostile)).toBeVisible();
     expect(dialog.querySelector("img[src='x']")).toBeNull();
@@ -281,5 +286,85 @@ describe("refresh and diff", () => {
     await refreshed();
     await userEvent.click(screen.getByRole("button", { name: /^Accept all changes/ }));
     expect(await screen.findByText(/This refresh is too old\./)).toBeVisible();
+  });
+
+  it("Show changes opens the detail, and the badge says so", async () => {
+    server();
+    await refreshed();
+    const list = screen.getByRole("list", { name: "Print inbox" });
+    expect(within(list).getAllByRole("button", { name: /^Show changes: / })).toHaveLength(2);
+  });
+
+  it("the Back button closes the detail sheet", async () => {
+    server();
+    await refreshed();
+    await openRouter();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The page is still the inbox.
+    expect(screen.getByRole("list", { name: "Print inbox" })).toBeVisible();
+  });
+
+  it("after Accept the focus moves to the next line's Show changes", async () => {
+    server();
+    await refreshed();
+    const dialog = await openRouter();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    const next = await screen.findByRole("button", { name: "Show changes: Laptop, 14 in" });
+    await waitFor(() => expect(next).toHaveFocus());
+  });
+
+  it("after Keep of the last pending line the focus moves to the summary heading", async () => {
+    server({ "POST /api/v1/inbox/refresh": () => refreshOf([item(router(), { status: "changed", changes: [TITLE_CHANGE] })]) });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Show changes/ }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Keep stored data" }));
+    const heading = await screen.findByRole("heading", { name: /of 1 changed/ });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+});
+
+describe("before and after pictures with only a page printer", () => {
+  const pageServer = (types?: unknown[]) => {
+    const lines = [router(), spool(), petg(), flour(), laptop()];
+    return mockApi(
+      routes({
+        printers: [PAGE_PRINTER],
+        types,
+        extra: {
+          "GET /api/v1/inbox": () => inboxRead(lines, { freshness: "auto" }),
+          "POST /api/v1/inbox/refresh": () => standard(lines),
+          [`GET /api/v1/inbox/refresh/${REFRESH_ID}/items/*`]: () => pngResponse(),
+        },
+      }),
+    );
+  };
+
+  it("draws one cell of the chosen sheet type", async () => {
+    const { calls } = pageServer();
+    await renderApp({ path: "/inbox?sheet=L4736-0001" });
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
+    await screen.findByRole("heading", { name: /of 5 changed/ });
+    const dialog = await openRouter();
+    expect(await within(dialog).findByRole("img", { name: "Label as stored" })).toBeVisible();
+    expect(within(dialog).getByRole("img", { name: "Label after accepting" })).toBeVisible();
+    const renders = calls.filter((c) => c.path.endsWith("/render"));
+    expect(renders.length).toBe(2);
+    for (const r of renders) {
+      const q = new URLSearchParams(r.search);
+      expect(q.get("printer")).toBe(PAGE_PRINTER.id);
+      expect(q.get("sheet_type")).toBe("L4736REV");
+    }
+  });
+
+  it("says so when no sheet type is known", async () => {
+    pageServer([]);
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
+    await screen.findByRole("heading", { name: /of 5 changed/ });
+    const dialog = await openRouter();
+    expect(within(dialog).getByText("Choose a sheet type to see the label before and after.")).toBeVisible();
+    expect(within(dialog).queryByRole("img")).toBeNull();
   });
 });

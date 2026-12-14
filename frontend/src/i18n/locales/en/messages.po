@@ -102,11 +102,6 @@ msgstr "{0, plural, one {# label â†’ cells {cells} on {sheet}} other {# labels â
 msgid "{0, plural, one {# label} other {# labels}}"
 msgstr "{0, plural, one {# label} other {# labels}}"
 
-#. placeholder {0}: result.summary.errors
-#: src/features/inbox/refresh/RefreshBar.tsx
-msgid "{0, plural, one {# line could not be checked because of an error in the hub.} other {# lines could not be checked because of an error in the hub.}}"
-msgstr "{0, plural, one {# line could not be checked because of an error in the hub.} other {# lines could not be checked because of an error in the hub.}}"
-
 #. placeholder {0}: result.summary.no_source
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "{0, plural, one {# line has no source to ask and is not counted as changed.} other {# lines have no source to ask and are not counted as changed.}}"
@@ -130,6 +125,11 @@ msgstr "{0, plural, one {# line} other {# lines}}"
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "{0, plural, one {# of {total} changed} other {# of {total} changed}}"
 msgstr "{0, plural, one {# of {total} changed} other {# of {total} changed}}"
+
+#. placeholder {0}: result.summary.errors
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# of the unreachable lines could not be checked because of an error in the hub.} other {# of the unreachable lines could not be checked because of an error in the hub.}}"
+msgstr "{0, plural, one {# of the unreachable lines could not be checked because of an error in the hub.} other {# of the unreachable lines could not be checked because of an error in the hub.}}"
 
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx
@@ -2144,10 +2144,6 @@ msgstr "Certificate check"
 msgid "Change colour"
 msgstr "Change colour"
 
-#: src/features/inbox/InboxLine.tsx
-msgid "Changed"
-msgstr "Changed"
-
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Changed fields"
 msgstr "Changed fields"
@@ -2160,10 +2156,6 @@ msgstr "Changed here; the catalog has a newer version ({0})."
 #: src/features/archive/TypeVersions.tsx
 msgid "Changed measurements"
 msgstr "Changed measurements"
-
-#: src/features/inbox/InboxLine.tsx
-msgid "Changed: show the changes of {name}"
-msgstr "Changed: show the changes of {name}"
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Charge cycles"
@@ -2272,6 +2264,10 @@ msgstr "Choose a sheet type for this page printer."
 #: src/features/archive/ArchivePage.tsx
 msgid "Choose a sheet type to see its measurements and versions."
 msgstr "Choose a sheet type to see its measurements and versions."
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Choose a sheet type to see the label before and after."
+msgstr "Choose a sheet type to see the label before and after."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Choose a sheet type."
@@ -6233,10 +6229,6 @@ msgstr "PDF on {pageSize}, media type labels, no scaling"
 msgid "PDF printing"
 msgstr "PDF printing"
 
-#: src/features/inbox/refresh/DiffView.tsx
-msgid "Pick a tape printer to see the label before and after."
-msgstr "Pick a tape printer to see the label before and after."
-
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Pitch"
 msgstr "Pitch"
@@ -7966,6 +7958,14 @@ msgstr "Show all sheet types"
 #: src/features/archive/ArchivePage.tsx
 msgid "Show archived types"
 msgstr "Show archived types"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Show changes"
+msgstr "Show changes"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Show changes: {name}"
+msgstr "Show changes: {name}"
 
 #: src/features/archive/CatalogTab.tsx
 msgid "Show details"

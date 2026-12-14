@@ -184,11 +184,12 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               {refreshed === "changed" && (
                 <button
                   type="button"
-                  aria-label={t`Changed: show the changes of ${name}`}
+                  aria-label={t`Show changes: ${name}`}
+                  data-show-changes={line.id}
                   className="inline-flex min-h-11 items-center gap-1 rounded-full bg-info-soft px-2.5 text-small font-bold text-link focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link"
                   onClick={onOpenChanges}
                 >
-                  <span aria-hidden="true">✎</span> {t`Changed`}
+                  <span aria-hidden="true">✎</span> {t`Show changes`}
                 </button>
               )}
               {refreshed === "unavailable" && <Badge tone="warn">{t`Source unreachable`}</Badge>}

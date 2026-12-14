@@ -28,16 +28,25 @@ export function needsNewRefresh(error: unknown): boolean {
  * The picture of one refreshed line, as the hub draws it: `before` is the stored data, `after` what accepting would
  * store. The answer has the shape of the preview hooks', so it can be shown like them.
  */
-export function useRefreshRender(refreshId: string, itemId: string, side: "before" | "after", printerKey: string | null) {
+/** What the pictures are drawn for: a printer, and for a page printer the sheet type whose first cell is drawn. */
+export interface RenderTarget {
+  printer: string;
+  sheetType: string | null;
+}
+
+export function useRefreshRender(refreshId: string, itemId: string, side: "before" | "after", target: RenderTarget | null) {
+  const printerKey = target?.printer ?? null;
   const query = useQuery({
-    queryKey: ["inbox-refresh-render", refreshId, itemId, side, printerKey],
-    queryFn: () =>
-      apiFetch<Blob>(`/api/v1/inbox/refresh/${encodeURIComponent(refreshId)}/items/${encodeURIComponent(itemId)}/render?side=${side}&printer=${encodeURIComponent(printerKey ?? "")}`, { as: "blob" }).then(toDataUrl),
-    enabled: printerKey !== null,
+    queryKey: ["inbox-refresh-render", refreshId, itemId, side, target],
+    queryFn: () => {
+      const sheet = target?.sheetType ? `&sheet_type=${encodeURIComponent(target.sheetType)}` : "";
+      return apiFetch<Blob>(`/api/v1/inbox/refresh/${encodeURIComponent(refreshId)}/items/${encodeURIComponent(itemId)}/render?side=${side}&printer=${encodeURIComponent(printerKey ?? "")}${sheet}`, { as: "blob" }).then(toDataUrl);
+    },
+    enabled: target !== null,
     retry: false,
     staleTime: 60_000,
   });
-  return { url: query.data ?? null, isPending: query.isPending && printerKey !== null, isError: query.isError, error: query.error };
+  return { url: query.data ?? null, isPending: query.isPending && target !== null, isError: query.isError, error: query.error };
 }
 
 export interface RefreshFlow {
