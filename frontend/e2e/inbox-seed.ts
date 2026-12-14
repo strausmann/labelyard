@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { APIRequestContext } from "@playwright/test";
+import { expect, mainKey } from "./fixtures";
+
+/** The print inbox lives on the hub: specs seed and clean it through the API with the e2e key (no CSRF token needed). */
+const KEY = () => ({ "X-Label-Hub-Key": mainKey() });
+
+/** One inbox line the way `POST /api/v1/inbox/items` takes it: a layout, the data to draw and a copy count. */
+export type SeedLine = {
+  /** An integration app and the item's id there: the line then carries a lookup, so it can be refreshed. */
+  app?: string;
+  ref?: string;
+  title: string;
+  primaryId?: string;
+  /** The text of the QR code; longer than a tape holds makes the line flagged. */
+  qrPayload?: string;
+  contentType?: string;
+  copies?: number;
+};
+
+/** Empties the inbox: the hub clears against the revision the caller last saw, so the helper reads it first. */
+export async function clearInbox(request: APIRequestContext): Promise<void> {
+  const current = await request.get("/api/v1/inbox", { headers: KEY() });
+  expect(current.ok(), await current.text()).toBe(true);
+  const { revision } = (await current.json()) as { revision: number };
+  const response = await request.delete("/api/v1/inbox", { headers: KEY(), data: { revision } });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** Replaces the inbox by `lines` and returns the stored line ids in order. */
+export async function seedInbox(request: APIRequestContext, lines: SeedLine[]): Promise<string[]> {
+  await clearInbox(request);
+  const response = await request.post("/api/v1/inbox/items", {
+    headers: KEY(),
+    data: {
+      items: lines.map((l) => ({
+        ...(l.app ? { lookup: { app: l.app, identifier: l.ref ?? l.primaryId ?? "7" } } : {}),
+        layout: { kind: "content_type", content_type: l.contentType ?? "qr_two_lines" },
+        data: { title: l.title, primary_id: l.primaryId ?? "7", ...(l.qrPayload ? { qr_payload: l.qrPayload } : {}) },
+        copies: l.copies ?? 1,
+      })),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const body = (await response.json()) as { results: Array<{ item_id: string | null }> };
+  return body.results.map((r) => r.item_id ?? "");
+}
