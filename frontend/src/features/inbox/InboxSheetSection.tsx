@@ -34,7 +34,7 @@ const PREVIEW_DEBOUNCE_MS = 400;
 /** The phone shows this many rows of the cell list until "Show all" is pressed. */
 const PHONE_ROWS = 3;
 /** The server's limit of lines in one request. */
-const MAX_LINES = 500;
+export const MAX_SHEET_LINES = 500;
 
 type Changed = { kind: "plan"; sheets: string[] } | { kind: "cells"; sheet: string };
 
@@ -52,6 +52,8 @@ export interface InboxSheetSectionProps {
   onPrinted?: () => void;
   /** Tells the page which sheet type this section works with (null: none known), for pictures that need one cell. */
   onSheetType?: (typeKey: string | null) => void;
+  /** How many lines one request takes (the server's limit); a prop so a test can reach it with a handful of rows. */
+  maxLines?: number;
 }
 
 /**
@@ -59,13 +61,13 @@ export interface InboxSheetSectionProps {
  * preview is rebuilt, debounced, when the selection or a line changes; the print sends back what the preview promised
  * (`expected_cells`), and a changed plan is shown again and confirmed again. Only what was printed leaves the inbox.
  */
-export function InboxSheetSection({ lines, selection, printer, preselectedSheet, preselectedTray, onPrinted, onSheetType }: InboxSheetSectionProps) {
+export function InboxSheetSection({ lines, selection, printer, preselectedSheet, preselectedTray, onPrinted, onSheetType, maxLines = MAX_SHEET_LINES }: InboxSheetSectionProps) {
   const { t } = useLingui();
   const wide = useIsWide();
   const session = useSession();
   const print = usePrintInboxSheet(printer.id);
-  // One request takes at most MAX_LINES lines: the rest stays selected and waits for the next sheet.
-  const sentLines = useMemo(() => lines.slice(0, MAX_LINES), [lines]);
+  // One request takes at most maxLines lines: the rest stays selected and waits for the next sheet.
+  const sentLines = useMemo(() => lines.slice(0, maxLines), [lines, maxLines]);
   const needed = useMemo(() => sentLines.reduce((sum, l) => sum + l.copies, 0), [sentLines]);
 
   const [zoom, setZoom] = useState<1 | 2>(1);
@@ -374,7 +376,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
           ) : null}
           {capped > 0 && (
             <p role="status" className="font-bold [overflow-wrap:anywhere]">
-              {t`Only the first ${MAX_LINES} of the ${lines.length} selected lines are placed. The rest stays selected for the next sheet.`}
+              {t`Only the first ${maxLines} of the ${lines.length} selected lines are placed. The rest stays selected for the next sheet.`}
             </p>
           )}
           {fitNote && <p role="status" className="font-bold [overflow-wrap:anywhere]">{fitNote}</p>}

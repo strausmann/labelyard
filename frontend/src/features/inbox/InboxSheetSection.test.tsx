@@ -5,10 +5,20 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_WAIT, renderApp, widenAppWaits } from "../../test-utils";
-import { apiErrorBody, inboxLine, inboxRead, mockApi, PAGE_PRINTER, PRINTER_A, respond, seedCart, SHEET_TYPE, sheetRead, type Call } from "../test-api";
-import { previewFor, routes, sheet, USED_17 } from "../sheets/print/testkit";
+import { apiErrorBody, inboxLine, inboxRead, mockApi, PAGE_PRINTER, pageStatus, PRINTER_A, respond, seedCart, SHEET_TYPE, sheetRead, type Call } from "../test-api";
+import { previewFor, reason, routes, sheet, USED_17 } from "../sheets/print/testkit";
 import type * as Debounced from "../sheets/print/useDebounced";
+import { MAX_SHEET_LINES } from "./InboxSheetSection";
+import type * as Section from "./InboxSheetSection";
 import { SELECTION_KEY } from "./selection";
+
+// The page renders the section without a limit; the cap test lowers it here so seven rows reach it (the real 500 is asserted as a constant).
+const lowered = vi.hoisted(() => ({ maxLines: undefined as number | undefined }));
+vi.mock("./InboxSheetSection", async (importOriginal) => {
+  const real = await importOriginal<typeof Section>();
+  const Wrapped = (props: Section.InboxSheetSectionProps) => <real.InboxSheetSection {...props} maxLines={lowered.maxLines ?? props.maxLines} />;
+  return { ...real, InboxSheetSection: Wrapped };
+});
 
 // The preview is asked for 400 ms after the last change (the debounce has its own counter-test below); here the wait is 20 ms.
 vi.mock("../sheets/print/useDebounced", async (importOriginal) => {
@@ -33,7 +43,10 @@ beforeEach(() => {
   localStorage.clear();
   seedCart();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  lowered.maxLines = undefined;
+});
 
 interface Plan {
   cap?: number;
@@ -197,15 +210,28 @@ describe("the sheet section of the print inbox", () => {
     expect(within(button).getByText("Print 3 of 5 labels")).toHaveClass("sm:hidden");
   });
 
-  it("places the first 500 lines only and says so", async () => {
-    const many = Array.from({ length: 502 }, (_, i) => inboxLine(String(i + 1), { title: `Item ${i + 1}`, item_ref: `p:${i + 1}` }));
+  it("places only the first maxLines lines and says so", async () => {
+    lowered.maxLines = 5;
+    const many = Array.from({ length: 7 }, (_, i) => inboxLine(String(i + 1), { title: `Item ${i + 1}`, item_ref: `p:${i + 1}` }));
     const { calls } = await open(many, {}, { cap: 9 });
-    await screen.findByText(/Only the first 500 of the 502 selected lines are placed/, undefined, { timeout: 60_000 });
+    await screen.findByText(/Only the first 5 of the 7 selected lines are placed/);
     await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0), APP_WAIT);
-    expect((JSON.parse(previews(calls).at(-1)!.body!) as { items: unknown[] }).items).toHaveLength(500);
-    // The count in the button is the placed labels of the 500 lines, not of all 502.
-    expect(await printButton("Print 9 of 500 labels onto L4736-0001")).toBeVisible();
-  }, 90_000);
+    expect((JSON.parse(previews(calls).at(-1)!.body!) as { items: unknown[] }).items).toHaveLength(5);
+    // The count in the button is the placed labels of the 5 lines, not of all 7.
+    expect(await printButton("Print 5 of 5 labels onto L4736-0001")).toBeVisible();
+  });
+
+  it("a stopped printer with nothing placeable shows a disabled Add to print queue", async () => {
+    // The label says "queue" while no count can be named (nothing fits); with a count it reads "Print N of M labels".
+    const status = pageStatus(P, { printer_state: "stopped", state_reasons: [reason("toner-empty", "error", true)] });
+    await open([oat()], { [`GET /api/v1/printers/${P}/status`]: status }, { cap: 0 });
+    const queue = await printButton("Add to print queue");
+    expect(queue).toBeDisabled();
+  });
+
+  it("the limit of lines in one request is the server's 500", () => {
+    expect(MAX_SHEET_LINES).toBe(500);
+  });
 
   it("sends the plan the preview promised and says what was queued", async () => {
     const { calls } = await open([oat(), flour()], { [`POST ${PRINT}`]: accepted([18, 19]) });
