@@ -5964,8 +5964,8 @@ msgstr "Only the first {listed} of {reported} trays are listed."
 
 #. placeholder {0}: lines.length
 #: src/features/inbox/InboxSheetSection.tsx
-msgid "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
-msgstr "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+msgid "Only the first {maxLines} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+msgstr "Only the first {maxLines} of the {0} selected lines are placed. The rest stays selected for the next sheet."
 
 #: src/features/archive/TypeSheetsList.tsx
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
@@ -9988,6 +9988,10 @@ msgstr "The sheet has no free cell left for this."
 #: src/features/archive/MarginPlacement.tsx
 msgid "The sheet has no margin on that side."
 msgstr "The sheet has no margin on that side."
+
+#: src/features/sheets/print/errors.ts
+msgid "The sheet has no room for these labels. Choose a sheet with more free cells, or print fewer labels."
+msgstr "The sheet has no room for these labels. Choose a sheet with more free cells, or print fewer labels."
 
 #: src/features/jobs/PageJobInfo.tsx
 msgid "The sheet is discarded, so these cells cannot be settled any more."

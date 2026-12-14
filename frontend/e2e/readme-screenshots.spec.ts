@@ -346,6 +346,9 @@ const VIEWS: View[] = [
       await page.goto("/inbox");
       await page.getByRole("checkbox", { name: text.selectAll }).check();
       await expect(page.getByText(text.wontPrint)).toBeVisible({ timeout: 30_000 });
+      // Two layouts are in the inbox (two-line QR and QR only), so the preview section draws two; the scroll below hides them, which is
+      // why this is asserted before it and not left to the picture.
+      await expect(page.getByRole("img", { name: text.preview })).toHaveCount(2);
       // Bring the flagged line's top below the sticky top bar: its note and the lines above it fit one view.
       await page.getByRole("listitem").filter({ hasText: "Shelf label" }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
     },

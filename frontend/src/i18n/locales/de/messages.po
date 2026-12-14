@@ -5964,8 +5964,8 @@ msgstr "Aufgelistet sind nur die ersten {listed} von {reported} Fächern."
 
 #. placeholder {0}: lines.length
 #: src/features/inbox/InboxSheetSection.tsx
-msgid "Only the first {MAX_LINES} of the {0} selected lines are placed. The rest stays selected for the next sheet."
-msgstr "Nur die ersten {MAX_LINES} der {0} ausgewählten Zeilen werden platziert. Der Rest bleibt für den nächsten Bogen ausgewählt."
+msgid "Only the first {maxLines} of the {0} selected lines are placed. The rest stays selected for the next sheet."
+msgstr "Nur die ersten {maxLines} der {0} ausgewählten Zeilen werden platziert. Der Rest bleibt für den nächsten Bogen ausgewählt."
 
 #: src/features/archive/TypeSheetsList.tsx
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
@@ -9988,6 +9988,10 @@ msgstr "Der Bogen hat dafür keine freie Zelle mehr."
 #: src/features/archive/MarginPlacement.tsx
 msgid "The sheet has no margin on that side."
 msgstr "Der Bogen hat auf dieser Seite keinen Rand."
+
+#: src/features/sheets/print/errors.ts
+msgid "The sheet has no room for these labels. Choose a sheet with more free cells, or print fewer labels."
+msgstr "Auf dem Bogen ist kein Platz für diese Etiketten. Wähle einen Bogen mit mehr freien Zellen oder drucke weniger Etiketten."
 
 #: src/features/jobs/PageJobInfo.tsx
 msgid "The sheet is discarded, so these cells cannot be settled any more."
