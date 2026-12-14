@@ -4,6 +4,7 @@
 import type { Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 // #246: a preprinted area entered in Edit details is kept free, and the print preview shows it hatched.
 const TYPE = "avery-zweckform-l4736rev";
@@ -19,19 +20,12 @@ async function openCart(page: Page, path: string) {
   const printerId = printers.find((p) => p.name === "Office page printer")!.id;
   await page.goto("/");
   await page.evaluate((id) => localStorage.setItem("lph.printer", id), printerId);
-  await clearInbox(page);
   // Since P3 the inbox lives on the hub, not in localStorage; a line is added through the API.
-  const added = await page.request.post("/api/v1/inbox/items", {
-    data: { items: [{ layout: { kind: "content_type", content_type: "qr_two_lines" }, data: { title: "Flour", primary_id: "7" }, copies: 1 }] },
-    headers: KEY(),
-  });
-  expect(added.ok()).toBe(true);
+  await seedInbox(page.request, [{ title: "Flour", primaryId: "7", qrPayload: "https://example.invalid/grocy/7" }]);
   await page.goto(path);
   // Nothing is selected on arrival; the sheet preview shows the selected lines.
   await page.getByRole("checkbox", { name: "Select all lines" }).check();
 }
-
-const clearInbox = (page: Page) => page.request.delete("/api/v1/inbox", { headers: KEY() });
 
 test.describe.serial("preprinted areas", () => {
   let page: Page;
@@ -43,7 +37,7 @@ test.describe.serial("preprinted areas", () => {
   });
   test.afterAll(async () => {
     await clearZones(page);
-    await clearInbox(page);
+    await clearInbox(page.request);
     await page.context().close();
   });
 
