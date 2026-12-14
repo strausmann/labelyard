@@ -18,9 +18,10 @@ afterEach(() => {
 });
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
-  // The top bar reads the print inbox on every page; a stub that answers `[]` to everything would crash its badge.
+  // The top bar reads the print inbox summary on every page (and the inbox itself on /inbox); a stub that answers `[]` to
+  // everything would crash its badge.
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input) === "/api/v1/inbox" ? json(inboxRead()) : handler(String(input), init),
+    ["/api/v1/inbox", "/api/v1/inbox/summary"].includes(String(input)) ? json(inboxRead()) : handler(String(input), init),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
