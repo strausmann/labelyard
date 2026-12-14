@@ -143,8 +143,9 @@ test.describe.serial("keyboard only", () => {
         }
         await page.goto(path());
         await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeVisible();
-        // Wait for the data: nothing says "Loading…" any more.
-        await expect(page.getByText(/^(Loading…|Lädt…)$/)).toHaveCount(0);
+        // Wait for the data: nothing says "Loading…" any more. The German text is "Wird geladen …" (this line once waited for a
+        // string that does not exist, so the German run collected the tab order before the page had its data).
+        await expect(page.getByText(/^(Loading…|Wird geladen …)$/)).toHaveCount(0);
         if (ready) await expect(page.getByRole("combobox", { name: ready })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         const report = await tabThrough(page);
