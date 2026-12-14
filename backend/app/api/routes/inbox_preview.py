@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import io
 import logging
+from collections.abc import Callable, Hashable
+from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -29,18 +31,13 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.db.session import get_session
 from app.inbox.layouts import InboxApiError, validate_layout
-from app.inbox.service import InboxItemNotFoundError, lines_by_id
+from app.inbox.service import InboxItemNotFoundError, InboxLineError, lines_by_id
 from app.inbox.snapshot import snapshot_to_label
 from app.integrations.links import preview_label_data, preview_qr_for
 from app.models.inbox import InboxItem
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_status_cache import PrinterStatusCache
-from app.printer_backends.exceptions import (
-    ContentTypeDataMismatchError,
-    NoTapeLoadedError,
-    QrPayloadTooLongError,
-    UnsupportedTapeError,
-)
+from app.printer_backends.exceptions import NoTapeLoadedError, UnsupportedTapeError
 from app.schemas.content_type import ContentType, spool_kind
 from app.schemas.inbox import (
     InboxCheckRequest,
@@ -56,7 +53,7 @@ from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 from app.services.print_service import content_type_for_data
 from app.services.ql_layout import resolve_layout
-from app.services.render_check import check_label
+from app.services.render_check import check_drawn, verdict_of
 from app.services.spool_label.orientation import spool_label_orientation
 from app.services.tape_status import read_tape_status
 from app.sheets import cell_label
@@ -142,7 +139,11 @@ def _label_of(row: InboxItem) -> LabelData:
 
 def _content_type(row: InboxItem, layout: dict[str, Any] | None) -> ContentType:
     chosen = validate_layout(layout) if layout is not None else (row.layout or {})
-    return ContentType(chosen["content_type"])
+    try:
+        return ContentType(chosen["content_type"])
+    except (KeyError, ValueError):
+        # No writer stores such a row; a damaged one answers a clean 422 (or a failed verdict).
+        raise InboxLineError from None
 
 
 def _from_lookup(row: InboxItem) -> bool:
@@ -202,6 +203,22 @@ def _too_many_previews() -> HTTPException:
     )
 
 
+_SLOT_ERRORS = (
+    render_slots.RenderTimeoutError,
+    render_slots.RenderUnavailableError,
+    render_slots.OwnerRenderStuckError,
+)
+
+
+def _slot_error(exc: Exception) -> HTTPException:
+    """What a refused or timed-out render slot answers (preview and check alike)."""
+    if isinstance(exc, render_slots.RenderTimeoutError):
+        return RenderTimeoutApiError().to_http()
+    if isinstance(exc, render_slots.RenderUnavailableError):
+        return RenderUnavailableApiError().to_http()
+    return _too_many_previews()
+
+
 async def draw_label_response(
     request: Request,
     auth: AuthContext,
@@ -255,12 +272,8 @@ async def draw_label_response(
             )
     except KNOWN_PRINT_ERROR_TYPES as exc:
         raise print_error_http(exc, request) from exc
-    except render_slots.RenderTimeoutError:
-        raise RenderTimeoutApiError().to_http() from None
-    except render_slots.RenderUnavailableError:
-        raise RenderUnavailableApiError().to_http() from None
-    except render_slots.OwnerRenderStuckError:
-        raise _too_many_previews() from None
+    except _SLOT_ERRORS as exc:
+        raise _slot_error(exc) from None
     except Exception as exc:
         # The type only: the text and its causes may quote label data.
         _log.error("inbox preview failed unexpectedly (%s)", type(exc).__name__)
@@ -350,47 +363,33 @@ def _safe_detail(detail: dict[str, object] | None) -> dict[str, Any] | None:
     return kept
 
 
-async def _check_cell(
-    kind: ContentType, shown: dict[str, Any], cell_mm: tuple[float, float]
-) -> tuple[str, str, dict[str, object] | None] | None:
-    """The cell half of the check: the line drawn into the sheet type's first cell."""
-    import asyncio
-
-    try:
-        await asyncio.to_thread(_draw_cell, shown, kind, cell_mm[0], cell_mm[1])
-    except ContentTypeDataMismatchError as exc:
-        return (
-            "content_type_data_mismatch",
-            "The label data is missing fields required for the selected content type.",
-            {"missing_fields": list(exc.missing_fields)},
-        )
-    except QrPayloadTooLongError as exc:
-        return (
-            "qr_payload_too_long",
-            "The QR payload does not fit the cell.",
-            {"length": exc.length, "max_bytes": exc.max_bytes},
-        )
-    return None
-
-
 async def _verdict(
     row: InboxItem,
     medium: Medium,
     engine: LayoutEngine,
+    owner: Hashable,
     orientation: LabelOrientation | None = None,
     preset: QlLayoutPreset | None = None,
 ) -> tuple[str, str, dict[str, object] | None] | None:
+    """One line's verdict; every render runs in a slot of the caller (``render_bounded``)."""
     if row.kind != "label":
         return ("image_lines_not_printable", "Image lines cannot be printed yet.", None)
+
+    async def run(fn: Callable[[], object]) -> object:
+        return await render_slots.render_bounded(fn, label="inbox line check", owner=owner)
+
     try:
         kind = _content_type(row, None)
         label = _label_of(row)
-        from_lookup = _from_lookup(row)
+        drawn, _ = content_type_for_data(kind, label, from_lookup=_from_lookup(row))
         if medium.tape_mm is None:
             assert medium.cell_mm is not None
-            drawn, _ = content_type_for_data(kind, label, from_lookup=from_lookup)
-            return await _check_cell(drawn, label.model_dump(mode="json"), medium.cell_mm)
-        drawn, _ = content_type_for_data(kind, label, from_lookup=from_lookup)
+            return await verdict_of(
+                partial(_draw_cell, label.model_dump(mode="json"), drawn, *medium.cell_mm),
+                drawn,
+                qr_too_long="The QR payload does not fit the cell.",
+                run=run,
+            )
         try:
             orientation, preset = _tape_layout(
                 medium.printer, medium.tape_mm, drawn, orientation, preset
@@ -401,15 +400,17 @@ async def _verdict(
                 "This layout is not available for this tape.",
                 {"tape_mm": exc.tape_mm},
             )
-        return await check_label(
+        return await check_drawn(
             drawn,
             label,
             tape_mm=medium.tape_mm,
             orientation=orientation,
             layout_preset=preset,
             engine=engine,
-            from_lookup=from_lookup,
+            run=run,
         )
+    except _SLOT_ERRORS:
+        raise  # the whole request is refused or retried, not one line's verdict
     except Exception as exc:
         _log.error("inbox check failed unexpectedly (%s)", type(exc).__name__)
         _log.debug("inbox check failure", exc_info=exc)
@@ -426,7 +427,9 @@ async def _verdict(
         "`render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it "
         "helps, `error_detail` (counts and field names, never label data). The checks are the "
         "cart check's, including the spool fallback a print applies. The versions are accepted "
-        "and not compared. Scope `read`."
+        "and not compared. Scope `read`. This is a pre-flight from the cached tape width: a "
+        "printer that is offline now, a die-cut roll or a label too long for the tape passes "
+        "the check and is refused at print time."
     ),
     response_model=InboxCheckResponse,
     openapi_extra=body_openapi_extra(InboxCheckRequest),
@@ -435,6 +438,9 @@ async def _verdict(
         409: {"description": "No tape width known for the printer (`no_tape_loaded`)"},
         413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
         422: {"description": "`sheet_type_required` (a page printer) or an invalid body"},
+        429: {"description": "A render of this key is in progress (`too-many-previews`)"},
+        503: {"description": "No render slot is free (`render-unavailable`)"},
+        504: {"description": "The render timed out (`render-timeout`)"},
     },
 )
 async def check_lines(
@@ -452,6 +458,7 @@ async def check_lines(
     await session.commit()
 
     engine = LayoutEngine()
+    owner = render_slots.owner_of(auth.api_key_id, auth.session_id)
     verdicts: dict[Any, tuple[str, str, dict[str, object] | None] | None] = {}
     results: list[InboxCheckResult] = []
     for line_id in ids:
@@ -465,9 +472,12 @@ async def check_lines(
         elif line_id in verdicts:
             verdict = verdicts[line_id]
         else:
-            verdict = verdicts[line_id] = await _verdict(
-                row, medium, engine, body.orientation, body.layout_preset
-            )
+            try:
+                verdict = verdicts[line_id] = await _verdict(
+                    row, medium, engine, owner, body.orientation, body.layout_preset
+                )
+            except _SLOT_ERRORS as exc:
+                raise _slot_error(exc) from None
         if verdict is None:
             results.append(InboxCheckResult(item_id=line_id, ok=True))
         else:

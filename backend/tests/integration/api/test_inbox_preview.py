@@ -322,6 +322,125 @@ async def test_check_reports_an_unsupported_tape(hub: Hub) -> None:
     assert result["error_code"] == "unsupported_tape"
 
 
+async def test_check_on_a_page_printer_judges_the_cell_and_names_the_cell(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.routes import inbox_preview
+    from app.printer_backends.exceptions import QrPayloadTooLongError
+
+    await _page_printer()
+    sheet_type = await _sheet_type()
+    fits = await _line(title="fits")
+    no_code = await seed_line(
+        "No code",
+        layout={"kind": "content_type", "content_type": "qr_only"},
+        extra={"title": "No code"},
+    )
+    long = await _line(title="long")
+    headers = await hub.make_key("read")
+    real_draw = inbox_preview._draw_cell
+
+    def draw(label: dict[str, Any], kind: Any, w_mm: float, h_mm: float) -> bytes:
+        if label.get("title") == "long":
+            raise QrPayloadTooLongError(length=900, max_bytes=300)
+        return real_draw(label, kind, w_mm, h_mm)
+
+    monkeypatch.setattr(inbox_preview, "_draw_cell", draw)
+    response = await _check(
+        hub,
+        headers,
+        printer_key="page-prev",
+        sheet_type=sheet_type,
+        items=[{"id": str(i), "version": 1} for i in (fits, no_code, long)],
+    )
+
+    assert response.status_code == 200, response.text
+    ok, mismatch, too_long = response.json()["results"]
+    assert ok["ok"] is True
+    assert mismatch["error_code"] == "content_type_data_mismatch"
+    assert mismatch["error_detail"]["missing_fields"] == ["qr_payload"]
+    assert too_long["error_code"] == "qr_payload_too_long"
+    assert too_long["error_message"] == "The QR payload does not fit the cell."
+    assert too_long["error_detail"] == {"length": 900, "max_bytes": 300}
+
+
+@pytest.mark.parametrize("medium", ["tape", "page"])
+async def test_check_renders_inside_the_render_slots_of_its_caller(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, medium: str
+) -> None:
+    """Up to 50 renders per request run under ``render_slots``, owned by the caller's key."""
+    from app.services import render_slots
+
+    if medium == "tape":
+        await _tape_printer()
+        extra: dict[str, Any] = {"printer_key": TAPE_SLUG}
+    else:
+        await _page_printer()
+        extra = {"printer_key": "page-prev", "sheet_type": await _sheet_type()}
+    item_id = await _line()
+    headers = await hub.make_key("read")
+    seen: list[tuple[str, object]] = []
+    real = render_slots.render_bounded
+
+    async def spy(fn: Any, *args: Any, label: str, owner: Any, **kw: Any) -> Any:
+        seen.append((label, owner))
+        return await real(fn, *args, label=label, owner=owner, **kw)
+
+    monkeypatch.setattr(render_slots, "render_bounded", spy)
+    response = await _check(hub, headers, items=[{"id": str(item_id), "version": 1}], **extra)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["results"][0]["ok"] is True
+    assert len(seen) == 1 and seen[0][0].startswith("inbox line check")
+    assert seen[0][1] is not None  # owned by the caller's key, not the shared group
+
+
+async def test_check_answers_429_when_the_callers_renders_are_stuck(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import render_slots
+
+    await _tape_printer()
+    item_id = await _line()
+    headers = await hub.make_key("read")
+
+    async def stuck(*_a: Any, **_k: Any) -> Any:
+        raise render_slots.OwnerRenderStuckError
+
+    monkeypatch.setattr(render_slots, "render_bounded", stuck)
+    response = await _check(
+        hub, headers, printer_key=TAPE_SLUG, items=[{"id": str(item_id), "version": 1}]
+    )
+
+    assert response.status_code == 429
+    assert response.json()["detail"]["error_code"] == "too-many-previews"
+
+
+async def test_preview_and_check_refuse_a_label_line_without_a_content_type_cleanly(
+    hub: Hub,
+) -> None:
+    import app.db.engine as engine_module
+    from app.models.inbox import InboxItem
+    from sqlalchemy import update
+
+    await _tape_printer()
+    item_id = await _line()
+    async with engine_module.async_session() as s:  # a row no writer would produce
+        await s.execute(update(InboxItem).where(InboxItem.id == item_id).values(layout=None))
+        await s.commit()
+    headers = await hub.make_key("read")
+
+    preview = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+    check = await _check(
+        hub, headers, printer_key=TAPE_SLUG, items=[{"id": str(item_id), "version": 1}]
+    )
+
+    assert preview.status_code == 422
+    assert preview.json()["detail"]["error_code"] == "invalid_request"
+    assert check.status_code == 200
+    assert check.json()["results"][0]["ok"] is False
+
+
 async def test_check_makes_no_lookup_and_keeps_the_stored_snapshot(hub: Hub) -> None:
     await _tape_printer()
     item_id = await _line(source_app="fakeapp", item_ref="17", refreshable=True)

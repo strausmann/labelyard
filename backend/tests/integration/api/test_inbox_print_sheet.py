@@ -337,6 +337,51 @@ async def test_unsupported_content_type_is_not_printable_and_the_rest_is_placed(
         assert [c["cell"] for c in body["pages"][0]["cells"] if c["state"] == "new"] == [1]
 
 
+async def test_the_print_answer_lists_the_data_source_of_placed_lines_only() -> None:
+    async with running() as rig:
+        code = await _sheet()
+        good = await _park("Good")
+        bad = await _park("Bad", qr=False)  # set aside once the cell cannot show it
+
+        response = await rig.print([bad, good], code)
+
+        assert response.status_code == 202, response.text
+        body = response.json()
+        assert [n["inbox_item_id"] for n in body["not_printable"]] == [str(bad[0])]
+        assert [d["item_id"] for d in body["data_sources"]] == [str(good[0])]
+
+
+async def test_a_line_set_aside_before_resolving_is_not_charged_a_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import update
+
+    async with running() as rig:
+        await _set_freshness(rig.hub, "fresh")
+        charges: list[int] = []
+        real = route_module.charge_lookup_fan_out
+
+        def spy(auth: Any, lookups: int) -> int:
+            charges.append(lookups)
+            return real(auth, lookups)
+
+        monkeypatch.setattr(route_module, "charge_lookup_fan_out", spy)
+        code = await _sheet()
+        looked_up = await _park("Drill", source_app=FAKE_APP, ref="17")
+        no_layout = await _park("Odd", source_app=FAKE_APP, ref="18")
+        async with _factory()() as s:  # a row no writer would produce: no content type
+            await s.execute(
+                update(InboxItem).where(InboxItem.id == no_layout[0]).values(layout=None)
+            )
+            await s.commit()
+
+        response = await rig.preview([looked_up, no_layout], code)
+
+        assert response.status_code == 200, response.text
+        assert charges == [1]  # the line that cannot be printed costs no lookup
+        assert rig.hub.plugin.calls == ["17"]
+
+
 async def test_an_image_line_is_not_printable_in_p3() -> None:
     import io
 

@@ -315,6 +315,23 @@ async def test_image_line_is_422_until_p5(rig: Rig) -> None:
     await _assert_kept_and_free(added.item_id, text[0])
 
 
+@pytest.mark.parametrize("layout", [None, {"kind": "content_type"}, {"content_type": "nonsense"}])
+async def test_a_label_line_without_a_usable_content_type_is_422_not_a_500(
+    rig: Rig, layout: dict[str, str] | None
+) -> None:
+    import app.db.engine as engine_module
+    from sqlalchemy import update
+
+    item_id, version = await _park()
+    async with engine_module.async_session() as s:  # a row no writer would produce
+        await s.execute(update(InboxItem).where(InboxItem.id == item_id).values(layout=layout))
+        await s.commit()
+    response = await rig.print([(item_id, version)])
+    assert response.status_code == 422 and _code(response) == "invalid_request"
+    assert not rig.queued()
+    await _assert_kept_and_free(item_id)  # the claim was released
+
+
 async def test_page_printer_is_409_media_kind_mismatch(rig: Rig) -> None:
     page = await _make_printer(backend="ipp")
     item_id, _ = await _park()

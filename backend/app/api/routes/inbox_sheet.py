@@ -133,6 +133,7 @@ class _Resolved:
         return [
             InboxPrintDataSource(item_id=entry.line.id, data_source=entry.data_source)
             for entry in self.resolved
+            if entry.line.id not in self.excluded  # set aside after resolving: not on the sheet
         ]
 
 
@@ -375,7 +376,8 @@ async def preview_inbox_sheet(
     # No connection is held through the lookups and the drawing.
     await session.commit()
 
-    wanted = lookups_needed(lines, freshness)
+    # Only a line that goes on to be resolved costs a lookup; the ones set aside do not.
+    wanted = lookups_needed(_set_aside(lines)[0], freshness)
     if wanted:
         charge_lookup_fan_out(auth, wanted)
     resolved = await _resolve_for_preview(lines, freshness, _cache(request))
@@ -563,7 +565,7 @@ async def print_inbox_sheet(
     try:
         _check_size(lines)
         labels, excluded = _set_aside(lines)
-        wanted = lookups_needed(lines, freshness)
+        wanted = lookups_needed(labels, freshness)  # the set-aside lines cost no lookup
         if wanted:
             charge_lookup_fan_out(auth, wanted)
         # Under ``fresh`` a failing lookup refuses the print (the first failure, in line order).

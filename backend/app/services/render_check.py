@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Protocol
 
 from app.integrations.links import bound_settings, printed_label
@@ -50,6 +51,13 @@ _log = logging.getLogger(__name__)
 _Key = tuple[str, str, ContentType]
 # (code, message, detail) of a failed item; None for an item that fits.
 _Verdict = tuple[str, str, dict[str, object] | None] | None
+
+
+Runner = Callable[[Callable[[], object]], Awaitable[object]]
+"""How a blocking render runs: ``asyncio.to_thread`` by default; the inbox check passes a runner
+that takes a render slot of its caller (``render_slots.render_bounded``)."""
+
+_QR_TOO_LONG_TAPE = "The QR payload does not fit the fixed QR code of this tape."
 
 
 class _Lookups(Protocol):
@@ -90,6 +98,7 @@ async def check_label(
     layout_preset: QlLayoutPreset | None,
     engine: LayoutEngine,
     from_lookup: bool,
+    run: Runner = asyncio.to_thread,
 ) -> _Verdict:
     """The verdict for label data already in hand: would it draw on this tape and layout?
 
@@ -100,15 +109,49 @@ async def check_label(
     """
     # The print draws a spool without spool data as spool_basic (#503): the check says the same.
     content_type, _ = content_type_for_data(content_type, data, from_lookup=from_lookup)
+    return await check_drawn(
+        content_type,
+        data,
+        tape_mm=tape_mm,
+        orientation=orientation,
+        layout_preset=layout_preset,
+        engine=engine,
+        run=run,
+    )
+
+
+async def check_drawn(
+    content_type: ContentType,
+    data: LabelData,
+    *,
+    tape_mm: int,
+    orientation: LabelOrientation | None,
+    layout_preset: QlLayoutPreset | None,
+    engine: LayoutEngine,
+    run: Runner = asyncio.to_thread,
+) -> _Verdict:
+    """``check_label`` for a content type the caller has already resolved (no second lookup of
+    the spool fallback)."""
+    render = partial(
+        engine.render, tape_mm, content_type, data, orientation=orientation, preset=layout_preset
+    )
+    return await verdict_of(render, content_type, run=run)
+
+
+async def verdict_of(
+    render: Callable[[], object],
+    content_type: ContentType,
+    *,
+    qr_too_long: str = _QR_TOO_LONG_TAPE,
+    run: Runner = asyncio.to_thread,
+) -> _Verdict:
+    """Run ``render`` through ``run`` and turn what a drawing refuses into the verdict.
+
+    The one place the content-type mismatch, the QR length and the tape cases are mapped, for
+    a tape check and for the inbox's cell check (which passes its own ``qr_too_long`` text).
+    """
     try:
-        await asyncio.to_thread(
-            engine.render,
-            tape_mm,
-            content_type,
-            data,
-            orientation=orientation,
-            preset=layout_preset,
-        )
+        await run(render)
     except ContentTypeDataMismatchError as exc:
         return (
             "content_type_data_mismatch",
@@ -118,7 +161,7 @@ async def check_label(
     except QrPayloadTooLongError as exc:
         return (
             "qr_payload_too_long",
-            "The QR payload does not fit the fixed QR code of this tape.",
+            qr_too_long,
             {"length": exc.length, "max_bytes": exc.max_bytes},
         )
     except UnsupportedTapeError as exc:

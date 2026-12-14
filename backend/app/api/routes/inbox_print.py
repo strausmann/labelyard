@@ -52,6 +52,7 @@ from app.inbox.claims import (
 )
 from app.inbox.layouts import InboxApiError
 from app.inbox.resolve import ResolvedLine, resolve_line
+from app.inbox.service import InboxLineError
 from app.inbox.snapshot import to_snapshot
 from app.schemas.content_type import ContentType
 from app.schemas.inbox import (
@@ -170,6 +171,18 @@ class _Built:
     meta: list[BatchItemMeta]
 
 
+def _line_content_type(line: ClaimedLine) -> ContentType:
+    """The content type of a label line's layout; a row without a usable one is a 422.
+
+    No writer produces such a row (``validate_layout`` runs on every write), but a damaged one
+    must answer a clean error, with the claim released, instead of a ``KeyError`` 500.
+    """
+    try:
+        return ContentType((line.layout or {})["content_type"])
+    except (KeyError, ValueError):
+        raise InboxLineError from None
+
+
 def _build(
     resolved: list[ResolvedLine],
     orientation: LabelOrientation | None = None,
@@ -181,10 +194,9 @@ def _build(
     for entry in resolved:
         line = entry.line
         assert entry.label is not None  # image lines were refused before
-        layout = line.layout or {}
         items.append(
             PrintRequest(
-                content_type=ContentType(layout["content_type"]),
+                content_type=_line_content_type(line),
                 data=to_snapshot(entry.label),
                 options=PrintOptions(
                     copies=line.copies, orientation=orientation, layout_preset=layout_preset
