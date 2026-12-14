@@ -114,7 +114,20 @@ export function ItemList({ app }: { app: LookupApp }) {
     const ids = [...selected.keys()].sort(byLabelOrder);
     const fresh = ids.filter((itemId) => !inCart.has(itemId));
     setAddError(null);
-    void Promise.allSettled(fresh.map((itemId) => cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies }))).then((results) => {
+    // One after the other: the hub lists the inbox by arrival, so requests in flight together could land in any order.
+    const addInOrder = async () => {
+      const results: PromiseSettledResult<void>[] = [];
+      for (const itemId of fresh) {
+        try {
+          await cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies });
+          results.push({ status: "fulfilled", value: undefined });
+        } catch (reason) {
+          results.push({ status: "rejected", reason });
+        }
+      }
+      return results;
+    };
+    void addInOrder().then((results) => {
       // Only what failed stays selected, so a second press does not add the rest twice; the rest, items that were
       // already in the inbox included, is done with.
       const failed = results.flatMap((r, i) => (r.status === "rejected" ? [{ id: fresh[i]!, reason: r.reason as unknown }] : []));

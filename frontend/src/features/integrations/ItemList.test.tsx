@@ -175,6 +175,29 @@ describe("spool list", () => {
     expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
   });
 
+  it("adds the chosen spools one after the other, so the inbox keeps the ID order", async () => {
+    // The hub orders the inbox by arrival: two requests in flight at once could land in either order.
+    let inFlight = 0;
+    let widest = 0;
+    mockApi({
+      "GET /api/v1/lookup/spoolman": listing(),
+      "POST /api/v1/inbox/items": async () => {
+        inFlight += 1;
+        widest = Math.max(widest, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        inFlight -= 1;
+        return { results: [{ index: 0, item_id: "00000000-0000-4000-8000-000000000001", outcome: "parked", duplicate: false }], revision: 2 };
+      },
+    });
+    await renderApp({ path: "/integrations/spoolman" });
+    await list();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Bambu Lab PLA Basic Red (#12)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
+    expect(await screen.findByText(/Added 2 to the print inbox\./)).toBeVisible();
+    expect(widest).toBe(1);
+  });
+
   it("puts the chosen layout and copies on every label it adds", async () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });
