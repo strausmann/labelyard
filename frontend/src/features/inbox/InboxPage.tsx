@@ -322,7 +322,7 @@ export function InboxPage() {
         : t`Labels print with current data from the source, or with the stored data if the source does not answer.`;
 
   return (
-    <div className={`flex flex-col gap-6 ${showBar || sheetBar ? "pb-56" : ""}`}>
+    <div className={`flex flex-col gap-6 ${showBar || sheetBar ? "pb-56 lg:pb-28" : ""}`}>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-bold">{t`Print inbox`}</h1>
         <p className="m-0 text-ink-2">{t`Every device sees the same list, and other apps can add to it.`}</p>

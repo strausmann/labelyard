@@ -208,6 +208,9 @@ describe("InboxPage", () => {
     expect(button.className).toContain("min-h-11");
     expect(button.className).not.toMatch(/(^|\s)h-11(\s|$)/);
     expect(button.parentElement!.className).toContain("flex-wrap");
+    // The page leaves room for a two-row bar on a phone, but only for the one thin row from lg up (1024 to 1279 px show it too).
+    const page = button.closest(".pb-56");
+    expect(page?.className).toContain("lg:pb-28");
   });
 
   it("Clear selection is reachable on a phone for a read-only key and for a page printer", async () => {
