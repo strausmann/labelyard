@@ -103,6 +103,18 @@ describe("the rule editor: conditions", () => {
   });
 });
 
+describe("the rule editor: segmented control", () => {
+  // jsdom has no layout: the German tester ("Aus dem Aufrufprotokoll") overflowed a 390 px phone by 13 px because the segments could not shrink.
+  it("a segment can shrink below its word and is tighter on a phone", async () => {
+    await open("/settings/rules/grocy/new");
+    const segment = screen.getByRole("radio", { name: "Do not print" }).closest("label")!;
+    expect(segment.className).toContain("min-w-0");
+    expect(segment.className).toContain("px-2");
+    expect(segment.className).toContain("sm:px-4");
+    expect(segment.className).toContain("text-center");
+  });
+});
+
 describe("the rule editor: decisions", () => {
   it("skip hides the decision cards", async () => {
     await open("/settings/rules/grocy/new");

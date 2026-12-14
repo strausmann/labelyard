@@ -111,6 +111,14 @@ describe("InboxLineView", () => {
     expect(props.onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it("the layout choice wraps under its label and keeps a width that shows a German layout name", async () => {
+    await renderLine();
+    const select = screen.getByRole("combobox", { name: "Layout of Oat milk" });
+    // "QR-Code, Code und Titel" was cut to "QR-Code, Code und" in a 190 px select next to the label.
+    expect(select.className).toContain("min-w-60");
+    expect(select.closest("label")!.className).toContain("flex-wrap");
+  });
+
   it("clicking the checkbox toggles once, not twice", async () => {
     const props = await renderLine();
     await userEvent.click(screen.getByRole("checkbox"));

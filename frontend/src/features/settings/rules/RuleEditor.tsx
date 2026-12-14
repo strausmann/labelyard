@@ -60,7 +60,7 @@ const route = getRouteApi("/settings/rules/$integration/$rule");
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 const CHIP = `press flex min-h-11 cursor-default items-center rounded-r2 border border-line-strong bg-surface px-4 font-bold text-ink transition-colors duration-150 data-[selected]:border-accent data-[selected]:bg-accent-soft ${FOCUS}`;
-const SEGMENT = `press flex min-h-11 flex-1 cursor-default items-center justify-center px-4 font-bold text-ink-2 transition-colors duration-150 first:rounded-l-r2 last:rounded-r-r2 data-[selected]:bg-accent data-[selected]:text-accent-ink ${FOCUS}`;
+const SEGMENT = `press flex min-h-11 min-w-0 flex-1 cursor-default items-center justify-center px-2 text-center font-bold text-ink-2 transition-colors duration-150 sm:px-4 first:rounded-l-r2 last:rounded-r-r2 data-[selected]:bg-accent data-[selected]:text-accent-ink ${FOCUS}`;
 const ICON_STEP = `press flex size-11 items-center justify-center rounded-r2 border border-line-strong bg-surface text-ink text-lg font-bold data-[disabled]:opacity-40 ${FOCUS}`;
 const DANGER_BUTTON = `press inline-flex h-11 items-center justify-center rounded-r2 border border-bad bg-surface px-4 text-small font-bold text-bad transition-colors duration-150 data-[disabled]:opacity-60 ${FOCUS}`;
 

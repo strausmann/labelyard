@@ -208,12 +208,12 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
             </span>
           )}
           {options && (
-            <label className="flex items-center gap-2 text-small" data-no-toggle>
+            <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small" data-no-toggle>
               <span>{t`Layout`}</span>
               <select
                 value={stored ?? ""}
                 aria-label={t`Layout of ${name}`}
-                className="h-11 min-w-0 flex-1 rounded-r2 border border-line-strong bg-sunken px-3 text-ink sm:max-w-64"
+                className="h-11 min-w-60 max-w-full flex-1 rounded-r2 border border-line-strong bg-sunken px-3 text-ink sm:max-w-72"
                 onChange={(e) => onLayout(e.target.value as ContentType)}
               >
                 {stored === null && <option value="" disabled />}
