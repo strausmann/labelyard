@@ -107,6 +107,15 @@ USER_AGENT_MAX: Final = 200
 RETENTION_DAYS: Final = 14
 MAX_KEYED_ROWS: Final = 2000
 MAX_UNKEYED_ROWS: Final = 500
+# Pre-authentication write budget (final review I1): an anonymous caller must not be able to take
+# the hub's single write lock on every call. Per source address and window, the first
+# UNAUTH_CALLS_PER_WINDOW calls are recorded; further ones are answered as always but only counted,
+# and the count is written as one summary row when the window ends. The unauthenticated bucket is
+# pruned at most once per window.
+UNAUTH_CALLS_PER_WINDOW: Final = 30
+UNAUTH_WINDOW_SECONDS: Final = 60.0
+UNAUTH_TRACKED_ADDRESSES: Final = 4096
+SUMMARY_OUTCOME: Final = "unrecorded"
 
 _STATE_PENDING: Final = "webhook_call"
 _LEGACY_USER_HEADER: Final = b"x-pangolin-user"
@@ -260,11 +269,50 @@ def _projected_payload(
     return payload, truncated, paths, projected[1]
 
 
+class _UnauthBudget:
+    """In-memory write budget for unauthenticated calls (final review I1).
+
+    Lives on the middleware instance (one per app). ``admit`` says whether a call is recorded;
+    it also reports the count of calls left unrecorded in a window that just ended, so the caller
+    writes one summary row for them, and whether the unauthenticated bucket may be pruned now.
+    """
+
+    def __init__(self) -> None:
+        self._window: int | None = None
+        self._seen: dict[str, int] = {}
+        self._unrecorded = 0
+        self._pruned_window: int | None = None
+
+    def admit(self, address: str) -> tuple[bool, int, bool]:
+        """Return ``(record, summary_count, prune)`` for one unauthenticated call."""
+        window = int(time.monotonic() // UNAUTH_WINDOW_SECONDS)
+        summary = 0
+        if window != self._window:
+            summary = self._unrecorded
+            self._window = window
+            self._seen = {}
+            self._unrecorded = 0
+        used = self._seen.get(address)
+        if used is None and len(self._seen) >= UNAUTH_TRACKED_ADDRESSES:
+            self._unrecorded += 1
+            return False, summary, False
+        used = (used or 0) + 1
+        self._seen[address] = used
+        if used > UNAUTH_CALLS_PER_WINDOW:
+            self._unrecorded += 1
+            return False, summary, False
+        prune = self._pruned_window != window
+        if prune:
+            self._pruned_window = window
+        return True, summary, prune
+
+
 class WebhookCallLogMiddleware:
     """Pure ASGI recorder of the webhook calls named in :data:`RECORDED_PATHS`."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        self._budget = _UnauthBudget()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         route = RECORDED_PATHS.get(scope.get("path", ""))
@@ -381,7 +429,14 @@ class WebhookCallLogMiddleware:
                 answer=answer,
                 answer_complete=answer_complete,
             )
-            await write_call_row(row)
+            prune = True
+            if not row.authenticated:
+                record_it, summarised, prune = self._budget.admit(row.source_ip or "")
+                if summarised:
+                    await write_call_row(_summary_row(route, summarised), prune=False)
+                if not record_it:
+                    return  # answered as always, only counted (summary row at the window's end)
+            await write_call_row(row, prune=prune)
         except Exception as exc:  # recording must never break or reveal a call
             _log.warning("Could not record a webhook call (%s)", type(exc).__name__)
 
@@ -453,8 +508,20 @@ class WebhookCallLogMiddleware:
 # ---------------------------------------------------------------------------------- the store
 
 
-async def write_call_row(row: WebhookCall) -> None:
-    """Insert ``row`` and enforce the retention in the same transaction.
+def _summary_row(route: _Route, count: int) -> WebhookCall:
+    """One row standing for ``count`` unauthenticated calls that were answered but not recorded."""
+    return WebhookCall(
+        route=route.label,
+        integration=route.integration,
+        authenticated=False,
+        http_status=0,
+        outcome=SUMMARY_OUTCOME,
+        reason=f"{count} unauthenticated calls not recorded"[:200],
+    )
+
+
+async def write_call_row(row: WebhookCall, *, prune: bool = True) -> None:
+    """Insert ``row`` and enforce the retention in the same transaction (unless ``prune`` is off).
 
     Does **no** projection or redaction: the caller passes a row whose payload is already the
     projected, redacted one (the middleware does that in ``_build``; the replay copies the stored
@@ -474,7 +541,8 @@ async def write_call_row(row: WebhookCall) -> None:
                 row.key_name = name[:200] if name else None
             session.add(row)
             await session.flush()
-            await _prune(session, datetime.now(UTC))
+            if prune:
+                await _prune(session, datetime.now(UTC))
         await session.commit()
 
 

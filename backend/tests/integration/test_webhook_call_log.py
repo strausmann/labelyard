@@ -527,3 +527,65 @@ async def test_record_outside_a_recorded_call_is_a_no_op() -> None:
 
     request = Request({"type": "http", "method": "POST", "path": "/x", "headers": []})
     record(request, integration="grocy", inbox_item_ids=[uuid4()])  # must not raise
+
+
+# ------------------------------------------------- the pre-authentication write budget (I1)
+
+
+async def test_unauthenticated_calls_over_the_budget_are_answered_but_not_recorded(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    calls = {"inserts": 0, "prunes": 0}
+    real_write = call_log.write_call_row
+
+    async def counting_write(row: WebhookCall, *, prune: bool = True) -> None:
+        calls["inserts"] += 1
+        calls["prunes"] += 1 if prune else 0  # the scheduled purge prunes on its own, not counted
+        await real_write(row, prune=prune)
+
+    monkeypatch.setattr(call_log, "write_call_row", counting_write)
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: 5000.0)  # one fixed window
+    budget = call_log.UNAUTH_CALLS_PER_WINDOW
+    calls.update(inserts=0, prunes=0)  # startup work (cleanup tick) is not under test
+    statuses = {
+        (await hub.client.post(LABEL, json={"product": "x"})).status_code
+        for _ in range(budget + 25)
+    }
+    assert statuses == {401}  # the answer to the caller does not change
+    assert calls["inserts"] == budget  # nothing written past the budget
+    assert calls["prunes"] == 1  # the unauthenticated bucket pruned once, not per insert
+    assert await _count(keyed=False) == budget
+
+
+async def test_the_unrecorded_calls_are_written_as_one_summary_row_when_the_window_ends(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    now = [1000.0]
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    budget = call_log.UNAUTH_CALLS_PER_WINDOW
+    for _ in range(budget + 7):
+        await hub.client.post(LABEL, json={"product": "x"})
+    now[0] += call_log.UNAUTH_WINDOW_SECONDS + 1
+    await hub.client.post(LABEL, json={"product": "x"})  # first call of the next window
+    rows = await _calls()
+    summaries = [r for r in rows if r.outcome == call_log.SUMMARY_OUTCOME]
+    assert len(summaries) == 1
+    assert summaries[0].reason == "7 unauthenticated calls not recorded"
+    assert len(rows) == budget + 1 + 1  # budget, summary, first call of the new window
+
+
+async def test_authenticated_calls_are_still_recorded_during_an_anonymous_flood(
+    hub: Hub,
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    key = await hub.make_key("inbox")
+    for _ in range(call_log.UNAUTH_CALLS_PER_WINDOW + 5):
+        await hub.client.post(LABEL, json={"product": "x"})
+    response = await hub.post([manual("Still recorded")], key)
+    assert response.status_code == 200
+    assert await _count(keyed=True) == 1
