@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { clearInbox } from "./inbox-seed";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const shot = async (page: Page, name: string) => {
@@ -109,6 +110,7 @@ test.describe("QL 62 mm layout choice", () => {
   ] as const;
   for (const { width, height, scheme } of scenes) {
     test(`screens at ${width} px, ${scheme}`, async ({ signedInPage: page }) => {
+      await clearInbox(page.request);
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/asset/42");
@@ -119,13 +121,16 @@ test.describe("QL 62 mm layout choice", () => {
       const box = await page.getByRole("radio", { name: "Compact" }).locator("xpath=ancestor::label").boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
       await shot(page, `task-21b-item-${width}-${scheme}.png`);
-      await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to cart" }).click();
-      await page.goto("/cart");
+      await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to print inbox" }).click();
+      await expect(page.getByText("Added to the print inbox.")).toBeVisible();
+      await page.goto("/inbox");
       await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
-      await expect(page.getByRole("img", { name: "Label preview" })).toBeVisible();
+      // The hub draws an inbox line for the tape in its own status cache, which the unpolled mock QL has none of (the browser's
+      // status is served by this test), so the picture itself is the item view's; here the preview section is the check.
+      await expect(page.getByRole("region", { name: /^Preview of / })).toBeVisible();
       expect(await noSideScroll(page)).toBe(true);
-      await shot(page, `task-21b-cart-${width}-${scheme}.png`);
-      await page.getByRole("button", { name: "Empty the cart" }).click();
+      await shot(page, `task-21b-inbox-${width}-${scheme}.png`);
+      await clearInbox(page.request);
       await page.goto("/settings/printers");
       await page.getByRole("button", { name: "Edit Office QL-820NWB" }).click();
       await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
