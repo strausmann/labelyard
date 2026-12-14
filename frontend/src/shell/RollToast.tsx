@@ -5,7 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { Notification } from "../features/notifications/derive";
-import { SeverityShape } from "../features/notifications/NotificationCentre";
+import { SeverityShape } from "./SeverityShape";
 import { useEntryText } from "../features/notifications/useEntryText";
 import { useNotifications } from "../features/notifications/useNotifications";
 

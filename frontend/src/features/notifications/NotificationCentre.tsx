@@ -9,6 +9,7 @@ import { Button, Dialog, DialogTrigger, Heading, Modal, ModalOverlay, Popover } 
 import { applyUpdate, useUpdating } from "../../app/updates";
 import { BellIcon } from "../../shell/icons";
 import { formatAge } from "../printers/age";
+import { SeverityShape } from "../../shell/SeverityShape";
 import type { Notification, Severity } from "./derive";
 import { useEntryText } from "./useEntryText";
 import { useNotifications, type Feed } from "./useNotifications";
@@ -32,27 +33,6 @@ function usePhone(): boolean {
     },
     () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
     () => false,
-  );
-}
-
-const SHAPE_COLOUR: Record<Severity, string> = { error: "text-bad", warning: "text-warn", success: "text-ok", info: "text-ok" };
-
-/** A severity is a shape plus a word, never colour alone (spec 5.2): the warning is the diamond, the rest are dots. */
-export function SeverityShape({ severity, size = 10 }: { severity: Severity; size?: number }) {
-  const diamond = severity === "warning";
-  return (
-    <svg
-      viewBox="0 0 10 10"
-      width={size}
-      height={size}
-      aria-hidden="true"
-      focusable="false"
-      data-shape={diamond ? "diamond" : "dot"}
-      data-severity={severity}
-      className={`shrink-0 fill-current ${SHAPE_COLOUR[severity]}`}
-    >
-      {diamond ? <polygon points="5,0 10,5 5,10 0,5" /> : <circle cx="5" cy="5" r="5" />}
-    </svg>
   );
 }
 

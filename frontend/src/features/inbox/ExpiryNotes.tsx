@@ -8,7 +8,7 @@ import { useId, useState } from "react";
 import { Button } from "react-aria-components";
 import { apiFetch } from "../../api/client";
 import { NOTICES_KEY, type SheetTypeNotice } from "../notifications/derive";
-import { SeverityShape } from "../notifications/NotificationCentre";
+import { SeverityShape } from "../../shell/SeverityShape";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import type { InboxRead } from "./api";
 
