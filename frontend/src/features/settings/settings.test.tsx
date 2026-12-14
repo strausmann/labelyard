@@ -446,6 +446,8 @@ describe("AccessKeys", () => {
     });
     await renderApp({ path: "/settings/access" });
     const form = (await screen.findByRole("form", { name: "Create an API key" })) as HTMLElement;
+    // The printer choice belongs to a key that can print.
+    await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
     await userEvent.click(within(form).getByRole("radio", { name: "Only these printers" }));
     await userEvent.click(within(form).getByRole("checkbox", { name: "admin" }));
     expect(within(form).getByRole("radio", { name: "All printers" })).toBeChecked();
@@ -488,6 +490,7 @@ describe("AccessKeys", () => {
       await renderApp({ path: "/settings/access" });
       const form = (await screen.findByRole("form", { name: "Create an API key" })) as HTMLElement;
       await userEvent.type(within(form).getByRole("textbox", { name: "Key name" }), "grocy-labels");
+      await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
       await userEvent.click(within(form).getByRole("radio", { name: "Only these printers" }));
       expect(within(form).getByRole("button", { name: "Create key" })).toBeDisabled();
       expect(within(form).getByText("Tick at least one printer.")).toBeVisible();
