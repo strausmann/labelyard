@@ -1134,6 +1134,11 @@ msgstr "Eine Druckregel hat entschieden, siehe Druckregeln"
 msgid "A print was refused"
 msgstr "Ein Druck wurde abgelehnt"
 
+#. placeholder {0}: printerNames(key.allowed_printer_ids, printers.data, t`a removed printer`)
+#: src/features/settings/AccessKeys.tsx
+msgid "A printer list is stored on this key, but it cannot print, so the list has no effect: {0}."
+msgstr "An diesem Schlüssel ist eine Druckerliste gespeichert, aber er kann nicht drucken, die Liste hat also keine Wirkung: {0}."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer."
 msgstr "An diesem Schlüssel ist eine Druckerliste gespeichert. Bei Admin-Schlüsseln wird die Liste ignoriert: Ein Admin-Schlüssel gilt für jeden Drucker."
@@ -2013,11 +2018,11 @@ msgstr "Kamerabild"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "Can add items to the print inbox"
-msgstr "Kann Einträge zum Druckeingang hinzufügen"
+msgstr "Kann Einträge zum Druck-Eingang hinzufügen"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "Can add items to the print inbox. The other scopes you ticked include it already."
-msgstr "Kann Einträge zum Druckeingang hinzufügen. Die anderen angehakten Berechtigungen enthalten es schon."
+msgstr "Kann Einträge zum Druck-Eingang hinzufügen. Die anderen angehakten Berechtigungen enthalten es schon."
 
 #: src/features/settings/SettingField.tsx
 msgid "Can't be read with the current secret key — enter it again"
@@ -2425,6 +2430,15 @@ msgstr "Warteschlange leeren"
 #: src/features/integrations/ItemList.tsx
 msgid "Clear selection"
 msgstr "Auswahl aufheben"
+
+#: src/features/settings/AccessKeys.tsx
+msgid "Clear the list"
+msgstr "Liste leeren"
+
+#. placeholder {0}: key.name
+#: src/features/settings/AccessKeys.tsx
+msgid "Clear the printer list of {0}"
+msgstr "Druckerliste von {0} leeren"
 
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "Clear the search"
@@ -8469,6 +8483,10 @@ msgstr "Gespeicherte Daten"
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "Stored data only"
 msgstr "Nur gespeicherte Daten"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Stored layout (kept as it is)"
+msgstr "Gespeichertes Layout (bleibt unverändert)"
 
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Stored now"

@@ -53,7 +53,7 @@ definition_de = "Das Raster einer Bogenart: Größe, Aufteilung und Lage jeder Z
 [[term]]
 id = "inbox"
 en = "print inbox"
-de = "Druckeingang"
+de = "Druck-Eingang"
 definition_en = "The place where prints from other systems wait until someone releases them."
 definition_de = "Der Ort, an dem Drucke aus anderen Systemen warten, bis jemand sie freigibt."
 reject_de = ["Inbox", "Posteingang"]

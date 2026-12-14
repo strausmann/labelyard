@@ -1134,6 +1134,11 @@ msgstr "A print rule decided; see Print rules"
 msgid "A print was refused"
 msgstr "A print was refused"
 
+#. placeholder {0}: printerNames(key.allowed_printer_ids, printers.data, t`a removed printer`)
+#: src/features/settings/AccessKeys.tsx
+msgid "A printer list is stored on this key, but it cannot print, so the list has no effect: {0}."
+msgstr "A printer list is stored on this key, but it cannot print, so the list has no effect: {0}."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer."
 msgstr "A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer."
@@ -2425,6 +2430,15 @@ msgstr "Clear queue"
 #: src/features/integrations/ItemList.tsx
 msgid "Clear selection"
 msgstr "Clear selection"
+
+#: src/features/settings/AccessKeys.tsx
+msgid "Clear the list"
+msgstr "Clear the list"
+
+#. placeholder {0}: key.name
+#: src/features/settings/AccessKeys.tsx
+msgid "Clear the printer list of {0}"
+msgstr "Clear the printer list of {0}"
 
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "Clear the search"
@@ -8469,6 +8483,10 @@ msgstr "Stored data"
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "Stored data only"
 msgstr "Stored data only"
+
+#: src/features/settings/GrocyLabelSettings.tsx
+msgid "Stored layout (kept as it is)"
+msgstr "Stored layout (kept as it is)"
 
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Stored now"
