@@ -3,7 +3,7 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, pagePrinterControl, signInWith, test } from "./fixtures";
 
@@ -63,6 +63,9 @@ async function writeGrocyDefault(page: Page, before: { decision: unknown }): Pro
   }, before.decision);
 }
 
+/** The radio of a segmented control is visually hidden: a person presses its segment (the label around it). */
+const printNow = (scope: Locator) => scope.locator("label", { has: scope.page().getByRole("radio", { name: "Print now", exact: true }) }).click();
+
 // One sign-in for the whole file: the hub limits sign-ins per minute, and every
 // test of every file that signs in counts against the same limit.
 test.describe.serial("settings", () => {
@@ -119,7 +122,7 @@ test.describe.serial("settings", () => {
       await expect(page.getByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules");
 
       await panel.getByText("Print Grocy's labels", { exact: true }).click();
-      await defaults.getByRole("radio", { name: "Print now" }).check();
+      await printNow(defaults);
       await defaults.getByRole("button", { name: /Printer$/ }).click();
       await page.getByRole("option", { name: "Workshop PT-P750W" }).click();
       await defaults.getByRole("button", { name: "Save" }).click();
@@ -147,7 +150,7 @@ test.describe.serial("settings", () => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto("/settings/integrations/grocy/labels");
       const defaults = page.getByRole("region", { name: "Default" });
-      await defaults.getByRole("radio", { name: "Print now" }).check();
+      await printNow(defaults);
       await expect(defaults.getByRole("button", { name: /Sheet type$/ })).toHaveCount(0);
       await defaults.getByRole("button", { name: /Printer$/ }).click();
       await expect(page.getByRole("group", { name: "Page printers" })).toBeVisible();
