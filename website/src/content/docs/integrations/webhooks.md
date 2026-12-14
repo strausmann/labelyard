@@ -85,7 +85,7 @@ What it stores of the body is kept small on purpose:
 
 The log keeps the last 14 days or 2000 records, whichever comes first. Calls without a valid key have their own limit of 500 records, so a flood of unknown callers cannot push out the history of your own.
 
-**Replay this call.** When a Grocy label was refused because its printer or sheet type was not available, fix the printer, then use **Replay this call**: the stored content runs through the rules as they are now, as if Grocy had sent it again, and a rule that says print now prints. The result is a new record that points back to the old one. It runs with your admin rights; the old key is never sent again. A call can be replayed once, and only if its content was stored whole.
+**Replay this call.** When a Grocy label was refused because its printer or sheet type was not available, fix the printer, then use **Replay this call**: the stored content runs through the rules as they are now, as if Grocy had sent it again, and a rule that says print now prints. The result is a new record that points back to the old one. It runs with your admin rights; the old key is never sent again. A call can be replayed again until a replay has gone through, and only if its content was stored whole. A call made with a key that is limited to some printers cannot be replayed.
 
 The same records are in the API: `GET /api/v1/admin/webhook-calls`, `GET /api/v1/admin/webhook-calls/{id}` and `POST /api/v1/admin/webhook-calls/{id}/replay`, all with an `admin` key.
 

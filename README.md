@@ -41,7 +41,7 @@ Website: <https://labelyard.app>
 **Printing**
 - **Pull-mode** — open the web UI on your phone, scan a barcode, print
 - **Push-mode** — Spoolman and Grocy webhooks print a label automatically
-- **Preview before printing**, layout and copies per label, a cart for printing many labels at once
+- **Preview before printing**, layout and copies per label, a print inbox for printing many labels at once
 - **Print queue** per printer: pause, resume, cancel, retry; an interrupted tape run stops at the unknown part and offers continue or reprint
 
 **Label sheets**
@@ -108,7 +108,7 @@ Every print job, filtered by state (queued, printing, done, failed, cancelled). 
 
 ### Printing one item
 
-An item from an integration (here Snipe-IT): a preview of the label, the printer, the layout and the number of copies. **Print now** prints at once, **Add to cart** collects it for later.
+An item from an integration (here Snipe-IT): a preview of the label, the printer, the layout and the number of copies. **Print now** prints at once, **Add to print inbox** collects it for later.
 
 <p>
   <picture>
@@ -117,14 +117,14 @@ An item from an integration (here Snipe-IT): a preview of the label, the printer
   </picture>
 </p>
 
-### Cart and printing onto a sheet
+### Print inbox and printing onto a sheet
 
-The cart collects labels from several items and prints them together: on a tape printer one after the other, on a page printer onto a sheet. For a sheet you choose the sheet type, the tray and the sheet; scan the code on a partly used sheet and the hub prints only onto its free cells.
+The print inbox, kept on the hub, collects labels from several items and apps and prints them together: on a tape printer one after the other, on a page printer onto a sheet. For a sheet you choose the sheet type, the tray and the sheet; scan the code on a partly used sheet and the hub prints only onto its free cells.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cart-sheet-dark.png">
-    <img src="docs/screenshots/cart-sheet-light.png" alt="The cart printed onto a partly used sheet of labels.">
+    <img src="docs/screenshots/cart-sheet-light.png" alt="The print inbox printed onto a partly used sheet of labels.">
   </picture>
 </p>
 
@@ -233,7 +233,7 @@ A Spoolman spool prints as a **Spool label** in three layouts: **Classic** (QR c
   </picture>
 </p>
 
-The Spoolman page lists every spool, newest first, and finds them by vendor, filament, material, location, lot or an ID range such as `41-50`. Tick several, pick the printer, the layout and the copies while the preview shows the label, and put them all into the cart in one go; each cart line keeps its own layout.
+The Spoolman page lists every spool, newest first, and finds them by vendor, filament, material, location, lot or an ID range such as `41-50`. Tick several, pick the printer, the layout and the copies while the preview shows the label, and put them all into the print inbox in one go; each line keeps its own layout.
 
 <p>
   <picture>
@@ -268,7 +268,7 @@ The printer protocols follow the [Brother PT-E550W/P750W/P710BT Raster Command R
 | Device | Kind | Tested |
 |---|---|---|
 | Brother PT-P750W | Tape printer (TZe) | Printing and status on the device |
-| Brother PT-D600 | Tape printer (TZe), USB only, through the [USB network bridge](https://labelyard.app/install/printers/#usb-printers-through-a-bridge) | Tested with the hub by a contributor: printing, status, cart batches, high resolution and confirmed completion on the device |
+| Brother PT-D600 | Tape printer (TZe), USB only, through the [USB network bridge](https://labelyard.app/install/printers/#usb-printers-through-a-bridge) | Tested with the hub by a contributor: printing, status, print inbox batches, high resolution and confirmed completion on the device |
 | Brother QL-820NWB | Label printer (DK rolls) | Printing, status and confirmed completion on the device |
 | Brother QL-1110NWB | Label printer (continuous DK rolls from 12 to 102 mm) | Not tested yet: driven like the QL-820NWB, a test on the device is pending ([#259](https://github.com/strausmann/labelyard/issues/259)) |
 | HP LaserJet CP1525N | Page printer (IPP) | Status over IPP, sheet printing onto a started L4736REV sheet and the calibration check print on the device |

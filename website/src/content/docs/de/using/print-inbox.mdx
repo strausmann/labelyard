@@ -25,11 +25,11 @@ Eine Zeile wird entfernt, wenn sie alt wird, und die Liste hat eine Größengren
 
 | Einstellung | Standard | Was sie bewirkt |
 |---|---|---|
-| **Höchstzahl Etiketten im Eingang** | 500 | Kopien zählen mit. Ein Aufruf, der über die Grenze ginge, wird mit `inbox_full` abgewiesen und nichts davon wird gespeichert |
-| **Zeilen entfernen nach (Tagen)** | 30 | Eine Zeile, die nicht gedruckt wurde, verlässt den Eingang nach so vielen Tagen |
-| **Vor dem Entfernen warnen (Tage)** | 3 | So viele Tage vorher warnt der Hub vor Zeilen, die bald gehen |
-| **Gesendete Anfragen merken für (Tage)** | 7 | Eine App, die dieselbe Anfrage in dieser Zeit zweimal sendet, fügt sie nur einmal hinzu, auch wenn die Zeile inzwischen gedruckt wurde |
-| **Bildspeicher (MiB)** | 64 | Alle Bilder im Eingang zusammen. Ein Bild, das nicht mehr passt, wird mit `inbox_image_budget` abgewiesen |
+| **Höchstzahl Etiketten im Eingang** | 500 (1 bis 500) | Kopien zählen mit. Ein Aufruf, der über die Grenze ginge, wird mit `inbox_full` abgewiesen und nichts davon wird gespeichert |
+| **Zeilen entfernen nach (Tagen)** | 30 (1 bis 365) | Eine Zeile, die nicht gedruckt wurde, verlässt den Eingang nach so vielen Tagen |
+| **Vor dem Entfernen warnen (Tage)** | 3 (1 bis 30) | So viele Tage vorher warnt der Hub vor Zeilen, die bald gehen |
+| **Gesendete Anfragen merken für (Tage)** | 7 (1 bis 90) | Eine App, die dieselbe Anfrage in dieser Zeit zweimal sendet, fügt sie nur einmal hinzu, auch wenn die Zeile inzwischen gedruckt wurde |
+| **Bildspeicher (MiB)** | 64 (1 bis 1024) | Alle Bilder im Eingang zusammen. Ein Bild, das nicht mehr passt, wird mit `inbox_image_budget` abgewiesen |
 | **Daten beim Drucken** | Aktuelle Daten, gespeicherte als Ersatz | Woher gedruckte Etiketten ihre Daten nehmen (siehe [Aktuelle oder gespeicherte Daten](#aktuelle-oder-gespeicherte-daten)) |
 
 Diese Einstellungen haben keine Umgebungsvariablen; du änderst sie in der Weboberfläche oder über die Einstellungs-API.
@@ -119,7 +119,7 @@ Nur lesender Zugriff kann Zeilen hinzufügen und auswählen, aber nicht drucken,
 
 Schickt eine App wie Grocy ein Etikett, entscheidet eine geordnete Liste von **Druckregeln**, was damit geschieht: sofort drucken, in den Druck-Eingang legen oder gar nicht drucken. Die Regeln findest du unter **Einstellungen > Druckregeln**.
 
-- Eine Regel hat Bedingungen, zum Beispiel **Etikettenart ist Lagerposten**, und ein Ergebnis. Alle Bedingungen einer Regel müssen zutreffen. Für „oder“ schreibst du zwei Regeln.
+- Eine Regel hat Bedingungen, zum Beispiel **Etikettentyp ist Bestandseintrag**, und ein Ergebnis. Alle Bedingungen einer Regel müssen zutreffen. Für „oder“ schreibst du zwei Regeln.
 - Die Regeln werden der Reihe nach geprüft, und die erste, die passt, gewinnt. Eine Regel ohne Bedingung passt auf jedes Etikett, die Regeln darunter sind dann als **Wird nie erreicht** markiert.
 - Passt keine Regel, gilt der **Standard** der Integration. Er ist die letzte Zeile jeder Gruppe und heißt **Sonst**. Eine neu eingerichtete Integration hat noch keinen gespeicherten Standard: Ihre Etiketten warten im Druck-Eingang, bis du etwas anderes wählst, damit nichts versehentlich druckt.
 - Ein Ergebnis ist **Drucken** mit ein bis vier Entscheidungen oder **Nicht drucken**. Eine Entscheidung nennt, ob sofort gedruckt oder in den Druck-Eingang gelegt wird, den Drucker, den Bogentyp bei einem Seitendrucker, das Layout und die Kopien. Was beim Standard der Integration bleibt, folgt ihm.

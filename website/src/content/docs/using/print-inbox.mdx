@@ -25,11 +25,11 @@ A line is removed when it gets old, and the list has a size limit. You set both 
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Most labels in the inbox** | 500 | Copies count. A call that would go over the limit is refused with `inbox_full` and nothing of it is stored |
-| **Remove lines after (days)** | 30 | A line that was not printed leaves the inbox after this many days |
-| **Warn before removal (days)** | 3 | How many days ahead the hub warns about lines that are about to go |
-| **Remember sent requests for (days)** | 7 | An app that sends the same request twice within this time adds it once, even after the line was printed |
-| **Image storage (MiB)** | 64 | All images in the inbox together. An image that would not fit is refused with `inbox_image_budget` |
+| **Most labels in the inbox** | 500 (1 to 500) | Copies count. A call that would go over the limit is refused with `inbox_full` and nothing of it is stored |
+| **Remove lines after (days)** | 30 (1 to 365) | A line that was not printed leaves the inbox after this many days |
+| **Warn before removal (days)** | 3 (1 to 30) | How many days ahead the hub warns about lines that are about to go |
+| **Remember sent requests for (days)** | 7 (1 to 90) | An app that sends the same request twice within this time adds it once, even after the line was printed |
+| **Image storage (MiB)** | 64 (1 to 1024) | All images in the inbox together. An image that would not fit is refused with `inbox_image_budget` |
 | **Data when printing** | Current data, stored as fallback | Where printed labels take their data from (see [fresh or stored data](#fresh-or-stored-data)) |
 
 These settings have no environment variables; you change them in the web UI or through the settings API.
