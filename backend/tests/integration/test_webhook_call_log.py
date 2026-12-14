@@ -610,3 +610,78 @@ async def test_many_source_addresses_never_leave_more_than_the_row_cap(
         )
         assert await _count(keyed=False) <= 5
     assert await _count(keyed=False) == 5
+
+
+async def test_addresses_in_one_ipv6_prefix_share_one_budget(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: 7000.0)  # one fixed window
+    transport = hub.client._transport
+    assert isinstance(transport, ASGITransport)
+    budget = call_log.UNAUTH_CALLS_PER_WINDOW
+    statuses = set()
+    for index in range(budget + 20):  # every call from its own address inside one /64
+        async with AsyncClient(
+            transport=ASGITransport(app=transport.app, client=(f"2001:db8:1:2::{index + 1:x}", 1)),
+            base_url="http://t",
+        ) as client:
+            statuses.add((await client.post(LABEL, json={"product": "x"})).status_code)
+    assert statuses == {401}  # the answer to the caller does not change
+    assert await _count(keyed=False) == budget  # one /64, one budget
+
+
+async def test_distinct_ipv4_sources_never_record_more_than_the_global_cap(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: 7100.0)  # one fixed window
+    monkeypatch.setattr(call_log, "UNAUTH_CALLS_PER_WINDOW_GLOBAL", 12)
+    transport = hub.client._transport
+    assert isinstance(transport, ASGITransport)
+    statuses = set()
+    for index in range(30):  # every call from its own IPv4 address, each far below its own budget
+        async with AsyncClient(
+            transport=ASGITransport(app=transport.app, client=(f"198.51.100.{index + 1}", 1)),
+            base_url="http://t",
+        ) as client:
+            statuses.add((await client.post(LABEL, json={"product": "x"})).status_code)
+    assert statuses == {401}  # the answer to the caller does not change
+    assert await _count(keyed=False) == 12
+
+
+async def test_calls_over_the_global_cap_are_counted_into_the_summary_row(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    now = [8000.0]
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(call_log, "UNAUTH_CALLS_PER_WINDOW_GLOBAL", 5)
+    transport = hub.client._transport
+    assert isinstance(transport, ASGITransport)
+
+    async def call(address: str) -> None:
+        async with AsyncClient(
+            transport=ASGITransport(app=transport.app, client=(address, 1)), base_url="http://t"
+        ) as client:
+            await client.post(LABEL, json={"product": "x"})
+
+    for index in range(9):
+        await call(f"198.51.100.{index + 1}")
+    now[0] += call_log.UNAUTH_WINDOW_SECONDS + 1
+    await call("198.51.100.200")
+    summaries = [r for r in await _calls() if r.outcome == call_log.SUMMARY_OUTCOME]
+    assert [r.reason for r in summaries] == ["4 unauthenticated calls not recorded"]
+
+
+async def test_budget_key_groups_ipv6_by_prefix_and_ipv4_by_address() -> None:
+    import app.api.webhook_call_log as call_log
+
+    key = call_log._budget_key
+    assert key("2001:db8:1:2::1") == key("2001:db8:1:2:ffff:ffff:ffff:ffff")
+    assert key("2001:db8:1:2::1") != key("2001:db8:1:3::1")
+    assert key("198.51.100.1") != key("198.51.100.2")
+    assert key("not-an-address") == key("") == key("also bad")

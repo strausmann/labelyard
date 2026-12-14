@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import ipaddress
 import json
 import logging
 import time
@@ -111,8 +112,11 @@ MAX_UNKEYED_ROWS: Final = 500
 # the hub's single write lock on every call. Per source address and window, the first
 # UNAUTH_CALLS_PER_WINDOW calls are recorded; further ones are answered as always but only counted,
 # and the count is written as one summary row when the window ends. The unauthenticated bucket is
-# pruned at most once per window.
+# pruned at most once per window. The per-source budget is keyed by the IPv4 address or the IPv6 /64
+# prefix (one subscriber can rotate through a whole /64), and a global cap bounds the recorded
+# unauthenticated calls of one window across all sources (final re-review I-R1).
 UNAUTH_CALLS_PER_WINDOW: Final = 30
+UNAUTH_CALLS_PER_WINDOW_GLOBAL: Final = 300
 UNAUTH_WINDOW_SECONDS: Final = 60.0
 UNAUTH_TRACKED_ADDRESSES: Final = 4096
 SUMMARY_OUTCOME: Final = "unrecorded"
@@ -269,6 +273,20 @@ def _projected_payload(
     return payload, truncated, paths, projected[1]
 
 
+_UNKNOWN_SOURCE: Final = "unknown"
+
+
+def _budget_key(address: str) -> str:
+    """The budget bucket of a source: the IPv4 address, the IPv6 /64 prefix, else one shared one."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return _UNKNOWN_SOURCE
+    if isinstance(parsed, ipaddress.IPv6Address):
+        return str(ipaddress.ip_network((parsed, 64), strict=False))
+    return str(parsed)
+
+
 class _UnauthBudget:
     """In-memory write budget for unauthenticated calls (final review I1).
 
@@ -281,6 +299,7 @@ class _UnauthBudget:
         self._window: int | None = None
         self._seen: dict[str, int] = {}
         self._unrecorded = 0
+        self._recorded = 0
         self._pruned_window: int | None = None
 
     def admit(self, address: str) -> tuple[bool, int, bool]:
@@ -292,6 +311,11 @@ class _UnauthBudget:
             self._window = window
             self._seen = {}
             self._unrecorded = 0
+            self._recorded = 0
+        address = _budget_key(address)
+        if self._recorded >= UNAUTH_CALLS_PER_WINDOW_GLOBAL:
+            self._unrecorded += 1
+            return False, summary, False
         used = self._seen.get(address)
         if used is None and len(self._seen) >= UNAUTH_TRACKED_ADDRESSES:
             self._unrecorded += 1
@@ -301,6 +325,7 @@ class _UnauthBudget:
         if used > UNAUTH_CALLS_PER_WINDOW:
             self._unrecorded += 1
             return False, summary, False
+        self._recorded += 1
         prune = self._pruned_window != window
         if prune:
             self._pruned_window = window
