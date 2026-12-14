@@ -66,7 +66,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0043](0043-server-sent-events.md) | Live updates reach the browser as one Server-Sent Events stream of JSON frames | Accepted |
 | [0044](0044-pwa-progressive-enhancement.md) | The web app is an installable PWA that works without any PWA feature and never caches the API | Accepted |
 | [0045](0045-openapi-contract-scalar-docs-generated-ui-types.md) | The OpenAPI document is the API contract; `/docs` is Scalar; the UI types are generated | Accepted |
-| [0046](0046-find-items-cart-and-one-batch-print.md) | Items are found by list, search, scan or ID, collected in a cart and printed as one batch | Accepted |
+| [0046](0046-find-items-cart-and-one-batch-print.md) | Items are found by list, search, scan or ID, collected in a cart and printed as one batch | Superseded by 0074 |
 | [0047](0047-single-process-deployment.md) | One process, one image: the backend serves the UI and the API | Accepted |
 | [0048](0048-react-typescript-web-ui.md) | The web UI is a React + TypeScript single-page app that works without PWA features | Accepted |
 | [0049](0049-settings-in-database-env-locks-sealed-secrets.md) | Settings live in the database; the environment locks fields; secrets are sealed and write-only | Accepted |
@@ -94,6 +94,9 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0071](0071-spool-labels-offer-only-spool-layouts.md) | A Spoolman spool offers only spool layouts: Classic, Tower, Swatch, and narrow-tape and fallback layouts | Accepted |
 | [0072](0072-release-comments-are-posted-after-the-release-is-published.md) | Release comments are posted after the release is published, in their own job, not by semantic-release | Accepted |
 | [0073](0073-spoolman-authentication-modes.md) | Spoolman is reached with no credentials, Basic auth or one key header | Accepted |
+| [0074](0074-the-print-inbox-is-a-server-side-cart.md) | Items are found by list, search, scan or ID and collected in a server-side print inbox that every device and other apps share | Accepted |
+| [0075](0075-one-rule-set-decides-what-each-integration-prints.md) | One ordered rule set decides, per integration, whether a delivered label prints now, parks in the inbox or is not printed | Accepted |
+| [0076](0076-the-scope-chain-gains-inbox-below-read.md) | API keys gain the lowest scope `inbox`, which may only add labels to the print inbox | Accepted |
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
 ## How we record decisions

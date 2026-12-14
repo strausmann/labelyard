@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0046 — Items are found by list, search, scan or ID, collected in a cart and printed as one batch
 
-- **Status:** Accepted
+- **Status:** Superseded by 0074
 - **Date:** 2026-12-03
 - **Deciders:** maintainer
 - **Decision labels:** none
 - **Applies to:** `backend/app/api/routes/lookup.py`, `backend/app/integrations/spoolman/plugin.py` (`search`), `backend/app/schemas/lookup.py`, `POST /api/v1/print/{printer}/batch`, `POST /api/v1/render/check`, `frontend/src/features/lookup/` (cart, item view, cart page), `frontend/src/features/integrations/ItemList.tsx`, `frontend/src/shell/CartButton.tsx`
 - **Supersedes:** 0013
+- **Superseded by:** 0074
 - **Related:** 0039 (queue), 0062 (confirmed tape prints), 0052 (width rule for the cart page), 0051 (compatibility, `Link` header), 0053, 0054 (sheet printing from the cart)
 
 ## Decision
