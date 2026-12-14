@@ -24,7 +24,7 @@ async function openCart(page: Page, path: string) {
   await seedInbox(page.request, [{ title: "Flour", primaryId: "7", qrPayload: "https://example.invalid/grocy/7" }]);
   await page.goto(path);
   // Nothing is selected on arrival; the sheet preview shows the selected lines.
-  await page.getByRole("checkbox", { name: "Select all lines" }).check();
+  await page.getByRole("checkbox", { name: /^(Select all lines|Alle Zeilen auswählen)$/ }).check();
 }
 
 test.describe.serial("preprinted areas", () => {
