@@ -158,7 +158,9 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
           />
         )}
         <div className="flex min-w-0 flex-col gap-1">
-          {line.item_ref !== null && !isImage ? (
+          {line.item_ref !== null && line.refreshable && !isImage ? (
+            // Only a line with a lookup identity links to the item view; a Grocy webhook line carries a
+            // reference the lookup would read as a barcode ("not found").
             <Link to="/lookup/$app/$id" params={{ app: line.source_app, id: line.item_ref }} className="break-words font-bold text-link underline underline-offset-2 [overflow-wrap:anywhere]">
               {name}
             </Link>

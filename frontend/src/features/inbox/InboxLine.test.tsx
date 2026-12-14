@@ -62,6 +62,15 @@ describe("InboxLineView", () => {
     expect(screen.getByRole("link", { name: "Oat milk" })).toHaveAttribute("href", "/lookup/grocy/p%3A12%2Fx%20y");
   });
 
+  it("a parked Grocy line (a reference no lookup resolves) shows its name without a link", async () => {
+    await renderLine(
+      {},
+      inboxLine("5", { title: "Parked", source_app: "grocy", item_ref: "grcy:p:12", refreshable: false }),
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Parked")).toBeVisible();
+  });
+
   it("a line without an item_ref has a name and no link", async () => {
     await renderLine({}, inboxLine("2", { title: "Shelf note", source_app: "manual", item_ref: null }));
     expect(screen.queryByRole("link")).toBeNull();
