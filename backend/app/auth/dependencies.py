@@ -65,23 +65,20 @@ def _loggable(value: str) -> str:
 # Header schema — auto_error=False so we can fall through to other paths
 _api_key_header = APIKeyHeader(name="X-Label-Hub-Key", auto_error=False)
 
-# Scope hierarchy: each scope also satisfies all scopes listed after it
+# Scope levels, lowest first. This tuple is the single place a level is named: ``Scope``, the
+# hierarchy and the effective-scope lookup are all derived from it.
+_SCOPE_ORDER: tuple[str, ...] = ("inbox", "read", "print", "admin")
+
+Scope = Literal["inbox", "read", "print", "admin"]
+
+# Scope hierarchy: each scope also satisfies every scope below it (admin > print > read > inbox).
 _SCOPE_HIERARCHY: dict[str, list[str]] = {
-    "admin": ["admin", "print", "read", "inbox"],
-    "print": ["print", "read", "inbox"],
-    "read": ["read", "inbox"],
-    "inbox": ["inbox"],
+    level: list(reversed(_SCOPE_ORDER[: i + 1])) for i, level in enumerate(_SCOPE_ORDER)
 }
 
 # #321: no key is longer than this; a longer value is refused before lookup and bcrypt
 # (bcrypt >= 5 raises on more than 72 bytes). The URL token uses the same limit.
 MAX_KEY_LENGTH = 128
-
-# Scope → HTTP status for insufficient scope
-_SCOPE_ORDER = ["inbox", "read", "print", "admin"]
-
-
-Scope = Literal["inbox", "read", "print", "admin"]
 
 # D7: the only routes a bootstrap session may use.
 _BOOTSTRAP_ALLOWED: frozenset[tuple[str, str]] = frozenset(
@@ -112,7 +109,7 @@ class AuthContext(BaseModel):
 def effective_scope(key_scopes: list[str] | None) -> str | None:
     """The strongest scope of a key (admin > print > read > inbox); ``None`` without a known one."""
     scopes = key_scopes or []
-    return next((s for s in ("admin", "print", "read", "inbox") if s in scopes), None)
+    return next((s for s in reversed(_SCOPE_ORDER) if s in scopes), None)
 
 
 def key_is_expired(expires_at: datetime | None) -> bool:
@@ -464,7 +461,7 @@ def _session_context(
 
 
 def require_scope(
-    required: Literal["inbox", "read", "print", "admin"],
+    required: Scope,
     *,
     settings: Settings | None = None,
     own_session: bool = False,

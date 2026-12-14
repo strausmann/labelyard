@@ -98,7 +98,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["item_id"], ["inbox_items.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_inbox_images_item_id", "inbox_images", ["item_id"])
+    op.create_index("ix_inbox_images_item_id", "inbox_images", ["item_id"], unique=True)
 
     op.create_table(
         "inbox_idempotency",

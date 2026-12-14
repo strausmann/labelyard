@@ -226,3 +226,21 @@ async def test_require_inbox_singleton_exists():
     from app.auth.scope_deps import require_inbox
 
     assert callable(require_inbox)
+
+
+def test_scope_levels_are_defined_in_one_place():
+    """``Scope``, the hierarchy and the effective scope all follow ``_SCOPE_ORDER``.
+
+    A new level added to one copy and forgotten in another breaks this test, not a key at runtime.
+    """
+    from typing import get_args
+
+    from app.auth.dependencies import _SCOPE_HIERARCHY, _SCOPE_ORDER, Scope, effective_scope
+
+    assert get_args(Scope) == tuple(_SCOPE_ORDER)
+    assert set(_SCOPE_HIERARCHY) == set(_SCOPE_ORDER)
+    for i, level in enumerate(_SCOPE_ORDER):
+        assert _SCOPE_HIERARCHY[level] == list(reversed(_SCOPE_ORDER[: i + 1]))
+        assert effective_scope([level]) == level
+    assert effective_scope(list(_SCOPE_ORDER)) == _SCOPE_ORDER[-1]
+    assert effective_scope(["bogus"]) is None

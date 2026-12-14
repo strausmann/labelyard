@@ -94,7 +94,11 @@ class InboxItem(SQLModel, table=True):
 
 
 class InboxImage(SQLModel, table=True):
-    """The finished image of an image line; deleted with its line (``ON DELETE CASCADE``)."""
+    """The finished image of an image line; deleted with its line (``ON DELETE CASCADE``).
+
+    ``item_id`` is unique: a line owns at most one image, enforced by the database and not only
+    by the writer in ``app.inbox.service``.
+    """
 
     __tablename__ = "inbox_images"
     __table_args__ = (
@@ -104,7 +108,10 @@ class InboxImage(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     item_id: UUID = Field(
         sa_column=Column(
-            ForeignKey("inbox_items.id", ondelete="CASCADE"), nullable=False, index=True
+            ForeignKey("inbox_items.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+            index=True,
         )
     )
     data: bytes = Field(sa_column=Column(LargeBinary, nullable=False))

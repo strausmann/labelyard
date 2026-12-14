@@ -27,6 +27,7 @@ from app.models.inbox import InboxImage, InboxItem, InboxState
 from app.settings_store import SettingsStore
 from PIL import Image
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -218,6 +219,27 @@ async def test_png_image_line_is_stored_with_its_image(session: AsyncSession) ->
     assert image.data == line.data and image.mime == "image/png"
     assert (image.width_px, image.height_px) == (4, 3)
     assert image.size_bytes == len(line.data) and image.sha256 == line.image.sha256
+
+
+async def test_a_line_owns_at_most_one_image_in_the_database(session: AsyncSession) -> None:
+    await add_image_line(session, _image_line(), limits=LIMITS, now=NOW)
+    (item,) = await _items(session)
+    raw = _png(99)
+    extra = check_image(raw)
+    session.add(
+        InboxImage(
+            item_id=item.id,
+            data=raw,
+            mime=extra.mime,
+            width_px=extra.width_px,
+            height_px=extra.height_px,
+            sha256=extra.sha256,
+            size_bytes=extra.size_bytes,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        await session.flush()
+    await session.rollback()
 
 
 async def test_image_identity_is_hash_and_medium_key(session: AsyncSession) -> None:
