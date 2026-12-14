@@ -158,10 +158,16 @@ test.describe.serial("print rules", () => {
     await page.evaluate(() => localStorage.setItem("lph.lang", "de"));
     try {
       await seedInbox(page.request, [{ app: "grocy", ref: "7", title: "Mehl", primaryId: "7" }]);
-      for (const path of ["/settings/rules/grocy/new", "/settings/rules/test", "/inbox"]) {
+      // A known German control per page: without it the test would pass in English too (if `lph.lang` were not honoured).
+      const german: Array<[string, () => Locator]> = [
+        ["/settings/rules/grocy/new", () => page.getByRole("button", { name: "Regel speichern" })],
+        ["/settings/rules/test", () => page.getByRole("button", { name: "Test ausführen" })],
+        ["/inbox", () => page.getByRole("checkbox", { name: "Alle Zeilen auswählen" })],
+      ];
+      for (const [path, marker] of german) {
         await page.goto(path);
         await expect(page.getByRole("main")).toBeVisible();
-        await page.waitForLoadState("networkidle");
+        await expect(marker(), `${path} is shown in German`).toBeVisible();
         const width = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
         expect(width.scroll, `${path} in German fits ${width.inner} px`).toBeLessThanOrEqual(width.inner);
       }
