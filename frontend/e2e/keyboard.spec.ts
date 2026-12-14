@@ -4,6 +4,7 @@
 import type { Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 // Acceptance 23, keyboard only: on every page of the sheet archive work, at 360 px in both
 // languages, Tab alone reaches every control in the content, each focused control shows a ring,
@@ -111,6 +112,7 @@ test.describe.serial("keyboard only", () => {
     printer = await printerId(page);
   });
   test.afterAll(async () => {
+    await clearInbox(page.request);
     await page.context().close();
   });
 
@@ -125,7 +127,7 @@ test.describe.serial("keyboard only", () => {
     ["sheet detail, 189 cells", () => `/sheets/${EDGE}`, /L4731-0001/],
     ["calibration", () => `/calibration?printer=${printer}&tray=main-tray`, /Calibration|Kalibrierung/, /Sheet type|Bogentyp/],
     ["printer", () => `/printers/${printer}`, /.+/],
-    ["cart onto a sheet", () => `/cart?sheet=${PARTLY_USED}`, /.+/, /Sheet type|Bogentyp/],
+    ["print inbox onto a sheet", () => `/inbox?sheet=${PARTLY_USED}`, /.+/, /Sheet type|Bogentyp/],
   ];
 
   for (const lang of ["en", "de"] as const) {
@@ -133,15 +135,11 @@ test.describe.serial("keyboard only", () => {
       test(`${name}, ${lang} at 360 px: Tab reaches every control, each with a visible ring`, async () => {
         await setLanguage(page, lang);
         await page.setViewportSize({ width: 360, height: 780 });
-        if (name === "cart onto a sheet") {
-          // The cart holds three Grocy labels and the page printer is the chosen one (own browser context: nothing leaks to other specs).
-          await page.evaluate(
-            ([id]) => {
-              localStorage.setItem("lph.printer", String(id));
-              localStorage.setItem("lph.cart", JSON.stringify([{ app: "grocy", id: "7", name: "Flour", content_type: "qr_two_lines", copies: 3 }]));
-            },
-            [printer] as const,
-          );
+        if (name === "print inbox onto a sheet") {
+          // The inbox holds a Grocy label (three copies) and the page printer is the chosen one. The inbox is on the hub, the
+          // selection and the printer choice in this browser context (nothing leaks to other specs). All lines start selected.
+          await page.evaluate((id) => localStorage.setItem("lph.printer", String(id)), printer);
+          await seedInbox(page.request, [{ title: "Flour", primaryId: "7", qrPayload: "https://example.invalid/grocy/7", copies: 3 }]);
         }
         await page.goto(path());
         await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeVisible();

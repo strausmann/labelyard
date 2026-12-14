@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, mainKey } from "./fixtures";
 
@@ -40,6 +41,9 @@ export async function seedInbox(request: APIRequestContext, lines: SeedLine[]): 
         layout: { kind: "content_type", content_type: l.contentType ?? "qr_two_lines" },
         data: { title: l.title, primary_id: l.primaryId ?? "7", ...(l.qrPayload ? { qr_payload: l.qrPayload } : {}) },
         copies: l.copies ?? 1,
+        // A key of its own: an identical keyless add within seconds is answered as a duplicate of the first and writes nothing,
+        // which would swallow a second seed of the same lines after a clear.
+        idempotency_key: randomUUID(),
       })),
     },
   });
