@@ -8,6 +8,7 @@ Keys and addresses are invented; key-shaped values are built at runtime.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -222,6 +223,10 @@ async def _page_job(state: str, *, code: str | None, cells: list[int]) -> UUID:
         return job.id
 
 
+# The lifespan's periodic tasks (``CleanupTask.start``): their statements belong to no request.
+_BACKGROUND_TASKS = frozenset({"job-cleanup", "job-memory-evict"})
+
+
 async def _statements_of(hub: Hub, admin: dict[str, str]) -> int:
     """How many SQL statements one list request runs."""
     import app.db.engine as engine_module
@@ -229,6 +234,12 @@ async def _statements_of(hub: Hub, admin: dict[str, str]) -> int:
     seen: list[str] = []
 
     def count(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
+        # The lifespan's cleanup loop runs its first purge (it prunes the call log) on its own
+        # schedule, so it can land inside the window of whichever request is counted: that is
+        # not a cost of the list. The loops are told apart by the task that runs them.
+        task = asyncio.current_task()
+        if task is not None and task.get_name() in _BACKGROUND_TASKS:
+            return
         seen.append(statement)
 
     from sqlalchemy import event
