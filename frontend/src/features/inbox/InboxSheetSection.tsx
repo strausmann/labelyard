@@ -271,7 +271,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                   data-cell-row={r.cell}
                   aria-current={pinnedCell === r.cell ? "true" : undefined}
                   data-active={active === r.cell ? "true" : undefined}
-                  className={`flex min-h-11 w-full min-w-0 items-baseline gap-2 rounded-r2 px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors duration-150 ${pinnedCell === r.cell ? "bg-sunken outline outline-2 outline-link" : active === r.cell ? "bg-sunken outline-dashed outline-1 outline-link" : ""}`}
+                  className={`flex min-h-11 w-full min-w-0 items-baseline gap-2 rounded-r2 px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-link ${pinnedCell === r.cell ? "bg-sunken outline outline-2 outline-link" : active === r.cell ? "bg-sunken outline-dashed outline-1 outline-link" : ""}`}
                   onPointerEnter={() => setActive(r.cell)}
                   onPointerLeave={() => setActive(null)}
                   onFocus={() => setActive(r.cell)}
