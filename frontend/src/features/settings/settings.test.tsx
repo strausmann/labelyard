@@ -118,14 +118,22 @@ describe("Jobs: the print inbox block", () => {
     const block = await screen.findByRole("region", { name: "Print inbox" });
     const help = within(block).getByRole("list", { name: "What each choice does" });
     const items = within(help).getAllByRole("listitem");
-    expect(items.map((li) => li.textContent)).toEqual([
+    expect(items.map((li) => li.textContent?.replace(" (Current choice)", ""))).toEqual([
       "Stored data: Labels print from the data stored with each line. Nothing changes until you accept a refresh.",
       "Current data: Labels print with current data from the source. If the source does not answer, nothing is printed.",
       "Current data, stored as fallback: Labels print with current data from the source, or with the stored data if the source does not answer.",
     ]);
+    // The current choice is marked in words and by aria-current, not by colour alone, and the mark follows the choice.
+    const current = () => items.filter((li) => li.getAttribute("aria-current") === "true");
+    expect(current()).toHaveLength(1);
+    expect(current()[0]).toHaveTextContent("(Current choice)");
+    expect(items.filter((li) => li.textContent?.includes("Current choice"))).toHaveLength(1);
     // The stored value is the default; choosing another saves it.
     await userEvent.click(within(block).getByRole("button", { name: /Data when printing/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Stored data" }));
+    expect(items[0]).toHaveAttribute("aria-current", "true");
+    expect(items[0]).toHaveTextContent("Stored data (Current choice):");
+    expect(items.filter((li) => li.textContent?.includes("Current choice"))).toHaveLength(1);
     await userEvent.click(within(block).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({ values: { "inbox.freshness": "snapshot" } }));
   });

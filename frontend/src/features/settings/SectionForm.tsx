@@ -69,8 +69,15 @@ export function SectionForm({ views, fields }: { views: SettingView[]; fields: F
             {control}
             <ul aria-label={t`What each choice does`} className="flex flex-col gap-2 text-small text-ink-2">
               {Object.entries(field.choiceHelp).map(([choice, help]) => (
-                <li key={choice} data-current={choice === current || undefined} className={choice === current ? "text-ink" : undefined}>
+                // Not by colour alone: the current choice also carries a bar and the words "Current choice".
+                <li
+                  key={choice}
+                  data-current={choice === current || undefined}
+                  aria-current={choice === current || undefined}
+                  className={choice === current ? "border-l-2 border-accent pl-2 text-ink" : "border-l-2 border-transparent pl-2"}
+                >
                   <strong className="font-bold">{field.choiceLabels?.[choice] ?? choice}</strong>
+                  {choice === current ? <span className="font-bold">{` (${t`Current choice`})`}</span> : null}
                   {": "}
                   {help}
                 </li>
