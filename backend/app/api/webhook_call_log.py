@@ -103,7 +103,8 @@ RECORDED_PATHS: Final[dict[str, _Route]] = {
 TEE_CAP_BYTES: Final = 256 * 1024  # a larger body is not parsed, so not stored
 PAYLOAD_CAP_BYTES: Final = 32 * 1024
 UNKEYED_PAYLOAD_CAP_BYTES: Final = 2 * 1024
-RESPONSE_CAP_BYTES: Final = 2 * 1024
+RESPONSE_CAP_BYTES: Final = 2 * 1024  # what is stored of the answer
+RESPONSE_PARSE_CAP_BYTES: Final = 32 * 1024  # what is read of it to redact it before the cut
 USER_AGENT_MAX: Final = 200
 RETENTION_DAYS: Final = 14
 MAX_KEYED_ROWS: Final = 2000
@@ -195,13 +196,27 @@ def _declared_length(headers: dict[bytes, bytes]) -> int | None:
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def _media_type(content_type: str) -> str:
+    """The media type alone: parameters (charset, boundary) are not stored."""
+    return hide_key_shapes(content_type.split(";", 1)[0].strip().lower())[:128]
+
+
 def _is_json_type(content_type: str) -> bool:
-    media = content_type.split(";", 1)[0].strip().lower()
+    media = _media_type(content_type)
     return media == "application/json" or media.endswith("+json")
 
 
 def _carries_key_or_no_credential(headers: dict[bytes, bytes]) -> bool:
-    """The I8 rule for a call refused before authentication finished."""
+    """The I8 rule for a call refused before authentication finished.
+
+    A call is recorded when it carries a hub key, or no credential at all. One carrying only a
+    session cookie, an ``Authorization`` header, the SSO header or the legacy user header is taken
+    for UI or proxy traffic and is not recorded.
+
+    Known trade-off, accepted: this is decided from headers nobody has verified yet, so an
+    anonymous caller can keep a refused call out of the log by adding such a header. The call is
+    refused as always; it is neither recorded nor counted in the unrecorded-calls summary row.
+    """
     if headers.get(KEY_HEADER):
         return True
     settings = get_settings()
@@ -230,16 +245,20 @@ def _reason_of(response: bytes) -> str | None:
 
 
 def _stored_response(raw: bytes, complete: bool) -> str | None:
-    """The hub's answer, redacted, at most 2 KiB."""
-    if not raw:
+    """The hub's answer, redacted, at most 2 KiB.
+
+    ``complete`` means the whole answer was read (up to ``RESPONSE_PARSE_CAP_BYTES``): a JSON
+    answer is then redacted as a document and only afterwards cut. An answer too large to read
+    whole is not stored (a cut JSON text cannot be redacted by key).
+    """
+    if not raw or not complete:
         return None
     text = raw.decode("utf-8", errors="replace")
-    if complete:
-        try:
-            redacted, _paths = redact_payload(json.loads(raw))
-            text = json.dumps(redacted, separators=(",", ":"), ensure_ascii=False)
-        except (ValueError, RecursionError):
-            pass
+    try:
+        redacted, _paths = redact_payload(json.loads(raw))
+        text = json.dumps(redacted, separators=(",", ":"), ensure_ascii=False)
+    except (ValueError, RecursionError):
+        pass
     return hide_key_shapes(text)[:RESPONSE_CAP_BYTES]
 
 
@@ -382,12 +401,12 @@ class WebhookCallLogMiddleware:
                 status = int(message["status"])
             elif message["type"] == "http.response.body":
                 body = message.get("body", b"")
-                room = RESPONSE_CAP_BYTES + 1 - len(answer)
+                room = RESPONSE_PARSE_CAP_BYTES + 1 - len(answer)
                 if room > 0:
                     answer.extend(body[:room])
                 if not message.get("more_body", False):
                     finished = time.monotonic()
-                    answer_complete = len(answer) <= RESPONSE_CAP_BYTES
+                    answer_complete = len(answer) <= RESPONSE_PARSE_CAP_BYTES
             await send(message)
 
         failed = False
@@ -410,7 +429,7 @@ class WebhookCallLogMiddleware:
                     body_complete=complete,
                     received=received,
                     overflow=overflow,
-                    answer=bytes(answer[:RESPONSE_CAP_BYTES]),
+                    answer=bytes(answer[:RESPONSE_PARSE_CAP_BYTES]),
                     answer_complete=answer_complete,
                 )
 
@@ -514,7 +533,7 @@ class WebhookCallLogMiddleware:
             user_agent=agent[:USER_AGENT_MAX] or None,
             authenticated=authenticated,
             key_id=key_id if isinstance(key_id, UUID) else None,
-            content_type=hide_key_shapes(content_type)[:128] or None,
+            content_type=_media_type(content_type) or None,
             body_bytes=size,
             body_size_class=_size_class(size) if size is not None else None,
             query=query[:512] or None,

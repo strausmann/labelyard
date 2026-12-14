@@ -693,3 +693,37 @@ async def test_budget_key_uses_the_ipv4_address_of_a_mapped_ipv6_address() -> No
     key = call_log._budget_key
     assert key("::ffff:198.51.100.1") != key("::ffff:198.51.100.2")
     assert key("::ffff:198.51.100.1") == key("198.51.100.1")
+
+
+async def test_only_the_media_type_is_stored_not_its_parameters(hub: Hub) -> None:
+    await hub.client.post(
+        LABEL,
+        content=b'{"product": "Oat milk"}',
+        headers={"Content-Type": "Application/JSON; charset=utf-8; boundary=abc"},
+    )
+    call = await _only_call()
+    assert call.content_type == "application/json"
+
+
+async def test_a_long_json_answer_is_redacted_before_it_is_cut(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer over 2 KiB is still parsed and redacted; only the stored text is cut."""
+    from app.api import webhook_call_log as log
+    from fastapi.responses import JSONResponse
+
+    path = "/api/v1/_long_answer"
+    monkeypatch.setitem(
+        log.RECORDED_PATHS, path, log._Route("long", None, "app.schemas.inbox:InboxAddRequest")
+    )
+
+    async def long_answer() -> JSONResponse:
+        return JSONResponse({"api_key": "sekret-value-never-stored", "pad": "x" * 4000})
+
+    hub.app.add_api_route(path, long_answer, methods=["POST"])
+    await hub.client.post(path, json={})
+    call = await _only_call()
+    assert call.response_body is not None
+    assert len(call.response_body) <= 2048
+    assert "sekret-value-never-stored" not in call.response_body
+    assert "[redacted]" in call.response_body
