@@ -98,7 +98,11 @@ test.describe.serial("pull to refresh", () => {
     await expect(grid).toBeVisible();
     // The grid really scrolls (otherwise the test would pass for the wrong reason).
     expect(await grid.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect(await app.page.evaluate(() => window.scrollY)).toBe(0);
+    // Opening the marking mode moves focus into the grid, and the browser may scroll it into view by a few pixels (28 px in
+    // CI, where the sheet's history made the page longer than the tall viewport). The pull must start at the top of the page,
+    // so the test puts it there and waits until it is, as the pending-write test below does; nothing about the pull changes.
+    await app.page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => app.page.evaluate(() => window.scrollY)).toBe(0);
     const box = (await grid.boundingBox())!;
     await mark(app.page);
     await drag(app.cdp, box.x + box.width / 2, box.y + 40, 200);
