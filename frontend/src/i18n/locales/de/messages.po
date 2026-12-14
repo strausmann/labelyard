@@ -19,6 +19,10 @@ msgstr "„Label jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen und
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
 msgstr "„Öffnen in“ erscheint, sobald für {sourceName} eine öffentliche Webadresse eingetragen ist."
 
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "(empty)"
+msgstr "(leer)"
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 #: src/features/calibration/guide/StillOff.tsx
 #: src/features/calibration/SuggestionCard.tsx
@@ -47,6 +51,11 @@ msgstr "{0, plural, one {# Feld als benutzt markiert} other {# Felder als benutz
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "{0, plural, one {# column} other {# columns}}"
 msgstr "{0, plural, one {# Spalte} other {# Spalten}}"
+
+#. placeholder {0}: summary.deleted
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# deleted at the source} other {# deleted at the source}}"
+msgstr "{0, plural, one {# an der Quelle gelöscht} other {# an der Quelle gelöscht}}"
 
 #. placeholder {0}: found.count
 #: src/features/settings/rules/RuleEditor.tsx
@@ -93,6 +102,16 @@ msgstr "{0, plural, one {# Etikett → Zellen {cells} auf {sheet}} other {# Etik
 msgid "{0, plural, one {# label} other {# labels}}"
 msgstr "{0, plural, one {# Etikett} other {# Etiketten}}"
 
+#. placeholder {0}: result.summary.errors
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# line could not be checked because of an error in the hub.} other {# lines could not be checked because of an error in the hub.}}"
+msgstr "{0, plural, one {# Zeile konnte wegen eines Fehlers im Hub nicht geprüft werden.} other {# Zeilen konnten wegen eines Fehlers im Hub nicht geprüft werden.}}"
+
+#. placeholder {0}: result.summary.no_source
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# line has no source to ask and is not counted as changed.} other {# lines have no source to ask and are not counted as changed.}}"
+msgstr "{0, plural, one {# Zeile hat keine Quelle, die sich fragen lässt, und zählt nicht als geändert.} other {# Zeilen haben keine Quelle, die sich fragen lässt, und zählen nicht als geändert.}}"
+
 #. placeholder {0}: result.kept_changed.length
 #. placeholder {0}: sent.keptChanged
 #: src/features/inbox/InboxPage.tsx
@@ -106,6 +125,11 @@ msgstr "{0, plural, one {# Zeile ist im Druck-Eingang geblieben, weil sie sich w
 #: src/features/sheets/CellPanel.tsx
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# Zeile} other {# Zeilen}}"
+
+#. placeholder {0}: summary.changed
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# of {total} changed} other {# of {total} changed}}"
+msgstr "{0, plural, one {# von {total} geändert} other {# von {total} geändert}}"
 
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx
@@ -407,6 +431,10 @@ msgstr "{complete} Messwerte"
 #: src/features/jobs/JobDetail.tsx
 msgid "{copyNo} of {copyTotal}"
 msgstr "{copyNo} von {copyTotal}"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "{count, plural, one {# field changed} other {# fields changed}}"
+msgstr "{count, plural, one {# Feld geändert} other {# Felder geändert}}"
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "{count, plural, one {# rule, checked in this order. The first one that fits a label decides.} other {# rules, checked in this order. The first one that fits a label decides.}}"
@@ -875,6 +903,10 @@ msgstr "{typeName} · wird mit deinem Namen gespeichert."
 msgid "{unconfirmed} unconfirmed"
 msgstr "{unconfirmed} unbestätigt"
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{unreachable, plural, one {# unreachable} other {# unreachable}}"
+msgstr "{unreachable, plural, one {# nicht erreichbar} other {# nicht erreichbar}}"
+
 #: src/features/sheets/SheetsPage.tsx
 msgid "{used} of {total} used"
 msgstr "{used} von {total} benutzt"
@@ -1187,6 +1219,15 @@ msgstr "über 1 = zu groß gedruckt"
 msgid "Above the cut"
 msgstr "Über dem Schnitt"
 
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Accept"
+msgstr "Übernehmen"
+
+#. placeholder {0}: flow.pending.length
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Accept all changes ({0})"
+msgstr "Alle Änderungen übernehmen ({0})"
+
 #: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Accepted"
@@ -1394,6 +1435,10 @@ msgstr "Legt Version {next} von {typeName} an, mit einer Änderungsnotiz, die Dr
 msgid "After a restart"
 msgstr "Nach einem Neustart"
 
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "After accepting"
+msgstr "Nach dem Übernehmen"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "After the first step"
 msgstr "Nach dem ersten Schritt"
@@ -1503,6 +1548,10 @@ msgstr "Ein anderes Gerät hat den Druck-Eingang zuerst geändert. Er wurde neu 
 msgid "Another device changed the print inbox first. It was reloaded; try again."
 msgstr "Ein anderes Gerät hat den Druck-Eingang zuerst geändert. Er wurde neu geladen; versuche es noch einmal."
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Another device is printing one of these lines. Nothing was written. Try again in a moment."
+msgstr "Ein anderes Gerät druckt gerade eine dieser Zeilen. Es wurde nichts geschrieben. Versuch es gleich noch einmal."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Another device is printing some of these lines right now. Wait a moment, then try again."
 msgstr "Ein anderes Gerät druckt gerade einige dieser Zeilen. Warte einen Moment und versuche es dann noch einmal."
@@ -1510,6 +1559,10 @@ msgstr "Ein anderes Gerät druckt gerade einige dieser Zeilen. Warte einen Momen
 #: src/features/inbox/InboxPage.tsx
 msgid "Another device is printing these lines."
 msgstr "Ein anderes Gerät druckt diese Zeilen gerade."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Another refresh is running. Try again in a moment."
+msgstr "Eine andere Aktualisierung läuft gerade. Versuch es gleich noch einmal."
 
 #: src/features/archive/CatalogTab.tsx
 msgid "Another type already uses the code prefix of this entry. Add it with a new prefix:"
@@ -2091,6 +2144,14 @@ msgstr "Zertifikatsprüfung"
 msgid "Change colour"
 msgstr "Farbe ändern"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Changed"
+msgstr "Geändert"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Changed fields"
+msgstr "Geänderte Felder"
+
 #. placeholder {0}: entry.revision
 #: src/features/archive/CatalogTab.tsx
 msgid "Changed here; the catalog has a newer version ({0})."
@@ -2099,6 +2160,10 @@ msgstr "Hier geändert; der Katalog hat eine neuere Version ({0})."
 #: src/features/archive/TypeVersions.tsx
 msgid "Changed measurements"
 msgstr "Geänderte Maße"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Changed: show the changes of {name}"
+msgstr "Geändert: Änderungen von {name} zeigen"
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Charge cycles"
@@ -2320,6 +2385,7 @@ msgid "Clients"
 msgstr "Clients"
 
 #: src/features/archive/ImportDialog.tsx
+#: src/features/inbox/refresh/DiffView.tsx
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/search/SearchDialog.tsx
@@ -2712,6 +2778,10 @@ msgstr "Diesen Typ löschen?"
 msgid "Delete type"
 msgstr "Typ löschen"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Deleted at source"
+msgstr "An der Quelle gelöscht"
+
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Deletes discarded sheets with their cells for good. Their codes are never given out again; jobs that printed on them stay in the history."
 msgstr "Löscht verworfene Bögen samt ihren Zellen endgültig. Die Codes werden nie wieder vergeben; Aufträge, die auf sie gedruckt haben, bleiben im Verlauf."
@@ -2872,6 +2942,7 @@ msgstr "Nicht drucken."
 msgid "Does not fit"
 msgstr "Passt nicht"
 
+#: src/features/inbox/refresh/RefreshBar.tsx
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
@@ -2933,6 +3004,7 @@ msgstr "Neu zeichnen"
 msgid "Drawing the label took too long."
 msgstr "Das Zeichnen des Etiketts hat zu lange gedauert."
 
+#: src/features/inbox/refresh/DiffView.tsx
 #: src/features/lookup/ItemPreview.tsx
 #: src/features/lookup/LabelPreview.tsx
 #: src/features/sheets/CellPanel.tsx
@@ -3155,6 +3227,10 @@ msgstr "Jede Kalibrier-, Kontroll- und Probeseite hat eine Laufnummer. Ein erneu
 msgid "Every call to a hub webhook, rejected ones too: when, from where, what it carried, what the hub did with it, and what became of the label. Kept 14 days or 2,000 calls. Keys and tokens are never stored."
 msgstr "Jeder Aufruf eines Webhooks des Hubs, auch abgelehnte: wann, woher, was er enthielt, was der Hub damit gemacht hat und was aus dem Label wurde. Aufbewahrt werden 14 Tage oder 2.000 Aufrufe. Schlüssel und Token werden nie gespeichert."
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Every change is decided. Accepted lines use the new data, the others keep their stored data."
+msgstr "Jede Änderung ist entschieden. Übernommene Zeilen nutzen die neuen Daten, die anderen behalten ihre gespeicherten."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Every crossing should be within 0.5 mm of the cut."
 msgstr "Jede Kreuzung sollte höchstens 0,5 mm neben dem Schnitt liegen."
@@ -3248,6 +3324,10 @@ msgstr "Weniger Exemplare"
 #: src/features/inbox/InboxLine.tsx
 msgid "Fewer copies of {name}"
 msgstr "Weniger Kopien von {name}"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Field"
+msgstr "Feld"
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Filament name"
@@ -3984,6 +4064,10 @@ msgstr "gerade eben"
 msgid "Just now"
 msgstr "Gerade eben"
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Keep all"
+msgstr "Alle behalten"
+
 #: src/features/settings/integrations/useUnsavedGuard.tsx
 msgid "Keep editing"
 msgstr "Weiter bearbeiten"
@@ -4000,6 +4084,10 @@ msgstr "Behalten"
 #: src/features/settings/SettingField.tsx
 msgid "Keep saved value"
 msgstr "Gespeicherten Wert behalten"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Keep stored data"
+msgstr "Gespeicherte Daten behalten"
 
 #: src/features/printers/PrinterDetail.tsx
 msgid "Keep them"
@@ -4072,6 +4160,14 @@ msgstr "Etikett {first} (Z{row} S{col})"
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "label {first} (row {row}, column {col})"
 msgstr "Etikett {first} (Zeile {row}, Spalte {col})"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Label after accepting"
+msgstr "Etikett nach dem Übernehmen"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Label as stored"
+msgstr "Etikett wie gespeichert"
 
 #: src/features/printers/printConfirmation.ts
 msgid "Label counter"
@@ -5757,6 +5853,10 @@ msgstr "Nur von Hand markierte Zellen lassen sich zurücksetzen."
 msgid "Only cells you marked by hand can be un-marked. Labels a job printed stay used."
 msgstr "Nur Zellen, die du von Hand markiert hast, lassen sich zurücksetzen. Von einem Auftrag gedruckte Etiketten bleiben belegt."
 
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Only changed fields are listed."
+msgstr "Es sind nur geänderte Felder aufgeführt."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Only needed when the check is off by more than 0.5 mm. Print it onto a real sheet of labels (the sheet is used up); it is always printed without correction."
 msgstr "Nur nötig, wenn die Kontrolle mehr als 0,5 mm abweicht. Drucke sie auf einen echten Etikettenbogen (der Bogen ist danach verbraucht); sie wird immer ohne Korrektur gedruckt."
@@ -6132,6 +6232,10 @@ msgstr "PDF auf {pageSize}, Medientyp Etiketten, keine Skalierung"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "PDF printing"
 msgstr "PDF-Druck"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Pick a tape printer to see the label before and after."
+msgstr "Wähle einen Bandrucker, um das Etikett davor und danach zu sehen."
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Pitch"
@@ -6586,6 +6690,14 @@ msgstr "Zum Drucken auf einen Bogen ist ein Druck- oder Admin-Schlüssel nötig.
 msgid "Printing the sheet code…"
 msgstr "Der Bogencode wird gedruckt …"
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Printing uses the data stored when each line was added and never asks the source. Refreshing is the only way data changes."
+msgstr "Gedruckt wird mit den Daten, die beim Hinzufügen jeder Zeile gespeichert wurden; die Quelle wird nie gefragt. Aktualisieren ist der einzige Weg, wie sich Daten ändern."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Printing uses the data stored when each line was added, and never asks the source."
+msgstr "Gedruckt wird mit den Daten, die beim Hinzufügen jeder Zeile gespeichert wurden; die Quelle wird nie gefragt."
+
 #: src/features/sheets/cellRecord.tsx
 msgctxt "cell content"
 msgid "Printing…"
@@ -6912,6 +7024,27 @@ msgstr "Rechteck"
 #: src/features/printers/model.ts
 msgid "Red"
 msgstr "Rot"
+
+#: src/features/inbox/refresh/DiffView.tsx
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Refresh data"
+msgstr "Daten aktualisieren"
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Refreshed just now. Nothing was changed yet: each line keeps its stored data until you accept the new data."
+msgstr "Gerade aktualisiert. Noch wurde nichts geändert: Jede Zeile behält ihre gespeicherten Daten, bis du die neuen übernimmst."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Refreshing is the only way data changes: use “Refresh data”, look at the changes, then accept or keep each one."
+msgstr "Aktualisieren ist der einzige Weg, wie sich Daten ändern: Wähle „Daten aktualisieren“, sieh dir die Änderungen an und übernimm oder behalte jede einzeln."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Refreshing is the only way that data changes, and it needs a print key."
+msgstr "Aktualisieren ist der einzige Weg, wie sich diese Daten ändern, und dafür braucht es einen Druck-Schlüssel."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Refreshing…"
+msgstr "Aktualisiere …"
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Refused"
@@ -8044,6 +8177,10 @@ msgstr "Quellcode"
 msgid "Source name"
 msgstr "Name der Quelle"
 
+#: src/features/inbox/InboxLine.tsx
+msgid "Source unreachable"
+msgstr "Quelle nicht erreichbar"
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Spool"
 msgstr "Spule"
@@ -8178,6 +8315,14 @@ msgstr "Beim Drucker angehalten"
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Stored"
 msgstr "Gespeichert"
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "Stored data only"
+msgstr "Nur gespeicherte Daten"
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "Stored now"
+msgstr "Jetzt gespeichert"
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Success"
@@ -8594,6 +8739,10 @@ msgstr "Die Markierung der Zellen konnte nicht aufgehoben werden."
 msgid "The change could not be saved."
 msgstr "Die Änderung konnte nicht gespeichert werden."
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "The changes could not be accepted. Nothing was written."
+msgstr "Die Änderungen konnten nicht übernommen werden. Es wurde nichts geschrieben."
+
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "The check could not be run."
 msgstr "Die Prüfung konnte nicht ausgeführt werden."
@@ -8609,6 +8758,14 @@ msgstr "Die Kontrollmesswerte stehen im Protokoll dieses Bogentyps, unter Verlau
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "The check readings could not be recorded."
 msgstr "Die Kontrollmesswerte konnten nicht protokolliert werden."
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "The code is the same."
+msgstr "Der Code ist derselbe."
+
+#: src/features/inbox/refresh/DiffView.tsx
+msgid "The code on the label changes too."
+msgstr "Der Code auf dem Etikett ändert sich auch."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The code on this label names an address the hub keeps from your key, so only an admin key can print it again."
@@ -8666,6 +8823,10 @@ msgstr "Die aktuelle Korrektur dieses Fachs wird angewendet: dx {dx} mm, dy {dy}
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The cut between two rows."
 msgstr "Der Schnitt zwischen zwei Zeilen."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "The data could not be refreshed. The list is unchanged."
+msgstr "Die Daten konnten nicht aktualisiert werden. Die Liste ist unverändert."
 
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "The decision could not be saved. Try again."
@@ -8781,6 +8942,7 @@ msgid "The hub could not be reached."
 msgstr "Der Hub ist nicht erreichbar."
 
 #: src/features/inbox/errors.ts
+#: src/features/inbox/refresh/RefreshBar.tsx
 msgid "The hub could not be reached. Nothing was changed."
 msgstr "Der Hub ist nicht erreichbar. Es wurde nichts geändert."
 
@@ -8967,6 +9129,7 @@ msgstr "Das Etikett, wie es gespeichert wurde: {name}."
 msgid "The label could not be drawn for this tape."
 msgstr "Das Etikett ließ sich für dieses Band nicht zeichnen."
 
+#: src/features/inbox/refresh/DiffView.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "The label could not be drawn."
 msgstr "Das Etikett konnte nicht gezeichnet werden."
@@ -9303,6 +9466,10 @@ msgstr "Der Druck hat angehalten, bevor dieses Etikett gesendet wurde."
 #: src/features/jobs/jobErrorText.ts
 msgid "The print stopped while this label was being sent. It may or may not have printed."
 msgstr "Der Druck hat angehalten, während dieses Etikett gesendet wurde. Ob es gedruckt wurde, ist unklar."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "The print uses current data anyway (Settings › Print inbox). The refresh lets you look at the changes first."
+msgstr "Gedruckt wird ohnehin mit aktuellen Daten (Einstellungen › Druck-Eingang). Das Aktualisieren lässt dich die Änderungen vorher ansehen."
 
 #: src/features/calibration/HistoryPanel.tsx
 msgid "The printed pages could not be loaded."
@@ -10039,6 +10206,10 @@ msgstr "Das ist kein gültiges JSON. Prüf den Text, den du eingefügt hast."
 msgid "This item cannot be shown"
 msgstr "Dieser Eintrag kann nicht angezeigt werden"
 
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "This item changed since the refresh. Refresh again to see the current difference. Nothing was written."
+msgstr "Dieser Eintrag hat sich seit dem Aktualisieren geändert. Aktualisiere erneut, um den aktuellen Unterschied zu sehen. Es wurde nichts geschrieben."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "This item has no data for this layout."
 msgstr "Dieser Eintrag hat keine Daten für dieses Layout."
@@ -10082,6 +10253,10 @@ msgstr "Dieser Schlüssel darf den Druck-Eingang nicht ändern."
 #: src/features/archive/errors.ts
 msgid "This key may not do this."
 msgstr "Dieser Schlüssel darf das nicht."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "This key may not refresh the print inbox."
+msgstr "Dieser Schlüssel darf den Druck-Eingang nicht aktualisieren."
 
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "This key may not settle a device swap."
@@ -10197,6 +10372,10 @@ msgstr "Dieser Drucker ist möglicherweise ein anderes Gerät. Ein Admin muss da
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "This printer reports no trays, so it cannot print the ID label."
 msgstr "Dieser Drucker meldet keine Fächer und kann das ID-Etikett deshalb nicht drucken."
+
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "This refresh is too old. Refresh again to see the current data. Nothing was written."
+msgstr "Diese Aktualisierung ist zu alt. Aktualisiere erneut, um die aktuellen Daten zu sehen. Es wurde nichts geschrieben."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This rule says"
@@ -10593,6 +10772,7 @@ msgid "Unsupported roll loaded: {inline}"
 msgstr "Nicht unterstützte Rolle eingelegt: {inline}"
 
 #: src/features/inbox/InboxLine.tsx
+#: src/features/inbox/InboxPage.tsx
 msgid "Untitled"
 msgstr "Ohne Titel"
 

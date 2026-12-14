@@ -34,6 +34,10 @@ export interface InboxLineViewProps {
   layouts: readonly ContentType[] | null;
   /** Another device holds this line while it prints. */
   claimed: boolean;
+  /** What the last refresh found out about this line; null when there is none (or the change is decided). */
+  refreshed?: "changed" | "unavailable" | "deleted" | null;
+  /** Opens the changes of a `changed` line. */
+  onOpenChanges?: () => void;
   onToggle: () => void;
   onFocusRow: () => void;
   onCopies: (copies: number) => Promise<void>;
@@ -42,8 +46,8 @@ export interface InboxLineViewProps {
   onError: (error: unknown) => void;
 }
 
-function Badge({ tone, children }: { tone: "info" | "warn"; children: ReactNode }) {
-  const colour = tone === "warn" ? "bg-accent-soft text-ink" : "bg-info-soft text-link";
+function Badge({ tone, children }: { tone: "info" | "warn" | "bad"; children: ReactNode }) {
+  const colour = tone === "warn" ? "bg-accent-soft text-ink" : tone === "bad" ? "bg-bad/15 text-ink" : "bg-info-soft text-link";
   return <span className={`inline-flex min-h-6 items-center gap-1 rounded-full px-2.5 text-small font-bold ${colour}`}>{children}</span>;
 }
 
@@ -97,7 +101,7 @@ function Copies({ line, name, onCopies, onError }: { line: InboxLine; name: stri
 }
 
 /** One line of the print inbox. Upstream text (title, ids, origin) is rendered as text only. */
-export function InboxLineView({ line, selected, readOnly, tabbable, flag, layouts, claimed, onToggle, onFocusRow, onCopies, onLayout, onRemove, onError }: InboxLineViewProps) {
+export function InboxLineView({ line, selected, readOnly, tabbable, flag, layouts, claimed, refreshed = null, onOpenChanges, onToggle, onFocusRow, onCopies, onLayout, onRemove, onError }: InboxLineViewProps) {
   const { t } = useLingui();
   const appName = useAppName();
   const contentLabel = useContentTypeLabel();
@@ -114,7 +118,9 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const days = line.expires_in_days;
   const stored = line.layout?.kind === "content_type" ? String(line.layout.content_type) : null;
   const options = layouts !== null && !readOnly && !isImage ? layouts : null;
-  const tone = selected ? "border-link bg-info-soft" : isImage ? "border-line bg-sunken" : "border-line bg-surface";
+  const base = selected ? "bg-info-soft" : isImage ? "bg-sunken" : "bg-surface";
+  const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
+  const tone = `${edge} ${base}`;
 
   return (
     // The row's click is a mouse shortcut for its checkbox (arrow keys, Space and Tab live on the checkbox itself).
@@ -173,8 +179,20 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
             <RelativeTime iso={line.created_at} />
             {days > EXPIRY_BADGE_DAYS && <> · {plural(days, { one: "expires in # day", other: "expires in # days" })}</>}
           </span>
-          {(origin !== null || !line.snapshot_complete || (days <= EXPIRY_BADGE_DAYS) || isImage || claimed) && (
+          {(origin !== null || !line.snapshot_complete || (days <= EXPIRY_BADGE_DAYS) || isImage || claimed || refreshed !== null) && (
             <span className="flex flex-wrap items-center gap-1.5">
+              {refreshed === "changed" && (
+                <button
+                  type="button"
+                  aria-label={t`Changed: show the changes of ${name}`}
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full bg-info-soft px-2.5 text-small font-bold text-link focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link"
+                  onClick={onOpenChanges}
+                >
+                  <span aria-hidden="true">✎</span> {t`Changed`}
+                </button>
+              )}
+              {refreshed === "unavailable" && <Badge tone="warn">{t`Source unreachable`}</Badge>}
+              {refreshed === "deleted" && <Badge tone="bad">{t`Deleted at source`}</Badge>}
               {origin !== null && <Badge tone="info">{origin}</Badge>}
               {isImage && line.image && <Badge tone="info">{t`Image ${width} × ${height} px`}</Badge>}
               {!line.snapshot_complete && !isImage && <Badge tone="warn">{t`Incomplete`}</Badge>}

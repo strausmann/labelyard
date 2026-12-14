@@ -14,7 +14,7 @@ import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout, type LayoutOptions } from "../layout/ql";
 import { LabelPreview } from "../lookup/LabelPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
-import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isSpoolLabel, useContentTypeLabel } from "../lookup/apps";
+import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isLookupApp, isSpoolLabel, useAppName, useContentTypeLabel } from "../lookup/apps";
 import { type ContentType } from "../lookup/cart";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { notePrintError } from "../printers/coverRefusals";
@@ -26,6 +26,9 @@ import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxL
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { InboxSheetSection } from "./InboxSheetSection";
 import { useLinkedSheetPrinter } from "./linkedSheetPrinter";
+import { useRefreshFlow } from "./refresh/api";
+import { DiffView } from "./refresh/DiffView";
+import { RefreshBar, RefreshButton } from "./refresh/RefreshBar";
 import { distinctPreviews } from "./cartPreviews";
 import { useInboxErrorText } from "./errors";
 import { InboxLineView } from "./InboxLine";
@@ -126,6 +129,9 @@ export function InboxPage() {
   // A read key fills the inbox and selects, but may not print or change it: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
   const inbox = useInbox();
+  const appName = useAppName();
+  const refreshFlow = useRefreshFlow();
+  const [diff, setDiff] = useState<{ id: string; refreshId: string } | null>(null);
   const mutations = useInboxMutations();
   const printInbox = usePrintInbox();
   const lines = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
@@ -236,6 +242,13 @@ export function InboxPage() {
     if (headerRef.current) headerRef.current.indeterminate = someSelected;
   }, [someSelected, lines.length]);
 
+  // The changes of one line, opened from its badge; they close by themselves once the line is decided.
+  // A detail belongs to the refresh it was opened from: a later refresh does not bring an old one back.
+  const diffItem = diff === null || diff.refreshId !== refreshFlow.result?.refresh_id ? undefined : refreshFlow.pending.find((i) => i.item_id === diff.id);
+  const diffLine = diffItem === undefined ? undefined : lines.find((l) => l.id === diffItem.item_id);
+  // The two pictures are drawn for a tape: the chosen one, else any other tape printer (a sheet's cell needs a sheet type).
+  const renderPrinter = selected && !pagePrinter ? selected.id : (usable.find((p) => p.backend !== "ipp")?.id ?? null);
+
   const sent = outcome?.kind === "sent" ? outcome : null;
   const sentLabels = sent?.labels ?? 0;
   const failedText = outcome?.kind === "failed" && !claimed ? (outcome.error instanceof ApiError && outcome.error.code !== null && INBOX_PRINT_CODES.has(outcome.error.code) ? inboxErrorText(outcome.error) : errorText(outcome.error)) : null;
@@ -309,6 +322,8 @@ export function InboxPage() {
           </Button>
         </div>
       )}
+
+      {lines.length > 0 && <RefreshBar flow={refreshFlow} freshness={inbox.data?.freshness ?? ""} readOnly={readOnly} />}
 
       {lines.length === 0 && (!sheetPrinted || !pagePrinter) && inbox.data !== undefined && (
         <div className={`${PANEL} flex max-w-2xl flex-col gap-3 p-6`}>
@@ -405,6 +420,11 @@ export function InboxPage() {
                   </span>
                   <span className="font-bold">{t`${selection.selected.size} selected`}</span>
                   {!showBar && !sheetBar && clearSelection}
+                  {!readOnly && (
+                    <span className="ml-auto">
+                      <RefreshButton flow={refreshFlow} />
+                    </span>
+                  )}
                 </div>
                 <p className={`${HINT} m-0`}>
                   {plural(lines.length, { one: "# line", other: "# lines" })} · {plural(totalLabels, { one: "# label", other: "# labels" })} · {t`Select what to print. The selection stays on this device.`}
@@ -424,6 +444,8 @@ export function InboxPage() {
                         flag={flag && !flag.ok ? flagText(flag) : null}
                         layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
                         claimed={claimedIds.has(line.id)}
+                        refreshed={refreshFlow.badges.get(line.id) ?? null}
+                        onOpenChanges={() => setDiff({ id: line.id, refreshId: refreshFlow.result?.refresh_id ?? "" })}
                         onToggle={() => selection.toggle(line.id)}
                         onFocusRow={() => setActiveId(line.id)}
                         onCopies={(copies) => mutations.setCopies({ id: line.id, version: line.version }, copies)}
@@ -450,6 +472,17 @@ export function InboxPage() {
             />
           )}
         </div>
+      )}
+
+      {diffItem && diffLine && (
+        <DiffView
+          flow={refreshFlow}
+          item={diffItem}
+          name={diffLine.title ?? diffLine.snapshot?.title ?? diffLine.item_ref ?? t`Untitled`}
+          source={[isLookupApp(diffLine.source_app) ? appName(diffLine.source_app) : diffLine.source_app, diffLine.item_ref].filter(Boolean).join(" · ")}
+          printerKey={renderPrinter}
+          onClose={() => setDiff(null)}
+        />
       )}
 
       {/* Phone: the count, "Clear selection" and the print button stay in reach at the bottom, above the keyboard and the home indicator. */}
