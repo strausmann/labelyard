@@ -59,6 +59,7 @@ from app.inbox.claims import (
 )
 from app.inbox.layouts import InboxApiError
 from app.inbox.resolve import FALLBACK_ERRORS, LinePreviewCache, ResolvedLine, resolve_line
+from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxItemNotFoundError, lines_by_id
 from app.inbox.sheet_plan import Expansion, expand, next_sheet, placed_counts
 from app.integrations.links import preview_label_data, preview_qr_for
@@ -483,9 +484,13 @@ async def _settle(
     for attempt in (1, 2):
         try:
             result = await finish_print(session, claim_id, printed, job_ids=job_ids, bus=bus)
-        except Exception:
-            _log.exception(
-                "claim %s: the printed lines could not be removed (try %d)", claim_id, attempt
+        except Exception as exc:
+            log_failure(
+                _log,
+                "claim %s: the printed lines could not be removed (try %d)",
+                claim_id,
+                attempt,
+                exc=exc,
             )
             continue
         return result.kept_changed, []
@@ -522,8 +527,8 @@ async def _unwind(session: AsyncSession, claim_id: UUID, run: _Run, bus: Any) ->
     if run.queued_job_ids and run.expansion is not None:
         try:
             placed = await _queued_items(run.queued_job_ids)
-        except Exception:
-            _log.exception("claim %s: the queued pages could not be counted", claim_id)
+        except Exception as exc:
+            log_failure(_log, "claim %s: the queued pages could not be counted", claim_id, exc=exc)
             placed = 0
         if placed:
             await _settle(

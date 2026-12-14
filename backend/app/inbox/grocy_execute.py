@@ -40,6 +40,7 @@ from app.inbox.rules import (
     load_rule_set,
     resolve,
 )
+from app.inbox.safe_log import log_failure
 from app.inbox.service import (
     InboxLimits,
     NewLabelLine,
@@ -377,8 +378,9 @@ async def _unpark(
             labels=summary.labels,
             waiting=summary.waiting,
         )
-    except Exception:
-        logger.exception("the lines of a failed Grocy label could not be taken back")
+    except Exception as exc:
+        # Type names only: the original print error is chained to this one and can carry payload.
+        log_failure(logger, "the lines of a failed Grocy label could not be taken back", exc=exc)
 
 
 async def _versioned(session: AsyncSession, parks: list[tuple[UUID, str, int]]) -> list[_Added]:

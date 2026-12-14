@@ -52,6 +52,7 @@ from app.inbox.claims import (
 )
 from app.inbox.layouts import InboxApiError
 from app.inbox.resolve import ResolvedLine, resolve_line
+from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxLineError
 from app.inbox.snapshot import to_snapshot
 from app.schemas.content_type import ContentType
@@ -217,9 +218,10 @@ def _build(
 async def release_quietly(session: AsyncSession, claim_id: UUID, bus: Any) -> None:
     try:
         await release_claim(session, claim_id, bus=bus)
-    except Exception:
+    except Exception as exc:
         # The claim expires on its own (five minutes); the original error is what the caller sees.
-        _log.exception("claim %s could not be released", claim_id)
+        # Type names only: that original error is chained to this one and can carry payload.
+        log_failure(_log, "claim %s could not be released", claim_id, exc=exc)
 
 
 async def _settle(
@@ -243,9 +245,13 @@ async def _settle(
             result = await finish_print(
                 session, claim_id, printed, job_ids=[str(j) for j in job_ids], bus=bus
             )
-        except Exception:
-            _log.exception(
-                "claim %s: the printed lines could not be removed (try %d)", claim_id, attempt
+        except Exception as exc:
+            log_failure(
+                _log,
+                "claim %s: the printed lines could not be removed (try %d)",
+                claim_id,
+                attempt,
+                exc=exc,
             )
             continue
         return result.kept_changed, []
