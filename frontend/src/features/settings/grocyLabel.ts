@@ -84,18 +84,21 @@ export interface GrocyDefaultDraft {
   /** A printer slug; `""` is the first enabled tape printer. */
   printer: string;
   sheetType: string;
-  /** A content type; `""` is the hub's own layout choice. */
+  /** A content type; `""` is the hub's own layout choice, `KEEP_LAYOUT` a stored layout the form cannot show. */
   layout: string;
   copies: number;
 }
 
 export const MAX_DEFAULT_COPIES = 10;
 
+/** The draft value for a stored layout of another kind than `content_type`: unchanged, as opposed to `""` (cleared). */
+export const KEEP_LAYOUT = "__stored_layout__";
+
 export const draftOfDefault = (d: Decision): GrocyDefaultDraft => ({
   target: d.target,
   printer: d.printer ?? "",
   sheetType: d.sheet_type ?? "",
-  layout: typeof d.layout?.content_type === "string" ? d.layout.content_type : "",
+  layout: typeof d.layout?.content_type === "string" ? d.layout.content_type : d.layout ? KEEP_LAYOUT : "",
   copies: d.copies,
 });
 
@@ -105,7 +108,7 @@ export const defaultNeedsSheetType = (draft: GrocyDefaultDraft, printers: readon
 
 /**
  * The decision the draft says; what the form does not show (`cut`) stays as the server holds it. So does a layout the
- * form cannot show (another kind than `content_type`) until the user picks a content type or the hub's own choice.
+ * form cannot show (another kind than `content_type`, the draft says `KEEP_LAYOUT`) until the user picks a content type or the hub's own choice (`""`, which clears it).
  */
 export function decisionOfDraft(draft: GrocyDefaultDraft, base: Decision, printers: readonly LabelPrinter[] | null): Decision {
   return {
@@ -113,7 +116,7 @@ export function decisionOfDraft(draft: GrocyDefaultDraft, base: Decision, printe
     target: draft.target,
     printer: draft.target === "print_now" && draft.printer !== "" ? draft.printer : null,
     sheet_type: defaultNeedsSheetType(draft, printers) && draft.sheetType !== "" ? draft.sheetType : null,
-    layout: draft.layout === draftOfDefault(base).layout ? base.layout : draft.layout !== "" ? { kind: "content_type", content_type: draft.layout } : null,
+    layout: draft.layout === KEEP_LAYOUT ? base.layout : draft.layout !== "" ? { kind: "content_type", content_type: draft.layout } : null,
     copies: draft.copies,
   };
 }

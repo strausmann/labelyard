@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { SHEET_TYPE } from "../test-api";
-import { decisionOfDraft, defaultIssue, draftOfDefault, grocyConfigBlock, isLoopbackUrl, labelPrinterOptions, sameDraft } from "./grocyLabel";
+import { KEEP_LAYOUT, decisionOfDraft, defaultIssue, draftOfDefault, grocyConfigBlock, isLoopbackUrl, labelPrinterOptions, sameDraft } from "./grocyLabel";
 import type { Decision } from "./rules/api";
 
 describe("grocyConfigBlock", () => {
@@ -91,11 +91,13 @@ describe("the default decision", () => {
   it("keeps a stored layout of another kind until the form picks one", () => {
     const other = { ...stored, layout: { kind: "template", name: "tray" } } as unknown as Decision;
     const draft = draftOfDefault(other);
-    expect(draft.layout).toBe("");
+    expect(draft.layout).toBe(KEEP_LAYOUT);
     // Saving without touching the layout writes the stored one back.
     expect(decisionOfDraft({ ...draft, copies: 3 }, other, printers)).toMatchObject({ layout: { kind: "template", name: "tray" }, copies: 3 });
     // Picking a content type replaces it.
     expect(decisionOfDraft({ ...draft, layout: "qr_only" }, other, printers).layout).toEqual({ kind: "content_type", content_type: "qr_only" });
+    // Choosing the hub's own choice from a stored layout of another kind clears it (it never stays).
+    expect(decisionOfDraft({ ...draft, layout: "" }, other, printers).layout).toBeNull();
     // Choosing the hub's own choice from a stored content type clears it.
     expect(decisionOfDraft({ ...draftOfDefault(stored), layout: "" }, stored, printers).layout).toBeNull();
   });

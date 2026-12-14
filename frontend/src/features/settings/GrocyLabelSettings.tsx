@@ -22,6 +22,7 @@ import { SaveFeedback, useErrorText } from "./feedback";
 import {
   GROCY_LABEL_ENABLED_KEY,
   MAX_DEFAULT_COPIES,
+  KEEP_LAYOUT,
   decisionOfDraft,
   defaultIssue,
   defaultNeedsSheetType,
@@ -133,7 +134,8 @@ function DefaultFields({
   if (draft.sheetType !== "" && !active.some((type) => type.key === draft.sheetType)) typeOptions.push({ id: draft.sheetType, label: draft.sheetType, description: draft.sheetType });
   const printerOptions = labelPrinterOptions(printers, draft.printer, t`First enabled tape printer`, (slug) => t`${slug} (not available)`, { tape: t`Tape printers`, page: t`Page printers` });
   const layouts = source.layouts.map((l) => ({ id: l, label: contentType(l as ContentType) }));
-  if (draft.layout !== "" && !source.layouts.includes(draft.layout)) layouts.push({ id: draft.layout, label: draft.layout });
+  if (draft.layout === KEEP_LAYOUT) layouts.push({ id: KEEP_LAYOUT, label: t`Stored layout (kept as it is)` });
+  else if (draft.layout !== "" && !source.layouts.includes(draft.layout)) layouts.push({ id: draft.layout, label: draft.layout });
   const layoutOptions = [{ id: "", label: t`Hub default` }, ...layouts];
   return (
     <div className="flex flex-col gap-4">
