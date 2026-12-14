@@ -89,6 +89,8 @@ test.describe.serial("print inbox", () => {
   });
   test.afterEach(async () => {
     await resetPagePrinter(one);
+    // The renamed source of a refresh test must not reach later tests or files, whatever happened inside the test.
+    await one.request.post(`${MAIN.url}/__e2e/lookup/reset`);
   });
 
   /** One Grocy label the way Grocy's webhook sends it. */

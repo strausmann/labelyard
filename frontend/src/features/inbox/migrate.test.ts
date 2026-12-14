@@ -97,6 +97,16 @@ describe("migrateLocalCart", () => {
     expect(importBody(calls)).toHaveLength(1);
   });
 
+  it("a 401 keeps the whole cart, reports failed and sends nothing more", async () => {
+    seed();
+    const { calls } = mockApi({ "POST /api/v1/inbox/import": () => respond(401, { detail: { error_code: "unauthorized", error_message: "Sign in." } }) });
+    expect(await migrateLocalCart(client())).toBe("failed");
+    expect(stored()).toEqual(lines);
+    expect(localStorage.getItem(DONE)).toBeNull();
+    expect(getMigrationNote()).toMatchObject({ count: 2, error: expect.anything() });
+    expect(importBody(calls)).toHaveLength(1);
+  });
+
   it("a duplicate answer counts as accepted", async () => {
     seed();
     mockApi({ "POST /api/v1/inbox/import": { revision: 2, results: [{ ...accepted(0), duplicate: true }, { ...accepted(1), duplicate: true }] } });

@@ -74,8 +74,8 @@ async function expectWithin(what: Locator, top: number, bottom: number, name: st
 }
 
 /** Fills the print inbox of the hub with `entries` lines of one label each. */
-const putInCart = (page: Page, entries: number) => seedInbox(page.request, numberedLines(entries));
-const emptyCart = (page: Page) => clearInbox(page.request);
+const putInInbox = (page: Page, entries: number) => seedInbox(page.request, numberedLines(entries));
+const emptyInbox = (page: Page) => clearInbox(page.request);
 
 type Box = { x: number; y: number; width: number; height: number };
 const intersects = (a: Box, b: Box) =>
@@ -170,7 +170,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
     await prepare({ name: "narrow", width: 320, height: 640 });
     await page.goto("/sheets");
     // The widest badge: more than 99 entries.
-    await putInCart(page, 120);
+    await putInInbox(page, 120);
     await page.reload();
     const header = page.locator("header");
     const cart = header.getByRole("link", { name: "Print inbox, 120 items" });
@@ -204,7 +204,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         expect(intersects(first.box, second.box), `${first.name} and ${second.name} do not overlap`).toBe(false);
       }
     });
-    await emptyCart(page);
+    await emptyInbox(page);
   });
 
   for (const mode of modes) {
@@ -373,7 +373,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
       test("with the search keyboard up the print inbox icon stays in sight", async () => {
         await prepare(mode);
         await page.goto("/sheets");
-        await putInCart(page, 3);
+        await putInInbox(page, 3);
         await page.reload();
         await focusSearch(mode);
         await keyboard(mode);
@@ -385,7 +385,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         const cart = page.locator("header").getByRole("link", { name: "Print inbox, 3 items" });
         await expect(cart).toBeVisible();
         await expectInSight(page, cart, "the cart icon");
-        await emptyCart(page);
+        await emptyInbox(page);
       });
 
       test("Discard sheet (a confirmation): its buttons are in sight", async () => {

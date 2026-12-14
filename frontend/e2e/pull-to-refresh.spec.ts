@@ -51,6 +51,10 @@ test.describe.serial("pull to refresh", () => {
     tab = await open(browser, false);
     app = await open(browser, true);
   });
+  // The sheet-grid test widens the viewport; every test ends on the phone size, even after a failure.
+  test.afterEach(async () => {
+    await app.page.setViewportSize(PHONE.viewport);
+  });
   test.afterAll(async () => {
     await tab.context.close();
     await app.context.close();
@@ -100,7 +104,6 @@ test.describe.serial("pull to refresh", () => {
     await drag(app.cdp, box.x + box.width / 2, box.y + 40, 200);
     await app.page.waitForTimeout(800);
     expect(await markerSurvives(app.page)).toBe(true);
-    await app.page.setViewportSize(PHONE.viewport);
   });
 
   test("installed app: a pull with the menu open does not reload", async () => {

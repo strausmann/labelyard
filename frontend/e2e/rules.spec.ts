@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
-import { clearInbox } from "./inbox-seed";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
@@ -149,6 +149,26 @@ test.describe.serial("print rules", () => {
     await expect(result).toBeVisible();
     await expect(result.getByText("Nothing was printed or stored")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the tester does not scroll sideways").toBe(true);
+  });
+
+  // jsdom has no layout, so the unit tests can only look at class names. In German, the longest words of the editor, the
+  // tester and the inbox line must not push the page past a 390 px phone: measured here, in the browser.
+  test("rules: German texts do not scroll the editor, the tester or an inbox line sideways at 390 px", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => localStorage.setItem("lph.lang", "de"));
+    try {
+      await seedInbox(page.request, [{ app: "grocy", ref: "7", title: "Mehl", primaryId: "7" }]);
+      for (const path of ["/settings/rules/grocy/new", "/settings/rules/test", "/inbox"]) {
+        await page.goto(path);
+        await expect(page.getByRole("main")).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        const width = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+        expect(width.scroll, `${path} in German fits ${width.inner} px`).toBeLessThanOrEqual(width.inner);
+      }
+    } finally {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+      await clearInbox(page.request);
+    }
   });
 
   test("rules: the webhook log and a call stay usable on a short viewport", async () => {
