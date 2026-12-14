@@ -119,7 +119,7 @@ test.describe.serial("settings", () => {
       const defaults = page.getByRole("region", { name: "Default" });
       await expect(page.getByRole("region", { name: "Lines for Grocy's config.php" })).toContainText("/api/v1/webhook/grocy/label?token=<print-key>");
       // The rules are read only here; editing them happens on the rules page.
-      await expect(page.getByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules");
+      await expect(page.getByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules?integration=grocy");
 
       await panel.getByText("Print Grocy's labels", { exact: true }).click();
       await printNow(defaults);
