@@ -14,12 +14,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col
 
 from app.models.inbox import InboxIdempotency
 from app.models.webhook_call import WebhookCall
@@ -69,24 +68,29 @@ async def settle(
     return len(rows)
 
 
+_NAMING_CHUNK = 500
+"""Ids per statement: far below SQLite's bound-parameter limit."""
+
+_NAMES_ANY = text(
+    "CASE WHEN json_type(webhook_calls.inbox_item_ids) = 'array' "
+    "THEN EXISTS (SELECT 1 FROM json_each(webhook_calls.inbox_item_ids) "
+    "WHERE json_each.value IN :wanted) ELSE 0 END"
+).bindparams(bindparam("wanted", expanding=True))
+
+
 async def _calls_naming(session: AsyncSession, wanted: set[str]) -> list[WebhookCall]:
     """The call records whose ``inbox_item_ids`` name any of ``wanted``.
 
-    At most a couple of thousand rows (the log's retention cap): the id lists are filtered here,
-    which works the same on every database, instead of querying inside a JSON column.
+    The database matches the id lists (``json_each``), so only the rows that name a line are
+    loaded, not the id list of every record. A column that is not a JSON array matches nothing.
     """
-    candidates = (
-        await session.execute(select(col(WebhookCall.id), col(WebhookCall.inbox_item_ids)))
-    ).all()
-    hit = [
-        row_id
-        for row_id, ids in candidates
-        if isinstance(ids, list) and wanted.intersection(i for i in ids if isinstance(i, str))
-    ]
-    if not hit:
-        return []
-    rows = await session.execute(select(WebhookCall).where(col(WebhookCall.id).in_(hit)))
-    return list(rows.scalars().all())
+    ordered = sorted(wanted)
+    found: dict[Any, WebhookCall] = {}
+    for start in range(0, len(ordered), _NAMING_CHUNK):
+        chunk = ordered[start : start + _NAMING_CHUNK]
+        rows = await session.execute(select(WebhookCall).where(_NAMES_ANY.bindparams(wanted=chunk)))
+        found.update({row.id: row for row in rows.scalars()})
+    return list(found.values())
 
 
 async def note_settled(

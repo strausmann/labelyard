@@ -266,3 +266,21 @@ async def test_a_database_error_on_the_log_never_blocks_settling(session: AsyncS
 async def _only_item(session: AsyncSession) -> InboxItem:
     session.expire_all()
     return (await session.execute(select(InboxItem))).scalars().one()
+
+
+async def test_calls_naming_matches_in_the_database_across_chunks(session: AsyncSession) -> None:
+    from uuid import uuid4
+
+    from app.inbox.settlements import _calls_naming
+
+    item_id = await _park(session)
+    named = await _call(session, item_id)
+    await _call(session, uuid4())  # names another line
+    other = WebhookCall(route="inbox/items", http_status=201, inbox_item_ids=[], authenticated=True)
+    other.inbox_item_ids = "not-a-list"  # type: ignore[assignment]
+    session.add(other)
+    await session.commit()
+    wanted = {str(uuid4()) for _ in range(1200)} | {str(item_id)}  # three chunks
+    rows = await _calls_naming(session, wanted)
+    assert [r.id for r in rows] == [named]
+    assert await _calls_naming(session, set()) == []
