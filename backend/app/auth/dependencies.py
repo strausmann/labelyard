@@ -42,6 +42,7 @@ from app.api.webhook_call_log import publish_auth
 from app.auth import csrf
 from app.auth import sessions as ui_sessions
 from app.auth.key_generator import KEY_PREFIX_LENGTH, key_prefix
+from app.auth.scopes import SCOPE_ORDER
 from app.auth.verifier import verify_api_key_async
 from app.config import Settings, get_settings
 from app.db.session import get_session
@@ -65,9 +66,9 @@ def _loggable(value: str) -> str:
 # Header schema — auto_error=False so we can fall through to other paths
 _api_key_header = APIKeyHeader(name="X-Label-Hub-Key", auto_error=False)
 
-# Scope levels, lowest first. This tuple is the single place a level is named: ``Scope``, the
-# hierarchy and the effective-scope lookup are all derived from it.
-_SCOPE_ORDER: tuple[str, ...] = ("inbox", "read", "print", "admin")
+# Scope levels, lowest first. ``app.auth.scopes`` is the single place a level is named: ``Scope``,
+# the hierarchy and the effective-scope lookup are all derived from it.
+_SCOPE_ORDER: tuple[str, ...] = SCOPE_ORDER
 
 Scope = Literal["inbox", "read", "print", "admin"]
 
