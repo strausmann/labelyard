@@ -41,4 +41,26 @@ describe("Access keys: scope inbox", () => {
     const post = [...calls].reverse().find((c) => c.method === "POST" && c.path === "/api/v1/admin/api-keys");
     expect(JSON.parse(post?.body ?? "{}")).toMatchObject({ name: "Intake", scopes: ["inbox"] });
   });
+
+  it("offers the printer choice only for a key that can print", async () => {
+    const { form } = await openForm();
+    // The default scope is read, which cannot print.
+    expect(within(form).queryByRole("radio", { name: "Only these printers" })).toBeNull();
+    await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
+    expect(within(form).getByRole("radio", { name: "Only these printers" })).toBeVisible();
+    await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
+    await userEvent.click(within(form).getByRole("checkbox", { name: "read" }));
+    await userEvent.click(within(form).getByRole("checkbox", { name: "inbox" }));
+    expect(within(form).queryByRole("radio", { name: "Only these printers" })).toBeNull();
+  });
+
+  it("says inbox is already included once it is ticked with a higher scope", async () => {
+    const { form } = await openForm();
+    const box = within(form).getByRole("checkbox", { name: "inbox" });
+    expect(box).toHaveAccessibleDescription("Can add items to the print inbox");
+    await userEvent.click(box);
+    expect(box).toHaveAccessibleDescription("Can add items to the print inbox. The other scopes you ticked include it already.");
+    await userEvent.click(within(form).getByRole("checkbox", { name: "read" }));
+    expect(box).toHaveAccessibleDescription("Can add items to the print inbox");
+  });
 });

@@ -10,7 +10,7 @@ import { StatusBadge } from "../../shell/StatusBadge";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import { useAdminPrinters, useApiKeyAdmin, useApiKeys, useSaveSettings, type ApiKey, type SettingView } from "./api";
 import { KeyPrinterChoice } from "./KeyPrinterChoice";
-import { createBody, onlyKnownPrinters, printerNames, restrictionOf, type Restriction } from "./keyPrinters";
+import { canPrint, createBody, onlyKnownPrinters, printerNames, restrictionOf, type Restriction } from "./keyPrinters";
 import { CheckboxChoices, ModalDialog, TextInput } from "./controls";
 import { randomHex } from "../../api/randomId";
 import { useSettingsDraft } from "./draft";
@@ -62,13 +62,16 @@ function CreateKey({ onCreated }: { onCreated: (plaintext: string) => void }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["read"]);
   const [printers, setPrinters] = useState<Restriction>({ mode: "all", ids: [] });
+  // Every scope above inbox already includes it, so ticking both changes nothing: say so instead of staying silent.
+  const inboxRedundant = scopes.includes("inbox") && scopes.some((scope) => scope !== "inbox");
   const scopeOptions = SCOPES.map((id) => ({
     id,
     label: id,
-    description: id === "inbox" ? t`Can add items to the print inbox` : undefined,
+    description: id === "inbox" ? (inboxRedundant ? t`Can add items to the print inbox. The other scopes you ticked include it already.` : t`Can add items to the print inbox`) : undefined,
   }));
   const isAdmin = scopes.includes("admin");
-  const noPrinter = !isAdmin && printers.mode === "only" && printers.ids.length === 0;
+  const printing = canPrint(scopes);
+  const noPrinter = printing && !isAdmin && printers.mode === "only" && printers.ids.length === 0;
 
   return (
     <form
@@ -93,7 +96,7 @@ function CreateKey({ onCreated }: { onCreated: (plaintext: string) => void }) {
         <TextInput label={t`Key name`} value={name} onChange={setName} description={t`A name that tells you who uses it, for example “Kept”.`} />
         <CheckboxChoices label={t`Scopes`} value={scopes} options={scopeOptions} onChange={setScopes} />
       </div>
-      <KeyPrinterChoice value={printers} onChange={setPrinters} admin={isAdmin} />
+      {printing ? <KeyPrinterChoice value={printers} onChange={setPrinters} admin={isAdmin} /> : null}
       <div>
         <Button type="submit" isDisabled={name.trim() === "" || scopes.length === 0 || noPrinter || admin.create.isPending} className={PRIMARY_BUTTON}>
           {t`Create key`}
@@ -141,7 +144,7 @@ function KeyList() {
             {key.scopes.includes("admin") && key.allowed_printer_ids.length > 0 ? (
               <p className="basis-full text-small text-ink-2">{t`A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer.`}</p>
             ) : null}
-            {key.enabled && !key.scopes.includes("admin") && editing !== key.id ? (
+            {key.enabled && canPrint(key.scopes) && !key.scopes.includes("admin") && editing !== key.id ? (
               <Button aria-label={t`Printers for ${key.name}`} onPress={() => setEditing(key.id)} className={SECONDARY_BUTTON}>
                 {t`Printers`}
               </Button>

@@ -7,16 +7,20 @@ export interface Restriction {
   ids: string[];
 }
 
+/** Whether a key with these scopes can print at all: `print` and `admin` do, `inbox` and `read` never do. */
+export const canPrint = (scopes: readonly string[]): boolean => scopes.includes("print") || scopes.includes("admin");
+
 /** The stored list as a choice: an empty list means every printer. */
 export const restrictionOf = (allowed: readonly string[]): Restriction =>
   allowed.length === 0 ? { mode: "all", ids: [] } : { mode: "only", ids: [...allowed] };
 
 /**
  * The body of `POST /api/v1/admin/api-keys`. A printer list goes along only for a key limited to printers and never
- * with the admin scope: an admin key acts on every printer, and the hub refuses the list (422).
+ * with the admin scope or for a key without a printing scope: an admin key acts on every printer, and the hub refuses the list (422).
  */
 export function createBody(name: string, scopes: string[], restriction: Restriction): { name: string; scopes: string[]; allowed_printer_ids?: string[] } {
-  if (restriction.mode === "all" || scopes.includes("admin")) return { name, scopes };
+  // A key that cannot print has no printer list to keep, and an admin key acts on every printer.
+  if (restriction.mode === "all" || scopes.includes("admin") || !canPrint(scopes)) return { name, scopes };
   return { name, scopes, allowed_printer_ids: restriction.ids };
 }
 
