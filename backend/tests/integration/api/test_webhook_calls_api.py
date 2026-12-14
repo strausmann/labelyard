@@ -275,6 +275,8 @@ async def test_a_list_page_costs_the_same_statements_for_one_call_or_many(hub: H
     await _row(
         inbox_item_ids=[str(line)], job_ids=[str(await _page_job("done", code="A", cells=[1]))]
     )
+    # The first request pays one-off statements (key lookup, caches); count from the second.
+    assert (await hub.client.get(URL, headers=admin)).status_code == 200
     one = await _statements_of(hub, admin)
     for _ in range(8):
         extra = await seed_line("More")

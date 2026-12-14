@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.api.webhook_call_log import write_call_row
-from app.auth.dependencies import AuthContext
+from app.auth.dependencies import AuthContext, effective_scope, key_is_expired
 from app.inbox import execute
 from app.inbox.layouts import InboxApiError
 from app.models.api_key import ApiKey
@@ -108,13 +108,9 @@ async def check_key(session: AsyncSession, call: WebhookCall) -> None:
         raise ReplayNotAllowedError("The key of this call is not known any more.")
     if not key.enabled:
         raise ReplayNotAllowedError("The key of this call is disabled.")
-    if key.expires_at is not None:
-        expires = key.expires_at if key.expires_at.tzinfo else key.expires_at.replace(tzinfo=UTC)
-        if expires <= datetime.now(UTC):
-            raise ReplayNotAllowedError("The key of this call has expired.")
-    scopes = key.scopes or []
-    effective = next((s for s in ("admin", "print", "read", "inbox") if s in scopes), None)
-    if effective != "print":
+    if key_is_expired(key.expires_at):
+        raise ReplayNotAllowedError("The key of this call has expired.")
+    if effective_scope(key.scopes) != "print":
         raise ReplayNotAllowedError("The key of this call no longer has the print scope.")
     if key.allowed_printer_ids:
         raise ReplayNotAllowedError(

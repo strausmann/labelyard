@@ -29,6 +29,7 @@ import base64
 import hmac
 import logging
 from collections.abc import Callable, Coroutine, Hashable
+from datetime import UTC, datetime
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -106,6 +107,20 @@ class AuthContext(BaseModel):
     session_id: UUID | None = None
     rate_limit_per_minute: int | None = None
     """The key's limit; set for key and key-derived session contexts."""
+
+
+def effective_scope(key_scopes: list[str] | None) -> str | None:
+    """The strongest scope of a key (admin > print > read > inbox); ``None`` without a known one."""
+    scopes = key_scopes or []
+    return next((s for s in ("admin", "print", "read", "inbox") if s in scopes), None)
+
+
+def key_is_expired(expires_at: datetime | None) -> bool:
+    """Whether a key's expiry is past (a naive stored time is UTC); the check of every request."""
+    if expires_at is None:
+        return False
+    expires = expires_at if expires_at.tzinfo is not None else expires_at.replace(tzinfo=UTC)
+    return datetime.now(UTC) > expires
 
 
 def _scope_satisfies(key_scope: str, required_scope: str) -> bool:
@@ -308,17 +323,11 @@ async def _validate_api_key(
             detail={"error_code": "key_disabled", "error_message": "API key is disabled"},
         )
 
-    from datetime import UTC, datetime
-
-    if key_row.expires_at is not None:
-        expires = key_row.expires_at
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=UTC)
-        if datetime.now(UTC) > expires:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={"error_code": "key_expired", "error_message": "API key has expired"},
-            )
+    if key_is_expired(key_row.expires_at):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error_code": "key_expired", "error_message": "API key has expired"},
+        )
 
     try:
         key_matches = await verify_api_key_async(key_header, key_row.key_hash)
@@ -334,14 +343,9 @@ async def _validate_api_key(
 
     # Determine the effective scope from the key's scopes list.
     # admin > print > read > inbox; a key with no recognised scopes has no access.
-    key_scopes = key_row.scopes or []
-    effective_scope: str | None = None
-    for s in ["admin", "print", "read", "inbox"]:
-        if s in key_scopes:
-            effective_scope = s
-            break
+    scope = effective_scope(key_row.scopes)
 
-    if effective_scope is None:
+    if scope is None:
         # Key exists and bcrypt matched, but it has no valid scopes assigned.
         # Fail with 401 (not 403) — the key is structurally invalid, not just
         # insufficient for this endpoint.
@@ -354,7 +358,7 @@ async def _validate_api_key(
         )
 
     try:
-        scope_ok = _scope_satisfies(effective_scope, required_scope)
+        scope_ok = _scope_satisfies(scope, required_scope)
     except ValueError as exc:
         # Scope value from DB is not in the known hierarchy — treat as 401.
         raise HTTPException(
@@ -370,15 +374,13 @@ async def _validate_api_key(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
                 "error_code": "insufficient_scope",
-                "error_message": (
-                    f"Key has scope '{effective_scope}' but '{required_scope}' is required"
-                ),
+                "error_message": (f"Key has scope '{scope}' but '{required_scope}' is required"),
             },
         )
 
     # #281: refused before the rate-limit slot and the last-used write.
-    if effective_scope in refuse_scopes:
-        raise ScopeRefusedError(effective_scope)
+    if scope in refuse_scopes:
+        raise ScopeRefusedError(scope)
 
     # Rate limit check — after bcrypt verify to avoid info leak on exhaustion
     enforce_key_rate_limit(key_row.id, key_row.rate_limit_per_minute, key_row.name)
@@ -387,7 +389,7 @@ async def _validate_api_key(
     key_id = key_row.id
     key_rate_limit = key_row.rate_limit_per_minute
     # #283: an admin key acts on every printer; a list stored by an older version is ignored.
-    allowed_printer_ids = [] if effective_scope == "admin" else key_row.allowed_printer_ids or []
+    allowed_printer_ids = [] if scope == "admin" else key_row.allowed_printer_ids or []
 
     # Best-effort last-used update (don't fail auth if this errors)
     try:
@@ -398,7 +400,7 @@ async def _validate_api_key(
 
     return AuthContext(
         source="api-key",
-        scope=effective_scope,  # type: ignore[arg-type]
+        scope=scope,  # type: ignore[arg-type]
         api_key_id=key_id,
         ip=client_ip,
         allowed_printer_ids=allowed_printer_ids,
