@@ -1160,6 +1160,10 @@ msgid "A residual over 0.3 mm is marked: read that crossing again before you sav
 msgstr "A residual over 0.3 mm is marked: read that crossing again before you save."
 
 #: src/features/settings/rules/RuleTester.tsx
+msgid "A rule has a condition its property no longer supports, so it is skipped."
+msgstr "A rule has a condition its property no longer supports, so it is skipped."
+
+#: src/features/settings/rules/RuleTester.tsx
 msgid "A rule is never reached."
 msgstr "A rule is never reached."
 
@@ -7521,6 +7525,10 @@ msgstr "Rows"
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Rule"
 msgstr "Rule"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Rule {place} has a condition its property no longer supports, so it is skipped."
+msgstr "Rule {place} has a condition its property no longer supports, so it is skipped."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Rule {place} is never reached."

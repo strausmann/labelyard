@@ -115,6 +115,13 @@ describe("the rule tester", () => {
     expect(within(res).getByText("Rule 4 is never reached.")).toBeVisible();
   });
 
+  it("warns about a rule whose stored condition cannot be evaluated", async () => {
+    await open({ "POST /api/v1/print-rules/test": testerResult({ warnings: [{ code: "rule_unevaluable", rule_id: RULE_IDS.chore }] }) });
+    await run();
+    const res = await result();
+    expect(within(res).getByText("Rule 2 has a condition its property no longer supports, so it is skipped.")).toBeVisible();
+  });
+
   it("renders the skip result", async () => {
     await open({
       "POST /api/v1/print-rules/test": testerResult({

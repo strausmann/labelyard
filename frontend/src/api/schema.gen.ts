@@ -469,7 +469,7 @@ export interface paths {
         put?: never;
         /**
          * Check inbox lines against a printer's medium
-         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`.
+         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`. This is a pre-flight from the cached tape width: a printer that is offline now, a die-cut roll or a label too long for the tape passes the check and is refused at print time.
          */
         post: operations["check_lines_api_v1_inbox_check_post"];
         delete?: never;
@@ -8661,7 +8661,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "printer_disabled" | "printer_missing" | "sheet_type_unavailable" | "layout_unknown" | "rule_unreachable";
+            code: "printer_disabled" | "printer_missing" | "sheet_type_unavailable" | "layout_unknown" | "rule_unreachable" | "rule_unevaluable";
             /** Decision Index */
             decision_index?: number | null;
             /** Rule Id */
@@ -10372,16 +10372,7 @@ export interface operations {
                     "application/json": components["schemas"]["InboxRemoveResponse"];
                 };
             };
-            /** @description `inbox_item_not_found`. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SheetApiErrorResponse"];
-                };
-            };
-            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            /** @description `inbox_changed`: the current revision is in `error_detail`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10399,7 +10390,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            /** @description `invalid_request`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10461,6 +10452,33 @@ export interface operations {
             };
             /** @description `sheet_type_required` (a page printer) or an invalid body */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description A render of this key is in progress (`too-many-previews`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No render slot is free (`render-unavailable`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The render timed out (`render-timeout`) */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10641,7 +10659,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10650,16 +10668,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `body_too_large`: the body is larger than 256 KiB. */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SheetApiErrorResponse"];
-                };
-            };
-            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            /** @description `invalid_request`: `version` is missing or below 1. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10703,7 +10712,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11052,7 +11061,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description `not_changed`: a named line has no change to accept. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11157,7 +11166,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`. */
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11175,7 +11184,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            /** @description `invalid_request`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12114,24 +12123,6 @@ export interface operations {
                     "application/json": components["schemas"]["TesterResultRead"];
                 };
             };
-            /** @description `integration_not_found` or `rule_not_found`. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SheetApiErrorResponse"];
-                };
-            };
-            /** @description `rules_changed`: `error_detail.version` is the current version. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SheetApiErrorResponse"];
-                };
-            };
             /** @description `body_too_large`: the body is larger than 64 KiB. */
             413: {
                 headers: {
@@ -12141,7 +12132,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            /** @description `invalid_request` (the `error_detail.field` names the path), including an unknown integration. */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -1160,6 +1160,10 @@ msgid "A residual over 0.3 mm is marked: read that crossing again before you sav
 msgstr "Ein Rest über 0,3 mm ist markiert: Lies diese Kreuzung noch einmal ab, bevor du speicherst."
 
 #: src/features/settings/rules/RuleTester.tsx
+msgid "A rule has a condition its property no longer supports, so it is skipped."
+msgstr "Eine Regel hat eine Bedingung, die ihre Eigenschaft nicht mehr unterstützt, und wird übersprungen."
+
+#: src/features/settings/rules/RuleTester.tsx
 msgid "A rule is never reached."
 msgstr "Eine Regel wird nie erreicht."
 
@@ -7521,6 +7525,10 @@ msgstr "Zeilen"
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Rule"
 msgstr "Regel"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Rule {place} has a condition its property no longer supports, so it is skipped."
+msgstr "Regel {place} hat eine Bedingung, die ihre Eigenschaft nicht mehr unterstützt, und wird übersprungen."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Rule {place} is never reached."

@@ -227,6 +227,10 @@ function useWarningText(result: TesterResult, rules: RuleRead[] | undefined) {
         return t`The sheet type of decision ${number} is archived or missing. A print now there would be refused.`;
       case "layout_unknown":
         return t`The layout of decision ${number} is not one this integration offers.`;
+      case "rule_unevaluable": {
+        const place = (rules?.findIndex((r) => r.id === warning.rule_id) ?? -1) + 1;
+        return place > 0 ? t`Rule ${place} has a condition its property no longer supports, so it is skipped.` : t`A rule has a condition its property no longer supports, so it is skipped.`;
+      }
       case "rule_unreachable": {
         const place = (rules?.findIndex((r) => r.id === warning.rule_id) ?? -1) + 1;
         return place > 0 ? t`Rule ${place} is never reached.` : t`A rule is never reached.`;
