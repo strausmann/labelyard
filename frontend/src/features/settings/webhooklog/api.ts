@@ -52,19 +52,15 @@ export const callKey = (id: string) => ["webhook-log", "call", id] as const;
 export const fetchCall = (id: string) => apiFetch<CallDetail>(`${BASE}/${encodeURIComponent(id)}`);
 export const useCall = (id: string, enabled = true) => useQuery({ queryKey: callKey(id), queryFn: () => fetchCall(id), enabled });
 
-/**
- * The state of one produced line as the log shows it. The live join answers first; only a line that is
- * gone from the inbox falls back to the final status noted when it was settled, else it stays "gone".
- */
-export function lineState(call: CallDetail, item: { id: string; state: LineStatus }): LineStatus {
-  if (item.state !== "gone") return item.state;
-  return call.settlements.find((s) => s.item_id === item.id)?.state ?? "gone";
-}
-
-/** The refusals a replay can cure (the server decides again; this only decides whether to offer the button). */
+/** The refusals a replay can cure, and no replay done yet (the server decides again; this only decides whether to offer the button). */
 const REPLAYABLE_REASONS = ["grocy_label_printer_unavailable", "grocy_label_sheet_type_unavailable"];
-export const canOfferReplay = (call: CallSummary): boolean =>
-  call.route === "grocy/label" && call.authenticated && call.http_status === 503 && call.reason !== null && REPLAYABLE_REASONS.includes(call.reason);
+export const canOfferReplay = (call: CallDetail): boolean =>
+  call.route === "grocy/label" &&
+  call.authenticated &&
+  call.http_status === 503 &&
+  call.reason !== null &&
+  REPLAYABLE_REASONS.includes(call.reason) &&
+  !call.replayed_by; // a replay that went through is not repeated (the server answers 409)
 
 /** Replay a call; the answer is the new record (a replay refused again is still a record). */
 export function useReplay(id: string) {

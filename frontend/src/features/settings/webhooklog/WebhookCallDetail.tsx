@@ -12,7 +12,7 @@ import { useRelativeTime } from "../../../shell/relativeTime";
 import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../ui";
 import { ModalDialog } from "../controls";
 import { Breadcrumb } from "../rules/parts";
-import { canOfferReplay, lineState, useCall, useReplay, type CallDetail } from "./api";
+import { canOfferReplay, useCall, useReplay, type CallDetail } from "./api";
 import { outcomeBadge, useLogWords } from "./words";
 
 const route = getRouteApi("/settings/webhook-log/$call");
@@ -68,11 +68,11 @@ function Became({ call }: { call: CallDetail }) {
       {items.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {items.map((item) => (
-            <li key={item.id} className="font-bold">{words.line(lineState(call, item))}</li>
+            <li key={item.id} className="font-bold">{words.line(item.state)}</li>
           ))}
         </ul>
       ) : null}
-      {items.some((i) => lineState(call, i) === "parked" || lineState(call, i) === "claimed") ? (
+      {items.some((i) => i.state === "parked" || i.state === "claimed") ? (
         <Link to="/inbox" className={LINK}>
           {t`Open the print inbox`}
         </Link>
@@ -175,7 +175,7 @@ export function WebhookCallRoute() {
         <h2 className="text-title font-bold">{t`Call ${time}`}</h2>
         <span className="font-mono text-lg font-bold">{call.http_status}</span>
         <StatusBadge state={outcomeBadge(call.outcome)} label={words.outcome(call.outcome)} />
-        {canOfferReplay(call) && !call.replayed_by ? (
+        {canOfferReplay(call) ? (
           <span className="ml-auto">
             <ReplayAction call={call} />
           </span>

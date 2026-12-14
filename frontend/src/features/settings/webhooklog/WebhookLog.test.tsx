@@ -150,7 +150,8 @@ describe("the webhook call detail", () => {
     expect(pre.closest("section")).toHaveClass("min-w-0");
   });
 
-  it("detail: the live line state wins over the settlement, a gone line falls back to it", async () => {
+  it("detail: shows the state of each line exactly as the server merged it", async () => {
+    // The server already answers the live state, else the noted final one; the page adds nothing.
     const note = { item_id: LINE_ID, state: "printed" as const, job_ids: [], at: new Date().toISOString() };
     const first = await openDetail(CALL_IDS.parked, detail(CALL_IDS.parked, { produced: { items: [{ id: LINE_ID, state: "parked" }], jobs: [] }, settlements: [note] }));
     const region = screen.getByRole("region", { name: "What became of it" });
@@ -158,7 +159,7 @@ describe("the webhook call detail", () => {
     expect(within(region).queryByText("Printed")).toBeNull();
     first.unmount();
     vi.unstubAllGlobals();
-    await openDetail(CALL_IDS.printed, detail(CALL_IDS.printed, { produced: { items: [{ id: LINE_ID, state: "gone" }], jobs: [] }, settlements: [note] }));
+    await openDetail(CALL_IDS.printed, detail(CALL_IDS.printed, { produced: { items: [{ id: LINE_ID, state: "printed" }], jobs: [] }, settlements: [note] }));
     expect(within(screen.getByRole("region", { name: "What became of it" })).getByText("Printed")).toBeVisible();
   });
 
@@ -183,7 +184,7 @@ describe("the webhook call detail", () => {
   });
 
   it("says what became of the call: live job state and links", async () => {
-    await openDetail(CALL_IDS.printed, detail(CALL_IDS.printed, { outcome: "printed", produced: { items: [{ id: LINE_ID, state: "gone" }], jobs: [{ id: JOB_ID, state: "done" }] }, settlements: [{ item_id: LINE_ID, state: "printed", job_ids: [JOB_ID], at: new Date().toISOString() }] }));
+    await openDetail(CALL_IDS.printed, detail(CALL_IDS.printed, { outcome: "printed", produced: { items: [{ id: LINE_ID, state: "printed" }], jobs: [{ id: JOB_ID, state: "done" }] }, settlements: [{ item_id: LINE_ID, state: "printed", job_ids: [JOB_ID], at: new Date().toISOString() }] }));
     const section = screen.getByRole("region", { name: "What became of it" });
     expect(within(section).getByText("Printed")).toBeVisible();
     expect(within(section).getByRole("link", { name: /Job 7c1e/ })).toHaveAttribute("href", `/jobs/${JOB_ID}`);
