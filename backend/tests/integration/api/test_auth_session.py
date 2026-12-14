@@ -178,14 +178,12 @@ async def test_inbox_key_cannot_sign_in(api_client_with_seed):
 
 
 @pytest.mark.asyncio
-async def test_read_and_print_sign_in_unchanged(api_client_with_seed):
-    read_key, _ = await _insert_key(["read"])
-    resp = await _sign_in(api_client_with_seed, read_key)
-    assert resp.status_code == 403
-    assert resp.json()["detail"]["error_code"] == "scope_too_low"
-    print_key, _ = await _insert_key(["print"])
-    resp = await _sign_in(api_client_with_seed, print_key)
-    assert resp.status_code == 204, resp.text
+async def test_print_and_admin_sign_in_unchanged(api_client_with_seed):
+    """Print and admin keys still sign in (the read-key refusal has its own test above)."""
+    for scopes in (["print"], ["admin"]):
+        key, _ = await _insert_key(scopes)
+        resp = await _sign_in(api_client_with_seed, key)
+        assert resp.status_code == 204, (scopes, resp.text)
 
 
 @pytest.mark.asyncio

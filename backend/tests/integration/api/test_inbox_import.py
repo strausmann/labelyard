@@ -167,6 +167,54 @@ async def test_import_over_capacity_is_409_inbox_full_and_keeps_the_results(inbo
     assert sorted(i.copies for i in await all_items()) == [1, 1, 1, 2]
 
 
+@pytest.mark.parametrize(
+    "hostile", ["../../etc", "A", "a b", "x" * 33, "a\n", "", "9a", "a;drop", "a/b"]
+)
+async def test_a_hostile_app_string_is_refused_before_anything_is_looked_up(
+    inbox_hub, hostile: str
+) -> None:
+    headers = await inbox_hub.make_key("read")
+    inbox_hub.plugin.calls.clear()
+    response = await _import(inbox_hub, headers, [line("1"), line("2", app=hostile)])
+    assert response.status_code == 422, response.text
+    assert inbox_hub.plugin.calls == []  # not even the valid first line was looked up
+    assert await all_items() == []
+    assert await count(InboxIdempotency) == 0
+
+
+async def test_two_identical_lines_in_one_request_make_one_line(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("read")
+    response = await _import(inbox_hub, headers, [line("5"), line("5")])
+    assert response.status_code == 200, response.text
+    first, second = response.json()["results"]
+    assert (first["outcome"], first["duplicate"]) == ("parked", False)
+    assert second["item_id"] == first["item_id"]  # the same body is the same import
+    assert second["duplicate"] is True
+    [stored] = await all_items()
+    assert (stored.item_ref, stored.copies) == ("5", 1)  # counted once, not twice
+    assert await count(InboxIdempotency) == 1
+
+
+async def test_a_line_that_would_merge_is_refused_when_the_copies_do_not_fit(inbox_hub) -> None:
+    await _set_max_items(inbox_hub, 3)
+    headers = await inbox_hub.make_key("read")
+    added = await inbox_hub.post([item("1", copies=3)], await inbox_hub.make_key("inbox"))
+    assert added.status_code == 200, added.text
+    response = await _import(inbox_hub, headers, [line("1", copies=2)])
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["error_code"] == "inbox_full"
+    [result] = detail["error_detail"]["results"]
+    assert (result["outcome"], result["reason"], result["item_id"]) == (
+        "refused",
+        "inbox_full",
+        None,
+    )
+    [stored] = await all_items()
+    assert stored.copies == 3  # the existing line was not grown
+    assert await count(InboxIdempotency) == 0  # a refusal leaves no record: a retry may succeed
+
+
 async def test_unknown_content_type_is_dropped_to_the_apps_default(inbox_hub) -> None:
     headers = await inbox_hub.make_key("read")
     response = await _import(

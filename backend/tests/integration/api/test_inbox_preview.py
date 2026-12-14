@@ -249,6 +249,19 @@ async def test_tape_without_a_known_width_answers_the_no_tape_error(hub: Hub) ->
     assert response.status_code == 409
 
 
+async def test_check_without_a_known_tape_width_is_409_no_tape_loaded(hub: Hub) -> None:
+    await _tape_printer(tape_mm=None)
+    item_id = await _line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "no_tape_loaded"
+
+
 async def test_a_render_failure_maps_to_the_documented_code(
     hub: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

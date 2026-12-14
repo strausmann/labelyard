@@ -235,8 +235,9 @@ async def test_claim_rolls_back_when_the_write_fails(
     assert row is not None and (row.claim_id, row.version) == (None, 1)
 
 
-async def test_release_on_every_exit_path(session: AsyncSession) -> None:
-    """A print that fails after the claim releases it; the line is claimable again."""
+async def test_a_released_claim_makes_the_line_claimable_again(session: AsyncSession) -> None:
+    """``release_claim`` frees the line; the route's own exit paths are tested in
+    ``api/test_inbox_print_tape.py`` (``_assert_kept_and_free`` after each refusal)."""
     item_id = await _park(session)
     claim_id, (line,) = await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=None)
     try:

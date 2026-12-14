@@ -581,6 +581,25 @@ async def test_two_prints_of_the_same_lines_print_once() -> None:
         assert row is not None and row.claim_id is not None  # the other print keeps its claim
 
 
+async def test_two_sheet_prints_racing_onto_one_sheet_never_share_a_cell() -> None:
+    import asyncio
+
+    async with running() as rig:
+        code = await _sheet(used=3)
+        first = await _park("Milk", copies=2)
+        second = await _park("Oat drink", copies=2)
+
+        a, b = await asyncio.gather(rig.print([first], code), rig.print([second], code))
+
+        assert a.status_code == 202 and b.status_code == 202, (a.text, b.text)
+        cells = [c for r in (a, b) for page in r.json()["pages"] for c in page["cells"]]
+        assert sorted(cells) == [4, 5, 6, 7]  # four distinct cells, none used twice
+        async with _factory()() as s:
+            stored = (await s.execute(select(SheetCell))).scalars().all()
+        assert sorted(c.cell_no for c in stored) == [1, 2, 3, 4, 5, 6, 7]  # 3 used + 4 new
+        assert await all_items() == []  # both lines settled
+
+
 async def test_plan_changed_is_409_and_nothing_printed() -> None:
     async with running() as rig:
         code = await _sheet()

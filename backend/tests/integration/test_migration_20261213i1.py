@@ -26,9 +26,9 @@ _NOW = "2026-12-13 10:00:00"
 _TABLES = ("inbox_items", "inbox_images", "inbox_idempotency", "inbox_state")
 
 
-def _rows(db: Path, sql: str) -> list[tuple[object, ...]]:
+def _rows(db: Path, sql: str, params: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
     with sqlite3.connect(db) as con:
-        return [tuple(r) for r in con.execute(sql).fetchall()]
+        return [tuple(r) for r in con.execute(sql, params).fetchall()]
 
 
 def _tables(db: Path) -> set[str]:
@@ -79,9 +79,7 @@ async def test_m_a_upgrades_and_downgrades_on_a_populated_db(tmp_path: Path) -> 
     await migrate(db, _REV)
     assert set(_TABLES) <= _tables(db)
     assert "data_source" in _job_columns(db)
-    assert _rows(db, "SELECT data_source FROM jobs WHERE id = ?".replace("?", f"'{job_id}'")) == [
-        (None,)
-    ]
+    assert _rows(db, "SELECT data_source FROM jobs WHERE id = ?", (job_id,)) == [(None,)]
     assert _rows(db, "SELECT id, printer_id, state, payload FROM jobs") == jobs_before
     assert _rows(db, "SELECT id, revision FROM inbox_state") == [(1, 0)]
     # the rebuild of ``jobs`` must not lose the expression indexes SQLAlchemy cannot reflect

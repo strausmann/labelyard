@@ -108,6 +108,29 @@ async def test_call_log_is_admin_only(hub: Hub) -> None:
     assert (await hub.client.get(URL, headers=admin)).status_code == 200
 
 
+async def test_a_signed_in_session_without_admin_is_refused_and_an_admin_session_is_not(
+    hub: Hub,
+) -> None:
+    """The session cookie carries the key's scope: a print session is signed in but not admin."""
+    call_id = await _row()
+    print_key = (await hub.make_key("print"))["X-Label-Hub-Key"]
+    signed_in = await hub.client.post("/api/v1/auth/session", json={"key": print_key})
+    assert signed_in.status_code == 204, signed_in.text
+    try:
+        assert (await hub.client.get(URL)).status_code == 403
+        assert (await hub.client.get(f"{URL}/{call_id}")).status_code == 403
+    finally:
+        hub.client.cookies.clear()
+    admin_key = (await hub.make_key("admin"))["X-Label-Hub-Key"]
+    assert (
+        await hub.client.post("/api/v1/auth/session", json={"key": admin_key})
+    ).status_code == 204
+    try:
+        assert (await hub.client.get(URL)).status_code == 200
+    finally:
+        hub.client.cookies.clear()
+
+
 async def test_filters_and_paging_by_link_header(hub: Hub) -> None:
     admin = await hub.make_key("admin")
     now = datetime.now(UTC)

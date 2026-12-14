@@ -145,8 +145,12 @@ def test_cli_scopes_start_with_inbox():
     assert cli._SCOPES[0] == "inbox"
 
 
-async def _key_request(scopes: list[str], required: str):
-    """Send one request with a fresh key holding ``scopes`` to a route needing ``required``."""
+async def _key_request(scopes: list[str], required: str, dependency=None):
+    """Send one request with a fresh key holding ``scopes`` to a route needing ``required``.
+
+    ``dependency`` replaces the freshly built ``require_scope(required)`` (used to run the
+    real named singletons).
+    """
     import bcrypt
     from app.auth.dependencies import require_scope
     from app.config import Settings
@@ -179,7 +183,7 @@ async def _key_request(scopes: list[str], required: str):
     app_t = FastAPI()
 
     @app_t.get("/test")
-    async def ep(ctx=Depends(require_scope(required, settings=settings))):  # type: ignore[arg-type]
+    async def ep(ctx=Depends(dependency or require_scope(required, settings=settings))):  # type: ignore[arg-type]
         return {"scope": ctx.scope}
 
     async def _session():
@@ -222,10 +226,15 @@ async def test_unknown_scopes_are_still_key_no_scopes():
 
 
 @pytest.mark.asyncio
-async def test_require_inbox_singleton_exists():
+async def test_require_inbox_singleton_admits_an_inbox_key_and_refuses_a_keyless_scope():
+    """The real ``require_inbox`` (the one the inbox routes use) behaves as the lowest scope."""
     from app.auth.scope_deps import require_inbox
 
-    assert callable(require_inbox)
+    resp = await _key_request(["inbox"], "inbox", dependency=require_inbox)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"scope": "inbox"}
+    resp = await _key_request([], "inbox", dependency=require_inbox)
+    assert resp.status_code == 401
 
 
 def test_scope_levels_are_defined_in_one_place():

@@ -73,22 +73,21 @@ def test_connect_snapshot_frame_has_the_shape_of_a_published_change() -> None:
     assert frame["data"] == {**published.data, "reason": "snapshot"}
 
 
-def test_changed_event_key_set_check_fails_when_a_title_is_added(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Counter-test: a payload that grows a ``title`` no longer matches the documented keys."""
-    original = events._publish
+def test_the_event_builder_cannot_take_a_title() -> None:
+    """The real builder: its parameters and its output are exactly the documented keys.
 
-    def leaky(bus: EventBus, event_type: str, data: dict[str, object]) -> None:
-        original(bus, event_type, {**data, "title": "Milk"})
+    A title (or any other text) has to be added to ``changed_data`` first, which changes both
+    sets and fails here, instead of being checked against a patched copy of the publisher.
+    """
+    import inspect
 
-    monkeypatch.setattr(events, "_publish", leaky)
-    bus = EventBus()
-    queue = bus.subscribe(INBOX_CHANNEL, "s1")
-    _publish(bus)
-    event = queue.get_nowait()
-    assert event is not None
-    assert set(event.data) != CHANGED_KEYS
+    from app.inbox.events import changed_data
+
+    assert set(inspect.signature(changed_data).parameters) == CHANGED_KEYS
+    data = changed_data(
+        revision=1, reason="added", item_ids=[uuid4()], lines=1, labels=1, waiting=0
+    )
+    assert set(data) == CHANGED_KEYS
 
 
 def test_expiring_event_carries_counts_and_the_earliest_time() -> None:

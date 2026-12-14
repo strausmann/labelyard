@@ -451,6 +451,56 @@ def test_a_condition_is_bounded_where_it_is_built() -> None:
             _c("name", "is_one_of", value)
 
 
+def test_validate_condition_keeps_its_own_bounds_for_a_condition_built_around_the_model() -> None:
+    """The model bounds a condition where it is built, ``validate_condition`` stays a second line.
+
+    Both rules.py checks (``MAX_VALUES`` entries, ``MAX_TEXT`` characters) stay, because a
+    ``Condition.model_construct`` (no validation) or a future second constructor reaches
+    ``validate_condition`` without the model's validator. This test is the direct proof that the
+    second line holds.
+    """
+    src = RULE_SOURCES["grocy"]
+    too_many = Condition.model_construct(property="name", op="is_one_of", value=["x"] * 51)
+    too_long = Condition.model_construct(property="name", op="is", value="x" * (MAX_TEXT + 1))
+    for condition in (too_many, too_long):
+        with pytest.raises(RuleValidationError):
+            validate_condition(src, condition)
+    validate_condition(src, Condition.model_construct(property="name", op="is", value="x"))
+
+
+def test_a_bool_property_takes_the_is_operator_and_only_a_real_bool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No Grocy property is a bool yet; a source that has one must evaluate and validate it."""
+    from app.inbox.sources import PropertyDef, RuleSource
+
+    source = RuleSource(
+        key="boolsrc",
+        display_name="Bool source",
+        properties=(PropertyDef("on", "bool", "On"),),
+        content_types=("qr_two_lines",),
+        extract_properties=lambda _d: {},
+    )
+    monkeypatch.setitem(RULE_SOURCES, "boolsrc", source)
+    rs = RuleSet(
+        integration="boolsrc",
+        version=1,
+        default=_default(),
+        rules=[_rule(0, [_c("on", "is", True)])],
+        preset=False,
+    )
+    assert _printer_of(evaluate(rs, {"on": True})) == "p1"
+    assert _printer_of(evaluate(rs, {"on": False})) != "p1"  # the default decides
+    assert _printer_of(evaluate(rs, {"on": 1})) != "p1"  # a number is not a bool
+    assert _printer_of(evaluate(rs, {})) != "p1"  # missing matches nothing
+    validate_condition(source, _c("on", "is", False))
+    for bad in (1, "true", None):
+        with pytest.raises(RuleValidationError):
+            validate_condition(source, _c("on", "is", bad))
+    with pytest.raises(RuleValidationError):
+        validate_condition(source, _c("on", "is_one_of", [True]))
+
+
 async def test_a_rule_set_loads_at_most_max_rules(session: AsyncSession) -> None:
     from app.inbox.rules import MAX_RULES
 

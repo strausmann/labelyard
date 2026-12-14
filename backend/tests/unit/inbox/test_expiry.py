@@ -94,11 +94,6 @@ async def _items(session: AsyncSession) -> list[InboxItem]:
     return list((await session.execute(select(InboxItem))).scalars())
 
 
-def _events(bus: EventBus, name: str = "s1") -> list:
-    queue = bus.subscribe(INBOX_CHANNEL, name)
-    return [queue]
-
-
 def _drain(queue) -> list:
     out = []
     while not queue.empty():
@@ -308,26 +303,14 @@ async def _image_row(session: AsyncSession, item_id: UUID) -> None:
     await session.commit()
 
 
-async def test_orphan_image_rows_are_deleted(factory, session, monkeypatch) -> None:
+async def test_orphan_image_rows_are_deleted(factory, session) -> None:
+    """Red without the purge step: the orphan row would remain."""
     await _image_row(session, uuid4())  # no line references it
     kept_line = await _park(session, NOW + timedelta(days=10))
     await _image_row(session, kept_line)
     await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
     session.expire_all()
     assert [i.item_id for i in (await session.execute(select(InboxImage))).scalars()] == [kept_line]
-
-
-async def test_orphan_image_rows_stay_without_the_purge_step(factory, session, monkeypatch) -> None:
-    """Counter: with the orphan step disabled the row remains (the test sees the step)."""
-    await _image_row(session, uuid4())
-
-    async def nothing(*_a, **_k) -> int:
-        return 0
-
-    monkeypatch.setattr(expiry, "_delete_orphan_images", nothing)
-    await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
-    session.expire_all()
-    assert (await session.execute(select(func.count()).select_from(InboxImage))).scalar() == 1
 
 
 async def test_expired_image_line_goes_with_its_image_row(factory, session) -> None:

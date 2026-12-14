@@ -529,6 +529,31 @@ async def test_order_stale_second_admin_loses(inbox_hub) -> None:
     assert [i for i, _ in await stored_positions("grocy")] == [str(i) for i in first]
 
 
+async def test_two_writes_at_once_with_one_version_leave_exactly_one_winner(inbox_hub) -> None:
+    """The write lock serialises them: one commits and bumps, the other sees the new version."""
+    import asyncio
+
+    headers = await _admin(inbox_hub)
+    ids = await seed_rules("grocy", 2, version=1)
+    swapped = [str(ids[1]), str(ids[0])]
+
+    reorder, create = await asyncio.gather(
+        inbox_hub.client.put(
+            f"{BASE}/grocy/order", json={"version": 1, "ids": swapped}, headers=headers
+        ),
+        _add(inbox_hub, headers, 1, name="Racing"),
+    )
+
+    assert sorted((reorder.status_code, create.status_code)) in ([200, 409], [201, 409]), (
+        reorder.text,
+        create.text,
+    )
+    loser = reorder if reorder.status_code == 409 else create
+    assert _detail(loser)["error_code"] == "rules_changed"
+    assert _detail(loser)["error_detail"]["version"] == 2  # exactly one bump happened
+    assert (await _grocy(inbox_hub, headers))["version"] == 2
+
+
 # --- guards ----------------------------------------------------------------------------------
 
 

@@ -108,9 +108,11 @@ async def test_patch_with_stale_version_is_409_and_returns_the_line(inbox_hub) -
     headers = await inbox_hub.make_key("print")
     line_id = await seed_line("Milk", copies=2)
     before = await revision()
-    response = await inbox_hub.client.patch(
-        f"/api/v1/inbox/items/{line_id}", json={"version": 7, "copies": 9}, headers=headers
-    )
+    with patch("app.api.routes.inbox.publish_changed") as published:
+        response = await inbox_hub.client.patch(
+            f"/api/v1/inbox/items/{line_id}", json={"version": 7, "copies": 9}, headers=headers
+        )
+    published.assert_not_called()
     assert response.status_code == 409, response.text
     detail = _detail(response)
     assert detail["error_code"] == "inbox_item_changed"
@@ -139,14 +141,16 @@ async def test_conflict_detail_has_no_qr_payload(inbox_hub) -> None:
 
 async def test_delete_unknown_line_is_404(inbox_hub) -> None:
     headers = await inbox_hub.make_key("print")
-    response = await inbox_hub.client.delete(
-        f"/api/v1/inbox/items/{uuid4()}", params={"version": 1}, headers=headers
-    )
+    with patch("app.api.routes.inbox.publish_changed") as published:
+        response = await inbox_hub.client.delete(
+            f"/api/v1/inbox/items/{uuid4()}", params={"version": 1}, headers=headers
+        )
+        patched = await inbox_hub.client.patch(
+            f"/api/v1/inbox/items/{uuid4()}", json={"version": 1, "copies": 2}, headers=headers
+        )
+    published.assert_not_called()
     assert response.status_code == 404
     assert _detail(response)["error_code"] == "inbox_item_not_found"
-    patched = await inbox_hub.client.patch(
-        f"/api/v1/inbox/items/{uuid4()}", json={"version": 1, "copies": 2}, headers=headers
-    )
     assert patched.status_code == 404
     assert _detail(patched)["error_code"] == "inbox_item_not_found"
 
@@ -168,9 +172,11 @@ async def test_delete_removes_the_line_and_publishes(inbox_hub) -> None:
 async def test_delete_with_stale_version_is_409(inbox_hub) -> None:
     headers = await inbox_hub.make_key("print")
     line_id = await seed_line("Milk")
-    response = await inbox_hub.client.delete(
-        f"/api/v1/inbox/items/{line_id}", params={"version": 3}, headers=headers
-    )
+    with patch("app.api.routes.inbox.publish_changed") as published:
+        response = await inbox_hub.client.delete(
+            f"/api/v1/inbox/items/{line_id}", params={"version": 3}, headers=headers
+        )
+    published.assert_not_called()
     assert response.status_code == 409
     assert _detail(response)["error_code"] == "inbox_item_changed"
     assert len(await all_items()) == 1
@@ -385,6 +391,8 @@ async def test_clear_removes_image_bytes_too(inbox_hub) -> None:
 
 
 async def test_oversized_body_is_413(inbox_hub) -> None:
+    # The size cap runs before body validation: ``pad`` is an unknown field that
+    # ``extra="forbid"`` would refuse with a 422, so the 413 shows the cap came first.
     headers = await inbox_hub.make_key("print")
     line_id = await seed_line("Milk")
     big = {"version": 1, "copies": 2, "pad": "x" * 300_000}

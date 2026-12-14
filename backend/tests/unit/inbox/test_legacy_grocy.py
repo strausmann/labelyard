@@ -80,6 +80,16 @@ _CONFIGS: dict[str, dict[str, Any]] = {
         P + "battery.sheet_type": " sheet-c ",
         P + "product.content_type": "qr_three_lines",
     },
+    # Free-text keys can be stored empty (the settings form clears them that way); a content type
+    # is an enum, so an empty one cannot be stored and has no case here.
+    "stored_empty_strings": {
+        P + "enabled": True,
+        P + "printer": "",
+        P + "sheet_type": "",
+        P + "chore.printer": "",
+        P + "chore.sheet_type": "",
+        P + "product.printer": "page-b",
+    },
     "sheet_without_printer_of_its_own": {
         P + "enabled": True,
         P + "printer": "page-a",
@@ -156,7 +166,7 @@ def test_own_printer_rules_carry_the_types_own_printer_and_sheet_type_in_type_or
 
 
 def test_never_configured_installation_gets_no_rows_and_the_parking_preset() -> None:
-    assert plan({}.get) is None
+    assert plan(lambda _key: None) is None
     assert plan({P + "enabled": False}.get) is None
     # the engine falls back to the preset default for it
     preset = preset_default(RULE_SOURCES["grocy"])

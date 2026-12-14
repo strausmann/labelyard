@@ -93,6 +93,17 @@ async def test_key_after_print_adds_nothing(session: AsyncSession) -> None:
     assert hit.job_ids == ["j1"]
 
 
+async def test_a_settled_record_with_a_different_body_still_conflicts(
+    session: AsyncSession,
+) -> None:
+    sk = scope_key("c1", "k")
+    item_id = uuid4()
+    await remember(session, sk, request_hash({"x": 1}), item_id=item_id, outcome="parked")
+    await settle(session, [item_id], "printed", job_ids=["j1"], now=NOW)
+    with pytest.raises(IdempotencyConflictError):
+        await lookup(session, sk, request_hash({"x": 2}))
+
+
 async def test_settle_ignores_unknown_and_already_settled(session: AsyncSession) -> None:
     sk, h = scope_key("c1", "k"), request_hash({"x": 1})
     item_id = uuid4()
@@ -214,6 +225,18 @@ def test_window_needs_room_for_at_least_one_entry() -> None:
         DuplicateWindow(60.0, max_entries=0)
 
 
+def test_remember_prunes_the_expired_entries_without_a_recall() -> None:
+    clock = _Clock()
+    w = DuplicateWindow(60.0, clock=clock, max_entries=10)
+    w.remember("c", "old", 1)
+    w.remember("c", "old2", 2)
+    clock.t += 61.0
+    assert len(w) == 2  # nothing has looked at the window yet
+    w.remember("c", "new", 3)
+    assert len(w) == 1  # the write itself dropped the expired pair
+    assert w.recall("c", "new") == 3
+
+
 def test_window_prunes_only_the_expired_front_and_keeps_order() -> None:
     clock = _Clock()
     w = DuplicateWindow(60.0, clock=clock, max_entries=10)
@@ -232,10 +255,14 @@ def test_request_hash_refuses_a_value_json_cannot_carry() -> None:
         request_hash({"id": uuid4()})
 
 
-def test_module_has_no_api_import() -> None:
+def test_modules_have_no_api_import() -> None:
+    """``settlements.py`` states the constraint; ``idempotency.py`` follows it too."""
     import ast
     import pathlib
 
-    tree = ast.parse(pathlib.Path(idem.__file__).read_text())
-    mods = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module]
-    assert not [m for m in mods if m.startswith("app.api")]
+    from app.inbox import settlements
+
+    for module in (idem, settlements):
+        tree = ast.parse(pathlib.Path(module.__file__).read_text())
+        mods = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module]
+        assert not [m for m in mods if m.startswith("app.api")], module.__name__
