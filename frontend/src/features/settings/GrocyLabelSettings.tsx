@@ -203,7 +203,7 @@ function RulesSummary({ source, printers }: { source: IntegrationRules; printers
         <h3 id="grocy-rules-heading" className="text-section font-bold">
           {t`Rules for Grocy`}
         </h3>
-        <Link to="/settings/rules" className={`${SECONDARY_BUTTON} shrink-0`}>
+        <Link to="/settings/rules" search={{ integration: source.integration }} className={`${SECONDARY_BUTTON} shrink-0`}>
           {t`Edit rules`}
         </Link>
       </div>

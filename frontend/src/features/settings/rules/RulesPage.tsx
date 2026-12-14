@@ -3,7 +3,7 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Button } from "react-aria-components";
 import { StatusBadge } from "../../../shell/StatusBadge";
@@ -16,6 +16,8 @@ import { isRulesChanged, usePatchRule, usePrintRules, useSetOrder, type Integrat
 import { ArrowIcon, Breadcrumb, ChevronIcon, GripIcon, ReloadNotice, Sentence } from "./parts";
 import { defaultSummary, ruleSummary, unavailablePrinters, type Words } from "./ruleSummary";
 import { useRuleWords } from "./useRuleWords";
+
+const rulesApi = getRouteApi("/settings/rules");
 
 const ICON_BUTTON =
   "press flex size-11 shrink-0 items-center justify-center rounded-r2 text-ink-2 transition-colors duration-150 data-[disabled]:opacity-40 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-link [@media(hover:hover)]:data-[hovered]:bg-sunken [@media(hover:hover)]:data-[hovered]:text-ink";
@@ -230,6 +232,11 @@ export function RulesPage() {
   const rules = usePrintRules();
   const adminPrinters = useAdminPrinters();
   const words = useRuleWords();
+  const { integration: only } = rulesApi.useSearch();
+  const all = rules.data?.integrations ?? [];
+  // An integration that is not there shows them all: the page is never empty because of a link.
+  const filtered = only !== undefined && all.some((source) => source.integration === only);
+  const shown = filtered ? all.filter((source) => source.integration === only) : all;
   // `null` while the printers are not known: nothing then says a named printer is missing.
   const printers: readonly LabelPrinter[] | null = adminPrinters.isSuccess ? adminPrinters.data : null;
   return (
@@ -246,7 +253,12 @@ export function RulesPage() {
       </header>
       {rules.isPending ? <p role="status">{t`Loading…`}</p> : null}
       {rules.isError ? <p role="alert">{t`The rules could not be loaded.`}</p> : null}
-      {rules.data?.integrations.map((source) => <Group key={source.integration} source={source} printers={printers} words={words} />)}
+      {shown.map((source) => <Group key={source.integration} source={source} printers={printers} words={words} />)}
+      {filtered ? (
+        <Link to="/settings/rules" className={`${LINK_BUTTON} self-start`}>
+          {t`Show all integrations`}
+        </Link>
+      ) : null}
     </div>
   );
 }

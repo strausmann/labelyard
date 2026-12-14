@@ -70,7 +70,7 @@ describe("the Grocy Labels tab", () => {
 
   it("the rule summary links to the rules page", async () => {
     await open();
-    expect(await screen.findByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules");
+    expect(await screen.findByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules?integration=grocy");
   });
 
   it("Grocy tab saves the default with its version", async () => {

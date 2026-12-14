@@ -25,6 +25,39 @@ const body = (calls: { method: string; path: string; body: string | undefined }[
   return call?.body ? (JSON.parse(call.body) as Record<string, unknown>) : undefined;
 };
 
+describe("the rules page, filtered", () => {
+  const twoIntegrations = (path: string) => {
+    const fake = fakeRules();
+    const grocy = (fake.routes["GET /api/v1/print-rules"] as () => { integrations: Record<string, unknown>[]; layout_kinds: string[] })().integrations[0]!;
+    mockApi({
+      ...fake.routes,
+      "GET /api/v1/print-rules": () => ({ integrations: [grocy, { ...grocy, integration: "spoolman", display_name: "Spoolman", rules: [] }], layout_kinds: ["content_type"] }),
+    });
+    return renderApp({ path });
+  };
+
+  it("shows every integration without a filter", async () => {
+    await twoIntegrations("/settings/rules");
+    expect(await screen.findByRole("group", { name: "Spoolman" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Grocy" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Show all integrations" })).toBeNull();
+  });
+
+  it("shows only the integration of the link, with a way back", async () => {
+    await twoIntegrations("/settings/rules?integration=grocy");
+    expect(await screen.findByRole("group", { name: "Grocy" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Spoolman" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Show all integrations" })).toHaveAttribute("href", "/settings/rules");
+  });
+
+  it("shows them all for an integration that is not there", async () => {
+    await twoIntegrations("/settings/rules?integration=nothing");
+    expect(await screen.findByRole("group", { name: "Spoolman" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Grocy" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Show all integrations" })).toBeNull();
+  });
+});
+
 describe("the rules page", () => {
   it("groups per integration, default row last and not draggable", async () => {
     const { list } = await open();

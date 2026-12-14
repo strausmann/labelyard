@@ -239,6 +239,18 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/set
 const settingsChild = <P extends string>(path: P, component: () => React.JSX.Element) =>
   createRoute({ getParentRoute: () => settingsRoute, path, component });
 
+// The rules page can show one integration only (`?integration=grocy`, the link of the Grocy tab); a value that is not a
+// plain key is dropped.
+const rulesChild = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/rules",
+  component: RulesPage,
+  validateSearch: (search: Record<string, unknown>): { integration?: string | undefined } => {
+    const key = text(search.integration);
+    return { integration: key && /^[a-z0-9_-]{1,40}$/.test(key) ? key : undefined };
+  },
+});
+
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-in",
@@ -274,7 +286,7 @@ const routeTree = rootRoute.addChildren([
     settingsChild("/integrations", IntegrationsOverview),
     settingsChild("/integrations/$app", IntegrationSettingsIndex),
     settingsChild("/integrations/$app/$tab", IntegrationSettingsPage),
-    settingsChild("/rules", RulesPage),
+    rulesChild,
     settingsChild("/rules/test", RuleTesterRoute),
     settingsChild("/rules/$integration/$rule", RuleEditor),
     settingsChild("/access", AccessKeys),
