@@ -1,0 +1,252 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Replay of a recorded webhook call (P3 Task 28, builder's call B36).
+
+Same hub (one tape printer, recording mock backend) and rule helpers as the Grocy suites. A call
+is made to fail for a configuration reason (the rule names a printer that does not exist), the
+rules are fixed, and the admin replays it. Keys are invented; key-shaped values are built at
+runtime.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+from uuid import UUID
+
+import pytest
+from app.models.webhook_call import WebhookCall
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from tests.integration.test_grocy_label_rules import (
+    INBOX,
+    _outcome,
+    _print_now,
+    _set_rules,
+)
+from tests.integration.test_grocy_label_webhook import (
+    ADMIN_KEY,
+    PRINT_KEY,
+    PRODUCT,
+    RESTRICTED_KEY,
+    UNKNOWN_KEY,
+    Hub,
+    _ends,
+    _post,
+    hub,  # noqa: F401
+)
+
+pytestmark = pytest.mark.asyncio
+# ruff: noqa: F811  (the ``hub`` fixture is imported by name)
+
+ADMIN = {"X-Label-Hub-Key": ADMIN_KEY}
+PRINT = {"X-Label-Hub-Key": PRINT_KEY}
+BASE = "/api/v1/admin/webhook-calls"
+NO_PRINTER = "grocy_label_printer_unavailable"
+FAKE_KEY = "lh_pat_" + "q" * 43
+
+
+def _replay_url(call_id: UUID | str) -> str:
+    return f"{BASE}/{call_id}/replay"
+
+
+async def _calls() -> list[WebhookCall]:
+    import app.db.engine as eng
+
+    async with eng.async_session() as s:
+        rows = (await s.execute(select(WebhookCall))).scalars().all()
+    return sorted(rows, key=lambda r: r.received_at)
+
+
+async def _misconfigured_call(
+    client: AsyncClient, body: Any = PRODUCT, *, token: str = PRINT_KEY
+) -> WebhookCall:
+    """One recorded call that failed because the rule names a printer that does not exist."""
+    await _set_rules(_print_now("no-such-printer"))
+    r = await _post(client, body, token=token)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error_code"] == NO_PRINTER
+    (call,) = await _calls()
+    return call
+
+
+async def _fix_rules_to_print() -> None:
+    await _set_rules(INBOX, [([], _outcome(_print_now()))])
+
+
+async def test_replay_runs_the_stored_payload_through_current_rules(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        assert call.payload == PRODUCT
+        await _fix_rules_to_print()
+
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 201, r.text
+        new = r.json()
+        assert new["http_status"] == 202
+        assert new["outcome"] == "printed"
+        assert new["replay_of"] == str(call.id)
+        (job_id,) = [j["id"] for j in new["produced"]["jobs"]]
+        await _ends(job_id, "done")
+        assert len(hub.backend.printed_images) == 1
+
+        # The same payload, now through a rule set that parks: the *current* rules decide.
+        again = await _misconfigured_call_again(client)
+        await _set_rules(INBOX)
+        parked = await client.post(_replay_url(again.id), headers=ADMIN)
+        assert parked.status_code == 201, parked.text
+        assert parked.json()["outcome"] == "parked"
+        assert len(parked.json()["produced"]["items"]) == 1
+
+
+async def _misconfigured_call_again(client: AsyncClient) -> WebhookCall:
+    await _set_rules(_print_now("no-such-printer"))
+    r = await _post(client)
+    assert r.status_code == 503
+    rows = [c for c in await _calls() if c.http_status == 503 and c.replay_of is None]
+    return rows[-1]
+
+
+async def test_replay_refuses_auth_failures(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        await _set_rules(_print_now("no-such-printer"))
+        assert (await _post(client, token=UNKNOWN_KEY)).status_code == 401
+        assert (await _post(client, token=ADMIN_KEY)).status_code == 403  # key scope too wide
+        rows = await _calls()
+        assert len(rows) == 2
+        await _fix_rules_to_print()
+        for row in rows:
+            r = await client.post(_replay_url(row.id), headers=ADMIN)
+            assert r.status_code == 409, r.text
+            assert r.json()["detail"]["error_code"] == "replay_not_allowed"
+        assert len(await _calls()) == 2  # nothing was run or recorded
+    assert hub.backend.printed_images == []
+
+
+async def test_replay_refuses_a_call_that_was_not_a_configuration_rejection(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        await _set_rules(INBOX)
+        assert (await _post(client)).status_code == 202  # accepted: nothing to replay
+        (call,) = await _calls()
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 409, r.text
+        assert r.json()["detail"]["error_code"] == "replay_not_allowed"
+
+
+async def test_replay_refuses_a_record_of_a_printer_restricted_key(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client, token=RESTRICTED_KEY)
+        assert call.key_id == hub.keys["restricted"]
+        await _fix_rules_to_print()
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 409, r.text
+        assert r.json()["detail"]["error_code"] == "replay_not_allowed"
+        assert len(await _calls()) == 1
+    assert hub.backend.printed_images == []  # the admin's credentials never widened the key
+
+
+async def test_replay_refuses_a_payload_with_a_redacted_content_field(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client, {**PRODUCT, "product": f"Oat {FAKE_KEY}"})
+        assert call.redacted_paths == ["$.product"]  # the stored name is not the sent one
+        await _fix_rules_to_print()
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"]["error_code"] == "replay_not_possible"
+        assert len(await _calls()) == 1
+    assert hub.backend.printed_images == []
+
+
+async def test_replay_refuses_a_record_without_a_payload(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        # A body the schema refuses stores no payload; the 503 came before the content check.
+        call = await _misconfigured_call(client, {"product": "Oat", "grocycode": "grcy:x:1"})
+        assert call.payload is None
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"]["error_code"] == "replay_not_possible"
+
+
+async def test_new_record_links_to_the_old_one(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        new_id = (await client.post(_replay_url(call.id), headers=ADMIN)).json()["id"]
+        (old, new) = await _calls()
+        assert old.id == call.id and str(new.id) == new_id
+        assert new.replay_of == old.id
+        assert old.replay_of is None  # the original is never changed
+        assert new.authenticated is True
+        assert new.key_id == hub.keys["admin"]  # the admin's own credentials, not the original key
+        assert new.route == "grocy/label" and new.integration == "grocy"
+        assert new.payload == old.payload
+        assert new.query is None  # the original token is never carried over
+        listed = (await client.get(BASE, headers=ADMIN)).json()
+        assert [r["replay_of"] for r in listed if r["id"] == new_id] == [str(call.id)]
+
+
+async def test_replay_needs_admin(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        assert (await client.post(_replay_url(call.id), headers=PRINT)).status_code == 403
+        assert (await client.post(_replay_url(call.id))).status_code in (401, 403)
+        assert len(await _calls()) == 1
+
+
+async def test_replay_of_an_unknown_call_is_404(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        r = await client.post(_replay_url("0" * 8 + "-0000-4000-8000-" + "0" * 12), headers=ADMIN)
+        assert r.status_code == 404
+        assert r.json()["detail"]["error_code"] == "webhook_call_not_found"
+
+
+async def test_a_double_click_replays_once(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        a, b = await asyncio.gather(
+            client.post(_replay_url(call.id), headers=ADMIN),
+            client.post(_replay_url(call.id), headers=ADMIN),
+        )
+        assert sorted([a.status_code, b.status_code]) == [201, 409]
+        refused = a if a.status_code == 409 else b
+        assert refused.json()["detail"]["error_code"] == "replay_already_done"
+        ok = a if a.status_code == 201 else b
+        await _ends(ok.json()["produced"]["jobs"][0]["id"], "done")
+        # A click after the answer is the same double click.
+        late = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert late.status_code == 409
+        assert len(await _calls()) == 2
+    assert len(hub.backend.printed_images) == 1
+
+
+async def test_a_replay_that_failed_again_can_be_tried_once_more(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        # The cause is not fixed yet: the replay is a new record with the same refusal.
+        first = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert first.status_code == 201, first.text
+        assert first.json()["http_status"] == 503
+        assert first.json()["reason"] == NO_PRINTER
+        assert first.json()["replay_of"] == str(call.id)
+        await _fix_rules_to_print()
+        second = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert second.status_code == 201, second.text
+        assert second.json()["http_status"] == 202
+        third = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert third.status_code == 409  # a replay that went through is not repeated
+
+
+async def test_a_replay_is_not_swallowed_by_the_duplicate_window(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _set_rules(INBOX)
+        # The same body parked just now, inside the 10 s window of its own key.
+        first = await _post(client)
+        assert first.json()["outcome"] == "parked"
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 201, r.text
+        assert r.json()["outcome"] == "parked"  # a deliberate re-run, never "duplicate"

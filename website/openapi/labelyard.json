@@ -16445,6 +16445,75 @@
         ]
       }
     },
+    "/api/v1/admin/webhook-calls/{call_id}/replay": {
+      "post": {
+        "description": "Runs the stored payload of a Grocy label call through the **current** rules, as if Grocy had sent it again; a \"print now\" decision prints. The answer is the **new** record (`replay_of` names this one); its `http_status` says how the replay went, so a replay that was refused again is still `201`. Only a call refused with `grocy_label_printer_unavailable` or `grocy_label_sheet_type_unavailable` after its key was accepted. It runs with the admin's credentials: the original key and token are never re-sent. A double click runs once. Scope `admin`.",
+        "operationId": "replay_webhook_call_api_v1_admin_webhook_calls__call_id__replay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookCallDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`webhook_call_not_found`."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`replay_not_allowed` (an authentication failure, a call that was not a configuration rejection, or a key limited to some printers) or `replay_already_done` (an earlier replay went through)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Replay a call that was refused for a configuration reason",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/auth/session": {
       "delete": {
         "description": "Revokes the current browser session and clears its cookies.",

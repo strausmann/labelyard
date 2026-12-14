@@ -243,6 +243,7 @@ def test_the_webhook_call_routes_exist_and_need_the_admin_scope() -> None:
     assert {
         ("GET", "/api/v1/admin/webhook-calls"),
         ("GET", "/api/v1/admin/webhook-calls/{call_id}"),
+        ("POST", "/api/v1/admin/webhook-calls/{call_id}/replay"),
     } <= found
     assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
     for route in routes:

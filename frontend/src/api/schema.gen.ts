@@ -224,6 +224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/webhook-calls/{call_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a call that was refused for a configuration reason
+         * @description Runs the stored payload of a Grocy label call through the **current** rules, as if Grocy had sent it again; a "print now" decision prints. The answer is the **new** record (`replay_of` names this one); its `http_status` says how the replay went, so a replay that was refused again is still `201`. Only a call refused with `grocy_label_printer_unavailable` or `grocy_label_sheet_type_unavailable` after its key was accepted. It runs with the admin's credentials: the original key and token are never re-sent. A double click runs once. Scope `admin`.
+         */
+        post: operations["replay_webhook_call_api_v1_admin_webhook_calls__call_id__replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -9769,6 +9789,55 @@ export interface operations {
                 };
             };
             /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_webhook_call_api_v1_admin_webhook_calls__call_id__replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallDetail"];
+                };
+            };
+            /** @description `webhook_call_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `replay_not_allowed` (an authentication failure, a call that was not a configuration rejection, or a key limited to some printers) or `replay_already_done` (an earlier replay went through). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction. */
             422: {
                 headers: {
                     [name: string]: unknown;

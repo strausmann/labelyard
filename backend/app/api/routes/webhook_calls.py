@@ -27,6 +27,7 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.db.session import get_session
 from app.inbox.layouts import InboxApiError
+from app.inbox.replay import replay_call
 from app.models.inbox import InboxItem
 from app.models.job import Job
 from app.models.rules import PrintRule
@@ -270,24 +271,7 @@ async def _produced_many(
     return out
 
 
-@router.get(
-    "/{call_id}",
-    response_model=WebhookCallDetail,
-    summary="Read one recorded webhook call",
-    description=(
-        "What the recorder stored (the payload is the projected, redacted one; no key value is "
-        "ever stored) and `produced`: the lines and jobs the call made, joined live. A line "
-        "that is gone shows the final status noted when it left the inbox (`printed`, "
-        "`removed` or `expired`), else `gone`. Scope `admin`."
-    ),
-    responses={404: {"description": "`webhook_call_not_found`."}},
-)
-async def get_webhook_call(
-    call_id: UUID, session: SessionDep, _auth: AdminAuth
-) -> WebhookCallDetail:
-    row = await session.get(WebhookCall, call_id)
-    if row is None:
-        raise WebhookCallNotFoundError
+async def _detail_of(session: AsyncSession, row: WebhookCall) -> WebhookCallDetail:
     produced = (await _produced_many(session, [row], with_sheet=True))[row.id]
     rule = await session.get(PrintRule, row.rule_id) if row.rule_id is not None else None
     return WebhookCallDetail(
@@ -308,3 +292,69 @@ async def get_webhook_call(
         settlements=[Settlement(**n) for n in _valid_notes(row.settlements)],
         produced=produced,
     )
+
+
+@router.get(
+    "/{call_id}",
+    response_model=WebhookCallDetail,
+    summary="Read one recorded webhook call",
+    description=(
+        "What the recorder stored (the payload is the projected, redacted one; no key value is "
+        "ever stored) and `produced`: the lines and jobs the call made, joined live. A line "
+        "that is gone shows the final status noted when it left the inbox (`printed`, "
+        "`removed` or `expired`), else `gone`. Scope `admin`."
+    ),
+    responses={404: {"description": "`webhook_call_not_found`."}},
+)
+async def get_webhook_call(
+    call_id: UUID, session: SessionDep, _auth: AdminAuth
+) -> WebhookCallDetail:
+    row = await session.get(WebhookCall, call_id)
+    if row is None:
+        raise WebhookCallNotFoundError
+    return await _detail_of(session, row)
+
+
+@router.post(
+    "/{call_id}/replay",
+    response_model=WebhookCallDetail,
+    status_code=201,
+    summary="Replay a call that was refused for a configuration reason",
+    description=(
+        "Runs the stored payload of a Grocy label call through the **current** rules, as if "
+        'Grocy had sent it again; a "print now" decision prints. The answer is the **new** '
+        "record (`replay_of` names this one); its `http_status` says how the replay went, so "
+        "a replay that was refused again is still `201`. Only a call refused with "
+        "`grocy_label_printer_unavailable` or `grocy_label_sheet_type_unavailable` after its "
+        "key was accepted. It runs with the admin's credentials: the original key and token "
+        "are never re-sent. A double click runs once. Scope `admin`."
+    ),
+    responses={
+        404: {"description": "`webhook_call_not_found`."},
+        409: {
+            "description": (
+                "`replay_not_allowed` (an authentication failure, a call that was not a "
+                "configuration rejection, or a key limited to some printers) or "
+                "`replay_already_done` (an earlier replay went through)."
+            )
+        },
+        422: {
+            "description": (
+                "`replay_not_possible`: no payload was stored, it was cut, or a field of it "
+                "was replaced by the redaction."
+            )
+        },
+    },
+)
+async def replay_webhook_call(
+    call_id: UUID, request: Request, session: SessionDep, auth: AdminAuth
+) -> WebhookCallDetail:
+    original = await session.get(WebhookCall, call_id)
+    if original is None:
+        raise WebhookCallNotFoundError
+    new_id = await replay_call(request, session, auth, original)
+    session.expire_all()
+    created = await session.get(WebhookCall, new_id)
+    if created is None:  # pruned at once by the retention caps
+        raise WebhookCallNotFoundError
+    return await _detail_of(session, created)
