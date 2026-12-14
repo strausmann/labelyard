@@ -13,8 +13,7 @@ The migration (``20261213i2``) carries its own frozen copy of this logic and imp
 same rows. The 1.8.x resolver itself is the oracle of the golden test and lives in the tests.
 
 The old keys stay stored and registered (deprecated, hidden from the settings API) so a downgrade
-to 1.8.x keeps printing; until the receiver reads the rule set, the Grocy webhook route still reads
-them.
+to 1.8.x keeps printing. The Grocy label route reads the rule set, not these keys.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -123,11 +122,19 @@ def plan(read: Callable[[str], Any]) -> LegacyPlan | None:
     return LegacyPlan(default=default, rules=rules)
 
 
-async def seed_rules_from_legacy_settings(session: AsyncSession, store: Any) -> bool:
+class StoredSettings(Protocol):
+    """What the seeding reads of the settings store: the value stored for a key, or ``None``."""
+
+    def stored(self, key: str) -> Any: ...
+
+
+async def seed_rules_from_legacy_settings(session: AsyncSession, store: StoredSettings) -> bool:
     """Write ``plan(store's stored values)`` as rule rows; ``True`` when rows were written.
 
     Idempotent like the migration step: nothing is written once the integration has a default
-    row or any rule. Commits. Task 15 uses it to give a fresh database the migrated rules.
+    row or any rule. Commits. The upgrade itself is the migration; this is the same decision for
+    a database that was created without it (the tests of the label route use it), and has no
+    caller in the running application.
     """
     legacy = plan(store.stored)
     if legacy is None:

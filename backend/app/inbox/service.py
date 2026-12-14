@@ -1,7 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The only writers of inbox lines (P3 spec 6.2, 6.3, 6.4).
+"""Writers of inbox lines (P3 spec 6.2, 6.3, 6.4): add, change, remove and clear.
+
+Claims (``app.inbox.claims``), the accept step and unparking also write lines; they share the
+rules below.
 
 The caller holds ``write_transaction`` (the sheet write lock), so the merge and limit checks
 here cannot interleave with another writer. Nothing is committed here; the caller commits.

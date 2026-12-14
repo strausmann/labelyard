@@ -3,9 +3,10 @@
 
 """The one settlement function (P3 Task 4, ruling F6b).
 
-Every path that ends a line's life (print finish, remove, clear, expiry) calls ``settle``, so
-the idempotency retention clock and the call-log settlement note (Task 16b, B47) live in one
-place. This module must not import from ``app.api``.
+Every path that deletes a line for good (print finish, remove, clear, expiry) calls ``settle``,
+so the idempotency retention clock and the call-log settlement note (Task 16b, B47) live in one
+place. Unparking a line does not: it returns the line to the inbox, so nothing is settled.
+This module must not import from ``app.api``.
 """
 
 from __future__ import annotations
