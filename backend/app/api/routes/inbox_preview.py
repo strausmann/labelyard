@@ -97,7 +97,7 @@ class RenderFailedError(InboxApiError):
     message = "The label could not be drawn."
 
 
-class _Medium:
+class Medium:
     """What a line is drawn onto: a tape of a known width, or the first cell of a sheet type."""
 
     def __init__(
@@ -112,9 +112,9 @@ class _Medium:
         self.cell_mm = cell_mm
 
 
-async def _medium(
+async def resolve_medium(
     session: AsyncSession, auth: AuthContext, printer_key: str, sheet_type: str | None
-) -> _Medium:
+) -> Medium:
     """The printer's medium: the cached tape width, or a sheet type's first cell.
 
     Raises ``NoTapeLoadedError`` when no tape width is known; nothing asks the printer.
@@ -127,12 +127,12 @@ async def _medium(
             kind = await ts.get_type(session, sheet_type)
             version = await ts.current_version(session, kind.id)
             box = content_box(ts.version_geometry(version), _FIRST_CELL)
-            return _Medium(printer, cell_mm=(box.w / 100, box.h / 100))
+            return Medium(printer, cell_mm=(box.w / 100, box.h / 100))
     row = await session.get(PrinterStatusCache, printer.id)
     width = read_tape_status((row.parsed if row is not None else None) or {}).get("loaded_tape_mm")
     if width is None:
         raise NoTapeLoadedError
-    return _Medium(printer, tape_mm=width)
+    return Medium(printer, tape_mm=width)
 
 
 def _label_of(row: InboxItem) -> LabelData:
@@ -202,66 +202,35 @@ def _too_many_previews() -> HTTPException:
     )
 
 
-@router.post(
-    "/preview",
-    summary="Draw an inbox line from its stored snapshot",
-    description=(
-        "Draws one line as a PNG for the printer's loaded tape (tape printer; the width the hub "
-        "last read from the printer) or as the first cell of `sheet_type` (page printer). "
-        "`layout` previews a layout that is not saved yet. The stored snapshot is drawn: no "
-        "lookup runs, so a webhook, manual or incomplete line previews too. A caller without "
-        "`print` scope gets a stand-in code of the same size instead of the stored one "
-        "(`X-Labelyard-QR: withheld`). Scope `read`."
-    ),
-    response_class=Response,
-    openapi_extra=body_openapi_extra(InboxPreviewRequest),
-    responses={
-        200: {"content": {"image/png": {}}, "description": "PNG of the line"},
-        404: {"description": "`inbox_item_not_found`, `printer_not_found`, `sheet_type_not_found`"},
-        409: {"description": "No tape width known (`no_tape_loaded`) or an unsupported tape"},
-        413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
-        422: {
-            "description": (
-                "`sheet_type_required`, `image_line_not_previewable`, an invalid layout, data "
-                "missing for the layout or a code too long for the tape"
-            )
-        },
-        429: {"description": "A render of this key is in progress (`too-many-previews`)"},
-        500: {"description": "`render_failed`"},
-    },
-)
-async def preview_line(
+async def draw_label_response(
     request: Request,
-    session: SessionDep,
-    auth: ReadAuth,
-    body: Annotated[InboxPreviewRequest, Depends(capped_json(InboxPreviewRequest))],
+    auth: AuthContext,
+    medium: Medium,
+    *,
+    label: LabelData,
+    kind: ContentType,
+    source_app: str,
+    from_lookup: bool,
+    orientation: LabelOrientation | None = None,
+    preset: QlLayoutPreset | None = None,
 ) -> Response:
-    try:
-        medium = await _medium(session, auth, body.printer_key, body.sheet_type)
-    except KNOWN_PRINT_ERROR_TYPES as exc:
-        raise print_error_http(exc, request) from exc
-    row = (await lines_by_id(session, [body.item_id])).get(body.item_id)
-    if row is None:
-        raise InboxItemNotFoundError
-    if row.kind != "label":
-        raise ImageLineNotPreviewableError
-    kind = _content_type(row, body.layout)
-    label = _label_of(row)
-    # No read transaction stays open while the label draws.
-    await session.commit()
+    """Draw ``label`` onto ``medium`` as a PNG answer; the one drawing path of the previews.
 
+    A caller that may not print gets the stand-in code (ADR 0033, ``X-Labelyard-QR: withheld``).
+    No database transaction may be open: the render runs in a bounded slot.
+    """
     settings = getattr(request.app.state, "settings_store", None)
-    drawn, withheld = preview_qr_for(auth, row.source_app, label.qr_payload, settings)
+    drawn, withheld = preview_qr_for(auth, source_app, label.qr_payload, settings)
     shown = preview_label_data(auth, label.model_dump(mode="json"), settings)  # ADR 0033
     shown["qr_payload"] = drawn
     kind, fallback = content_type_for_data(
-        kind, LabelData.model_validate(shown), from_lookup=_from_lookup(row)
+        kind, LabelData.model_validate(shown), from_lookup=from_lookup
     )
     owner = render_slots.owner_of(auth.api_key_id, auth.session_id)
     try:
         if medium.tape_mm is not None:
             orientation, preset = _tape_layout(
-                medium.printer, medium.tape_mm, kind, body.orientation, body.layout_preset
+                medium.printer, medium.tape_mm, kind, orientation, preset
             )
             png = await render_slots.render_bounded(
                 _draw_tape,
@@ -306,6 +275,67 @@ async def preview_line(
     return Response(content=png, media_type="image/png", headers=headers)
 
 
+@router.post(
+    "/preview",
+    summary="Draw an inbox line from its stored snapshot",
+    description=(
+        "Draws one line as a PNG for the printer's loaded tape (tape printer; the width the hub "
+        "last read from the printer) or as the first cell of `sheet_type` (page printer). "
+        "`layout` previews a layout that is not saved yet. The stored snapshot is drawn: no "
+        "lookup runs, so a webhook, manual or incomplete line previews too. A caller without "
+        "`print` scope gets a stand-in code of the same size instead of the stored one "
+        "(`X-Labelyard-QR: withheld`). Scope `read`."
+    ),
+    response_class=Response,
+    openapi_extra=body_openapi_extra(InboxPreviewRequest),
+    responses={
+        200: {"content": {"image/png": {}}, "description": "PNG of the line"},
+        404: {"description": "`inbox_item_not_found`, `printer_not_found`, `sheet_type_not_found`"},
+        409: {"description": "No tape width known (`no_tape_loaded`) or an unsupported tape"},
+        413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
+        422: {
+            "description": (
+                "`sheet_type_required`, `image_line_not_previewable`, an invalid layout, data "
+                "missing for the layout or a code too long for the tape"
+            )
+        },
+        429: {"description": "A render of this key is in progress (`too-many-previews`)"},
+        500: {"description": "`render_failed`"},
+    },
+)
+async def preview_line(
+    request: Request,
+    session: SessionDep,
+    auth: ReadAuth,
+    body: Annotated[InboxPreviewRequest, Depends(capped_json(InboxPreviewRequest))],
+) -> Response:
+    try:
+        medium = await resolve_medium(session, auth, body.printer_key, body.sheet_type)
+    except KNOWN_PRINT_ERROR_TYPES as exc:
+        raise print_error_http(exc, request) from exc
+    row = (await lines_by_id(session, [body.item_id])).get(body.item_id)
+    if row is None:
+        raise InboxItemNotFoundError
+    if row.kind != "label":
+        raise ImageLineNotPreviewableError
+    kind = _content_type(row, body.layout)
+    label = _label_of(row)
+    # No read transaction stays open while the label draws.
+    await session.commit()
+
+    return await draw_label_response(
+        request,
+        auth,
+        medium,
+        label=label,
+        kind=kind,
+        source_app=row.source_app,
+        from_lookup=_from_lookup(row),
+        orientation=body.orientation,
+        preset=body.layout_preset,
+    )
+
+
 def _safe_detail(detail: dict[str, object] | None) -> dict[str, Any] | None:
     """Counts, widths and field names only: label data never leaves through a verdict."""
     if detail is None:
@@ -345,7 +375,7 @@ async def _check_cell(
 
 async def _verdict(
     row: InboxItem,
-    medium: _Medium,
+    medium: Medium,
     engine: LayoutEngine,
     orientation: LabelOrientation | None = None,
     preset: QlLayoutPreset | None = None,
@@ -414,7 +444,7 @@ async def check_lines(
     body: Annotated[InboxCheckRequest, Depends(capped_json(InboxCheckRequest))],
 ) -> InboxCheckResponse:
     try:
-        medium = await _medium(session, auth, body.printer_key, body.sheet_type)
+        medium = await resolve_medium(session, auth, body.printer_key, body.sheet_type)
     except KNOWN_PRINT_ERROR_TYPES as exc:
         raise print_error_http(exc, request) from exc
     ids = [ref.id for ref in body.items]

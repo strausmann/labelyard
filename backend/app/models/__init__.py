@@ -17,7 +17,14 @@ from app.models.calibration_run import (
     CalibrationRun,
     CalibrationRunCounter,
 )
-from app.models.inbox import InboxIdempotency, InboxImage, InboxItem, InboxState
+from app.models.inbox import (
+    InboxIdempotency,
+    InboxImage,
+    InboxItem,
+    InboxRefresh,
+    InboxRefreshItem,
+    InboxState,
+)
 from app.models.job import Job, JobState
 from app.models.preprint_preset import PreprintPreset
 from app.models.preset import Preset
@@ -55,6 +62,8 @@ __all__ = [
     "InboxIdempotency",
     "InboxImage",
     "InboxItem",
+    "InboxRefresh",
+    "InboxRefreshItem",
     "InboxState",
     "IntegrationPrintDefault",
     "Job",

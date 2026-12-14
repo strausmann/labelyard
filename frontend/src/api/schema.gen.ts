@@ -579,6 +579,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh the data of inbox lines
+         * @description Looks every refreshable line (or the named ones) up again through the lookup gate under one deadline and answers what would change. **No snapshot is written.** `changes` lists only the differing display fields; a changed link is the flag `link_changed` without values. `unavailable` is a failing or unreachable source, `deleted` the source's not-found, `no_source` a line that has nothing to look up. At most one refresh runs (`409 refresh_running`). The refresh lives 15 minutes. Scope `print`.
+         */
+        post: operations["refresh_lines_api_v1_inbox_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/refresh/{refresh_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the changes of a refresh
+         * @description Writes the candidate the refresh stored for each named `changed` line (or for every `changed` line with `all: true`) as its snapshot, bumps `version` and sets `snapshot_at`. The body names lines by id and the `item_version` the refresh answered; it carries no data. All or nothing: a line that was edited, printed or claimed since the refresh answers `409 inbox_item_changed` / `inbox_item_printing` and nothing is written. `409 refresh_expired`, `404 refresh_not_found`, `422 not_changed` (a named line has no change to accept). Scope `print`.
+         */
+        post: operations["accept_changes_api_v1_inbox_refresh__refresh_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/refresh/{refresh_id}/items/{item_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Draw the stored or the candidate data of a refreshed line
+         * @description A PNG of the line as stored (`side=before`) or as the refresh found it (`side=after`, only for a `changed` line), like `POST /inbox/preview`: the loaded tape of a tape printer, or the first cell of `sheet_type` for a page printer. The candidate never leaves the hub as data. A caller without `print` scope gets the stand-in code (`X-Labelyard-QR: withheld`). `409 inbox_item_changed` if the line changed since the refresh. Scope `read`.
+         */
+        get: operations["render_refreshed_line_api_v1_inbox_refresh__refresh_id__items__item_id__render_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/remove": {
         parameters: {
             query?: never;
@@ -2637,6 +2697,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptRef */
+        AcceptRef: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Item Version
+             * @description The `item_version` the refresh answered.
+             */
+            item_version: number;
+        };
         /** ApiKeyCreate */
         ApiKeyCreate: {
             /** Allowed Printer Ids */
@@ -4320,6 +4393,30 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * InboxAcceptRequest
+         * @description Either named lines or ``all``; never both, never data.
+         */
+        InboxAcceptRequest: {
+            /**
+             * All
+             * @description Accept exactly the `changed` lines.
+             * @default null
+             */
+            all: boolean | null;
+            /**
+             * Items
+             * @default null
+             */
+            items: components["schemas"]["AcceptRef"][] | null;
+        };
+        /** InboxAcceptResponse */
+        InboxAcceptResponse: {
+            /** Items */
+            items: components["schemas"]["InboxItemRead"][];
+            /** Revision */
+            revision: number;
+        };
         /** InboxAddRequest */
         InboxAddRequest: {
             /** Items */
@@ -4744,6 +4841,28 @@ export interface components {
             /** Revision */
             revision: number;
             summary: components["schemas"]["InboxSummaryRead"];
+        };
+        /** InboxRefreshRead */
+        InboxRefreshRead: {
+            /** Expires At */
+            expires_at: string;
+            /** Items */
+            items: components["schemas"]["RefreshItemRead"][];
+            /**
+             * Refresh Id
+             * Format: uuid
+             */
+            refresh_id: string;
+            summary: components["schemas"]["RefreshSummaryRead"];
+        };
+        /** InboxRefreshRequest */
+        InboxRefreshRequest: {
+            /**
+             * Item Ids
+             * @description The lines to look up again; omitted: every line of the inbox.
+             * @default null
+             */
+            item_ids: string[] | null;
         };
         /** InboxRemoveRef */
         InboxRemoveRef: {
@@ -6790,6 +6909,63 @@ export interface components {
              * @enum {string}
              */
             severity: "report" | "warning" | "error";
+        };
+        /** RefreshChange */
+        RefreshChange: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /**
+             * Field
+             * @description The key of the changed field, e.g. `title` or `secondary[1]`.
+             */
+            field: string;
+            /**
+             * Label
+             * @description The display label of the field.
+             */
+            label: string;
+        };
+        /** RefreshItemRead */
+        RefreshItemRead: {
+            /** Changes */
+            changes: components["schemas"]["RefreshChange"][];
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Item Version
+             * @description The line's version at refresh time (the token).
+             */
+            item_version: number;
+            /**
+             * Link Changed
+             * @description The link (QR code) differs; the values are never shown (ADR 0033).
+             */
+            link_changed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "changed" | "unchanged" | "unavailable" | "deleted" | "no_source";
+        };
+        /** RefreshSummaryRead */
+        RefreshSummaryRead: {
+            /** Changed */
+            changed: number;
+            /** Deleted */
+            deleted: number;
+            /** No Source */
+            no_source: number;
+            /** Total */
+            total: number;
+            /** Unavailable */
+            unavailable: number;
+            /** Unchanged */
+            unchanged: number;
         };
         /**
          * RenderCheckItem
@@ -10639,6 +10815,191 @@ export interface operations {
             };
             /** @description Known printer or render errors: `lookup-timeout`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_lines_api_v1_inbox_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRefreshRead"];
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_changes_api_v1_inbox_refresh__refresh_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refresh_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxAcceptResponse"];
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    render_refreshed_line_api_v1_inbox_refresh__refresh_id__items__item_id__render_get: {
+        parameters: {
+            query: {
+                side: "before" | "after";
+                printer: string;
+                sheet_type?: string | null;
+            };
+            header?: never;
+            path: {
+                refresh_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG of the line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `not_changed` (no candidate), `sheet_type_required`, invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

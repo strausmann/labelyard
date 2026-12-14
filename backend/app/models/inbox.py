@@ -24,6 +24,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     String,
+    Uuid,
     text,
 )
 from sqlmodel import Column, Field, SQLModel
@@ -141,3 +142,42 @@ class InboxState(SQLModel, table=True):
 
     id: int = Field(default=1, primary_key=True)
     revision: int = Field(default=0)
+
+
+REFRESH_STATUSES = ("changed", "unchanged", "unavailable", "deleted", "no_source")
+
+
+class InboxRefresh(SQLModel, table=True):
+    """One "Refresh data" run (spec 6.6): short-lived, deleted at ``expires_at`` (15 minutes)."""
+
+    __tablename__ = "inbox_refreshes"
+    __table_args__ = (Index("ix_inbox_refreshes_expires_at", "expires_at"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    created_at: datetime = Field(default_factory=_utcnow, sa_column=_tz_column())
+    expires_at: datetime = Field(sa_column=_tz_column())
+
+
+class InboxRefreshItem(SQLModel, table=True):
+    """One line of a refresh: the version it had, its status and, if changed, the candidate.
+
+    ``item_id`` has no foreign key: a line may be printed or removed while the refresh lives, and
+    an accept then answers from the missing line instead of failing on a constraint. ``candidate``
+    is a ``RawLabelData`` dump the server built from its own lookup; an accept writes this and
+    never data from the client.
+    """
+
+    __tablename__ = "inbox_refresh_items"
+    __table_args__ = (
+        CheckConstraint(_in("status", REFRESH_STATUSES), name="ck_inbox_refresh_items_status"),
+    )
+
+    refresh_id: UUID = Field(
+        sa_column=Column(
+            ForeignKey("inbox_refreshes.id", ondelete="CASCADE"), primary_key=True, nullable=False
+        )
+    )
+    item_id: UUID = Field(sa_column=Column(Uuid, primary_key=True, nullable=False))
+    item_version: int
+    status: str = Field(sa_column=Column(String(16), nullable=False))
+    candidate: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
