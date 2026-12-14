@@ -578,6 +578,25 @@ async def test_the_unrecorded_calls_are_written_as_one_summary_row_when_the_wind
     assert len(rows) == budget + 1 + 1  # budget, summary, first call of the new window
 
 
+async def test_a_refused_call_hidden_by_an_unverified_header_is_counted_not_stored(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    now = [3000.0]
+    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    for _ in range(3):  # an Authorization header marks it as UI or proxy traffic: not stored
+        refused = await hub.client.post(
+            call_log.INBOX_ITEMS_PATH, json={}, headers={"Authorization": "Bearer not-a-hub-key"}
+        )
+        assert refused.status_code in (401, 403)
+    assert await _calls() == []
+    now[0] += call_log.UNAUTH_WINDOW_SECONDS + 1
+    await hub.client.post(call_log.INBOX_ITEMS_PATH, json={})  # next window: writes the summary
+    summaries = [r for r in await _calls() if r.outcome == call_log.SUMMARY_OUTCOME]
+    assert [r.reason for r in summaries] == ["3 unauthenticated calls not recorded"]
+
+
 async def test_authenticated_calls_are_still_recorded_during_an_anonymous_flood(
     hub: Hub,
 ) -> None:
@@ -727,3 +746,24 @@ async def test_a_long_json_answer_is_redacted_before_it_is_cut(
     assert len(call.response_body) <= 2048
     assert "sekret-value-never-stored" not in call.response_body
     assert "[redacted]" in call.response_body
+
+
+async def test_an_answer_over_32_kib_is_not_stored(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Too large to read whole, a JSON answer cannot be redacted by key: nothing is stored."""
+    from app.api import webhook_call_log as log
+    from fastapi.responses import JSONResponse
+
+    path = "/api/v1/_huge_answer"
+    monkeypatch.setitem(
+        log.RECORDED_PATHS, path, log._Route("huge", None, "app.schemas.inbox:InboxAddRequest")
+    )
+
+    async def huge_answer() -> JSONResponse:
+        return JSONResponse({"api_key": "sekret-value-never-stored", "pad": "x" * 40_000})
+
+    hub.app.add_api_route(path, huge_answer, methods=["POST"])
+    await hub.client.post(path, json={})
+    call = await _only_call()
+    assert call.response_body is None

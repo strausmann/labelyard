@@ -215,7 +215,8 @@ def _carries_key_or_no_credential(headers: dict[bytes, bytes]) -> bool:
 
     Known trade-off, accepted: this is decided from headers nobody has verified yet, so an
     anonymous caller can keep a refused call out of the log by adding such a header. The call is
-    refused as always; it is neither recorded nor counted in the unrecorded-calls summary row.
+    refused as always; it is not recorded, but it is counted in the unrecorded-calls summary row
+    (``_UnauthBudget.hide``), so the volume stays visible.
     """
     if headers.get(KEY_HEADER):
         return True
@@ -323,16 +324,30 @@ class _UnauthBudget:
         self._recorded = 0
         self._pruned_window: int | None = None
 
+    def _roll(self, window: int) -> int:
+        """Start a new window when ``window`` is one; return what the ended one left unrecorded."""
+        if window == self._window:
+            return 0
+        summary = self._unrecorded
+        self._window = window
+        self._seen = {}
+        self._unrecorded = 0
+        self._recorded = 0
+        return summary
+
+    def hide(self) -> int:
+        """Count a call the I8 rule kept out of the log, so the summary row shows its volume.
+
+        Returns the unrecorded count of a window that just ended (to be written as a summary).
+        """
+        summary = self._roll(int(time.monotonic() // UNAUTH_WINDOW_SECONDS))
+        self._unrecorded += 1
+        return summary
+
     def admit(self, address: str) -> tuple[bool, int, bool]:
         """Return ``(record, summary_count, prune)`` for one unauthenticated call."""
         window = int(time.monotonic() // UNAUTH_WINDOW_SECONDS)
-        summary = 0
-        if window != self._window:
-            summary = self._unrecorded
-            self._window = window
-            self._seen = {}
-            self._unrecorded = 0
-            self._recorded = 0
+        summary = self._roll(window)
         address = _budget_key(address)
         if self._recorded >= UNAUTH_CALLS_PER_WINDOW_GLOBAL:
             self._unrecorded += 1
@@ -460,6 +475,10 @@ class WebhookCallLogMiddleware:
                     else _carries_key_or_no_credential(headers)
                 )
                 if not wanted:
+                    # Kept out of the log (I8), but counted: the summary row shows the volume.
+                    summarised = self._budget.hide()
+                    if summarised:
+                        await write_call_row(_summary_row(route, summarised), prune=False)
                     return
             row = self._build(
                 scope,
