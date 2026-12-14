@@ -35,7 +35,7 @@ from sqlmodel import col
 
 from app.api.webhook_call_log import prune_calls
 from app.inbox import idempotency
-from app.inbox.events import InboxSummary, inbox_summary, publish_changed, publish_expiring
+from app.inbox.events import inbox_summary, publish_changed, publish_expiring
 from app.inbox.refresh import purge_expired
 from app.inbox.service import bump_revision, claim_is_live, delete_lines
 from app.inbox.settlements import settle
@@ -122,7 +122,7 @@ async def _remove(
             labels = sum(row.copies for row in gone)
             await delete_lines(session, ids)
             await settle(session, ids, "expired", now=now)
-            revision = await bump_revision(session)
+            await bump_revision(session)
             await append_notice(
                 session,
                 kind="inbox_expired",
@@ -130,39 +130,21 @@ async def _remove(
                 now=now,
                 count=labels,
             )
+            # The counts of the inbox as this transaction leaves it, read under the same lock:
+            # real numbers, never a guess. A read that fails rolls the removal back with it, and
+            # the next sweep removes the lines again.
+            summary = await inbox_summary(session, now=now)
         await session.commit()
-    summary = await _summary_after(factory, now)
     publish_changed(
         bus,
-        revision=revision if summary is None else summary.revision,
+        revision=summary.revision,
         reason="expired",
         item_ids=ids,
-        lines=0 if summary is None else summary.lines,
-        labels=0 if summary is None else summary.labels,
-        waiting=0 if summary is None else summary.waiting,
+        lines=summary.lines,
+        labels=summary.labels,
+        waiting=summary.waiting,
     )
     return len(ids)
-
-
-async def _summary_after(
-    factory: async_sessionmaker[AsyncSession], now: datetime
-) -> InboxSummary | None:
-    """The inbox counts after a removal: read twice (a fresh session each), else ``None``.
-
-    The removal is committed, so the event must go out even without counts: clients treat
-    ``inbox.changed`` as the signal to refetch and the counts are only a convenience.
-    """
-    for attempt in (1, 2):
-        try:
-            async with factory() as session:
-                return await inbox_summary(session, now=now)
-        except Exception as exc:
-            logger.error(
-                "inbox summary after expiry could not be read (%s, try %d)",
-                type(exc).__name__,
-                attempt,
-            )
-    return None
 
 
 async def _purge_idempotency(

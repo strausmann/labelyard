@@ -191,9 +191,21 @@ async def test_line_at_exactly_expires_at_is_removed_with_event_and_notice(
     assert "Milk" not in json.dumps(notice)
 
 
-async def test_an_unreadable_summary_still_tells_open_clients_the_inbox_changed(
+async def test_the_expired_event_carries_the_counts_of_what_is_left(factory, session) -> None:
+    await _park(session, NOW)  # due
+    await _park(session, NOW + timedelta(days=10), "grcy:p:2", copies=3)
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
+    (changed,) = [e for e in _drain(queue) if e.event_type == INBOX_CHANGED]
+    assert (changed.data["lines"], changed.data["labels"]) == (1, 3)  # not zero, not before
+    assert changed.data["revision"] == 3  # two adds, then the removal
+
+
+async def test_an_unreadable_summary_rolls_the_removal_back_and_publishes_nothing(
     factory, session, monkeypatch
 ) -> None:
+    """Never an event with made-up counts: the removal and its event wait for the next sweep."""
     await _park(session, NOW)
 
     async def broken(*args, **kwargs):
@@ -202,34 +214,13 @@ async def test_an_unreadable_summary_still_tells_open_clients_the_inbox_changed(
     monkeypatch.setattr(expiry, "inbox_summary", broken)
     bus = EventBus()
     queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    failed = await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)  # logs the step
+    assert failed.removed == 0
+    assert len(await _items(session)) == 1
+    assert [e for e in _drain(queue) if e.event_type == INBOX_CHANGED] == []
+    monkeypatch.undo()
     result = await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
-    assert result.removed == 1
-    (changed,) = [e for e in _drain(queue) if e.event_type == INBOX_CHANGED]
-    assert changed.data["reason"] == "expired"
-    assert changed.data["revision"] == 2  # the revision the removal committed (add was 1)
-    assert len(changed.data["item_ids"]) == 1
-
-
-async def test_a_summary_that_fails_once_is_read_again_before_publishing(
-    factory, session, monkeypatch
-) -> None:
-    await _park(session, NOW)
-    real = expiry.inbox_summary
-    calls: list[int] = []
-
-    async def flaky(*args, **kwargs):
-        calls.append(1)
-        if len(calls) == 1:
-            raise RuntimeError("busy")
-        return await real(*args, **kwargs)
-
-    monkeypatch.setattr(expiry, "inbox_summary", flaky)
-    bus = EventBus()
-    queue = bus.subscribe(INBOX_CHANNEL, "s1")
-    await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
-    (changed,) = [e for e in _drain(queue) if e.event_type == INBOX_CHANGED]
-    assert (changed.data["lines"], changed.data["labels"]) == (0, 0)  # the real, read-back counts
-    assert len(calls) == 2
+    assert result.removed == 1  # the next sweep removes it and says so
 
 
 async def test_nothing_removed_means_no_event_and_no_notice(factory, session) -> None:
