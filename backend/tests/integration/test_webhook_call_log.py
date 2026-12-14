@@ -546,7 +546,7 @@ async def test_unauthenticated_calls_over_the_budget_are_answered_but_not_record
         await real_write(row, prune=prune)
 
     monkeypatch.setattr(call_log, "write_call_row", counting_write)
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: 5000.0)  # one fixed window
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: 5000.0)  # one window
     budget = call_log.UNAUTH_CALLS_PER_WINDOW
     calls.update(inserts=0, prunes=0)  # startup work (cleanup tick) is not under test
     statuses = {
@@ -565,7 +565,7 @@ async def test_the_unrecorded_calls_are_written_as_one_summary_row_when_the_wind
     import app.api.webhook_call_log as call_log
 
     now = [1000.0]
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: now[0])
     budget = call_log.UNAUTH_CALLS_PER_WINDOW
     for _ in range(budget + 7):
         await hub.client.post(LABEL, json={"product": "x"})
@@ -584,7 +584,7 @@ async def test_a_refused_call_hidden_by_an_unverified_header_is_counted_not_stor
     import app.api.webhook_call_log as call_log
 
     now = [3000.0]
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: now[0])
     for _ in range(3):  # an Authorization header marks it as UI or proxy traffic: not stored
         refused = await hub.client.post(
             call_log.INBOX_ITEMS_PATH, json={}, headers={"Authorization": "Bearer not-a-hub-key"}
@@ -664,7 +664,7 @@ async def test_addresses_in_one_ipv6_prefix_share_one_budget(
 ) -> None:
     import app.api.webhook_call_log as call_log
 
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: 7000.0)  # one fixed window
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: 7000.0)  # one window
     transport = hub.client._transport
     assert isinstance(transport, ASGITransport)
     budget = call_log.UNAUTH_CALLS_PER_WINDOW
@@ -684,7 +684,7 @@ async def test_distinct_ipv4_sources_never_record_more_than_the_global_cap(
 ) -> None:
     import app.api.webhook_call_log as call_log
 
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: 7100.0)  # one fixed window
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: 7100.0)  # one window
     monkeypatch.setattr(call_log, "UNAUTH_CALLS_PER_WINDOW_GLOBAL", 12)
     transport = hub.client._transport
     assert isinstance(transport, ASGITransport)
@@ -705,7 +705,7 @@ async def test_calls_over_the_global_cap_are_counted_into_the_summary_row(
     import app.api.webhook_call_log as call_log
 
     now = [8000.0]
-    monkeypatch.setattr(call_log.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr("app.api.webhook_call_log.time.monotonic", lambda: now[0])
     monkeypatch.setattr(call_log, "UNAUTH_CALLS_PER_WINDOW_GLOBAL", 5)
     transport = hub.client._transport
     assert isinstance(transport, ASGITransport)
