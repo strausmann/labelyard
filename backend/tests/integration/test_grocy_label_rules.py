@@ -737,3 +737,59 @@ async def test_two_decisions_on_one_line_are_undone_as_a_total(
         rows = await _inbox_rows()
     # a new line (parked wins over the merge into it) goes entirely; a merged one loses both copies
     assert [(row.id, row.copies) for row in rows] == before
+
+
+# --- the undo subtracts what was added, and checks every guard before deleting (fix round 4) ----
+
+
+async def test_unpark_of_a_capped_merge_subtracts_only_the_copies_that_were_added(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """9 existing + 5 requested is capped at 10: a failed print takes back 1, not 5."""
+    import app.db.engine as eng
+    from app.inbox import grocy_execute
+
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX)
+        assert (await _post(client)).json()["outcome"] == "parked"
+        async with eng.async_session() as s:
+            row = (await s.execute(select(InboxItem))).scalars().one()
+            row.copies = 9
+            row.version += 1
+            await s.commit()
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(INBOX, [([], _outcome({**INBOX, "copies": 5}, _print_now()))])
+
+        async def boom(*_a: Any, **_k: Any) -> UUID:
+            raise RuntimeError("storage failure")
+
+        monkeypatch.setattr(grocy_execute, "_accept", boom)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        rows = await _inbox_rows()
+    assert [row.copies for row in rows] == [9]
+
+
+async def test_unpark_of_two_new_lines_takes_both_back(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deleting the first line must not break the guard check of the second (expired rows)."""
+    from app.inbox import grocy_execute
+
+    other = {"kind": "content_type", "content_type": "qr_only"}
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=_Clock())
+        await _set_rules(
+            INBOX,
+            [([], _outcome(INBOX, {**INBOX, "layout": other}, _print_now()))],
+        )
+
+        async def boom(*_a: Any, **_k: Any) -> UUID:
+            raise RuntimeError("storage failure")
+
+        monkeypatch.setattr(grocy_execute, "_accept", boom)
+        with pytest.raises(RuntimeError):
+            await _post(client)
+        rows = await _inbox_rows()
+    assert rows == []

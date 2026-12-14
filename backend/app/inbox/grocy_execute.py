@@ -347,6 +347,9 @@ async def _unpark(
         async with write_transaction(session):
             now = datetime.now(UTC)
             found = await lines_by_id(session, [a.item_id for a in added])
+            # Every guard is read before anything is written: a delete expires the session's
+            # rows, and a lazy attribute load on an expired row fails in async code.
+            plan: list[tuple[_Added, InboxItem]] = []
             for a in added:
                 if a.outcome not in ("parked", "merged"):
                     continue
@@ -356,12 +359,16 @@ async def _unpark(
                         "inbox line %s changed after its Grocy park; left in place", a.item_id
                     )
                     continue
-                if a.outcome == "parked":
-                    await delete_lines(session, [a.item_id])
-                else:
+                plan.append((a, item))
+            for a, item in plan:
+                if a.outcome == "merged":
                     item.copies = max(1, item.copies - a.copies)
                     item.version += 1
-                undone.append(a.item_id)
+                    undone.append(a.item_id)
+            gone = [a.item_id for a, _item in plan if a.outcome == "parked"]
+            if gone:
+                await delete_lines(session, gone)
+                undone.extend(gone)
             if undone:
                 await bump_revision(session)
         await session.commit()
@@ -466,7 +473,7 @@ async def _park(
                         limits=limits,
                     )
                     ids.append(result.item_id)
-                    parks.append((result.item_id, result.outcome, p.decision.copies))
+                    parks.append((result.item_id, result.outcome, result.added_copies))
                     revision = result.revision
                     if result.outcome == "parked":
                         reason = "added"

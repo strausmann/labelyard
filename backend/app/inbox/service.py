@@ -140,6 +140,8 @@ class AddResult:
     item_id: UUID
     outcome: Literal["parked", "merged"]
     revision: int
+    added_copies: int
+    """Copies this call put on the line (a capped merge adds less than was requested)."""
 
 
 def _check_common(source_app: str, origin: str, copies: int) -> None:
@@ -241,8 +243,11 @@ async def add_label_line(
         await _check_room(
             session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
         )
+        before = existing.copies
         _merge(existing, line.copies, when)
-        return AddResult(existing.id, "merged", await bump_revision(session))
+        return AddResult(
+            existing.id, "merged", await bump_revision(session), existing.copies - before
+        )
     await _check_room(session, limits, line.copies)
     item = InboxItem(
         kind="label",
@@ -265,7 +270,7 @@ async def add_label_line(
     )
     session.add(item)
     await session.flush()
-    return AddResult(item.id, "parked", await bump_revision(session))
+    return AddResult(item.id, "parked", await bump_revision(session), line.copies)
 
 
 async def add_image_line(
@@ -295,8 +300,11 @@ async def add_image_line(
         await _check_room(
             session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
         )
+        before = existing.copies
         _merge(existing, line.copies, when)
-        return AddResult(existing.id, "merged", await bump_revision(session))
+        return AddResult(
+            existing.id, "merged", await bump_revision(session), existing.copies - before
+        )
     await _check_room(session, limits, line.copies)
     if await _image_bytes_in_inbox(session) + line.image.size_bytes > limits.max_image_bytes:
         raise InboxImageBudgetError
@@ -329,7 +337,7 @@ async def add_image_line(
     await session.flush()
     item.image_id = image.id
     await session.flush()
-    return AddResult(item.id, "parked", await bump_revision(session))
+    return AddResult(item.id, "parked", await bump_revision(session), line.copies)
 
 
 async def lines_by_id(session: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, InboxItem]:
