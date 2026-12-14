@@ -12,6 +12,7 @@ runtime.
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -326,7 +327,7 @@ async def test_the_detail_names_the_replay_that_went_through(hub: Hub) -> None:
 
 
 async def test_an_unexpected_failure_still_leaves_a_record_and_the_replay_can_be_retried(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     from app.inbox import grocy_execute
 
@@ -336,11 +337,16 @@ async def test_an_unexpected_failure_still_leaves_a_record_and_the_replay_can_be
 
         async def boom(*args: Any, **kwargs: Any) -> Any:
             kwargs["on_rule"](None)
-            raise RuntimeError("something nobody planned for")
+            raise RuntimeError("something nobody planned for: payload-value-4711")
 
         monkeypatch.setattr(grocy_execute, "process_label", boom)
-        with pytest.raises(RuntimeError):
+        with caplog.at_level(logging.ERROR, logger="app.inbox.replay"), pytest.raises(RuntimeError):
             await client.post(_replay_url(call.id), headers=ADMIN)
+        # The log names the error's type only: a pydantic error would carry the payload's values.
+        [record] = [r for r in caplog.records if r.name == "app.inbox.replay"]
+        assert "RuntimeError" in record.getMessage()
+        assert "4711" not in caplog.text and "nobody planned" not in caplog.text
+        assert record.exc_info is None
         monkeypatch.setattr(grocy_execute, "process_label", real)
 
         failed = [c for c in await _calls() if c.replay_of == call.id]

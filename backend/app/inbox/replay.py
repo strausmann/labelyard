@@ -222,7 +222,8 @@ async def replay_call(
         except Exception as exc:
             # Anything else: the attempt may already have printed, so it is recorded all the
             # same (never the error's message), and the error goes on to the route's 500.
-            logger.exception("a replay failed unexpectedly")
+            # The type name only: a validation error carries the replayed payload's values.
+            logger.error("a replay failed unexpectedly (%s)", type(exc).__name__)
             unexpected = exc
             result.http_status, result.reason, result.outcome = 500, "internal_error", "rejected"
             result.response = json.dumps(
