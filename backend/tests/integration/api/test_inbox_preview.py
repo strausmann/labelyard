@@ -249,6 +249,7 @@ async def test_tape_without_a_known_width_answers_the_no_tape_error(hub: Hub) ->
     assert response.status_code == 409
 
 
+# Pins existing behaviour (no counter-run); still guards the 409 code that clients branch on.
 async def test_check_without_a_known_tape_width_is_409_no_tape_loaded(hub: Hub) -> None:
     await _tape_printer(tape_mm=None)
     item_id = await _line()

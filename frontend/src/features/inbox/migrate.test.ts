@@ -97,6 +97,7 @@ describe("migrateLocalCart", () => {
     expect(importBody(calls)).toHaveLength(1);
   });
 
+  // Pins existing behaviour (no counter-run); still guards losing cart lines on a 401.
   it("a 401 keeps the whole cart, reports failed and sends nothing more", async () => {
     seed();
     const { calls } = mockApi({ "POST /api/v1/inbox/import": () => respond(401, { detail: { error_code: "unauthorized", error_message: "Sign in." } }) });

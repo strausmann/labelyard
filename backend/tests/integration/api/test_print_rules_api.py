@@ -529,6 +529,7 @@ async def test_order_stale_second_admin_loses(inbox_hub) -> None:
     assert [i for i, _ in await stored_positions("grocy")] == [str(i) for i in first]
 
 
+# Pins existing behaviour (no counter-run); still guards a future removal of the write lock.
 async def test_two_writes_at_once_with_one_version_leave_exactly_one_winner(inbox_hub) -> None:
     """The write lock serialises them: one commits and bumps, the other sees the new version."""
     import asyncio

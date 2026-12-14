@@ -581,6 +581,7 @@ async def test_two_prints_of_the_same_lines_print_once() -> None:
         assert row is not None and row.claim_id is not None  # the other print keeps its claim
 
 
+# Pins existing behaviour (no counter-run); still guards removal of the lock and primary key.
 async def test_two_sheet_prints_racing_onto_one_sheet_never_share_a_cell() -> None:
     import asyncio
 

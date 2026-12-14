@@ -468,6 +468,7 @@ def test_validate_condition_keeps_its_own_bounds_for_a_condition_built_around_th
     validate_condition(src, Condition.model_construct(property="name", op="is", value="x"))
 
 
+# Pins existing behaviour (no counter-run); still guards the first source that has a bool.
 def test_a_bool_property_takes_the_is_operator_and_only_a_real_bool(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

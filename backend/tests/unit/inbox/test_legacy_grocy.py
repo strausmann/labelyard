@@ -80,6 +80,7 @@ _CONFIGS: dict[str, dict[str, Any]] = {
         P + "battery.sheet_type": " sheet-c ",
         P + "product.content_type": "qr_three_lines",
     },
+    # Pins existing behaviour (no counter-run); still guards how empty strings migrate.
     # Free-text keys can be stored empty (the settings form clears them that way); a content type
     # is an enum, so an empty one cannot be stored and has no case here.
     "stored_empty_strings": {

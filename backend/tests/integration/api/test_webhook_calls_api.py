@@ -108,6 +108,7 @@ async def test_call_log_is_admin_only(hub: Hub) -> None:
     assert (await hub.client.get(URL, headers=admin)).status_code == 200
 
 
+# Pins existing behaviour (no counter-run); still guards a mix-up of session and admin scope.
 async def test_a_signed_in_session_without_admin_is_refused_and_an_admin_session_is_not(
     hub: Hub,
 ) -> None:
