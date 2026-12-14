@@ -68,7 +68,11 @@ logger = logging.getLogger(__name__)
 
 SOURCE_APP = "grocy"
 DUPLICATE_WINDOW_S = 10.0
-"""A parked body repeated by the same key within this many seconds changes nothing (spec 9)."""
+"""A parked body repeated by the same key within this many seconds changes nothing (spec 9).
+
+The window is keyed by caller, body and the rule set's version (``process_label``), so a repeat
+that follows a rule change is a new request, and it lives in memory (a restart empties it).
+"""
 DEFAULT_CONTENT_TYPE = ContentType.QR_TWO_LINES
 
 Outcome = Literal["printed", "parked", "mixed", "skipped", "duplicate", "rejected"]
@@ -613,6 +617,9 @@ async def process_label(
     ``InboxApiError``). One function for the webhook and the replay, so they cannot drift.
     """
     rule_set = await load_rule_set(session, SOURCE_APP, skip_corrupt=True)
+    # The rule set's version is part of the duplicate key: a body repeated right after an admin
+    # changed the rules is decided afresh, not answered with the earlier result.
+    body_hash = f"{body_hash}:{rule_set.version}"
     properties = RULE_SOURCES[SOURCE_APP].extract_properties(document)
     rule_id, decisions, skipped = decide(rule_set, properties)
     on_rule(rule_id)

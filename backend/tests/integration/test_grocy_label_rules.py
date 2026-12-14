@@ -236,6 +236,25 @@ async def test_repeated_parked_body_within_ten_seconds_parks_once(hub: Hub) -> N
     assert len(rows) == 1 and rows[0].copies == 2  # merged into the same line
 
 
+async def test_a_rule_change_inside_the_window_makes_the_repeat_a_new_request(hub: Hub) -> None:
+    import app.db.engine as eng
+
+    clock = _Clock()
+    async with hub.running() as (client, app):
+        app.state.grocy_duplicate_window = DuplicateWindow(10.0, clock=clock)
+        await _set_rules(INBOX)
+        await _post(client)
+        async with eng.async_session() as s:  # an admin saves the rules: the version moves on
+            row = await s.get(IntegrationPrintDefault, "grocy")
+            assert row is not None
+            row.version += 1
+            await s.commit()
+        clock.now += 5
+        again = await _post(client)
+    # decided afresh by the rule set now in force, not answered with the earlier result
+    assert again.json()["outcome"] == "parked"
+
+
 async def test_another_key_or_body_is_not_a_duplicate(hub: Hub) -> None:
     clock = _Clock()
     async with hub.running() as (client, app):
