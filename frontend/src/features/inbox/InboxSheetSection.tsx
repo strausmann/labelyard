@@ -103,6 +103,22 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
         };
   const requestKey = JSON.stringify(request);
   const pinnedCell = pinned && pinned.key === requestKey ? pinned.cell : null;
+  // A pinned cell stays ringed until it is dropped: Escape, or a press anywhere but on a row or a cell (those pin).
+  useEffect(() => {
+    if (pinnedCell === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPinned(null);
+    };
+    const onPress = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.("[data-cell-row], [data-cell]")) setPinned(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPress);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPress);
+    };
+  }, [pinnedCell]);
   const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
   const preview = useInboxSheetPreview(printer.id, settled.value ?? NO_SHEET_REQUEST, settled.value !== null);
   // What the print may rely on is only a preview of the very request that is current; what is shown may be the one before it, dimmed.

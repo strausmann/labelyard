@@ -159,6 +159,29 @@ describe("the sheet section of the print inbox", () => {
     await waitFor(() => expect(document.querySelector("[data-cell-row][aria-current], [data-highlighted]")).toBeNull(), APP_WAIT);
   });
 
+  it("a pinned cell is dropped by Escape or a press outside the list and the picture, not by a press on them", async () => {
+    await open([oat(), flour(), petg()]);
+    await printButton(/^Print 6 of 6 labels onto/);
+    const pinned = () => document.querySelector("[data-cell-row][aria-current]");
+    await userEvent.click(cellRow(22));
+    expect(cellRow(22)).toHaveAttribute("aria-current", "true");
+    // A press on another row pins that one instead of dropping the pin first.
+    await userEvent.click(cellRow(19));
+    expect(cellRow(19)).toHaveAttribute("aria-current", "true");
+    expect(pinned()).toBe(cellRow(19));
+    await userEvent.keyboard("{Escape}");
+    expect(pinned()).toBeNull();
+    expect(document.querySelector("[data-highlighted]")).toBeNull();
+    await userEvent.click(cellRow(22));
+    expect(pinned()).toBe(cellRow(22));
+    await userEvent.click(screen.getByRole("heading", { name: "Cell → item" }));
+    expect(pinned()).toBeNull();
+    // A tap on a cell of the picture pins it and the press itself does not drop it.
+    fireEvent.pointerDown(gridCell(21));
+    fireEvent.focus(gridCell(21));
+    expect(cellRow(21)).toHaveAttribute("aria-current", "true");
+  });
+
   it("next sheet shows n of m copies and the lines stay selected", async () => {
     await open([oat(), petg(), flour()], {}, { cap: 3 });
     await printButton("Print 3 of 6 labels onto L4736-0001");
