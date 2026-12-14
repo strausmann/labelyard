@@ -591,3 +591,30 @@ async def test_read_and_print_keys_are_403(inbox_hub) -> None:
     anonymous = await inbox_hub.client.get(BASE)
     assert anonymous.status_code in (401, 403)
     assert await table_counts() == (0, 0)
+
+
+async def test_a_write_answers_with_the_state_it_wrote_not_a_later_read(
+    inbox_hub, monkeypatch
+) -> None:
+    """The answer is read inside the write's transaction, before the commit.
+
+    Read after the commit (outside the lock) it could already show another admin's change.
+    """
+    from app.api.routes import print_rules
+
+    headers = await _admin(inbox_hub)
+    real = print_rules._integration_read
+    committed_when_read: list[int | None] = []
+
+    async def spy(session: Any, integration: str) -> Any:
+        answer = await real(session, integration)
+        # a second connection sees only what is committed
+        committed_when_read.append(await stored_default_version(integration))
+        return answer
+
+    monkeypatch.setattr(print_rules, "_integration_read", spy)
+    response = await _add(inbox_hub, headers, 0)
+    assert response.status_code == 201, response.text
+    assert response.json()["version"] == 1
+    assert committed_when_read == [None]  # nothing was committed yet when the answer was read
+    assert await stored_default_version("grocy") == 1

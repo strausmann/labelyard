@@ -50,6 +50,16 @@ IntegrationPath = Annotated[str, Path(min_length=1, max_length=64)]
 RULES_BODY_LIMIT = 65_536
 """64 KiB: a rule is at most eight conditions and four decisions; a webhook sample is small."""
 
+_TEST_RESPONSES: dict[int | str, dict[str, Any]] = {
+    413: {"description": "`body_too_large`: the body is larger than 64 KiB."},
+    422: {
+        "description": (
+            "`invalid_request` (the `error_detail.field` names the path), including an "
+            "unknown integration."
+        )
+    },
+}
+
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"description": "`integration_not_found` or `rule_not_found`."},
     409: {"description": "`rules_changed`: `error_detail.version` is the current version."},
@@ -106,8 +116,14 @@ async def _integration_read(session: AsyncSession, integration: str) -> Integrat
 
 
 async def _committed(session: AsyncSession, integration: str) -> IntegrationRulesRead:
+    """The answer of a write: read inside the write's own transaction, then commit.
+
+    The write lock is held until the commit, so the version in the answer is the one just
+    written; a read after the commit could already see a later admin's change.
+    """
+    answer = await _integration_read(session, integration)
     await session.commit()
-    return await _integration_read(session, integration)
+    return answer
 
 
 @router.get(
@@ -250,7 +266,7 @@ async def put_order(
         "condition, the winner, the resolved decisions in words and warnings. Scope `admin`."
     ),
     openapi_extra=body_openapi_extra(TesterRequest),
-    responses=_RESPONSES,
+    responses=_TEST_RESPONSES,
 )
 async def test_rules(
     session: SessionDep,
