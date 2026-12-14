@@ -13,7 +13,7 @@ msgstr " und "
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "“Label now” is read live from the inbox or the job, so it is never out of date."
-msgstr "„Label jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen und ist deshalb nie veraltet."
+msgstr "„Etikett jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen und ist deshalb nie veraltet."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
@@ -3284,7 +3284,7 @@ msgstr "Jede Kalibrier-, Kontroll- und Probeseite hat eine Laufnummer. Ein erneu
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Every call to a hub webhook, rejected ones too: when, from where, what it carried, what the hub did with it, and what became of the label. Kept 14 days or 2,000 calls. Keys and tokens are never stored."
-msgstr "Jeder Aufruf eines Webhooks des Hubs, auch abgelehnte: wann, woher, was er enthielt, was der Hub damit gemacht hat und was aus dem Label wurde. Aufbewahrt werden 14 Tage oder 2.000 Aufrufe. Schlüssel und Token werden nie gespeichert."
+msgstr "Jeder Aufruf eines Webhooks des Hubs, auch abgelehnte: wann, woher, was er enthielt, was der Hub damit gemacht hat und was aus dem Etikett wurde. Aufbewahrt werden 14 Tage oder 2.000 Aufrufe. Schlüssel und Token werden nie gespeichert."
 
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "Every change is decided. Accepted lines use the new data, the others keep their stored data."
@@ -4267,7 +4267,7 @@ msgstr "Etikettenlayout auf {layoutWidth}-mm-Band"
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Label now"
-msgstr "Label jetzt"
+msgstr "Etikett jetzt"
 
 #: src/features/lookup/LabelPreview.tsx
 msgid "Label preview"
