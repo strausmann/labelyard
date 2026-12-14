@@ -159,7 +159,7 @@ cookie of a signed-in browser is enough. The proxy settings above apply unchange
 
 `data` is always `{"channel": str, "printer_id": str | null, "type": str, "ts": ISO-8601, "data": {...}}`.
 
-The stream subscribes to the `hub` channel, to the `sheets` channel and to
+The stream subscribes to the `hub` channel, to the `sheets` channel, to the `inbox` channel and to
 `printer:{id}:{queue,state,tape}` of every enabled printer the credentials may see. Printers outside `allowed_printer_ids` are never
 subscribed. Without a `printer_id` filter, printers that are created or enabled later are
 picked up on the fly.
@@ -182,6 +182,17 @@ stops, is confirmed, reprinted or discarded. Its `data` is
 (`awaiting_confirmation`, `stopped`, `printing`) or `discarded` / `finished` once the run is gone.
 It is sent after the state is set, so a client that reads the run on the event sees it. It carries
 no label content. A client reacts by reading the held runs again.
+
+`inbox.changed` (channel `inbox`) is published after every committed change to the print inbox. Its `data` is
+`{"revision": int, "reason": str, "item_ids": [str], "lines": int, "labels": int, "waiting": int}`, where `reason` is one of
+`added`, `updated`, `removed`, `printed`, `expired`, `accepted` or `snapshot`. `snapshot` is not a change: it is the one
+`inbox.changed` frame at the end of the snapshot on connect, so a client that reconnects learns the current `revision` and counts
+without a request. `lines` and `labels` count the whole inbox (copies included in `labels`), `waiting` the labels that apps other than
+the web UI parked. The event carries ids and counts only, never a title or any text from another app. Like `sheet.updated` it
+reaches every stream, whatever `allowed_printer_ids` says. A client reads `GET /api/v1/inbox` again when `revision` is higher than the one it holds.
+
+`inbox.expiring` (channel `inbox`) is published once a day by the cleanup when lines are about to be removed:
+`{"lines": int, "labels": int, "earliest_expires_at": ISO-8601}`.
 
 `hub.printers_changed` (channel `hub`) is published by the admin printer API with
 `{"printer_id": str, "change": "created" | "updated" | "disabled" | "enabled"}`.

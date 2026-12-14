@@ -9,11 +9,16 @@ Everything that is not a browser behind an SSO proxy signs in with an API key: t
 
 | Scope | Allows | Use for |
 |---|---|---|
+| `inbox` | Adding items to the [print inbox](/using/print-inbox/), nothing else | Apps that only hand over labels |
 | `read` | Reading only | Monitoring, status pages |
 | `print` | Reading and printing | Apps and scripts that print |
 | `admin` | Everything, including settings and keys | People who manage the hub |
 
-Each scope includes the ones above it. A `read` or `print` key can also be limited to some printers; an empty list allows all of them. A key with the `admin` scope always acts on every printer, so it cannot be limited: a printer list on an admin key is refused with `422` and `admin_key_not_restrictable`.
+Each scope includes the ones above it.
+
+An **`inbox`** key is the narrowest: it can call `POST /api/v1/inbox/items` and nothing more. It cannot read the inbox, listen to the event stream or print, and the answer to an add never returns stored data, so a key that is lost cannot be used to read your inventory back. The key form offers it as **Can add items to the print inbox**. A key with this scope cannot sign in to the web UI; that takes `print` or higher. Every other scope can add to the inbox too, because `read` includes `inbox`. Changing a line (copies, removing, refreshing) and printing the inbox take `print`; the print rules and the webhook log take `admin`. A printer list on a key does not limit adding, because nothing prints when a line is added; it limits where the key can print from the inbox, as everywhere.
+
+Grocy's label call keeps asking for a `print` key (see [keys in a URL](#keys-in-a-url)): an `inbox` key does not work there. A `print` key whose rule says "inbox" simply parks the label. A `read` or `print` key can also be limited to some printers; an empty list allows all of them. A key with the `admin` scope always acts on every printer, so it cannot be limited: a printer list on an admin key is refused with `422` and `admin_key_not_restrictable`.
 
 ## Creating a key
 

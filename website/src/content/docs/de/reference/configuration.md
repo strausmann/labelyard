@@ -7,7 +7,7 @@ description: Jede LABELYARD_-Umgebungsvariable, ihr Standardwert und was sie bew
 
 Jede Einstellung ist eine Umgebungsvariable mit dem Präfix `LABELYARD_`. Die Namen früherer Versionen werden mindestens bis 2.0.0 weiter gelesen, und eine `LABELYARD_`-Variable gewinnt immer; ein leerer Wert gilt bei beiden Präfixen als nicht gesetzt. Details findest du unter [Aktualisieren](/de/admin/upgrades/).
 
-Drucker haben keine Variablen: Du legst sie in der Weboberfläche unter Einstellungen > Drucker an.
+Drucker haben keine Variablen: Du legst sie in der Weboberfläche unter Einstellungen > Drucker an. Auch die Grenzen des Druck-Eingangs haben keine: Du änderst sie unter Einstellungen > Aufträge (siehe [Druck-Eingang](/de/using/print-inbox/#grenzen)).
 
 ## Pflichtangaben
 

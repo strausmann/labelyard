@@ -9,11 +9,16 @@ Alles, was kein Browser hinter einem SSO-Proxy ist, meldet sich mit einem API-Sc
 
 | Bereich | Erlaubt | Wofür |
 |---|---|---|
+| `inbox` | Einträge in den [Druck-Eingang](/de/using/print-inbox/) legen, sonst nichts | Apps, die nur Etiketten übergeben |
 | `read` | Nur lesen | Überwachung, Statusseiten |
 | `print` | Lesen und drucken | Apps und Skripte, die drucken |
 | `admin` | Alles, auch Einstellungen und Schlüssel | Menschen, die den Hub verwalten |
 
-Jeder Bereich schließt die darüber ein. Ein `read`- oder `print`-Schlüssel lässt sich außerdem auf einzelne Drucker beschränken; eine leere Liste erlaubt alle. Ein Schlüssel mit dem Bereich `admin` wirkt immer auf jeden Drucker und lässt sich deshalb nicht beschränken: Eine Druckerliste an einem Admin-Schlüssel lehnt der Hub mit `422` und `admin_key_not_restrictable` ab.
+Jeder Bereich schließt die darüber ein.
+
+Ein **`inbox`**-Schlüssel ist der engste: Er kann `POST /api/v1/inbox/items` aufrufen und sonst nichts. Er kann den Druck-Eingang nicht lesen, den Ereignisstrom nicht abhören und nicht drucken, und die Antwort auf ein Hinzufügen gibt nie gespeicherte Daten zurück; ein verlorener Schlüssel taugt also nicht dazu, deinen Bestand auszulesen. Das Schlüsselformular bietet ihn als **Kann Einträge zum Druckeingang hinzufügen** an. Ein Schlüssel mit diesem Bereich kann sich nicht in der Weboberfläche anmelden; das braucht `print` oder mehr. Jeder andere Bereich kann ebenfalls etwas in den Druck-Eingang legen, denn `read` schließt `inbox` ein. Eine Zeile ändern (Kopien, Entfernen, Aktualisieren) und den Druck-Eingang drucken braucht `print`; die Druckregeln und das Webhook-Protokoll brauchen `admin`. Eine Druckerliste an einem Schlüssel schränkt das Hinzufügen nicht ein, denn beim Hinzufügen druckt nichts; sie schränkt ein, wo der Schlüssel aus dem Druck-Eingang drucken kann, wie überall.
+
+Grocys Etikettenaufruf verlangt weiter einen `print`-Schlüssel (siehe [Schlüssel in einer Adresse](#schlüssel-in-einer-adresse)): Ein `inbox`-Schlüssel funktioniert dort nicht. Ein `print`-Schlüssel, dessen Regel „Eingang“ sagt, legt das Etikett einfach ab. Ein `read`- oder `print`-Schlüssel lässt sich außerdem auf einzelne Drucker beschränken; eine leere Liste erlaubt alle. Ein Schlüssel mit dem Bereich `admin` wirkt immer auf jeden Drucker und lässt sich deshalb nicht beschränken: Eine Druckerliste an einem Admin-Schlüssel lehnt der Hub mit `422` und `admin_key_not_restrictable` ab.
 
 ## Einen Schlüssel anlegen
 

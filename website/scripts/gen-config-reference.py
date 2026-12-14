@@ -40,7 +40,9 @@ TEXT = {
             "names of earlier releases are still read until at least 2.0.0, and a "
             "`LABELYARD_` variable always wins; an empty value counts as not set on both "
             "prefixes. See [upgrades](/admin/upgrades/) for the details.\n\n"
-            "Printers have no variables: you add them in the web UI under Settings > Printers."
+            "Printers have no variables: you add them in the web UI under Settings > Printers. "
+            "The limits of the print inbox have none either: you change them under "
+            "Settings > Jobs (see [print inbox](/using/print-inbox/#limits))."
         ),
         "generated": (
             "This page is generated from the backend settings by "
@@ -70,7 +72,9 @@ TEXT = {
             "Präfixen als nicht gesetzt. Details findest du unter "
             "[Aktualisieren](/de/admin/upgrades/).\n\n"
             "Drucker haben keine Variablen: Du legst sie in der Weboberfläche unter "
-            "Einstellungen > Drucker an."
+            "Einstellungen > Drucker an. Auch die Grenzen des Druck-Eingangs haben keine: Du "
+            "änderst sie unter Einstellungen > Aufträge (siehe "
+            "[Druck-Eingang](/de/using/print-inbox/#grenzen))."
         ),
         "generated": (
             "Diese Seite wird von `website/scripts/gen-config-reference.py` aus den "

@@ -3,7 +3,9 @@ title: Webhooks
 description: Let Spoolman and Grocy print a label when something changes, with a shared webhook key.
 ---
 
-Two endpoints accept events and print a label in response. A third one prints [Grocy's own labels](#grocys-label-printer).
+Two endpoints accept events and print a label in response. A third one takes [Grocy's own labels](#grocys-label-printer) and lets the [print rules](/using/print-inbox/#rules-decide-what-happens-to-a-label) decide what happens to them. Every call to these endpoints is written to the [webhook log](#the-webhook-log).
+
+The first two, `/webhook/spoolman` and `/webhook/grocy`, work as before 1.9.0: they always print at once, on the first enabled tape printer, and the rules do not apply to them.
 
 `POST /api/v1/webhook/spoolman` prints the spool's label. `quantity` is the remaining filament in grams and optional:
 
@@ -53,11 +55,11 @@ Set it as `LABELYARD_WEBHOOK_API_KEY` (or in Settings > Access and keys) and con
 
 `POST /api/v1/webhook/grocy/label` is the address Grocy's own label printer feature calls (`LABEL_PRINTER_WEBHOOK`); set it up as described under [printing Grocy's own labels](/integrations/grocy/#printing-grocys-own-labels). Unlike the two endpoints above it does not use the webhook key. Grocy sends no headers, so an API key with the `print` scope travels in the `token` parameter of the address (see [keys in a URL](/admin/api-keys/#keys-in-a-url)). The `X-Label-Hub-Key` header works too and wins when both are sent.
 
-The printer and the layout come from the mapping of the label's type in **Settings > Integrations > Grocy > Labels**. The hub answers before it prints, within two seconds, because Grocy waits no longer and shows its user the address, key included, when the answer is an error or late.
+What happens to the label comes from the **print rules** and the default of **Settings > Integrations > Grocy > Labels**: it prints now, waits in the [print inbox](/using/print-inbox/) or is not printed. The hub answers before it prints, within two seconds, because Grocy waits no longer and shows its user the address, key included, when the answer is an error or late.
 
 | Answer | Meaning |
 |---|---|
-| `202` | Accepted, with the ID of the job. A label the hub cannot read (`grocy_label_invalid`) or whose name field does not match its type (`grocy_label_mismatch`) also answers `202`, with a failed job |
+| `202` | Accepted. The answer says what became of the label in `outcome`: `printed`, `parked` (it waits in the inbox), `mixed` (a rule made several labels and they went different ways), `skipped` (a rule says not to print it), `duplicate` (the same label arrived again within 10 seconds) or `rejected`. `item_ids` and `job_ids` list the inbox lines and jobs it made, and `job_id` is the first job, or `null` when nothing printed at once. A label the hub cannot read (`grocy_label_invalid`) or whose name field does not match its type (`grocy_label_mismatch`) also answers `202`, with a failed job |
 | `401` | `invalid_token`: the key is missing, unknown, disabled or expired |
 | `403` | `insufficient_scope` (a `read` key), `token_scope_too_wide` (an `admin` key) or `printer_not_allowed` (the key may not use the label's printer) |
 | `413` | `body_too_large`: the body is larger than 1 MiB |
@@ -66,6 +68,26 @@ The printer and the layout come from the mapping of the label's type in **Settin
 | `503` | `grocy_label_disabled` (switched off in the settings), `grocy_label_printer_unavailable` (the mapped printer is unknown or disabled), `grocy_label_sheet_type_unavailable` (a page printer whose sheet type is not set, unknown or archived), or no tape printer is enabled |
 
 A printer failure after the answer (offline, no tape) sets the job to failed with the same code `POST /api/v1/print` would answer. No answer names a printer.
+
+A label that a rule parks never reaches the printer, so the printer, its tape and its sheet type are not checked until someone prints the inbox.
+
+## The webhook log
+
+**Settings > Webhook log** (admins only) lists every call the hub got on `POST /api/v1/webhook/grocy/label`, `/webhook/grocy` and `/webhook/spoolman`, and every `POST /api/v1/inbox/items` made with an API key. Refused calls are in it too: a wrong key, a body that is too large, the wrong media type, a rate limit. A call a browser session makes by clicking is not.
+
+Each record holds when the call came, the route, the address it came from (as the trusted proxy tells the hub), the user agent, which key signed it (its name, never the key), what the hub answered and why, how long it took, which rule decided and which inbox lines and jobs came out of it. The final state of a line or job (printed, removed, expired) is added when it settles, so you can still see what became of a label that is gone. Filter by integration, outcome or time.
+
+What it stores of the body is kept small on purpose:
+
+- **Only the fields the route declares.** Everything else in the body is dropped and only counted, not named. A body the hub cannot read or does not accept stores no content at all, only its size class, content type and the error code.
+- **No secrets, ever.** A field named `token`, `key`, `secret`, `signature` or `password`, or ending in one of them, is stored as `[redacted]`. The `token` in the address of Grocy's label call is `[redacted]` too, any other query parameter is dropped, and anything shaped like a hub key becomes `lh_pat_***`. Headers are not stored, except the content type and the user agent.
+- **At most 32 KiB per record**, 2 KiB for a call from an unknown caller.
+
+The log keeps the last 14 days or 2000 records, whichever comes first. Calls without a valid key have their own limit of 500 records, so a flood of unknown callers cannot push out the history of your own.
+
+**Replay this call.** When a Grocy label was refused because its printer or sheet type was not available, fix the printer, then use **Replay this call**: the stored content runs through the rules as they are now, as if Grocy had sent it again, and a rule that says print now prints. The result is a new record that points back to the old one. It runs with your admin rights; the old key is never sent again. A call can be replayed once, and only if its content was stored whole.
+
+The same records are in the API: `GET /api/v1/admin/webhook-calls`, `GET /api/v1/admin/webhook-calls/{id}` and `POST /api/v1/admin/webhook-calls/{id}/replay`, all with an `admin` key.
 
 ## Behind a proxy with SSO
 
