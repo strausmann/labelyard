@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, test } from "./fixtures";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 /*
  * #277: a tape batch of more than 50 labels prints in parts; the next part waits for the user. When the tape
@@ -27,31 +28,34 @@ async function newTape(page: Page) {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-/** The cart holds `labels` Snipe-IT labels for the workshop PT printer; then the cart page opens. */
-async function cartOf(page: Page, labels: number) {
+/** The print inbox holds `labels` Snipe-IT labels (all selected) for the workshop PT printer; then the inbox page opens. */
+async function inboxOf(page: Page, labels: number) {
   const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
   const printerId = printers.find((p) => p.name === "Workshop PT-P750W")!.id;
   await page.goto("/");
-  await page.evaluate(
-    ([id, n]) => {
-      localStorage.setItem("lph.printer", String(id));
-      const lines = Array.from({ length: Math.ceil(n / 10) }, (_, i) => ({ app: "snipeit", id: String(500 + i), name: `Asset ${500 + i}`, content_type: "qr_two_lines", copies: Math.min(10, n - i * 10) }));
-      localStorage.setItem("lph.cart", JSON.stringify(lines));
-    },
-    [printerId, labels] as const,
-  );
-  await page.goto("/cart");
+  await page.evaluate((id) => localStorage.setItem("lph.printer", String(id)), printerId);
+  // A line holds at most ten copies: more labels are more lines.
+  const lines = Array.from({ length: Math.ceil(labels / 10) }, (_, i) => ({
+    title: `Asset ${500 + i}`,
+    primaryId: String(500 + i),
+    qrPayload: `https://example.invalid/snipeit/${500 + i}`,
+    copies: Math.min(10, labels - i * 10),
+  }));
+  await seedInbox(page.request, lines);
+  await page.goto("/inbox");
+  await page.getByRole("checkbox", { name: "Select all lines" }).check();
 }
 
 test.afterEach(async ({ page }) => {
   await newTape(page);
+  await clearInbox(page.request);
 });
 
 test.describe("tape batches in parts (#277)", () => {
   test("51 labels print as two parts; the second starts after Continue", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await cartOf(page, 51);
-    await page.getByRole("button", { name: "Print 51 labels" }).click();
+    await inboxOf(page, 51);
+    await page.getByRole("button", { name: "Print 51 of 51 labels" }).click();
     await expect(stack(page).getByText("Part 1 of 2 is done. Check the tape, then continue.")).toBeVisible({ timeout: 30_000 });
     await stack(page).getByRole("button", { name: "Continue with part 2" }).click();
     await expect(done(page)).toBeVisible({ timeout: 30_000 });
@@ -60,8 +64,8 @@ test.describe("tape batches in parts (#277)", () => {
   test("the tape runs out inside a group: count, reprint from the first missing label, done", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await tapeOutIn(page, 15);
-    await cartOf(page, 25);
-    await page.getByRole("button", { name: "Print 25 labels" }).click();
+    await inboxOf(page, 25);
+    await page.getByRole("button", { name: "Print 25 of 25 labels" }).click();
     await expect(stack(page).getByText(/Labels 11 to 20 may or may not have printed/)).toBeVisible({ timeout: 30_000 });
     await newTape(page);
     await stack(page).getByRole("combobox", { name: "First missing label" }).selectOption("16");
@@ -72,8 +76,8 @@ test.describe("tape batches in parts (#277)", () => {
   test("a closed notification loses nothing: the jobs page keeps the stopped run and its actions", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await tapeOutIn(page, 15);
-    await cartOf(page, 25);
-    await page.getByRole("button", { name: "Print 25 labels" }).click();
+    await inboxOf(page, 25);
+    await page.getByRole("button", { name: "Print 25 of 25 labels" }).click();
     await expect(stack(page).getByText(/Labels 11 to 20 may or may not have printed/)).toBeVisible({ timeout: 30_000 });
     await stack(page).getByRole("button", { name: "Dismiss notification" }).first().click();
     await newTape(page);
@@ -95,8 +99,8 @@ test.describe("tape batches in parts (#277)", () => {
         [390, 844],
       ] as const) {
         await page.setViewportSize({ width, height });
-        await cartOf(page, 51);
-        await page.getByRole("button", { name: "Print 51 labels" }).click();
+        await inboxOf(page, 51);
+        await page.getByRole("button", { name: "Print 51 of 51 labels" }).click();
         await expect(stack(page).getByRole("button", { name: "Continue with part 2" })).toBeVisible({ timeout: 30_000 });
         await page.screenshot({ path: `${SHOTS}/task-22-waiting-${width}-${scheme}.png` });
         expect(await noSideScroll(page)).toBe(true);
@@ -105,8 +109,8 @@ test.describe("tape batches in parts (#277)", () => {
         await stack(page).getByRole("button", { name: "Dismiss notification" }).first().click();
 
         await tapeOutIn(page, 15);
-        await cartOf(page, 25);
-        await page.getByRole("button", { name: "Print 25 labels" }).click();
+        await inboxOf(page, 25);
+        await page.getByRole("button", { name: "Print 25 of 25 labels" }).click();
         await expect(stack(page).getByRole("button", { name: "Reprint from label 11" })).toBeVisible({ timeout: 30_000 });
         await page.screenshot({ path: `${SHOTS}/task-22-stopped-${width}-${scheme}.png` });
         expect(await noSideScroll(page)).toBe(true);
