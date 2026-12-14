@@ -589,3 +589,24 @@ async def test_authenticated_calls_are_still_recorded_during_an_anonymous_flood(
     response = await hub.post([manual("Still recorded")], key)
     assert response.status_code == 200
     assert await _count(keyed=True) == 1
+
+
+async def test_many_source_addresses_never_leave_more_than_the_row_cap(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    monkeypatch.setattr(call_log, "MAX_UNKEYED_ROWS", 5)
+    for index in range(20):  # each address uses its own budget, so every call is admitted
+        await call_log.write_call_row(
+            WebhookCall(
+                route="grocy/label",
+                source_ip=f"198.51.100.{index}",
+                authenticated=False,
+                http_status=401,
+                outcome="rejected",
+            ),
+            prune=False,  # the throttled path: no age-based delete
+        )
+        assert await _count(keyed=False) <= 5
+    assert await _count(keyed=False) == 5

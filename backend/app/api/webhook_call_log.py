@@ -57,7 +57,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlmodel import col
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -543,7 +543,33 @@ async def write_call_row(row: WebhookCall, *, prune: bool = True) -> None:
             await session.flush()
             if prune:
                 await _prune(session, datetime.now(UTC))
+            elif not row.authenticated:
+                # The age-based delete is throttled, the row cap is not: many source addresses
+                # can add budget x addresses rows within one window.
+                await _enforce_unkeyed_cap(session)
         await session.commit()
+
+
+async def _enforce_unkeyed_cap(session: Any) -> None:
+    """Keep at most :data:`MAX_UNKEYED_ROWS` unauthenticated rows; a cheap count first."""
+    authed, row_id, received = (
+        col(WebhookCall.authenticated),
+        col(WebhookCall.id),
+        col(WebhookCall.received_at),
+    )
+    bucket = authed.is_(False)
+    total = (
+        await session.execute(select(func.count()).select_from(WebhookCall).where(bucket))
+    ).scalar_one()
+    if total <= MAX_UNKEYED_ROWS:
+        return
+    newest = (
+        select(row_id)
+        .where(bucket)
+        .order_by(received.desc(), row_id.desc())
+        .limit(MAX_UNKEYED_ROWS)
+    )
+    await session.execute(delete(WebhookCall).where(bucket, row_id.not_in(newest)))
 
 
 async def _prune(session: Any, now: datetime) -> None:
