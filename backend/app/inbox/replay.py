@@ -59,6 +59,10 @@ REPLAYABLE_REASONS = frozenset(
 """The refusals a replay can cure: the configuration was wrong, the label was fine."""
 
 
+class ReplayFailedError(RuntimeError):
+    """An unexpected replay failure; carries the original error's type name only, no values."""
+
+
 class ReplayNotAllowedError(InboxApiError):
     status = 409
     error_code = "replay_not_allowed"
@@ -210,7 +214,7 @@ async def replay_call(
         attempt_id = uuid4()
         started = time.monotonic()
         result = _Result()
-        unexpected: Exception | None = None
+        unexpected: str | None = None
         try:
             await _run(request, session, auth, document, result, attempt_id=attempt_id)
         except (HTTPException, InboxApiError) as exc:
@@ -224,7 +228,7 @@ async def replay_call(
             # same (never the error's message), and the error goes on to the route's 500.
             # The type name only: a validation error carries the replayed payload's values.
             logger.error("a replay failed unexpectedly (%s)", type(exc).__name__)
-            unexpected = exc
+            unexpected = type(exc).__name__
             result.http_status, result.reason, result.outcome = 500, "internal_error", "rejected"
             result.response = json.dumps(
                 {
@@ -257,5 +261,7 @@ async def replay_call(
             )
         )
         if unexpected is not None:
-            raise unexpected
+            # A sanitised error: the original (a pydantic ValidationError, say) carries the
+            # replayed payload's values and the framework would log its message.
+            raise ReplayFailedError(unexpected) from None
     return attempt_id

@@ -358,3 +358,31 @@ async def test_an_unexpected_failure_still_leaves_a_record_and_the_replay_can_be
         await _fix_rules_to_print()
         again = await client.post(_replay_url(call.id), headers=ADMIN)
         assert again.status_code == 201, again.text
+
+
+async def test_a_validation_error_value_never_reaches_any_log_nor_the_raised_error(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The error that goes on to the framework is sanitised: a pydantic error holds input values."""
+    from app.inbox import grocy_execute
+    from pydantic import BaseModel, ValidationError
+
+    class _Model(BaseModel):
+        count: int
+
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+
+        async def boom(*args: Any, **kwargs: Any) -> Any:
+            kwargs["on_rule"](None)
+            _Model.model_validate({"count": "payload-value-4711"})  # raises ValidationError
+
+        with pytest.raises(ValidationError) as probe:
+            _Model.model_validate({"count": "payload-value-4711"})
+        assert "4711" in str(probe.value)  # the probe: this error type does carry the value
+        monkeypatch.setattr(grocy_execute, "process_label", boom)
+        with caplog.at_level(logging.DEBUG), pytest.raises(RuntimeError) as raised:
+            await client.post(_replay_url(call.id), headers=ADMIN)
+        assert "4711" not in str(raised.value)
+        assert raised.value.__cause__ is None and raised.value.__context__ is None
+        assert "4711" not in caplog.text
