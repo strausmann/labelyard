@@ -56,6 +56,20 @@ def test_png_header_with_junk_body_is_refused() -> None:
     assert exc2.value.code == "image_corrupt"
 
 
+def test_jpeg_header_with_junk_or_cut_body_is_refused() -> None:
+    """``Image.verify()`` checks nothing for JPEG; the full decode has to catch it."""
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (1, 2, 3)).save(buf, format="JPEG", quality=95)
+    whole = buf.getvalue()
+    sos = whole.index(b"\xff\xda")
+    junk = whole[: sos + 12] + b"\x00junk" * 20
+    for bad in (junk, whole[: len(whole) // 2]):
+        with pytest.raises(InboxImageError) as exc:
+            check_image(bad)
+        assert exc.value.code == "image_corrupt"
+    assert check_image(whole).mime == "image/jpeg"
+
+
 def test_unknown_bytes_are_unsupported() -> None:
     for data in (b"GIF89a" + b"\x00" * 20, b"%PDF-1.7 ...", b""):
         with pytest.raises(InboxImageError) as exc:

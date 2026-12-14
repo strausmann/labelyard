@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -232,7 +232,7 @@ async def add_label_line(
     layout = validate_layout(line.layout)
     when = now or datetime.now(UTC)
     digest = snapshot_hash(line.snapshot)
-    stored_line = NewLabelLine(**{**line.__dict__, "layout": layout})
+    stored_line = replace(line, layout=layout)
     existing = await _find_label(session, stored_line, digest, when)
     if existing is not None:
         await _check_room(

@@ -50,6 +50,12 @@ def scope_key(caller: str, key: str) -> str:
 
 
 def request_hash(body: object) -> str:
+    """SHA-256 of the canonical JSON of ``body`` (sorted keys, no whitespace).
+
+    Raises:
+        TypeError: if ``body`` holds a value JSON cannot carry (a ``UUID``, a ``datetime``, a
+            ``bytes``); the caller passes ``model_dump(mode="json")`` output, never raw objects.
+    """
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -88,7 +94,12 @@ async def remember(
     outcome: str,
     job_ids: Sequence[str] | None = None,
 ) -> IdempotencyHit:
-    """Store the first result; on a lost race (unique violation) return the winner's record."""
+    """Store the first result; on a lost race (unique violation) return the winner's record.
+
+    A lost race rolls back only the savepoint of this record. Whatever the caller flushed before
+    (for example its new inbox line) stays in the session, so when the returned hit has
+    ``replayed`` set the caller must roll back its own transaction to drop that line.
+    """
     row = InboxIdempotency(
         scope_key=scope,
         request_hash=body_hash,
@@ -130,9 +141,13 @@ class DuplicateWindow:
         clock: Callable[[], float] = time.monotonic,
         max_entries: int = 10_000,
     ) -> None:
+        if max_entries < 1:
+            raise ValueError("max_entries must be at least 1")
         self._window = window_s
         self._clock = clock
         self._max = max_entries
+        # Insertion order is time order (entries are only appended, with a monotonic clock), so
+        # the expired ones are always at the front.
         self._entries: dict[tuple[str, str], tuple[float, Any]] = {}
 
     def __len__(self) -> int:
@@ -140,8 +155,11 @@ class DuplicateWindow:
 
     def _prune(self) -> None:
         cutoff = self._clock() - self._window
-        for k in [k for k, (t, _) in self._entries.items() if t <= cutoff]:
-            del self._entries[k]
+        while self._entries:
+            oldest = next(iter(self._entries))
+            if self._entries[oldest][0] > cutoff:
+                break
+            del self._entries[oldest]
 
     def recall(self, caller: str, body_hash: str) -> object | None:
         self._prune()

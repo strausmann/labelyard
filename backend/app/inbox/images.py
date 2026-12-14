@@ -4,7 +4,8 @@
 """Checks of a finished image before it becomes an inbox line (P3 spec 6.3, B45).
 
 The type comes from the bytes, never from a caller's header. The pixel count comes from the
-image header, before any decode; ``Image.verify()`` then checks the stream. Pillow's
+image header, before any decode; ``Image.verify()`` then checks the stream (a JPEG, which
+``verify()`` does not check, is decoded once instead). Pillow's
 module-wide ``MAX_IMAGE_PIXELS`` stays untouched because other renders share it.
 """
 
@@ -69,6 +70,12 @@ def check_image(data: bytes, *, max_bytes: int = MAX_IMAGE_BYTES) -> CheckedImag
             if width * height > MAX_IMAGE_PIXELS_INBOX:
                 raise InboxImageError("image_pixels")
             probe.verify()
+            if expected == "JPEG":
+                # verify() checks nothing for JPEG; the pixel count is bounded above, so a
+                # full decode is affordable and catches a junk or truncated body now rather
+                # than at print time.
+                with Image.open(io.BytesIO(data)) as full:
+                    full.load()
     except Image.DecompressionBombError:
         raise InboxImageError("image_pixels") from None
     except InboxImageError:

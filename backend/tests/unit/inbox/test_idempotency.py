@@ -209,6 +209,29 @@ def test_window_returns_the_first_result_and_is_bounded() -> None:
     assert w.recall("c", "b9") == 9
 
 
+def test_window_needs_room_for_at_least_one_entry() -> None:
+    with pytest.raises(ValueError, match="max_entries"):
+        DuplicateWindow(60.0, max_entries=0)
+
+
+def test_window_prunes_only_the_expired_front_and_keeps_order() -> None:
+    clock = _Clock()
+    w = DuplicateWindow(60.0, clock=clock, max_entries=10)
+    for i in range(5):
+        w.remember("c", f"b{i}", i)
+        clock.t += 20.0
+    # b0..b2 are 100, 80, 60 s old (expired or at the edge); b3, b4 are 40 and 20 s old
+    assert w.recall("c", "b4") == 4
+    assert [w.recall("c", f"b{i}") for i in range(5)] == [None, None, None, 3, 4]
+    assert len(w) == 2
+
+
+def test_request_hash_refuses_a_value_json_cannot_carry() -> None:
+    assert request_hash({"b": 1, "a": 2}) == request_hash({"a": 2, "b": 1})
+    with pytest.raises(TypeError):
+        request_hash({"id": uuid4()})
+
+
 def test_module_has_no_api_import() -> None:
     import ast
     import pathlib

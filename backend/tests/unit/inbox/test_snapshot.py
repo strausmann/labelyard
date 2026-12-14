@@ -61,6 +61,23 @@ def test_mapping_input_is_clipped_the_same_way_and_unknown_keys_are_ignored() ->
     assert len(snap.items[0].item) == RAW_TEXT_MAX
 
 
+def test_wrong_typed_upstream_values_are_coerced_or_dropped_not_raised() -> None:
+    snap = to_snapshot(
+        {
+            "title": 4711,
+            "primary_id": ["not", "text"],
+            "secondary": ["kept", None, 3, {"x": 1}],
+            "items": [{"item": "ok"}, {"item": None}, {"item": 7, "qr_payload": 8}, "stray"],
+        }
+    )
+    assert snap.title == "4711" and snap.primary_id is None
+    assert snap.secondary == ("kept", "3")
+    assert [(i.item, i.qr_payload) for i in snap.items] == [("ok", None), ("7", "8")]
+    assert to_snapshot({"secondary": "one line"}).secondary == ("one line",)
+    assert to_snapshot({"secondary": 5, "items": "abc"}).secondary == ()
+    assert to_snapshot({"title": True}).title is None
+
+
 def test_small_label_is_unchanged() -> None:
     label = LabelData(source_app="grocy", title="Milk", primary_id="12", qr_payload="grcy:p:12")
     snap = to_snapshot(label)

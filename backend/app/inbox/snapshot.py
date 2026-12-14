@@ -31,29 +31,60 @@ def _field(source: LabelData | RawLabelData | Mapping[str, Any], name: str) -> A
     return source.get(name) if isinstance(source, Mapping) else getattr(source, name, None)
 
 
-def _clip(value: str | None, limit: int) -> str | None:
-    return None if value is None else value[:limit]
+def _text(value: object) -> str | None:
+    """An upstream text field: a string stays, a number is written out, anything else drops."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return str(value)
+    return None
 
 
-def _clip_item(entry: Any) -> dict[str, Any]:
+def _clip(value: object, limit: int) -> str | None:
+    text = _text(value)
+    return None if text is None else text[:limit]
+
+
+def _clip_item(entry: Any) -> dict[str, Any] | None:
     if isinstance(entry, Mapping):
         text, payload = entry.get("item"), entry.get("qr_payload")
     else:
-        text, payload = entry.item, entry.qr_payload
-    return {"item": _clip(text, RAW_TEXT_MAX), "qr_payload": _clip(payload, QR_PAYLOAD_MAX)}
+        text, payload = getattr(entry, "item", None), getattr(entry, "qr_payload", None)
+    item = _clip(text, RAW_TEXT_MAX)
+    if item is None:
+        return None  # a listing entry without text carries nothing
+    return {"item": item, "qr_payload": _clip(payload, QR_PAYLOAD_MAX)}
+
+
+def _secondary(value: object) -> list[str]:
+    """Secondary lines: one string is one line, ``None`` and non-text entries are dropped."""
+    if isinstance(value, str):
+        entries: list[object] = [value]
+    elif isinstance(value, list | tuple):
+        entries = list(value)
+    else:
+        return []
+    lines = (_clip(entry, RAW_TEXT_MAX) for entry in entries)
+    return [line for line in lines if line is not None][:RAW_SECONDARY_MAX]
 
 
 def to_snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelData:
-    """Clip ``label`` to the ``RawLabelData`` bounds; unknown keys (``source_app``) are dropped."""
-    secondary = _field(label, "secondary") or ()
-    items = _field(label, "items") or ()
+    """Clip ``label`` to the ``RawLabelData`` bounds; unknown keys (``source_app``) are dropped.
+
+    A value of the wrong type from an upstream answer is coerced or dropped, never raised on: a
+    number becomes its text, a lone string is one secondary line, ``None`` and other types in a
+    text position are left out.
+    """
+    raw_items = _field(label, "items")
+    entries = list(raw_items) if isinstance(raw_items, list | tuple) else []
+    items = [i for i in map(_clip_item, entries) if i is not None][:RAW_LISTING_MAX]
     return RawLabelData.model_validate(
         {
             "title": _clip(_field(label, "title"), RAW_TEXT_MAX),
             "primary_id": _clip(_field(label, "primary_id"), RAW_TEXT_MAX),
             "qr_payload": _clip(_field(label, "qr_payload"), QR_PAYLOAD_MAX),
-            "secondary": [_clip(s, RAW_TEXT_MAX) for s in list(secondary)[:RAW_SECONDARY_MAX]],
-            "items": [_clip_item(i) for i in list(items)[:RAW_LISTING_MAX]],
+            "secondary": _secondary(_field(label, "secondary")),
+            "items": items,
             "swatch": _field(label, "swatch"),
         }
     )
