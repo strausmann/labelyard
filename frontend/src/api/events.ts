@@ -103,6 +103,35 @@ function invalidateAndRefetchFirstLoads(
   }
 }
 
+/**
+ * A burst of inbox events (a Kept import of many lines sends one per line) must not refetch the whole inbox for each:
+ * the first event refetches at once, the rest of the burst is folded into one more refetch when the window ends, and
+ * a quiet window re-arms the immediate refetch. Per client, so a second client (a test) has its own window.
+ */
+const INBOX_WINDOW_MS = 300;
+const inboxBursts = new WeakMap<QueryClient, { pending: boolean }>();
+
+function invalidateInbox(client: QueryClient, runNow: () => void): void {
+  const burst = inboxBursts.get(client);
+  if (burst) {
+    burst.pending = true;
+    return;
+  }
+  runNow();
+  const state = { pending: false };
+  inboxBursts.set(client, state);
+  const settle = () => {
+    if (!state.pending) {
+      inboxBursts.delete(client);
+      return;
+    }
+    state.pending = false;
+    invalidateAndRefetchFirstLoads(client, { queryKey: INBOX_KEY }, new Set());
+    setTimeout(settle, INBOX_WINDOW_MS);
+  };
+  setTimeout(settle, INBOX_WINDOW_MS);
+}
+
 /** Which cached queries an event makes stale. Task 11 relies on these keys. */
 function invalidate(client: QueryClient, type: EventType, { printerId, data }: Frame): void {
   const startedByThisEvent = new Set<Promise<unknown>>();
@@ -138,7 +167,7 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
     }
     case "inbox.changed":
     case "inbox.expiring":
-      run(INBOX_KEY);
+      invalidateInbox(client, () => run(INBOX_KEY));
       break;
     case "printer.status":
       // The prefix covers the printer's own queries too.

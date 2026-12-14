@@ -209,6 +209,31 @@ describe("useHubEvents", () => {
     });
   });
 
+  describe("inbox bursts", () => {
+    it("refetches at once for the first event and once more for the rest of a burst", () => {
+      const { invalidate } = setup();
+      act(() => {
+        for (let i = 0; i < 6; i++) last().emit("inbox.changed", null, { reason: "added", revision: i });
+      });
+      // The leading event refetches now; the five that follow wait for the window to end.
+      expect(keys(invalidate)).toEqual([["inbox"]]);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(keys(invalidate)).toEqual([["inbox"], ["inbox"]]);
+      // Quiet afterwards: no further refetch, and the next event is a leading one again.
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(keys(invalidate)).toHaveLength(2);
+      act(() => last().emit("inbox.changed", null, { reason: "removed", revision: 9 }));
+      expect(keys(invalidate)).toHaveLength(3);
+    });
+
+    it("a single event is not refetched a second time", () => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.expiring", null, { count: 1 }));
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(keys(invalidate)).toEqual([["inbox"]]);
+    });
+  });
+
   describe("sheet.updated", () => {
     const update = { code: "L4736-0001", free: 40, total: 48, changed: [3], state: "active" };
 
