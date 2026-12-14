@@ -52,6 +52,11 @@ msgstr "{0, plural, one {# cell marked as used} other {# cells marked as used}}"
 msgid "{0, plural, one {# column} other {# columns}}"
 msgstr "{0, plural, one {# column} other {# columns}}"
 
+#. placeholder {0}: Number(values.days) || 0
+#: src/features/notifications/useEntryText.ts
+msgid "{0, plural, one {# day} other {# days}}"
+msgstr "{0, plural, one {# day} other {# days}}"
+
 #. placeholder {0}: summary.deleted
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "{0, plural, one {# deleted at the source} other {# deleted at the source}}"
@@ -436,6 +441,22 @@ msgstr "{copyNo} of {copyTotal}"
 msgid "{count, plural, one {# field changed} other {# fields changed}}"
 msgstr "{count, plural, one {# field changed} other {# fields changed}}"
 
+#: src/features/inbox/ExpiryNotes.tsx
+msgid "{count, plural, one {# label expired and was removed.} other {# labels expired and were removed.}}"
+msgstr "{count, plural, one {# label expired and was removed.} other {# labels expired and were removed.}}"
+
+#: src/features/notifications/useEntryText.ts
+msgid "{count, plural, one {# label expired and was removed} other {# labels expired and were removed}}"
+msgstr "{count, plural, one {# label expired and was removed} other {# labels expired and were removed}}"
+
+#: src/features/notifications/useEntryText.ts
+msgid "{count, plural, one {# label expires in {when} or less} other {# labels expire in {when} or less}}"
+msgstr "{count, plural, one {# label expires in {when} or less} other {# labels expire in {when} or less}}"
+
+#: src/features/notifications/useEntryText.ts
+msgid "{count, plural, one {# label waits in the print inbox} other {# labels wait in the print inbox}}"
+msgstr "{count, plural, one {# label waits in the print inbox} other {# labels wait in the print inbox}}"
+
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "{count, plural, one {# rule, checked in this order. The first one that fits a label decides.} other {# rules, checked in this order. The first one that fits a label decides.}}"
 msgstr "{count, plural, one {# rule, checked in this order. The first one that fits a label decides.} other {# rules, checked in this order. The first one that fits a label decides.}}"
@@ -487,6 +508,14 @@ msgstr "{emptyCount, plural, one {# printer reports material empty} other {# pri
 #: src/shell/CartButton.tsx
 msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
 msgstr "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
+
+#: src/features/inbox/ExpiryNotes.tsx
+msgid "{expiry, plural, one {Lines are removed from the print inbox # day after they were added. Print them, or add them again later.} other {Lines are removed from the print inbox # days after they were added. Print them, or add them again later.}}"
+msgstr "{expiry, plural, one {Lines are removed from the print inbox # day after they were added. Print them, or add them again later.} other {Lines are removed from the print inbox # days after they were added. Print them, or add them again later.}}"
+
+#: src/features/notifications/NotificationCentre.tsx
+msgid "{expiryDays, plural, one {Lines leave the print inbox # day after they were added.} other {Lines leave the print inbox # days after they were added.}}"
+msgstr "{expiryDays, plural, one {Lines leave the print inbox # day after they were added.} other {Lines leave the print inbox # days after they were added.}}"
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
@@ -837,6 +866,10 @@ msgstr "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "{slug} (not available)"
 msgstr "{slug} (not available)"
+
+#: src/features/inbox/ExpiryNotes.tsx
+msgid "{soon, plural, one {# label expires in {warning, plural, one {# day} other {# days}} or less.} other {# labels expire in {warning, plural, one {# day} other {# days}} or less.}}"
+msgstr "{soon, plural, one {# label expires in {warning, plural, one {# day} other {# days}} or less.} other {# labels expire in {warning, plural, one {# day} other {# days}} or less.}}"
 
 #: src/features/jobs/JobDetail.tsx
 msgid "{tapeMm} mm"
@@ -1454,6 +1487,10 @@ msgstr "All"
 msgid "All conditions must be true. For “or”, make two rules. No conditions: the rule fits every label."
 msgstr "All conditions must be true. For “or”, make two rules. No conditions: the rule fits every label."
 
+#: src/features/settings/sections.tsx
+msgid "All images in the inbox together. An image that would not fit is refused."
+msgstr "All images in the inbox together. An image that would not fit is refused."
+
 #: src/features/integrations/ItemList.tsx
 msgid "All items"
 msgstr "All items"
@@ -1495,6 +1532,10 @@ msgstr "An admin key always acts on every printer."
 #: src/features/jobs/jobErrorText.ts
 msgid "An admin released the cells before the job printed."
 msgstr "An admin released the cells before the job printed."
+
+#: src/features/settings/sections.tsx
+msgid "An app that sends the same request twice within this time adds it once."
+msgstr "An app that sends the same request twice within this time adds it once."
 
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "An area is at least 1 mm wide and 1 mm high."
@@ -2542,6 +2583,10 @@ msgstr "Copied"
 msgid "Copies"
 msgstr "Copies"
 
+#: src/features/settings/sections.tsx
+msgid "Copies count. An app that would go over this is told the inbox is full."
+msgstr "Copies count. An app that would go over this is told the inbox is full."
+
 #: src/features/inbox/InboxLine.tsx
 msgid "Copies of {name}"
 msgstr "Copies of {name}"
@@ -2693,6 +2738,14 @@ msgstr "Crossing"
 msgid "current"
 msgstr "current"
 
+#: src/features/settings/sections.tsx
+msgid "Current data"
+msgstr "Current data"
+
+#: src/features/settings/sections.tsx
+msgid "Current data, stored as fallback"
+msgstr "Current data, stored as fallback"
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Current values"
 msgstr "Current values"
@@ -2714,6 +2767,10 @@ msgstr "dark"
 #: src/shell/ThemeSwitch.tsx
 msgid "Dark theme"
 msgstr "Dark theme"
+
+#: src/features/settings/sections.tsx
+msgid "Data when printing"
+msgstr "Data when printing"
 
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Date"
@@ -2910,6 +2967,7 @@ msgstr "Discarded more than (days) ago"
 msgid "Discarded on {discardedOn}, this code is not used again."
 msgstr "Discarded on {discardedOn}, this code is not used again."
 
+#: src/features/inbox/ExpiryNotes.tsx
 #: src/features/overview/OverviewPage.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
@@ -3526,6 +3584,14 @@ msgstr "from the catalog"
 msgid "From the left edge of one label to the left edge of the next."
 msgstr "From the left edge of one label to the left edge of the next."
 
+#: src/features/inbox/ExpiryNotes.tsx
+msgid "From the print inbox, {when}."
+msgstr "From the print inbox, {when}."
+
+#: src/features/notifications/NotificationCentre.tsx
+msgid "From the print inbox."
+msgstr "From the print inbox."
+
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "From the sheet's top-left corner, in mm."
 msgstr "From the sheet's top-left corner, in mm."
@@ -3756,6 +3822,10 @@ msgstr "Image"
 #: src/features/inbox/InboxLine.tsx
 msgid "Image {width} × {height} px"
 msgstr "Image {width} × {height} px"
+
+#: src/features/settings/sections.tsx
+msgid "Image storage (MiB)"
+msgstr "Image storage (MiB)"
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Images cannot be printed onto sheets yet."
@@ -4241,15 +4311,29 @@ msgstr "labels {list} and more"
 msgid "Labels {unknownFrom} to {unknownTo} may or may not have printed. Count them on the tape, put in a new tape, then reprint from the first label that is missing."
 msgstr "Labels {unknownFrom} to {unknownTo} may or may not have printed. Count them on the tape, put in a new tape, then reprint from the first label that is missing."
 
+#: src/features/notifications/useEntryText.ts
+msgid "Labels expired and were removed"
+msgstr "Labels expired and were removed"
+
+#: src/features/inbox/ExpiryNotes.tsx
+msgid "Labels expired and were removed."
+msgstr "Labels expired and were removed."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "Labels print from the data stored with each line."
 msgstr "Labels print from the data stored with each line."
 
+#: src/features/settings/sections.tsx
+msgid "Labels print from the data stored with each line. Nothing changes until you accept a refresh."
+msgstr "Labels print from the data stored with each line. Nothing changes until you accept a refresh."
+
 #: src/features/inbox/InboxPage.tsx
+#: src/features/settings/sections.tsx
 msgid "Labels print with current data from the source, or with the stored data if the source does not answer."
 msgstr "Labels print with current data from the source, or with the stored data if the source does not answer."
 
 #: src/features/inbox/InboxPage.tsx
+#: src/features/settings/sections.tsx
 msgid "Labels print with current data from the source. If the source does not answer, nothing is printed."
 msgstr "Labels print with current data from the source. If the source does not answer, nothing is printed."
 
@@ -4490,6 +4574,10 @@ msgstr "Lines and scale"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Lines for Grocy's config.php"
 msgstr "Lines for Grocy's config.php"
+
+#: src/features/settings/sections.tsx
+msgid "Lines that were not printed leave the inbox this many days after they were added."
+msgstr "Lines that were not printed leave the inbox this many days after they were added."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Links open on <0>{savedHost}</0>"
@@ -4820,6 +4908,10 @@ msgstr "More on labelyard.app"
 #: src/features/calibration/ReadingStepper.tsx
 msgid "More: {label}"
 msgstr "More: {label}"
+
+#: src/features/settings/sections.tsx
+msgid "Most labels in the inbox"
+msgstr "Most labels in the inbox"
 
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Move down"
@@ -6157,6 +6249,10 @@ msgstr "Paperless ASN"
 msgid "Parked"
 msgstr "Parked"
 
+#: src/features/notifications/NotificationCentre.tsx
+msgid "Parked by other apps. Nothing prints until you choose it."
+msgstr "Parked by other apps. Nothing prints until you choose it."
+
 #: src/features/about/DependencyLicences.tsx
 msgctxt "column"
 msgid "Part"
@@ -6360,6 +6456,7 @@ msgid "Print in the inbox"
 msgstr "Print in the inbox"
 
 #: src/features/inbox/InboxPage.tsx
+#: src/features/settings/sections.tsx
 #: src/features/sheets/SheetDetail.tsx
 #: src/shell/PrintToasts.tsx
 msgid "Print inbox"
@@ -7091,6 +7188,10 @@ msgstr "Reload to use it. Unsaved input on this page is lost."
 msgid "Reloading…"
 msgstr "Reloading…"
 
+#: src/features/settings/sections.tsx
+msgid "Remember sent requests for (days)"
+msgstr "Remember sent requests for (days)"
+
 #: src/features/calibration/ReadingsHelper.tsx
 #: src/features/inbox/InboxLine.tsx
 #: src/features/settings/rules/RuleEditor.tsx
@@ -7122,6 +7223,10 @@ msgstr "Remove condition {0}"
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Remove decision {0}"
 msgstr "Remove decision {0}"
+
+#: src/features/settings/sections.tsx
+msgid "Remove lines after (days)"
+msgstr "Remove lines after (days)"
 
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Remove reading {n}"
@@ -8316,6 +8421,10 @@ msgstr "Stopped at the printer"
 msgid "Stored"
 msgstr "Stored"
 
+#: src/features/settings/sections.tsx
+msgid "Stored data"
+msgstr "Stored data"
+
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "Stored data only"
 msgstr "Stored data only"
@@ -9234,6 +9343,10 @@ msgstr "The link in the QR code is too long for this layout."
 msgid "The list could not be loaded."
 msgstr "The list could not be loaded."
 
+#: src/features/settings/sections.tsx
+msgid "The list of labels that waits for printing, shared by every device and every app that adds to it."
+msgstr "The list of labels that waits for printing, shared by every device and every app that adds to it."
+
 #: src/features/calibration/RunPicker.tsx
 msgid "The list of prints could not be refreshed; it shows the prints known so far."
 msgstr "The list of prints could not be refreshed; it shows the prints known so far."
@@ -9331,6 +9444,10 @@ msgstr "The note is too long: at most {NOTE_MAX} characters."
 #: src/features/archive/errors.ts
 msgid "The notes text"
 msgstr "The notes text"
+
+#: src/features/settings/sections.tsx
+msgid "The notification centre and the inbox page warn this many days ahead."
+msgstr "The notification centre and the inbox page warn this many days ahead."
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "The number is {code}, not {hinted}: another sheet was added in the meantime."
@@ -11060,6 +11177,10 @@ msgstr "Waiting for you"
 msgid "Waiting in the inbox"
 msgstr "Waiting in the inbox"
 
+#: src/features/settings/sections.tsx
+msgid "Warn before removal (days)"
+msgstr "Warn before removal (days)"
+
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/printers/model.ts
@@ -11110,6 +11231,10 @@ msgstr "What changed"
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "What did you see?"
 msgstr "What did you see?"
+
+#: src/features/settings/SectionForm.tsx
+msgid "What each choice does"
+msgstr "What each choice does"
 
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx

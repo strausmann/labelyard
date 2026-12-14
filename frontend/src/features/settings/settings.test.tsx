@@ -70,6 +70,74 @@ describe("Settings", () => {
   });
 });
 
+describe("Jobs: the print inbox block", () => {
+  const FIELDS: [string, string, string][] = [
+    ["Most labels in the inbox", "inbox.max_items", "250"],
+    ["Remove lines after (days)", "inbox.expiry_days", "45"],
+    ["Warn before removal (days)", "inbox.expiry_warning_days", "5"],
+    ["Remember sent requests for (days)", "inbox.idempotency_days", "14"],
+    ["Image storage (MiB)", "inbox.max_image_mib", "128"],
+  ];
+
+  it("saves each key and sends only what changed", async () => {
+    const { calls } = mockApi({ "GET /api/v1/settings": settingsList(), "PUT /api/v1/settings": settingsList() });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    for (const [label, , value] of FIELDS) {
+      const box = within(block).getByRole("textbox", { name: label });
+      await userEvent.clear(box);
+      await userEvent.type(box, value);
+    }
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({
+        values: { "inbox.max_items": 250, "inbox.expiry_days": 45, "inbox.expiry_warning_days": 5, "inbox.idempotency_days": 14, "inbox.max_image_mib": 128 },
+      }),
+    );
+    expect(await within(block).findByText("Saved")).toBeVisible();
+  });
+
+  it("shows the server's validation text and keeps the value", async () => {
+    mockApi({
+      "GET /api/v1/settings": settingsList(),
+      "PUT /api/v1/settings": () => respond(422, { detail: { error_code: "setting_invalid", error_message: "inbox.expiry_warning_days must be between 1 and 30", keys: ["inbox.expiry_warning_days"] } }),
+    });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    const box = within(block).getByRole("textbox", { name: "Warn before removal (days)" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "99");
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    expect(await within(block).findByRole("alert")).toHaveTextContent("inbox.expiry_warning_days must be between 1 and 30");
+    expect(box).toHaveValue("99");
+  });
+
+  it("freshness choices carry their explanation", async () => {
+    const { calls } = mockApi({ "GET /api/v1/settings": settingsList(), "PUT /api/v1/settings": settingsList() });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    const help = within(block).getByRole("list", { name: "What each choice does" });
+    const items = within(help).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      "Stored data: Labels print from the data stored with each line. Nothing changes until you accept a refresh.",
+      "Current data: Labels print with current data from the source. If the source does not answer, nothing is printed.",
+      "Current data, stored as fallback: Labels print with current data from the source, or with the stored data if the source does not answer.",
+    ]);
+    // The stored value is the default; choosing another saves it.
+    await userEvent.click(within(block).getByRole("button", { name: /Data when printing/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Stored data" }));
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({ values: { "inbox.freshness": "snapshot" } }));
+  });
+
+  it("a locked value is shown locked", async () => {
+    mockApi({ "GET /api/v1/settings": settingsList({ "inbox.freshness": { locked: true, value: "fresh" } }) });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    expect(within(block).getByRole("textbox", { name: "Data when printing" })).toHaveAttribute("readonly");
+  });
+});
+
 describe("Integrations", () => {
   it("test connection sends unsaved values", async () => {
     const { calls } = mockApi({

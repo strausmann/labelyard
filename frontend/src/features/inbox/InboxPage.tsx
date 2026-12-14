@@ -34,6 +34,7 @@ import { distinctPreviews } from "./cartPreviews";
 import { useInboxErrorText } from "./errors";
 import { InboxLineView } from "./InboxLine";
 import { migrateOnFirstLoad } from "./migrate";
+import { ExpiryNotes } from "./ExpiryNotes";
 import { MigrationNote } from "./MigrationNote";
 import { useSelection } from "./selection";
 import { useInboxCheck, type InboxCheckResult } from "./useInboxCheck";
@@ -301,6 +302,8 @@ export function InboxPage() {
       </div>
 
       <MigrationNote />
+
+      {inbox.data && <ExpiryNotes summary={inbox.data.summary} limits={inbox.data.limits} />}
 
       {full && (
         <p role="status" className={`${PANEL} m-0`}>

@@ -168,6 +168,12 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.paperless.timeout", "float", { value: 5 }),
     settingView("access.webhook_api_key", "secret"),
     settingView("jobs.retention_days", "int", { value: 30 }),
+    settingView("inbox.max_items", "int", { value: 500 }),
+    settingView("inbox.expiry_days", "int", { value: 30 }),
+    settingView("inbox.expiry_warning_days", "int", { value: 3 }),
+    settingView("inbox.idempotency_days", "int", { value: 7 }),
+    settingView("inbox.max_image_mib", "int", { value: 64 }),
+    settingView("inbox.freshness", "enum", { value: "fresh_with_fallback", choices: ["snapshot", "fresh", "fresh_with_fallback"] }),
   ].map((view) => ({ ...view, ...over[view.key] }));
 
 export const KEY_ADMIN: Record<string, unknown> & { id: string; name: string } = {
@@ -509,7 +515,7 @@ export const inboxLine = (id: string, over: Partial<InboxItemFixture> = {}): Inb
 export const inboxRead = (items: InboxItemFixture[] = [], over: Partial<InboxReadFixture> = {}): InboxReadFixture => ({
   freshness: "snapshot",
   items,
-  limits: { expiry_days: 30, max_items: 500 },
+  limits: { expiry_days: 30, max_items: 500, warning_days: 3 },
   revision: 1,
   summary: {
     lines: items.length,

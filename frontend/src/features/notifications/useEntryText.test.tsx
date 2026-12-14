@@ -68,3 +68,28 @@ describe("an offline printer (newcomer walkthrough, 1.8.0-rc.1)", () => {
     expect(de).not.toContain("SnmpQueryError");
   });
 });
+
+describe("the print inbox's entries (P3-11)", () => {
+  const text = async (lang: "en" | "de", textKey: string, values: Record<string, string>) => {
+    await initI18n(lang);
+    const { result } = renderHook(() => useEntryText(), {
+      wrapper: ({ children }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>,
+    });
+    return result.current({ textKey, values });
+  };
+
+  it("says what waits, what expires and what was removed", async () => {
+    expect(await text("en", "inbox.waiting", { count: "7" })).toBe("7 labels wait in the print inbox");
+    expect(await text("en", "inbox.waiting", { count: "1" })).toBe("1 label waits in the print inbox");
+    expect(await text("en", "inbox.expiring", { count: "2", days: "3" })).toBe("2 labels expire in 3 days or less");
+    expect(await text("en", "inbox.expiring", { count: "1", days: "1" })).toBe("1 label expires in 1 day or less");
+    expect(await text("en", "inbox.expired", { count: "2" })).toBe("2 labels expired and were removed");
+    expect(await text("en", "inbox.expired", { count: "" })).toBe("Labels expired and were removed");
+  });
+
+  it("says them in German", async () => {
+    expect(await text("de", "inbox.waiting", { count: "7" })).toBe("7 Etiketten warten im Druck-Eingang");
+    expect(await text("de", "inbox.expiring", { count: "2", days: "3" })).toBe("2 Etiketten laufen in 3 Tagen oder früher ab");
+    expect(await text("de", "inbox.expired", { count: "2" })).toBe("2 Etiketten sind abgelaufen und wurden entfernt");
+  });
+});

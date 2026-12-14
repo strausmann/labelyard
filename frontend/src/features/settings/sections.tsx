@@ -53,9 +53,49 @@ export function General() {
 export function Jobs() {
   const { t } = useLingui();
   return (
-    <Section title={t`Jobs`} intro={t`How long finished jobs stay in the history.`}>
+    <>
+      <Section title={t`Jobs`} intro={t`How long finished jobs stay in the history.`}>
+        <WithSettings>
+          {(views) => <SectionForm views={views} fields={[{ key: "jobs.retention_days", label: t`Keep finished jobs for (days)` }]} />}
+        </WithSettings>
+      </Section>
+      <PrintInbox />
+    </>
+  );
+}
+
+/** The print inbox's limits and where its labels take their data from (spec 6.4, M6, M14). */
+function PrintInbox() {
+  const { t } = useLingui();
+  return (
+    <Section title={t`Print inbox`} intro={t`The list of labels that waits for printing, shared by every device and every app that adds to it.`}>
       <WithSettings>
-        {(views) => <SectionForm views={views} fields={[{ key: "jobs.retention_days", label: t`Keep finished jobs for (days)` }]} />}
+        {(views) => (
+          <SectionForm
+            views={views}
+            fields={[
+              { key: "inbox.max_items", label: t`Most labels in the inbox`, description: t`Copies count. An app that would go over this is told the inbox is full.` },
+              { key: "inbox.expiry_days", label: t`Remove lines after (days)`, description: t`Lines that were not printed leave the inbox this many days after they were added.` },
+              { key: "inbox.expiry_warning_days", label: t`Warn before removal (days)`, description: t`The notification centre and the inbox page warn this many days ahead.` },
+              { key: "inbox.idempotency_days", label: t`Remember sent requests for (days)`, description: t`An app that sends the same request twice within this time adds it once.` },
+              { key: "inbox.max_image_mib", label: t`Image storage (MiB)`, description: t`All images in the inbox together. An image that would not fit is refused.` },
+              {
+                key: "inbox.freshness",
+                label: t`Data when printing`,
+                choiceLabels: {
+                  snapshot: t`Stored data`,
+                  fresh: t`Current data`,
+                  fresh_with_fallback: t`Current data, stored as fallback`,
+                },
+                choiceHelp: {
+                  snapshot: t`Labels print from the data stored with each line. Nothing changes until you accept a refresh.`,
+                  fresh: t`Labels print with current data from the source. If the source does not answer, nothing is printed.`,
+                  fresh_with_fallback: t`Labels print with current data from the source, or with the stored data if the source does not answer.`,
+                },
+              },
+            ]}
+          />
+        )}
       </WithSettings>
     </Section>
   );

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -92,6 +93,8 @@ function EntryLink({ entry, className, onClick, title, children }: { entry: Noti
       return <Link to="/sheets/archive" search={search ? { type: search.type } : undefined} {...common}>{children}</Link>;
     case "/about":
       return <Link to="/about" {...common}>{children}</Link>;
+    case "/inbox":
+      return <Link to="/inbox" {...common}>{children}</Link>;
   }
 }
 
@@ -161,6 +164,19 @@ function LinkEntry({ entry, unread, now, onNavigate }: { entry: Notification; un
   const sentence = text(entry);
   const at = Date.parse(entry.at);
   const bold = unread ? "font-bold" : "";
+  // The print inbox's entries say what to expect in a line of their own, in full (it wraps; a printer name is short).
+  const expiryDays = Number(entry.values.expiryDays) || 0;
+  const inboxDetail =
+    entry.textKey === "inbox.waiting"
+      ? t`Parked by other apps. Nothing prints until you choose it.`
+      : entry.textKey === "inbox.expiring"
+        ? plural(expiryDays, {
+            one: "Lines leave the print inbox # day after they were added.",
+            other: "Lines leave the print inbox # days after they were added.",
+          })
+        : entry.kind === "inbox_notice"
+          ? t`From the print inbox.`
+          : null;
   const source = entry.kind === "job" ? entry.values.printer || "" : entry.kind === "printer" ? t`Printer` : entry.kind === "sheet_type" ? t`Sheet type` : t`Sheet`;
   return (
     <li className="border-b border-line last:border-b-0" data-unread={unread || undefined}>
@@ -180,7 +196,11 @@ function LinkEntry({ entry, unread, now, onNavigate }: { entry: Notification; un
         <span title={sentence} className={`line-clamp-2 text-ink [overflow-wrap:anywhere] sm:line-clamp-1 ${bold}`}>
           {sentence}
         </span>
-        {source && <span className="truncate text-small text-ink-3">{source}</span>}
+        {inboxDetail ? (
+          <span className="text-small text-ink-3 [overflow-wrap:anywhere]">{inboxDetail}</span>
+        ) : (
+          source && <span className="truncate text-small text-ink-3">{source}</span>
+        )}
       </EntryLink>
     </li>
   );
