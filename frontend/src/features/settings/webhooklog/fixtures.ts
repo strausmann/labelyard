@@ -55,6 +55,7 @@ export const detail = (id: string, over: Partial<Schemas["WebhookCallDetail"]> =
   rule_name: null,
   settlements: [],
   produced: { items: [{ id: LINE_ID, state: "parked" }], jobs: [] },
+  replayed_by: null,
   ...over,
 });
 

@@ -6102,6 +6102,10 @@ msgstr "Öffne die Druckereinstellungen, korrigiere die Adresse, dann speichere 
 msgid "Open the printer settings, enter the SNMP community again, then save the printer."
 msgstr "Öffne die Druckereinstellungen, gib die SNMP-Community erneut ein, dann speichere den Drucker."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Open the replay"
+msgstr "Wiederholung öffnen"
+
 #: src/features/jobs/PageJobInfo.tsx
 msgid "Open the sheet"
 msgstr "Bogen öffnen"
@@ -10294,12 +10298,16 @@ msgstr "Dieser Aufruf steht (nicht mehr) im Protokoll."
 
 #. placeholder {0}: call.reason ?? ""
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
-msgid "This call was refused ({0}). Make sure the cause is fixed."
-msgstr "Dieser Aufruf wurde abgewiesen ({0}). Prüfe, ob die Ursache behoben ist."
+msgid "This call was refused ({0}). Make sure the cause is fixed. Grocy may have sent this label again since; replaying then prints it twice."
+msgstr "Dieser Aufruf wurde abgewiesen ({0}). Prüfe, ob die Ursache behoben ist. Grocy kann das Etikett inzwischen erneut gesendet haben; eine Wiederholung druckt es dann doppelt."
 
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "This call was replayed already."
 msgstr "Dieser Aufruf wurde bereits wiederholt."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call was replayed."
+msgstr "Dieser Aufruf wurde wiederholt."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "This cell holds the code of the sheet itself. The hub prints it so the sheet can be scanned and found again."

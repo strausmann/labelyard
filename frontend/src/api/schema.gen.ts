@@ -9032,6 +9032,8 @@ export interface components {
             redacted_paths: string[];
             /** Replay Of */
             replay_of: string | null;
+            /** Replayed By */
+            replayed_by?: string | null;
             /** Response Body */
             response_body: string | null;
             /** Route */

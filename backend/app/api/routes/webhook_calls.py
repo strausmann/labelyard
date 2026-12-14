@@ -274,6 +274,14 @@ async def _produced_many(
 async def _detail_of(session: AsyncSession, row: WebhookCall) -> WebhookCallDetail:
     produced = (await _produced_many(session, [row], with_sheet=True))[row.id]
     rule = await session.get(PrintRule, row.rule_id) if row.rule_id is not None else None
+    replayed_by = (
+        await session.execute(
+            select(col(WebhookCall.id))
+            .where(col(WebhookCall.replay_of) == row.id, col(WebhookCall.http_status) < 400)
+            .order_by(col(WebhookCall.received_at).desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
     return WebhookCallDetail(
         **_summary_fields(row, produced),
         source_ip=row.source_ip,
@@ -291,6 +299,7 @@ async def _detail_of(session: AsyncSession, row: WebhookCall) -> WebhookCallDeta
         rule_name=rule.name if rule is not None else None,
         settlements=[Settlement(**n) for n in _valid_notes(row.settlements)],
         produced=produced,
+        replayed_by=replayed_by,
     )
 
 

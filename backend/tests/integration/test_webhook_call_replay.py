@@ -12,6 +12,7 @@ runtime.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -250,3 +251,75 @@ async def test_a_replay_is_not_swallowed_by_the_duplicate_window(hub: Hub) -> No
         r = await client.post(_replay_url(call.id), headers=ADMIN)
         assert r.status_code == 201, r.text
         assert r.json()["outcome"] == "parked"  # a deliberate re-run, never "duplicate"
+
+
+async def _change_key(key_id: UUID, **fields: Any) -> None:
+    import app.db.engine as eng
+    from app.models.api_key import ApiKey
+
+    async with eng.async_session() as s:
+        key = await s.get(ApiKey, key_id)
+        assert key is not None
+        for name, value in fields.items():
+            setattr(key, name, value)
+        await s.commit()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"enabled": False},
+        {"expires_at": datetime(2020, 1, 1, tzinfo=UTC)},
+        {"scopes": ["read"]},
+        {"scopes": ["admin"]},
+        {"scopes": []},
+    ],
+    ids=["disabled", "expired", "read_scope", "admin_scope", "no_scope"],
+)
+async def test_replay_refuses_a_key_that_could_not_make_the_call_now(
+    hub: Hub, change: dict[str, Any]
+) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        await _change_key(hub.keys["print"], **change)
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 409, r.text
+        assert r.json()["detail"]["error_code"] == "replay_not_allowed"
+        assert len(await _calls()) == 1
+    assert hub.backend.printed_images == []
+
+
+async def test_replay_answers_503_when_the_webhook_is_switched_off(hub: Hub) -> None:
+    async with hub.running() as (client, app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        await _set_enabled(app, False)
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert r.status_code == 201, r.text
+        assert r.json()["http_status"] == 503
+        assert r.json()["reason"] == "grocy_label_disabled"
+        assert r.json()["replay_of"] == str(call.id)
+        # Switched on again, the same call can be replayed (a refused replay is no replay).
+        await _set_enabled(app, True)
+        again = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert again.status_code == 201 and again.json()["http_status"] == 202
+    assert len(hub.backend.printed_images) == 1
+
+
+async def _set_enabled(app: Any, value: bool) -> None:
+    import app.db.engine as eng
+
+    async with eng.async_session() as s:
+        await app.state.settings_store.set_many(s, {"integrations.grocy.label.enabled": value})
+
+
+async def test_the_detail_names_the_replay_that_went_through(hub: Hub) -> None:
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        first = await client.get(f"{BASE}/{call.id}", headers=ADMIN)
+        assert first.json()["replayed_by"] is None
+        await _fix_rules_to_print()
+        new_id = (await client.post(_replay_url(call.id), headers=ADMIN)).json()["id"]
+        after = await client.get(f"{BASE}/{call.id}", headers=ADMIN)
+        assert after.json()["replayed_by"] == new_id

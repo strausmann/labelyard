@@ -31,36 +31,29 @@ import hashlib
 import json
 import time
 import weakref
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, Request
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from app.api.webhook_call_log import _write_row
+from app.api.webhook_call_log import write_call_row
 from app.auth.dependencies import AuthContext
 from app.inbox import execute
 from app.inbox.layouts import InboxApiError
-from app.inbox.rules import load_rule_set
-from app.inbox.sources import RULE_SOURCES
 from app.models.api_key import ApiKey
 from app.models.webhook_call import WebhookCall
-from app.schemas.grocy_label import GrocyLabelAccepted, GrocyLabelMismatchError, GrocyLabelPayload
+from app.schemas.grocy_label import GrocyLabelAccepted
 
 ROUTE = "grocy/label"
 REPLAYABLE_REASONS = frozenset(
     {"grocy_label_printer_unavailable", "grocy_label_sheet_type_unavailable"}
 )
 """The refusals a replay can cure: the configuration was wrong, the label was fine."""
-
-_CONTENT_ERROR_MESSAGES = {
-    "grocy_label_invalid": "Grocy sent a label request the hub cannot read.",
-    "grocy_label_mismatch": "The name field does not match the label type of the Grocycode.",
-}
 
 
 class ReplayNotAllowedError(InboxApiError):
@@ -103,14 +96,26 @@ def check_replayable(call: WebhookCall) -> None:
 
 
 async def check_key(session: AsyncSession, call: WebhookCall) -> None:
-    """Refuse when the original key was restricted to printers, or cannot be looked up.
+    """Refuse unless the original key could make this call **now**, with the same reach.
 
-    The replay runs with the admin's credentials; for a restricted key it would print where that
-    key may not. A key that is gone cannot be shown to be unrestricted, so that is refused too.
+    The replay runs with the admin's credentials, so it must never do what the original caller
+    could not do today (B36): a key that is gone, disabled, expired, no longer exactly a
+    ``print`` key (Grocy's webhook refuses ``read`` and ``admin`` keys) or limited to some
+    printers is refused. A key that cannot be looked up cannot be shown to be fine.
     """
     key = await session.get(ApiKey, call.key_id) if call.key_id is not None else None
     if key is None:
         raise ReplayNotAllowedError("The key of this call is not known any more.")
+    if not key.enabled:
+        raise ReplayNotAllowedError("The key of this call is disabled.")
+    if key.expires_at is not None:
+        expires = key.expires_at if key.expires_at.tzinfo else key.expires_at.replace(tzinfo=UTC)
+        if expires <= datetime.now(UTC):
+            raise ReplayNotAllowedError("The key of this call has expired.")
+    scopes = key.scopes or []
+    effective = next((s for s in ("admin", "print", "read", "inbox") if s in scopes), None)
+    if effective != "print":
+        raise ReplayNotAllowedError("The key of this call no longer has the print scope.")
     if key.allowed_printer_ids:
         raise ReplayNotAllowedError(
             "The key of this call was limited to some printers; a replay would widen that."
@@ -148,75 +153,39 @@ class _Result:
         self.response: str | None = None
 
 
+def _remember_rule(result: _Result) -> Callable[[UUID | None], None]:
+    def remember(rule_id: UUID | None) -> None:
+        result.rule_id = rule_id
+
+    return remember
+
+
 async def _run(
     request: Request,
     session: AsyncSession,
     auth: AuthContext,
     document: dict[str, Any],
+    result: _Result,
     *,
     attempt_id: UUID,
-) -> _Result:
-    """The route's flow for one stored payload (the same order as ``grocy_label_webhook``)."""
-    result = _Result()
-    rule_set = await load_rule_set(session, execute.SOURCE_APP, skip_corrupt=True)
-    properties = RULE_SOURCES[execute.SOURCE_APP].extract_properties(document)
-    rule_id, decisions, skipped = execute.decide(rule_set, properties)
-    result.rule_id = rule_id
-    if skipped:
-        await session.commit()
-        accepted = GrocyLabelAccepted(job_id=None, outcome="skipped", item_ids=[], job_ids=[])
-        result.outcome = "skipped"
-        result.response = accepted.model_dump_json()
-        return result
-    prepared = await execute.prepare(request, session, auth, decisions, rule_id=rule_id)
-    source_ip = request.client.host if request.client else None
-    await session.commit()
-
-    error_code: str | None = None
-    try:
-        payload = GrocyLabelPayload.model_validate(document)
-        label = payload.to_raw_label()
-    except GrocyLabelMismatchError:
-        error_code = "grocy_label_mismatch"
-    except ValidationError:
-        error_code = "grocy_label_invalid"
-    if error_code is not None:
-        job_id = await execute.record_failed(
-            prepared,
-            error_code,
-            message=_CONTENT_ERROR_MESSAGES[error_code],
-            request=request,
-            auth=auth,
-            source_ip=source_ip,
-        )
-        result.outcome, result.reason = "rejected", error_code
-        result.job_ids = [] if job_id is None else [str(job_id)]
-        result.response = GrocyLabelAccepted(
-            job_id=job_id,
-            outcome="rejected",
-            item_ids=[],
-            job_ids=[] if job_id is None else [job_id],
-        ).model_dump_json()
-        return result
-
+) -> None:
+    """The route's gates and flow for one stored payload: the very code the webhook runs."""
+    execute.require_enabled(request)
     # The window key is this attempt's own id: a deliberate re-run is never a "duplicate".
-    done = await execute.run(
+    done = await execute.process_label(
         request,
         session,
-        prepared,
-        label=label,
-        payload=payload,
-        auth=auth,
+        auth,
+        document,
         body_hash=hashlib.sha256(f"replay:{attempt_id}".encode()).hexdigest(),
-        source_ip=source_ip,
+        on_rule=_remember_rule(result),
     )
-    result.outcome = done.outcome
+    result.outcome, result.reason = done.outcome, done.reason
     result.item_ids = [str(i) for i in done.item_ids]
     result.job_ids = [str(j) for j in done.job_ids]
     result.response = GrocyLabelAccepted(
         job_id=done.job_id, outcome=done.outcome, item_ids=done.item_ids, job_ids=done.job_ids
     ).model_dump_json()
-    return result
 
 
 async def replay_call(
@@ -243,14 +212,14 @@ async def replay_call(
         started = time.monotonic()
         result = _Result()
         try:
-            result = await _run(request, session, auth, document, attempt_id=attempt_id)
+            await _run(request, session, auth, document, result, attempt_id=attempt_id)
         except (HTTPException, InboxApiError) as exc:
             result.http_status, result.reason, message = _error_answer(exc)
             result.outcome = "rejected"
             result.response = json.dumps(
                 {"detail": {"error_code": result.reason, "error_message": message}}
             )
-        await _write_row(
+        await write_call_row(
             WebhookCall(
                 id=attempt_id,
                 received_at=datetime.now(UTC),

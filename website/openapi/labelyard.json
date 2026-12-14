@@ -14900,6 +14900,18 @@
             ],
             "title": "Replay Of"
           },
+          "replayed_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replayed By"
+          },
           "response_body": {
             "anyOf": [
               {

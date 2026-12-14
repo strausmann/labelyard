@@ -4,13 +4,13 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import { StatusBadge } from "../../../shell/StatusBadge";
 import { useRelativeTime } from "../../../shell/relativeTime";
 import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../ui";
 import { ModalDialog } from "../controls";
-import { useState } from "react";
 import { Breadcrumb } from "../rules/parts";
 import { canOfferReplay, lineState, useCall, useReplay, type CallDetail } from "./api";
 import { outcomeBadge, useLogWords } from "./words";
@@ -114,7 +114,7 @@ function ReplayAction({ call }: { call: CallDetail }) {
       <ModalDialog title={t`Replay this call?`} alert isOpen={open} onClose={() => !replay.isPending && setOpen(false)}>
         <p>{t`The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one.`}</p>
         <div role="note" className="rounded-r2 border border-line bg-sunken p-3 text-small">
-          <b>{t`Check first`}</b> {t`This call was refused (${call.reason ?? ""}). Make sure the cause is fixed.`}
+          <b>{t`Check first`}</b> {t`This call was refused (${call.reason ?? ""}). Make sure the cause is fixed. Grocy may have sent this label again since; replaying then prints it twice.`}
         </div>
         {replay.isError ? (
           <p role="alert" className="font-bold text-bad">
@@ -175,13 +175,21 @@ export function WebhookCallRoute() {
         <h2 className="text-title font-bold">{t`Call ${time}`}</h2>
         <span className="font-mono text-lg font-bold">{call.http_status}</span>
         <StatusBadge state={outcomeBadge(call.outcome)} label={words.outcome(call.outcome)} />
-        {canOfferReplay(call) ? (
+        {canOfferReplay(call) && !call.replayed_by ? (
           <span className="ml-auto">
             <ReplayAction call={call} />
           </span>
         ) : null}
       </div>
       {call.reason ? <p className="font-bold">{call.reason}</p> : null}
+      {call.replayed_by ? (
+        <p className="text-ink-2">
+          {t`This call was replayed.`}{" "}
+          <Link to="/settings/webhook-log/$call" params={{ call: call.replayed_by }} className={LINK}>
+            {t`Open the replay`}
+          </Link>
+        </p>
+      ) : null}
       {call.replay_of ? (
         <p className="text-ink-2">
           {t`A replay of an earlier call.`}{" "}

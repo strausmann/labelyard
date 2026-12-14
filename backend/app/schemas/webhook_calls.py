@@ -95,3 +95,5 @@ class WebhookCallDetail(WebhookCallSummary):
     rule_name: str | None
     settlements: list[Settlement]
     produced: Produced
+    # The newest replay of this call that went through (an answer below 400); null when none.
+    replayed_by: UUID | None = None

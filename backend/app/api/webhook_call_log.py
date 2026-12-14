@@ -381,7 +381,7 @@ class WebhookCallLogMiddleware:
                 answer=answer,
                 answer_complete=answer_complete,
             )
-            await _write_row(row)
+            await write_call_row(row)
         except Exception as exc:  # recording must never break or reveal a call
             _log.warning("Could not record a webhook call (%s)", type(exc).__name__)
 
@@ -453,8 +453,13 @@ class WebhookCallLogMiddleware:
 # ---------------------------------------------------------------------------------- the store
 
 
-async def _write_row(row: WebhookCall) -> None:
-    """Insert ``row`` and enforce the retention in the same transaction."""
+async def write_call_row(row: WebhookCall) -> None:
+    """Insert ``row`` and enforce the retention in the same transaction.
+
+    Does **no** projection or redaction: the caller passes a row whose payload is already the
+    projected, redacted one (the middleware does that in ``_build``; the replay copies the stored
+    payload of a record that was redacted when it was written).
+    """
     import app.db.engine as engine_module  # attribute lookup at call time (test engines)
     from app.repositories.write_lock import write_transaction
 

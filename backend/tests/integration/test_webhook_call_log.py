@@ -510,7 +510,7 @@ async def test_log_write_failure_does_not_break_the_call(
     async def boom(*_args: Any, **_kwargs: Any) -> None:
         raise RuntimeError(f"disk on fire {SECRET_TOKEN}")
 
-    monkeypatch.setattr(call_log, "_write_row", boom)
+    monkeypatch.setattr(call_log, "write_call_row", boom)
     key = await hub.make_key("inbox")
     with caplog.at_level(logging.WARNING):
         response = await hub.post([manual("Still works")], key)

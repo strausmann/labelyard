@@ -13,13 +13,16 @@ payload) and then hands the print jobs on.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Request, status
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.webhooks import _resolve_default_printer_id
@@ -34,6 +37,7 @@ from app.inbox.rules import (
     RuleValidationError,
     SkipOutcome,
     first_failing_condition,
+    load_rule_set,
     resolve,
 )
 from app.inbox.service import (
@@ -53,7 +57,11 @@ from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as types_repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType
-from app.schemas.grocy_label import GrocyLabelPayload, grocycode_ref
+from app.schemas.grocy_label import (
+    GrocyLabelMismatchError,
+    GrocyLabelPayload,
+    grocycode_ref,
+)
 from app.schemas.print_request import RawLabelData
 
 logger = logging.getLogger(__name__)
@@ -552,3 +560,100 @@ async def _accept(
         source_ip=source_ip,
     )
     return job_id
+
+
+# --- the route's gates and flow, shared by the webhook and the replay ----------------------------
+
+ENABLED_KEY = "integrations.grocy.label.enabled"
+
+_CONTENT_ERROR_MESSAGES = {
+    "grocy_label_invalid": "Grocy sent a label request the hub cannot read.",
+    "grocy_label_mismatch": "The name field does not match the label type of the Grocycode.",
+}
+
+
+def require_enabled(request: Request) -> None:
+    """The first gate of the Grocy label webhook: it answers 503 until it is switched on."""
+    if not request.app.state.settings_store.get(ENABLED_KEY):
+        raise _error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "grocy_label_disabled",
+            "The Grocy label printer webhook is switched off in Labelyard.",
+        )
+
+
+@dataclass(frozen=True)
+class LabelResult:
+    """What one label call decided and did (the route answers with it, the call log keeps it)."""
+
+    outcome: Outcome
+    item_ids: list[UUID]
+    job_ids: list[UUID]
+    reason: str | None = None
+    """The content error that made the label ``rejected``; ``None`` otherwise."""
+
+    @property
+    def job_id(self) -> UUID | None:
+        return self.job_ids[0] if self.job_ids else None
+
+
+async def process_label(
+    request: Request,
+    session: AsyncSession,
+    auth: AuthContext,
+    document: object,
+    *,
+    body_hash: str,
+    on_rule: Callable[[UUID | None], None],
+) -> LabelResult:
+    """Everything after the body is read: decide, prepare, content check, park and print.
+
+    ``on_rule`` is told the deciding rule as soon as it is known, so a call refused afterwards
+    (503, 403, 409) is still logged with it. Raises the route's refusals (HTTPException,
+    ``InboxApiError``). One function for the webhook and the replay, so they cannot drift.
+    """
+    rule_set = await load_rule_set(session, SOURCE_APP, skip_corrupt=True)
+    properties = RULE_SOURCES[SOURCE_APP].extract_properties(document)
+    rule_id, decisions, skipped = decide(rule_set, properties)
+    on_rule(rule_id)
+    if skipped:
+        await session.commit()
+        return LabelResult("skipped", [], [])
+    prepared = await prepare(request, session, auth, decisions, rule_id=rule_id)
+    source_ip = request.client.host if request.client else None
+    await session.commit()  # no read transaction stays open behind the job insert
+
+    error_code: str | None = None
+    try:
+        payload = GrocyLabelPayload.model_validate(document)
+        label = payload.to_raw_label()
+    except GrocyLabelMismatchError:
+        error_code = "grocy_label_mismatch"
+    except ValidationError:
+        error_code = "grocy_label_invalid"
+    if error_code is not None:
+        job_id = await record_failed(
+            prepared,
+            error_code,
+            message=_CONTENT_ERROR_MESSAGES[error_code],
+            request=request,
+            auth=auth,
+            source_ip=source_ip,
+        )
+        return LabelResult("rejected", [], [] if job_id is None else [job_id], reason=error_code)
+
+    result = await run(
+        request,
+        session,
+        prepared,
+        label=label,
+        payload=payload,
+        auth=auth,
+        body_hash=body_hash,
+        source_ip=source_ip,
+    )
+    return LabelResult(result.outcome, result.item_ids, result.job_ids)
+
+
+def body_hash_of(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()

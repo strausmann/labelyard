@@ -63,8 +63,26 @@ describe("replay of a recorded call", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("This call was replayed already.");
   });
 
-  it("is not offered for an authentication failure or an accepted call", async () => {
+  it("is not offered for an authentication failure", async () => {
     await open({}, refused({ http_status: 401, reason: "invalid_token", authenticated: false }));
     expect(screen.queryByRole("button", { name: "Replay this call" })).toBeNull();
+  });
+
+  it("is not offered for an accepted call", async () => {
+    await open({}, refused({ http_status: 202, outcome: "printed", reason: null }));
+    expect(screen.queryByRole("button", { name: "Replay this call" })).toBeNull();
+  });
+
+  it("is not offered once a replay went through, and links to it", async () => {
+    await open({}, refused({ replayed_by: NEW_ID }));
+    expect(screen.queryByRole("button", { name: "Replay this call" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the replay" })).toBeVisible();
+  });
+
+  it("the confirmation warns that Grocy may have sent the label again", async () => {
+    await open({});
+    await userEvent.click(screen.getByRole("button", { name: "Replay this call" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/Grocy may have sent this label again/)).toBeVisible();
   });
 });

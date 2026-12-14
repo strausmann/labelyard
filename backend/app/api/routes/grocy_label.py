@@ -40,12 +40,10 @@ No answer names a printer, and none repeats the body or the token.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.bounded_body import read_bounded
@@ -54,12 +52,9 @@ from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext
 from app.db.session import get_session
 from app.inbox import execute
-from app.inbox.rules import load_rule_set
-from app.inbox.sources import RULE_SOURCES
 from app.schemas.grocy_label import (
     MAX_GROCY_LABEL_BODY,
     GrocyLabelAccepted,
-    GrocyLabelMismatchError,
     GrocyLabelPayload,
 )
 
@@ -69,12 +64,6 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 TokenAuth = Annotated[AuthContext, Depends(require_print_token)]
 
 SOURCE_APP = execute.SOURCE_APP
-ENABLED_KEY = "integrations.grocy.label.enabled"
-
-_CONTENT_ERROR_MESSAGES = {
-    "grocy_label_invalid": "Grocy sent a label request the hub cannot read.",
-    "grocy_label_mismatch": "The name field does not match the label type of the Grocycode.",
-}
 
 
 def _error(http_status: int, code: str, message: str) -> HTTPException:
@@ -199,13 +188,7 @@ async def grocy_label_webhook(
     request: Request, session: SessionDep, auth: TokenAuth
 ) -> GrocyLabelAccepted:
     """Route one Grocy label through the rule set (R-281-8, R-281-11, P3 spec 9)."""
-    store = request.app.state.settings_store
-    if not store.get(ENABLED_KEY):
-        raise _error(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "grocy_label_disabled",
-            "The Grocy label printer webhook is switched off in Labelyard.",
-        )
+    execute.require_enabled(request)
     if not _is_json(request.headers.get("content-type", "")):
         raise _error(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
@@ -213,62 +196,23 @@ async def grocy_label_webhook(
             "Send the label as JSON: set LABEL_PRINTER_HOOK_JSON to true in Grocy's config.php.",
         )
     raw = await read_bounded(request, MAX_GROCY_LABEL_BODY, _too_large)
-    document = _decode(raw)
-    rule_set = await load_rule_set(session, SOURCE_APP, skip_corrupt=True)
-    properties = RULE_SOURCES[SOURCE_APP].extract_properties(document)
-    rule_id, decisions, skipped = execute.decide(rule_set, properties)
-    record_call(request, integration=SOURCE_APP, rule_id=rule_id)
-    if skipped:
-        record_call(request, outcome="skipped")
-        await session.commit()
-        return GrocyLabelAccepted(job_id=None, outcome="skipped", item_ids=[], job_ids=[])
-    prepared = await execute.prepare(request, session, auth, decisions, rule_id=rule_id)
-    source_ip = request.client.host if request.client else None
-    await session.commit()  # no read transaction stays open behind the job insert
-
-    error_code: str | None = None
-    try:
-        payload = GrocyLabelPayload.model_validate(document)
-        label = payload.to_raw_label()
-    except GrocyLabelMismatchError:
-        error_code = "grocy_label_mismatch"
-    except ValidationError:
-        error_code = "grocy_label_invalid"
-    if error_code is not None:
-        job_id = await execute.record_failed(
-            prepared,
-            error_code,
-            message=_CONTENT_ERROR_MESSAGES[error_code],
-            request=request,
-            auth=auth,
-            source_ip=source_ip,
-        )
-        record_call(
-            request,
-            outcome="rejected",
-            reason=error_code,
-            job_ids=[] if job_id is None else [job_id],
-        )
-        return GrocyLabelAccepted(
-            job_id=job_id,
-            outcome="rejected",
-            item_ids=[],
-            job_ids=[] if job_id is None else [job_id],
-        )
-
-    result = await execute.run(
+    result = await execute.process_label(
         request,
         session,
-        prepared,
-        label=label,
-        payload=payload,
-        auth=auth,
-        body_hash=hashlib.sha256(raw).hexdigest(),
-        source_ip=source_ip,
+        auth,
+        _decode(raw),
+        body_hash=execute.body_hash_of(raw),
+        on_rule=lambda rule_id: record_call(request, integration=SOURCE_APP, rule_id=rule_id),
     )
-    record_call(
-        request, outcome=result.outcome, inbox_item_ids=result.item_ids, job_ids=result.job_ids
-    )
+    if result.reason is not None:
+        record_call(request, outcome="rejected", reason=result.reason, job_ids=result.job_ids)
+    else:
+        record_call(
+            request,
+            outcome=result.outcome,
+            inbox_item_ids=result.item_ids,
+            job_ids=result.job_ids,
+        )
     return GrocyLabelAccepted(
         job_id=result.job_id,
         outcome=result.outcome,
