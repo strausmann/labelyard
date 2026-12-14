@@ -395,25 +395,46 @@ async def test_check_renders_inside_the_render_slots_of_its_caller(
     assert seen[0][1] is not None  # owned by the caller's key, not the shared group
 
 
-async def test_check_answers_429_when_the_callers_renders_are_stuck(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("error_name", "status", "error_code"),
+    [
+        ("OwnerRenderStuckError", 429, "too-many-previews"),
+        ("RenderUnavailableError", 503, "render-unavailable"),
+        ("RenderTimeoutError", 504, "render-timeout"),
+    ],
+)
+async def test_check_refuses_the_whole_request_when_a_render_slot_fails(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, error_name: str, status: int, error_code: str
 ) -> None:
+    """A slot error on a later line answers the request, not a 200 with the earlier verdicts."""
     from app.services import render_slots
 
     await _tape_printer()
-    item_id = await _line()
+    first = await _line()
+    second = await _line(title="Second")
     headers = await hub.make_key("read")
+    real = render_slots.render_bounded
+    calls = 0
 
-    async def stuck(*_a: Any, **_k: Any) -> Any:
-        raise render_slots.OwnerRenderStuckError
+    async def fail_on_the_second(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise getattr(render_slots, error_name)
+        return await real(*args, **kwargs)
 
-    monkeypatch.setattr(render_slots, "render_bounded", stuck)
+    monkeypatch.setattr(render_slots, "render_bounded", fail_on_the_second)
     response = await _check(
-        hub, headers, printer_key=TAPE_SLUG, items=[{"id": str(item_id), "version": 1}]
+        hub,
+        headers,
+        printer_key=TAPE_SLUG,
+        items=[{"id": str(first), "version": 1}, {"id": str(second), "version": 1}],
     )
 
-    assert response.status_code == 429
-    assert response.json()["detail"]["error_code"] == "too-many-previews"
+    assert calls == 2  # the first line was rendered, the second hit the slot error
+    assert response.status_code == status
+    assert response.json()["detail"]["error_code"] == error_code
+    assert "results" not in response.json()
 
 
 async def test_preview_and_check_refuse_a_label_line_without_a_content_type_cleanly(
@@ -438,7 +459,9 @@ async def test_preview_and_check_refuse_a_label_line_without_a_content_type_clea
     assert preview.status_code == 422
     assert preview.json()["detail"]["error_code"] == "invalid_request"
     assert check.status_code == 200
-    assert check.json()["results"][0]["ok"] is False
+    verdict = check.json()["results"][0]
+    assert verdict["ok"] is False
+    assert verdict["error_code"] == "render_failed"
 
 
 async def test_check_makes_no_lookup_and_keeps_the_stored_snapshot(hub: Hub) -> None:
