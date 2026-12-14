@@ -62,20 +62,23 @@ function useWebAddressVersion(client: QueryClient): number {
  * lookup runs, so nothing is spent against a key's rate limit). The requests go one after the other, and a run whose
  * inputs changed stops before its next chunk.
  *
- * The verdicts are fetched together and cached under the printer, the lines (id and version) and the web-address
- * count: a layout change bumps a line's version, so it is checked again; the same set is not. A failed check, a refused
+ * The verdicts are fetched together and cached under the printer, the tape it has loaded, the lines (id and version)
+ * and the web-address count. The server judges against the tape the printer reports now, so a verdict given for one
+ * width says nothing about another on the same printer (a tape change refetches the printer's status, which moves
+ * `tape`, and with it the key): a layout change bumps a line's version, so it is checked again; the same set is not. A failed check, a refused
  * one (429) included, is not tried again by itself: it answers `isError` and no flags.
  */
 export function useInboxCheck(
   lines: readonly CheckedLine[],
   printerKey: string | null,
   layout?: LayoutOptions,
+  tape?: string | number | null,
 ): { flags: ReadonlyMap<string, InboxCheckResult>; isPending: boolean; isError: boolean } {
   const client = useQueryClient();
   // Subscribed, so a page that is open while the address is saved checks again.
   const version = useWebAddressVersion(client);
   const active = printerKey !== null && lines.length > 0;
-  const wanted = JSON.stringify([printerKey, layout ?? null, version, lines.map((l) => [l.id, l.version])]);
+  const wanted = JSON.stringify([printerKey, tape ?? null, layout ?? null, version, lines.map((l) => [l.id, l.version])]);
   // A run of clicks (copies, layout, removing lines) asks once.
   const settled = useDebounced(wanted, PREVIEW_DEBOUNCE_MS);
   const query = useQuery({

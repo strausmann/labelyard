@@ -193,7 +193,7 @@ export function InboxPage() {
   const medium = { backend: selected?.backend, tapeMm: selected && (pagePrinter || typeof status.data?.tape_width_mm === "number") ? tapeMm : undefined };
   // A check needs a tape the printer reported; the 12 mm fallback of `tapeMmOfStatus` would flag lines against a guess.
   const tapeKnown = !!selected && !pagePrinter && (typeof status.data?.tape_width_mm === "number" || !!status.data?.tape_loaded);
-  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null, layoutOptions);
+  const check = useInboxCheck(tapeKnown ? labelLines : [], tapeKnown ? (selected?.id ?? null) : null, layoutOptions, status.data?.tape_width_mm ?? status.data?.tape_loaded ?? null);
   const failing = selectedLines.filter((l) => check.flags.get(l.id)?.ok === false);
   const claimedIds = useMemo(() => {
     const ids = outcome?.kind === "failed" && outcome.error instanceof ApiError ? outcome.error.errorDetail?.item_ids : undefined;

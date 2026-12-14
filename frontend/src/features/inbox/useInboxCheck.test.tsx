@@ -21,10 +21,13 @@ const checkRoute = (extra: Record<string, unknown> = {}) => ({
 const sent = (calls: { path: string; body?: string }[]) => calls.filter((c) => c.path === "/api/v1/inbox/check").map((c) => (JSON.parse(c.body!) as Body).items.map((i) => i.id));
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, PREVIEW_DEBOUNCE_MS + 80)));
 
-function setup(initial: { id: string; version: number }[], printer: string | null = "p1", layout?: LayoutOptions) {
+function setup(initial: { id: string; version: number }[], printer: string | null = "p1", layout?: LayoutOptions, tape?: number) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const view = renderHook(({ lines, key, options }) => useInboxCheck(lines, key, options), { wrapper, initialProps: { lines: initial, key: printer, options: layout } });
+  const view = renderHook(({ lines, key, options, tapeMm }) => useInboxCheck(lines, key, options, tapeMm), {
+    wrapper,
+    initialProps: { lines: initial, key: printer, options: layout, tapeMm: tape },
+  });
   return { client, wrapper, view };
 }
 
@@ -61,10 +64,10 @@ describe("useInboxCheck", () => {
     const { calls } = mockApi(checkRoute());
     const { view } = setup(ids(2));
     await waitFor(() => expect(view.result.current.flags.size).toBe(2));
-    view.rerender({ lines: ids(2), key: "p1", options: undefined });
+    view.rerender({ lines: ids(2), key: "p1", options: undefined, tapeMm: undefined });
     await settle();
     expect(sent(calls)).toHaveLength(1);
-    view.rerender({ lines: [{ id: "id-1", version: 2 }, { id: "id-2", version: 1 }], key: "p1", options: undefined });
+    view.rerender({ lines: [{ id: "id-1", version: 2 }, { id: "id-2", version: 1 }], key: "p1", options: undefined, tapeMm: undefined });
     await waitFor(() => expect(sent(calls)).toHaveLength(2));
   });
 
@@ -82,16 +85,28 @@ describe("useInboxCheck", () => {
     const { view } = setup(ids(1), "p1", { orientation: "across", layout_preset: "compact" });
     await waitFor(() => expect(view.result.current.flags.size).toBe(1));
     expect(JSON.parse(calls[0]!.body!)).toMatchObject({ orientation: "across", layout_preset: "compact" });
-    view.rerender({ lines: ids(1), key: "p1", options: { orientation: "across", layout_preset: "standard" } });
+    view.rerender({ lines: ids(1), key: "p1", options: { orientation: "across", layout_preset: "standard" }, tapeMm: undefined });
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(JSON.parse(calls[1]!.body!)).toMatchObject({ layout_preset: "standard" });
+  });
+
+  // A verdict is "fits this tape": the same printer with another width loaded is another question.
+  it("the same printer with another tape loaded asks again, the same tape does not", async () => {
+    const { calls } = mockApi(checkRoute());
+    const { view } = setup(ids(1), "p1", undefined, 12);
+    await waitFor(() => expect(view.result.current.flags.size).toBe(1));
+    view.rerender({ lines: ids(1), key: "p1", options: undefined, tapeMm: 12 });
+    await settle();
+    expect(sent(calls)).toHaveLength(1);
+    view.rerender({ lines: ids(1), key: "p1", options: undefined, tapeMm: 24 });
+    await waitFor(() => expect(sent(calls)).toHaveLength(2));
   });
 
   it("another printer asks again", async () => {
     const { calls } = mockApi(checkRoute());
     const { view } = setup(ids(1));
     await waitFor(() => expect(view.result.current.flags.size).toBe(1));
-    view.rerender({ lines: ids(1), key: "p2", options: undefined });
+    view.rerender({ lines: ids(1), key: "p2", options: undefined, tapeMm: undefined });
     await waitFor(() => expect(calls.map((c) => (JSON.parse(c.body!) as Body).printer_key)).toEqual(["p1", "p2"]));
   });
 
@@ -123,7 +138,7 @@ describe("useInboxCheck", () => {
     });
     const { view } = setup(ids(120));
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
-    view.rerender({ lines: ids(50), key: "p1", options: undefined });
+    view.rerender({ lines: ids(50), key: "p1", options: undefined, tapeMm: undefined });
     await settle();
     release();
     await settle();
