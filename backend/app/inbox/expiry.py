@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -35,7 +35,7 @@ from sqlmodel import col
 
 from app.api.webhook_call_log import prune_calls
 from app.inbox import idempotency
-from app.inbox.events import inbox_summary, publish_changed, publish_expiring
+from app.inbox.events import InboxSummary, inbox_summary, publish_changed, publish_expiring
 from app.inbox.refresh import purge_expired
 from app.inbox.service import bump_revision, claim_is_live, delete_lines
 from app.inbox.settlements import settle
@@ -46,6 +46,11 @@ from app.services.event_bus import EventBus
 from app.settings_store import SettingsStore
 
 logger = logging.getLogger(__name__)
+
+
+def as_utc(value: datetime) -> datetime:
+    """``value`` as an aware UTC time; a naive one (SQLite hands those back) is read as UTC."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 @dataclass
@@ -91,7 +96,7 @@ async def _warn(
                 session.add(row)
             await session.flush()
             labels = sum(row.copies for row in rows)
-            earliest = min((row.expires_at for row in rows), default=None)
+            earliest = min((as_utc(row.expires_at) for row in rows), default=None)
         await session.commit()
     if rows and earliest is not None:
         publish_expiring(bus, lines=len(rows), labels=labels, earliest_expires_at=earliest)
@@ -117,7 +122,7 @@ async def _remove(
             labels = sum(row.copies for row in gone)
             await delete_lines(session, ids)
             await settle(session, ids, "expired", now=now)
-            await bump_revision(session)
+            revision = await bump_revision(session)
             await append_notice(
                 session,
                 kind="inbox_expired",
@@ -126,21 +131,38 @@ async def _remove(
                 count=labels,
             )
         await session.commit()
-        try:
-            summary = await inbox_summary(session, now=now)
-        except Exception:
-            logger.error("inbox summary after expiry could not be read")
-            return len(ids)
+    summary = await _summary_after(factory, now)
     publish_changed(
         bus,
-        revision=summary.revision,
+        revision=revision if summary is None else summary.revision,
         reason="expired",
         item_ids=ids,
-        lines=summary.lines,
-        labels=summary.labels,
-        waiting=summary.waiting,
+        lines=0 if summary is None else summary.lines,
+        labels=0 if summary is None else summary.labels,
+        waiting=0 if summary is None else summary.waiting,
     )
     return len(ids)
+
+
+async def _summary_after(
+    factory: async_sessionmaker[AsyncSession], now: datetime
+) -> InboxSummary | None:
+    """The inbox counts after a removal: read twice (a fresh session each), else ``None``.
+
+    The removal is committed, so the event must go out even without counts: clients treat
+    ``inbox.changed`` as the signal to refetch and the counts are only a convenience.
+    """
+    for attempt in (1, 2):
+        try:
+            async with factory() as session:
+                return await inbox_summary(session, now=now)
+        except Exception as exc:
+            logger.error(
+                "inbox summary after expiry could not be read (%s, try %d)",
+                type(exc).__name__,
+                attempt,
+            )
+    return None
 
 
 async def _purge_idempotency(

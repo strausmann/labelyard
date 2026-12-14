@@ -593,6 +593,24 @@ async def test_render_input_errors(hub: Hub) -> None:
     assert stale.status_code == 409 and stale.json()["detail"]["error_code"] == "inbox_item_changed"
 
 
+async def test_an_unknown_refresh_is_404_even_when_no_tape_is_loaded(hub: Hub) -> None:
+    await _tape_printer(tape_mm=None, slug="tape-empty")
+    read = await hub.make_key("read")
+    (a,) = await _park(hub, await hub.make_key("print"), "1")
+    response = await hub.client.get(
+        f"/api/v1/inbox/refresh/{uuid4()}/items/{a}/render?side=before&printer=tape-empty",
+        headers=read,
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"]["error_code"] == "refresh_not_found"
+
+
+async def test_the_accept_route_documents_its_not_changed_422(hub: Hub) -> None:
+    paths = hub.app.openapi()["paths"]
+    accept = paths["/api/v1/inbox/refresh/{refresh_id}/accept"]["post"]["responses"]
+    assert "not_changed" in accept["422"]["description"]
+
+
 async def test_a_line_without_a_candidate_has_no_after_side(hub: Hub) -> None:
     await _tape_printer(slug=TAPE_SLUG)
     headers = await hub.make_key("print")

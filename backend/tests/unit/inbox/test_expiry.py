@@ -128,6 +128,41 @@ async def test_warns_once_per_line(factory, session) -> None:
     assert _drain(queue) == []
 
 
+async def test_the_warning_names_the_earliest_expiry_in_utc(factory, session) -> None:
+    await _park(session, NOW + timedelta(days=2, hours=5), "grcy:p:1")
+    await _park(session, NOW + timedelta(days=1, hours=7), "grcy:p:2")
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
+    (event,) = [e for e in _drain(queue) if e.event_type == INBOX_EXPIRING]
+    assert event.data["earliest_expires_at"] == (NOW + timedelta(days=1, hours=7)).isoformat()
+    assert event.data["earliest_expires_at"].endswith("+00:00")
+
+
+async def test_mixed_naive_and_aware_expiry_times_do_not_break_the_warning(
+    factory, session, monkeypatch
+) -> None:
+    """``earliest`` compares times from the database (naive on SQLite) with aware ones."""
+    aware = NOW + timedelta(days=1)
+    await _park(session, aware, "grcy:p:1")
+    await _park(session, NOW + timedelta(days=2), "grcy:p:2")
+    real_utc = expiry.as_utc
+    seen: list[datetime] = []
+
+    def spy(value: datetime) -> datetime:
+        seen.append(value)
+        return real_utc(value)
+
+    monkeypatch.setattr(expiry, "as_utc", spy)
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    result = await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
+    assert result.warned == 2 and result.steps_failed == 0
+    assert len(seen) == 2  # every time goes through the one normaliser before the comparison
+    (event,) = [e for e in _drain(queue) if e.event_type == INBOX_EXPIRING]
+    assert event.data["earliest_expires_at"] == aware.isoformat()
+
+
 async def test_line_at_exactly_the_warning_boundary_is_warned(factory, session) -> None:
     inside = await _park(session, NOW + timedelta(days=3), "grcy:p:1")
     await _park(session, NOW + timedelta(days=3, seconds=1), "grcy:p:2")
@@ -154,6 +189,47 @@ async def test_line_at_exactly_expires_at_is_removed_with_event_and_notice(
     assert notice["kind"] == "inbox_expired" and notice["count"] == 1
     assert notice["at"].startswith("2026-12-20T12:00:00")
     assert "Milk" not in json.dumps(notice)
+
+
+async def test_an_unreadable_summary_still_tells_open_clients_the_inbox_changed(
+    factory, session, monkeypatch
+) -> None:
+    await _park(session, NOW)
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("summary unavailable")
+
+    monkeypatch.setattr(expiry, "inbox_summary", broken)
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    result = await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
+    assert result.removed == 1
+    (changed,) = [e for e in _drain(queue) if e.event_type == INBOX_CHANGED]
+    assert changed.data["reason"] == "expired"
+    assert changed.data["revision"] == 2  # the revision the removal committed (add was 1)
+    assert len(changed.data["item_ids"]) == 1
+
+
+async def test_a_summary_that_fails_once_is_read_again_before_publishing(
+    factory, session, monkeypatch
+) -> None:
+    await _park(session, NOW)
+    real = expiry.inbox_summary
+    calls: list[int] = []
+
+    async def flaky(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("busy")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(expiry, "inbox_summary", flaky)
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    await expire_once(factory, store=SettingsStore(), bus=bus, now=NOW)
+    (changed,) = [e for e in _drain(queue) if e.event_type == INBOX_CHANGED]
+    assert (changed.data["lines"], changed.data["labels"]) == (0, 0)  # the real, read-back counts
+    assert len(calls) == 2
 
 
 async def test_nothing_removed_means_no_event_and_no_notice(factory, session) -> None:

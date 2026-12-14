@@ -29,6 +29,7 @@ from app.services.errors import (
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
+from app.settings_store.registry import INBOX_FRESHNESS_CHOICES
 
 DataSource = Literal["fresh", "stored", "snapshot", "snapshot_fallback"]
 
@@ -58,10 +59,22 @@ class LinePreviewCache:
     move time without waiting.
     """
 
-    def __init__(self, ttl_s: float = 60.0, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        ttl_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        max_entries: int = 1024,
+    ) -> None:
+        if max_entries < 1:
+            raise ValueError("max_entries must be at least 1")
         self._ttl = ttl_s
         self._clock = clock
+        self._max = max_entries
+        # Insertion order is the order of ``put``: the oldest entry is the first.
         self._entries: dict[tuple[str, str], tuple[float, LabelData | Exception]] = {}
+
+    def __len__(self) -> int:
+        return len(self._entries)
 
     def get(self, key: tuple[str, str]) -> LabelData | Exception | None:
         entry = self._entries.get(key)
@@ -74,6 +87,9 @@ class LinePreviewCache:
         return value
 
     def put(self, key: tuple[str, str], value: LabelData | Exception) -> None:
+        self._entries.pop(key, None)  # a new answer moves the key to the newest place
+        while len(self._entries) >= self._max:
+            del self._entries[next(iter(self._entries))]
         self._entries[key] = (self._clock(), value)
 
 
@@ -90,11 +106,14 @@ async def _fetch(
     cache: LinePreviewCache | None,
 ) -> LabelData:
     """The looked-up label, clipped to the snapshot bounds; raises the integration's error."""
-    assert line.item_ref is not None
+    if line.item_ref is None:  # not an assert: it must hold under ``python -O`` too
+        raise ValueError("a line without an item reference has nothing to look up")
     key = (line.source_app, line.item_ref)
     cached = cache.get(key) if cache is not None else None
     if isinstance(cached, Exception):
-        raise cached
+        # The one instance serves every hit; without this each raise would add frames to its
+        # traceback for as long as the entry lives.
+        raise cached.with_traceback(None)
     if cached is not None:
         return cached
     try:
@@ -122,6 +141,8 @@ async def resolve_line(
     Raises the integration's own error under ``fresh``; ``fresh_with_fallback`` answers
     ``FALLBACK_ERRORS`` with the stored snapshot flagged ``snapshot_fallback``.
     """
+    if freshness not in INBOX_FRESHNESS_CHOICES:  # first: a bad setting is never silent
+        raise ValueError(f"unknown freshness setting: {freshness!r}")
     if line.kind != "label":
         return ResolvedLine(line, None, "stored")
     if not line.refreshable or line.item_ref is None:
@@ -132,8 +153,6 @@ async def resolve_line(
         return ResolvedLine(
             line, await _fetch(line, lookup=lookup, deadline=deadline, cache=cache), "fresh"
         )
-    if freshness != "fresh_with_fallback":
-        raise ValueError(f"unknown freshness setting: {freshness!r}")
     try:
         label = await _fetch(line, lookup=lookup, deadline=deadline, cache=cache)
     except FALLBACK_ERRORS:

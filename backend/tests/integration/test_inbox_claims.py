@@ -336,6 +336,25 @@ async def test_finish_deletes_the_image_rows_of_a_printed_image_line(
     assert count == 0 and await _row(session, added.item_id) is None
 
 
+async def test_a_duplicate_item_id_in_printed_is_refused_not_first_wins(
+    session: AsyncSession,
+) -> None:
+    item_id = await _park(session, copies=2)
+    claim_id, (line,) = await claim_lines(session, [LineRef(item_id, 1)], now=NOW, bus=None)
+    async with write_transaction(session):
+        with pytest.raises(ValueError, match="more than once"):
+            await apply_printed(
+                session,
+                claim_id,
+                [PrintedLine(item_id, 1, line.version), PrintedLine(item_id, 1, line.version)],
+                job_ids=["j"],
+                now=NOW,
+            )
+    session.expire_all()
+    row = await _row(session, item_id)
+    assert row is not None and row.copies == 2 and row.claim_id == claim_id  # nothing settled
+
+
 async def test_finish_settles_the_printed_line_with_its_jobs(session: AsyncSession) -> None:
     item_id = await _park(session)
     async with write_transaction(session):

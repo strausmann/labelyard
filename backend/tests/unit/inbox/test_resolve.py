@@ -302,3 +302,62 @@ async def test_preview_cache_serves_a_success_and_keys_by_app_and_ref() -> None:
             cache=cache,
         )
     assert [c[1] for c in lookup.calls] == ["a", "b"]
+
+
+async def test_preview_cache_is_bounded_and_drops_the_oldest() -> None:
+    cache = LinePreviewCache(ttl_s=60, clock=_Clock(), max_entries=3)
+    for i in range(5):
+        cache.put(("grocy", f"r{i}"), LabelData(source_app="grocy", title=str(i)))
+    assert len(cache) == 3
+    assert cache.get(("grocy", "r0")) is None and cache.get(("grocy", "r1")) is None
+    assert cache.get(("grocy", "r4")) is not None
+    with pytest.raises(ValueError, match="max_entries"):
+        LinePreviewCache(max_entries=0)
+
+
+async def test_a_cached_failure_does_not_grow_its_traceback_on_every_hit() -> None:
+    cache = LinePreviewCache(ttl_s=60, clock=_Clock())
+    lookup = FakeLookup()
+    lookup.behaviour = LookupFailedError("down")
+    depths: list[int] = []
+    for _ in range(6):
+        with pytest.raises(LookupFailedError) as caught:
+            await resolve_line(
+                _line(),
+                freshness="fresh",
+                lookup=lookup,  # type: ignore[arg-type]
+                deadline=BatchDeadline(30),
+                cache=cache,
+            )
+        depth, tb = 0, caught.value.__traceback__
+        while tb is not None:
+            depth, tb = depth + 1, tb.tb_next
+        depths.append(depth)
+    assert len(lookup.calls) == 1
+    assert depths[-1] == depths[1]  # the hits after the first do not pile frames up
+
+
+@pytest.mark.parametrize("refreshable", [True, False])
+async def test_an_unknown_freshness_setting_is_refused_for_every_line(refreshable: bool) -> None:
+    lookup = FakeLookup()
+    for line in (_line(refreshable=refreshable), _line(kind="image", refreshable=False)):
+        with pytest.raises(ValueError, match="freshness"):
+            await resolve_line(
+                line,
+                freshness="fresh-ish",
+                lookup=lookup,  # type: ignore[arg-type]
+                deadline=BatchDeadline(30),
+            )
+    assert lookup.calls == []
+
+
+async def test_fetch_without_an_item_reference_is_a_value_error_not_an_assert() -> None:
+    from app.inbox.resolve import _fetch
+
+    with pytest.raises(ValueError, match="item reference"):
+        await _fetch(
+            _line(item_ref=None),
+            lookup=FakeLookup(),  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
+            cache=None,
+        )

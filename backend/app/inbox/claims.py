@@ -185,7 +185,7 @@ async def claim_lines(
         for ref in refs:
             row = found[ref.id]
             if row.version != ref.version:
-                raise InboxItemChangedError(row)
+                raise InboxItemChangedError(row.id)
         rows = [found[i] for i in dict.fromkeys(ref.id for ref in refs)]
         for row in rows:
             row.claim_id = claim_id
@@ -244,7 +244,11 @@ async def apply_printed(
     """
     by_id: dict[UUID, PrintedLine] = {}
     for p in printed:
-        by_id.setdefault(p.item_id, p)
+        if p.item_id in by_id:
+            # Two entries for one line would count one of them silently; the caller builds
+            # one entry per line, so this is a bug there and must not settle anything.
+            raise ValueError("a line was named more than once in the printed lines")
+        by_id[p.item_id] = p
     found = await lines_by_id(session, list(by_id))
     own = (
         (await session.execute(select(InboxItem).where(col(InboxItem.claim_id) == claim_id)))

@@ -76,9 +76,9 @@ class InboxItemChangedError(InboxApiError):
     error_code = "inbox_item_changed"
     message = "The inbox line was changed by someone else."
 
-    def __init__(self, item: InboxItem) -> None:
+    def __init__(self, item_id: UUID) -> None:
         super().__init__()
-        self.item_id = item.id
+        self.item_id = item_id
 
 
 class InboxChangedError(InboxApiError):
@@ -350,7 +350,8 @@ async def update_item(
 ) -> InboxItem:
     """Change a line's copies and/or layout if ``version`` is still current (optimistic lock).
 
-    The caller holds the write lock. A change bumps ``version`` and the hub revision. With
+    The caller holds the write lock. A change bumps ``version`` and the hub revision; a request
+    that leaves the line as it is changes nothing and bumps neither. With
     ``limits`` an increase of ``copies`` must still fit the inbox (limit M14).
     """
     if copies is None and layout is None:
@@ -359,17 +360,25 @@ async def update_item(
     if item is None:
         raise InboxItemNotFoundError
     if item.version != version:
-        raise InboxItemChangedError(item)
+        raise InboxItemChangedError(item.id)
+    changed = False
     if copies is not None:
         if not 1 <= copies <= MAX_COPIES:
             raise InboxLineError(f"copies must be between 1 and {MAX_COPIES}")
-        if limits is not None:
-            await _check_room(session, limits, copies - item.copies)
-        item.copies = copies
+        if copies != item.copies:
+            if limits is not None:
+                await _check_room(session, limits, copies - item.copies)
+            item.copies = copies
+            changed = True
     if layout is not None:
         if item.kind != "label":
             raise InboxLineError("only a label line has a layout")
-        item.layout = validate_layout(layout)
+        checked = validate_layout(layout)
+        if checked != item.layout:
+            item.layout = checked
+            changed = True
+    if not changed:
+        return item  # the request asked for what the line already is: no new version, no revision
     item.version += 1
     item.updated_at = now or datetime.now(UTC)
     session.add(item)
@@ -405,7 +414,7 @@ async def remove_lines(session: AsyncSession, refs: Sequence[tuple[UUID, int]]) 
         if item is None:
             raise InboxItemNotFoundError
         if item.version != version:
-            raise InboxItemChangedError(item)
+            raise InboxItemChangedError(item.id)
     await delete_lines(session, ids)
     await settle(session, ids, "removed")
     await bump_revision(session)

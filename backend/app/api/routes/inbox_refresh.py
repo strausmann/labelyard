@@ -246,7 +246,10 @@ async def _changed_error(session: AsyncSession, exc: InboxItemChangedError) -> H
         "line has no change to accept). Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxAcceptRequest),
-    responses=_COMMON,
+    responses={
+        **_COMMON,
+        422: {"description": "`not_changed`: a named line has no change to accept."},
+    },
 )
 async def accept_changes(
     refresh_id: Annotated[UUID, Path()],
@@ -266,7 +269,7 @@ async def accept_changes(
                     if row is None or row.status != "changed" or row.candidate is None:
                         raise NotChangedError
                     if ref.item_version != row.item_version:
-                        raise InboxItemChangedError(_stand_in(row))
+                        raise InboxItemChangedError(row.item_id)
                     targets.append(row)
                 targets = list({t.item_id: t for t in targets}.values())
             else:
@@ -280,7 +283,7 @@ async def accept_changes(
                     raise InboxItemPrintingError
             for target in targets:
                 if lines[target.item_id].version != target.item_version:
-                    raise InboxItemChangedError(lines[target.item_id])
+                    raise InboxItemChangedError(target.item_id)
             for target in targets:
                 _write_candidate(lines[target.item_id], target, now)
                 session.add(lines[target.item_id])
@@ -305,11 +308,6 @@ async def accept_changes(
         )
     reads: list[InboxItemRead] = [item_read(line) for line in accepted]
     return InboxAcceptResponse(revision=summary.revision, items=reads)
-
-
-def _stand_in(row: InboxRefreshItem) -> InboxItem:
-    """An object carrying the id of a line whose token the caller got wrong."""
-    return InboxItem.model_construct(id=row.item_id)
 
 
 def _write_candidate(line: InboxItem, row: InboxRefreshItem, now: datetime) -> None:
@@ -351,10 +349,8 @@ async def render_refreshed_line(
     printer: Annotated[str, Query(min_length=1, max_length=64)],
     sheet_type: Annotated[str | None, Query(max_length=64)] = None,
 ) -> Response:
-    try:
-        medium = await resolve_medium(session, auth, printer, sheet_type)
-    except KNOWN_PRINT_ERROR_TYPES as exc:
-        raise print_error_http(exc, request) from exc
+    # What the caller named comes first (an unknown refresh is 404 whatever the printer holds);
+    # the medium is looked at only for a request that is otherwise valid.
     _refresh, rows = await _load_refresh(session, refresh_id, datetime.now(UTC))
     row = rows.get(item_id)
     line = (await lines_by_id(session, [item_id])).get(item_id)
@@ -364,6 +360,10 @@ async def render_refreshed_line(
         raise _error(409, "inbox_item_changed", InboxItemChangedError.message)
     if side == "after" and (row.status != "changed" or row.candidate is None):
         raise NotChangedError
+    try:
+        medium = await resolve_medium(session, auth, printer, sheet_type)
+    except KNOWN_PRINT_ERROR_TYPES as exc:
+        raise print_error_http(exc, request) from exc
     data = row.candidate if side == "after" else line.snapshot
     label = snapshot_to_label(RawLabelData.model_validate(data or {}), source_app=line.source_app)
     kind = ContentType(validate_layout(line.layout or {})["content_type"])
