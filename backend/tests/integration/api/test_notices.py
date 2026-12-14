@@ -71,7 +71,7 @@ async def test_notices_list_recent_records(api_client_with_seed) -> None:
         ("avery-zweckform-l4731rev", "sheet_type_updated", "L4731REV"),  # newest first
         ("avery-zweckform-6121", "sheet_type_verified", "6121"),
     ]
-    assert set(body[0]) == {"id", "kind", "key", "code", "at"}
+    assert set(body[0]) == {"id", "kind", "key", "code", "at", "count"}
     assert body[1]["at"].endswith("Z")
 
 
@@ -132,3 +132,27 @@ async def test_failed_catalog_step_is_listed(api_client_with_seed, monkeypatch) 
     failed = [n for n in resp.json() if n["kind"] == "catalog_migration_failed"]
     assert [(n["id"], n["key"], n["code"]) for n in failed] == [(upgrade.FAILED_NOTICE_ID, "", "")]
     assert "no catalog today" not in resp.text
+
+
+async def test_an_inbox_expired_notice_is_listed_with_its_count(api_client_with_seed) -> None:
+    at = (datetime.now(UTC) - timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+    await _store(
+        [
+            {
+                "id": "inbox-expired:1",
+                "kind": "inbox_expired",
+                "key": "",
+                "code": "",
+                "at": at,
+                "count": 3,
+            },
+            _record("avery-zweckform-6121", timedelta(days=1)),
+        ]
+    )
+    resp = await api_client_with_seed.get("/api/v1/notices", headers=await _read_key())
+    assert resp.status_code == 200
+    body = resp.json()
+    expired = [n for n in body if n["kind"] == "inbox_expired"]
+    assert [(n["count"], n["key"], n["code"]) for n in expired] == [(3, "", "")]
+    older = [n for n in body if n["kind"] != "inbox_expired"]
+    assert all(n.get("count") is None for n in older)

@@ -7996,6 +7996,10 @@ export interface components {
          *     ``catalog_migration_failed`` (#335, ADR 0060): the one-time step that links the installed
          *     sheet types to the catalog failed and runs again on the next start; ``key`` and ``code``
          *     are empty, the notice names no type.
+         *
+         *     ``inbox_expired`` (P3, M14): the print inbox removed ``count`` lines that stayed unprinted
+         *     until their expiry; ``key`` and ``code`` are empty. An older image skips the kind (its
+         *     ``_parse`` rejects the unknown literal), so the kind is additive.
          */
         SheetTypeNotice: {
             /** At */
@@ -8005,6 +8009,11 @@ export interface components {
              * @description Product code of the type, or its key when it has none.
              */
             code: string;
+            /**
+             * Count
+             * @description Lines the notice counts (``inbox_expired``: lines removed unprinted).
+             */
+            count?: number | null;
             /**
              * Id
              * @description Stable id of the notice; a browser keeps its read state under it.
@@ -8019,7 +8028,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sheet_type_verified" | "sheet_type_updated" | "catalog_migration_failed";
+            kind: "sheet_type_verified" | "sheet_type_updated" | "catalog_migration_failed" | "inbox_expired";
         };
         /**
          * SheetTypePatch

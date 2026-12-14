@@ -488,6 +488,11 @@ async def _prune(session: Any, now: datetime) -> None:
         await session.execute(delete(WebhookCall).where(bucket, row_id.not_in(newest)))
 
 
+async def prune_calls(session: Any, now: datetime) -> None:
+    """Apply the retention (age and row caps) outside a write; the scheduled purge calls it."""
+    await _prune(session, now)
+
+
 def install_webhook_call_log(app: FastAPI) -> None:
     """Add the recorder; call it directly after ``install_body_limit`` so it is *outside* it."""
     app.add_middleware(WebhookCallLogMiddleware)

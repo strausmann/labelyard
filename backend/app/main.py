@@ -27,6 +27,7 @@ import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 # ---------------------------------------------------------------------------
@@ -157,6 +158,7 @@ from app.db.lifespan import (
     verify_alembic_at_head,
 )
 from app.db.session import get_session
+from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
 from app.integrations.registry import IntegrationRegistry
 from app.observability.access_log import install_access_log
@@ -439,6 +441,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         retention_days=lambda: int(settings_store.get("jobs.retention_days")),
         session_purge=lambda: purge_expired_sessions(async_session),
         queue=queue,  # finished jobs also leave the queue's memory
+        # P3 M14: warn, expire and purge the print inbox (one job, each step its own transaction).
+        inbox_expiry=lambda: expire_once(
+            async_session, store=settings_store, bus=event_bus, now=datetime.now(UTC)
+        ),
     )
     # Started after the orphan sweep below: its first eviction must not delete a job row the
     # sweep still has to read (T5-1).
