@@ -11,7 +11,7 @@ import { StatusBadge } from "../../../shell/StatusBadge";
 import { SECONDARY_BUTTON } from "../../ui";
 import { SelectField } from "../controls";
 import { Breadcrumb } from "../rules/parts";
-import { firstPage, NO_FILTER, useCallPage, type CallFilter, type CallSummary } from "./api";
+import { firstPage, integrationChoices, NO_FILTER, useCallPage, type CallFilter, type CallSummary } from "./api";
 import { callTone, outcomeBadge, useLogWords } from "./words";
 
 const DAY = 24 * 60 * 60_000;
@@ -92,7 +92,7 @@ export function WebhookLogRoute() {
           label={t`Integration`}
           value={filter.integration}
           onChange={(v) => change({ integration: v })}
-          options={[{ id: "", label: t`All` }, { id: "grocy", label: "Grocy" }, { id: "spoolman", label: "Spoolman" }]}
+          options={[{ id: "", label: t`All` }, ...integrationChoices(rows, filter.integration)]}
         />
         <SelectField
           label={t`Outcome`}
@@ -150,7 +150,7 @@ export function WebhookLogRoute() {
           </Button>
         ) : null}
       </div>
-      <p className="text-small text-ink-2">{t`“Label now” is read live from the inbox or the job, so it is never out of date.`}</p>
+      <p className="text-small text-ink-2">{t`“Label now” is read live from the inbox or the job. The list follows the inbox and the jobs, so it keeps up while you watch.`}</p>
     </div>
   );
 }

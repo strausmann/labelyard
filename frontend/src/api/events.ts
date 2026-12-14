@@ -5,6 +5,7 @@ import { useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/r
 import { useCallback, useEffect, useRef, useState } from "react";
 import { noteServerVersion } from "../app/updates";
 import { INBOX_KEY } from "../features/inbox/api";
+import { WEBHOOK_LOG_KEY } from "../features/settings/webhooklog/api";
 import { heldRunsKey } from "../features/jobs/api";
 import { pageJobStateFrom, pageJobStateKey } from "../features/jobs/pageJobState";
 import { recordJobEvent, resyncWatchedJobs } from "../features/jobs/printWatch";
@@ -126,7 +127,9 @@ function invalidateInbox(client: QueryClient, runNow: () => void): void {
       return;
     }
     state.pending = false;
-    invalidateAndRefetchFirstLoads(client, { queryKey: INBOX_KEY }, new Set());
+    const startedByThisBurst = new Set<Promise<unknown>>();
+    invalidateAndRefetchFirstLoads(client, { queryKey: INBOX_KEY }, startedByThisBurst);
+    invalidateAndRefetchFirstLoads(client, { queryKey: WEBHOOK_LOG_KEY }, startedByThisBurst);
     setTimeout(settle, INBOX_WINDOW_MS);
   };
   setTimeout(settle, INBOX_WINDOW_MS);
@@ -147,6 +150,8 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       // A job that failed on the open cover makes the cover a problem at once, before the next poll (#376).
       noteJobEvent(printerId, data);
       run(["jobs"]);
+      // A printed label's state in the webhook log comes from its job.
+      run(WEBHOOK_LOG_KEY);
       if (printerId) run(["printers", printerId, "queue"]);
       break;
     }
@@ -167,7 +172,11 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
     }
     case "inbox.changed":
     case "inbox.expiring":
-      invalidateInbox(client, () => run(INBOX_KEY));
+      // The webhook log's "Label now" column reads the inbox live, so it goes stale with it.
+      invalidateInbox(client, () => {
+        run(INBOX_KEY);
+        run(WEBHOOK_LOG_KEY);
+      });
       break;
     case "printer.status":
       // The prefix covers the printer's own queries too.

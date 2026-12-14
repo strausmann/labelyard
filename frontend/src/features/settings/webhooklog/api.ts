@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchWithHeaders, nextLink } from "../../../api/client";
 import type { components } from "../../../api/schema.gen";
+import { INTEGRATION_NAMES, isIntegrationApp } from "../integrations/apps";
 
 type Schemas = components["schemas"];
 export type CallSummary = Schemas["WebhookCallSummary"];
@@ -18,6 +19,22 @@ export interface CallFilter {
   outcome: string;
   /** ISO time the range starts at (fixed when the filter is chosen, so the query key stays stable); "" for no limit. */
   since: string;
+}
+
+/** The integrations that call a webhook today; the log is not limited to them (see `integrationChoices`). */
+const WEBHOOK_INTEGRATIONS = ["grocy", "spoolman"];
+
+const integrationName = (key: string): string => (isIntegrationApp(key) ? INTEGRATION_NAMES[key] : key);
+
+/**
+ * The integrations the filter offers: the ones that call a webhook today, plus any other that the loaded calls or the
+ * current filter name, so a call from an integration added later can still be filtered for (the server stores the key
+ * as text). Product names are not translated.
+ */
+export function integrationChoices(rows: readonly { integration: string | null }[], current: string): { id: string; label: string }[] {
+  const keys = [...WEBHOOK_INTEGRATIONS];
+  for (const key of [current, ...rows.map((row) => row.integration)]) if (key && !keys.includes(key)) keys.push(key);
+  return keys.map((id) => ({ id, label: integrationName(id) }));
 }
 
 export const NO_FILTER: CallFilter = { integration: "", outcome: "", since: "" };
@@ -38,9 +55,12 @@ export interface CallPage {
   next: string | null;
 }
 
+/** Every query of the log: its pages and its calls. The "Label now" column is read live, so events that move a label refresh it. */
+export const WEBHOOK_LOG_KEY = ["webhook-log"] as const;
+
 export const useCallPage = (url: string) =>
   useQuery({
-    queryKey: ["webhook-log", "page", url],
+    queryKey: [...WEBHOOK_LOG_KEY, "page", url],
     queryFn: async (): Promise<CallPage> => {
       const { data, headers } = await apiFetchWithHeaders<CallSummary[]>(url);
       const link = nextLink(headers);
@@ -48,7 +68,7 @@ export const useCallPage = (url: string) =>
     },
   });
 
-export const callKey = (id: string) => ["webhook-log", "call", id] as const;
+export const callKey = (id: string) => [...WEBHOOK_LOG_KEY, "call", id] as const;
 export const fetchCall = (id: string) => apiFetch<CallDetail>(`${BASE}/${encodeURIComponent(id)}`);
 export const useCall = (id: string, enabled = true) => useQuery({ queryKey: callKey(id), queryFn: () => fetchCall(id), enabled });
 
