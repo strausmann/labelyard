@@ -360,11 +360,11 @@ function DecisionCard({
           {serverText("copies") ? <span className="text-small font-bold text-bad">{serverText("copies")}</span> : null}
         </div>
       </div>
-      {unplaced.length > 0 ? (
-        <p role="alert" className="text-small font-bold text-bad">
-          {serverText(unplaced[0]!)}
+      {unplaced.map((field) => (
+        <p key={field} role="alert" className="text-small font-bold text-bad">
+          {serverText(field)}
         </p>
-      ) : null}
+      ))}
     </div>
   );
 }

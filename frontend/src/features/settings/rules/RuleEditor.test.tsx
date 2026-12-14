@@ -237,6 +237,16 @@ describe("the rule editor: saving", () => {
     expect(await within(decisionCard(1)).findByRole("alert")).toHaveTextContent("The server did not accept this. Check the field and try again.");
   });
 
+  it("every refusal for a field with no control is said, not only the first", async () => {
+    await open("/settings/rules/grocy/new", {}, {
+      "POST /api/v1/print-rules/grocy/rules": () =>
+        respond(422, apiErrorBody("invalid_request", "Bad decision.", { errors: ["rule.outcome.decisions[0].cut", "rule.outcome.decisions[0].target"] })),
+    });
+    await userEvent.click(saveButton());
+    await within(decisionCard(1)).findAllByRole("alert");
+    expect(within(decisionCard(1)).getAllByRole("alert")).toHaveLength(2);
+  });
+
   it("a condition the server refuses shows the server's reason", async () => {
     const reason = "This property is never blank, so is_not_set never matches.";
     await open("/settings/rules/grocy/new", {}, {
