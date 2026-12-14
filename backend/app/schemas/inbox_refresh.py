@@ -55,6 +55,9 @@ class RefreshSummaryRead(BaseModel):
     unavailable: int
     deleted: int
     no_source: int
+    errors: int = Field(
+        description="Lines counted as `unavailable` because the hub itself failed to check them."
+    )
 
 
 class InboxRefreshRead(BaseModel):

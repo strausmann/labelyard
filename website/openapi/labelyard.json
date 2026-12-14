@@ -1,6 +1,28 @@
 {
   "components": {
     "schemas": {
+      "AcceptRef": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_version": {
+            "description": "The `item_version` the refresh answered.",
+            "minimum": 1,
+            "title": "Item Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_version"
+        ],
+        "title": "AcceptRef",
+        "type": "object"
+      },
       "ApiKeyCreate": {
         "properties": {
           "allowed_printer_ids": {
@@ -4003,6 +4025,65 @@
         "title": "ImportResponse",
         "type": "object"
       },
+      "InboxAcceptRequest": {
+        "additionalProperties": false,
+        "description": "Either named lines or ``all``; never both, never data.",
+        "properties": {
+          "all": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Accept exactly the `changed` lines.",
+            "title": "All"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AcceptRef"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          }
+        },
+        "title": "InboxAcceptRequest",
+        "type": "object"
+      },
+      "InboxAcceptResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "items"
+        ],
+        "title": "InboxAcceptResponse",
+        "type": "object"
+      },
       "InboxAddRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5019,6 +5100,62 @@
           "summary"
         ],
         "title": "InboxRead",
+        "type": "object"
+      },
+      "InboxRefreshRead": {
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RefreshItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "refresh_id": {
+            "format": "uuid",
+            "title": "Refresh Id",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RefreshSummaryRead"
+          }
+        },
+        "required": [
+          "refresh_id",
+          "expires_at",
+          "summary",
+          "items"
+        ],
+        "title": "InboxRefreshRead",
+        "type": "object"
+      },
+      "InboxRefreshRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The lines to look up again; omitted: every line of the inbox.",
+            "title": "Item Ids"
+          }
+        },
+        "title": "InboxRefreshRequest",
         "type": "object"
       },
       "InboxRemoveRef": {
@@ -9490,6 +9627,140 @@
           "blocking"
         ],
         "title": "ReasonRead",
+        "type": "object"
+      },
+      "RefreshChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "field": {
+            "description": "The key of the changed field, e.g. `title` or `secondary[1]`.",
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "description": "The display label of the field.",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "before",
+          "after"
+        ],
+        "title": "RefreshChange",
+        "type": "object"
+      },
+      "RefreshItemRead": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RefreshChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_version": {
+            "description": "The line's version at refresh time (the token).",
+            "title": "Item Version",
+            "type": "integer"
+          },
+          "link_changed": {
+            "description": "The link (QR code) differs; the values are never shown (ADR 0033).",
+            "title": "Link Changed",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "changed",
+              "unchanged",
+              "unavailable",
+              "deleted",
+              "no_source"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_version",
+          "status",
+          "changes",
+          "link_changed"
+        ],
+        "title": "RefreshItemRead",
+        "type": "object"
+      },
+      "RefreshSummaryRead": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "errors": {
+            "description": "Lines counted as `unavailable` because the hub itself failed to check them.",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "no_source": {
+            "title": "No Source",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unavailable": {
+            "title": "Unavailable",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "changed",
+          "unchanged",
+          "unavailable",
+          "deleted",
+          "no_source",
+          "errors"
+        ],
+        "title": "RefreshSummaryRead",
         "type": "object"
       },
       "RenderCheckItem": {
@@ -17528,6 +17799,298 @@
           }
         ],
         "summary": "Print inbox lines on a tape printer",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/refresh": {
+      "post": {
+        "description": "Looks every refreshable line (or the named ones) up again through the lookup gate under one deadline and answers what would change. **No snapshot is written.** `changes` lists only the differing display fields; a changed link is the flag `link_changed` without values. `unavailable` is a failing or unreachable source, `deleted` the source's not-found, `no_source` a line that has nothing to look up. At most one refresh runs (`409 refresh_running`). The refresh lives 15 minutes. Scope `print`.",
+        "operationId": "refresh_lines_api_v1_inbox_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxRefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxRefreshRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_not_found` or `inbox_item_not_found`."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_running`, `refresh_expired`, `inbox_item_changed`, ..."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`body_too_large`: the body is larger than 256 KiB."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`rate_limit_exceeded`, with Retry-After."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Refresh the data of inbox lines",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/refresh/{refresh_id}/accept": {
+      "post": {
+        "description": "Writes the candidate the refresh stored for each named `changed` line (or for every `changed` line with `all: true`) as its snapshot, bumps `version` and sets `snapshot_at`. The body names lines by id and the `item_version` the refresh answered; it carries no data. All or nothing: a line that was edited, printed or claimed since the refresh answers `409 inbox_item_changed` / `inbox_item_printing` and nothing is written. `409 refresh_expired`, `404 refresh_not_found`, `422 not_changed` (a named line has no change to accept). Scope `print`.",
+        "operationId": "accept_changes_api_v1_inbox_refresh__refresh_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refresh_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Refresh Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxAcceptResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_not_found` or `inbox_item_not_found`."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_running`, `refresh_expired`, `inbox_item_changed`, ..."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`body_too_large`: the body is larger than 256 KiB."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Accept the changes of a refresh",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/refresh/{refresh_id}/items/{item_id}/render": {
+      "get": {
+        "description": "A PNG of the line as stored (`side=before`) or as the refresh found it (`side=after`, only for a `changed` line), like `POST /inbox/preview`: the loaded tape of a tape printer, or the first cell of `sheet_type` for a page printer. The candidate never leaves the hub as data. A caller without `print` scope gets the stand-in code (`X-Labelyard-QR: withheld`). `409 inbox_item_changed` if the line changed since the refresh. Scope `read`.",
+        "operationId": "render_refreshed_line_api_v1_inbox_refresh__refresh_id__items__item_id__render_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refresh_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Refresh Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": true,
+            "schema": {
+              "enum": [
+                "before",
+                "after"
+              ],
+              "title": "Side",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "printer",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Printer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sheet_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sheet Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "PNG of the line"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_not_found` or `inbox_item_not_found`."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`refresh_running`, `refresh_expired`, `inbox_item_changed`, ..."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`body_too_large`: the body is larger than 256 KiB."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`not_changed` (no candidate), `sheet_type_required`, invalid query"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Draw the stored or the candidate data of a refreshed line",
         "tags": [
           "inbox"
         ]

@@ -132,6 +132,7 @@ async def test_diff_lists_only_changed_fields(hub: Hub) -> None:
         "unavailable": 0,
         "deleted": 0,
         "no_source": 0,
+        "errors": 0,
     }
     assert datetime.fromisoformat(body["expires_at"]) > datetime.now(UTC)
 
@@ -412,18 +413,54 @@ async def test_second_refresh_is_409_while_running(hub: Hub) -> None:
     assert again.status_code == 200, again.text
 
 
-async def test_the_lock_is_released_when_a_run_fails(hub: Hub) -> None:
+async def test_a_bug_in_the_hub_is_unavailable_logged_with_its_type_and_counted(
+    hub: Hub, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # AppLookupService already maps a plugin's own exceptions to LookupFailedError (a source
+    # failure); what reaches the refresh as something else is a failure of the hub itself.
+    import app.inbox.refresh as refresh_module
+
     headers = await hub.make_key("print")
-    await _park(hub, headers, "1")
+    await _park(hub, headers, "1", "2")
 
-    def boom(ident: str) -> LabelData:
-        raise RuntimeError("bug")
+    async def flaky(lookup: Any, app: str, ref: str, deadline: Any) -> Any:
+        if ref == "1":
+            raise RuntimeError("secret-looking message https://qr.example.invalid/leak")
+        raise LookupFailedError("upstream down")  # a source failure, not a bug
 
-    hub.plugin.behaviour = boom
-    first = await _refresh(hub, headers)  # a lookup bug is an unreachable line, not a 500
+    monkeypatch.setattr(refresh_module, "lookup_snapshot", flaky)
+
+    with caplog.at_level("INFO", logger="app.inbox.refresh"):
+        first = await _refresh(hub, headers)
     assert first.status_code == 200
-    assert first.json()["items"][0]["status"] == "unavailable"
-    assert (await _refresh(hub, headers)).status_code == 200
+    assert {i["status"] for i in first.json()["items"]} == {"unavailable"}
+    summary = first.json()["summary"]
+    assert (summary["unavailable"], summary["errors"]) == (2, 1)  # only the bug is an error
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert [r.getMessage() for r in errors] == [
+        "refresh lookup raised an unexpected error (RuntimeError)"
+    ]
+    assert "secret-looking" not in caplog.text and "leak" not in caplog.text
+    assert not any(r.exc_info for r in errors)
+    assert (await _refresh(hub, headers)).status_code == 200  # the lock is released
+
+
+async def test_accept_all_rolls_back_when_a_line_was_removed_since_the_refresh(hub: Hub) -> None:
+    headers = await hub.make_key("print")
+    a, b = await _park(hub, headers, "1", "2")
+    _retitle(hub, {"1": "New 1", "2": "New 2"})
+    refresh = (await _refresh(hub, headers)).json()
+    removed = await hub.client.delete(f"/api/v1/inbox/items/{b}?version=1", headers=headers)
+    assert removed.status_code == 200, removed.text
+    before, rev = await _snapshots(), await revision()
+
+    response = await _accept(hub, headers, refresh["refresh_id"], all=True)
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]["error_code"] == "inbox_item_not_found"
+    assert await _snapshots() == before  # line a was fine and is still not accepted
+    assert before[a][0]["title"] == "Item 1"  # type: ignore[index]
+    assert await revision() == rev
 
 
 async def test_expired_refresh_is_409_and_unknown_is_404(hub: Hub) -> None:

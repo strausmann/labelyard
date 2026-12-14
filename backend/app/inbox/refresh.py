@@ -25,6 +25,7 @@ from sqlmodel import col
 
 from app.inbox.layouts import InboxApiError
 from app.inbox.lookup import lookup_snapshot
+from app.inbox.resolve import FALLBACK_ERRORS
 from app.inbox.snapshot import snapshot_hash, to_snapshot
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
@@ -160,6 +161,8 @@ class LookedUp:
     status: RefreshStatus
     candidate: RawLabelData | None = None
     diff: SnapshotDiff | None = None
+    error: bool = False
+    """An unavailable line whose lookup failed in the hub itself (not the source)."""
 
 
 async def look_up_lines(
@@ -182,11 +185,19 @@ async def look_up_lines(
         try:
             return await lookup_snapshot(lookup, key[0], key[1], deadline)
         except Exception as exc:
-            logger.info("refresh lookup failed (%s)", type(exc).__name__)
+            if is_source_failure(exc):
+                logger.info("refresh lookup failed (%s)", type(exc).__name__)
+            else:  # a bug in the hub or a plugin: the type only, never message or payload
+                logger.error("refresh lookup raised an unexpected error (%s)", type(exc).__name__)
             return exc
 
     found = await asyncio.gather(*(one(k) for k in keys))
     return dict(zip(keys, found, strict=True))
+
+
+def is_source_failure(exc: BaseException) -> bool:
+    """The source or the network failed (integration, timeout, connection): expected."""
+    return isinstance(exc, (*FALLBACK_ERRORS, OSError, TimeoutError))
 
 
 def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
@@ -196,7 +207,9 @@ def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
         return LookedUp("no_source")
     if isinstance(result, AppLookupNotFoundError):
         return LookedUp("deleted")
-    if result is None or isinstance(result, Exception):
+    if isinstance(result, Exception):
+        return LookedUp("unavailable", error=not is_source_failure(result))
+    if result is None:
         return LookedUp("unavailable")
     candidate = to_snapshot(result)
     if snapshot_hash(candidate) == line.snapshot_hash:

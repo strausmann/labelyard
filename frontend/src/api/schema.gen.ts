@@ -6958,6 +6958,11 @@ export interface components {
             changed: number;
             /** Deleted */
             deleted: number;
+            /**
+             * Errors
+             * @description Lines counted as `unavailable` because the hub itself failed to check them.
+             */
+            errors: number;
             /** No Source */
             no_source: number;
             /** Total */
