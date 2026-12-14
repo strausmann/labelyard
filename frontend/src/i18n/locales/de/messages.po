@@ -12,8 +12,8 @@ msgid " and "
 msgstr " und "
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
-msgid "“Label now” is read live from the inbox or the job, so it is never out of date."
-msgstr "„Etikett jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen und ist deshalb nie veraltet."
+msgid "“Label now” is read live from the inbox or the job. The list follows the inbox and the jobs, so it keeps up while you watch."
+msgstr "„Etikett jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen. Die Liste folgt dem Eingang und den Aufträgen und bleibt deshalb aktuell, während du zusiehst."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
@@ -2015,6 +2015,10 @@ msgstr "Kamerabild"
 msgid "Can add items to the print inbox"
 msgstr "Kann Einträge zum Druckeingang hinzufügen"
 
+#: src/features/settings/AccessKeys.tsx
+msgid "Can add items to the print inbox. The other scopes you ticked include it already."
+msgstr "Kann Einträge zum Druckeingang hinzufügen. Die anderen angehakten Berechtigungen enthalten es schon."
+
 #: src/features/settings/SettingField.tsx
 msgid "Can't be read with the current secret key — enter it again"
 msgstr "Lässt sich mit dem aktuellen Geheimschlüssel nicht lesen — bitte erneut eingeben"
@@ -2746,6 +2750,10 @@ msgstr "Kreuzung"
 #: src/features/archive/TypeVersions.tsx
 msgid "current"
 msgstr "aktuell"
+
+#: src/features/settings/SectionForm.tsx
+msgid "Current choice"
+msgstr "Aktuelle Auswahl"
 
 #: src/features/settings/sections.tsx
 msgid "Current data"
@@ -8081,6 +8089,10 @@ msgstr "Alle {0} Pakete anzeigen"
 msgid "Show all {count}"
 msgstr "Alle {count} anzeigen"
 
+#: src/features/settings/rules/RulesPage.tsx
+msgid "Show all integrations"
+msgstr "Alle Integrationen anzeigen"
+
 #: src/features/jobs/JobsPage.tsx
 msgid "Show all jobs"
 msgstr "Alle Aufträge zeigen"
@@ -9088,6 +9100,10 @@ msgstr "Der Hub ist nicht erreichbar. Es wurde nichts geändert."
 msgid "The hub could not be reached. Try again."
 msgstr "Der Hub ist nicht erreichbar. Versuche es erneut."
 
+#: src/features/inbox/errors.ts
+msgid "The hub did not take this item."
+msgstr "Der Hub hat diesen Eintrag nicht übernommen."
+
 #: src/features/sheets/print/SheetPicker.tsx
 msgid "The hub does not know a sheet {code}."
 msgstr "Der Hub kennt keinen Bogen {code}."
@@ -9920,6 +9936,10 @@ msgid "The server did not accept this ({code})."
 msgstr "Der Server hat das nicht angenommen ({code})."
 
 #: src/features/settings/rules/RuleEditor.tsx
+msgid "The server did not accept this condition: {reasonOfServer}"
+msgstr "Der Server hat diese Bedingung nicht angenommen: {reasonOfServer}"
+
+#: src/features/settings/rules/RuleEditor.tsx
 msgid "The server did not accept this condition. Check it and try again."
 msgstr "Der Server hat diese Bedingung nicht angenommen. Prüfe sie und versuche es erneut."
 
@@ -10559,6 +10579,10 @@ msgstr "Diese Aktualisierung ist zu alt. Aktualisiere erneut, um die aktuellen D
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This rule says"
 msgstr "Diese Regel sagt"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "This rule was deleted elsewhere, so your changes cannot be saved. Go back to the rules."
+msgstr "Diese Regel wurde an anderer Stelle gelöscht, deine Änderungen lassen sich deshalb nicht speichern. Geh zurück zu den Regeln."
 
 #: src/features/settings/SettingField.tsx
 msgid "This secret is saved for the old URL. Enter it again to use the new URL."
