@@ -187,6 +187,7 @@ An add merges into an existing line only for an **identical label**: same `kind`
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | UUID | |
+| `item_id` | UUID | The line the image belongs to: foreign key to `inbox_items.id`, `ON DELETE CASCADE`, **unique** (a line owns at most one image; the database enforces it, B51) |
 | `data` | BLOB | The finished image, PNG or JPEG as received (D23). No scaling, no re-encoding |
 | `mime` | `image/png` \| `image/jpeg` | Detected from the bytes, not from the caller's header |
 | `width_px`, `height_px` | int | Read from the image header before decoding |
@@ -212,7 +213,7 @@ All are settings of section `inbox` in the settings store (ADR 0049), shown on t
 
 ### 6.5 `inbox_idempotency`
 
-`scope_key` (`<caller>:<key>`), `request_hash`, `item_id` (nullable), `outcome` (`parked`, `merged`, `printed`), `job_ids` (JSON, nullable), `created_at`. `<caller>` is the API key id; for a browser session the id of the key it was minted from; for an SSO session the SSO user; for the legacy shared secret the literal `webhook`; for the migration the device id (section 14.1). Kept `inbox.idempotency_days` after the line is printed or removed, so a retry after printing does not park again.
+`scope_key` (`<caller>:<key>`), `request_hash`, `item_id` (nullable), `outcome` (`parked`, `merged`, `printed`), `job_ids` (JSON, nullable), `created_at`. `<caller>` is the API key id; for a browser session the id of the key it was minted from; for an SSO session the SSO user; for the legacy shared secret the literal `webhook` (the webhook route's; it does not reach the inbox routes); for the Pangolin Basic bypass and a bootstrap session, which are one shared credential each, their `auth.source` (`pangolin-bypass`, `bootstrap`; B53); for the migration the device id (section 14.1). Kept `inbox.idempotency_days` after the line is printed or removed, so a retry after printing does not park again.
 
 ### 6.6 `inbox_state` and `inbox_refreshes`
 
@@ -678,3 +679,10 @@ These builder's calls settle differences between this design and the implementat
 - **B48 — rule engine split.** `load_rule_set(session, integration)` loads; `evaluate(rule_set, properties)` is pure; executing decisions lives in its own module.
 - **B49 — ADR.** The server-side print inbox ADR supersedes ADR 0046 as a whole with a new complete ADR (no partial supersession).
 - **B50 — call log stores declared fields only.** The stored payload of a webhook call is an allow-list projection of its body onto the fields the route's request schema declares (recursively; the inbox line's `layout` keeps only `kind` and `content_type`); every other key is dropped and only counted (`dropped_fields`, no names). A body that does not parse or validate stores no payload, only size class, content type and the error code. The query keeps only allow-listed parameter names (Grocy label: `token`, always `[redacted]`); other parameters are dropped and counted. Name-based redaction stays as defence in depth on the projected payload. This replaces section 9.3's "redact by field name" as the primary mechanism.
+- **B51 — one image per line.** `inbox_images.item_id` is a foreign key with `ON DELETE CASCADE` and carries a unique index, so a line owns at most one image and deleting the line deletes the image. The section 6.3 table lists the column.
+- **B52 — remove list bound.** `POST /inbox/remove` takes at most `MAX_REMOVE_REFS = 500` line references, the same bound as the inbox itself (`inbox.max_items` cannot exceed 500); more is `422`.
+- **B53 — idempotency callers without a key.** The Pangolin Basic bypass and a bootstrap session have neither a key nor a user; each is one shared credential and so one caller, named by its `auth.source` (`pangolin-bypass`, `bootstrap`). The literal `webhook` of section 6.5 is the legacy webhook secret's, which does not reach the inbox routes.
+- **B54 — a change that changes nothing.** `PATCH /inbox/items/{id}` that asks for what the line already is (the same `copies`, the same `layout`) answers `200` with the line unchanged: no `version` bump, no `revision` bump and no `inbox.changed` event. A value that is invalid is still refused.
+- **B55 — the connect frame.** The event stream's first `inbox` frame is an `inbox.changed` frame with reason `snapshot` and no item ids; it has the shape of a published change, built by the same function.
+- **B56 — the check route's slot errors.** `POST /inbox/check` renders in the caller's render slots like the preview: a request that finds no free slot answers `429` (`too-many-previews`), `503` (`render-unavailable`) or `504` (`render-timeout`) for the whole request; a failing line stays a verdict of its own.
+- **B57 — expiry and the summary.** The expiry sweep removes lines, then reads the summary for the `inbox.changed` event inside the same transaction. If that read fails persistently the removal rolls back, so expiry pauses (logged on every sweep) until the read works again; nothing is removed without its event.

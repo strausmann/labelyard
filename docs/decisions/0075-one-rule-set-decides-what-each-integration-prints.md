@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-12-14
 - **Deciders:** maintainer
 - **Decision labels:** D65, D67
-- **Applies to:** `backend/app/inbox/rules.py`, `rule_admin.py`, `rule_tester.py`, `backend/app/inbox/execute.py`, `backend/app/api/routes/print_rules.py`, `backend/app/api/routes/grocy_label.py`, `backend/app/api/webhook_call_log.py`, `backend/app/observability/payload_projection.py`, `frontend/src/features/settings/rules/`, `frontend/src/features/settings/webhooklog/`
+- **Applies to:** `backend/app/inbox/rules.py`, `rule_admin.py`, `rule_tester.py`, `backend/app/inbox/grocy_execute.py`, `backend/app/api/routes/print_rules.py`, `backend/app/api/routes/grocy_label.py`, `backend/app/api/webhook_call_log.py`, `backend/app/observability/payload_projection.py`, `frontend/src/features/settings/rules/`, `frontend/src/features/settings/webhooklog/`
 - **Related:** 0059, 0074
 
 ## Decision
@@ -42,7 +42,7 @@ Grocy, Kept, Snipe-IT, Spoolman and the label-printer add-on deliver labels in d
 
 ## Enforced by
 
-- `backend/tests/unit/inbox/test_rules_engine.py`, `test_execute.py`, `test_legacy_grocy.py` (golden table against today's behaviour)
+- `backend/tests/unit/inbox/test_rules_engine.py`, `test_grocy_execute.py`, `test_legacy_grocy.py` (golden table against today's behaviour)
 - `backend/tests/integration/test_grocy_label_rules.py`, `test_webhook_call_log.py`, `test_webhook_call_settlements.py`, `test_webhook_call_replay.py`; `backend/tests/integration/api/test_print_rules_api.py`, `test_print_rules_tester.py`
 
 ## Revisit when
