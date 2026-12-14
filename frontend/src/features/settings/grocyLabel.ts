@@ -103,14 +103,17 @@ export const draftOfDefault = (d: Decision): GrocyDefaultDraft => ({
 export const defaultNeedsSheetType = (draft: GrocyDefaultDraft, printers: readonly LabelPrinter[] | null): boolean =>
   draft.target === "print_now" && draft.printer !== "" && isPagePrinter(printers?.find((p) => p.slug === draft.printer));
 
-/** The decision the draft says; what the form does not show (`cut`) stays as the server holds it. */
+/**
+ * The decision the draft says; what the form does not show (`cut`) stays as the server holds it. So does a layout the
+ * form cannot show (another kind than `content_type`) until the user picks a content type or the hub's own choice.
+ */
 export function decisionOfDraft(draft: GrocyDefaultDraft, base: Decision, printers: readonly LabelPrinter[] | null): Decision {
   return {
     ...base,
     target: draft.target,
     printer: draft.target === "print_now" && draft.printer !== "" ? draft.printer : null,
     sheet_type: defaultNeedsSheetType(draft, printers) && draft.sheetType !== "" ? draft.sheetType : null,
-    layout: draft.layout !== "" ? { kind: "content_type", content_type: draft.layout } : null,
+    layout: draft.layout === draftOfDefault(base).layout ? base.layout : draft.layout !== "" ? { kind: "content_type", content_type: draft.layout } : null,
     copies: draft.copies,
   };
 }

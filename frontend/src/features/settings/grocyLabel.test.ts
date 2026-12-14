@@ -88,6 +88,18 @@ describe("the default decision", () => {
     expect(decisionOfDraft(draft, stored, printers)).toEqual(stored);
   });
 
+  it("keeps a stored layout of another kind until the form picks one", () => {
+    const other = { ...stored, layout: { kind: "template", name: "tray" } } as unknown as Decision;
+    const draft = draftOfDefault(other);
+    expect(draft.layout).toBe("");
+    // Saving without touching the layout writes the stored one back.
+    expect(decisionOfDraft({ ...draft, copies: 3 }, other, printers)).toMatchObject({ layout: { kind: "template", name: "tray" }, copies: 3 });
+    // Picking a content type replaces it.
+    expect(decisionOfDraft({ ...draft, layout: "qr_only" }, other, printers).layout).toEqual({ kind: "content_type", content_type: "qr_only" });
+    // Choosing the hub's own choice from a stored content type clears it.
+    expect(decisionOfDraft({ ...draftOfDefault(stored), layout: "" }, stored, printers).layout).toBeNull();
+  });
+
   it("an inbox default names no printer and no sheet type, whatever the form still holds", () => {
     const draft = { ...draftOfDefault(stored), printer: "office", sheetType: SHEET_TYPE.key };
     expect(decisionOfDraft(draft, stored, printers)).toMatchObject({ target: "inbox", printer: null, sheet_type: null });
