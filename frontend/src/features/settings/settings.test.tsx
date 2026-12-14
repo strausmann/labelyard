@@ -528,6 +528,16 @@ describe("AccessKeys", () => {
       expect(within(kept).getByRole("button", { name: "Save printers" })).toBeDisabled();
     });
 
+    it("an old key that cannot print but still holds a printer list shows it, says it has no effect, and clears it", async () => {
+      const old = { ...KEY_KEPT, name: "Old reader", key_prefix: "lph_oldr", scopes: ["read"], allowed_printer_ids: [ADMIN_PRINTER.id] };
+      const { calls } = mockApi(routes({ "GET /api/v1/admin/api-keys": [KEY_ADMIN, old], [`PATCH /api/v1/admin/api-keys/${old.id}`]: () => ({ ...old, allowed_printer_ids: [] }) }));
+      await renderApp({ path: "/settings/access" });
+      const row = (await screen.findByText("Old reader")).closest("li") as HTMLElement;
+      await waitFor(() => expect(within(row).getByText(/A printer list is stored on this key, but it cannot print/)).toHaveTextContent(ADMIN_PRINTER.name));
+      await userEvent.click(within(row).getByRole("button", { name: "Clear the printer list of Old reader" }));
+      await waitFor(() => expect(lastBody(calls, "PATCH", `/api/v1/admin/api-keys/${old.id}`)).toEqual({ allowed_printer_ids: [] }));
+    });
+
     it("cancelling sends nothing", async () => {
       const { calls } = mockApi(routes());
       await renderApp({ path: "/settings/access" });

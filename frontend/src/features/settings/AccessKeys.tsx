@@ -144,6 +144,23 @@ function KeyList() {
             {key.scopes.includes("admin") && key.allowed_printer_ids.length > 0 ? (
               <p className="basis-full text-small text-ink-2">{t`A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer.`}</p>
             ) : null}
+            {!canPrint(key.scopes) && key.allowed_printer_ids.length > 0 ? (
+              <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
+                <p>
+                  {t`A printer list is stored on this key, but it cannot print, so the list has no effect: ${printerNames(key.allowed_printer_ids, printers.data, t`a removed printer`)}.`}
+                </p>
+                {key.enabled ? (
+                  <Button
+                    aria-label={t`Clear the printer list of ${key.name}`}
+                    isDisabled={admin.setPrinters.isPending}
+                    onPress={() => admin.setPrinters.mutate({ id: key.id, allowed: [] })}
+                    className={SECONDARY_BUTTON}
+                  >
+                    {t`Clear the list`}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {key.enabled && canPrint(key.scopes) && !key.scopes.includes("admin") && editing !== key.id ? (
               <Button aria-label={t`Printers for ${key.name}`} onPress={() => setEditing(key.id)} className={SECONDARY_BUTTON}>
                 {t`Printers`}
