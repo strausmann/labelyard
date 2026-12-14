@@ -10,21 +10,19 @@ import { StatusBadge } from "../../shell/StatusBadge";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import { useAdminPrinters, useApiKeyAdmin, useApiKeys, useSaveSettings, type ApiKey, type SettingView } from "./api";
 import { KeyPrinterChoice } from "./KeyPrinterChoice";
-import { createBody, onlyKnownPrinters, printerNames, restrictionOf, type Restriction } from "./keyPrinters";
+import { canPrint, createBody, onlyKnownPrinters, printerNames, restrictionOf, type Restriction } from "./keyPrinters";
 import { CheckboxChoices, ModalDialog, TextInput } from "./controls";
+import { randomHex } from "../../api/randomId";
 import { useSettingsDraft } from "./draft";
 import { SaveFeedback, useErrorText } from "./feedback";
 import { LastUsed } from "./LastUsed";
 import { Section, WithSettings } from "./sections";
 import { SettingField } from "./SettingField";
 
-const SCOPES = ["read", "print", "admin"] as const;
+const SCOPES = ["inbox", "read", "print", "admin"] as const;
 const MIN_WEBHOOK_KEY = 32;
 
-function randomKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+const randomKey = (): string => randomHex(24);
 
 /** The key as it was created: kept in this component's memory until the dialog is closed, never stored. */
 function NewKeyDialog({ plaintext, onClose }: { plaintext: string | null; onClose: () => void }) {
@@ -64,9 +62,16 @@ function CreateKey({ onCreated }: { onCreated: (plaintext: string) => void }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["read"]);
   const [printers, setPrinters] = useState<Restriction>({ mode: "all", ids: [] });
-  const scopeOptions = SCOPES.map((id) => ({ id, label: id }));
+  // Every scope above inbox already includes it, so ticking both changes nothing: say so instead of staying silent.
+  const inboxRedundant = scopes.includes("inbox") && scopes.some((scope) => scope !== "inbox");
+  const scopeOptions = SCOPES.map((id) => ({
+    id,
+    label: id,
+    description: id === "inbox" ? (inboxRedundant ? t`Can add items to the print inbox. The other scopes you ticked include it already.` : t`Can add items to the print inbox`) : undefined,
+  }));
   const isAdmin = scopes.includes("admin");
-  const noPrinter = !isAdmin && printers.mode === "only" && printers.ids.length === 0;
+  const printing = canPrint(scopes);
+  const noPrinter = printing && !isAdmin && printers.mode === "only" && printers.ids.length === 0;
 
   return (
     <form
@@ -91,7 +96,7 @@ function CreateKey({ onCreated }: { onCreated: (plaintext: string) => void }) {
         <TextInput label={t`Key name`} value={name} onChange={setName} description={t`A name that tells you who uses it, for example “Kept”.`} />
         <CheckboxChoices label={t`Scopes`} value={scopes} options={scopeOptions} onChange={setScopes} />
       </div>
-      <KeyPrinterChoice value={printers} onChange={setPrinters} admin={isAdmin} />
+      {printing ? <KeyPrinterChoice value={printers} onChange={setPrinters} admin={isAdmin} /> : null}
       <div>
         <Button type="submit" isDisabled={name.trim() === "" || scopes.length === 0 || noPrinter || admin.create.isPending} className={PRIMARY_BUTTON}>
           {t`Create key`}
@@ -139,7 +144,24 @@ function KeyList() {
             {key.scopes.includes("admin") && key.allowed_printer_ids.length > 0 ? (
               <p className="basis-full text-small text-ink-2">{t`A printer list is stored on this key. Ignored for admin keys: an admin key acts on every printer.`}</p>
             ) : null}
-            {key.enabled && !key.scopes.includes("admin") && editing !== key.id ? (
+            {!canPrint(key.scopes) && key.allowed_printer_ids.length > 0 ? (
+              <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
+                <p>
+                  {t`A printer list is stored on this key, but it cannot print, so the list has no effect: ${printerNames(key.allowed_printer_ids, printers.data, t`a removed printer`)}.`}
+                </p>
+                {key.enabled ? (
+                  <Button
+                    aria-label={t`Clear the printer list of ${key.name}`}
+                    isDisabled={admin.setPrinters.isPending}
+                    onPress={() => admin.setPrinters.mutate({ id: key.id, allowed: [] })}
+                    className={SECONDARY_BUTTON}
+                  >
+                    {t`Clear the list`}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {key.enabled && canPrint(key.scopes) && !key.scopes.includes("admin") && editing !== key.id ? (
               <Button aria-label={t`Printers for ${key.name}`} onPress={() => setEditing(key.id)} className={SECONDARY_BUTTON}>
                 {t`Printers`}
               </Button>

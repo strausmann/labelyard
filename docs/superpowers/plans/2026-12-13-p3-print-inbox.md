@@ -623,9 +623,9 @@ channel, plus a rules area under Settings.
 ### Task 15: Grocy's label route through the rule set
 
 **Files:**
-- Create: `backend/app/inbox/execute.py`
+- Create: `backend/app/inbox/grocy_execute.py`
 - Modify: `backend/app/api/routes/grocy_label.py` (`grocy_label_webhook`, `_target_printer`), `backend/app/schemas/webhook.py` or `schemas/grocy_label.py` (new answer model), `backend/tests/integration/test_grocy_label_webhook.py`, `test_grocy_sheet_label.py` (fixtures only)
-- Test: `backend/tests/integration/test_grocy_label_rules.py`, `backend/tests/unit/inbox/test_execute.py`
+- Test: `backend/tests/integration/test_grocy_label_rules.py`, `backend/tests/unit/inbox/test_grocy_execute.py`
 
 **Interfaces:**
 - Consumes: Tasks 3, 4, 12; `GrocySheetLabels.accept` and `PrintService.accept_deferred_job` unchanged.

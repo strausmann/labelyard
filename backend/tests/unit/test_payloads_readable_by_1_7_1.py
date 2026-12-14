@@ -669,3 +669,86 @@ async def test_new_spool_types_readable_after_the_downgrade() -> None:
         assert module.rewrite_for_1_7_1(payload) is True
         v171.TapeJobPayload.model_validate(payload)
         assert payload["content_type"] == "spool_swatch"
+
+
+# ---------------------------------------------------------------- P3 Task 10: inbox print keys
+async def test_item_ref_and_data_source_payload_keys_are_readable_by_1_7_1() -> None:
+    """A tape job printed from the inbox carries ``payload.item_ref`` and ``jobs.data_source``.
+
+    1.7.1 reads a tape job through its re-render keys and ignores any other key (the model has
+    ``extra="ignore"``); ``data_source`` is a column its schema never saw, which the downgrade
+    migration drops (its test is the migration's). This pins the payload half.
+    """
+    from app.services.batch_dispatch import BatchItemMeta
+
+    store = MagicMock()
+    store.save_queued = AsyncMock()
+    queue = MagicMock()
+    queue.enqueue_batch = AsyncMock()
+    backend = AsyncMock()
+    backend.half_cut_supported = False
+    backend.preflight_check = AsyncMock(
+        return_value=PreflightStatus(hr_printer_status="idle", loaded_tape_mm=12, error_flags=[])
+    )
+    service = PrintService(
+        printer_id=uuid4(), backend=backend, queue=queue, store=store, engine=LayoutEngine()
+    )
+    request = PrintRequest(
+        content_type=ContentType.QR_TWO_LINES,
+        data=RawLabelData(title="Drill", primary_id="T-1", qr_payload="https://x.invalid/1"),
+    )
+    await service.submit_batch_job(
+        [request],
+        half_cut=False,
+        item_meta=[BatchItemMeta("grocy", "grcy:p:7", "snapshot_fallback")],
+    )
+    jobs = [call.args[0] for call in store.save_queued.await_args_list]
+    assert jobs and all(j.data_source == "snapshot_fallback" for j in jobs)
+    for job in jobs:
+        assert job.payload["item_ref"] == "grcy:p:7"
+        assert job.payload["label_data"]["source_app"] == "grocy"
+        parsed = v171.TapeJobPayload.model_validate(job.payload)
+        assert parsed.label_data["source_app"] == "grocy"
+
+
+# ---------------------------------------------------------------- P3 Task 11: inbox sheet keys
+async def test_cell_data_source_payload_key_is_readable_by_1_7_1() -> None:
+    """A page job printed from the inbox carries ``data_source`` on each cell (plan review I3).
+
+    1.7.1 reads a cell through ``SheetCellPayload`` (``extra="ignore"``), so the key is dropped
+    there; ``jobs.data_source`` is a column its schema never saw (the downgrade migration drops
+    it). The key is built by the production builder with an item that came from a fallback.
+    """
+    info = sps._TypeInfo(
+        key="acme-48", label="ACME48", id_title="Acme ACME48", allow_qr=True, geometry=G48
+    )
+    page = ReservedPage(
+        job_id=uuid4(),
+        sheet_id=uuid4(),
+        sheet_code="ACME48-0001",
+        type_version_id=uuid4(),
+        assignments=[CellAssignment(cell=2, item_index=0, source="grocy", purpose="x", ref="r")],
+        id_cell=None,
+        margin_id=False,
+        hw_margin_cells=[],
+    )
+    item = sps.ResolvedItem(
+        label=LabelData(source_app="grocy", title="Drill", primary_id="T-1", qr_payload="x"),
+        content_type=ContentType.QR_TWO_LINES,
+        meta=ItemMeta(source="grocy", purpose="x", ref="r", data_source="snapshot_fallback"),
+        lookup=None,
+    )
+    raw = sps._page_payload(
+        page,
+        [item],
+        info,
+        tray="auto",
+        render_dpi=600,
+        calibration=None,
+        scan=lambda code: f"https://hub.example.invalid/s/{code}",
+    ).model_dump(mode="json")
+
+    assert raw["detail"]["cells"][0]["data_source"] == "snapshot_fallback"
+    read = _read_by_1_7_1(raw)
+    detail = v171.SheetPageDetail.model_validate(read.detail)
+    assert [c.cell for c in detail.cells] == [2]

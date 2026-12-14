@@ -23,6 +23,8 @@ class SettingDef:
     default: Any
     env_field: str | None
     choices: tuple[str, ...] = ()
+    deprecated: bool = False
+    """Registered and still loaded, but hidden from ``describe`` (replaced by something newer)."""
 
 
 def _integration(
@@ -75,11 +77,15 @@ def _grocy_label() -> list[SettingDef]:
     (``integrations.grocy.label.printer``), whose ``""`` is the first enabled tape printer
     (maintainer ruling on #281, 2026-11-14). A target on a page printer also names a sheet
     type key (R-281-13); it is read only for a page printer and checked at request time.
+
+    P3 (spec 14.2): every key but ``enabled`` is deprecated. The mapping is the Grocy default
+    plus rules (``print_rules``); the migration copied it, the keys stay stored for a downgrade
+    and are hidden from ``describe``.
     """
     defs = [
         SettingDef("integrations.grocy.label.enabled", "bool", False, None),
-        SettingDef(GROCY_LABEL_DEFAULT_PRINTER_KEY, "str", "", None),
-        SettingDef(GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, "str", "", None),
+        SettingDef(GROCY_LABEL_DEFAULT_PRINTER_KEY, "str", "", None, deprecated=True),
+        SettingDef(GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY, "str", "", None, deprecated=True),
     ]
     for label_type in GROCY_LABEL_TYPES:
         default = "qr_three_lines" if label_type == "stock_entry" else "qr_two_lines"
@@ -90,10 +96,15 @@ def _grocy_label() -> list[SettingDef]:
                 default,
                 None,
                 choices=GROCY_LABEL_CONTENT_TYPES,
+                deprecated=True,
             )
         )
-        defs.append(SettingDef(grocy_label_printer_key(label_type), "str", "", None))
-        defs.append(SettingDef(grocy_label_sheet_type_key(label_type), "str", "", None))
+        defs.append(
+            SettingDef(grocy_label_printer_key(label_type), "str", "", None, deprecated=True)
+        )
+        defs.append(
+            SettingDef(grocy_label_sheet_type_key(label_type), "str", "", None, deprecated=True)
+        )
     return defs
 
 
@@ -192,6 +203,33 @@ def _spoolman_auth() -> list[SettingDef]:
     ]
 
 
+INBOX_FRESHNESS_CHOICES: tuple[str, ...] = ("snapshot", "fresh", "fresh_with_fallback")
+INBOX_INT_RANGES: dict[str, tuple[int, int]] = {
+    "inbox.max_items": (1, 500),
+    "inbox.expiry_days": (1, 365),
+    "inbox.expiry_warning_days": (1, 30),
+    "inbox.idempotency_days": (1, 90),
+    "inbox.max_image_mib": (1, 1024),
+}
+INBOX_EXPIRY_KEY = "inbox.expiry_days"
+INBOX_WARNING_KEY = "inbox.expiry_warning_days"
+
+
+def _inbox() -> list[SettingDef]:
+    defaults = {
+        "inbox.max_items": 500,
+        INBOX_EXPIRY_KEY: 30,
+        INBOX_WARNING_KEY: 3,
+        "inbox.idempotency_days": 7,
+        "inbox.max_image_mib": 64,
+    }
+    defs = [SettingDef(key, "int", default, None) for key, default in defaults.items()]
+    defs.append(
+        SettingDef("inbox.freshness", "enum", "fresh_with_fallback", None, INBOX_FRESHNESS_CHOICES)
+    )
+    return defs
+
+
 _DEFS: list[SettingDef] = [
     SettingDef("general.display_name", "str", "Labelyard", None),
     SettingDef("general.language", "enum", "en", None, choices=("en", "de")),
@@ -225,6 +263,8 @@ _DEFS: list[SettingDef] = [
     # #204: caps on active sheets (1 to 10000), checked when a sheet is created.
     SettingDef("sheets.max_active", "int", DEFAULT_MAX_ACTIVE, None),
     SettingDef("sheets.max_active_per_type", "int", DEFAULT_MAX_ACTIVE_PER_TYPE, None),
+    # 1.9.0 P3 (spec 6.4): the server-side print inbox. No environment variables.
+    *_inbox(),
 ]
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}

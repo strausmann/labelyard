@@ -4,7 +4,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { applyUpdate, dismissUpdateToast, useUpdateNotice, useUpdating } from "../app/updates";
-import { SeverityShape } from "../features/notifications/NotificationCentre";
+import { SeverityShape } from "./SeverityShape";
 import { readViewport, subscribeViewport } from "./viewport";
 
 /**

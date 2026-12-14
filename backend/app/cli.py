@@ -14,10 +14,12 @@ import argparse
 import asyncio
 import sys
 
-# Not imported from app.auth.dependencies: that module loads the settings, and ``--help`` and
-# argument errors must work without LABELYARD_SECRET_KEY / LABELYARD_PUBLIC_URL (for example
-# in ``docker run --rm``). A test keeps this list equal to the real one.
-_SCOPES = ["read", "print", "admin"]
+from app.auth.scopes import SCOPE_ORDER
+
+# Read from app.auth.scopes, not app.auth.dependencies: that module loads the settings, and
+# ``--help`` and argument errors must work without LABELYARD_SECRET_KEY / LABELYARD_PUBLIC_URL
+# (for example in ``docker run --rm``). Same tuple object the auth layer uses.
+_SCOPES = SCOPE_ORDER
 
 
 def _parser() -> argparse.ArgumentParser:

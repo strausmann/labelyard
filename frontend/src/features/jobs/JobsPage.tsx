@@ -93,6 +93,9 @@ function JobRow({ job, printerName }: { job: Job; printerName: string }) {
         <span className="truncate text-small text-ink-2">
           {printerName} · <RelativeTime iso={job.created_at} />
         </span>
+        {job.printed_from_snapshot && (
+          <span className="mt-1 inline-flex w-fit items-center rounded-full bg-accent-soft px-2.5 text-small font-bold text-ink">{t`Printed from snapshot`}</span>
+        )}
         {status && <span className={`truncate text-small ${status.stopped ? "font-bold text-bad" : ""}`}>{status.text}</span>}
       </span>
       <StatusBadge state={state.badge} label={state.label} />

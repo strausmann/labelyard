@@ -30,6 +30,17 @@ describe("JobsPage", () => {
     expect(within(list).getByText("Failed")).toBeVisible();
   });
 
+  it("marks a job printed from the stored snapshot (F12) and no other", async () => {
+    mockApi({
+      "GET /api/v1/printers": [PRINTER_A],
+      "GET /api/v1/jobs": [{ ...mk(1, "done", "2026-11-04T08:00:00Z"), printed_from_snapshot: true }, { ...mk(2, "done", "2026-11-04T07:00:00Z"), printed_from_snapshot: false }],
+    });
+    await renderApp({ path: "/jobs" });
+    const rows = within(await screen.findByRole("list", { name: "Jobs" })).getAllByRole("listitem");
+    expect(within(rows[0]!).getByText("Printed from snapshot")).toBeVisible();
+    expect(within(rows[1]!).queryByText("Printed from snapshot")).toBeNull();
+  });
+
   it("shows the time of each job in the relative format, with the full time in the tooltip (#470)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T14:00:00Z") });
     try {

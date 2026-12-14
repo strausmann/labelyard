@@ -123,6 +123,9 @@ class SheetCellPayload(BaseModel):
     # #503: the spool layout asked for when it fell back to ``spool_basic`` (no spool data); a retry
     # stores it with the cell's label again. 1.7.x ignores it.
     content_type_fallback: dict[str, str] | None = None
+    # P3: where the data of a print-inbox line came from (``fresh``, ``stored``, ``snapshot``,
+    # ``snapshot_fallback``); absent for every other print. 1.7.x ignores it (ADR 0034).
+    data_source: str | None = None
 
 
 class MarginIdPayload(BaseModel):

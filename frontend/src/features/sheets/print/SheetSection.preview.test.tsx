@@ -5,9 +5,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../../test-utils";
-import { SHEET_TYPE, mockApi, sheetRead, type Call } from "../../test-api";
+import { SHEET_TYPE, mockApi, type Call } from "../../test-api";
 import { NEW_9, P, USED_17, body, expectType, previewFor, previewPage, routes, sheet } from "./testkit";
-import { LINE, cartView, itemView, previews, resetBetweenTests } from "./SheetSection.kit";
+import { itemView, previews, resetBetweenTests } from "./SheetSection.kit";
 import type * as Debounced from "./useDebounced";
 
 // The preview is asked for 400 ms after the last change (PREVIEW_DEBOUNCE_MS); SheetSection.debounce.test.tsx holds the
@@ -347,8 +347,6 @@ describe("the preview", () => {
 describe("a picked target belongs to the type it was picked for", () => {
   const OLD = { ...SHEET_TYPE, key: "OLDTYPE", product_codes: ["OLD-1"], vendor: "Old", archived_at: "2026-11-01T00:00:00Z" };
   const oldSheet = (code: string, used: number) => sheet(code, used, { type_key: "OLDTYPE", type_label: "Old OLD-1" });
-  const oldRead = (code: string, used: number) =>
-    sheetRead(code, { used: Array.from({ length: used }, (_, i) => i + 1) }, { type_key: "OLDTYPE", type_label: "Old OLD-1", used, free: 48 - used });
 
   function fakeStream() {
     const sources: Array<{ emit: (type: string, printerId: string | null, data: unknown) => void }> = [];
@@ -398,36 +396,6 @@ describe("a picked target belongs to the type it was picked for", () => {
     // The remembered type is full and archived, so it is no longer offered; the default type takes over ...
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("L4736-0001"), { timeout: 3000 });
     // ... and the target is a sheet of THAT type, never the full sheet of the type that gave way.
-    await waitFor(() => expect(lastPlacements(calls)).toEqual([{ sheet: "L4736-0001", cells: "first_free" }]), { timeout: 3000 });
-    expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("L4736-0001");
-  }, 20_000);
-
-  it("a sheet picked next to the linked sheet does not follow the type when an event fills the type", async () => {
-    const { stream, ready } = fakeStream();
-    let taken = false;
-    const { calls } = await cartView(
-      "/cart?sheet=OLDX-0001",
-      [LINE("7", 1)],
-      routes({
-        types: [SHEET_TYPE, OLD],
-        extra: {
-          "GET /api/v1/sheets": () => [oldSheet("OLDX-0001", taken ? 48 : 47), oldSheet("OLDX-0002", taken ? 48 : 47), sheet("L4736-0001", 17)],
-          "GET /api/v1/sheets/OLDX-0001": () => oldRead("OLDX-0001", taken ? 48 : 47),
-          "GET /api/v1/sheets/OLDX-0002": () => oldRead("OLDX-0002", taken ? 48 : 47),
-        },
-      }),
-    );
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("OLDX-0001"));
-    await userEvent.click(await screen.findByRole("combobox", { name: "Sheet" }));
-    await userEvent.click(await screen.findByRole("option", { name: /OLDX-0002/ }));
-    await waitFor(() => expect(lastPlacements(calls)).toEqual([{ sheet: "OLDX-0002", cells: "first_free" }]));
-    await ready();
-    taken = true;
-    await act(async () => {
-      stream().emit("sheet.updated", null, fullEvent("OLDX-0001"));
-      stream().emit("sheet.updated", null, fullEvent("OLDX-0002"));
-    });
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("L4736-0001"), { timeout: 3000 });
     await waitFor(() => expect(lastPlacements(calls)).toEqual([{ sheet: "L4736-0001", cells: "first_free" }]), { timeout: 3000 });
     expect(screen.getByRole("combobox", { name: "Sheet" })).toHaveValue("L4736-0001");
   }, 20_000);

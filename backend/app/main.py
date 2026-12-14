@@ -27,6 +27,7 @@ import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 # ---------------------------------------------------------------------------
@@ -96,9 +97,13 @@ from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA,
     SHEET_ERROR_SCHEMA_NAME,
     answers_with_envelope,
+    is_inbox_path,
+    is_rules_path,
     is_sheet_path,
+    is_webhook_calls_path,
     register_error_handlers,
 )
+from app.api.inbox_body import declare_body_schemas
 from app.api.routes import auth_session as auth_session_routes
 from app.api.routes import batch as batch_routes
 from app.api.routes import batches as batches_routes
@@ -120,14 +125,22 @@ from app.api.routes.admin_printers_api import router as admin_printers_api_route
 from app.api.routes.backing_designs import router as backing_designs_router
 from app.api.routes.calibration import router as calibration_router
 from app.api.routes.capabilities import router as capabilities_router
+from app.api.routes.inbox import router as inbox_router
+from app.api.routes.inbox_preview import router as inbox_preview_router
+from app.api.routes.inbox_print import router as inbox_print_router
+from app.api.routes.inbox_refresh import router as inbox_refresh_router
+from app.api.routes.inbox_sheet import router as inbox_sheet_router
 from app.api.routes.preprint_presets import router as preprint_presets_router
 from app.api.routes.print import render_router
 from app.api.routes.print import router as print_router
+from app.api.routes.print_rules import router as print_rules_router
 from app.api.routes.settings_api import router as settings_api_router
 from app.api.routes.sheet_catalog import router as sheet_catalog_router
 from app.api.routes.sheet_types import router as sheet_types_router
 from app.api.routes.sheets import router as sheets_router
 from app.api.routes.tray_loading import router as tray_loading_router
+from app.api.routes.webhook_calls import router as webhook_calls_router
+from app.api.webhook_call_log import install_webhook_call_log
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.auth.sessions import purge_expired as purge_expired_sessions
@@ -145,6 +158,8 @@ from app.db.lifespan import (
     verify_alembic_at_head,
 )
 from app.db.session import get_session
+from app.inbox import events as inbox_events
+from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
 from app.integrations.registry import IntegrationRegistry
 from app.observability.access_log import install_access_log
@@ -251,6 +266,7 @@ def _pinned_openapi_schema(app: FastAPI) -> Any:
         license_info=app.license_info,
     )
     _declare_sheet_error_envelope(app.openapi_schema)
+    declare_body_schemas(app.openapi_schema)
     return app.openapi_schema
 
 
@@ -269,7 +285,12 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
     for path, item in schema.get("paths", {}).items():
         if not answers_with_envelope(path):
             continue
-        sheet = is_sheet_path(path)
+        sheet = (
+            is_sheet_path(path)
+            or is_inbox_path(path)
+            or is_rules_path(path)
+            or is_webhook_calls_path(path)
+        )
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
                 # Every documented 4xx and 5xx of a sheet route carries the same error envelope
@@ -372,6 +393,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     lookup_gate.bind_batch_deadline(
         lambda: float(settings_store.get("integrations.lookup_batch_deadline_s"))
     )
+    # P3 (M14): the summary's "expiring soon" window follows the daily warning's setting.
+    _previous_warning_days = inbox_events.bind_warning_days(
+        lambda: int(settings_store.get("inbox.expiry_warning_days"))
+    )
     # #405: the number of concurrent renders follows the setting (applies once idle).
     render_slots.bind_max_concurrent(lambda: int(settings_store.get("render.max_concurrent")))
     # #204: the caps on active sheets follow the settings live.
@@ -421,6 +446,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         retention_days=lambda: int(settings_store.get("jobs.retention_days")),
         session_purge=lambda: purge_expired_sessions(async_session),
         queue=queue,  # finished jobs also leave the queue's memory
+        # P3 M14: warn, expire and purge the print inbox (one job, each step its own transaction).
+        inbox_expiry=lambda: expire_once(
+            async_session, store=settings_store, bus=event_bus, now=datetime.now(UTC)
+        ),
     )
     # Started after the orphan sweep below: its first eviction must not delete a job row the
     # sweep still has to read (T5-1).
@@ -491,6 +520,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # already been closed.
         IntegrationRegistry.clear()
         integration_links.bind_settings(_previous_link_settings)
+        inbox_events.bind_warning_days(_previous_warning_days)
         sheet_limits.bind_caps(_previous_sheet_caps)
 
 
@@ -798,6 +828,13 @@ def create_app() -> _LifespanManager:
         capabilities_router,
         info_routes.router,
         notices_routes.router,
+        inbox_router,
+        inbox_print_router,
+        inbox_preview_router,
+        inbox_refresh_router,
+        inbox_sheet_router,
+        print_rules_router,
+        webhook_calls_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)
@@ -810,6 +847,8 @@ def create_app() -> _LifespanManager:
 
     # #164: inside the security headers and the access log, around every router.
     install_body_limit(app)
+    # M17/B39: outside the body limit, so a 413 or a refused call is recorded with its final status.
+    install_webhook_call_log(app)
     # D1: the same process serves the web app. Mounted after every router so the
     # catch-all only sees what no API route claimed.
     add_security_headers(app)

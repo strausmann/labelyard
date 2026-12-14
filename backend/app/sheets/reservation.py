@@ -138,6 +138,9 @@ class ItemMeta:
     # #503: a spool layout that fell back to ``spool_basic`` because the integration returned no
     # spool data: the layout asked for and the reason, kept on the cell's label.
     fallback: dict[str, str] | None = None
+    # P3: where an inbox line's data came from (``JOB_DATA_SOURCES``); ``None`` outside the
+    # inbox. It rides in the cell's payload and, as the worst value of the page, on the job row.
+    data_source: str | None = None
 
 
 def stored_label(meta: ItemMeta, allow_qr: bool) -> dict[str, Any] | None:

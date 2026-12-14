@@ -350,7 +350,23 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-NoticeKind = Literal["sheet_type_verified", "sheet_type_updated", "catalog_migration_failed"]
+NoticeKind = Literal[
+    "sheet_type_verified", "sheet_type_updated", "catalog_migration_failed", "inbox_expired"
+]
+
+
+async def append_notice(
+    session: AsyncSession,
+    *,
+    kind: NoticeKind,
+    notice_id: str,
+    now: datetime,
+    count: int | None = None,
+) -> None:
+    """Write a notice that names no sheet type (``inbox_expired``); the caller commits."""
+    await _append_notice(
+        session, kind=kind, key="", code="", revision=0, now=now, notice_id=notice_id, count=count
+    )
 
 
 async def _append_notice(
@@ -362,6 +378,7 @@ async def _append_notice(
     revision: int,
     now: datetime,
     notice_id: str | None = None,
+    count: int | None = None,
 ) -> None:
     """Append one notice and drop the ones older than ``NOTICE_MAX_AGE`` in the same write.
 
@@ -383,15 +400,16 @@ async def _append_notice(
         for r in records
         if _notice_is_recent(r, cutoff) and not (isinstance(r, dict) and r.get("id") == record_id)
     ]
-    kept.append(
-        {
-            "id": record_id,
-            "kind": kind,
-            "key": key,
-            "code": code,
-            "at": _iso(now),
-        }
-    )
+    record: dict[str, Any] = {
+        "id": record_id,
+        "kind": kind,
+        "key": key,
+        "code": code,
+        "at": _iso(now),
+    }
+    if count is not None:
+        record["count"] = count
+    kept.append(record)
     await _write_setting(session, NOTICES_KEY, kept)
 
 

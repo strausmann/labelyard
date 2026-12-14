@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui } from "@lingui/react/macro";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Checkbox,
@@ -277,22 +277,35 @@ export function CheckboxChoices({
   options: Option[];
   onChange: (value: string[]) => void;
 }) {
+  // The description sits beside the checkbox, not inside its label, so it stays out of the accessible name.
+  const descriptionBase = useId();
   return (
     <CheckboxGroup value={value} onChange={onChange} className="flex flex-col gap-1.5">
       <Label className={LABEL}>{label}</Label>
       <div className="flex flex-wrap gap-x-5 gap-y-1">
         {options.map((option) => (
-          <Checkbox key={option.id} value={option.id} className={`group flex min-h-11 items-center gap-2 ${FOCUS} rounded-r1`}>
-            <span
-              aria-hidden="true"
-              className="flex size-5 shrink-0 items-center justify-center rounded-r1 border border-line-strong bg-sunken group-data-[selected]:border-accent group-data-[selected]:bg-accent"
+          <div key={option.id} className="flex flex-col">
+            <Checkbox
+              value={option.id}
+              aria-describedby={option.description ? `${descriptionBase}-${option.id}` : undefined}
+              className={`group flex min-h-11 items-center gap-2 ${FOCUS} rounded-r1`}
             >
-              <svg viewBox="0 0 12 12" width="12" height="12" className="fill-none stroke-accent-ink stroke-2 opacity-0 group-data-[selected]:opacity-100">
-                <path d="M2.5 6.5 5 9l4.5-5.5" />
-              </svg>
-            </span>
-            <span>{option.label}</span>
-          </Checkbox>
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center rounded-r1 border border-line-strong bg-sunken group-data-[selected]:border-accent group-data-[selected]:bg-accent"
+              >
+                <svg viewBox="0 0 12 12" width="12" height="12" className="fill-none stroke-accent-ink stroke-2 opacity-0 group-data-[selected]:opacity-100">
+                  <path d="M2.5 6.5 5 9l4.5-5.5" />
+                </svg>
+              </span>
+              <span>{option.label}</span>
+            </Checkbox>
+            {option.description ? (
+              <span id={`${descriptionBase}-${option.id}`} className="pb-1 pl-7 text-small text-ink-2">
+                {option.description}
+              </span>
+            ) : null}
+          </div>
         ))}
       </div>
     </CheckboxGroup>

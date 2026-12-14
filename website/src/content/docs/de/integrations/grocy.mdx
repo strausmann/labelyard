@@ -25,12 +25,12 @@ Grocy kann den Hub aufrufen, wenn Bestand hinzukommt oder entnommen wird, und de
 
 Grocy hat eine eigene Etikettendrucker-Funktion: einen Druckknopf für Produkte, Bestandseinträge, Hausarbeiten, Batterien und Rezepte. Labelyard kann der Drucker hinter diesem Knopf sein.
 
-<Screenshot shot="grocy-labels" lang="de" alt="Grocy-Etiketten: der Schalter, der Standarddrucker und je Etikettenart ein Layout und ein Drucker." />
+<Screenshot shot="grocy-labels" lang="de" alt="Grocy-Etiketten: der Schalter, die Standardentscheidung, die Regeln der Reihe nach und die letzten Aufrufe." />
 
 1. Öffne **Einstellungen > Integrationen > Grocy** und den Reiter **Etiketten**. Dort stehen die **Grocy-Etiketten**-Einstellungen.
 2. Schalte **Grocys Etiketten drucken** ein. Solange das aus ist, lehnt der Hub Grocys Etiketten mit `503` ab.
-3. Wähl den **Standarddrucker**. **Erster eingeschalteter Banddrucker** nimmt den ersten Banddrucker, der eingeschaltet ist. Ein Seitendrucker braucht zusätzlich einen **Bogentyp**, siehe [Grocy-Etiketten auf Bögen drucken](#grocy-etiketten-auf-bögen-drucken).
-4. Wähl je Etikettenart ein Layout und einen Drucker. Eine Art auf **Wie Standard** geht an den Standarddrucker, mit dessen Bogentyp. Das Layout mit Detailzeile braucht eine zweite Zeile von Grocy. Die schickt Grocy nur für einen Bestandseintrag mit Mindesthaltbarkeitsdatum. Jedes andere Etikett mit diesem Layout wird ohne Detailzeile gedruckt, und der Auftrag hält das gedruckte Layout fest.
+3. Wähl unter **Standard** bei **Was passiert**, was mit einem Grocy-Etikett geschieht, das keine Regel erfasst: **Jetzt drucken** oder **Im Eingang drucken**, wo es wartet, bis jemand es druckt (siehe [Druck-Eingang](/de/using/print-inbox/)). Bei **Jetzt drucken** wählst du den **Drucker**; **Erster eingeschalteter Banddrucker** nimmt den ersten Banddrucker, der eingeschaltet ist. Ein Seitendrucker braucht zusätzlich einen **Bogentyp**, siehe [Grocy-Etiketten auf Bögen drucken](#grocy-etiketten-auf-bögen-drucken). Wähl dann das **Layout** und die **Kopien**.
+4. Optional: Leg **Druckregeln** für die Etikettenarten an, die sich anders verhalten sollen, zum Beispiel Bestandseinträge auf einem Banddrucker und alles andere im Eingang. Der Bereich listet die Regeln der Reihe nach auf, und **Regeln bearbeiten** öffnet die Grocy-Regeln unter **Einstellungen > Druckregeln** (**Alle Integrationen anzeigen** bringt dort die anderen Gruppen zurück). Siehe [Regeln](#regeln-für-grocy-etiketten) weiter unten. Das Layout mit Detailzeile braucht eine zweite Zeile von Grocy. Die schickt Grocy nur für einen Bestandseintrag mit Mindesthaltbarkeitsdatum. Jedes andere Etikett mit diesem Layout wird ohne Detailzeile gedruckt, und der Auftrag hält das gedruckte Layout fest.
 5. Drück **Speichern**.
 6. Leg unter **Einstellungen > Zugang und Schlüssel** einen API-Schlüssel mit dem Bereich `print` an. Wähl unter **Drucker** die Option **Nur diese Drucker** und kreuz die Drucker dieser Etiketten an (siehe [Schlüssel in einer Adresse](/de/admin/api-keys/#schlüssel-in-einer-adresse)).
 7. Kopier die Zeilen, die der Bereich zeigt, in Grocys `data/config.php` und ersetze `<print-key>` durch diesen Schlüssel:
@@ -46,23 +46,43 @@ Die Adresse füllt der Bereich aus `LABELYARD_PUBLIC_URL`. Ist das eine `localho
 
 Nimm einen Schlüssel mit dem Bereich `print`, beschränkt auf den Drucker für diese Etiketten. Grocy schreibt die Adresse mit dem Schlüssel in sein eigenes Protokoll. Außerdem zeigt Grocy sie dem Grocy-Nutzer, wenn der Hub ein Etikett ablehnt oder nicht innerhalb von 2 Sekunden antwortet.
 
-Der Hub antwortet innerhalb von zwei Sekunden mit `202` und der ID eines neuen Auftrags; gedruckt wird nach dieser Antwort. Grocy meldet also auch dann Erfolg, wenn das Etikett nicht drucken kann. Ein Drucker ohne Verbindung oder ohne Band endet als **fehlgeschlagener** Auftrag, ebenso ein Etikett, das der Hub nicht lesen kann. Fehlgeschlagene Etiketten stehen mit dem Grund auf der Seite **Aufträge** und lassen sich dort erneut drucken; ein Bogenetikett, das vor der Übergabe an den Seitendrucker fehlgeschlagen ist, nimmt dabei eine freie Zelle wie ein neues Etikett. Ein Etikett, das der Hub nicht lesen konnte, hat nichts zum erneuten Drucken: Sende es noch einmal aus Grocy.
+Der Hub antwortet innerhalb von zwei Sekunden mit `202`; gedruckt wird nach dieser Antwort. Wurde das Etikett sofort gedruckt, enthält die Antwort die ID eines neuen Auftrags; ein Etikett, das im Eingang wartet oder das eine Regel nicht druckt, beantwortet er ebenfalls mit `202`, mit dem Ergebnis in der Antwort. Grocy meldet also auch dann Erfolg, wenn das Etikett nicht drucken kann. Ein Drucker ohne Verbindung oder ohne Band endet als **fehlgeschlagener** Auftrag, ebenso ein Etikett, das der Hub nicht lesen kann. Fehlgeschlagene Etiketten stehen mit dem Grund auf der Seite **Aufträge** und lassen sich dort erneut drucken; ein Bogenetikett, das vor der Übergabe an den Seitendrucker fehlgeschlagen ist, nimmt dabei eine freie Zelle wie ein neues Etikett. Ein Etikett, das der Hub nicht lesen konnte, hat nichts zum erneuten Drucken: Sende es noch einmal aus Grocy.
 
 Ein Proxy mit Single Sign-on muss `/api/v1/webhook/` durchlassen, wie bei den anderen [Webhooks](/de/integrations/webhooks/#hinter-einem-proxy-mit-sso).
 
 Laufen Grocy und der Hub als Container im selben Docker-Netz, nimm statt der öffentlichen Adresse die Adresse des Hubs in diesem Netz, zum Beispiel `http://labelyard:8000/api/v1/webhook/grocy/label?token=<print-key>` (der Hostname ist der Container- oder Dienstname des Hubs). Der Aufruf geht dann nicht über den Reverse Proxy: Weder Single Sign-on noch ein Ausfall des Proxys kann ein Etikett aufhalten, und der Schlüssel läuft nicht über die öffentliche Adresse. Der Bereich zeigt immer die öffentliche Adresse; den Teil vor `/api/v1/` ersetzt du selbst.
 
+## Regeln für Grocy-Etiketten
+
+Grocy schickt für jedes Etikett denselben Aufruf, und der Hub unterscheidet sie an ihrem Inhalt. Eine Regel kann prüfen:
+
+| Eigenschaft | Was es ist |
+|---|---|
+| **Etikettentyp** | Produkt, Bestandseintrag, Hausarbeit, Batterie oder Rezept, aus dem Code, den Grocy schickt |
+| **Name** | Der Name im Etikett |
+| **Grocy-ID** | Die Nummer des Produkts, der Hausarbeit, der Batterie oder des Rezepts, die der Code nennt |
+
+Die erste Regel, deren Bedingungen alle zutreffen, entscheidet. Trifft keine zu, entscheidet der Standard. Eine Regel kann sofort auf einem eigenen Drucker drucken, das Etikett in den Eingang legen oder gar nicht drucken. Was bei der Regel offen bleibt, folgt dem Standard; eine Regel, die einen eigenen Drucker nennt, nimmt den Bogentyp dieses Druckers. Ein Beispiel: Eine Regel **Etikettentyp ist einer von Bestandseintrag, Produkt** druckt sofort auf dem Banddrucker in der Vorratskammer, der Standard ist **Im Eingang drucken**, und eine Regel **Etikettentyp ist Rezept** druckt nicht.
+
+Das Fälligkeitsdatum ist keine Eigenschaft: Grocy schickt es als Text für Menschen, nicht als Datum. **Regeln testen** unter **Einstellungen > Druckregeln** zeigt, was ein Etikett auslösen würde, bevor du dich darauf verlässt, und druckt nichts.
+
+**Das Update auf 1.9.0 behält, was du hattest.** Die alte Tabelle mit einem Drucker und einem Layout je Etikettentyp wurde zum Standard und zu einer Regel je Typ, der sich unterschied, markiert mit **Aus den Grocy-Etiketteneinstellungen übernommen**. Jedes Etikett druckt wie vorher. Siehe [Was sich ändert](/de/admin/upgrades/to-1-9-0/#die-grocy-etiketteneinstellungen-sind-jetzt-ein-standard-plus-regeln).
+
+Ein Etikett, das im Eingang wartet, entsteht aus dem, was Grocy geschickt hat. Es hat keine Quelle, die man noch einmal abfragen könnte, also lässt **Daten aktualisieren** es in Ruhe, und es druckt immer wie gespeichert. Schickt Grocy dasselbe Etikett innerhalb von 10 Sekunden zweimal, ändert das bei einem Etikett im Eingang nichts; später kommt eine Kopie zur bestehenden Zeile.
+
+Ein Etikett, das der Hub nicht lesen kann, wartet nie im Eingang: Es wird als fehlgeschlagener Auftrag festgehalten, oder, wenn keine Regel es gedruckt hätte, mit `rejected` beantwortet und im [Webhook-Protokoll](/de/integrations/webhooks/#das-webhook-protokoll) aufgeführt.
+
 ## Grocy-Etiketten auf Bögen drucken
 
 Ein Etikett kann auch an einen Seitendrucker gehen, auf einen Etikettenbogen. Die Druckerauswahl zeigt Banddrucker und Seitendrucker in zwei Gruppen.
 
-1. Wähl einen Seitendrucker als Standarddrucker oder als Drucker einer Etikettenart.
+1. Wähl einen Seitendrucker als Standarddrucker oder als Drucker einer Regel.
 2. Wähl seinen **Bogentyp**. Die Liste zeigt die Bogentypen, die nicht archiviert sind. Solange ein Seitendrucker keinen Bogentyp hat, kannst du nicht speichern.
 3. Drück **Speichern**.
 
 Jedes Grocy-Etikett belegt eine Zelle. Der Hub nimmt den angefangenen Bogen dieses Bogentyps mit den wenigsten freien Zellen und darin die erste freie Zelle. Zellen, die auf eine Bestätigung warten, zählen nicht als frei. Hat kein Bogen eine freie Zelle, fängt der Hub einen neuen Bogen an und druckt seine ID auf den Rand, wo sie hinpasst. Kann ein Bogen das Etikett doch nicht nehmen, versucht der Hub den nächsten Bogen, spätestens einen neuen. Zwei Etiketten, die gleichzeitig kommen, belegen verschiedene Zellen und fangen nie zwei neue Bögen an. Die Zelle hält das Etikett als `grocy` mit seinem Grocycode fest, so findest du es später auf dem Bogen.
 
-Eine Etikettenart mit eigenem Seitendrucker nimmt ihren eigenen Bogentyp. Eine Art auf **Wie Standard** nimmt den Standarddrucker und dessen Bogentyp. Stellst du einen Drucker zurück auf einen Banddrucker oder auf **Wie Standard**, wird sein Bogentyp geleert. Das Layout der Etikettenart gilt auch auf dem Bogen; die Größe bestimmt die Zelle des Bogentyps.
+Eine Regel mit eigenem Seitendrucker nimmt ihren eigenen Bogentyp. Eine Regel ohne Drucker nimmt den Standarddrucker und dessen Bogentyp. Stellst du einen Drucker zurück auf einen Banddrucker oder auf den Standard, wird sein Bogentyp geleert. Das Layout gilt auch auf dem Bogen; die Größe bestimmt die Zelle des Bogentyps. Ein Etikett, das im Eingang wartet, belegt keine Zelle, bis es auf einen Bogen gedruckt wird.
 
 Der Hub lehnt ein Etikett mit `503` ab, wenn der Bogentyp nicht gesetzt ist, nicht mehr existiert oder archiviert ist. Der Bereich warnt bei einem gespeicherten Bogentyp, der archiviert oder weg ist. Ein Etikett, das die Zelle nicht zeigen kann, etwa ein QR-Code, der zu groß für sie ist, endet als **fehlgeschlagener** Auftrag, ohne eine Zelle zu belegen. Hält der Hub an, bevor das Etikett beim Drucker ist, endet der Auftrag **fehlgeschlagen**, und die Zelle ist wieder frei.
 

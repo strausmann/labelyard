@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const shot = async (page: Page, name: string) => {
@@ -57,41 +58,50 @@ test.describe("lookup", () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
-  test("the cart collects items from QR paths and prints them as one batch", async ({ signedInPage: page }) => {
-    await page.goto("/product/3");
-    await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to cart" }).click();
-    await page.goto("/loc/5");
-    await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to cart" }).click();
-    await page.getByRole("link", { name: "Cart, 2 items" }).click();
-    await expect(page.getByRole("list", { name: "Cart" }).getByRole("listitem")).toHaveCount(2);
+  test("the print inbox collects items from QR paths and prints them as one batch", async ({ signedInPage: page }) => {
+    await clearInbox(page.request);
+    try {
+      await page.goto("/product/3");
+      await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to print inbox" }).click();
+      await expect(page.getByText("Added to the print inbox.")).toBeVisible();
+      await page.goto("/loc/5");
+      await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to print inbox" }).click();
+      await expect(page.getByText("Added to the print inbox.")).toBeVisible();
+      await page.getByRole("link", { name: "Print inbox, 2 items" }).click();
+      await expect(page.getByRole("list", { name: "Print inbox" }).getByRole("listitem")).toHaveCount(2);
 
-    // A reload keeps the cart (it lives in this browser).
-    await page.reload();
-    await expect(page.getByRole("list", { name: "Cart" }).getByRole("listitem")).toHaveCount(2);
+      // A reload keeps the lines: they are stored on the hub, and the device's selection with them.
+      await page.reload();
+      await expect(page.getByRole("list", { name: "Print inbox" }).getByRole("listitem")).toHaveCount(2);
 
-    await page.getByRole("button", { name: "Print 2 labels" }).click();
-    await expect(page.getByText(/2 labels sent to Workshop PT-P750W/)).toBeVisible();
-    await expect(page.getByText("The cart is empty.")).toBeVisible();
+      await page.getByRole("button", { name: "Print 2 of 2 labels" }).click();
+      await expect(page.getByText(/2 labels sent to Workshop PT-P750W/)).toBeVisible();
+      await expect(page.getByText("The print inbox is empty.")).toBeVisible();
+    } finally {
+      await clearInbox(page.request);
+    }
   });
 
-  test("the item's sheet section adds to the cart and the cart opens with that sheet", async ({ signedInPage: page }) => {
+  test("the item's sheet section adds to the print inbox and the inbox opens with that sheet", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     const printers = (await (await page.request.get("/api/v1/printers")).json()) as { id: string; name: string }[];
     const pagePrinter = printers.find((p) => p.name === "Office page printer")!;
     await page.evaluate((id) => {
       localStorage.setItem("lph.printer", id);
-      localStorage.removeItem("lph.cart");
     }, pagePrinter.id);
+    await clearInbox(page.request);
     try {
       await page.goto("/lookup/grocy/7");
       const section = page.getByRole("region", { name: "Print onto a sheet" });
       await expect(section).toBeVisible();
-      // The test only adds to the cart; it assumes the sheet has no free cells to fill, other specs use it too.
+      // The test only adds to the print inbox; it assumes the sheet has no free cells to fill, other specs use it too.
       // The field starts on the type earlier specs left as the default (print-sheet, calibration), so the type is typed, not
       // assumed. Real keystrokes: the list opens under the first one (SheetTypeCombobox), which `fill()` never sends, and the
       // click puts the focus in the field with its text selected, so the first key replaces the shown label.
       const typeField = section.getByRole("combobox", { name: "Sheet type" });
+      // The catalogue arrives after the section: a key typed before it has loaded finds an empty list.
+      await expect(typeField).toHaveValue(/.+/);
       await typeField.click();
       await typeField.pressSequentially("L4736");
       await expect(page.getByRole("listbox")).toBeVisible();
@@ -103,61 +113,49 @@ test.describe("lookup", () => {
       const trayButton = section.getByRole("button", { name: /Tray/ });
       const trayLabel = ((await trayButton.textContent()) ?? "").replace("Tray", "").trim();
       expect(trayLabel).not.toBe("");
-      const add = section.getByRole("button", { name: "Add to cart" });
+      const add = section.getByRole("button", { name: "Add to print inbox" });
       await expect(add).toBeEnabled();
       await add.click();
-      await expect(page.locator("header").getByRole("link", { name: /^Cart, 1 item/ })).toBeVisible();
-      await section.getByRole("link", { name: "Open cart" }).click();
-      await expect(page).toHaveURL(/\/cart\?sheet=L4736-0001&tray=[^&]+$/);
+      await expect(page.locator("header").getByRole("link", { name: /^Print inbox, 1 item/ })).toBeVisible();
+      await section.getByRole("link", { name: "Open print inbox" }).click();
+      await expect(page).toHaveURL(/\/inbox\?sheet=L4736-0001&tray=[^&]+$/);
       await expect(page.getByRole("region", { name: "Print onto a sheet" }).getByRole("button", { name: /Tray/ })).toContainText(trayLabel);
       await expect(page.getByRole("region", { name: "Print onto a sheet" }).getByRole("combobox", { name: "Sheet", exact: true })).toHaveValue("L4736-0001");
     } finally {
-      // Net zero: the entry leaves the cart again and the printer choice is reset.
+      // Net zero: the line leaves the print inbox again and the printer choice is reset.
+      await clearInbox(page.request);
       await page.evaluate((id) => {
-        localStorage.removeItem("lph.cart");
         localStorage.removeItem("lph.printer");
         localStorage.removeItem(`lph.sheetType.${id}`);
       }, pagePrinter.id);
     }
   });
 
-  // The status is served from the test (the service worker would answer the route first).
-  test.describe("with a QL printer", () => {
-    test.use({ serviceWorkers: "block" });
-    test("the cart flags an item whose QR code is too long", async ({ signedInPage: page }) => {
+  // The hub checks a line against the tape its status cache holds; the one tape printer the e2e hub polls is the bench P-touch
+  // (12 mm). Its QR code has no fixed size, so the flag shown here is "no data for this layout"; the QR length flag is the QL's.
+  test.describe("with a tape printer", () => {
+    test("the print inbox flags a line that has no data for its layout", async ({ signedInPage: page }) => {
       const printers = (await (await page.request.get("/api/v1/printers")).json()) as { id: string; name: string }[];
-      const ql = printers.find((p) => p.name === "Office QL-820NWB")!;
-      // The hub's mock QL is unpolled, so the test serves its status: 62 mm tape loaded.
-      await page.route(new RegExp(`/api/v1/printers/${ql.id}/status$`), async (route) => {
-        const response = await route.fetch();
-        const body = (await response.json()) as Record<string, unknown>;
-        Object.assign(body, { online: true, polled: true, stale: false, tape_loaded: "62mm", tape_width_mm: 62, last_probe_age_s: 3, note: null });
-        await route.fulfill({ response, json: body });
-      });
-      // The fixture lookup builds the link from the identifier, so a long identifier is a link the QR code cannot hold (the route takes identifiers up to 256 characters).
-      const long = "a".repeat(250);
-      await page.evaluate(
-        ([printer, id]) => {
-          localStorage.setItem("lph.printer", printer!);
-          localStorage.setItem(
-            "lph.cart",
-            JSON.stringify([
-              { app: "snipeit", id: "42", name: "Short link", content_type: "qr_two_lines", copies: 1 },
-              { app: "snipeit", id: id!, name: "Long link", content_type: "qr_two_lines", copies: 1 },
-            ]),
-          );
-        },
-        [ql.id, long],
-      );
-      await page.goto("/cart");
-      const rows = page.getByRole("list", { name: "Cart" }).getByRole("listitem");
-      await expect(rows).toHaveCount(2);
-      await expect(rows.nth(1)).toContainText(/The QR code does not fit this tape: \d+ of at most \d+ bytes\./);
-      await expect(rows.nth(0)).not.toContainText("does not fit");
-      await expect(page.getByText("1 item will not print.")).toBeVisible();
-      // The flag warns, it does not forbid: the print button stays usable.
-      await expect(page.getByRole("button", { name: "Print 2 labels" })).toBeEnabled();
-      await shot(page, "task-12-cart-flag.png");
+      const pt = printers.find((p) => p.name === "Bench PT-P750W")!;
+      await page.evaluate((printer) => localStorage.setItem("lph.printer", printer), pt.id);
+      await seedInbox(page.request, [
+        { title: "Short link", primaryId: "42", qrPayload: "https://example.invalid/snipeit/42" },
+        // The QR layout needs a QR text, which this line does not store.
+        { title: "Link without a code", primaryId: "none" },
+      ]);
+      try {
+        await page.goto("/inbox");
+        const rows = page.getByRole("list", { name: "Print inbox" }).getByRole("listitem");
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(1)).toContainText("This item has no data for this layout.");
+        await expect(rows.nth(0)).not.toContainText("no data for this layout");
+        await expect(page.getByText("1 item will not print.")).toBeVisible();
+        // The flag warns, it does not forbid: the print button stays usable.
+        await expect(page.getByRole("button", { name: "Print 2 of 2 labels" })).toBeEnabled();
+        await shot(page, "task-12-cart-flag.png");
+      } finally {
+        await clearInbox(page.request);
+      }
     });
   });
 });

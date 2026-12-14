@@ -12,7 +12,7 @@ Das sind die Wörter, die Labelyard in der Oberfläche, in der Dokumentation und
 | <a id="sheet"></a>**Bogen** | sheet | Eine Seite mit selbstklebenden Etiketten, in Zellen aufgeteilt. | - |
 | <a id="cell"></a>**Zelle** | cell | Eine Etikettenposition auf einem Bogen. | - |
 | <a id="sheet-type"></a>**Bogentyp** | sheet type | Das Raster einer Bogenart: Größe, Aufteilung und Lage jeder Zelle. | - |
-| <a id="inbox"></a>**Druckeingang** | print inbox | Der Ort, an dem Drucke aus anderen Systemen warten, bis jemand sie freigibt. | `Inbox`, `Posteingang` |
+| <a id="inbox"></a>**Druck-Eingang** | print inbox | Der Ort, an dem Drucke aus anderen Systemen warten, bis jemand sie freigibt. | `Inbox`, `Posteingang` |
 | <a id="tape"></a>**Band** | tape | Die Kassette, auf die ein Banddrucker druckt. | `Schriftband` |
 | <a id="roll"></a>**Rolle** | roll | Etikettenmaterial auf einer Rolle, wie ein Etikettendrucker es einzieht. | - |
 | <a id="template"></a>**Vorlage** | template | Ein gespeichertes Design, aus dem ein Etikett gedruckt wird. | `Template` |

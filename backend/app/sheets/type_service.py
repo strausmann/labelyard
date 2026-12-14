@@ -9,7 +9,6 @@ transaction back, so a rejected request leaves nothing behind.
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
@@ -21,7 +20,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from app.models.app_setting import AppSetting
+from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.models.sheet import SheetType, SheetTypeVersion
 from app.repositories import sheet_types as repo
 from app.repositories.sheet_types import NO_USAGE, TypeUsage, UsageState
@@ -639,6 +638,12 @@ async def _set_archived(session: AsyncSession, key: str, archived: bool, actor: 
     async with write_transaction(session):
         t = await get_type(session, key)
         if archived and t.archived_at is None:
+            # A rule or integration default that names the type would print onto an archived
+            # type. Only the rule set is checked: the deprecated Grocy settings keep the 1.8.x
+            # behaviour (an archived type is answered at request time, R-281-14).
+            named = (await types_in_rules(session, {t.key})).get(t.key)
+            if named is not None:
+                raise SheetTypeInUseError("type_in_settings", setting=named)
             t.archived_at = _now()
         elif not archived:
             t.archived_at = None
@@ -656,46 +661,46 @@ async def unarchive_type(session: AsyncSession, key: str, *, actor: str) -> Shee
     return await _set_archived(session, key, False, actor)
 
 
-def _sheet_type_setting_keys() -> tuple[str, ...]:
-    """The settings that name a sheet type: the Grocy label default target and each label type."""
-    from app.settings_store.registry import (  # deferred: the registry imports app.sheets
-        GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
-        GROCY_LABEL_TYPES,
-        grocy_label_sheet_type_key,
-    )
-
-    return (
-        GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
-        *(grocy_label_sheet_type_key(t) for t in GROCY_LABEL_TYPES),
-    )
+def _decision_sheet_type(decision: Any) -> str | None:
+    value = decision.get("sheet_type") if isinstance(decision, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, str]:
-    """For each of ``keys`` a setting names, the first such setting (in registry order).
+async def types_in_rules(session: AsyncSession, keys: set[str]) -> dict[str, str]:
+    """For each of ``keys`` a rule set names, where: ``integration_print_defaults.<integration>``
+    (an integration default) or ``print_rules.<integration>`` (a rule decision, enabled or not).
 
-    Read from the stored rows inside the caller's transaction, so a setting written before the
-    write lock was taken is seen. These settings have no environment override.
+    The rule set is the source of truth for what prints where (P3); the deprecated Grocy settings
+    alone would leave a delete or archive guard blind to it. Defaults come first.
     """
-    names = _sheet_type_setting_keys()
-    rows = (
-        (await session.execute(select(AppSetting).where(col(AppSetting.key).in_(names))))
+    found: dict[str, str] = {}
+    defaults = (await session.execute(select(IntegrationPrintDefault))).scalars().all()
+    for row in sorted(defaults, key=lambda r: r.integration):
+        key = _decision_sheet_type(row.decision)
+        if key is not None and key in keys:
+            found.setdefault(key, f"integration_print_defaults.{row.integration}")
+    rules = (
+        (await session.execute(select(PrintRule).order_by(col(PrintRule.integration))))
         .scalars()
         .all()
     )
-    stored: dict[str, str] = {}
-    for row in rows:
-        try:
-            value = json.loads(row.value_json) if row.value_json is not None else None
-        except ValueError:
-            continue
-        if isinstance(value, str) and value.strip():
-            stored[row.key] = value.strip()
-    found: dict[str, str] = {}
-    for name in names:  # registry order: the default target first
-        value = stored.get(name)
-        if value is not None and value in keys and value not in found:
-            found[value] = name
+    for rule in rules:
+        outcome = rule.outcome if isinstance(rule.outcome, dict) else {}
+        for decision in outcome.get("decisions") or []:
+            key = _decision_sheet_type(decision)
+            if key is not None and key in keys:
+                found.setdefault(key, f"print_rules.{rule.integration}")
     return found
+
+
+async def types_in_settings(session: AsyncSession, keys: set[str]) -> dict[str, str]:
+    """For each of ``keys`` the first rule set that names it (``types_in_rules``).
+
+    The deprecated Grocy label settings are no longer read (P3 Task 15: the webhook reads the
+    rule set), so they no longer count. Read from the stored rows inside the caller's
+    transaction, so a write made before the write lock was taken is seen.
+    """
+    return await types_in_rules(session, keys)
 
 
 async def _delete_locked(session: AsyncSession, types: list[SheetType]) -> None:

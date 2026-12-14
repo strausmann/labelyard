@@ -12,7 +12,7 @@ These are the words Labelyard uses, in the interface, in the documentation and i
 | <a id="sheet"></a>**sheet** | Bogen | One page of self-adhesive labels, cut into cells. | - |
 | <a id="cell"></a>**cell** | Zelle | One label position on a sheet. | - |
 | <a id="sheet-type"></a>**sheet type** | Bogentyp | The layout of a kind of sheet: size, grid and where each cell sits. | - |
-| <a id="inbox"></a>**print inbox** | Druckeingang | The place where prints from other systems wait until someone releases them. | - |
+| <a id="inbox"></a>**print inbox** | Druck-Eingang | The place where prints from other systems wait until someone releases them. | - |
 | <a id="tape"></a>**tape** | Band | The cassette that a tape printer prints on. | - |
 | <a id="roll"></a>**roll** | Rolle | Continuous label stock on a roll, as a page printer takes it. | - |
 | <a id="template"></a>**template** | Vorlage | A saved design that a label is printed from. | - |

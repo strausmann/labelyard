@@ -4,8 +4,8 @@ message: "Schreibe „%s“ statt „%s“."
 level: warning
 ignorecase: false
 swap:
-  "Inbox": "Druckeingang"
-  "Posteingang": "Druckeingang"
+  "Inbox": "Druck-Eingang"
+  "Posteingang": "Druck-Eingang"
   "Schriftband": "Band"
   "Template": "Vorlage"
   "Schacht": "Fach"

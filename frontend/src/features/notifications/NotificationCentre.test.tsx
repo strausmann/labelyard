@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
 import { noteServerVersion, resetUpdatesForTest, setVersionCheckForTest } from "../../app/updates";
-import { job, mockApi, PRINTER_A, PRINTER_B, status } from "../test-api";
+import { inboxLine, inboxRead, job, mockApi, PRINTER_A, PRINTER_B, status } from "../test-api";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -359,5 +359,71 @@ describe("NotificationCentre: a new version (#354)", () => {
     const entry = within(panel).getByText("Neue Version 1.6.0 verfügbar").closest("li")!;
     expect(within(entry).getByText("Neu laden, um sie zu nutzen. Offene Eingaben auf dieser Seite gehen dabei verloren.")).toBeVisible();
     expect(within(entry).getByRole("button", { name: "Neu laden: neue Version" })).toHaveTextContent("Neu laden");
+  });
+});
+
+describe("NotificationCentre: the print inbox (P3-11)", () => {
+  // What `GET /inbox/summary` answers: the counts and limits of the inbox without its lines.
+  const inboxSummary = (waiting: number, expiring: number) => {
+    const { revision, limits } = inboxRead([inboxLine("1")]);
+    return { revision, limits, summary: { lines: 1, labels: 1, waiting, expiring_soon: { count: expiring, labels: expiring } } };
+  };
+
+  it("lists what waits, what expires and what was removed, each linking to the inbox", async () => {
+    mockApi({
+      ...routes(),
+      "GET /api/v1/inbox/summary": inboxSummary(7, 2),
+      ...notices({ id: "inbox-expired:2026-12-11T03:10:00+00:00", kind: "inbox_expired", key: "", code: "", count: 2, at: minutesAgo(30) }),
+    });
+    await renderApp({ path: "/printers" });
+    await userEvent.click(await bell());
+    for (const name of [/^Information.*7 labels wait in the print inbox/, /^Warning.*2 labels expire in 3 days or less/, /2 labels expired and were removed/]) {
+      expect(await screen.findByRole("link", { name })).toHaveAttribute("href", "/inbox");
+    }
+    expect(screen.getByText("Parked by other apps. Nothing prints until you choose it.")).toBeVisible();
+    expect(screen.getByText("Lines leave the print inbox 30 days after they were added.")).toBeVisible();
+  });
+
+  it("an entry follows the stream: a changed count is a new unread entry", async () => {
+    let waiting = 7;
+    mockApi({ ...routes(), "GET /api/v1/inbox/summary": () => inboxSummary(waiting, 0), "GET /api/v1/notices": [] });
+    const { queryClient } = await renderApp({ path: "/printers" });
+    await userEvent.click(await bell());
+    expect(await screen.findByRole("link", { name: /7 labels wait in the print inbox/ })).toBeVisible();
+    waiting = 9;
+    await act(() => queryClient.invalidateQueries({ queryKey: ["inbox"] }));
+    expect(await screen.findByRole("link", { name: /9 labels wait in the print inbox/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /7 labels wait/ })).toBeNull();
+  });
+
+  it("reads the light summary, never the whole list, for the bell", async () => {
+    const { calls } = mockApi({ ...routes(), "GET /api/v1/inbox/summary": inboxSummary(7, 0), "GET /api/v1/notices": [] });
+    await renderApp({ path: "/printers" });
+    await userEvent.click(await bell());
+    await screen.findByRole("link", { name: /7 labels wait in the print inbox/ });
+    expect(calls.some((c) => c.method === "GET" && c.path === "/api/v1/inbox/summary")).toBe(true);
+    expect(calls.some((c) => c.method === "GET" && c.path === "/api/v1/inbox")).toBe(false);
+  });
+
+  it("says them in German with the app's word for the inbox", async () => {
+    mockApi({ ...routes(), "GET /api/v1/inbox/summary": inboxSummary(7, 0), "GET /api/v1/notices": [] });
+    await renderApp({ path: "/printers", language: "de" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Benachrichtigungen/ }));
+    expect(await screen.findByRole("link", { name: /7 Etiketten warten im Druck-Eingang/ })).toHaveAttribute("href", "/inbox");
+  });
+
+  it("the removal notice shows even without the sheets feature", async () => {
+    mockApi({
+      ...routes(),
+      "GET /api/v1/inbox/summary": inboxSummary(0, 0),
+      ...notices(
+        { id: "inbox-expired:x", kind: "inbox_expired", key: "", code: "", count: 3, at: minutesAgo(5) },
+        noticeRecord("avery-zweckform-6121", "6121", "sheet_type_verified"),
+      ),
+    });
+    await renderApp({ path: "/printers" });
+    await userEvent.click(await bell());
+    expect(await screen.findByRole("link", { name: /3 labels expired and were removed/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /6121 marked as verified/ })).toBeNull();
   });
 });

@@ -122,10 +122,10 @@ describe("useHubEvents", () => {
     expect(() => fns[0]!(new MessageEvent("hello", { data: "not json" }))).not.toThrow();
   });
 
-  it("job.state_changed invalidates jobs and the printer queue", () => {
+  it("job.state_changed invalidates jobs, the webhook log and the printer queue", () => {
     const { invalidate } = setup();
     act(() => last().emit("job.state_changed", "p1"));
-    expect(keys(invalidate)).toEqual([["jobs"], ["printers", "p1", "queue"]]);
+    expect(keys(invalidate)).toEqual([["jobs"], ["webhook-log"], ["printers", "p1", "queue"]]);
   });
 
   it("a job that failed on the open cover records a cover refusal for its printer (#376)", () => {
@@ -172,7 +172,7 @@ describe("useHubEvents", () => {
     const { invalidate } = setup();
     act(() => last().emit("job.state_changed", null));
     act(() => last().emit("printer.status", null));
-    expect(keys(invalidate)).toEqual([["jobs"], ["printers"]]);
+    expect(keys(invalidate)).toEqual([["jobs"], ["webhook-log"], ["printers"]]);
   });
 
   it("a frame that is not JSON still invalidates the list level", () => {
@@ -184,6 +184,54 @@ describe("useHubEvents", () => {
         fn(new MessageEvent("printer.status", { data: "not json" }));
     });
     expect(keys(invalidate)).toEqual([["printers"]]);
+  });
+
+  describe("inbox events", () => {
+    it.each(["snapshot", "added", "updated", "printed", "removed"])("inbox.changed (reason %s) invalidates the inbox", (reason) => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.changed", null, { reason, revision: 3 }));
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"]]);
+    });
+
+    it("inbox.expiring invalidates the inbox", () => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.expiring", null, { count: 2 }));
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"]]);
+    });
+
+    it("an inbox frame without a readable body still invalidates", () => {
+      const { invalidate } = setup();
+      act(() => {
+        for (const fn of (last() as unknown as { listeners: Map<string, ((e: MessageEvent) => void)[]> }).listeners.get("inbox.changed") ?? [])
+          fn(new MessageEvent("inbox.changed", { data: "not json" }));
+      });
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"]]);
+    });
+  });
+
+  describe("inbox bursts", () => {
+    it("refetches at once for the first event and once more for the rest of a burst", () => {
+      const { invalidate } = setup();
+      act(() => {
+        for (let i = 0; i < 6; i++) last().emit("inbox.changed", null, { reason: "added", revision: i });
+      });
+      // The leading event refetches now; the five that follow wait for the window to end.
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"]]);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"], ["inbox"], ["webhook-log"]]);
+      // Quiet afterwards: no further refetch, and the next event is a leading one again.
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(keys(invalidate)).toHaveLength(4);
+      act(() => last().emit("inbox.changed", null, { reason: "removed", revision: 9 }));
+      expect(keys(invalidate)).toHaveLength(6);
+    });
+
+    it("a single event is not refetched a second time", () => {
+      const { invalidate } = setup();
+      act(() => last().emit("inbox.expiring", null, { count: 1 }));
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(keys(invalidate)).toEqual([["inbox"], ["webhook-log"]]);
+    });
   });
 
   describe("sheet.updated", () => {

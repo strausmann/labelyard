@@ -3,7 +3,7 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { useSheetType } from "../../archive/api";
 import { SECONDARY_BUTTON } from "../../ui";
@@ -27,6 +27,16 @@ export interface SheetPreviewProps {
   /** Cells the first page leaves out (`skip`); tapping a planned cell toggles it. Only the first page of an existing sheet. */
   skipped: readonly number[];
   onToggleSkip?: ((cell: number) => void) | undefined;
+  /**
+   * The inbox: what stands beside the picture of a page (its cell list, the lines of the next sheet). When it returns
+   * something, that replaces the plain "Cell n → label" list, and the picture takes `highlightCell` and `onHoverCell`.
+   */
+  aside?: ((page: Page, index: number) => ReactNode) | undefined;
+  /** The current cell (solid ring) and the one the pointer is over (dashed ring). */
+  highlightCell?: number | null | undefined;
+  hoverCell?: number | null | undefined;
+  onHoverCell?: ((cell: number | null) => void) | undefined;
+  onInspectCell?: ((cell: number) => void) | undefined;
 }
 
 const numbers = (cells: number[]) => cells.join(", ");
@@ -146,6 +156,11 @@ function PageView({
   zoom,
   skipped,
   onToggleSkip,
+  aside,
+  highlightCell,
+  hoverCell,
+  onHoverCell,
+  onInspectCell,
 }: { page: Page; index: number; total: number; freeAfter: number | undefined } & Omit<SheetPreviewProps, "zoom"> & { zoom: 1 | 2 }) {
   const { t } = useLingui();
   const sheetIdBand = useSheetIdBand();
@@ -194,6 +209,30 @@ function PageView({
     </ul>
   );
   const pageSize = page.geometry.page_size;
+  const asideNode = aside ? aside(page, index) : null;
+
+  // The picture of the page, its legend and its notes: beside the inbox's cell list on a wide screen, else on its own.
+  const picture = (
+    <>
+      <SheetGrid
+        geometry={page.geometry}
+        cells={cells}
+        mode={skippable ? "skip" : "view"}
+        zoom={zoom}
+        label={code ?? t`New sheet`}
+        overlayPng={`data:image/png;base64,${page.png_base64}`}
+        zones={zones}
+        highlightCell={highlightCell ?? null}
+        hoverCell={hoverCell ?? null}
+        {...(onHoverCell ? { onHoverCell } : {})}
+        {...(onInspectCell ? { onInspect: onInspectCell } : {})}
+        {...(skippable ? { onToggle: onToggleSkip, selectable: (c: GridCell) => c.state === "new" || c.state === "skipped" } : {})}
+      />
+      <SheetLegend />
+      {zones.length > 0 && <p className="text-small text-ink-2">{t`Hatched: preprinted areas of the sheet. Nothing is printed there.`}</p>}
+      {skippable && <p className="text-small text-ink-2">{t`Tap a planned cell to leave it out, for example a damaged label.`}</p>}
+    </>
+  );
 
   return (
     <article className="flex min-w-0 flex-col gap-3" aria-label={heading}>
@@ -205,19 +244,14 @@ function PageView({
         {reserved > 0 && <span>{t`${reserved} reserved`}</span>}
         {unconfirmed > 0 && <span>{t`${unconfirmed} unconfirmed`}</span>}
       </p>
-      <SheetGrid
-        geometry={page.geometry}
-        cells={cells}
-        mode={skippable ? "skip" : "view"}
-        zoom={zoom}
-        label={code ?? t`New sheet`}
-        overlayPng={`data:image/png;base64,${page.png_base64}`}
-        zones={zones}
-        {...(skippable ? { onToggle: onToggleSkip, selectable: (c: GridCell) => c.state === "new" || c.state === "skipped" } : {})}
-      />
-      <SheetLegend />
-      {zones.length > 0 && <p className="text-small text-ink-2">{t`Hatched: preprinted areas of the sheet. Nothing is printed there.`}</p>}
-      {skippable && <p className="text-small text-ink-2">{t`Tap a planned cell to leave it out, for example a damaged label.`}</p>}
+      {asideNode ? (
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
+          <div className="flex min-w-0 flex-col gap-3">{picture}</div>
+          <div className="min-w-0">{asideNode}</div>
+        </div>
+      ) : (
+        picture
+      )}
 
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-small">
         {page.feed_mark && <li className="flex items-center gap-2"><span aria-hidden="true">▲</span>{t`Top-edge mark`}</li>}
@@ -233,7 +267,7 @@ function PageView({
       )}
       {page.feed_mark_reason === "no_free_place" && <p className="text-small text-ink-2">{t`Feed mark: no free place on this sheet`}</p>}
 
-      {rows.length > LONG_LIST ? (
+      {asideNode ? null : rows.length > LONG_LIST ? (
         <details>
           <summary className="min-h-11 cursor-pointer py-2 font-bold">{plural(fresh.length, { one: "Show the # cell", other: "Show the # cells" })}</summary>
           {list}

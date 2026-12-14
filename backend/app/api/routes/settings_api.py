@@ -143,6 +143,21 @@ async def update_settings(
 ) -> list[SettingView]:
     values = await _values_from_body(request, required=True)
     store = _store(request)
+    # The mapping of Grocy labels to printers lives in the rule set now (P3, spec 14.2): the
+    # old keys are no longer read, so a write would have no effect.
+    moved = sorted(k for k in values if k in SETTINGS and SETTINGS[k].deprecated)
+    if moved:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error_code": "setting_moved_to_rules",
+                "error_message": (
+                    "These settings moved to the print rules and no longer have an effect: "
+                    "use /api/v1/print-rules/grocy."
+                ),
+                "keys": moved,
+            },
+        )
     try:
         await store.set_many(session, values)
     except SettingsError as exc:

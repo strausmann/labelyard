@@ -3,7 +3,9 @@ title: Webhooks
 description: Spoolman und Grocy ein Etikett drucken lassen, wenn sich etwas ändert, mit einem gemeinsamen Webhook-Schlüssel.
 ---
 
-Zwei Endpunkte nehmen Ereignisse an und drucken daraufhin ein Etikett. Ein dritter druckt [Grocys eigene Etiketten](#grocys-etikettendrucker-funktion).
+Zwei Endpunkte nehmen Ereignisse an und drucken daraufhin ein Etikett. Ein dritter nimmt [Grocys eigene Etiketten](#grocys-etikettendrucker-funktion) an und lässt die [Druckregeln](/de/using/print-inbox/#regeln-entscheiden-was-mit-einem-etikett-passiert) entscheiden, was damit geschieht. Jeder Aufruf dieser Endpunkte landet im [Webhook-Protokoll](#das-webhook-protokoll).
+
+Die ersten beiden, `/webhook/spoolman` und `/webhook/grocy`, arbeiten wie vor 1.9.0: Sie drucken immer sofort, auf dem ersten eingeschalteten Banddrucker, und die Regeln gelten für sie nicht.
 
 `POST /api/v1/webhook/spoolman` druckt das Etikett der Spule. `quantity` ist das restliche Filament in Gramm und optional:
 
@@ -53,11 +55,11 @@ Setz es als `LABELYARD_WEBHOOK_API_KEY` (oder unter Einstellungen > Zugang und S
 
 `POST /api/v1/webhook/grocy/label` ist die Adresse, die Grocys eigene Etikettendrucker-Funktion aufruft (`LABEL_PRINTER_WEBHOOK`); richte sie ein wie unter [Grocys eigene Etiketten drucken](/de/integrations/grocy/#grocys-eigene-etiketten-drucken) beschrieben. Anders als die beiden Endpunkte oben nutzt sie nicht den Webhook-Schlüssel. Grocy schickt keine Header, deshalb steht ein API-Schlüssel mit dem Bereich `print` im Parameter `token` der Adresse (siehe [Schlüssel in einer Adresse](/de/admin/api-keys/#schlüssel-in-einer-adresse)). Der Header `X-Label-Hub-Key` geht auch und gewinnt, wenn beides kommt.
 
-Drucker und Layout kommen aus der Zuordnung der Etikettenart unter **Einstellungen > Integrationen > Grocy > Etiketten**. Der Hub antwortet vor dem Druck, innerhalb von zwei Sekunden. Grocy wartet nicht länger und zeigt seinem Nutzer die Adresse samt Schlüssel, wenn die Antwort ein Fehler ist oder zu spät kommt.
+Was mit dem Etikett geschieht, kommt aus den **Druckregeln** und dem Standard unter **Einstellungen > Integrationen > Grocy > Etiketten**: Es wird sofort gedruckt, wartet im [Druck-Eingang](/de/using/print-inbox/) oder wird nicht gedruckt. Der Hub antwortet vor dem Druck, innerhalb von zwei Sekunden. Grocy wartet nicht länger und zeigt seinem Nutzer die Adresse samt Schlüssel, wenn die Antwort ein Fehler ist oder zu spät kommt.
 
 | Antwort | Bedeutung |
 |---|---|
-| `202` | Angenommen, mit der ID des Auftrags. Ein Etikett, das der Hub nicht lesen kann (`grocy_label_invalid`) oder dessen Namensfeld nicht zu seiner Art passt (`grocy_label_mismatch`), antwortet ebenfalls mit `202`, mit einem fehlgeschlagenen Auftrag |
+| `202` | Angenommen. Die Antwort sagt in `outcome`, was aus dem Etikett wurde: `printed`, `parked` (es wartet im Eingang), `mixed` (eine Regel hat mehrere Etiketten gemacht, und sie gingen verschiedene Wege), `skipped` (eine Regel sagt, es nicht zu drucken), `duplicate` (dasselbe Etikett kam innerhalb von 10 Sekunden noch einmal) oder `rejected`. `item_ids` und `job_ids` nennen die Zeilen im Eingang und die Aufträge, die entstanden sind, und `job_id` ist der erste Auftrag oder `null`, wenn nichts sofort gedruckt wurde. Ein Etikett, das der Hub nicht lesen kann (`grocy_label_invalid`) oder dessen Namensfeld nicht zu seiner Art passt (`grocy_label_mismatch`), antwortet ebenfalls mit `202`, mit einem fehlgeschlagenen Auftrag |
 | `401` | `invalid_token`: Der Schlüssel fehlt, ist unbekannt, ausgeschaltet oder abgelaufen |
 | `403` | `insufficient_scope` (ein `read`-Schlüssel), `token_scope_too_wide` (ein `admin`-Schlüssel) oder `printer_not_allowed` (der Schlüssel darf den Drucker des Etiketts nicht nutzen) |
 | `413` | `body_too_large`: Der Inhalt ist größer als 1 MiB |
@@ -66,6 +68,32 @@ Drucker und Layout kommen aus der Zuordnung der Etikettenart unter **Einstellung
 | `503` | `grocy_label_disabled` (in den Einstellungen ausgeschaltet), `grocy_label_printer_unavailable` (der zugeordnete Drucker ist unbekannt oder ausgeschaltet), `grocy_label_sheet_type_unavailable` (ein Seitendrucker, dessen Bogentyp nicht gesetzt, unbekannt oder archiviert ist) oder kein Banddrucker eingeschaltet |
 
 Scheitert der Drucker nach der Antwort (keine Verbindung, kein Band), wird der Auftrag mit demselben Code als fehlgeschlagen markiert, den `POST /api/v1/print` antworten würde. Keine Antwort nennt einen Drucker.
+
+Ein Etikett, das eine Regel in den Eingang legt, erreicht den Drucker nie; Drucker, Band und Bogentyp werden erst geprüft, wenn jemand den Druck-Eingang druckt.
+
+## Das Webhook-Protokoll
+
+**Einstellungen > Webhook-Protokoll** (nur Admins) listet jeden Aufruf auf, den der Hub auf `POST /api/v1/webhook/grocy/label`, `/webhook/grocy` und `/webhook/spoolman` bekommen hat, dazu jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde. Abgewiesene Aufrufe stehen auch darin: ein falscher Schlüssel, ein zu großer Inhalt, der falsche Medientyp, ein Limit. Ein Aufruf, den eine Browsersitzung durch einen Klick macht, nicht.
+
+Jeder Eintrag hält fest, wann der Aufruf kam, die Route, die Adresse, von der er kam (so, wie der vertrauenswürdige Proxy sie dem Hub nennt), den User-Agent, welcher Schlüssel ihn signiert hat (sein Name, nie der Schlüssel), was der Hub geantwortet hat und warum, wie lange es dauerte, welche Regel entschieden hat und welche Zeilen im Eingang und Aufträge daraus entstanden sind. Der Endzustand einer Zeile oder eines Auftrags (gedruckt, entfernt, abgelaufen) kommt dazu, sobald sie abgeschlossen sind; du siehst also auch, was aus einem Etikett wurde, das es nicht mehr gibt. Du kannst nach Integration, Ergebnis oder Zeitraum filtern.
+
+Vom Inhalt speichert das Protokoll absichtlich wenig:
+
+- **Nur die Felder, die die Route kennt.** Alles andere im Inhalt wird verworfen und nur mitgezählt, nicht benannt. Ein Inhalt, den der Hub nicht lesen kann oder nicht annimmt, speichert gar keinen Inhalt, nur seine Größenklasse, den Inhaltstyp und den Fehlercode.
+- **Nie Geheimnisse.** Ein Feld namens `token`, `key`, `secret`, `signature` oder `password`, oder eines, das darauf endet, wird als `[redacted]` gespeichert. Auch das `token` in der Adresse von Grocys Etikettenaufruf ist `[redacted]`, jeder andere Query-Parameter wird verworfen, und alles in der Form eines Hub-Schlüssels wird zu `lh_pat_***`. Header werden nicht gespeichert, außer dem Inhaltstyp und dem User-Agent.
+- **Vom Inhaltstyp nur der Medientyp.** `application/json; charset=utf-8` wird als `application/json` gespeichert; Parameter fallen weg.
+- **Die Antwort wird gekürzt und geschwärzt gespeichert.** Die Antwort des Hubs wird mit derselben Schwärzung gespeichert, höchstens 2 KiB davon; eine Antwort über 32 KiB wird gar nicht gespeichert, weil sie sich nach dem Kürzen nicht mehr nach Feldnamen schwärzen lässt.
+- **Höchstens 32 KiB je Eintrag**, 2 KiB bei einem Aufruf eines unbekannten Absenders.
+
+Das Protokoll behält die letzten 14 Tage oder 2000 Einträge, je nachdem, was zuerst erreicht ist. Aufrufe ohne gültigen Schlüssel haben ein eigenes Limit von 500 Einträgen, damit eine Flut unbekannter Absender den Verlauf deiner eigenen nicht verdrängt. Damit eine solche Flut das Drucken nicht ausbremst, hält der Hub von einem Absender (einer IPv4-Adresse oder einem IPv6-/64-Präfix) höchstens 30 Aufrufe pro Minute ohne gültigen Schlüssel fest, über alle Absender zusammen höchstens 300; weitere werden genau wie bisher beantwortet, aber nicht aufgezeichnet, und das Protokoll zeigt am Ende der Minute einen Sammeleintrag („N unauthenticated calls not recorded“) dafür.
+
+Ein abgewiesenes `POST /api/v1/inbox/items`, das nur ein Sitzungs-Cookie, einen `Authorization`-Header oder den SSO-Header trägt, gilt als Verkehr des Browsers oder Proxys und wird nicht aufgezeichnet, weil der Hub diesen Headern nicht trauen kann, bevor die Anmeldung abgeschlossen ist. Wer keinen Schlüssel hat, kann also einen abgewiesenen Aufruf aus der Liste heraushalten, indem er so einen Header anhängt. Der Aufruf wird trotzdem im Sammeleintrag mitgezählt, die Menge bleibt also sichtbar; und einen Schlüssel kann man so nicht erraten, denn Hub-Schlüssel reisen nur im Header `X-Label-Hub-Key`, der immer aufgezeichnet wird.
+
+Die Liste folgt dem Hub live: Ändert sich eine Zeile oder ein Auftrag, lädt die Seite das Protokoll von selbst neu.
+
+**Diesen Aufruf wiederholen.** Wurde ein Grocy-Etikett abgewiesen, weil sein Drucker oder Bogentyp nicht verfügbar war, behebe das und nutze **Diesen Aufruf wiederholen**: Der gespeicherte Inhalt läuft mit den Regeln, wie sie jetzt gelten, noch einmal durch, als hätte Grocy ihn erneut geschickt, und eine Regel, die „jetzt drucken“ sagt, druckt. Das Ergebnis ist ein neuer Eintrag, der auf den alten zeigt. Es läuft mit deinen Admin-Rechten; der alte Schlüssel wird nie wieder gesendet. Ein Aufruf lässt sich wiederholen, bis eine Wiederholung durchgegangen ist, und nur, wenn sein Inhalt ganz gespeichert wurde. Ein Aufruf mit einem Schlüssel, der auf einzelne Drucker beschränkt ist, lässt sich nicht wiederholen.
+
+Dieselben Einträge gibt es in der API: `GET /api/v1/admin/webhook-calls`, `GET /api/v1/admin/webhook-calls/{id}` und `POST /api/v1/admin/webhook-calls/{id}/replay`, alle mit einem `admin`-Schlüssel.
 
 ## Hinter einem Proxy mit SSO
 

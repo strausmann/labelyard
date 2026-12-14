@@ -28,6 +28,11 @@ const apiDe = createOpenAPISidebarGroup();
 export default defineConfig({
   site: "https://labelyard.app",
   trailingSlash: "always",
+  // The page was called "Cart and bulk printing" before 1.9.0.
+  redirects: {
+    "/using/cart/": "/using/print-inbox/",
+    "/de/using/cart/": "/de/using/print-inbox/",
+  },
   integrations: [
     starlight({
       title: "Labelyard", description: "The self-hosted Label Printer Hub for all your labels",
@@ -70,7 +75,7 @@ export default defineConfig({
           { slug: "using/queue" },
           { slug: "using/notifications" },
           { slug: "using/scanning" },
-          { slug: "using/cart" },
+          { slug: "using/print-inbox" },
           { slug: "using/glossary" },
         ]),
         group("Admin", [

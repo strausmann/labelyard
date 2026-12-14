@@ -136,3 +136,44 @@ async def test_stop_ends_the_daily_loop_even_when_the_eviction_loop_died() -> No
     await task.stop(timeout_s=1.0)  # must not raise
     assert daily is not None and daily.done()
     assert task._task is None and task._evict_task is None
+
+
+@pytest.mark.asyncio
+async def test_cleanup_runs_the_inbox_expiry_each_cycle() -> None:
+    store = AsyncMock()
+    store.evict_terminal_older_than.return_value = 0
+    expiry = AsyncMock()
+    task = CleanupTask(
+        store=store, retention_days=30, interval=timedelta(seconds=99), inbox_expiry=expiry
+    )
+    await task.start()
+    await task.stop(timeout_s=1.0)
+    expiry.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_expiry_failure_is_logged_and_the_cleanup_loop_continues(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    store = AsyncMock()
+    store.evict_terminal_older_than.return_value = 0
+    purge = AsyncMock(return_value=0)
+    expiry = AsyncMock(side_effect=RuntimeError("detail that must stay out of the log"))
+    task = CleanupTask(
+        store=store,
+        retention_days=30,
+        interval=timedelta(seconds=99),
+        session_purge=purge,
+        inbox_expiry=expiry,
+    )
+    with caplog.at_level(logging.ERROR):
+        await task.start()
+        await task.stop(timeout_s=1.0)
+    store.evict_terminal_older_than.assert_awaited()
+    purge.assert_awaited()
+    expiry.assert_awaited()
+    assert "RuntimeError" in caplog.text
+    assert "detail that must stay out" not in caplog.text
+    assert task._task is None  # the loop ended by stop(), not by the failure

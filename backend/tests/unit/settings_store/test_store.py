@@ -78,6 +78,12 @@ def test_registry_has_exactly_the_specified_keys() -> None:
         "jobs.retention_days",
         "sheets.max_active",
         "sheets.max_active_per_type",
+        "inbox.max_items",
+        "inbox.expiry_days",
+        "inbox.expiry_warning_days",
+        "inbox.idempotency_days",
+        "inbox.max_image_mib",
+        "inbox.freshness",
         "integrations.grocy.label.enabled",
         "integrations.grocy.label.printer",
         "integrations.grocy.label.sheet_type",
@@ -510,3 +516,47 @@ async def test_describe_strips_userinfo_from_env_url(monkeypatch, store) -> None
 def test_key_constants_decode_to_32_bytes() -> None:
     assert len(KEY_A) == len(KEY_B) == 32
     assert base64.urlsafe_b64encode(KEY_A).decode().startswith("dGVzdC1z")
+
+
+_DEPRECATED_GROCY = [
+    "integrations.grocy.label.printer",
+    "integrations.grocy.label.sheet_type",
+    *(
+        f"integrations.grocy.label.{t}.{f}"
+        for t in ("product", "stock_entry", "chore", "battery", "recipe")
+        for f in ("content_type", "printer", "sheet_type")
+    ),
+]
+
+
+def test_only_the_enabled_switch_of_the_grocy_label_settings_is_not_deprecated() -> None:
+    live = [
+        k
+        for k, d in SETTINGS.items()
+        if k.startswith("integrations.grocy.label.") and not d.deprecated
+    ]
+    assert live == ["integrations.grocy.label.enabled"]
+    assert all(SETTINGS[k].deprecated for k in _DEPRECATED_GROCY)
+
+
+async def test_deprecated_keys_are_hidden_but_a_stored_value_never_becomes_an_unknown_key(
+    store, async_session_factory
+) -> None:
+    async with async_session_factory() as s:
+        s.add(AppSetting(key="integrations.grocy.label.printer", value_json=json.dumps("tape-a")))
+        s.add(AppSetting(key="integrations.grocy.label.enabled", value_json=json.dumps(True)))
+        await s.commit()
+    async with async_session_factory() as s:
+        await store.load(s)
+    shown = {v.key for v in store.describe()}
+    assert "integrations.grocy.label.enabled" in shown
+    assert not shown & set(_DEPRECATED_GROCY)
+    assert store.get("integrations.grocy.label.printer") == "tape-a"  # still read
+    assert store.stored("integrations.grocy.label.printer") == "tape-a"
+    assert (
+        store.stored("integrations.grocy.label.chore.printer") is None
+    )  # never stored: no default
+    # and it is still a known key: writing it is not "unknown_setting"
+    async with async_session_factory() as s:
+        await store.set_many(s, {"integrations.grocy.label.printer": "tape-b"})
+    assert store.get("integrations.grocy.label.printer") == "tape-b"

@@ -29,8 +29,18 @@ A severity is always a shape and a word, never only a colour. The bell's name fo
 - **A failed job that you retried successfully** stays in the list as information ("failed, printed on retry") and is no longer an error. This also holds for a chain of retries that ends in a finished job.
 - **Printers** while the condition lasts: offline, a problem, stopped, paused, another device at the address, a status that is stale or not monitored, a supply that is low or empty. The time shown is the moment this browser first saw it.
 - **Sheets** with unconfirmed cells, while there are any.
+- **The print inbox**, see below.
 
 A tape printer's condition is one entry per thing it reports, in words ("Cover open — close it to print", "No tape or paper — load it to print"). An open cover is a warning while nothing waits to print, and a problem once a job waits or a print was refused because of it. Entries for a printer's condition go by themselves when the condition ends.
+
+## The print inbox
+
+Two entries come from the [print inbox](/using/print-inbox/), and both open it:
+
+- **"N labels wait in the print inbox"** (information) counts the labels that other apps parked there, for example from Grocy. Labels you added yourself by hand do not count: you know about those. A new count is a new entry, so it shows as unread again.
+- **"N labels expire in 3 days or less"** (warning) appears when lines are about to be removed. The number of days is the setting **Warn before removal**, 3 by default.
+
+When lines are removed because they expired, the hub leaves a one-time notice, **N labels expired and were removed**, so a line never disappears without a trace.
 
 ## Mark as read, clear, dismiss
 

@@ -33,6 +33,7 @@ from app.models.api_key import ApiKey
 from app.models.job import Job
 from app.models.print_batch import PrintBatch
 from app.models.printer import Printer
+from app.models.rules import IntegrationPrintDefault
 from app.printer_backends.exceptions import (
     ContentTypeDataMismatchError,
     MediaTypeMismatchError,
@@ -59,7 +60,7 @@ from tests.helpers.routes import iter_api_routes
 pytestmark = pytest.mark.asyncio
 
 PRINTING = re.compile(
-    r"^/api/v1/(print(/|$)|render/|printers/\{printer_id\}/(test-print|calibration/)|webhook/"
+    r"^/api/v1/(print(/|$)|render/|inbox/print/|printers/\{printer_id\}/(test-print|calibration/)|webhook/"
     r"|batches/\{batch_id\}/(continue|reprint)|jobs/\{job_id\}/retry"
     # #350: a new sheet's ID-only or back-side job, the code on the back, the loading test page
     r"|sheets$|sheets/\{code\}/back-side$"
@@ -141,6 +142,8 @@ class Hub:
     job_id: UUID
     sheet_code: str = ""
     """A ``back_side`` 3490 sheet (#350): the ``{code}`` of the sheet routes."""
+    line_id: UUID | None = None
+    """A parked inbox line: what ``/inbox/print`` claims before it reaches the queue."""
 
 
 @pytest_asyncio.fixture
@@ -176,6 +179,17 @@ async def hub(app_with_fake_auth: Any) -> AsyncIterator[Hub]:
             [
                 batch,
                 job,
+                # P3: Grocy's preset default parks in the inbox; these cases exercise the
+                # print-now path, so the default is "print now on the tape printer".
+                IntegrationPrintDefault(
+                    integration="grocy",
+                    decision={
+                        "target": "print_now",
+                        "printer": SLUG,
+                        "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+                    },
+                    version=1,
+                ),
                 ApiKey(
                     name="guard-print",
                     key_hash=bcrypt.hashpw(PRINT_KEY.encode(), bcrypt.gensalt(rounds=4)).decode(),
@@ -210,7 +224,9 @@ async def hub(app_with_fake_auth: Any) -> AsyncIterator[Hub]:
                 note=None,
                 actor="guard",
             )
-        yield Hub(client, inner, *ids, sheet_code=sheet.code)
+        from tests.integration.api.inbox_support import seed_line
+
+        yield Hub(client, inner, *ids, sheet_code=sheet.code, line_id=await seed_line("Guard"))
     _rate_limiter.clear()
     verifier_cache.clear()
     get_settings.cache_clear()
@@ -232,6 +248,8 @@ class Case:
     body: dict[str, Any] | None = None
     sync: bool = False
     headers: dict[str, str] | None = None
+    body_of: Callable[[Hub], dict[str, Any]] | None = None
+    """A body that needs the hub's ids (``body`` is static)."""
 
     def url(self, hub: Hub) -> str:
         return (
@@ -265,6 +283,10 @@ MATRIX = [
          "c", {"items": [_LABEL]}),
     Case("test-print", "/api/v1/printers/{printer_id}/test-print",
          "app.services.print_service.PrintService.submit_test_label", "d"),
+    # P3: the inbox print claims a line, then dispatches like the batch route.
+    Case("inbox-print", "/api/v1/inbox/print/{printer_key}",
+         "app.api.routes.inbox_print.dispatch_batch", "c",
+         body_of=lambda hub: {"items": [{"id": str(hub.line_id), "version": 1}]}),
     # #350: the routes the global handlers answer (top-level problem).
     Case("sheet-create", "/api/v1/sheets",
          "app.sheets.print_service.create_sheet_with_id_label", "dt",
@@ -319,7 +341,8 @@ def _raise_on(monkeypatch: pytest.MonkeyPatch, case: Case, exc: Exception) -> No
 
 
 async def _post(hub: Hub, case: Case) -> Any:
-    return await hub.client.post(case.url(hub), json=case.body, headers=case.headers)
+    body = case.body_of(hub) if case.body_of else case.body
+    return await hub.client.post(case.url(hub), json=body, headers=case.headers)
 
 
 def _code(case: Case, cls: type[Exception], body: dict[str, Any]) -> str:

@@ -15,6 +15,8 @@ export interface FieldSpec {
   label: string;
   description?: string;
   choiceLabels?: Record<string, string>;
+  /** One short explanation per choice of an enum: all of them are listed under the field, the current one marked. */
+  choiceHelp?: Record<string, string>;
 }
 
 /** A plain settings form: some fields, one Save that sends only what changed. */
@@ -46,7 +48,7 @@ export function SectionForm({ views, fields }: { views: SettingView[]; fields: F
       {fields.map((field) => {
         const view = views.find((v) => v.key === field.key);
         if (!view) return null;
-        return (
+        const control = (
           <SettingField
             key={field.key}
             view={view}
@@ -59,6 +61,29 @@ export function SectionForm({ views, fields }: { views: SettingView[]; fields: F
               draft.set(field.key, value);
             }}
           />
+        );
+        if (!field.choiceHelp) return control;
+        const current = String(draft.valueOf(field.key));
+        return (
+          <div key={field.key} className="flex flex-col gap-3 md:col-span-2">
+            {control}
+            <ul aria-label={t`What each choice does`} className="flex flex-col gap-2 text-small text-ink-2">
+              {Object.entries(field.choiceHelp).map(([choice, help]) => (
+                // Not by colour alone: the current choice also carries a bar and the words "Current choice".
+                <li
+                  key={choice}
+                  data-current={choice === current || undefined}
+                  aria-current={choice === current || undefined}
+                  className={choice === current ? "border-l-2 border-accent pl-2 text-ink" : "border-l-2 border-transparent pl-2"}
+                >
+                  <strong className="font-bold">{field.choiceLabels?.[choice] ?? choice}</strong>
+                  {choice === current ? <span className="font-bold">{` (${t`Current choice`})`}</span> : null}
+                  {": "}
+                  {help}
+                </li>
+              ))}
+            </ul>
+          </div>
         );
       })}
       </div>

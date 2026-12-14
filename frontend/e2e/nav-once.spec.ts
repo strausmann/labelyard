@@ -58,8 +58,10 @@ test.describe.serial("navigation layout: each entry once, one sidebar scroller (
         await expect(page.getByRole("navigation", { name: wide ? "Main" : "Tabs" })).toBeVisible();
         expect(await page.locator('nav[aria-label="Main"]').count(), path).toBe(1);
         expect(await page.locator('nav[aria-label="Tabs"]').count(), path).toBe(1);
+        // The entries of the integrations arrive with the settings: wait for the complete sidebar instead of counting
+        // while it is still filling (it flaked once at 1138 px with only four entries).
+        await expect.poll(async () => Object.keys(await linkCounts(page, "Main")).sort(), { message: path }).toEqual([...SIDEBAR].sort());
         const sidebar = await linkCounts(page, "Main");
-        expect(Object.keys(sidebar).sort(), path).toEqual([...SIDEBAR].sort());
         for (const name of SIDEBAR) expect(sidebar[name], `${path}: ${name}`).toBe(1);
         const tabs = await linkCounts(page, "Tabs");
         for (const name of TABS) expect(tabs[name], `${path}: ${name}`).toBe(1);

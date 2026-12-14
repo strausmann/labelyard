@@ -169,8 +169,9 @@ async def sign_in(
             db, source="bootstrap", scope="admin", api_key_id=None, allowed_printer_ids=[]
         )
     else:
-        ctx = await _validate_api_key(db, body.key, "read", client_ip)
-        if ctx.scope == "read":
+        # Validate at the lowest scope so an inbox-only key reaches scope_too_low below.
+        ctx = await _validate_api_key(db, body.key, "inbox", client_ip)
+        if ctx.scope in ("inbox", "read"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={

@@ -218,7 +218,7 @@ def test_cli_scopes_match_the_auth_scopes() -> None:
     from app import cli
     from app.auth.dependencies import _SCOPE_ORDER
 
-    assert cli._SCOPES == _SCOPE_ORDER
+    assert cli._SCOPES is _SCOPE_ORDER
 
 
 def test_cli_help_works_without_settings() -> None:

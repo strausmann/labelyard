@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
 import type { LayoutOptions } from "../layout/ql";
-import { isSpoolLabel, spoolLineContentType } from "./apps";
+import { useCartLines, useInboxMutations } from "../inbox/api";
+import { migrateOnFirstLoad } from "../inbox/migrate";
+import { isSpoolLabel } from "./apps";
 
 export type BatchRead = components["schemas"]["BatchRead"];
 export type BatchResponse = components["schemas"]["BatchResponse"];
@@ -25,117 +27,12 @@ export interface CartItem {
 /** Which entry of the cart: the same id can exist in two apps (Snipe-IT asset 7, Spoolman spool 7). */
 export type CartKey = Pick<CartItem, "app" | "id">;
 
-export const CART_KEY = "lph.cart";
 export const MAX_COPIES = 10;
 
 /** A line as a print took it: the key and the copies that were sent (labels, for a sheet print as well). */
 export type SubmittedLine = CartKey & Pick<CartItem, "copies">;
 
-const sameItem = (a: CartKey, b: CartKey) => a.app === b.app && a.id === b.id;
 export const clampCopies = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
-
-function isItem(value: unknown): value is CartItem {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    (v.app === "snipeit" || v.app === "grocy" || v.app === "spoolman") &&
-    typeof v.id === "string" &&
-    typeof v.name === "string" &&
-    typeof v.content_type === "string" &&
-    typeof v.copies === "number"
-  );
-}
-
-/* The cart is a per-browser convenience: storage may be missing, full or hold junk. */
-function readStored(): CartItem[] | null {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(CART_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter(isItem).map((i) => ({ ...i, content_type: spoolLineContentType(i.app, i.content_type), copies: clampCopies(i.copies) })) : null;
-  } catch {
-    return null;
-  }
-}
-const read = (): CartItem[] => readStored() ?? [];
-
-let items: CartItem[] = read();
-/** Set when a write failed: storage then holds an older cart than the memory copy, so the memory copy wins until a write succeeds. */
-let storageBroken = false;
-const listeners = new Set<() => void>();
-
-function commit(next: CartItem[]): void {
-  items = next;
-  try {
-    localStorage.setItem(CART_KEY, JSON.stringify(next));
-    storageBroken = false;
-  } catch {
-    /* keep the in-memory cart; it just will not survive a reload */
-    storageBroken = true;
-  }
-  listeners.forEach((l) => l());
-}
-
-/**
- * The cart as it is stored right now. The in-memory copy only follows the asynchronous `storage` event, so
- * another tab may have written since. Unreadable or corrupt storage falls back to the in-memory cart.
- */
-const current = (): CartItem[] => (storageBroken ? items : (readStored() ?? items));
-
-/** Every change of the cart goes through here: it starts from the stored cart, never from the possibly stale copy. */
-function mutate(fn: (stored: CartItem[]) => CartItem[]): void {
-  commit(fn(current()));
-}
-
-/** Takes the cart from storage again (another tab changed it; tests use it to simulate a fresh page). */
-export function reloadCart(): void {
-  // While a write is failing the memory copy is the newer one; storage would only bring the older cart back.
-  if (storageBroken) return;
-  items = read();
-  listeners.forEach((l) => l());
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === CART_KEY || event.key === null) reloadCart();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-const getSnapshot = () => items;
-
-function add(item: CartItem): void {
-  const copies = clampCopies(item.copies);
-  mutate((stored) =>
-    stored.some((i) => sameItem(i, item))
-      ? stored.map((i) => (sameItem(i, item) ? { ...i, copies: clampCopies(i.copies + copies) } : i))
-      : [...stored, { ...item, copies }],
-  );
-}
-
-const remove = (key: CartKey): void => mutate((stored) => stored.filter((i) => !sameItem(i, key)));
-/**
- * Takes out what was submitted, no more: a line another tab raised meanwhile keeps the copies that were never sent.
- * A line left with nothing (or less, when it was lowered meanwhile) goes; the rest is clamped like `setCopies`.
- */
-const removeItems = (list: readonly SubmittedLine[]): void =>
-  mutate((stored) =>
-    stored.flatMap((i) => {
-      const sent = list.filter((s) => sameItem(s, i)).reduce((sum, s) => sum + s.copies, 0);
-      if (sent === 0) return [i];
-      const left = i.copies - sent;
-      return left <= 0 ? [] : [{ ...i, copies: clampCopies(left) }];
-    }),
-  );
-/** Empties the cart whatever is stored: that is what the user asked for, so it needs no reconciling. */
-const clear = (): void => commit([]);
-const setCopies = (key: CartKey, copies: number): void =>
-  mutate((stored) => stored.map((i) => (sameItem(i, key) ? { ...i, copies: clampCopies(copies) } : i)));
-const setContentType = (key: CartKey, contentType: ContentType): void =>
-  mutate((stored) => stored.map((i) => (sameItem(i, key) ? { ...i, content_type: contentType } : i)));
 
 /** The body item the batch endpoint takes: the server looks the item up again when it prints. */
 export const toBatchItem = (item: CartItem, layout?: LayoutOptions) => ({
@@ -153,6 +50,20 @@ export function submitBatch(printerKey: string, list: CartItem[], layout?: Layou
   });
 }
 
+/**
+ * The batch was accepted (the labels are queued), but the lines could not be taken out of the print inbox afterwards.
+ * They stay there and would print again: the page says so instead of hiding it.
+ */
+export class TakeOutError extends Error {
+  /** The accepted batch, or null when its status could not be read either. */
+  readonly batch: BatchRead | null;
+  constructor(batch: BatchRead | null, cause: unknown) {
+    super("The batch was sent, but its lines could not be taken out of the print inbox.", { cause });
+    this.name = "TakeOutError";
+    this.batch = batch;
+  }
+}
+
 /** The labels are queued but their status could not be read: the cart is already empty. */
 export class BatchStatusError extends Error {
   readonly batchId: string;
@@ -165,37 +76,73 @@ export class BatchStatusError extends Error {
 
 export interface Cart {
   items: CartItem[];
-  add(item: CartItem): void;
-  remove(key: CartKey): void;
-  /** Takes out the copies a print took; copies or lines added meanwhile stay. */
-  removeItems(list: readonly SubmittedLine[]): void;
-  setCopies(key: CartKey, copies: number): void;
+  /** Puts one more of the item into the print inbox (a fresh idempotency key per call: two clicks are two copies). */
+  add(item: CartItem): Promise<void>;
+  remove(key: CartKey): Promise<void>;
+  /** Takes out the lines a print took; lines added meanwhile stay. */
+  removeItems(list: readonly SubmittedLine[]): Promise<void>;
+  setCopies(key: CartKey, copies: number): Promise<void>;
   /** What one line prints (#383): its layout, as the item view picks it. */
-  setContentType(key: CartKey, contentType: ContentType): void;
-  clear(): void;
-  /** Sends every item as ONE batch to the printer. The cart empties only once the server accepted it. */
+  setContentType(key: CartKey, contentType: ContentType): Promise<void>;
+  clear(): Promise<void>;
+  /** Sends every item as ONE batch to the printer. The lines leave the inbox only once the server accepted it. */
   print(printerKey: string, layout?: LayoutOptions): Promise<BatchRead>;
 }
 
+/**
+ * The print inbox as the old cart: the lines that came from an integration, in the cart's shape, so the pages that
+ * only add, count or print keep their calls. The state lives on the server (`useInbox`); nothing is kept in the browser.
+ */
 export function useCart(): Cart {
-  const shown = useSyncExternalStore(subscribe, getSnapshot);
+  const lines = useCartLines();
+  const mutations = useInboxMutations();
   const client = useQueryClient();
-  const print = useCallback(
-    async (printerKey: string, layout?: LayoutOptions): Promise<BatchRead> => {
-      const sending = current();
-      if (sending.length === 0) throw new Error("The cart is empty.");
-      const accepted = await submitBatch(printerKey, sending, layout);
-      // Only now: a rejected batch leaves the cart as it was. Items added meanwhile stay.
-      removeItems(sending);
-      watchBatch("cart", accepted);
-      void client.invalidateQueries({ queryKey: ["jobs"] });
-      try {
-        return await apiFetch<BatchRead>(`/api/v1/batches/${encodeURIComponent(accepted.batch_id)}`);
-      } catch (error) {
-        throw new BatchStatusError(accepted.batch_id, error);
-      }
-    },
-    [client],
-  );
-  return { items: shown, add, remove, removeItems, setCopies, setContentType, clear, print };
+  const items = lines.map((l) => l.item);
+  // `print` reads the inbox as it is when it runs, not as it was when this render made the function: a line another
+  // device added in between is then printed and taken out with the rest, and a line it removed is not printed.
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
+  // The first page that uses the cart moves a browser's old local cart into the inbox (once per page load).
+  useEffect(() => {
+    migrateOnFirstLoad(client);
+  }, [client]);
+
+  const removeItems = (list: readonly SubmittedLine[]) => mutations.takeOut(list);
+  const print = async (printerKey: string, layout?: LayoutOptions): Promise<BatchRead> => {
+    const items = latest.current;
+    if (items.length === 0) throw new Error("The print inbox is empty.");
+    const accepted = await submitBatch(printerKey, items, layout);
+    // Only now: a rejected batch leaves the inbox as it was. Lines added meanwhile stay.
+    let takeOutError: unknown = null;
+    try {
+      await removeItems(items);
+    } catch (error) {
+      takeOutError = error;
+    }
+    watchBatch("cart", accepted);
+    void client.invalidateQueries({ queryKey: ["jobs"] });
+    let batch: BatchRead | null = null;
+    let statusError: unknown = null;
+    try {
+      batch = await apiFetch<BatchRead>(`/api/v1/batches/${encodeURIComponent(accepted.batch_id)}`);
+    } catch (error) {
+      statusError = error;
+    }
+    if (takeOutError !== null) throw new TakeOutError(batch, takeOutError);
+    if (batch === null) throw new BatchStatusError(accepted.batch_id, statusError);
+    return batch;
+  };
+  return {
+    items,
+    add: mutations.add,
+    remove: (key) => mutations.remove(key),
+    removeItems,
+    setCopies: (key, copies) => mutations.setCopies(key, copies),
+    setContentType: (key, type) => mutations.setLayout(key, type),
+    // Only the lines this page lists: manual, image and parked lines are not shown here yet, so they are not its to remove.
+    clear: () => mutations.removeMany(items.map(({ app, id }) => ({ app, id }))),
+    print,
+  };
 }

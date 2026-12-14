@@ -33,6 +33,9 @@ from app.schemas.settings_api import SettingView
 from app.security.secret_box import SecretBox, UndecryptableSecret, secret_box_from_settings
 from app.settings_store.registry import (
     ALWAYS_LOCKED,
+    INBOX_EXPIRY_KEY,
+    INBOX_INT_RANGES,
+    INBOX_WARNING_KEY,
     INTEGRATIONS,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
@@ -131,6 +134,10 @@ def _validate(d: SettingDef, value: Any) -> Any:
             )
         if d.key in _SHEET_CAP_KEYS and not 1 <= value <= MAX_ACTIVE_LIMIT:
             raise bad(f"must be between 1 and {MAX_ACTIVE_LIMIT}")
+        if d.key in INBOX_INT_RANGES:
+            low, high = INBOX_INT_RANGES[d.key]
+            if not low <= value <= high:
+                raise bad(f"must be between {low} and {high}")
         return value
     if kind == "float":
         if isinstance(value, bool) or not isinstance(value, int | float):
@@ -261,6 +268,14 @@ class SettingsStore:
             return self._env_raw(d)
         return self._values.get(key, d.default)
 
+    def stored(self, key: str) -> Any:
+        """The value stored for ``key``, ``None`` when none is: no default, no environment.
+
+        For readers that must tell "never set" from "set to the default" (the Grocy label
+        migration, ``app.inbox.legacy_grocy``).
+        """
+        return self._values.get(key)
+
     def _secret_value(self, key: str) -> str:
         """Plaintext of a secret, only if it may be sent to the effective URL (S1/S2)."""
         d = SETTINGS[key]
@@ -291,6 +306,8 @@ class SettingsStore:
     def describe(self) -> list[SettingView]:
         views: list[SettingView] = []
         for key, d in SETTINGS.items():
+            if d.deprecated:
+                continue  # registered and still read, but no longer offered
             locked = self.is_locked(key)
             if d.kind == "secret":
                 is_set = bool(self._env_raw(d)) if locked else key in self._secret_present
@@ -393,6 +410,27 @@ class SettingsStore:
 
     # -- writing ------------------------------------------------------------
 
+    def _check_inbox_warning_below_expiry(self, clean: dict[str, Any]) -> None:
+        """The warning must come before the expiry, judged on the effective values.
+
+        ``_validate`` sees one value, so the cross-key rule lives here. A key reset to ``None``
+        counts as its default; a key not in this save keeps its current effective value. The
+        message names the two keys and no value.
+        """
+        if INBOX_EXPIRY_KEY not in clean and INBOX_WARNING_KEY not in clean:
+            return
+
+        def effective(key: str) -> int:
+            if key in clean:
+                return int(SETTINGS[key].default if clean[key] is None else clean[key])
+            return int(self.get(key))
+
+        if effective(INBOX_WARNING_KEY) >= effective(INBOX_EXPIRY_KEY):
+            raise InvalidSettingValueError(
+                f"{INBOX_WARNING_KEY} must be less than {INBOX_EXPIRY_KEY}",
+                keys=[INBOX_EXPIRY_KEY, INBOX_WARNING_KEY],
+            )
+
     async def set_many(self, session: AsyncSession, values: dict[str, Any]) -> None:
         unknown = [k for k in values if k not in SETTINGS]
         if unknown:
@@ -408,6 +446,8 @@ class SettingsStore:
                 clean[key] = None  # reset to default
             else:
                 clean[key] = _validate(d, value)
+
+        self._check_inbox_warning_below_expiry(clean)
 
         # A secret goes only to the URL it was saved with; only the secrets that are sent
         # (Spoolman: the active auth mode, taken from this call or the stored value) count.

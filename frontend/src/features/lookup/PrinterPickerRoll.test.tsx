@@ -4,12 +4,11 @@
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
-import { mockApi, pngResponse, PRINTER_A, PRINTER_B, status } from "../test-api";
-import { reloadCart } from "./cart";
+import { mockApi, pngResponse, PRINTER_A, PRINTER_B, status, seedCart } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -64,12 +63,11 @@ describe("the printer picker with a die-cut roll (#391)", () => {
   });
 
   it("the cart disables its print button too", async () => {
-    localStorage.setItem("lph.cart", JSON.stringify([{ app: "snipeit", id: "42", name: "Cordless drill", content_type: "qr_two_lines", copies: 1 }]));
-    reloadCart();
+    seedCart([{ app: "snipeit", id: "42", name: "Cordless drill", content_type: "qr_two_lines", copies: 1 }]);
     mockApi({ ...routes(DIE_CUT), "POST /api/v1/print/check": [] });
-    await renderApp({ path: "/cart" });
+    await renderApp({ path: "/inbox" });
     const option = await screen.findByRole("option", { name: /Workshop.*Unsupported roll loaded/ });
     expect(option).toBeDisabled();
-    expect(await screen.findByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Print 1 of 1 label" })).toBeDisabled();
   });
 });

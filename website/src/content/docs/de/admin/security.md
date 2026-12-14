@@ -5,14 +5,15 @@ description: Was Labelyard schützt, was nicht, das Zugriffsprotokoll für Crowd
 
 ## Was der Hub schützt
 
-- **Jeder API-Aufruf und jede Seite verlangt eine Anmeldung**, mit einem API-Schlüssel oder über einen vertrauenswürdigen SSO-Proxy (siehe [Benutzer und SSO](/de/admin/users-and-sso/)). Bereiche (`read`, `print`, `admin`) und Druckerlisten je Schlüssel begrenzen, was ein Schlüssel darf.
+- **Jeder API-Aufruf und jede Seite verlangt eine Anmeldung**, mit einem API-Schlüssel oder über einen vertrauenswürdigen SSO-Proxy (siehe [Benutzer und SSO](/de/admin/users-and-sso/)). Bereiche (`inbox`, `read`, `print`, `admin`) und Druckerlisten je Schlüssel begrenzen, was ein Schlüssel darf.
 - **Schlüssel werden als bcrypt-Hash gespeichert.** Im Klartext siehst du sie nur einmal, beim Anlegen.
 - **Gespeicherte Geheimnisse sind verschlüsselt**, mit `LABELYARD_SECRET_KEY` (32 Bytes): die API-Schlüssel der Integrationen, das Spoolman-Passwort und der Spoolman-Header-Wert sowie die SNMP-Community der Banddrucker. Ohne den Schlüssel können sich Integrationen nicht anmelden, und Banddrucker bleiben „Nicht angebunden“.
 - **Geheimnisse bleiben aus Protokollen, Fehlermeldungen und Seiten heraus.** Die Weboberfläche zeigt ein gespeichertes Geheimnis als gespeichert an, nie seinen Wert.
 - **Browsersitzungen sind gegen CSRF geschützt.** Mit einer `https`-Adresse sind die Sitzungs-Cookies `Secure` und tragen das Präfix `__Host-`; ändernde Anfragen müssen vom eingestellten Origin kommen.
 - **Proxy-Header zählen nur mit dem Vertrauens-Token,** und weitergereichte Client-Adressen nur vom einen Proxy in `FORWARDED_ALLOW_IPS`.
 - **Anmeldeversuche sind begrenzt**, je Client-Adresse, und jeder API-Schlüssel hat sein eigenes Ratenlimit.
-- **Webhooks brauchen einen eigenen Schlüssel** (`X-API-Key`, mindestens 32 Zeichen).
+- **Webhook-Aufrufe werden protokolliert, ohne ihre Geheimnisse.** Das [Webhook-Protokoll](#webhook-protokoll) hält jeden Aufruf eines Webhooks und jedes Hinzufügen zum Druck-Eingang mit einem Schlüssel fest, auch abgewiesene.
+- **Der Druck-Eingang behandelt, was andere Apps schicken, als nicht vertrauenswürdigen Text.** Namen und Zeilen von Grocy und anderen Apps erscheinen als reiner Text, nie als Link oder Markup, und gelangen nie in Ereignisse oder Metriken.
 - **Der Container läuft nicht als root**, sondern als Benutzer mit der UID 1000.
 
 ## Wogegen er nicht schützt
@@ -121,6 +122,17 @@ Was die mitgelieferten Szenarien der Sammlung zählen (geprüft mit `crowdsecuri
 Die beiden Brute-Force-Szenarien stehen in der [Datei `http-generic-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) der [Sammlung `base-http-scenarios`](https://github.com/crowdsecurity/hub/blob/master/collections/crowdsecurity/base-http-scenarios.yaml); sie zählen nur `POST`. Ein abgewiesenes `GET` zählt bei `http-probing`, wenn die Antwort `403` ist, und gar nicht, wenn sie `401` ist. Kein mitgeliefertes Szenario zählt `429`: Auf zu viele Aufrufe antworten weiter die Ratenbegrenzungen des Hubs. `crowdsecurity/nginx-req-limit-exceeded` aus der Sammlung liest das Fehlerprotokoll von nginx, nicht dieses Zugriffsprotokoll, und greift hier nicht.
 
 Die Szenarien können auch deine eigenen Nutzer treffen: Ein Browser mit abgelaufener Sitzung schickt womöglich mehrere `POST`-Anfragen hintereinander, die mit `401` antworten, und ein reger Tab der Weboberfläche schickt viele `GET`-Anfragen. Nimm die Bereiche, aus denen deine Nutzer kommen, in die Ausnahmeliste oben auf, und behalte in den ersten Tagen nach dem Einschalten `cscli decisions list` im Blick.
+
+## Webhook-Protokoll
+
+Der Hub führt Buch über jeden Aufruf von `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` und über jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde, damit du siehst, was eine App geschickt hat und was der Hub damit getan hat. Abgewiesene Aufrufe stehen ebenfalls darin, mit dem Status, den der Hub geantwortet hat. Nur Admins können es lesen, unter **Einstellungen > Webhook-Protokoll** (siehe [Webhooks](/de/integrations/webhooks/#das-webhook-protokoll)).
+
+Was es aufbewahrt und was nie:
+
+- **Nie einen Schlüssel oder ein Token.** Ein Aufruf wird über Name und ID des Schlüssels zugeordnet, nicht über seinen Wert. Header werden nicht gespeichert, außer dem Inhaltstyp und dem User-Agent. Ein Feld namens `token`, `key`, `secret`, `signature` oder `password` (oder eines, das darauf endet) wird zu `[redacted]`, das `token` in Grocys Adresse wird zu `[redacted]`, andere Query-Parameter werden verworfen, und alles, was wie ein Hub-Schlüssel aussieht, wird als `lh_pat_***` gespeichert.
+- **Nur die Felder, die die Route kennt.** Gespeichert wird der Inhalt, gekürzt auf die Felder, die die Route deklariert; jedes andere Feld wird verworfen und gezählt, nicht benannt. Ein Inhalt, der sich nicht lesen lässt oder nicht angenommen wird, speichert keinen Inhalt, nur seine Größenklasse, seinen Inhaltstyp und den Fehlercode. Ein Aufruf, der abgewiesen wurde, bevor sein Inhalt gelesen war, speichert gar keinen Inhalt.
+- **Klein und kurzlebig.** Höchstens 32 KiB Inhalt je Aufruf, 2 KiB bei einem Absender, den der Hub nicht kennt. Das Protokoll behält 14 Tage oder 2000 Aufrufe, je nachdem, was zuerst erreicht ist; Aufrufe ohne gültigen Schlüssel haben ein eigenes Limit von 500, damit eine Flut anonymer Aufrufe deinen eigenen Verlauf nicht verdrängt. Von einem Absender (einer IPv4-Adresse oder einem IPv6-/64-Präfix) hält der Hub höchstens 30 Aufrufe pro Minute ohne gültigen Schlüssel fest, über alle Absender zusammen höchstens 300; weitere werden wie üblich beantwortet, aber nur gezählt, und ein Sammeleintrag je Minute steht für sie, damit eine anonyme Flut das Drucken nicht aufhält.
+- **Das Wiederholen ist nur für Admins und sendet keinen Schlüssel erneut.** Ein abgewiesenes Grocy-Etikett lässt sich noch einmal durch die aktuellen Regeln schicken; es läuft mit den eigenen Rechten des Admins.
 
 ## Eine Lücke melden
 

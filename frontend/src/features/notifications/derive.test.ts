@@ -7,7 +7,7 @@ import { job, PAGE_PRINTER, pageStatus, PRINTER_A, PRINTER_B, status } from "../
 import type { Job, Printer, PrinterStatus } from "../printers/api";
 import type { SheetSummary } from "../sheets/api";
 import { EMPTY_STATE, trackFirstSeen } from "./store";
-import { deriveNotices, deriveNotifications, deriveUpdate, mergeFeed, type SheetTypeNotice } from "./derive";
+import { deriveNotices, deriveNotifications, deriveUpdate, mergeFeed, type InboxInput, type SheetTypeNotice } from "./derive";
 
 const NOW = Date.parse("2026-11-14T12:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -29,6 +29,7 @@ interface Input {
   sheets?: SheetSummary[];
   firstSeen?: Record<string, string>;
   refusals?: Record<string, { title: string }>;
+  inbox?: InboxInput;
 }
 const run = (i: Input = {}) =>
   deriveNotifications({ jobs: [], printers: [], statuses: {}, sheets: [], firstSeen: {}, now: NOW, ...i });
@@ -535,5 +536,85 @@ describe("deriveNotifications: a roll the hub cannot print on (#391)", () => {
 
   it("says nothing for a stale status", () => {
     expect(rollEntries({ printers: [A], statuses: { [A.id]: okStatus(A, { ...DIE_CUT, stale: true }) } })).toEqual([]);
+  });
+});
+
+const inboxOf = (over: { lines?: number; labels?: number; waiting?: number; expiring?: number; warningDays?: number } = {}): InboxInput => ({
+  summary: {
+    lines: over.lines ?? 3,
+    labels: over.labels ?? 12,
+    waiting: over.waiting ?? 0,
+    expiring_soon: { count: 1, labels: over.expiring ?? 0 },
+  },
+  limits: { max_items: 500, expiry_days: 30, warning_days: over.warningDays ?? 3 },
+});
+
+describe("deriveNotifications: the print inbox (P3-11, M9, M14)", () => {
+  it("waiting counts labels of non-ui lines, not lines", () => {
+    // 3 lines, 12 labels in all, 7 of them parked by other apps: the entry says 7.
+    const [entry, ...rest] = run({ inbox: inboxOf({ lines: 3, labels: 12, waiting: 7 }) });
+    expect(rest).toEqual([]);
+    expect(entry).toEqual({
+      id: "inbox:waiting:7",
+      severity: "info",
+      kind: "inbox",
+      textKey: "inbox.waiting",
+      values: { count: "7" },
+      at: new Date(NOW).toISOString(),
+      target: { to: "/inbox", params: {} },
+    });
+  });
+
+  it("expiring entry uses the summary and names the warning days", () => {
+    const [entry, ...rest] = run({ inbox: inboxOf({ expiring: 2, warningDays: 5 }) });
+    expect(rest).toEqual([]);
+    expect(entry).toMatchObject({
+      id: "inbox:expiring:2",
+      severity: "warning",
+      kind: "inbox",
+      textKey: "inbox.expiring",
+      values: { count: "2", days: "5", expiryDays: "30" },
+      target: { to: "/inbox", params: {} },
+    });
+  });
+
+  it("a changed count is a new entry, an unchanged one keeps its first-seen time", () => {
+    const seen = minutesAgo(90);
+    const [same] = run({ inbox: inboxOf({ waiting: 7 }), firstSeen: { "inbox:waiting:7": seen } });
+    expect(same?.at).toBe(seen);
+    const [changed] = run({ inbox: inboxOf({ waiting: 8 }), firstSeen: { "inbox:waiting:7": seen } });
+    expect(changed?.id).toBe("inbox:waiting:8");
+    expect(changed?.at).toBe(new Date(NOW).toISOString());
+  });
+
+  it("nothing waiting and nothing expiring is no entry, and a missing summary is none either", () => {
+    expect(run({ inbox: inboxOf() })).toEqual([]);
+    expect(run()).toEqual([]);
+  });
+
+  it("first-seen tracking keeps and forgets inbox entries by their kind", () => {
+    const entries = run({ inbox: inboxOf({ waiting: 7 }) });
+    const tracked = trackFirstSeen({ ...EMPTY_STATE, firstSeen: { "inbox:waiting:6": minutesAgo(5) } }, entries, ["inbox"]);
+    expect(Object.keys(tracked.firstSeen)).toEqual(["inbox:waiting:7"]);
+  });
+
+  it("an expired notice becomes an entry with its count, linking to /inbox", () => {
+    const [entry] = deriveNotices([
+      { id: "inbox-expired:2026-11-14T03:10:00+00:00", kind: "inbox_expired", key: "", code: "", count: 2, at: minutesAgo(60) },
+    ]);
+    expect(entry).toEqual({
+      id: "inbox-expired:2026-11-14T03:10:00+00:00",
+      severity: "warning",
+      kind: "inbox_notice",
+      textKey: "inbox.expired",
+      values: { count: "2" },
+      at: minutesAgo(60),
+      target: { to: "/inbox", params: {} },
+    });
+  });
+
+  it("an expired notice without a count leaves the number out", () => {
+    const [entry] = deriveNotices([{ id: "x", kind: "inbox_expired", key: "", code: "", at: minutesAgo(1) }]);
+    expect(entry?.values).toEqual({ count: "" });
   });
 });

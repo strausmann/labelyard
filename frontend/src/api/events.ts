@@ -4,6 +4,8 @@
 import { useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { noteServerVersion } from "../app/updates";
+import { INBOX_KEY } from "../features/inbox/api";
+import { WEBHOOK_LOG_KEY } from "../features/settings/webhooklog/api";
 import { heldRunsKey } from "../features/jobs/api";
 import { pageJobStateFrom, pageJobStateKey } from "../features/jobs/pageJobState";
 import { recordJobEvent, resyncWatchedJobs } from "../features/jobs/printWatch";
@@ -29,6 +31,10 @@ const EVENT_TYPES = [
   "auth.expired",
   // The `sheets` channel (no printer restriction); the client filters by event type, not channel.
   "sheet.updated",
+  // The print inbox: every `inbox.changed` (the `snapshot` sent on connect, `updated`, `printed`, ...) and the daily
+  // expiry notice make the inbox stale; the frame's own fields are not needed, the inbox is read again.
+  "inbox.changed",
+  "inbox.expiring",
 ] as const;
 type EventType = (typeof EVENT_TYPES)[number];
 
@@ -98,6 +104,37 @@ function invalidateAndRefetchFirstLoads(
   }
 }
 
+/**
+ * A burst of inbox events (a Kept import of many lines sends one per line) must not refetch the whole inbox for each:
+ * the first event refetches at once, the rest of the burst is folded into one more refetch when the window ends, and
+ * a quiet window re-arms the immediate refetch. Per client, so a second client (a test) has its own window.
+ */
+const INBOX_WINDOW_MS = 300;
+const inboxBursts = new WeakMap<QueryClient, { pending: boolean }>();
+
+function invalidateInbox(client: QueryClient, runNow: () => void): void {
+  const burst = inboxBursts.get(client);
+  if (burst) {
+    burst.pending = true;
+    return;
+  }
+  runNow();
+  const state = { pending: false };
+  inboxBursts.set(client, state);
+  const settle = () => {
+    if (!state.pending) {
+      inboxBursts.delete(client);
+      return;
+    }
+    state.pending = false;
+    const startedByThisBurst = new Set<Promise<unknown>>();
+    invalidateAndRefetchFirstLoads(client, { queryKey: INBOX_KEY }, startedByThisBurst);
+    invalidateAndRefetchFirstLoads(client, { queryKey: WEBHOOK_LOG_KEY }, startedByThisBurst);
+    setTimeout(settle, INBOX_WINDOW_MS);
+  };
+  setTimeout(settle, INBOX_WINDOW_MS);
+}
+
 /** Which cached queries an event makes stale. Task 11 relies on these keys. */
 function invalidate(client: QueryClient, type: EventType, { printerId, data }: Frame): void {
   const startedByThisEvent = new Set<Promise<unknown>>();
@@ -113,6 +150,8 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       // A job that failed on the open cover makes the cover a problem at once, before the next poll (#376).
       noteJobEvent(printerId, data);
       run(["jobs"]);
+      // A printed label's state in the webhook log comes from its job.
+      run(WEBHOOK_LOG_KEY);
       if (printerId) run(["printers", printerId, "queue"]);
       break;
     }
@@ -131,6 +170,14 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       );
       break;
     }
+    case "inbox.changed":
+    case "inbox.expiring":
+      // The webhook log's "Label now" column reads the inbox live, so it goes stale with it.
+      invalidateInbox(client, () => {
+        run(INBOX_KEY);
+        run(WEBHOOK_LOG_KEY);
+      });
+      break;
     case "printer.status":
       // The prefix covers the printer's own queries too.
       run(["printers"]);

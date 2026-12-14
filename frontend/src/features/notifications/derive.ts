@@ -7,6 +7,7 @@ import type { CoverRefusal } from "../printers/coverRefusals";
 import { flagSeverity, printerWaiting, type Waiting } from "../printers/flags";
 import { describePrinter, isFailed, type PrinterKind } from "../printers/model";
 import { rollEntryId, rollSinceMs, rollSize } from "../printers/roll";
+import type { InboxRead } from "../inbox/api";
 import type { SheetSummary } from "../sheets/api";
 import type { components } from "../../api/schema.gen";
 import type { UpdateNotice } from "../../app/updates";
@@ -17,13 +18,16 @@ export type SheetTypeNotice = components["schemas"]["SheetTypeNotice"];
 /** Query key of the hub's notices (`GET /api/v1/notices`). */
 export const NOTICES_KEY = ["notices"] as const;
 
+/** What the notification centre needs of the print inbox: the server's counts and the limits that word them. */
+export type InboxInput = Pick<InboxRead, "summary" | "limits">;
+
 export type Severity = "error" | "warning" | "success" | "info";
 
 export interface Notification {
   /** `job:<id>:<state>`, `printer:<id>:<kind>`, `printer:<id>:flag:<flag>`, `printer:<id>:roll:<roll>`, `sheet:<code>:unconfirmed`, `sheet-type-verified:<key>:<revision>` or `update:<version>`: a new state is a new entry. */
   id: string;
   severity: Severity;
-  kind: "job" | "printer" | "sheet" | "sheet_type" | "update";
+  kind: "job" | "printer" | "sheet" | "sheet_type" | "update" | "inbox" | "inbox_notice";
   /** Which sentence the component says (`job.failed`, `printer.offline` …); the words live in the component, so they are translated. */
   textKey: string;
   /** The names and numbers the sentence is made of. Empty text means "not known"; the component then says it its own way. */
@@ -31,7 +35,7 @@ export interface Notification {
   /** ISO time: the job's last change, or the moment this browser first saw the condition. */
   at: string;
   target: {
-    to: "/jobs/$jobId" | "/printers/$printerId" | "/sheets/$code" | "/sheets/archive" | "/about";
+    to: "/jobs/$jobId" | "/printers/$printerId" | "/sheets/$code" | "/sheets/archive" | "/about" | "/inbox";
     params: Record<string, string>;
     /** Search parameters of the target page (the sheet archive filters by `type`). */
     search?: { type: string };
@@ -52,6 +56,8 @@ export interface DeriveInput {
   now: number;
   /** Printer id → a print refused because of the open cover (`coverRefusals.ts`); none when left out. */
   refusals?: Readonly<Record<string, CoverRefusal>>;
+  /** The print inbox's summary and limits (`GET /inbox`); none while it has not been read. */
+  inbox?: InboxInput;
 }
 
 export const MAX_ENTRIES = 100;
@@ -222,6 +228,35 @@ function sheetEntry(sheet: SheetSummary, firstSeen: Record<string, string>, now:
   };
 }
 
+/**
+ * The print inbox's standing conditions (P3-11): labels other apps parked, and labels that expire soon. Both counts
+ * come from the server, which counts labels (copies included), not lines; the count is part of the id, so a changed
+ * count is a new, unread entry.
+ */
+function inboxEntries(inbox: InboxInput, firstSeen: Record<string, string>, now: number): Notification[] {
+  const target: Notification["target"] = { to: "/inbox", params: {} };
+  const at = (id: string) => firstSeen[id] ?? new Date(now).toISOString();
+  const entries: Notification[] = [];
+  const { waiting, expiring_soon: expiring } = inbox.summary;
+  if (waiting > 0) {
+    const id = `inbox:waiting:${waiting}`;
+    entries.push({ id, severity: "info", kind: "inbox", textKey: "inbox.waiting", values: { count: String(waiting) }, at: at(id), target });
+  }
+  if (expiring.labels > 0) {
+    const id = `inbox:expiring:${expiring.labels}`;
+    entries.push({
+      id,
+      severity: "warning",
+      kind: "inbox",
+      textKey: "inbox.expiring",
+      values: { count: String(expiring.labels), days: String(inbox.limits.warning_days), expiryDays: String(inbox.limits.expiry_days) },
+      at: at(id),
+      target,
+    });
+  }
+  return entries;
+}
+
 export const newestFirst = (a: Notification, b: Notification) => time(b.at) - time(a.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
@@ -231,7 +266,18 @@ export const newestFirst = (a: Notification, b: Notification) => time(b.at) - ti
  */
 export function deriveNotices(notices: readonly SheetTypeNotice[]): Notification[] {
   return notices.map((n): Notification =>
-    n.kind === "catalog_migration_failed"
+    n.kind === "inbox_expired"
+      ? {
+          // Lines left the print inbox unprinted (M14): never silent. The id carries the moment, so each removal is its own entry.
+          id: n.id,
+          severity: "warning",
+          kind: "inbox_notice",
+          textKey: "inbox.expired",
+          values: { count: n.count ? String(n.count) : "" },
+          at: n.at,
+          target: { to: "/inbox", params: {} },
+        }
+      : n.kind === "catalog_migration_failed"
       ? {
           // The one-time catalog step failed (#335): the installed types have no catalog link yet; the hub retries on
           // its next start. It names no type, so it opens the archive as a whole.
@@ -289,7 +335,7 @@ export function mergeFeed(derived: readonly Notification[], notices: readonly Sh
  * Pure: the clock is `now`, and the moment a printer or sheet condition began is `firstSeen`.
  */
 export function deriveNotifications(input: DeriveInput): Notification[] {
-  const { jobs, printers, statuses, sheets, firstSeen, now, refusals = {} } = input;
+  const { jobs, printers, statuses, sheets, firstSeen, now, refusals = {}, inbox } = input;
   const byPrinter = new Map(printers.map((p) => [p.id, p]));
   const recent = jobs.filter((j) => now - time(j.updated_at) < WINDOW_MS);
   const resolved = resolvedByRetry(jobs);
@@ -308,6 +354,7 @@ export function deriveNotifications(input: DeriveInput): Notification[] {
     const entry = sheetEntry(sheet, firstSeen, now);
     if (entry) entries.push(entry);
   }
+  if (inbox) entries.push(...inboxEntries(inbox, firstSeen, now));
 
   // A standing condition (a printer or sheet entry, an unresolved error) is never displaced by finished or queued
   // jobs: on a busy install 100 newer done jobs would otherwise push it out of the bell and the overview card, and

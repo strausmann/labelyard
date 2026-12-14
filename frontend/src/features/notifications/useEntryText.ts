@@ -86,6 +86,23 @@ export function useEntryText(): (entry: Pick<Notification, "textKey" | "values">
         const code = values.code ?? "";
         return t`${cells} on sheet ${code}`;
       }
+      case "inbox.waiting": {
+        const count = Number(values.count) || 0;
+        return plural(count, { one: "# label waits in the print inbox", other: "# labels wait in the print inbox" });
+      }
+      case "inbox.expiring": {
+        const count = Number(values.count) || 0;
+        const when = plural(Number(values.days) || 0, { one: "# day", other: "# days" });
+        return plural(count, {
+          one: `# label expires in ${when} or less`,
+          other: `# labels expire in ${when} or less`,
+        });
+      }
+      case "inbox.expired": {
+        const count = Number(values.count) || 0;
+        if (count === 0) return t`Labels expired and were removed`;
+        return plural(count, { one: "# label expired and was removed", other: "# labels expired and were removed" });
+      }
       case "sheet_type.updated": {
         const code = values.code ?? "";
         return t`${code} dimensions updated (verified)`;

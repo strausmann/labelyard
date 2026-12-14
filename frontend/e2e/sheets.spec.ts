@@ -350,7 +350,10 @@ test.describe.serial("sheets", () => {
     const list = page.getByRole("list", { name: "Cells in use" });
     await expect(list).toContainText("Cell 1 → item 1 · marked by hand");
     await expect(list).toContainText("Cell 17 → item 17 · marked by hand");
-    await expect(page.getByRole("link", { name: "Print onto this sheet" })).toHaveAttribute("href", "/cart?sheet=L4736-0001");
+    // The print inbox is empty here (the specs that fill it clean up): the sheet page says so and links to the inbox; with lines
+    // selected it offers "Print N labels onto this sheet" (inbox.spec.ts walks that flow).
+    await expect(page.getByText(/The print inbox is empty, so there is nothing to put on this sheet\./)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
     // The purpose is read on a tap, not only on hover.
     await page.getByRole("gridcell", { name: /^Cell 4,/ }).click();
     await expect(page.getByRole("status", { name: "Selected cell" })).toContainText("Cell 4 → item 4 · marked by hand");

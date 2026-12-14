@@ -13,6 +13,7 @@ import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
 import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { useInboxErrorText } from "../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
@@ -49,6 +50,8 @@ export function ItemList({ app }: { app: LookupApp }) {
   const list = useItemList(app, query);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [added, setAdded] = useState<{ added: number; already: number } | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const errorText = useInboxErrorText();
   // The printer picked here, remembered like in the cart and the item view (#491): the preview, the layouts and the
   // labels added follow it, and the cart opens on the same one.
   const printers = usePrinters();
@@ -110,11 +113,34 @@ export function ItemList({ app }: { app: LookupApp }) {
     const inCart = new Set(cart.items.filter((i) => i.app === app).map((i) => i.id));
     const ids = [...selected.keys()].sort(byLabelOrder);
     const fresh = ids.filter((itemId) => !inCart.has(itemId));
-    for (const itemId of fresh) {
-      cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies });
-    }
-    setAdded({ added: fresh.length, already: ids.length - fresh.length });
-    setSelected(new Map());
+    setAddError(null);
+    // One after the other: the hub lists the inbox by arrival, so requests in flight together could land in any order.
+    const addInOrder = async () => {
+      const results: PromiseSettledResult<void>[] = [];
+      for (const itemId of fresh) {
+        try {
+          await cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies });
+          results.push({ status: "fulfilled", value: undefined });
+        } catch (reason) {
+          results.push({ status: "rejected", reason });
+        }
+      }
+      return results;
+    };
+    void addInOrder().then((results) => {
+      // Only what failed stays selected, so a second press does not add the rest twice; the rest, items that were
+      // already in the inbox included, is done with.
+      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [{ id: fresh[i]!, reason: r.reason as unknown }] : []));
+      const done = fresh.length - failed.length;
+      setSelected((prev) => new Map([...prev].filter(([key]) => failed.some((f) => f.id === key))));
+      if (failed.length > 0) {
+        // Every distinct reason, not just the first: a full inbox and a refused key need different answers.
+        setAddError([...new Set(failed.map((f) => errorText(f.reason)))].join(" "));
+        setAdded(done > 0 ? { added: done, already: 0 } : null);
+      } else {
+        setAdded({ added: done, already: ids.length - fresh.length });
+      }
+    });
   };
 
   const count = selected.size;
@@ -199,19 +225,20 @@ export function ItemList({ app }: { app: LookupApp }) {
           </Button>
         ) : null}
         <Button onPress={addSelected} isDisabled={count === 0} className={PRIMARY_BUTTON}>
-          {count === 0 ? t`Add to cart` : t`Add ${count} to the cart`}
+          {count === 0 ? t`Add to print inbox` : t`Add ${count} to the print inbox`}
         </Button>
       </div>
 
+      {addError !== null && <p role="alert" className="m-0 font-bold text-bad">{addError}</p>}
       <p role="status" className="min-h-5 text-small text-ink">
         {added !== null ? (
           <>
             {added.added > 0
-              ? t`Added ${added.added} to the cart.`
-              : t`Nothing new for the cart.`}{" "}
+              ? t`Added ${added.added} to the print inbox.`
+              : t`Nothing new for the print inbox.`}{" "}
             {added.already > 0 ? plural(added.already, { one: "# was already in it.", other: "# were already in it." }) : null}{" "}
-            <Link to="/cart" className="text-link underline underline-offset-2">
-              {t`Open the cart`}
+            <Link to="/inbox" className="text-link underline underline-offset-2">
+              {t`Open the print inbox`}
             </Link>
           </>
         ) : count > 0 ? (
@@ -223,7 +250,7 @@ export function ItemList({ app }: { app: LookupApp }) {
         <aside aria-labelledby={`${id}-preview`} className="flex flex-col gap-2 rounded-r3 border border-line p-3 lg:sticky lg:top-20 lg:order-2">
           <h3 id={`${id}-preview`} className="font-bold">{t`Preview`}</h3>
           {pagePrinter ? (
-            <p className="text-small text-ink-2">{t`On a page printer the cart places these labels on a sheet and shows the cells there.`}</p>
+            <p className="text-small text-ink-2">{t`On a page printer the print inbox places these labels on a sheet and shows the cells there.`}</p>
           ) : sample ? (
             <>
               <ItemPreview

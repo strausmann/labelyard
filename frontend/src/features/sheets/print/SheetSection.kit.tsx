@@ -5,8 +5,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
-import { CART_KEY, reloadCart } from "../../lookup/cart";
-import { mockApi, type Call } from "../../test-api";
+import { mockApi, type Call, seedCart, type SeedItem } from "../../test-api";
 import { P, routes } from "./testkit";
 
 // What the SheetSection test files share. Every test boots the whole app (about 1 s alone before the first
@@ -24,12 +23,12 @@ export function resetBetweenTests(): void {
   widenAppWaits();
   beforeEach(() => {
     localStorage.clear();
-    reloadCart();
+    seedCart();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
-    reloadCart();
+    seedCart();
   });
 }
 
@@ -47,9 +46,8 @@ export async function itemView(r: Record<string, unknown> = routes(), copies = 9
   return { ...api, ...view };
 }
 
-export async function cartView(path: string, items: Array<Record<string, unknown>>, r: Record<string, unknown> = routes()) {
-  localStorage.setItem(CART_KEY, JSON.stringify(items));
-  reloadCart();
+export async function cartView(path: string, items: SeedItem[], r: Record<string, unknown> = routes()) {
+  seedCart(items);
   const api = mockApi(r);
   const view = await renderApp({ path });
   return { ...api, ...view };

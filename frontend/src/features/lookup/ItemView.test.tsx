@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
-import { job, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status } from "../test-api";
-import { CART_KEY, reloadCart } from "./cart";
+import { job, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -184,11 +183,49 @@ describe("ItemView", () => {
     expect(alert).not.toHaveTextContent("0000-uuid");
   });
 
-  it("Add to cart stores the item", async () => {
+  it("Add to print inbox confirms only once the hub stored the line", async () => {
     mockApi(routes());
     await renderApp({ path: "/asset/42" });
-    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" }));
-    expect(JSON.parse(localStorage.getItem(CART_KEY)!)).toEqual([
+    expect(screen.queryByText("Added to the print inbox.")).toBeNull();
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByText("Added to the print inbox.")).toBeVisible();
+  });
+
+  it.each([
+    ["inbox_full", 409, "The print inbox is full. Remove labels or print some first."],
+    ["forbidden", 403, "This key may not change the print inbox."],
+  ])("a refused add (%s) says so and does not confirm", async (code, status, words) => {
+    mockApi({ ...routes(), "POST /api/v1/inbox/items": () => respond(status, { detail: { error_code: code, error_message: "no" } }) });
+    await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+    expect(screen.queryByText("Added to the print inbox.")).toBeNull();
+  });
+
+  it("the outcome of an add does not follow the user to another item", async () => {
+    mockApi({ ...routes("snipeit", "42"), ...routes("snipeit", "43") });
+    const { router } = await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByText("Added to the print inbox.")).toBeVisible();
+    await act(async () => {
+      await router.navigate({ to: "/asset/$id", params: { id: "43" } } as never);
+    });
+    await screen.findByRole("region", { name: "Print" });
+    expect(screen.queryByText("Added to the print inbox.")).toBeNull();
+  });
+
+  it("an add that cannot reach the hub says nothing was changed", async () => {
+    mockApi({ ...routes(), "POST /api/v1/inbox/items": () => { throw new TypeError("Failed to fetch"); } });
+    await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The hub could not be reached. Nothing was changed.");
+  });
+
+  it("Add to print inbox stores the item", async () => {
+    mockApi(routes());
+    await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(storedCart()).toEqual([
       { app: "snipeit", id: "42", name: "Cordless drill", content_type: "qr_two_lines", copies: 1 },
     ]);
   });
@@ -197,8 +234,8 @@ describe("ItemView", () => {
   it("item view has no cart text link", async () => {
     mockApi(routes());
     await renderApp({ path: "/asset/42" });
-    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to cart" }));
-    await screen.findByRole("link", { name: "Cart, 1 item" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByRole("link", { name: "Print inbox, 1 item" });
     expect(within(screen.getByRole("main")).queryByRole("link", { name: /^Cart/ })).toBeNull();
   });
 

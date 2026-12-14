@@ -6,7 +6,7 @@ import { ApiError, apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { INFO_KEY } from "../../app/session";
 import { printersKey } from "../printers/api";
-import { bumpWebAddressVersion } from "../lookup/useCartCheck";
+import { bumpWebAddressVersion } from "../inbox/useInboxCheck";
 import { integrationStatusKey } from "./integrations/useIntegrationStatus";
 
 export type SettingView = components["schemas"]["SettingView"];

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -8,6 +9,7 @@ import { Button, Dialog, DialogTrigger, Heading, Modal, ModalOverlay, Popover } 
 import { applyUpdate, useUpdating } from "../../app/updates";
 import { BellIcon } from "../../shell/icons";
 import { formatAge } from "../printers/age";
+import { SeverityShape } from "../../shell/SeverityShape";
 import type { Notification, Severity } from "./derive";
 import { useEntryText } from "./useEntryText";
 import { useNotifications, type Feed } from "./useNotifications";
@@ -31,27 +33,6 @@ function usePhone(): boolean {
     },
     () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
     () => false,
-  );
-}
-
-const SHAPE_COLOUR: Record<Severity, string> = { error: "text-bad", warning: "text-warn", success: "text-ok", info: "text-ok" };
-
-/** A severity is a shape plus a word, never colour alone (spec 5.2): the warning is the diamond, the rest are dots. */
-export function SeverityShape({ severity, size = 10 }: { severity: Severity; size?: number }) {
-  const diamond = severity === "warning";
-  return (
-    <svg
-      viewBox="0 0 10 10"
-      width={size}
-      height={size}
-      aria-hidden="true"
-      focusable="false"
-      data-shape={diamond ? "diamond" : "dot"}
-      data-severity={severity}
-      className={`shrink-0 fill-current ${SHAPE_COLOUR[severity]}`}
-    >
-      {diamond ? <polygon points="5,0 10,5 5,10 0,5" /> : <circle cx="5" cy="5" r="5" />}
-    </svg>
   );
 }
 
@@ -92,6 +73,8 @@ function EntryLink({ entry, className, onClick, title, children }: { entry: Noti
       return <Link to="/sheets/archive" search={search ? { type: search.type } : undefined} {...common}>{children}</Link>;
     case "/about":
       return <Link to="/about" {...common}>{children}</Link>;
+    case "/inbox":
+      return <Link to="/inbox" {...common}>{children}</Link>;
   }
 }
 
@@ -161,6 +144,19 @@ function LinkEntry({ entry, unread, now, onNavigate }: { entry: Notification; un
   const sentence = text(entry);
   const at = Date.parse(entry.at);
   const bold = unread ? "font-bold" : "";
+  // The print inbox's entries say what to expect in a line of their own, in full (it wraps; a printer name is short).
+  const expiryDays = Number(entry.values.expiryDays) || 0;
+  const inboxDetail =
+    entry.textKey === "inbox.waiting"
+      ? t`Parked by other apps. Nothing prints until you choose it.`
+      : entry.textKey === "inbox.expiring"
+        ? plural(expiryDays, {
+            one: "Lines leave the print inbox # day after they were added.",
+            other: "Lines leave the print inbox # days after they were added.",
+          })
+        : entry.kind === "inbox_notice"
+          ? t`From the print inbox.`
+          : null;
   const source = entry.kind === "job" ? entry.values.printer || "" : entry.kind === "printer" ? t`Printer` : entry.kind === "sheet_type" ? t`Sheet type` : t`Sheet`;
   return (
     <li className="border-b border-line last:border-b-0" data-unread={unread || undefined}>
@@ -180,7 +176,11 @@ function LinkEntry({ entry, unread, now, onNavigate }: { entry: Notification; un
         <span title={sentence} className={`line-clamp-2 text-ink [overflow-wrap:anywhere] sm:line-clamp-1 ${bold}`}>
           {sentence}
         </span>
-        {source && <span className="truncate text-small text-ink-3">{source}</span>}
+        {inboxDetail ? (
+          <span className="text-small text-ink-3 [overflow-wrap:anywhere]">{inboxDetail}</span>
+        ) : (
+          source && <span className="truncate text-small text-ink-3">{source}</span>
+        )}
       </EntryLink>
     </li>
   );

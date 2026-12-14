@@ -26,7 +26,7 @@ class UiSession(SQLModel, table=True):
     csrf_token: str = Field(sa_column=Column(String, nullable=False))
     # "api-key" | "pangolin-sso" | "bootstrap"
     source: str = Field(sa_column=Column(String, nullable=False))
-    # "read" | "print" | "admin"
+    # "read" | "print" | "admin" (never "inbox": an inbox-only key cannot sign in)
     scope: str = Field(sa_column=Column(String, nullable=False))
     api_key_id: UUID | None = Field(
         default=None,

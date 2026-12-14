@@ -1,33 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** The settings behind Grocy's label printer webhook (#281, R-281-7), in the registry's order. */
+/**
+ * What the Labels tab of Grocy needs: the switch, the lines for Grocy's `config.php` and the integration default.
+ * The per-label-type settings (`integrations.grocy.label.<type>.*`, `.printer`, `.sheet_type`) were moved to the rules
+ * and the default in P3 and are refused by the settings API (`setting_moved_to_rules`): nothing here names them.
+ */
 
-export const GROCY_LABEL_TYPES = ["product", "stock_entry", "chore", "battery", "recipe"] as const;
-export type GrocyLabelType = (typeof GROCY_LABEL_TYPES)[number];
+import type { Decision } from "./rules/api";
 
 export const GROCY_LABEL_ENABLED_KEY = "integrations.grocy.label.enabled";
-/** The default target; `""` is the first enabled tape printer. */
-export const GROCY_LABEL_DEFAULT_PRINTER_KEY = "integrations.grocy.label.printer";
-export const grocyContentTypeKey = (type: GrocyLabelType) => `integrations.grocy.label.${type}.content_type`;
-/** A type's own target; `""` is the default target. */
-export const grocyPrinterKey = (type: GrocyLabelType) => `integrations.grocy.label.${type}.printer`;
-/** The sheet type of the default target; read only when its printer is a page printer (R-281-13). */
-export const GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY = "integrations.grocy.label.sheet_type";
-/** The sheet type of a type's own target; read only when that type has its own page printer. */
-export const grocySheetTypeKey = (type: GrocyLabelType) => `integrations.grocy.label.${type}.sheet_type`;
-
-/** A target: the default (`"default"`) or the override of one label type. */
-export type GrocyTarget = "default" | GrocyLabelType;
-const printerKeyOf = (target: GrocyTarget) => (target === "default" ? GROCY_LABEL_DEFAULT_PRINTER_KEY : grocyPrinterKey(target));
-const sheetTypeKeyOf = (target: GrocyTarget) => (target === "default" ? GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY : grocySheetTypeKey(target));
-
-export const grocyLabelKeys = (): string[] => [
-  GROCY_LABEL_ENABLED_KEY,
-  GROCY_LABEL_DEFAULT_PRINTER_KEY,
-  GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
-  ...GROCY_LABEL_TYPES.flatMap((type) => [grocyContentTypeKey(type), grocyPrinterKey(type), grocySheetTypeKey(type)]),
-];
 
 /** The four lines for Grocy's `config.php` (R-281-9). The key stays a placeholder: it is never shown again after it was created. */
 /**
@@ -96,45 +78,58 @@ export function labelPrinterOptions(
   return options;
 }
 
-/** The saved or edited values of the label keys, by key (only the keys that matter here are read). */
-export type GrocyLabelDraft = Readonly<Record<string, unknown>>;
-
-export type GrocyTargetIssue = "sheet_type_required" | "sheet_type_unavailable";
-
-/** What the sheet type picker needs of a sheet type. */
-export interface LabelSheetType {
-  key: string;
-  archived_at: string | null;
+/** The default decision as the form edits it. */
+export interface GrocyDefaultDraft {
+  target: "print_now" | "inbox";
+  /** A printer slug; `""` is the first enabled tape printer. */
+  printer: string;
+  sheetType: string;
+  /** A content type; `""` is the hub's own layout choice, `KEEP_LAYOUT` a stored layout the form cannot show. */
+  layout: string;
+  copies: number;
 }
 
-/**
- * What is wrong with the sheet type of each target whose printer is a page printer: none chosen
- * (`sheet_type_required`, the save is blocked) or one that is archived or gone (`sheet_type_unavailable`, the hub
- * refuses those labels). A tape printer, the default target of a type and an unknown printer list have nothing to
- * say. `types` is `null` while the sheet types are not known: then only a missing type is flagged.
- */
-export function grocyTargetIssues(
-  draft: GrocyLabelDraft,
-  printers: readonly LabelPrinter[] | null,
-  types: readonly LabelSheetType[] | null,
-): Partial<Record<GrocyTarget, GrocyTargetIssue>> {
-  const issues: Partial<Record<GrocyTarget, GrocyTargetIssue>> = {};
-  for (const target of ["default", ...GROCY_LABEL_TYPES] as const) {
-    const slug = String(draft[printerKeyOf(target)] ?? "");
-    if (slug === "" || !isPagePrinter(printers?.find((p) => p.slug === slug))) continue;
-    const key = String(draft[sheetTypeKeyOf(target)] ?? "");
-    if (key === "") issues[target] = "sheet_type_required";
-    else if (types !== null && !types.some((t) => t.key === key && t.archived_at === null)) issues[target] = "sheet_type_unavailable";
-  }
-  return issues;
-}
+export const MAX_DEFAULT_COPIES = 10;
+
+/** The draft value for a stored layout of another kind than `content_type`: unchanged, as opposed to `""` (cleared). */
+export const KEEP_LAYOUT = "__stored_layout__";
+
+export const draftOfDefault = (d: Decision): GrocyDefaultDraft => ({
+  target: d.target,
+  printer: d.printer ?? "",
+  sheetType: d.sheet_type ?? "",
+  layout: typeof d.layout?.content_type === "string" ? d.layout.content_type : d.layout ? KEEP_LAYOUT : "",
+  copies: d.copies,
+});
+
+/** A page printer is the one place a sheet type is read: only `print_now` on a named page printer needs one. */
+export const defaultNeedsSheetType = (draft: GrocyDefaultDraft, printers: readonly LabelPrinter[] | null): boolean =>
+  draft.target === "print_now" && draft.printer !== "" && isPagePrinter(printers?.find((p) => p.slug === draft.printer));
 
 /**
- * The keys to set when a target's printer changes: the printer, and an emptied sheet type when the new printer is no
- * page printer (a tape printer, or "Same as default" / the first tape printer). A page printer keeps the sheet type.
+ * The decision the draft says; what the form does not show (`cut`) stays as the server holds it. So does a layout the
+ * form cannot show (another kind than `content_type`, the draft says `KEEP_LAYOUT`) until the user picks a content type or the hub's own choice (`""`, which clears it).
  */
-export function grocyLabelChanges(target: GrocyTarget, slug: string, printers: readonly LabelPrinter[] | null): Record<string, string> {
-  const changes: Record<string, string> = { [printerKeyOf(target)]: slug };
-  if (slug === "" || !isPagePrinter(printers?.find((p) => p.slug === slug))) changes[sheetTypeKeyOf(target)] = "";
-  return changes;
+export function decisionOfDraft(draft: GrocyDefaultDraft, base: Decision, printers: readonly LabelPrinter[] | null): Decision {
+  return {
+    ...base,
+    target: draft.target,
+    printer: draft.target === "print_now" && draft.printer !== "" ? draft.printer : null,
+    sheet_type: defaultNeedsSheetType(draft, printers) && draft.sheetType !== "" ? draft.sheetType : null,
+    layout: draft.layout === KEEP_LAYOUT ? base.layout : draft.layout !== "" ? { kind: "content_type", content_type: draft.layout } : null,
+    copies: draft.copies,
+  };
+}
+
+export const sameDraft = (a: GrocyDefaultDraft, b: GrocyDefaultDraft): boolean =>
+  a.target === b.target && a.printer === b.printer && a.sheetType === b.sheetType && a.layout === b.layout && a.copies === b.copies;
+
+export type GrocyDefaultIssue = "sheet_type_required" | "sheet_type_unavailable";
+
+/** What is wrong with the sheet type: none chosen (the save is blocked) or one that is archived or gone (the hub refuses those labels). `types` is `null` while they are not known. */
+export function defaultIssue(draft: GrocyDefaultDraft, printers: readonly LabelPrinter[] | null, types: readonly { key: string; archived_at: string | null }[] | null): GrocyDefaultIssue | undefined {
+  if (!defaultNeedsSheetType(draft, printers)) return undefined;
+  if (draft.sheetType === "") return "sheet_type_required";
+  if (types !== null && !types.some((t) => t.key === draft.sheetType && t.archived_at === null)) return "sheet_type_unavailable";
+  return undefined;
 }

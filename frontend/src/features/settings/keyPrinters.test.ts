@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { createBody, onlyKnownPrinters, printerNames, restrictionOf } from "./keyPrinters";
+import { canPrint, createBody, onlyKnownPrinters, printerNames, restrictionOf } from "./keyPrinters";
 
 const P = [
   { id: "p1", name: "Kitchen QL" },
@@ -52,5 +52,19 @@ describe("onlyKnownPrinters", () => {
   it("keeps the choice as it is while the printers are not known yet", () => {
     const value = { mode: "only" as const, ids: ["gone"] };
     expect(onlyKnownPrinters(value, undefined)).toBe(value);
+  });
+});
+
+describe("canPrint", () => {
+  it("is true for print and admin, false for inbox and read", () => {
+    expect(canPrint(["print"])).toBe(true);
+    expect(canPrint(["admin"])).toBe(true);
+    expect(canPrint(["inbox", "read"])).toBe(false);
+    expect(canPrint([])).toBe(false);
+  });
+
+  it("keeps no printer list on a key that cannot print", () => {
+    expect(createBody("Intake", ["inbox"], { mode: "only", ids: ["p1"] })).toEqual({ name: "Intake", scopes: ["inbox"] });
+    expect(createBody("Kept", ["print"], { mode: "only", ids: ["p1"] })).toEqual({ name: "Kept", scopes: ["print"], allowed_printer_ids: ["p1"] });
   });
 });

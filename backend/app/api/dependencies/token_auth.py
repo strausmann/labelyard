@@ -27,6 +27,7 @@ from urllib.parse import unquote
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.webhook_call_log import publish_auth
 from app.auth.dependencies import (
     MAX_KEY_LENGTH,
     AuthContext,
@@ -76,9 +77,11 @@ async def require_print_token(
 
     client_ip = request.client.host if request.client else "unknown"
     try:
-        return await _validate_api_key(
+        context = await _validate_api_key(
             session, token, "print", client_ip, refuse_scopes=_REFUSED_SCOPES
         )
+        publish_auth(request, context.source, context.api_key_id)  # for the webhook call log
+        return context
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             raise _invalid_token() from None

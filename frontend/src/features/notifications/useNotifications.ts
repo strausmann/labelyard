@@ -8,6 +8,7 @@ import { useFeature } from "../../app/session";
 import { useUpdateNotice } from "../../app/updates";
 import { printerStatusQuery, usePrinters, type PrinterStatus } from "../printers/api";
 import { observeStatuses, useCoverRefusals } from "../printers/coverRefusals";
+import { useInboxSummary } from "../inbox/api";
 import { useSheets } from "../sheets/api";
 import { deriveNotifications, deriveUpdate, mergeFeed, NOTICES_KEY, type Notification, type SheetTypeNotice } from "./derive";
 import { notificationJobsQuery } from "./jobsQuery";
@@ -48,9 +49,12 @@ export function useNotifications(): Feed {
   const printers = usePrinters();
   const statusResults = useQueries({ queries: (printers.data ?? []).map((p) => printerStatusQuery(p.id)) });
   const sheets = useSheets({}, sheetsOn);
-  // The hub's notices (a sheet type marked verified or updated). A failed read is no feed error: the bell
-  // then simply has none of them.
-  const notices = useQuery({ queryKey: NOTICES_KEY, queryFn: () => apiFetch<SheetTypeNotice[]>("/api/v1/notices"), enabled: sheetsOn });
+  // The print inbox's summary: labels that wait and labels that expire soon, read without the lines. The
+  // `inbox.changed` events refresh it (it sits under the inbox's key). A failed read is no feed error: the bell then has no inbox entries.
+  const inbox = useInboxSummary();
+  // The hub's notices (a sheet type marked verified or updated, lines the print inbox removed). A failed read is no feed
+  // error: the bell then simply has none of them. Read even without the sheets feature: the inbox notices do not need it.
+  const notices = useQuery({ queryKey: NOTICES_KEY, queryFn: () => apiFetch<SheetTypeNotice[]>("/api/v1/notices") });
   // A new version of the app waits (#354); the toast and the sidebar box read the same store.
   const updateNotice = useUpdateNotice();
   const update = useMemo(() => deriveUpdate(updateNotice), [updateNotice]);
@@ -69,7 +73,7 @@ export function useNotifications(): Feed {
   useEffect(() => observeStatuses(statuses), [statuses, refusals]);
 
   // Pure render: "now" is when the newest answer arrived, as the overview always measured it.
-  const now = Math.max(jobs.dataUpdatedAt, printers.dataUpdatedAt, sheets.dataUpdatedAt, ...statusResults.map((r) => r.dataUpdatedAt));
+  const now = Math.max(jobs.dataUpdatedAt, printers.dataUpdatedAt, sheets.dataUpdatedAt, inbox.dataUpdatedAt, ...statusResults.map((r) => r.dataUpdatedAt));
 
   const entries = useMemo(
     () =>
@@ -82,23 +86,27 @@ export function useNotifications(): Feed {
           firstSeen: state.firstSeen,
           now,
           refusals,
+          inbox: inbox.data,
         }),
-        sheetsOn ? (notices.data ?? []) : [],
+        // Sheet-type notices belong to the sheets feature; the inbox's notice does not.
+        (notices.data ?? []).filter((n) => sheetsOn || n.kind === "inbox_expired"),
         update,
       ),
-    [jobs.data, printers.data, statuses, sheets.data, sheetsOn, notices.data, update, state.firstSeen, now, refusals],
+    [jobs.data, printers.data, statuses, sheets.data, sheetsOn, notices.data, inbox.data, update, state.firstSeen, now, refusals],
   );
 
   // A condition's time is the moment this browser first saw it. Only kinds whose source has been read are tracked,
   // so a source that is still loading (or failed) cannot make the times of its conditions start over.
   const printersRead = printers.isSuccess && statusResults.every((r) => !r.isPending);
   const sheetsRead = sheetsOn && sheets.isSuccess;
+  const inboxRead = inbox.isSuccess;
   useEffect(() => {
     const kinds: Notification["kind"][] = [];
     if (printersRead) kinds.push("printer");
     if (sheetsRead) kinds.push("sheet");
+    if (inboxRead) kinds.push("inbox");
     if (kinds.length > 0) store.update((s) => trackFirstSeen(s, entries, kinds));
-  }, [entries, printersRead, sheetsRead, store]);
+  }, [entries, printersRead, sheetsRead, inboxRead, store]);
 
   const visible = useMemo(() => entries.filter((e) => isVisible(e, state)), [entries, state]);
   const badge = useMemo(() => badgeOf(entries, state), [entries, state]);
@@ -110,14 +118,14 @@ export function useNotifications(): Feed {
   const refetchPrinters = printers.refetch;
   const refetchSheets = sheets.refetch;
   const refetchNotices = notices.refetch;
+  const refetchInbox = inbox.refetch;
   const retry = useCallback(() => {
     void refetch();
     void refetchPrinters();
-    if (sheetsOn) {
-      void refetchSheets();
-      void refetchNotices();
-    }
-  }, [refetch, refetchPrinters, refetchSheets, refetchNotices, sheetsOn]);
+    void refetchInbox();
+    void refetchNotices();
+    if (sheetsOn) void refetchSheets();
+  }, [refetch, refetchPrinters, refetchSheets, refetchNotices, refetchInbox, sheetsOn]);
 
   return {
     entries,

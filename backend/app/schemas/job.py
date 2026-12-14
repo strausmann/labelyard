@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import BaseModel, ConfigDict, computed_field, field_serializer
 
 from app.schemas._datetime import serialize_datetime_utc
 
@@ -35,6 +35,9 @@ class JobRead(BaseModel):
     updated_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    data_source: str | None = None
+    """Where the label data came from: `fresh`, `stored`, `snapshot` or `snapshot_fallback`
+    (a job printed from the print inbox); `null` for any other job."""
 
     @field_serializer("created_at", "updated_at")
     def _serialise_datetimes(self, dt: datetime, _info: object) -> str:
@@ -47,6 +50,12 @@ class JobRead(BaseModel):
     @field_serializer("finished_at")
     def _serialise_finished_at(self, dt: datetime | None, _info: object) -> str | None:
         return serialize_datetime_utc(dt, _info) if dt is not None else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def printed_from_snapshot(self) -> bool:
+        """True when the label was printed from the stored snapshot, also after a failed lookup."""
+        return self.data_source in {"snapshot", "snapshot_fallback"}
 
 
 class CellsReleased(BaseModel):

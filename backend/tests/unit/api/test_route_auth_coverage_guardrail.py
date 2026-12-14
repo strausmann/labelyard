@@ -97,6 +97,14 @@ def _collect_dependency_qualnames(dependant: Any) -> set[str]:
     return names
 
 
+def _collect_dependency_calls(dependant: Any) -> set[Any]:
+    calls: set[Any] = set()
+    for sub in dependant.dependencies:
+        calls.add(sub.call)
+        calls |= _collect_dependency_calls(sub)
+    return calls
+
+
 def _build_real_app() -> Any:
     """Return the actual FastAPI instance app.main mounts routes on.
 
@@ -164,3 +172,82 @@ def test_allowlist_entries_still_exist_as_routes() -> None:
     assert not stale, (
         f"Allowlist entries that no longer match any live route (stale — remove or fix): {stale}"
     )
+
+
+def test_the_inbox_routes_exist_and_are_guarded_not_allowlisted() -> None:
+    """The print inbox API (P3 Task 6) is covered: present, authenticated, never allowlisted."""
+    routes = iter_api_routes(_build_real_app().routes)
+    found = {
+        (method, route.path)
+        for route in routes
+        if route.path.startswith("/api/v1/inbox")
+        for method in route.methods or []
+        if method != "HEAD"
+    }
+    assert {
+        ("GET", "/api/v1/inbox"),
+        ("GET", "/api/v1/inbox/items/{item_id}/image"),
+        ("POST", "/api/v1/inbox/items"),
+        ("PATCH", "/api/v1/inbox/items/{item_id}"),
+        ("DELETE", "/api/v1/inbox/items/{item_id}"),
+        ("POST", "/api/v1/inbox/remove"),
+        ("DELETE", "/api/v1/inbox"),
+        ("POST", "/api/v1/inbox/print/{printer_key}"),
+    } <= found
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        if route.path.startswith("/api/v1/inbox"):
+            names = _collect_dependency_qualnames(route.dependant)
+            assert any("require_scope" in name for name in names), route.path
+
+
+def test_the_print_rules_routes_exist_and_need_the_admin_scope() -> None:
+    """The rules admin API (P3 Task 13) is covered: present, admin-gated, never allowlisted."""
+    routes = iter_api_routes(_build_real_app().routes)
+    found = {
+        (method, route.path)
+        for route in routes
+        if route.path.startswith("/api/v1/print-rules")
+        for method in route.methods or []
+        if method != "HEAD"
+    }
+    assert {
+        ("GET", "/api/v1/print-rules"),
+        ("PUT", "/api/v1/print-rules/{integration}/default"),
+        ("POST", "/api/v1/print-rules/{integration}/rules"),
+        ("PATCH", "/api/v1/print-rules/{integration}/rules/{rule_id}"),
+        ("DELETE", "/api/v1/print-rules/{integration}/rules/{rule_id}"),
+        ("PUT", "/api/v1/print-rules/{integration}/order"),
+        ("POST", "/api/v1/print-rules/test"),
+    } <= found
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        if route.path.startswith("/api/v1/print-rules"):
+            names = _collect_dependency_qualnames(route.dependant)
+            assert any("require_scope" in name for name in names), route.path
+            from app.auth.scope_deps import require_admin
+
+            assert require_admin in _collect_dependency_calls(route.dependant), route.path
+
+
+def test_the_webhook_call_routes_exist_and_need_the_admin_scope() -> None:
+    """The webhook call log API (P3 Task 16b) is covered: present, admin-gated, not allowlisted."""
+    routes = iter_api_routes(_build_real_app().routes)
+    found = {
+        (method, route.path)
+        for route in routes
+        if route.path.startswith("/api/v1/admin/webhook-calls")
+        for method in route.methods or []
+        if method != "HEAD"
+    }
+    assert {
+        ("GET", "/api/v1/admin/webhook-calls"),
+        ("GET", "/api/v1/admin/webhook-calls/{call_id}"),
+        ("POST", "/api/v1/admin/webhook-calls/{call_id}/replay"),
+    } <= found
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        if route.path.startswith("/api/v1/admin/webhook-calls"):
+            from app.auth.scope_deps import require_admin
+
+            assert require_admin in _collect_dependency_calls(route.dependant), route.path

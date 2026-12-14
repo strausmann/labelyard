@@ -5,13 +5,12 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN } from "../../test-utils";
-import { CART_KEY, reloadCart } from "../lookup/cart";
 import { recordRecent, reloadRecent } from "../lookup/recent";
-import { mockApi } from "../test-api";
+import { mockApi, respond, seedCart, storedCart } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
-  reloadCart();
+  seedCart();
   reloadRecent();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -143,10 +142,19 @@ describe("recently opened", () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit" });
     await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
-    expect(JSON.parse(localStorage.getItem(CART_KEY) ?? "[]")).toEqual([
+    expect(storedCart()).toEqual([
       { app: "snipeit", id: "HH-AK0042", name: "Tool chest", content_type: "qr_two_lines", copies: 1 },
     ]);
-    expect(await screen.findByText(/Added to the cart: Tool chest/)).toBeVisible();
+    expect(await screen.findByText(/Added to the print inbox: Tool chest/)).toBeVisible();
+  });
+
+  it("a refused Print chip says why and does not claim the item was added", async () => {
+    recordRecent("snipeit", { id: "HH-AK0042", name: "Tool chest" });
+    mockApi({ "POST /api/v1/inbox/items": () => respond(409, { detail: { error_code: "inbox_full", error_message: "full" } }) });
+    await renderApp({ path: "/integrations/snipeit" });
+    await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The print inbox is full. Remove labels or print some first.");
+    expect(screen.queryByText(/Added to the print inbox/)).toBeNull();
   });
 
   // #407: the top-bar cart button is the only way to the cart; the page carries no second link.
@@ -155,19 +163,19 @@ describe("recently opened", () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit" });
     await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
-    await screen.findByText(/Added to the cart: Tool chest/);
+    await screen.findByText(/Added to the print inbox: Tool chest/);
     const main = screen.getByRole("main");
     expect(within(main).queryByRole("link", { name: /^Cart/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "Cart, 1 item" })).toHaveAttribute("href", "/cart");
+    expect(screen.getByRole("link", { name: "Print inbox, 1 item" })).toHaveAttribute("href", "/inbox");
   });
 
-  it("added confirmation points to the cart button", async () => {
+  it("added confirmation points to the print inbox button", async () => {
     recordRecent("snipeit", { id: "HH-AK0042", name: "Tool chest" });
     mockApi({});
     await renderApp({ path: "/integrations/snipeit" });
     await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Added to the cart: Tool chest — open it with the cart button at the top",
+      "Added to the print inbox: Tool chest — open it with the print inbox button at the top",
     );
   });
 
@@ -177,7 +185,7 @@ describe("recently opened", () => {
     mockApi({});
     await renderApp({ path: "/integrations/spoolman" });
     await userEvent.click(screen.getByRole("button", { name: "Print TecBears Orange" }));
-    expect(JSON.parse(localStorage.getItem(CART_KEY) ?? "[]")).toEqual([
+    expect(storedCart()).toEqual([
       { app: "spoolman", id: "7", name: "TecBears Orange", content_type: "spool_classic", copies: 1 },
     ]);
   });

@@ -328,6 +328,10 @@ function AttentionItem({
         <Link to="/sheets/$code" params={{ code: entry.target.params.code ?? "" }} className="font-bold text-link underline underline-offset-2 [overflow-wrap:anywhere]">
           {text(entry)}
         </Link>
+      ) : entry.target.to === "/inbox" ? (
+        <Link to="/inbox" className="font-bold text-link underline underline-offset-2 [overflow-wrap:anywhere]">
+          {text(entry)}
+        </Link>
       ) : (
         <Link to="/printers/$printerId" params={{ printerId: entry.target.params.printerId ?? "" }} className="font-bold text-link underline underline-offset-2 [overflow-wrap:anywhere]">
           {text(entry)}

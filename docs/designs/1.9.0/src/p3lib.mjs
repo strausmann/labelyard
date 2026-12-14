@@ -64,7 +64,7 @@ const TX = {
     imgBadge: "Image 696 × 306 px", imgFlag: "Cannot be selected yet", fromWho: "Added by", snapshot: "snapshot", hint: "Select what to print. The selection stays on this device.",
   },
   de: {
-    cart: "Warenkorb", lead: "Der Druckeingang. Jedes Gerät sieht dieselbe Liste, und andere Apps können Einträge hinzufügen.", all: "Alle auswählen", sel: (n) => `${n} ausgewählt`, none: "Keine Auswahl", clear: "Auswahl aufheben",
+    cart: "Warenkorb", lead: "Der Druck-Eingang. Jedes Gerät sieht dieselbe Liste, und andere Apps können Einträge hinzufügen.", all: "Alle auswählen", sel: (n) => `${n} ausgewählt`, none: "Keine Auswahl", clear: "Auswahl aufheben",
     refresh: "Daten aktualisieren", sum: (l, n) => `${l} Zeilen · ${n} Etiketten`, print: (n, t) => `${n} von ${t} Etiketten drucken`, printAll: (t) => `${t} Etiketten drucken`, empty: "Warenkorb leeren", printer: "Drucker",
     from: (a) => `von ${a}`, incomplete: "Unvollständig", copies: "Kopien", remove: "Entfernen", expires: (d) => (d === 1 ? "Läuft in 1 Tag ab" : `Läuft in ${d} Tagen ab`), expiresShort: (d) => `läuft in ${d} Tagen ab`,
     imageNote: "Bilder drucken kommt mit dem kompatiblen Endpunkt.", ro: "Du kannst Einträge hinzufügen und auswählen. Zum Drucken wird ein Druck-Schlüssel benötigt.", added: "Hinzugefügt",

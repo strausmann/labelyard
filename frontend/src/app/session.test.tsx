@@ -5,6 +5,7 @@ import { act, renderHook, screen, waitFor, within } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, isSessionUnknown, setCsrfToken, setOnUnauthorized, setSessionUnknown } from "../api/client";
 import { recordJobEvent, useWatchedPrints, watchPrint } from "../features/jobs/printWatch";
+import { inboxRead } from "../features/test-api";
 import { installUnauthorizedGuard, SESSION_KEY } from "./session";
 import { renderApp, SIGNED_IN, SIGNED_OUT } from "../test-utils";
 
@@ -17,7 +18,11 @@ afterEach(() => {
 });
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => handler(String(input), init));
+  // The top bar reads the print inbox summary on every page (and the inbox itself on /inbox); a stub that answers `[]` to
+  // everything would crash its badge.
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+    ["/api/v1/inbox", "/api/v1/inbox/summary"].includes(String(input)) ? json(inboxRead()) : handler(String(input), init),
+  );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }

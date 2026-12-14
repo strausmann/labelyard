@@ -184,6 +184,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/webhook-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recorded webhook calls
+         * @description Newest first, at most `limit` (default and largest 200). When more match, the `Link` header names the next page (`rel="next"`). Filters: `integration`, `outcome`, `since` (received at or after) and `until` (received before). The list carries no payload. Scope `admin`.
+         */
+        get: operations["list_webhook_calls_api_v1_admin_webhook_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/webhook-calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one recorded webhook call
+         * @description What the recorder stored (the payload is the projected, redacted one; no key value is ever stored) and `produced`: the lines and jobs the call made, joined live. A line that is gone shows the final status noted when it left the inbox (`printed`, `removed` or `expired`), else `gone`. Scope `admin`.
+         */
+        get: operations["get_webhook_call_api_v1_admin_webhook_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/webhook-calls/{call_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a call that was refused for a configuration reason
+         * @description Runs the stored payload of a Grocy label call through the **current** rules, as if Grocy had sent it again; a "print now" decision prints. The answer is the **new** record (`replay_of` names this one); its `http_status` says how the replay went, so a replay that was refused again is still `201`. Only a call refused with `grocy_label_printer_unavailable` or `grocy_label_sheet_type_unavailable` after its key was accepted. It runs with the admin's credentials: the original key and token are never re-sent. A double click runs once. Scope `admin`.
+         */
+        post: operations["replay_webhook_call_api_v1_admin_webhook_calls__call_id__replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -363,9 +423,314 @@ export interface paths {
         };
         /**
          * Server-Sent Events stream for the web UI
-         * @description ``text/event-stream`` with JSON frames ``{channel, printer_id, type, ts, data}``. Without ``printer_id`` it carries every printer the caller may see plus the ``hub`` channel (``hub.printers_changed``) and the ``sheets`` channel (``sheet.updated``). An API key without ``admin`` scope gets ``job.state_changed`` and ``run.state_changed`` (live and in the snapshot) only for the jobs and tape runs it submitted. Ends with ``auth.expired`` when the session or key stops being valid. Returns 404 for an unknown ``printer_id``, 403 when the credentials exclude it, 429 when ``LABELYARD_SSE_MAX_SUBSCRIBERS`` connections are open.
+         * @description ``text/event-stream`` with JSON frames ``{channel, printer_id, type, ts, data}``. Without ``printer_id`` it carries every printer the caller may see plus the ``hub`` channel (``hub.printers_changed``) and the ``sheets`` channel (``sheet.updated``) and the ``inbox`` channel (``inbox.changed``, ``inbox.expiring``; counts and ids only). An API key without ``admin`` scope gets ``job.state_changed`` and ``run.state_changed`` (live and in the snapshot) only for the jobs and tape runs it submitted. Ends with ``auth.expired`` when the session or key stops being valid. Returns 404 for an unknown ``printer_id``, 403 when the credentials exclude it, 429 when ``LABELYARD_SSE_MAX_SUBSCRIBERS`` connections are open.
          */
         get: operations["stream_events_api_v1_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the print inbox
+         * @description The lines of the inbox, oldest first, with the hub-wide `revision`, the limits and the counts clients resync from. A label line shows the `title` and `primary_id` of its snapshot only; an image line shows its image metadata and no snapshot.
+         */
+        get: operations["get_inbox_api_v1_inbox_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear the print inbox
+         * @description Removes every line if `revision` is the current inbox revision, otherwise 409 `inbox_changed` with the current revision. Scope `print`.
+         */
+        delete: operations["clear_inbox_api_v1_inbox_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check inbox lines against a printer's medium
+         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`. This is a pre-flight from the cached tape width: a printer that is offline now, a die-cut roll or a label too long for the tape passes the check and is refused at print time.
+         */
+        post: operations["check_lines_api_v1_inbox_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the browser's old local cart (once)
+         * @description Moves up to 500 lines of the old `lph.cart` into the print inbox. Each line is looked up for a snapshot; when the source cannot answer, the line is stored with its name only and `snapshot_complete: false`. Lines merge by identity. One record per `device_id`, app and id makes a second import of the same device (two tabs, a retry after a lost answer) a duplicate. When the inbox is full the lines that fitted are kept and the answer is 409 `inbox_full` with a result per line. Scope `read`; a key with the `inbox` scope only is refused.
+         */
+        post: operations["import_cart_api_v1_inbox_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add lines to the print inbox
+         * @description Adds 1 to 50 lines. Each has a `lookup`, `data` or both: a lookup is resolved now (through the lookup gate, one deadline) and stored as the snapshot; `data` alone is a `manual` line; `data` with a lookup is display data used only when the source cannot be reached (the line is then parked incomplete). All or nothing per request. A retry with the same `idempotency_key` (or `Idempotency-Key` header for a single item) adds nothing and answers the first result with `duplicate: true`; without a key the same request within 60 seconds is a duplicate. The answer never contains the stored snapshot. Scope `inbox`, which `read`, `print` and `admin` satisfy.
+         */
+        post: operations["add_items_api_v1_inbox_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one line from the print inbox
+         * @description Removes the line if `version` is still current. Scope `print`.
+         */
+        delete: operations["delete_item_api_v1_inbox_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a line of the print inbox
+         * @description Changes `copies` and/or `layout` (the tagged layout reference) of a line if `version` is still current; a change bumps `version`. A request that asks for what the line already is changes nothing: the line comes back as it is, with no new `version`, no new `revision` and no event. A stale version answers 409 `inbox_item_changed` with the current line. Scope `print`.
+         */
+        patch: operations["patch_item_api_v1_inbox_items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/inbox/items/{item_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The image of an image line */
+        get: operations["get_inbox_image_api_v1_inbox_items__item_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw an inbox line from its stored snapshot
+         * @description Draws one line as a PNG for the printer's loaded tape (tape printer; the width the hub last read from the printer) or as the first cell of `sheet_type` (page printer). `layout` previews a layout that is not saved yet. The stored snapshot is drawn: no lookup runs, so a webhook, manual or incomplete line previews too. A caller without `print` scope gets a stand-in code of the same size instead of the stored one (`X-Labelyard-QR: withheld`). Scope `read`.
+         */
+        post: operations["preview_line_api_v1_inbox_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/print/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print inbox lines on a tape printer
+         * @description Prints the listed lines as one batch (the batch route's path: the 50-label sub-jobs and their confirmation apply). `items` are line ids with the versions the client read. Each line is resolved per the `inbox.freshness` setting; the answer says per line where its data came from (`data_sources`). Only lines the queue accepted leave the inbox; a line changed or removed meanwhile stays and is listed in `kept_changed`. A refused print keeps every line. A line whose version is stale answers 409 `inbox_item_changed`, a line another print holds 409 `inbox_item_printing`, a page printer 409 `media_kind_mismatch`. `orientation` and `layout_preset` are the batch route's: omitted, the printer's stored default applies. More than 500 labels (copies counted) answer 422 `selection_too_large`, an image line 422 `image_lines_not_printable`. Scope `print`.
+         */
+        post: operations["print_inbox_api_v1_inbox_print__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh the data of inbox lines
+         * @description Looks every refreshable line (or the named ones) up again through the lookup gate under one deadline and answers what would change. **No snapshot is written.** `changes` lists only the differing display fields; a changed link is the flag `link_changed` without values. `unavailable` is a failing or unreachable source, `deleted` the source's not-found, `no_source` a line that has nothing to look up. At most one refresh runs (`409 refresh_running`). The refresh lives 15 minutes. Scope `print`.
+         */
+        post: operations["refresh_lines_api_v1_inbox_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/refresh/{refresh_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the changes of a refresh
+         * @description Writes the candidate the refresh stored for each named `changed` line (or for every `changed` line with `all: true`) as its snapshot, bumps `version` and sets `snapshot_at`. The body names lines by id and the `item_version` the refresh answered; it carries no data. All or nothing: a line that was edited, printed or claimed since the refresh answers `409 inbox_item_changed` / `inbox_item_printing` and nothing is written. `409 refresh_expired`, `404 refresh_not_found`, `422 not_changed` (a named line has no change to accept). Scope `print`.
+         */
+        post: operations["accept_changes_api_v1_inbox_refresh__refresh_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/refresh/{refresh_id}/items/{item_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Draw the stored or the candidate data of a refreshed line
+         * @description A PNG of the line as stored (`side=before`) or as the refresh found it (`side=after`, only for a `changed` line), like `POST /inbox/preview`: the loaded tape of a tape printer, or the first cell of `sheet_type` for a page printer. The candidate never leaves the hub as data. A caller without `print` scope gets the stand-in code (`X-Labelyard-QR: withheld`). `409 inbox_item_changed` if the line changed since the refresh. Scope `read`.
+         */
+        get: operations["render_refreshed_line_api_v1_inbox_refresh__refresh_id__items__item_id__render_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove several lines from the print inbox
+         * @description Removes the listed lines, all or nothing: one unknown line (404) or stale version (409 `inbox_item_changed`) removes none. Scope `print`.
+         */
+        post: operations["remove_items_api_v1_inbox_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/sheet/preview/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview inbox lines placed on a sheet
+         * @description Plans the selected lines onto the one sheet of the run (the sheet route's plan and pictures) and writes nothing. Lines expand to one item per copy, in the order sent: `item_map` names the line and copy behind every placed cell. What the sheet does not take is `next_sheet` (a line may be split: `copies_placed` of `copies_total`); a second placement is never added. A line the sheet type cannot show, an image line, or (under `fresh`) a line whose lookup failed is in `not_printable` with its reason, and the rest is placed. `data_sources` says where each line's data came from. A caller without the `print` scope sees a stand-in code (`qr_withheld`), never a payload. Scope `read`.
+         */
+        post: operations["preview_inbox_sheet_api_v1_inbox_sheet_preview__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/sheet/print/{printer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print inbox lines onto a sheet
+         * @description Prints the selected lines onto the one sheet of the run, as the sheet print does for the same items (send the preview's `expected_cells` to be refused with `plan_changed` if the plan moved). Each line is resolved per the `inbox.freshness` setting; under `fresh` a failing lookup refuses the print and nothing is printed. Only lines the queue accepted leave the inbox: a fully placed line is removed, a partly placed line keeps the unplaced copies as its `copies` with a new `version`, and `next_sheet` and `not_printable` lines stay. A line another print holds answers 409 `inbox_item_printing`, a stale version 409 `inbox_item_changed`. Scope `print`.
+         */
+        post: operations["print_inbox_sheet_api_v1_inbox_sheet_print__printer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the print inbox
+         * @description The `revision`, the limits and the counts of `GET /inbox` without the lines: what a client that only shows numbers (the notification centre) reads after an event.
+         */
+        get: operations["get_inbox_summary_api_v1_inbox_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -686,6 +1051,130 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The rules page: every integration with its rules, default and vocabulary
+         * @description One answer for the whole rules page: per integration its properties (with the operators that can match), offered layouts, `version`, default (`preset: true` while the preset applies) and ordered rules (each with `unreachable`), plus the registered layout kinds. Scope `admin`.
+         */
+        get: operations["get_rules_api_v1_print_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a sample against the rules (writes nothing)
+         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). It takes no `version` and never answers `409`. Scope `admin`.
+         */
+        post: operations["test_rules_api_v1_print_rules_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace an integration's default decision
+         * @description Body `{version, decision}`. A default is never a skip. Scope `admin`.
+         */
+        put: operations["put_default_api_v1_print_rules__integration__default_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the rules
+         * @description Body `{version, ids}`; `ids` names every rule of the integration once. Scope `admin`.
+         */
+        put: operations["put_order_api_v1_print_rules__integration__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a rule
+         * @description Body `{version, rule}`; `rule.position` inserts at that place, absent appends. At most 100 rules per integration. Scope `admin`.
+         */
+        post: operations["create_rule_api_v1_print_rules__integration__rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-rules/{integration}/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a rule
+         * @description The positions of the remaining rules close the gap. Scope `admin`.
+         */
+        delete: operations["delete_rule_api_v1_print_rules__integration__rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a rule
+         * @description Body `{version, rule}`; only the fields sent change (`name: null` clears it, `position` moves the rule). Scope `admin`.
+         */
+        patch: operations["patch_rule_api_v1_print_rules__integration__rules__rule_id__patch"];
         trace?: never;
     };
     "/api/v1/print/{printer_key}/batch": {
@@ -2175,7 +2664,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a label request of Grocy's label printer webhook
-         * @description Grocy's label printer webhook (``LABEL_PRINTER_WEBHOOK``) for products, stock entries, chores, batteries and recipes.  **Authentication:** an API key with the ``print`` scope as the ``token`` query parameter (Grocy sends no headers) or the ``X-Label-Hub-Key`` header; a read key answers 403 ``insufficient_scope``, an admin key 403 ``token_scope_too_wide``, every other failure of the token 401 ``invalid_token``.  The key's printer restriction and rate limit apply.  The webhook is off until ``integrations.grocy.label.enabled`` is set.  The label type comes from the Grocycode; content type and printer come from the mapping of that type in Settings > Integrations > Grocy (a type without a printer uses the default target, and without one the first enabled tape printer).  A page printer prints the label onto one cell of its sheet type: the lowest free cell of the started sheet with the fewest free cells, else a new sheet with its ID in the margin.  The route answers 202 within 1.5 s with the job's UUID: printing runs afterwards, and a printer failure (offline, no tape) sets the job ``failed`` with the code ``POST /api/v1/print`` would answer; on a page printer a sheet failure sets the code of the sheet print (for example ``content_type_data_mismatch``).  A label that cannot be built (unreadable body, invalid Grocycode, name field of another type) also answers 202, with a ``failed`` job (``grocy_label_invalid``, ``grocy_label_mismatch``).
+         * @description Grocy's label printer webhook (``LABEL_PRINTER_WEBHOOK``) for products, stock entries, chores, batteries and recipes.  **Authentication:** an API key with the ``print`` scope as the ``token`` query parameter (Grocy sends no headers) or the ``X-Label-Hub-Key`` header; a read key answers 403 ``insufficient_scope``, an admin key 403 ``token_scope_too_wide``, every other failure of the token 401 ``invalid_token``.  The key's printer restriction and rate limit apply.  The webhook is off until ``integrations.grocy.label.enabled`` is set.  The label type comes from the Grocycode.  What happens to the label, and on which printer, is decided by the Grocy default and the print rules (Settings > Print rules): the first matching rule wins, a label no rule matches follows the default (print now or park in the print inbox; the default target, else the first enabled tape printer).  A page printer prints the label onto one cell of its sheet type: the lowest free cell of the started sheet with the fewest free cells, else a new sheet with its ID in the margin.  The route answers 202 within 1.5 s with the job's UUID: printing runs afterwards, and a printer failure (offline, no tape) sets the job ``failed`` with the code ``POST /api/v1/print`` would answer; on a page printer a sheet failure sets the code of the sheet print (for example ``content_type_data_mismatch``).  A label that cannot be built (unreadable body, invalid Grocycode, name field of another type) also answers 202, with a ``failed`` job (``grocy_label_invalid``, ``grocy_label_mismatch``).
          */
         post: operations["grocy_label_webhook_api_v1_webhook_grocy_label_post"];
         delete?: never;
@@ -2248,6 +2737,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptRef */
+        AcceptRef: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Item Version
+             * @description The `item_version` the refresh answered.
+             */
+            item_version: number;
+        };
         /** ApiKeyCreate */
         ApiKeyCreate: {
             /** Allowed Printer Ids */
@@ -3381,6 +3883,18 @@ export interface components {
             status: "ok" | "fail" | "skipped" | "stale";
         };
         /**
+         * Condition
+         * @description One comparison of a payload property; all conditions of a rule must hold.
+         */
+        Condition: {
+            /** Op */
+            op: string;
+            /** Property */
+            property: string;
+            /** Value */
+            value?: unknown;
+        };
+        /**
          * ContentType
          * @description Tape-independent semantic content types for label rendering.
          *
@@ -3390,6 +3904,41 @@ export interface components {
          * @enum {string}
          */
         ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower";
+        /**
+         * Decision
+         * @description One print decision (spec 7.1).
+         */
+        Decision: {
+            /**
+             * Copies
+             * @default 1
+             */
+            copies: number;
+            /**
+             * Cut
+             * @default printer_default
+             */
+            cut: string;
+            /** Layout */
+            layout?: {
+                [key: string]: unknown;
+            } | null;
+            /** Printer */
+            printer?: string | null;
+            /** Sheet Type */
+            sheet_type?: string | null;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print_now" | "inbox";
+        };
+        /** DefaultWriteRequest */
+        DefaultWriteRequest: {
+            decision: components["schemas"]["Decision"];
+            /** Version */
+            version: number;
+        };
         /** DeleteUnusedRequest */
         DeleteUnusedRequest: {
             /** Keys */
@@ -3458,12 +4007,34 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** FailingConditionRead */
+        FailingConditionRead: {
+            /** Index */
+            index: number;
+            /** Op */
+            op: string;
+            /** Property */
+            property: string;
+        };
         /** FieldChange */
         FieldChange: {
             /** New */
             new: number | string | null;
             /** Old */
             old: number | string | null;
+        };
+        /**
+         * FinalStatus
+         * @description What became of a call, read live: the state of each produced line and of each produced job.
+         *
+         *     The list carries this so a page needs no detail request per row. It uses the same merge as
+         *     ``produced`` of the detail (the live line first, then the noted final status, else ``gone``).
+         */
+        FinalStatus: {
+            /** Items */
+            items: ("parked" | "claimed" | "printed" | "removed" | "expired" | "gone")[];
+            /** Jobs */
+            jobs: string[];
         };
         /** FitRequest */
         FitRequest: {
@@ -3662,6 +4233,36 @@ export interface components {
             url?: string | null;
         };
         /**
+         * GrocyLabelAccepted
+         * @description The 202 answer of Grocy's label webhook (P3 spec 9): what the rule set decided and did.
+         *
+         *     Names no printer and repeats neither the body nor the token: Grocy shows the answer to
+         *     its user.
+         */
+        GrocyLabelAccepted: {
+            /**
+             * Item Ids
+             * @description The inbox lines the label was parked in
+             */
+            item_ids: string[];
+            /**
+             * Job Id
+             * @description UUID of the first print job; null when nothing was printed (parked, skipped, duplicate or a rejected label without a print target)
+             */
+            job_id: string | null;
+            /**
+             * Job Ids
+             * @description Every print job accepted, in order: one per copy of a print-now decision (migrated rules always have one copy)
+             */
+            job_ids: string[];
+            /**
+             * Outcome
+             * @description printed: print jobs accepted. parked: lines in the print inbox. mixed: both. skipped: a rule said not to print. duplicate: the same body from the same key within 10 seconds was parked already. rejected: the label could not be built; nothing was parked
+             * @enum {string}
+             */
+            outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "rejected";
+        };
+        /**
          * GrocyWebhookPayload
          * @description Event payload emitted by Grocy when a product stock event occurs.
          */
@@ -3832,6 +4433,678 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * InboxAcceptRequest
+         * @description Either named lines or ``all``; never both, never data.
+         */
+        InboxAcceptRequest: {
+            /**
+             * All
+             * @description Accept exactly the `changed` lines.
+             * @default null
+             */
+            all: boolean | null;
+            /**
+             * Items
+             * @default null
+             */
+            items: components["schemas"]["AcceptRef"][] | null;
+        };
+        /** InboxAcceptResponse */
+        InboxAcceptResponse: {
+            /** Items */
+            items: components["schemas"]["InboxItemRead"][];
+            /** Revision */
+            revision: number;
+        };
+        /** InboxAddRequest */
+        InboxAddRequest: {
+            /** Items */
+            items: components["schemas"]["InboxItemIn"][];
+        };
+        /** InboxAddResponse */
+        InboxAddResponse: {
+            /** Results */
+            results: components["schemas"]["InboxAddResult"][];
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * InboxAddResult
+         * @description The answer for one item; it never carries the stored snapshot (spec 8.2).
+         */
+        InboxAddResult: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Index */
+            index: number;
+            /**
+             * Item Id
+             * @description The line; null when the record of a replayed key no longer has one (its outcome is the stored one).
+             */
+            item_id: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "parked" | "merged" | "printed";
+        };
+        /**
+         * InboxCheckRequest
+         * @description Lines to check against a printer's medium. The versions are accepted and not compared.
+         */
+        InboxCheckRequest: {
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+            /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
+            /**
+             * Printer Key
+             * @description Printer slug or UUID.
+             */
+            printer_key: string;
+            /**
+             * Sheet Type
+             * @description Page printer only (as for the preview).
+             * @default null
+             */
+            sheet_type: string | null;
+        };
+        /** InboxCheckResponse */
+        InboxCheckResponse: {
+            /** Results */
+            results: components["schemas"]["InboxCheckResult"][];
+        };
+        /**
+         * InboxCheckResult
+         * @description The verdict for one line; texts are fixed and the detail never carries label data.
+         */
+        InboxCheckResult: {
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Detail */
+            error_detail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /** InboxClearRequest */
+        InboxClearRequest: {
+            /**
+             * Revision
+             * @description The inbox `revision` the caller last saw.
+             */
+            revision: number;
+        };
+        /** InboxExpiringSoon */
+        InboxExpiringSoon: {
+            /** Count */
+            count: number;
+            /** Labels */
+            labels: number;
+        };
+        /** InboxImageRead */
+        InboxImageRead: {
+            /** Height Px */
+            height_px: number;
+            /** Mime */
+            mime: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Width Px */
+            width_px: number;
+        };
+        /**
+         * InboxImportLine
+         * @description One line of the browser's old local cart (the shape ``lph.cart`` stored).
+         */
+        InboxImportLine: {
+            /** App */
+            app: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Copies
+             * @description Clamped to 1..10: an old cart may hold any number.
+             */
+            copies: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** InboxImportRequest */
+        InboxImportRequest: {
+            /** Device Id */
+            device_id: string;
+            /** Lines */
+            lines: components["schemas"]["InboxImportLine"][];
+        };
+        /** InboxImportResponse */
+        InboxImportResponse: {
+            /** Results */
+            results: components["schemas"]["InboxImportResult"][];
+            /** Revision */
+            revision: number;
+        };
+        /** InboxImportResult */
+        InboxImportResult: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Index */
+            index: number;
+            /** Item Id */
+            item_id: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "parked" | "merged" | "refused";
+            /**
+             * Reason
+             * @description Why a line was refused; null otherwise.
+             */
+            reason?: ("inbox_full" | "integration_unknown_app" | "app-lookup-not-found" | "integration_not_configured") | null;
+            /**
+             * Snapshot Complete
+             * @description Null for a line that was refused or whose stored line is gone.
+             */
+            snapshot_complete: boolean | null;
+        };
+        /**
+         * InboxItemIn
+         * @description One line to add: a ``lookup``, ``data`` or both (display data when the source is down).
+         *
+         *     No ``image`` field in P3 (spec 6.3): an unknown field is refused 422.
+         */
+        InboxItemIn: {
+            /**
+             * Copies
+             * @default 1
+             */
+            copies: number;
+            /** @default null */
+            data: components["schemas"]["RawLabelData"] | null;
+            /**
+             * Idempotency Key
+             * @description 1 to 128 printable ASCII characters; a retry with it adds nothing.
+             * @default null
+             */
+            idempotency_key: string | null;
+            /**
+             * Layout
+             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}.
+             */
+            layout: {
+                [key: string]: unknown;
+            };
+            /** @default null */
+            lookup: components["schemas"]["PrintLookupRequest"] | null;
+        };
+        /** InboxItemRead */
+        InboxItemRead: {
+            /** Copies */
+            copies: number;
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /** Expires In Days */
+            expires_in_days: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            image: components["schemas"]["InboxImageRead"] | null;
+            /** Intended Printer Id */
+            intended_printer_id: string | null;
+            /** Item Ref */
+            item_ref: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "label" | "image";
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /** Origin */
+            origin: string;
+            /** Origin Detail */
+            origin_detail: string | null;
+            /** Refreshable */
+            refreshable: boolean;
+            snapshot: components["schemas"]["InboxSnapshotRead"] | null;
+            /** Snapshot At */
+            snapshot_at: string;
+            /** Snapshot Complete */
+            snapshot_complete: boolean;
+            /** Source App */
+            source_app: string;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+        };
+        /** InboxLimitsRead */
+        InboxLimitsRead: {
+            /** Expiry Days */
+            expiry_days: number;
+            /** Max Items */
+            max_items: number;
+            /** Warning Days */
+            warning_days: number;
+        };
+        /** InboxNotPrintable */
+        InboxNotPrintable: {
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "content_type_not_supported" | "unavailable" | "image_print_not_available";
+        };
+        /**
+         * InboxPatchRequest
+         * @description Change a line: ``copies`` and/or ``layout`` (the tagged format), guarded by ``version``.
+         */
+        InboxPatchRequest: {
+            /**
+             * Copies
+             * @default null
+             */
+            copies: number | null;
+            /**
+             * Layout
+             * @description A tagged layout reference; a label line only. Bumps `version`.
+             * @default null
+             */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Version
+             * @description The line's `version` as the caller last saw it.
+             */
+            version: number;
+        };
+        /**
+         * InboxPreviewRequest
+         * @description One line drawn from its stored snapshot for a printer's medium.
+         */
+        InboxPreviewRequest: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Layout
+             * @description A tagged layout not saved yet; omitted: the line's own layout.
+             * @default null
+             */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
+            /**
+             * Printer Key
+             * @description Printer slug or UUID.
+             */
+            printer_key: string;
+            /**
+             * Sheet Type
+             * @description Page printer only: the sheet type whose first cell the line is drawn into.
+             * @default null
+             */
+            sheet_type: string | null;
+        };
+        /**
+         * InboxPrintDataSource
+         * @description Where the data of one printed line came from.
+         */
+        InboxPrintDataSource: {
+            /**
+             * Data Source
+             * @description `fresh`: looked up for this print. `stored`: a line without a source, printed as stored. `snapshot`: the stored data, as the setting asks. `snapshot_fallback`: the stored data because the lookup failed (a warning for the client).
+             * @enum {string}
+             */
+            data_source: "fresh" | "stored" | "snapshot" | "snapshot_fallback";
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+        };
+        /**
+         * InboxPrintRequest
+         * @description The lines to print as the client read them (id and version) and an optional cut.
+         */
+        InboxPrintRequest: {
+            /**
+             * Half Cut Override
+             * @description Half cut between the labels. Omitted: the printer's 'Half cut by default' decides; never a half cut on a printer without a half cutter.
+             * @default null
+             */
+            half_cut_override: boolean | null;
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+            /**
+             * @description QL 62 and 102 mm across preset, as for the batch route. Ignored for `along`.
+             * @default null
+             */
+            layout_preset: components["schemas"]["QlLayoutPreset"] | null;
+            /**
+             * @description `across` or `along`, as for the batch route. Omitted: the printer's stored default for the loaded tape. `across` on a tape without an across layout is 409 `unsupported_tape`.
+             * @default null
+             */
+            orientation: components["schemas"]["LabelOrientation"] | null;
+        };
+        /**
+         * InboxPrintResponse
+         * @description The batch answer plus what happened to the inbox lines.
+         */
+        InboxPrintResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /** Job Ids */
+            job_ids: string[];
+            /**
+             * Kept Changed
+             * @description Lines that stay in the inbox because they were changed or removed while the print ran.
+             */
+            kept_changed: string[];
+            /**
+             * Label Job Ids
+             * @description The job of every label (copies included) in print order (#277). The labels are printed in sub-jobs of `sub_job_size`; each further sub-job waits for `POST /api/v1/batches/{batch_id}/continue`.
+             */
+            label_job_ids?: string[];
+            /**
+             * Printer Id
+             * Format: uuid
+             */
+            printer_id: string;
+            /** Queued At */
+            queued_at: string;
+            /**
+             * Sub Job Size
+             * @description Labels per sub-job (#277).
+             */
+            sub_job_size: number;
+            /**
+             * Unsettled
+             * @description Lines that were printed but could not be removed from the inbox (the settlement failed twice). Their claim is held for up to five minutes, so a reprint answers 409 `inbox_item_printing`; remove them yourself.
+             */
+            unsettled?: string[];
+        };
+        /** InboxRead */
+        InboxRead: {
+            /** Freshness */
+            freshness: string;
+            /** Items */
+            items: components["schemas"]["InboxItemRead"][];
+            limits: components["schemas"]["InboxLimitsRead"];
+            /** Revision */
+            revision: number;
+            summary: components["schemas"]["InboxSummaryRead"];
+        };
+        /** InboxRefreshRead */
+        InboxRefreshRead: {
+            /** Expires At */
+            expires_at: string;
+            /** Items */
+            items: components["schemas"]["RefreshItemRead"][];
+            /**
+             * Refresh Id
+             * Format: uuid
+             */
+            refresh_id: string;
+            summary: components["schemas"]["RefreshSummaryRead"];
+        };
+        /** InboxRefreshRequest */
+        InboxRefreshRequest: {
+            /**
+             * Item Ids
+             * @description The lines to look up again; omitted: every line of the inbox.
+             * @default null
+             */
+            item_ids: string[] | null;
+        };
+        /** InboxRemoveRef */
+        InboxRemoveRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /** InboxRemoveRequest */
+        InboxRemoveRequest: {
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+        };
+        /** InboxRemoveResponse */
+        InboxRemoveResponse: {
+            /** Removed */
+            removed: string[];
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * InboxSheetMapEntry
+         * @description One item of the run: which line and which copy it is. ``index`` is the cell's
+         *     ``item_index`` in the preview.
+         */
+        InboxSheetMapEntry: {
+            /**
+             * Copy
+             * @description 1-based number of the copy within its line.
+             */
+            copy: number;
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+            /** Index */
+            index: number;
+            /** Source App */
+            source_app: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * InboxSheetNext
+         * @description A line with copies this sheet does not take: ``copies_placed`` of ``copies_total`` are on
+         *     it (0 when the line is left for the next sheet entirely).
+         */
+        InboxSheetNext: {
+            /** Copies Placed */
+            copies_placed: number;
+            /** Copies Total */
+            copies_total: number;
+            /**
+             * Inbox Item Id
+             * Format: uuid
+             */
+            inbox_item_id: string;
+        };
+        /**
+         * InboxSheetPreview
+         * @description The sheet preview plus how the inbox lines map onto it.
+         */
+        InboxSheetPreview: {
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /**
+             * Expected Cells
+             * @description Send this back as `expected_cells` when printing.
+             */
+            expected_cells: components["schemas"]["ExpectedPageModel"][];
+            /**
+             * Free After
+             * @description Free cells left on each page's sheet afterwards.
+             */
+            free_after: number[];
+            /** Item Map */
+            item_map: components["schemas"]["InboxSheetMapEntry"][];
+            /** Next Sheet */
+            next_sheet: components["schemas"]["InboxSheetNext"][];
+            /** Not Printable */
+            not_printable: components["schemas"]["InboxNotPrintable"][];
+            /** Pages */
+            pages: components["schemas"]["PreviewPage"][];
+            /**
+             * Placed
+             * @description Items this run places: the first ones of `items`, as many as the sheet takes.
+             */
+            placed: number;
+            /**
+             * Remaining
+             * @description Items left out because one run prints one sheet; print them in another run.
+             */
+            remaining: number;
+            /**
+             * Reprint Hints
+             * @description Where lookup items were printed before: the newest ones per item, on the first copy of the item. `reprint_totals` has the full count.
+             */
+            reprint_hints: components["schemas"]["ReprintHint"][];
+            /**
+             * Reprint Totals
+             * @description One entry per item that has `reprint_hints`: the count of all its earlier prints.
+             */
+            reprint_totals: components["schemas"]["ReprintTotal"][];
+        };
+        /**
+         * InboxSheetPrintResponse
+         * @description The accepted sheet print plus what happened to the inbox lines.
+         */
+        InboxSheetPrintResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Data Sources */
+            data_sources: components["schemas"]["InboxPrintDataSource"][];
+            /**
+             * Kept Changed
+             * @description Lines that stay in the inbox because they were changed or removed while the print ran.
+             */
+            kept_changed: string[];
+            /** Next Sheet */
+            next_sheet: components["schemas"]["InboxSheetNext"][];
+            /** Not Printable */
+            not_printable: components["schemas"]["InboxNotPrintable"][];
+            /** Pages */
+            pages: components["schemas"]["PrintedPage"][];
+            /**
+             * Placed
+             * @description Items printed: the first ones of `items`.
+             */
+            placed: number;
+            /**
+             * Remaining
+             * @description Items left out because one run prints one sheet; print them in another run.
+             */
+            remaining: number;
+            /**
+             * Unsettled
+             * @description Lines that were printed but could not be removed from the inbox (the settlement failed twice). Their claim is held for up to five minutes; remove them yourself.
+             */
+            unsettled?: string[];
+        };
+        /**
+         * InboxSheetRequest
+         * @description The lines (id and version as the client read them) and where they go on one sheet.
+         *
+         *     ``placements`` and ``expected_cells`` are the sheet routes': one run plans one sheet, and the
+         *     print refuses a plan that differs from the preview's (``409 plan_changed``).
+         */
+        InboxSheetRequest: {
+            /**
+             * Expected Cells
+             * @default null
+             */
+            expected_cells: components["schemas"]["ExpectedPageModel"][] | null;
+            /** Items */
+            items: components["schemas"]["InboxRemoveRef"][];
+            /** Placements */
+            placements: components["schemas"]["PlacementInModel"][];
+            /**
+             * Tray
+             * @default null
+             */
+            tray: string | null;
+        };
+        /**
+         * InboxSnapshotRead
+         * @description What the list shows of a label snapshot: title and primary id, never the QR payload.
+         */
+        InboxSnapshotRead: {
+            /** Primary Id */
+            primary_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** InboxSummaryRead */
+        InboxSummaryRead: {
+            expiring_soon: components["schemas"]["InboxExpiringSoon"];
+            /** Labels */
+            labels: number;
+            /** Lines */
+            lines: number;
+            /** Waiting */
+            waiting: number;
+        };
+        /**
+         * InboxSummaryResponse
+         * @description ``GET /inbox/summary``: the counts and limits of ``GET /inbox`` without the lines.
+         */
+        InboxSummaryResponse: {
+            limits: components["schemas"]["InboxLimitsRead"];
+            /** Revision */
+            revision: number;
+            summary: components["schemas"]["InboxSummaryRead"];
+        };
         /** Info */
         Info: {
             auth: components["schemas"]["InfoAuth"];
@@ -3907,6 +5180,24 @@ export interface components {
              */
             prefix?: string | null;
         };
+        /** IntegrationRulesRead */
+        IntegrationRulesRead: {
+            default: components["schemas"]["Decision"];
+            /** Display Name */
+            display_name: string;
+            /** Integration */
+            integration: string;
+            /** Layouts */
+            layouts: string[];
+            /** Preset */
+            preset: boolean;
+            /** Properties */
+            properties: components["schemas"]["PropertyRead"][];
+            /** Rules */
+            rules: components["schemas"]["RuleRead"][];
+            /** Version */
+            version: number;
+        };
         /**
          * IntegrationStatus
          * @description One integration tile: whether it has a URL and what the last probe found.
@@ -3965,6 +5256,8 @@ export interface components {
         JobRead: {
             /** Created At */
             created_at: string;
+            /** Data Source */
+            data_source?: string | null;
             /** Error */
             error: string | null;
             /** Finished At */
@@ -3978,6 +5271,11 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /**
+             * Printed From Snapshot
+             * @description True when the label was printed from the stored snapshot, also after a failed lookup.
+             */
+            readonly printed_from_snapshot: boolean;
             /**
              * Printer Id
              * Format: uuid
@@ -4458,6 +5756,23 @@ export interface components {
              */
             hint: "probable";
         };
+        /** OperatorRead */
+        OperatorRead: {
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "none" | "one" | "list";
+        };
+        /** OrderRequest */
+        OrderRequest: {
+            /** Ids */
+            ids: string[];
+            /** Version */
+            version: number;
+        };
         /** PageJobAccepted */
         PageJobAccepted: {
             /**
@@ -4916,6 +6231,19 @@ export interface components {
             orientation?: components["schemas"]["LabelOrientation"] | null;
         };
         /**
+         * PrintOutcome
+         * @description One to four decisions.
+         */
+        PrintOutcome: {
+            /** Decisions */
+            decisions: components["schemas"]["Decision"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "print";
+        };
+        /**
          * PrintRequest
          * @description POST /api/v1/print body.
          *
@@ -4935,6 +6263,13 @@ export interface components {
              *     }
              */
             options: components["schemas"]["PrintOptions"];
+        };
+        /** PrintRulesRead */
+        PrintRulesRead: {
+            /** Integrations */
+            integrations: components["schemas"]["IntegrationRulesRead"][];
+            /** Layout Kinds */
+            layout_kinds: string[];
         };
         /**
          * PrintedPage
@@ -5422,6 +6757,50 @@ export interface components {
              */
             type: string;
         };
+        /** Produced */
+        Produced: {
+            /** Items */
+            items: components["schemas"]["ProducedItem"][];
+            /** Jobs */
+            jobs: components["schemas"]["ProducedJob"][];
+        };
+        /** ProducedItem */
+        ProducedItem: {
+            /** Id */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "parked" | "claimed" | "printed" | "removed" | "expired" | "gone";
+        };
+        /** ProducedJob */
+        ProducedJob: {
+            /** Cells */
+            cells?: number[] | null;
+            /** Id */
+            id: string;
+            /** Sheet Code */
+            sheet_code?: string | null;
+            /** State */
+            state: string;
+        };
+        /** PropertyRead */
+        PropertyRead: {
+            /** Choices */
+            choices: string[];
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Operators */
+            operators: components["schemas"]["OperatorRead"][];
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "enum" | "text" | "number" | "bool";
+        };
         /**
          * PurgeRequest
          * @description ``POST /api/v1/sheets/purge`` (#204, S5): a dry run unless ``dry_run`` is false.
@@ -5582,6 +6961,68 @@ export interface components {
              * @enum {string}
              */
             severity: "report" | "warning" | "error";
+        };
+        /** RefreshChange */
+        RefreshChange: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /**
+             * Field
+             * @description The key of the changed field, e.g. `title` or `secondary[1]`.
+             */
+            field: string;
+            /**
+             * Label
+             * @description The display label of the field.
+             */
+            label: string;
+        };
+        /** RefreshItemRead */
+        RefreshItemRead: {
+            /** Changes */
+            changes: components["schemas"]["RefreshChange"][];
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Item Version
+             * @description The line's version at refresh time (the token).
+             */
+            item_version: number;
+            /**
+             * Link Changed
+             * @description The link (QR code) differs; the values are never shown (ADR 0033).
+             */
+            link_changed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "changed" | "unchanged" | "unavailable" | "deleted" | "no_source";
+        };
+        /** RefreshSummaryRead */
+        RefreshSummaryRead: {
+            /** Changed */
+            changed: number;
+            /** Deleted */
+            deleted: number;
+            /**
+             * Errors
+             * @description Lines counted as `unavailable` because the hub itself failed to check them.
+             */
+            errors: number;
+            /** No Source */
+            no_source: number;
+            /** Total */
+            total: number;
+            /** Unavailable */
+            unavailable: number;
+            /** Unchanged */
+            unchanged: number;
         };
         /**
          * RenderCheckItem
@@ -5808,6 +7249,99 @@ export interface components {
             width_mm?: number | null;
         };
         /**
+         * RuleBody
+         * @description A new rule; ``position`` None appends.
+         */
+        RuleBody: {
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"];
+            /**
+             * Position
+             * @default null
+             */
+            position: number | null;
+        };
+        /**
+         * RulePatchBody
+         * @description The fields of a rule to change; only the ones sent are touched.
+         */
+        RulePatchBody: {
+            /**
+             * Conditions
+             * @default null
+             */
+            conditions: components["schemas"]["Condition"][] | null;
+            /**
+             * Enabled
+             * @default null
+             */
+            enabled: boolean | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Outcome
+             * @default null
+             */
+            outcome: (components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"]) | null;
+            /**
+             * Position
+             * @default null
+             */
+            position: number | null;
+        };
+        /** RulePatchRequest */
+        RulePatchRequest: {
+            rule: components["schemas"]["RulePatchBody"];
+            /** Version */
+            version: number;
+        };
+        /** RuleRead */
+        RuleRead: {
+            /** Conditions */
+            conditions: components["schemas"]["Condition"][];
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["SkipOutcome"] | components["schemas"]["PrintOutcome"];
+            /** Position */
+            position: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "user" | "migration" | "preset";
+            /** Unreachable */
+            unreachable: boolean;
+        };
+        /** RuleWriteRequest */
+        RuleWriteRequest: {
+            rule: components["schemas"]["RuleBody"];
+            /** Version */
+            version: number;
+        };
+        /**
          * SNMPConfig
          * @description SNMP status discovery of a tape printer. The community is write-only (#296).
          */
@@ -5873,6 +7407,23 @@ export interface components {
          */
         SettingsExport: {
             [key: string]: unknown;
+        };
+        /** Settlement */
+        Settlement: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Item Id */
+            item_id: string;
+            /** Job Ids */
+            job_ids: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "printed" | "removed" | "expired";
         };
         SheetApiErrorResponse: {
             detail: {
@@ -6497,6 +8048,10 @@ export interface components {
          *     ``catalog_migration_failed`` (#335, ADR 0060): the one-time step that links the installed
          *     sheet types to the catalog failed and runs again on the next start; ``key`` and ``code``
          *     are empty, the notice names no type.
+         *
+         *     ``inbox_expired`` (P3, M14): the print inbox removed ``count`` labels (copies included) that
+         *     stayed unprinted until their expiry; ``key`` and ``code`` are empty. An older image skips
+         *     the kind (its ``_parse`` rejects the unknown literal), so the kind is additive.
          */
         SheetTypeNotice: {
             /** At */
@@ -6506,6 +8061,11 @@ export interface components {
              * @description Product code of the type, or its key when it has none.
              */
             code: string;
+            /**
+             * Count
+             * @description Labels the notice counts (``inbox_expired``: labels removed unprinted, copies included).
+             */
+            count?: number | null;
             /**
              * Id
              * @description Stable id of the notice; a browser keeps its read state under it.
@@ -6520,7 +8080,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sheet_type_verified" | "sheet_type_updated" | "catalog_migration_failed";
+            kind: "sheet_type_verified" | "sheet_type_updated" | "catalog_migration_failed" | "inbox_expired";
         };
         /**
          * SheetTypePatch
@@ -6755,6 +8315,17 @@ export interface components {
         SignInRequest: {
             /** Key */
             key: string;
+        };
+        /**
+         * SkipOutcome
+         * @description "Do not print" (D21).
+         */
+        SkipOutcome: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "skip";
         };
         /**
          * SpoolSwatch
@@ -6999,6 +8570,112 @@ export interface components {
              * @description Tray key (page printers only); the default tray when omitted.
              */
             tray?: string | null;
+        };
+        /** TesterDecisionRead */
+        TesterDecisionRead: {
+            /** Copies */
+            copies: number;
+            /** Cut */
+            cut: string;
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /** Printer */
+            printer: string | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Sheet Type */
+            sheet_type: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print_now" | "inbox";
+        };
+        /**
+         * TesterRequest
+         * @description A sample for the tester: extracted ``properties`` or the raw webhook ``payload``.
+         */
+        TesterRequest: {
+            /** Integration */
+            integration: string;
+            /**
+             * Payload
+             * @default null
+             */
+            payload: unknown;
+            /**
+             * Properties
+             * @default null
+             */
+            properties: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** TesterResultRead */
+        TesterResultRead: {
+            /** Decisions */
+            decisions: components["schemas"]["TesterDecisionRead"][];
+            /** Integration */
+            integration: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "skip" | "print";
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /** Rules */
+            rules: components["schemas"]["TesterRuleRead"][];
+            /** Warnings */
+            warnings: components["schemas"]["TesterWarningRead"][];
+            winner: components["schemas"]["TesterWinnerRead"];
+        };
+        /** TesterRuleRead */
+        TesterRuleRead: {
+            /** Enabled */
+            enabled: boolean;
+            first_failing: components["schemas"]["FailingConditionRead"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Matched */
+            matched: boolean;
+            /** Name */
+            name: string | null;
+            /** Position */
+            position: number;
+            /** Unreachable */
+            unreachable: boolean;
+        };
+        /** TesterWarningRead */
+        TesterWarningRead: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "printer_disabled" | "printer_missing" | "sheet_type_unavailable" | "layout_unknown" | "rule_unreachable" | "rule_unevaluable";
+            /** Decision Index */
+            decision_index?: number | null;
+            /** Rule Id */
+            rule_id?: string | null;
+        };
+        /** TesterWinnerRead */
+        TesterWinnerRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rule" | "default";
+            /** Rule Id */
+            rule_id: string | null;
         };
         /** TrayCapability */
         TrayCapability: {
@@ -7299,6 +8976,119 @@ export interface components {
              * @description UUID of the new print job. Webhook jobs have no owner: an admin or SSO caller can follow it under GET /api/v1/jobs/{job_id}
              */
             job_id: string;
+        };
+        /**
+         * WebhookCallDetail
+         * @description One call with its stored payload and what it produced.
+         */
+        WebhookCallDetail: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Body Bytes */
+            body_bytes: number | null;
+            /** Body Size Class */
+            body_size_class: string | null;
+            /** Content Type */
+            content_type: string | null;
+            /** Dropped Fields */
+            dropped_fields: number;
+            /** Duration Ms */
+            duration_ms: number;
+            final_status: components["schemas"]["FinalStatus"];
+            /** Http Status */
+            http_status: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inbox Item Count */
+            inbox_item_count: number;
+            /** Integration */
+            integration: string | null;
+            /** Job Count */
+            job_count: number;
+            /** Key Id */
+            key_id: string | null;
+            /** Key Name */
+            key_name: string | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Payload */
+            payload: unknown;
+            /** Payload Truncated */
+            payload_truncated: boolean;
+            produced: components["schemas"]["Produced"];
+            /** Query */
+            query: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Redacted Paths */
+            redacted_paths: string[];
+            /** Replay Of */
+            replay_of: string | null;
+            /** Replayed By */
+            replayed_by?: string | null;
+            /** Response Body */
+            response_body: string | null;
+            /** Route */
+            route: string;
+            /** Rule Id */
+            rule_id: string | null;
+            /** Rule Name */
+            rule_name: string | null;
+            /** Settlements */
+            settlements: components["schemas"]["Settlement"][];
+            /** Source Ip */
+            source_ip: string | null;
+            /** User Agent */
+            user_agent: string | null;
+        };
+        /**
+         * WebhookCallSummary
+         * @description One row of the list (no payload).
+         */
+        WebhookCallSummary: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            final_status: components["schemas"]["FinalStatus"];
+            /** Http Status */
+            http_status: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Inbox Item Count */
+            inbox_item_count: number;
+            /** Integration */
+            integration: string | null;
+            /** Job Count */
+            job_count: number;
+            /** Key Id */
+            key_id: string | null;
+            /** Key Name */
+            key_name: string | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Replay Of */
+            replay_of: string | null;
+            /** Route */
+            route: string;
         };
         /**
          * _PreviewRequest
@@ -7933,6 +9723,133 @@ export interface operations {
             };
         };
     };
+    list_webhook_calls_api_v1_admin_webhook_calls_get: {
+        parameters: {
+            query?: {
+                integration?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The next page (`rel="next"`); absent on the last page. */
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_webhook_call_api_v1_admin_webhook_calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallDetail"];
+                };
+            };
+            /** @description `webhook_call_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_webhook_call_api_v1_admin_webhook_calls__call_id__replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCallDetail"];
+                };
+            };
+            /** @description `webhook_call_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `replay_not_allowed` (an authentication failure, a call that was not a configuration rejection, or a key limited to some printers) or `replay_already_done` (an earlier replay went through). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     get_session_info_api_v1_auth_session_get: {
         parameters: {
             query?: never;
@@ -8409,6 +10326,1089 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inbox_api_v1_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRead"];
+                };
+            };
+        };
+    };
+    clear_inbox_api_v1_inbox_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxClearRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_changed`: the current revision is in `error_detail`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    check_lines_api_v1_inbox_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxCheckResponse"];
+                };
+            };
+            /** @description `printer_not_found` or `sheet_type_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No tape width known for the printer (`no_tape_loaded`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `sheet_type_required` (a page printer) or an invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description A render of this key is in progress (`too-many-previews`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No render slot is free (`render-unavailable`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The render timed out (`render-timeout`) */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    import_cart_api_v1_inbox_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxImportResponse"];
+                };
+            };
+            /** @description The key has the `inbox` scope only: an import needs `read`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_full`: the lines that fitted are kept; `error_detail` holds the revision and one result per line, the others with outcome `refused`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`: for example more than 500 lines. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    add_items_api_v1_inbox_items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxAddResponse"];
+                };
+            };
+            /** @description `app-lookup-not-found`: the source does not know the item. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_full` or `idempotency_conflict` (names the item index only). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`, `integration_unknown_app` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` (Retry-After: 30, nothing stored) or `integration_not_configured`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_item_api_v1_inbox_items__item_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`: `version` is missing or below 1. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_item_api_v1_inbox_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItemRead"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` or `layout_kind_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_inbox_image_api_v1_inbox_items__item_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_line_api_v1_inbox_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description PNG of the line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description `inbox_item_not_found`, `printer_not_found`, `sheet_type_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description No tape width known (`no_tape_loaded`) or an unsupported tape */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `sheet_type_required`, `image_line_not_previewable`, an invalid layout, data missing for the layout or a code too long for the tape */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description A render of this key is in progress (`too-many-previews`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `render_failed` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    print_inbox_api_v1_inbox_print__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPrintResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `inbox_item_not_found` or `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-queued-runs` or `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Known printer or render errors: `integration_lookup_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Known printer or render errors: `lookup-timeout`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_lines_api_v1_inbox_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRefreshRead"];
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rate_limit_exceeded`, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_changes_api_v1_inbox_refresh__refresh_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refresh_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxAcceptResponse"];
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `not_changed`: a named line has no change to accept. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    render_refreshed_line_api_v1_inbox_refresh__refresh_id__items__item_id__render_get: {
+        parameters: {
+            query: {
+                side: "before" | "after";
+                printer: string;
+                sheet_type?: string | null;
+            };
+            header?: never;
+            path: {
+                refresh_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG of the line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description `refresh_not_found` or `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `refresh_running`, `refresh_expired`, `inbox_item_changed`, ... */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `not_changed` (no candidate), `sheet_type_required`, invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_items_api_v1_inbox_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRemoveResponse"];
+                };
+            };
+            /** @description `inbox_item_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_inbox_sheet_api_v1_inbox_sheet_preview__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID. */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxSheetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSheetPreview"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `sheet_not_found`, `inbox_item_not_found`, or (print, under `inbox.freshness` `fresh`) `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large` (more than 500 labels, copies counted), `nothing_printable` (every line is set aside), `tray_unknown`, `preview_too_large` (more than one placement) or an invalid body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-previews`, `rate_limit_exceeded` (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `print_interrupted`: the page was queued, then the print stopped. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    print_inbox_sheet_api_v1_inbox_sheet_print__printer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Printer slug or UUID. */
+                printer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxSheetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSheetPrintResponse"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `printer_not_found`, `sheet_not_found`, `inbox_item_not_found`, or (print, under `inbox.freshness` `fresh`) `app-lookup-not-found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 256 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `selection_too_large` (more than 500 labels, copies counted), `nothing_printable` (every line is set aside), `tray_unknown`, `preview_too_large` (more than one placement) or an invalid body. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `too-many-previews`, `rate_limit_exceeded` (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `print_interrupted`: the page was queued, then the print stopped. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_inbox_summary_api_v1_inbox_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSummaryResponse"];
                 };
             };
         };
@@ -9078,6 +12078,378 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_rules_api_v1_print_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintRulesRead"];
+                };
+            };
+        };
+    };
+    test_rules_api_v1_print_rules_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TesterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TesterResultRead"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), including an unknown integration. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    put_default_api_v1_print_rules__integration__default_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    put_order_api_v1_print_rules__integration__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    create_rule_api_v1_print_rules__integration__rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_rule_api_v1_print_rules__integration__rules__rule_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                integration: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_rule_api_v1_print_rules__integration__rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRulesRead"];
+                };
+            };
+            /** @description `integration_not_found` or `rule_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `rules_changed`: `error_detail.version` is the current version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `body_too_large`: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (the `error_detail.field` names the path), `too_many_rules`, `unknown_printer`, `unknown_sheet_type`, `sheet_type_archived`, `sheet_type_required`, `layout_kind_not_supported` or `cut_not_supported`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
             };
         };
     };
@@ -13033,7 +16405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookAcceptedResponse"];
+                    "application/json": components["schemas"]["GrocyLabelAccepted"];
                 };
             };
             /** @description ``invalid_token``: the token is missing, unknown, disabled or expired. */
@@ -13045,6 +16417,13 @@ export interface operations {
             };
             /** @description ``insufficient_scope`` (a read key), ``token_scope_too_wide`` (an admin key) or ``printer_not_allowed`` (the key may not use the label's printer; the message does not name it). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``inbox_full``: a decision parks in the print inbox and the inbox is at its limit. The whole call is refused: nothing is parked or printed, and the same call is processed normally once there is room. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

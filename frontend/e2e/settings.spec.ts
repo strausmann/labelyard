@@ -3,7 +3,7 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, pagePrinterControl, signInWith, test } from "./fixtures";
 
@@ -38,12 +38,33 @@ async function putSettings(page: Page, values: Record<string, unknown>): Promise
     return response.status;
   }, values);
 }
-/** The registry defaults of the settings the Grocy label test changes. */
-const GROCY_LABEL_DEFAULTS = {
-  "integrations.grocy.label.enabled": false,
-  "integrations.grocy.label.stock_entry.content_type": "qr_three_lines",
-  "integrations.grocy.label.stock_entry.printer": "",
-};
+/** The registry default of the one setting the Grocy label test changes (the rest moved to the rules and the default). */
+const GROCY_LABEL_DEFAULTS = { "integrations.grocy.label.enabled": false };
+/** Grocy's default decision and the version of its rule set, as the rules page reads them. */
+async function readGrocyDefault(page: Page): Promise<{ version: number; decision: unknown }> {
+  return page.evaluate(async () => {
+    const all = (await (await fetch("/api/v1/print-rules")).json()) as { integrations: { integration: string; version: number; default: unknown }[] };
+    const grocy = all.integrations.find((i) => i.integration === "grocy")!;
+    return { version: grocy.version, decision: grocy.default };
+  });
+}
+/** Puts the default back; the version is read again because the test's own saves moved it. */
+async function writeGrocyDefault(page: Page, before: { decision: unknown }): Promise<number> {
+  return page.evaluate(async (decision) => {
+    const session = await (await fetch("/api/v1/auth/session")).json();
+    const all = (await (await fetch("/api/v1/print-rules")).json()) as { integrations: { integration: string; version: number }[] };
+    const version = all.integrations.find((i) => i.integration === "grocy")!.version;
+    const response = await fetch("/api/v1/print-rules/grocy/default", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+      body: JSON.stringify({ version, decision }),
+    });
+    return response.status;
+  }, before.decision);
+}
+
+/** The radio of a segmented control is visually hidden: a person presses its segment (the label around it). */
+const printNow = (scope: Locator) => scope.locator("label", { has: scope.page().getByRole("radio", { name: "Print now", exact: true }) }).click();
 
 // One sign-in for the whole file: the hub limits sign-ins per minute, and every
 // test of every file that signs in counts against the same limit.
@@ -87,101 +108,80 @@ test.describe.serial("settings", () => {
     await shot(page, "task-13-integrations-phone.png", true);
   });
 
-  test("integrations: enable the Grocy label webhook and map the stock entry layout", async () => {
+  test("integrations: enable the Grocy label webhook and set the default decision", async () => {
+    const before = await readGrocyDefault(page);
     try {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto("/settings/integrations/grocy/labels");
       const panel = page.getByRole("group", { name: "Grocy labels" });
       const enabled = panel.getByRole("switch", { name: "Print Grocy's labels" });
       await expect(enabled).not.toBeChecked();
-      const stock = panel.getByRole("group", { name: "Stock entry" });
-      const layout = stock.getByRole("button", { name: /Layout$/ });
-      const printer = stock.getByRole("button", { name: /Printer$/ });
-      await expect(layout).toContainText("QR code, code, title and detail");
-      await expect(printer).toContainText("Same as default");
-      await expect(panel.getByRole("button", { name: /Default printer$/ })).toContainText("First enabled tape printer");
-      await expect(panel.getByRole("region", { name: "Lines for Grocy's config.php" })).toContainText("/api/v1/webhook/grocy/label?token=<print-key>");
+      const defaults = page.getByRole("region", { name: "Default" });
+      await expect(page.getByRole("region", { name: "Lines for Grocy's config.php" })).toContainText("/api/v1/webhook/grocy/label?token=<print-key>");
+      // The rules are read only here; editing them happens on the rules page.
+      await expect(page.getByRole("link", { name: "Edit rules" })).toHaveAttribute("href", "/settings/rules?integration=grocy");
 
       await panel.getByText("Print Grocy's labels", { exact: true }).click();
-      await layout.click();
-      await page.getByRole("option", { name: "QR code only" }).click();
-      await printer.click();
+      await printNow(defaults);
+      await defaults.getByRole("button", { name: /Printer$/ }).click();
       await page.getByRole("option", { name: "Workshop PT-P750W" }).click();
-      await panel.getByRole("button", { name: "Save" }).click();
-      await expect(panel.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await shot(page, "t9-grocy-labels-desktop.png", true);
 
       await page.reload();
       await expect(page.getByRole("group", { name: "Grocy labels" }).getByRole("switch", { name: "Print Grocy's labels" })).toBeChecked();
-      await expect(layout).toContainText("QR code only");
-      await expect(printer).toContainText("Workshop PT-P750W");
+      await expect(page.getByRole("region", { name: "Default" }).getByRole("radio", { name: "Print now" })).toBeChecked();
+      await expect(page.getByRole("region", { name: "Default" }).getByRole("button", { name: /Printer$/ })).toContainText("Workshop PT-P750W");
       await page.setViewportSize({ width: 390, height: 844 });
       await expect.poll(() => noSideScroll(page)).toBe(true);
       await shot(page, "t9-grocy-labels-phone.png", true);
-
-      // Put the defaults back so later tests (and the README screenshots) see them.
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await panel.getByText("Print Grocy's labels", { exact: true }).click();
-      await layout.click();
-      await page.getByRole("option", { name: "QR code, code, title and detail" }).click();
-      await printer.click();
-      await page.getByRole("option", { name: "Same as default" }).click();
-      await panel.getByRole("button", { name: "Save" }).click();
-      await expect(panel.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-      await page.reload();
-      await expect(enabled).not.toBeChecked();
-      await expect(layout).toContainText("QR code, code, title and detail");
-      await expect(printer).toContainText("Same as default");
     } finally {
       // Whatever happened above, the next tests and the README screenshots see the defaults again.
       expect(await putSettings(page, GROCY_LABEL_DEFAULTS)).toBe(200);
+      expect(await writeGrocyDefault(page, before)).toBe(200);
     }
   });
 
-  test("integrations: map Grocy batteries to a sheet type on a page printer", async () => {
-    // The seeded page printer and sheet type of the e2e hub; nothing is created, the keys are put back.
-    const keys = {
-      "integrations.grocy.label.battery.printer": "",
-      "integrations.grocy.label.battery.sheet_type": "",
-    };
+  test("integrations: set the Grocy default to a sheet type on a page printer", async () => {
+    // The seeded page printer and sheet type of the e2e hub; nothing is created, the default is put back.
+    const before = await readGrocyDefault(page);
     try {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto("/settings/integrations/grocy/labels");
-      const panel = page.getByRole("group", { name: "Grocy labels" });
-      const battery = panel.getByRole("group", { name: "Battery" });
-      await expect(battery.getByRole("button", { name: /Sheet type$/ })).toHaveCount(0);
-      await battery.getByRole("button", { name: /Printer$/ }).click();
+      const defaults = page.getByRole("region", { name: "Default" });
+      await printNow(defaults);
+      await expect(defaults.getByRole("button", { name: /Sheet type$/ })).toHaveCount(0);
+      await defaults.getByRole("button", { name: /Printer$/ }).click();
       await expect(page.getByRole("group", { name: "Page printers" })).toBeVisible();
       await page.getByRole("option", { name: "Office page printer" }).click();
-      const sheetType = battery.getByRole("button", { name: /Sheet type$/ });
+      const sheetType = defaults.getByRole("button", { name: /Sheet type$/ });
       await expect(sheetType).toBeVisible();
-      await expect(battery.getByText("Choose a sheet type for this page printer.")).toBeVisible();
-      const save = panel.getByRole("button", { name: "Save" });
+      await expect(defaults.getByText("Choose a sheet type for this page printer.")).toBeVisible();
+      const save = page.getByRole("button", { name: "Save" });
       await expect(save).toBeDisabled();
       await sheetType.click();
       await page.locator('[role="option"]').filter({ hasText: "avery-zweckform-l4736rev" }).click();
       await expect(save).toBeEnabled();
       await save.click();
-      await expect(panel.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await shot(page, "t8b-grocy-sheet-target-desktop.png", true);
 
       await page.reload();
-      const again = page.getByRole("group", { name: "Grocy labels" }).getByRole("group", { name: "Battery" });
+      const again = page.getByRole("region", { name: "Default" });
       await expect(again.getByRole("button", { name: /Printer$/ })).toContainText("Office page printer");
       await expect(again.getByRole("button", { name: /Sheet type$/ })).not.toContainText("Choose a sheet type");
       await page.setViewportSize({ width: 390, height: 844 });
       await expect.poll(() => noSideScroll(page)).toBe(true);
       await shot(page, "t8b-grocy-sheet-target-phone.png", true);
 
-      // "Same as default" hides the sheet type and clears it.
+      // A tape printer hides the sheet type again.
       await page.setViewportSize({ width: 1280, height: 800 });
       await again.getByRole("button", { name: /Printer$/ }).click();
-      await page.getByRole("option", { name: "Same as default" }).click();
+      await page.getByRole("option", { name: "Workshop PT-P750W" }).click();
       await expect(again.getByRole("button", { name: /Sheet type$/ })).toHaveCount(0);
-      await page.getByRole("group", { name: "Grocy labels" }).getByRole("button", { name: "Save" }).click();
-      await expect(page.getByRole("group", { name: "Grocy labels" }).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
     } finally {
-      expect(await putSettings(page, keys)).toBe(200);
+      expect(await writeGrocyDefault(page, before)).toBe(200);
     }
   });
 

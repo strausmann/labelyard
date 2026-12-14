@@ -116,6 +116,11 @@ async def _fake_identity(host: str, **_kwargs: Any) -> Any:
     return ObservedIdentity()
 
 
+_LOOKUP_SUFFIX = ""
+"""Appended to the title the fake integrations answer (``POST /__e2e/lookup/state``): a source whose
+item was renamed since a line of the print inbox stored it, so a refresh finds a change to show."""
+
+
 class _FakeIntegration:
     """In-memory stand-in for an integration plugin (satisfies ``IntegrationPlugin``)."""
 
@@ -128,7 +133,7 @@ class _FakeIntegration:
 
         return LabelData(
             source_app=self.name,
-            title=f"{self.display_name} item",
+            title=f"{self.display_name} item{_LOOKUP_SUFFIX}",
             primary_id=identifier,
             qr_payload=f"https://example.invalid/{self.name}/{identifier}",
         )
@@ -569,6 +574,18 @@ class E2EApp:
                 result = await session.execute(delete(PrinterTrayLoading))
                 await session.commit()
             response = JSONResponse({"removed": getattr(result, "rowcount", 0)})
+        elif path == "/__e2e/lookup/state" and method == "POST":
+            # The fake sources rename their item: a refresh of an inbox line then finds a change.
+            global _LOOKUP_SUFFIX
+            try:
+                _LOOKUP_SUFFIX = str((await request.json()).get("suffix", ""))[:40]
+            except (ValueError, AttributeError):
+                response = JSONResponse({"error": "send {suffix}"}, status_code=422)
+            else:
+                response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
+        elif path == "/__e2e/lookup/reset" and method == "POST":
+            _LOOKUP_SUFFIX = ""
+            response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/tape-printer/state" and method == "POST":
             try:
                 tape = _TapeState.model_validate(await request.json())

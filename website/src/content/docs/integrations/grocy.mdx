@@ -25,12 +25,12 @@ Grocy can call the hub when stock is added or removed, and the hub prints a labe
 
 Grocy has a label printer feature of its own: a print button for products, stock entries, chores, batteries and recipes. Labelyard can be the printer behind that button.
 
-<Screenshot shot="grocy-labels" lang="en" alt="Grocy labels: the switch, the default printer and a layout and printer for each label type." />
+<Screenshot shot="grocy-labels" lang="en" alt="Grocy labels: the switch, the default decision, the rules in order and the last calls." />
 
 1. Open **Settings > Integrations > Grocy** and the **Labels** tab. It holds the **Grocy labels** settings.
 2. Switch on **Print Grocy's labels**. Until then, the hub refuses Grocy's labels with `503`.
-3. Choose the **default printer**. **First enabled tape printer** picks the first tape printer that is enabled. A page printer also needs a **sheet type**, see [Printing Grocy labels onto sheets](#printing-grocy-labels-onto-sheets).
-4. For each label type, choose a layout and a printer. A type left at **Same as default** goes to the default printer, with its sheet type. The layout with a detail line needs a second line from Grocy, which Grocy sends only for a stock entry with a due date. Any other label with that layout prints without the detail line, and the job records the layout it printed.
+3. Under **Default**, choose **What happens** to a Grocy label that no rule picks: **Print now**, or **Print in the inbox**, where it waits until someone prints it (see [print inbox](/using/print-inbox/)). With **Print now**, choose the **Printer**; **First enabled tape printer** picks the first tape printer that is enabled. A page printer also needs a **sheet type**, see [Printing Grocy labels onto sheets](#printing-grocy-labels-onto-sheets). Then choose the **Layout** and the **Copies**.
+4. Optional: add **print rules** for the label types that should behave differently, for example stock entries on a tape printer and everything else in the inbox. The panel lists the rules in order, with **Edit rules** opening the Grocy rules under **Settings > Print rules** (**Show all integrations** there brings the other groups back). See [rules](#rules-for-grocy-labels) below. The layout with a detail line needs a second line from Grocy, which Grocy sends only for a stock entry with a due date. Any other label with that layout prints without the detail line, and the job records the layout it printed.
 5. Press **Save**.
 6. Create an API key with the `print` scope under **Settings > Access and keys**. Under **Printers** choose **Only these printers** and tick the printers of these labels (see [keys in a URL](/admin/api-keys/#keys-in-a-url)).
 7. Copy the lines the panel shows into Grocy's `data/config.php` and replace `<print-key>` with that key:
@@ -46,23 +46,43 @@ The panel fills in the address from `LABELYARD_PUBLIC_URL`. When that is a `loca
 
 Use a key with the print scope, restricted to the label printer. Grocy writes the address with the key to its own log. It also shows the address to the Grocy user when the hub refuses a label or does not answer within 2 seconds.
 
-The hub answers within two seconds with `202` and the ID of a new job; printing happens after that answer. So Grocy reports success even when the label cannot print. A printer that is offline or out of tape, or a label the hub cannot read, ends as a **failed** job. Failed labels show on the **Jobs** page with the reason, and can be retried there; a sheet label that failed before it reached the page printer takes a free cell like a new label. A label the hub could not read has nothing to print again: send it again from Grocy.
+The hub answers within two seconds with `202`; printing happens after that answer. If the label printed now, the answer holds the ID of a new job; a label that waits in the inbox or that a rule does not print answers `202` too, with the outcome in the answer. So Grocy reports success even when the label cannot print. A printer that is offline or out of tape, or a label the hub cannot read, ends as a **failed** job. Failed labels show on the **Jobs** page with the reason, and can be retried there; a sheet label that failed before it reached the page printer takes a free cell like a new label. A label the hub could not read has nothing to print again: send it again from Grocy.
 
 A proxy with single sign-on must let `/api/v1/webhook/` through, as for the other [webhooks](/integrations/webhooks/#behind-a-proxy-with-sso).
 
 If Grocy and the hub run as containers in the same Docker network, use the hub's address inside that network instead of the public one, for example `http://labelyard:8000/api/v1/webhook/grocy/label?token=<print-key>` (the host name is the hub's container or service name). The call then never passes the reverse proxy, so neither single sign-on nor a proxy outage can block a label, and the key does not travel over the public address. The panel always shows the public address; replace the part before `/api/v1/` yourself.
 
+## Rules for Grocy labels
+
+Grocy sends one kind of call for every label, and the hub tells them apart by what is in them. A rule can test:
+
+| Property | What it is |
+|---|---|
+| **Label type** | Product, stock entry, chore, battery or recipe, taken from the code Grocy sends |
+| **Name** | The name in the label |
+| **Grocy ID** | The number of the product, chore, battery or recipe the code names |
+
+The first rule whose conditions all hold decides. If none does, the default decides. A rule can print now on a printer of its own, put the label into the inbox, or not print it at all. Anything left at the default follows the default; a rule that names its own printer takes that printer's own sheet type. An example: a rule **label type is one of stock entry, product** that prints now on the tape printer in the pantry, the default **Print in the inbox**, and a rule **label type is recipe** that does not print.
+
+The due date is not a property: Grocy sends it as text for people, not as a date. **Test rules** under **Settings > Print rules** shows what a label would do before you rely on it, and prints nothing.
+
+**Updating to 1.9.0 keeps what you had.** The old table of one printer and layout per label type became the default and one rule per type that differed, marked **Migrated from Grocy label settings**. Every label prints as before. See [what changed](/admin/upgrades/to-1-9-0/#grocy-label-settings-are-now-a-default-plus-rules).
+
+A label that waits in the inbox is built from what Grocy sent. It has no source to look up again, so **Refresh data** leaves it alone and it always prints as stored. Sending the same label twice within 10 seconds changes nothing for a label that waits in the inbox; later it adds a copy to the existing line.
+
+A label the hub cannot read never waits in the inbox: it is recorded as a failed job, or, when no rule would have printed it, answered with `rejected` and listed in the [webhook log](/integrations/webhooks/#the-webhook-log).
+
 ## Printing Grocy labels onto sheets
 
 A label can also go to a page printer, onto a sheet of labels. The printer lists tape printers and page printers in two groups.
 
-1. Choose a page printer as the default printer or as the printer of a label type.
+1. Choose a page printer as the default printer or as the printer of a rule.
 2. Choose its **sheet type**. The list shows the sheet types that are not archived. You cannot save until a page printer has a sheet type.
 3. Press **Save**.
 
 Each Grocy label takes one cell. The hub picks the started sheet of that sheet type with the fewest free cells, and in it the first free cell. Cells that wait for a confirmation do not count as free. When no sheet has a free cell, the hub starts a new sheet and prints its ID in the margin where it fits. If a sheet cannot take the label after all, the hub tries the next sheet, and a new one at the latest. Two labels that arrive at the same time take different cells and never start two new sheets. The cell records the label as `grocy` with its Grocycode, so you find it on the sheet later.
 
-A label type with its own page printer uses its own sheet type. A type at **Same as default** uses the default printer and the default sheet type. Switching a printer back to a tape printer or to **Same as default** clears its sheet type. The layout of the label type applies on a sheet too; the cell of the sheet type decides the size.
+A rule with its own page printer uses its own sheet type. A rule that names no printer uses the default printer and the default sheet type. Switching a printer back to a tape printer or to the default clears its sheet type. The layout applies on a sheet too; the cell of the sheet type decides the size. A label that waits in the inbox takes no cell until it is printed onto a sheet.
 
 The hub refuses a label with `503` when the sheet type is not set, no longer exists or is archived. The panel warns about a stored sheet type that is archived or gone. A label the cell cannot show, for example a QR code too large for it, ends as a **failed** job without taking a cell. If the hub stops before the label is handed to the printer, the job ends **failed** and the cell is free again.
 

@@ -204,6 +204,12 @@ async def _connected(stream: Stream, timeout: float = FRAME_TIMEOUT_S) -> None:
     assert hello is not None and hello.startswith("event: hello\n")
 
 
+async def _skip_inbox_snapshot(stream: Stream) -> None:
+    """Every stream ends its snapshot with the inbox counts (P3 Task 5); consume that frame."""
+    frame = await stream.frame()
+    assert frame is not None and frame.startswith("id: 0\nevent: inbox.changed\n")
+
+
 def _key_header(key: str) -> dict[str, str]:
     return {"X-Label-Hub-Key": key}
 
@@ -464,6 +470,7 @@ async def test_valid_session_gets_keepalive_not_auth_expired(hub_app, monkeypatc
     stream = await _open(app, _key_header(key))
     try:
         await _connected(stream)
+        await _skip_inbox_snapshot(stream)
         assert await stream.frame() == ": keepalive"
         assert await stream.frame() == ": keepalive"
     finally:
@@ -481,6 +488,7 @@ async def test_legacy_admin_key_stream_is_not_cut_by_the_recheck(hub_app, monkey
     stream = await _open(app, _key_header(key))
     try:
         await _connected(stream)
+        await _skip_inbox_snapshot(stream)
         assert await stream.frame() == ": keepalive"
         assert await stream.frame() == ": keepalive"
     finally:
@@ -500,6 +508,7 @@ async def test_legacy_admin_session_stream_is_not_cut_by_the_recheck(hub_app, mo
     stream = await _open(app, {"Cookie": cookie})
     try:
         await _connected(stream)
+        await _skip_inbox_snapshot(stream)
         assert await stream.frame() == ": keepalive"
         assert await stream.frame() == ": keepalive"
     finally:
@@ -916,5 +925,127 @@ async def test_sheet_updated_event_on_stream(hub_app):
             "changed": [3, 7],
             "state": "active",
         }
+    finally:
+        await stream.close()
+
+
+async def _seed_inbox(*, revision: int) -> None:
+    """Two lines (2 + 3 labels), one parked by a webhook; the revision counter at *revision*."""
+    from app.models.inbox import InboxItem, InboxState
+
+    async with _factory()() as s:
+        for copies, origin in ((2, "ui"), (3, "webhook")):
+            s.add(
+                InboxItem(
+                    kind="label",
+                    source_app="grocy",
+                    copies=copies,
+                    origin=origin,
+                    snapshot_hash=f"h-{origin}",
+                    expires_at=datetime(2099, 1, 1, tzinfo=UTC),
+                )
+            )
+        await s.merge(InboxState(id=1, revision=revision))
+        await s.commit()
+
+
+@pytest.mark.asyncio
+async def test_read_stream_gets_inbox_events_and_a_snapshot_frame_on_connect(hub_app):
+    """A reconnect resyncs: the counts arrive as a frame before any live event."""
+    from app.inbox.events import publish_changed
+
+    app, _ = hub_app
+    await _seed_inbox(revision=9)
+    key, _ = await _insert_key(["read"])
+    stream = await _open(app, _key_header(key))
+    try:
+        await _connected(stream)
+        assert _bus(app).subscriber_count("inbox") == 1
+        snap = await stream.event_of_type("inbox.changed")
+        assert snap["id"] == "0"
+        assert snap["payload"]["channel"] == "inbox"
+        assert snap["payload"]["printer_id"] is None
+        assert snap["payload"]["data"] == {
+            "revision": 9,
+            "reason": "snapshot",
+            "item_ids": [],
+            "lines": 2,
+            "labels": 5,
+            "waiting": 3,
+        }
+        publish_changed(
+            _bus(app), revision=10, reason="removed", item_ids=[], lines=1, labels=3, waiting=3
+        )
+        live = await stream.event_of_type("inbox.changed")
+        assert live["payload"]["data"]["revision"] == 10
+        assert live["payload"]["data"]["reason"] == "removed"
+        assert int(live["id"]) >= 1
+    finally:
+        await stream.close()
+    await asyncio.sleep(0.1)
+    assert _bus(app).subscriber_count("inbox") == 0
+
+
+@pytest.mark.asyncio
+async def test_inbox_events_need_no_printer_restriction(hub_app):
+    """A key restricted to one printer still sees the inbox channel and its live events."""
+    from app.inbox.events import publish_changed
+
+    app, _ = hub_app
+    allowed = await _insert_printer("inbox-allowed")
+    await _insert_printer("inbox-other")
+    key, _ = await _insert_key(["read"], allowed_printer_ids=[str(allowed)])
+    stream = await _open(app, _key_header(key))
+    try:
+        await _connected(stream)
+        await stream.event_of_type("inbox.changed")  # the snapshot frame
+        publish_changed(
+            _bus(app), revision=1, reason="added", item_ids=[], lines=1, labels=1, waiting=0
+        )
+        live = await stream.event_of_type("inbox.changed")
+        assert live["payload"]["data"]["reason"] == "added"
+    finally:
+        await stream.close()
+
+
+@pytest.mark.asyncio
+async def test_inbox_key_cannot_open_the_event_stream(hub_app):
+    """The stream needs ``read``; a key with only ``inbox`` scope is refused (403)."""
+    app, _ = hub_app
+    key, _ = await _insert_key(["inbox"])
+    stream = await _open(app, _key_header(key))
+    try:
+        assert await stream.wait_started() == 403
+        body = json.loads(await stream.body())
+        assert body["detail"]["error_code"] == "insufficient_scope"
+    finally:
+        await stream.close()
+    assert _bus(app).subscriber_count("inbox") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_failing_inbox_summary_degrades_one_frame_and_keeps_the_stream_open(
+    hub_app, monkeypatch
+):
+    from app.api.routes import events_v1
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("inbox tables unreadable")
+
+    monkeypatch.setattr(events_v1, "inbox_summary", broken)
+    app, _ = hub_app
+    await _insert_printer("degraded")
+    key, _ = await _insert_key(["read"])
+    stream = await _open(app, _key_header(key))
+    try:
+        await _connected(stream)  # 200, connected, hello: the stream is open
+        from app.inbox.events import publish_changed
+
+        publish_changed(
+            _bus(app), revision=1, reason="added", item_ids=[], lines=1, labels=1, waiting=0
+        )
+        live = await stream.event_of_type("inbox.changed")  # no snapshot frame; live events flow
+        assert live["id"] != "0"
+        assert live["payload"]["data"]["reason"] == "added"
     finally:
         await stream.close()

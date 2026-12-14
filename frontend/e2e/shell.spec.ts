@@ -111,8 +111,10 @@ test.describe("shell", () => {
         "/settings",
         "/settings/printers",
         "/settings/integrations",
+        "/settings/rules",
         "/settings/access",
         "/settings/jobs",
+        "/settings/webhook-log",
         "/settings/system",
       ];
       const menu = await openMenu(page);

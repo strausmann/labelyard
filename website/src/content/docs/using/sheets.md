@@ -70,7 +70,7 @@ A sheet that you start from the print dialog, or that a Grocy label opens, follo
 
 ## Printing onto a sheet
 
-Choose **Print onto a sheet**, pick the sheet (or scan its code) and the cells. The preview shows where every label goes. When not everything fits, the rest stays in the [cart](/using/cart/) for the next sheet, or the preview plans it on the next one.
+Choose **Print onto a sheet**, pick the sheet (or scan its code) and the cells. The preview shows where every label goes. When not everything fits, the rest stays in the [print inbox](/using/print-inbox/) for the next sheet, or the preview plans it on the next one.
 
 If another device used cells of the same sheet while you were looking, the hub tells you and asks you to check the new plan before it prints.
 

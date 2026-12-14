@@ -39,13 +39,15 @@ describe("navigation entries", () => {
     expect(none).not.toContain("integrations");
   });
 
-  it("SETTINGS_SECTIONS lists the six sections in the settings order", () => {
+  it("SETTINGS_SECTIONS lists the eight sections in the settings order", () => {
     expect(SETTINGS_SECTIONS.map((s) => [s.id, s.to])).toEqual([
       ["general", "/settings"],
       ["printers", "/settings/printers"],
       ["integrations", "/settings/integrations"],
+      ["rules", "/settings/rules"],
       ["access", "/settings/access"],
       ["jobs", "/settings/jobs"],
+      ["webhook-log", "/settings/webhook-log"],
       ["system", "/settings/system"],
     ]);
   });

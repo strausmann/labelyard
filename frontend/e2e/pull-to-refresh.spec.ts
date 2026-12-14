@@ -51,6 +51,10 @@ test.describe.serial("pull to refresh", () => {
     tab = await open(browser, false);
     app = await open(browser, true);
   });
+  // The sheet-grid test widens the viewport; every test ends on the phone size, even after a failure.
+  test.afterEach(async () => {
+    await app.page.setViewportSize(PHONE.viewport);
+  });
   test.afterAll(async () => {
     await tab.context.close();
     await app.context.close();
@@ -84,13 +88,21 @@ test.describe.serial("pull to refresh", () => {
   });
 
   test("installed app: a pull inside the scrolling sheet grid does not reload", async () => {
+    // The sheet page grows with the sheet's history (earlier specs print onto this sheet), which can push "Mark cells as
+    // used" below the fold: clicking it would then scroll the page, and a pull would no longer start at the top. A tall
+    // viewport keeps the button and the grid on screen at scrollY 0 whatever the history is.
+    await app.page.setViewportSize({ width: PHONE.viewport.width, height: 1800 });
     await app.page.goto("/sheets/L4736-0001");
     await app.page.getByRole("button", { name: "Mark cells as used" }).click();
     const grid = app.page.locator('[data-scroll="both"]');
     await expect(grid).toBeVisible();
     // The grid really scrolls (otherwise the test would pass for the wrong reason).
     expect(await grid.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect(await app.page.evaluate(() => window.scrollY)).toBe(0);
+    // Opening the marking mode moves focus into the grid, and the browser may scroll it into view by a few pixels (28 px in
+    // CI, where the sheet's history made the page longer than the tall viewport). The pull must start at the top of the page,
+    // so the test puts it there and waits until it is, as the pending-write test below does; nothing about the pull changes.
+    await app.page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => app.page.evaluate(() => window.scrollY)).toBe(0);
     const box = (await grid.boundingBox())!;
     await mark(app.page);
     await drag(app.cdp, box.x + box.width / 2, box.y + 40, 200);

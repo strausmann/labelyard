@@ -24,7 +24,7 @@ const ICON_BUTTON = `press flex size-11 shrink-0 items-center justify-center rou
 const ROW =
   "press flex h-12 items-center gap-3 rounded-r2 px-3 text-ink-2 transition-colors duration-150 hover:bg-sunken hover:text-ink data-[status=active]:bg-sunken data-[status=active]:font-bold data-[status=active]:text-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-link";
 
-/** The entries of the menu: the sidebar's groups from `navGroups`, then the six settings sections for an admin. */
+/** The entries of the menu: the sidebar's groups from `navGroups`, then the settings sections for an admin. */
 function MenuItems({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useLingui();
   const info = useInfo();
@@ -37,7 +37,7 @@ function MenuItems({ onNavigate }: { onNavigate: () => void }) {
   return (
     <nav aria-label={t`Pages`} className="flex flex-col gap-6 px-3 py-2">
       {groups.map((group) => {
-        // The Settings entry opens as its six sections (General is /settings itself).
+        // The Settings entry opens as its sections (General is /settings itself).
         const settings = group.entries.find((entry) => entry.id === "settings");
         const entries = group.entries.filter((entry) => entry.id !== "settings");
         const heading = labels.group[group.id];

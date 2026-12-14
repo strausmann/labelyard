@@ -111,7 +111,7 @@ class PrefixLockedError(PrefixTakenError):
 class SheetTypeInUseError(SheetApiError):
     status = 409
     error_code = "type_in_use"
-    message = "Sheet type cannot be deleted."
+    message = "Sheet type is in use and cannot be deleted or archived."
 
     def __init__(self, reason: str, **extra: Any) -> None:
         super().__init__(detail={"reason": reason, **extra})

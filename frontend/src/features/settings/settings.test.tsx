@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
-import { ADMIN_PRINTER, KEY_ADMIN, KEY_KEPT, mockApi, PAGE_PRINTER, PRINTER_A, PRINTER_MODELS, PT_D600_MODEL, respond, settingsList, SHEET_TYPE } from "../test-api";
+import { ADMIN_PRINTER, KEY_ADMIN, KEY_KEPT, mockApi, PRINTER_A, PRINTER_MODELS, PT_D600_MODEL, respond, settingsList } from "../test-api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -27,7 +27,7 @@ describe("Settings", () => {
     expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
   });
 
-  it("offers the six sections and hides sheets and notifications", async () => {
+  it("offers the eight sections and hides sheets and notifications", async () => {
     mockApi({ "GET /api/v1/settings": settingsList() });
     await renderApp({ path: "/settings" });
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
@@ -35,8 +35,10 @@ describe("Settings", () => {
       "General",
       "Printers",
       "Integrations",
+      "Print rules",
       "Access and keys",
       "Jobs",
+      "Webhook log",
       "System",
     ]);
     expect(within(nav).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/settings/integrations");
@@ -65,6 +67,82 @@ describe("Settings", () => {
     expect(await screen.findByRole("textbox", { name: "Keep finished jobs for (days)" })).toHaveValue("30");
     expect(screen.queryByText(/part size/i)).toBeNull();
     expect(screen.queryByText(/half cut/i)).toBeNull();
+  });
+});
+
+describe("Jobs: the print inbox block", () => {
+  const FIELDS: [string, string, string][] = [
+    ["Most labels in the inbox", "inbox.max_items", "250"],
+    ["Remove lines after (days)", "inbox.expiry_days", "45"],
+    ["Warn before removal (days)", "inbox.expiry_warning_days", "5"],
+    ["Remember sent requests for (days)", "inbox.idempotency_days", "14"],
+    ["Image storage (MiB)", "inbox.max_image_mib", "128"],
+  ];
+
+  it("saves each key and sends only what changed", async () => {
+    const { calls } = mockApi({ "GET /api/v1/settings": settingsList(), "PUT /api/v1/settings": settingsList() });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    for (const [label, , value] of FIELDS) {
+      const box = within(block).getByRole("textbox", { name: label });
+      await userEvent.clear(box);
+      await userEvent.type(box, value);
+    }
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({
+        values: { "inbox.max_items": 250, "inbox.expiry_days": 45, "inbox.expiry_warning_days": 5, "inbox.idempotency_days": 14, "inbox.max_image_mib": 128 },
+      }),
+    );
+    expect(await within(block).findByText("Saved")).toBeVisible();
+  });
+
+  it("shows the server's validation text and keeps the value", async () => {
+    mockApi({
+      "GET /api/v1/settings": settingsList(),
+      "PUT /api/v1/settings": () => respond(422, { detail: { error_code: "setting_invalid", error_message: "inbox.expiry_warning_days must be between 1 and 30", keys: ["inbox.expiry_warning_days"] } }),
+    });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    const box = within(block).getByRole("textbox", { name: "Warn before removal (days)" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "99");
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    expect(await within(block).findByRole("alert")).toHaveTextContent("inbox.expiry_warning_days must be between 1 and 30");
+    expect(box).toHaveValue("99");
+  });
+
+  it("freshness choices carry their explanation", async () => {
+    const { calls } = mockApi({ "GET /api/v1/settings": settingsList(), "PUT /api/v1/settings": settingsList() });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    const help = within(block).getByRole("list", { name: "What each choice does" });
+    const items = within(help).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent?.replace(" (Current choice)", ""))).toEqual([
+      "Stored data: Labels print from the data stored with each line. Nothing changes until you accept a refresh.",
+      "Current data: Labels print with current data from the source. If the source does not answer, nothing is printed.",
+      "Current data, stored as fallback: Labels print with current data from the source, or with the stored data if the source does not answer.",
+    ]);
+    // The current choice is marked in words and by aria-current, not by colour alone, and the mark follows the choice.
+    const current = () => items.filter((li) => li.getAttribute("aria-current") === "true");
+    expect(current()).toHaveLength(1);
+    expect(current()[0]).toHaveTextContent("(Current choice)");
+    expect(items.filter((li) => li.textContent?.includes("Current choice"))).toHaveLength(1);
+    // The stored value is the default; choosing another saves it.
+    await userEvent.click(within(block).getByRole("button", { name: /Data when printing/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Stored data" }));
+    expect(items[0]).toHaveAttribute("aria-current", "true");
+    expect(items[0]).toHaveTextContent("Stored data (Current choice):");
+    expect(items.filter((li) => li.textContent?.includes("Current choice"))).toHaveLength(1);
+    await userEvent.click(within(block).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({ values: { "inbox.freshness": "snapshot" } }));
+  });
+
+  it("a locked value is shown locked", async () => {
+    mockApi({ "GET /api/v1/settings": settingsList({ "inbox.freshness": { locked: true, value: "fresh" } }) });
+    await renderApp({ path: "/settings/jobs" });
+    const block = await screen.findByRole("region", { name: "Print inbox" });
+    expect(within(block).getByRole("textbox", { name: "Data when printing" })).toHaveAttribute("readonly");
   });
 });
 
@@ -151,321 +229,6 @@ describe("Integrations", () => {
     expect(within(clients).getByText("print")).toBeVisible();
     expect(within(clients).getByText("Never used")).toBeVisible();
     expect(within(clients).queryByText("First admin key")).toBeNull();
-  });
-});
-
-// Several React Aria selects are opened per test (2-3 s each run); the 5 s default left no margin under coverage.
-describe("Grocy labels", { timeout: 15_000 }, () => {
-  const SPARE = { ...ADMIN_PRINTER, id: "44444444-4444-4444-8444-444444444444", name: "Spare tape", slug: "spare-tape", enabled: false };
-  const routes = (over: Record<string, unknown> = {}) => ({
-    "GET /api/v1/settings": settingsList(),
-    "GET /api/v1/admin/api-keys": [],
-    "GET /api/v1/admin/printers": [ADMIN_PRINTER, { ...PAGE_PRINTER, connection: { uri: "ipp://printer.example.invalid/ipp/print", tls_verify: true } }, SPARE],
-    "GET /api/v1/sheet-types": [SHEET_TYPE, ARCHIVED_TYPE],
-    ...over,
-  });
-  const ARCHIVED_TYPE = { ...SHEET_TYPE, key: "OLD-TYPE", vendor: "Old", product_codes: ["OLD-1"], archived_at: "2026-11-02T08:00:00Z" };
-  const panel = () => screen.findByRole("group", { name: "Grocy labels" });
-
-  it("the Grocy section shows the label switch, five layout selects, one default and five per-type printer selects", async () => {
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(within(grocy).getByRole("switch", { name: "Print Grocy's labels" })).not.toBeChecked();
-    expect(within(grocy).getAllByRole("button", { name: /Layout$/ })).toHaveLength(5);
-    expect(within(grocy).getAllByRole("button", { name: /Printer$/ })).toHaveLength(5);
-    expect(within(grocy).getByRole("button", { name: /Default printer$/ })).toHaveTextContent("First enabled tape printer");
-    for (const name of ["Product", "Stock entry", "Chore", "Battery", "Recipe"]) {
-      expect(within(grocy).getByRole("group", { name })).toBeVisible();
-    }
-    expect(within(within(grocy).getByRole("group", { name: "Stock entry" })).getByRole("button", { name: /Layout$/ })).toHaveTextContent("QR code, code, title and detail");
-    // Enabled printers only: a disabled one is not a target.
-    await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
-    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
-    expect(options).toEqual(["First enabled tape printer", PRINTER_A.name, PAGE_PRINTER.name]);
-  });
-
-  it("page printers are offered under their own group", async () => {
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
-    const tape = await screen.findByRole("group", { name: "Tape printers" });
-    const page = screen.getByRole("group", { name: "Page printers" });
-    expect(within(tape).getAllByRole("option").map((o) => o.textContent)).toEqual([PRINTER_A.name]);
-    expect(within(page).getAllByRole("option").map((o) => o.textContent)).toEqual([PAGE_PRINTER.name]);
-  });
-
-  it("a page printer shows the sheet type select with active types only", async () => {
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(within(grocy).queryByRole("button", { name: /Sheet type$/ })).toBeNull();
-    await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: PAGE_PRINTER.name }));
-    const sheetType = await within(grocy).findByRole("button", { name: /Sheet type$/ });
-    await userEvent.click(sheetType);
-    const options = await screen.findAllByRole("option");
-    expect(options).toHaveLength(1);
-    expect(options[0]).toHaveTextContent("Example Labels L4736REV-25");
-    expect(options[0]).toHaveTextContent(SHEET_TYPE.key);
-    await userEvent.click(options[0]!);
-    expect(sheetType).toHaveTextContent("Example Labels L4736REV-25");
-    expect(sheetType).not.toHaveTextContent(`L4736REV-25${SHEET_TYPE.key}`);
-  });
-
-  it("no types empty state links to the catalog (#335)", async () => {
-    mockApi(routes({ "GET /api/v1/sheet-types": [] }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(within(grocy).queryByText(/No sheet types are installed yet\./)).toBeNull(); // tape printer: no type needed
-    await userEvent.click(within(grocy).getByRole("button", { name: /Default printer$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: PAGE_PRINTER.name }));
-    expect(await within(grocy).findByText(/No sheet types are installed yet\./)).toBeVisible();
-    const link = within(grocy).getByRole("link", { name: "Add one from the catalog in the sheet archive" });
-    expect(link).toHaveAttribute("href", "/sheets/archive");
-  });
-
-  it("save is disabled until a sheet type is chosen", async () => {
-    const { calls } = mockApi(routes({ "PUT /api/v1/settings": settingsList() }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    const battery = within(grocy).getByRole("group", { name: "Battery" });
-    await userEvent.click(within(battery).getByRole("button", { name: /Printer$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: PAGE_PRINTER.name }));
-    const save = within(grocy).getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
-    expect(within(battery).getByText("Choose a sheet type for this page printer.")).toBeVisible();
-    await userEvent.click(within(battery).getByRole("button", { name: /Sheet type$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: new RegExp(SHEET_TYPE.key) }));
-    expect(save).toBeEnabled();
-    expect(within(battery).queryByText("Choose a sheet type for this page printer.")).toBeNull();
-    await userEvent.click(save);
-    await waitFor(() =>
-      expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({
-        values: {
-          "integrations.grocy.label.battery.printer": PAGE_PRINTER.slug,
-          "integrations.grocy.label.battery.sheet_type": SHEET_TYPE.key,
-        },
-      }),
-    );
-  });
-
-  it('"Same as default" hides the sheet type', async () => {
-    const { calls } = mockApi(
-      routes({
-        "GET /api/v1/settings": settingsList({
-          "integrations.grocy.label.battery.printer": { value: PAGE_PRINTER.slug, is_set: true },
-          "integrations.grocy.label.battery.sheet_type": { value: SHEET_TYPE.key, is_set: true },
-        }),
-        "PUT /api/v1/settings": settingsList(),
-      }),
-    );
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const battery = within(await panel()).getByRole("group", { name: "Battery" });
-    expect(await within(battery).findByRole("button", { name: /Sheet type$/ })).toBeVisible();
-    await userEvent.click(within(battery).getByRole("button", { name: /Printer$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Same as default" }));
-    expect(within(battery).queryByRole("button", { name: /Sheet type$/ })).toBeNull();
-    await userEvent.click(within(await panel()).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({
-        values: { "integrations.grocy.label.battery.printer": "", "integrations.grocy.label.battery.sheet_type": "" },
-      }),
-    );
-  });
-
-  it("an archived stored sheet type shows the warning", async () => {
-    mockApi(
-      routes({
-        "GET /api/v1/settings": settingsList({
-          "integrations.grocy.label.printer": { value: PAGE_PRINTER.slug, is_set: true },
-          "integrations.grocy.label.sheet_type": { value: ARCHIVED_TYPE.key, is_set: true },
-        }),
-      }),
-    );
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(await within(grocy).findByText("This sheet type is archived or no longer exists. Grocy labels for it are refused.")).toBeVisible();
-    const field = within(grocy).getByRole("button", { name: /Sheet type$/ });
-    expect(field).toHaveTextContent(ARCHIVED_TYPE.key);
-    // The warning is tied to the field, so a screen reader announces it with the field.
-    expect(field).toHaveAccessibleDescription(/archived or no longer exists/);
-  });
-
-  it("saving sends only changed label keys", async () => {
-    const { calls } = mockApi(routes({ "PUT /api/v1/settings": settingsList({ "integrations.grocy.label.enabled": { value: true } }) }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    const save = within(grocy).getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
-    await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
-    const stock = within(grocy).getByRole("group", { name: "Stock entry" });
-    await userEvent.click(within(stock).getByRole("button", { name: /Layout$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "QR code only" }));
-    await userEvent.click(within(stock).getByRole("button", { name: /Printer$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: PRINTER_A.name }));
-    await userEvent.click(save);
-    await waitFor(() =>
-      expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({
-        values: {
-          "integrations.grocy.label.enabled": true,
-          "integrations.grocy.label.stock_entry.content_type": "qr_only",
-          "integrations.grocy.label.stock_entry.printer": PRINTER_A.slug,
-        },
-      }),
-    );
-    expect(await within(grocy).findByText("Saved")).toBeVisible();
-  });
-
-  it('a per-type printer left empty saves "" and shows "Same as default"', async () => {
-    const { calls } = mockApi(
-      routes({
-        "GET /api/v1/settings": settingsList({ "integrations.grocy.label.chore.printer": { value: PRINTER_A.slug, is_set: true } }),
-        "PUT /api/v1/settings": settingsList(),
-      }),
-    );
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const chore = within(await panel()).getByRole("group", { name: "Chore" });
-    const printer = within(chore).getByRole("button", { name: /Printer$/ });
-    await waitFor(() => expect(printer).toHaveTextContent(PRINTER_A.name));
-    await userEvent.click(printer);
-    await userEvent.click(await screen.findByRole("option", { name: "Same as default" }));
-    expect(printer).toHaveTextContent("Same as default");
-    await userEvent.click(within(await panel()).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({ values: { "integrations.grocy.label.chore.printer": "" } }));
-  });
-
-  it("keeps a saved printer that can no longer take labels visible", async () => {
-    mockApi(routes({ "GET /api/v1/settings": settingsList({ "integrations.grocy.label.printer": { value: SPARE.slug, is_set: true } }) }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await waitFor(() => expect(within(grocy).getByRole("button", { name: /Default printer$/ })).toHaveTextContent(`${SPARE.slug} (not available)`));
-  });
-
-  it("warns that Grocy cannot reach a localhost public URL (newcomer walkthrough)", async () => {
-    mockApi(routes({ "GET /api/v1/settings": settingsList({ "general.public_url": { value: "http://localhost:8000", is_set: true, locked: true } }) }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(
-      within(grocy).getByText(
-        "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network.",
-      ),
-    ).toBeVisible();
-  });
-
-  it("has no localhost warning for a public URL Grocy can reach", async () => {
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(within(grocy).queryByText(/points to the hub's own machine/)).toBeNull();
-  });
-
-  it("the copy button copies the block", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    const block = within(grocy).getByLabelText("Lines for Grocy's config.php");
-    expect(block).toHaveTextContent("Setting('LABEL_PRINTER_WEBHOOK', 'https://hub.example.invalid/api/v1/webhook/grocy/label?token=<print-key>');");
-    await userEvent.click(within(grocy).getByRole("button", { name: "Copy lines" }));
-    expect(writeText).toHaveBeenCalledWith(
-      [
-        "Setting('FEATURE_FLAG_LABEL_PRINTER', true);",
-        "Setting('LABEL_PRINTER_WEBHOOK', 'https://hub.example.invalid/api/v1/webhook/grocy/label?token=<print-key>');",
-        "Setting('LABEL_PRINTER_RUN_SERVER', true);",
-        "Setting('LABEL_PRINTER_HOOK_JSON', true);",
-      ].join("\n"),
-    );
-    expect(await within(grocy).findByText("Copied")).toBeVisible();
-  });
-
-  it("says so when the block cannot be copied", async () => {
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await userEvent.click(within(grocy).getByRole("button", { name: "Copy lines" }));
-    expect(await within(grocy).findByText(/Copy failed/)).toBeVisible();
-  });
-
-  it("a failed save shows the server error", async () => {
-    mockApi(routes({ "PUT /api/v1/settings": respond(422, { detail: "integrations.grocy.label.printer: not a printer", code: "validation_error" }) }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
-    await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
-    expect(await within(grocy).findByRole("alert")).toHaveTextContent("integrations.grocy.label.printer: not a printer");
-    expect(within(grocy).queryByText("Saved")).toBeNull();
-    // Nothing is lost: the edit is still there and can be saved again.
-    expect(within(grocy).getByRole("switch", { name: "Print Grocy's labels" })).toBeChecked();
-    expect(within(grocy).getByRole("button", { name: "Save" })).toBeEnabled();
-  });
-
-  it("an edit made while a save is on its way survives that save", async () => {
-    let answer: (value: unknown) => void = () => {};
-    const { calls } = mockApi(
-      routes({
-        "PUT /api/v1/settings": () =>
-          new Promise((resolve) => {
-            answer = resolve;
-          }),
-      }),
-    );
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
-    await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(lastBody(calls, "PUT", "/api/v1/settings")).toEqual({ values: { "integrations.grocy.label.enabled": true } }));
-    // The save has not answered yet; the person goes on editing.
-    const chore = within(grocy).getByRole("group", { name: "Chore" });
-    await userEvent.click(within(chore).getByRole("button", { name: /Layout$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "QR code only" }));
-    answer(settingsList({ "integrations.grocy.label.enabled": { value: true } }));
-    expect(await within(grocy).findByText("Saved")).toBeVisible();
-    expect(within(chore).getByRole("button", { name: /Layout$/ })).toHaveTextContent("QR code only");
-    expect(within(grocy).getByRole("button", { name: "Save" })).toBeEnabled();
-  });
-
-  it("a saved printer is shown by its slug, not as unavailable, when the printers cannot be loaded", async () => {
-    mockApi(
-      routes({
-        "GET /api/v1/settings": settingsList({ "integrations.grocy.label.printer": { value: PRINTER_A.slug, is_set: true } }),
-        "GET /api/v1/admin/printers": respond(500, { detail: "boom" }),
-      }),
-    );
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    // While the list loads (a 5xx is asked again twice) the slug is shown as it is.
-    expect(within(grocy).getByRole("button", { name: /Default printer$/ })).toHaveTextContent(PRINTER_A.slug);
-    expect(
-      await within(grocy).findByText("The printers could not be loaded. A saved printer is shown by its short name.", undefined, { timeout: 10_000 }),
-    ).toBeVisible();
-    const target = within(grocy).getByRole("button", { name: /Default printer$/ });
-    expect(target).toHaveTextContent(PRINTER_A.slug);
-    expect(target).not.toHaveTextContent("not available");
-  });
-
-  it("a save the server cannot be reached for says so", async () => {
-    mockApi(routes({ "PUT /api/v1/settings": () => Promise.reject(new TypeError("Failed to fetch")) }));
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    await userEvent.click(within(grocy).getByRole("switch", { name: "Print Grocy's labels" }));
-    await userEvent.click(within(grocy).getByRole("button", { name: "Save" }));
-    expect(await within(grocy).findByRole("alert")).toBeVisible();
-  });
-
-  it("the warning names the Grocy user exposure and links to the keys", async () => {
-    mockApi(routes());
-    await renderApp({ path: "/settings/integrations/grocy/labels" });
-    const grocy = await panel();
-    expect(
-      within(grocy).getByText(
-        "Use a key with the print scope, restricted to the label printer. Grocy writes the address with the key to its own log, and shows it to the Grocy user when the hub refuses a label or does not answer within 2 seconds.",
-      ),
-    ).toBeVisible();
-    expect(within(grocy).getByRole("link", { name: "Access and keys" })).toHaveAttribute("href", "/settings/access");
   });
 });
 
@@ -683,6 +446,8 @@ describe("AccessKeys", () => {
     });
     await renderApp({ path: "/settings/access" });
     const form = (await screen.findByRole("form", { name: "Create an API key" })) as HTMLElement;
+    // The printer choice belongs to a key that can print.
+    await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
     await userEvent.click(within(form).getByRole("radio", { name: "Only these printers" }));
     await userEvent.click(within(form).getByRole("checkbox", { name: "admin" }));
     expect(within(form).getByRole("radio", { name: "All printers" })).toBeChecked();
@@ -725,6 +490,7 @@ describe("AccessKeys", () => {
       await renderApp({ path: "/settings/access" });
       const form = (await screen.findByRole("form", { name: "Create an API key" })) as HTMLElement;
       await userEvent.type(within(form).getByRole("textbox", { name: "Key name" }), "grocy-labels");
+      await userEvent.click(within(form).getByRole("checkbox", { name: "print" }));
       await userEvent.click(within(form).getByRole("radio", { name: "Only these printers" }));
       expect(within(form).getByRole("button", { name: "Create key" })).toBeDisabled();
       expect(within(form).getByText("Tick at least one printer.")).toBeVisible();
@@ -760,6 +526,16 @@ describe("AccessKeys", () => {
       await userEvent.click(within(kept).getByRole("button", { name: "Printers for Kept" }));
       expect(await within(kept).findByText("Tick at least one printer.")).toBeVisible();
       expect(within(kept).getByRole("button", { name: "Save printers" })).toBeDisabled();
+    });
+
+    it("an old key that cannot print but still holds a printer list shows it, says it has no effect, and clears it", async () => {
+      const old = { ...KEY_KEPT, name: "Old reader", key_prefix: "lph_oldr", scopes: ["read"], allowed_printer_ids: [ADMIN_PRINTER.id] };
+      const { calls } = mockApi(routes({ "GET /api/v1/admin/api-keys": [KEY_ADMIN, old], [`PATCH /api/v1/admin/api-keys/${old.id}`]: () => ({ ...old, allowed_printer_ids: [] }) }));
+      await renderApp({ path: "/settings/access" });
+      const row = (await screen.findByText("Old reader")).closest("li") as HTMLElement;
+      await waitFor(() => expect(within(row).getByText(/A printer list is stored on this key, but it cannot print/)).toHaveTextContent(ADMIN_PRINTER.name));
+      await userEvent.click(within(row).getByRole("button", { name: "Clear the printer list of Old reader" }));
+      await waitFor(() => expect(lastBody(calls, "PATCH", `/api/v1/admin/api-keys/${old.id}`)).toEqual({ allowed_printer_ids: [] }));
     });
 
     it("cancelling sends nothing", async () => {

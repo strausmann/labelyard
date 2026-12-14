@@ -48,6 +48,7 @@ class CleanupTask:
         session_purge: Callable[[], Awaitable[int]] | None = None,
         queue: PrintQueue | None = None,
         evict_interval: timedelta = _DEFAULT_EVICT_INTERVAL,
+        inbox_expiry: Callable[[], Awaitable[object]] | None = None,
     ) -> None:
         if isinstance(retention_days, int):
             if retention_days < 1:
@@ -63,6 +64,8 @@ class CleanupTask:
         self._session_purge = session_purge
         # Finished jobs leave the queue's memory on their own, shorter tick (``job_retention``).
         self._queue = queue
+        # The print inbox's scheduled purge (``app.inbox.expiry.expire_once``, P3 Task 26).
+        self._inbox_expiry = inbox_expiry
         self._evict_interval = evict_interval
         self._task: asyncio.Task[None] | None = None
         self._evict_task: asyncio.Task[None] | None = None
@@ -141,6 +144,12 @@ class CleanupTask:
                     logger.info("CleanupTask: %d expired browser sessions purged", purged)
             except Exception:
                 logger.exception("CleanupTask: session purge failed")
+        if self._inbox_expiry is not None:
+            try:
+                await self._inbox_expiry()
+            except Exception as exc:
+                # Counts and the exception type only: the inbox holds upstream text.
+                logger.error("CleanupTask: inbox expiry failed (%s)", type(exc).__name__)
 
     async def _evict_loop(self) -> None:
         """Drop finished jobs from the queue's memory every ``evict_interval``."""

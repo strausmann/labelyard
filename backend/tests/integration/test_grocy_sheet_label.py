@@ -25,6 +25,7 @@ import httpx
 import pytest
 from app.auth.verifier import _cache as verifier_cache
 from app.config import get_settings
+from app.inbox.legacy_grocy import seed_rules_from_legacy_settings
 from app.models.job import Job
 from app.models.printer import Printer
 from app.models.sheet import Sheet, SheetCell
@@ -61,6 +62,29 @@ MAPPING = {
 }
 
 
+class AnswerClock:
+    """Notes when the app hands the last byte of each answer to the server.
+
+    ``httpx.ASGITransport`` returns a response only after the whole ASGI call has finished, so
+    the time ``client.post`` takes also contains what runs after the answer (the call log write
+    of the middleware). Grocy, behind a real server, has its answer when the last body message
+    is sent: that moment, not the end of the call, is what its 2 s timeout and the route's
+    ``GROCY_LABEL_BUDGET_S`` are about.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+        self.answered_at: list[float] = []
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        async def timed_send(message: Any) -> None:
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                self.answered_at.append(time.monotonic())
+
+        await self._app(scope, receive, timed_send)
+
+
 @dataclass
 class Rig:
     client: httpx.AsyncClient
@@ -71,6 +95,7 @@ class Rig:
     token: str
     restricted: str
     key: dict[str, str]
+    clock: AnswerClock
     events: list[BusEvent] = field(default_factory=list)
 
     async def post(self, body: Any = BATTERY, *, token: str | None = None, **kw: Any) -> Any:
@@ -150,14 +175,16 @@ async def running(
     fake = fake or FakeIppPrinter(job_script=[9])  # done at the first poll
     page_id, token, restricted, key = seeded or await _seed_base()
     app = create_app()._app
+    clock = AnswerClock(app)
     app.state.ipp_transport_factory = lambda _uri: ASGITransport(app=fake)
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client,
+        httpx.AsyncClient(transport=ASGITransport(app=clock), base_url="http://t") as client,
     ):
         async with _factory()() as s:
             await app.state.settings_store.set_many(s, {**MAPPING, **(settings or {})})
-        rig = Rig(client, app, fake, tape, page_id, token, restricted, key)
+            await seed_rules_from_legacy_settings(s, app.state.settings_store)
+        rig = Rig(client, app, fake, tape, page_id, token, restricted, key, clock)
         channel = f"printer:{page_id}:queue"
         queue = app.state.event_bus.subscribe(channel, "t8b-events")
 
@@ -335,9 +362,11 @@ async def test_response_does_not_wait_for_the_reservation(
     async with running(_tape_backend, seeded=seeded) as rig:
         started = time.monotonic()
         resp = await rig.post()
-        elapsed = time.monotonic() - started
         assert resp.status_code == 202, resp.text
-        assert elapsed < GROCY_LABEL_BUDGET_S, elapsed
+        # The answer is complete when the app sends its last byte (see AnswerClock). A route that
+        # waited for the 3 s reservation sends it after the delay and fails here.
+        (answered_at,) = rig.clock.answered_at
+        assert answered_at - started < GROCY_LABEL_BUDGET_S, answered_at - started
         # The proof: when the answer is there, the delayed reservation has not happened yet.
         assert [c for c in await _grocy_cells() if c[:2] == (code, 6)] == []
 
@@ -349,6 +378,35 @@ async def test_response_does_not_wait_for_the_reservation(
 
         await _until(taken, timeout=WAIT_S + delay_s)
         await _until(lambda: _used(code, 6))
+
+
+async def test_response_does_not_wait_for_the_call_log_write(
+    _tape_backend: MockPrinterBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The middleware records the call after the answer (P3 spec 9.3): a slow write (insert plus
+    prune under the write lock) must not delay what Grocy waits for. ``client.post`` itself does
+    wait for it (``ASGITransport`` returns after the whole call), so the answer's own time is
+    compared with the end of the call."""
+    from app.api import webhook_call_log
+
+    seeded = await _seed_base()
+    original = webhook_call_log.write_call_row
+    delay_s = 3.0
+
+    async def slow(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(delay_s)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(webhook_call_log, "write_call_row", slow)
+    async with running(_tape_backend, seeded=seeded) as rig:
+        started = time.monotonic()
+        resp = await rig.post()
+        finished = time.monotonic()
+        assert resp.status_code == 202, resp.text
+        (answered_at,) = rig.clock.answered_at
+        assert answered_at - started < GROCY_LABEL_BUDGET_S, answered_at - started
+        # The delayed write ran inside the call, after the answer: the proof the delay was hit.
+        assert finished - answered_at >= delay_s * 0.9, finished - answered_at
 
 
 async def test_two_labels_at_once_take_different_cells(
@@ -867,6 +925,14 @@ async def test_retry_of_a_sheet_label_whose_type_was_archived_is_refused(
     async with running(_tape_backend) as rig:
         original = await _failed_held_label(rig, monkeypatch)
         async with _factory()() as s:
+            # The migrated rule set names the type, so archiving it is refused (Task 14 guard);
+            # the retry reads the stored job, not the rules, so the rules can go first.
+            from app.models.rules import IntegrationPrintDefault, PrintRule
+            from sqlalchemy import delete
+
+            await s.execute(delete(PrintRule))
+            await s.execute(delete(IntegrationPrintDefault))
+            await s.commit()
             await ts.archive_type(s, TYPE, actor="t")
         before = await _job_count()
         resp = await rig.client.post(f"/api/v1/jobs/{original.id}/retry", headers=rig.key)
@@ -921,3 +987,51 @@ async def test_new_sheet_over_the_cap_fails_the_job(_tape_backend: MockPrinterBa
     assert (row.error or "").startswith("sheet_limit_reached"), row.error
     assert await _sheet_codes() == [full]
     assert await _grocy_cells() == []
+
+
+async def test_page_printer_rule_prints_onto_a_sheet_and_inbox_rule_parks(
+    _tape_backend: MockPrinterBackend,
+) -> None:
+    """A rule sends batteries to a sheet of the page printer; everything else parks (P3 Task 15)."""
+    from app.models.inbox import InboxItem
+    from app.models.rules import IntegrationPrintDefault, PrintRule
+    from sqlalchemy import delete
+
+    seeded = await _seed_base()
+    code = await _sheet(used=5)
+    async with running(_tape_backend, seeded=seeded) as rig:
+        async with _factory()() as s:
+            await s.execute(delete(PrintRule))
+            await s.execute(delete(IntegrationPrintDefault))
+            s.add(
+                IntegrationPrintDefault(
+                    integration="grocy", decision={"target": "inbox"}, version=1
+                )
+            )
+            s.add(
+                PrintRule(
+                    integration="grocy",
+                    position=0,
+                    conditions=[{"property": "label_type", "op": "is", "value": "battery"}],
+                    outcome={
+                        "kind": "print",
+                        "decisions": [
+                            {"target": "print_now", "printer": "page-1", "sheet_type": TYPE}
+                        ],
+                    },
+                )
+            )
+            await s.commit()
+        printed = await rig.post(BATTERY)
+        parked = await rig.post(PRODUCT)
+        assert (printed.status_code, parked.status_code) == (202, 202)
+        assert printed.json()["outcome"] == "printed"
+        assert parked.json()["outcome"] == "parked"
+        assert parked.json()["job_id"] is None
+        await _until(lambda: _used(code, 6))
+        await _ends(printed.json()["job_id"], "done")
+        async with _factory()() as s:
+            lines = list((await s.execute(select(InboxItem))).scalars())
+    assert [(line.item_ref, line.source_app) for line in lines] == [("grcy:p:12", "grocy")]
+    assert rig.print_jobs() == 1
+    assert len(await _grocy_cells()) == 1

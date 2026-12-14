@@ -9,16 +9,21 @@ Alles, was kein Browser hinter einem SSO-Proxy ist, meldet sich mit einem API-Sc
 
 | Bereich | Erlaubt | Wofür |
 |---|---|---|
+| `inbox` | Einträge in den [Druck-Eingang](/de/using/print-inbox/) legen, sonst nichts | Apps, die nur Etiketten übergeben |
 | `read` | Nur lesen | Überwachung, Statusseiten |
 | `print` | Lesen und drucken | Apps und Skripte, die drucken |
 | `admin` | Alles, auch Einstellungen und Schlüssel | Menschen, die den Hub verwalten |
 
-Jeder Bereich schließt die darüber ein. Ein `read`- oder `print`-Schlüssel lässt sich außerdem auf einzelne Drucker beschränken; eine leere Liste erlaubt alle. Ein Schlüssel mit dem Bereich `admin` wirkt immer auf jeden Drucker und lässt sich deshalb nicht beschränken: Eine Druckerliste an einem Admin-Schlüssel lehnt der Hub mit `422` und `admin_key_not_restrictable` ab.
+Jeder Bereich schließt die darüber ein.
+
+Ein **`inbox`**-Schlüssel ist der engste: Er kann `POST /api/v1/inbox/items` aufrufen und sonst nichts. Er kann den Druck-Eingang nicht lesen, den Ereignisstrom nicht abhören und nicht drucken, und die Antwort auf ein Hinzufügen gibt nie gespeicherte Daten zurück; ein verlorener Schlüssel taugt also nicht dazu, deinen Bestand auszulesen. Das Schlüsselformular bietet ihn als **Kann Einträge zum Druck-Eingang hinzufügen** an. Ein Schlüssel mit diesem Bereich kann sich nicht in der Weboberfläche anmelden; das braucht `print` oder mehr. Jeder andere Bereich kann ebenfalls etwas in den Druck-Eingang legen, denn `read` schließt `inbox` ein. Eine Zeile ändern (Kopien, Entfernen, Aktualisieren) und den Druck-Eingang drucken braucht `print`; die Druckregeln und das Webhook-Protokoll brauchen `admin`. Eine Druckerliste an einem Schlüssel schränkt das Hinzufügen nicht ein, denn beim Hinzufügen druckt nichts; sie schränkt ein, wo der Schlüssel aus dem Druck-Eingang drucken kann, wie überall.
+
+Grocys Etikettenaufruf verlangt weiter einen `print`-Schlüssel (siehe [Schlüssel in einer Adresse](#schlüssel-in-einer-adresse)): Ein `inbox`-Schlüssel funktioniert dort nicht. Ein `print`-Schlüssel, dessen Regel „Eingang“ sagt, legt das Etikett einfach ab. Ein `read`- oder `print`-Schlüssel lässt sich außerdem auf einzelne Drucker beschränken; eine leere Liste erlaubt alle. Ein Schlüssel mit dem Bereich `admin` wirkt immer auf jeden Drucker und lässt sich deshalb nicht beschränken: Eine Druckerliste an einem Admin-Schlüssel lehnt der Hub mit `422` und `admin_key_not_restrictable` ab.
 
 ## Einen Schlüssel anlegen
 
 1. Melde dich mit einem Admin-Schlüssel an und öffne **Einstellungen > Zugang und Schlüssel**.
-2. Leg einen Schlüssel an, mit einem Namen, der sagt, wer ihn nutzt, einem Bereich und seinen Druckern: **Alle Drucker** oder **Nur diese Drucker**, und kreuz sie an. Mit dem Bereich `admin` bleibt die Wahl bei allen Druckern. **Drucker** in der Zeile eines Schlüssels ändert die Liste später; der Schlüssel selbst wird nicht noch einmal gezeigt. Ein Ratenlimit setzt das Formular nicht; setze `rate_limit_per_minute` über die API, mit `POST /api/v1/admin/api-keys` oder `PATCH /api/v1/admin/api-keys/{id}` (die auch `allowed_printer_ids` nehmen).
+2. Leg einen Schlüssel an, mit einem Namen, der sagt, wer ihn nutzt, einem Bereich und seinen Druckern: **Alle Drucker** oder **Nur diese Drucker**, und kreuz sie an. Mit dem Bereich `admin` bleibt die Wahl bei allen Druckern. Die Druckerauswahl erscheint nur, solange ein Bereich angekreuzt ist, der drucken kann (`print` oder `admin`); ein `inbox`- oder `read`-Schlüssel hat keine Drucker zur Wahl. **Drucker** in der Zeile eines Schlüssels ändert die Liste später; ein Schlüssel, der nicht drucken kann, aber noch eine Druckerliste aus einer früheren Version hat, zeigt die Liste in seiner Zeile mit einem Hinweis, dass sie keine Wirkung hat, und **Liste leeren** entfernt sie; der Schlüssel selbst wird nicht noch einmal gezeigt. Ein Ratenlimit setzt das Formular nicht; setze `rate_limit_per_minute` über die API, mit `POST /api/v1/admin/api-keys` oder `PATCH /api/v1/admin/api-keys/{id}` (die auch `allowed_printer_ids` nehmen).
 3. Kopier den Schlüssel. Er wird **einmal** angezeigt; der Hub speichert nur einen bcrypt-Hash davon.
 
 Leg einen Schlüssel je Aufrufer an, damit du einen widerrufen kannst, ohne die anderen anzufassen.

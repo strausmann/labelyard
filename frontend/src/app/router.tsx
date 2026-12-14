@@ -10,6 +10,7 @@ import {
   defaultStringifySearch,
   getRouteApi,
   Outlet,
+  redirect,
   useLocation,
   useRouter,
   type RouterHistory,
@@ -29,11 +30,16 @@ import { IntegrationPage } from "../features/integrations/IntegrationPage";
 import { AboutPage } from "../features/about/AboutPage";
 import { JobPage } from "../features/jobs/JobDetail";
 import { JobsPage } from "../features/jobs/JobsPage";
-import { CartPage } from "../features/lookup/CartPage";
+import { InboxPage } from "../features/inbox/InboxPage";
 import { AssetPage, LocPage, LookupPage, ProductPage, SpoolPage } from "../features/lookup/ItemView";
 import { AccessKeys } from "../features/settings/AccessKeys";
 import { IntegrationsOverview } from "../features/settings/integrations/IntegrationsOverview";
 import { IntegrationSettingsIndex, IntegrationSettingsPage } from "../features/settings/integrations/IntegrationSettingsPage";
+import { RuleEditor } from "../features/settings/rules/RuleEditor";
+import { RulesPage } from "../features/settings/rules/RulesPage";
+import { RuleTesterRoute } from "../features/settings/rules/RuleTester";
+import { WebhookCallRoute } from "../features/settings/webhooklog/WebhookCallDetail";
+import { WebhookLogRoute } from "../features/settings/webhooklog/WebhookLogPage";
 import { Printers as SettingsPrinters } from "../features/settings/Printers";
 import { General, Jobs } from "../features/settings/sections";
 import { SettingsLayout } from "../features/settings/SettingsPage";
@@ -159,17 +165,31 @@ const sheetTypeKey = (value: unknown): string | undefined => {
   return key !== undefined && key.length <= 64 ? key : undefined;
 };
 
-// The search parameters other pages link with (`<Link to="/cart" search={{ sheet }}>`), declared
+// The search parameters other pages link with (`<Link to="/inbox" search={{ sheet }}>`), declared
 // here so the typed links compile; the pages read them. A value that is not a sheet code is dropped.
 // Every key stays in the result even when rejected: the router merges the result over the raw
 // query string, so leaving it out would let the unchecked value through.
+// `diff` names the line whose refresh detail is open (a line id), so Back closes the sheet; a value that names no
+// pending line shows nothing.
+const inboxSearch = (search: Record<string, unknown>): { sheet?: string | undefined; tray?: string | undefined; diff?: string | undefined } => {
+  const sheet = text(search.sheet);
+  const diff = text(search.diff);
+  return {
+    sheet: sheet && parseSheetCode(`sheet:${sheet}`) ? sheet : undefined,
+    tray: sheetTypeKey(search.tray),
+    diff: diff && /^[A-Za-z0-9-]{1,64}$/.test(diff) ? diff : undefined,
+  };
+};
+
+const inboxRoute = createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: InboxPage, validateSearch: inboxSearch });
+
+// The old name of the page: bookmarks and links from older versions land on `/inbox`, `sheet` and `tray` kept.
 const cartRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cart",
-  component: CartPage,
-  validateSearch: (search: Record<string, unknown>): { sheet?: string | undefined; tray?: string | undefined } => {
-    const sheet = text(search.sheet);
-    return { sheet: sheet && parseSheetCode(`sheet:${sheet}`) ? sheet : undefined, tray: sheetTypeKey(search.tray) };
+  validateSearch: inboxSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/inbox", search, replace: true });
   },
 });
 
@@ -219,6 +239,18 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/set
 const settingsChild = <P extends string>(path: P, component: () => React.JSX.Element) =>
   createRoute({ getParentRoute: () => settingsRoute, path, component });
 
+// The rules page can show one integration only (`?integration=grocy`, the link of the Grocy tab); a value that is not a
+// plain key is dropped.
+const rulesChild = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/rules",
+  component: RulesPage,
+  validateSearch: (search: Record<string, unknown>): { integration?: string | undefined } => {
+    const key = text(search.integration);
+    return { integration: key && /^[a-z0-9_-]{1,40}$/.test(key) ? key : undefined };
+  },
+});
+
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-in",
@@ -244,6 +276,7 @@ const routeTree = rootRoute.addChildren([
   page("/spool/$id", SpoolPage),
   page("/product/$id", ProductPage),
   page("/grocycode/$entity/$id", GrocycodePage),
+  inboxRoute,
   cartRoute,
   page("/about", AboutPage),
   page("/scan", ScanScreen),
@@ -253,8 +286,13 @@ const routeTree = rootRoute.addChildren([
     settingsChild("/integrations", IntegrationsOverview),
     settingsChild("/integrations/$app", IntegrationSettingsIndex),
     settingsChild("/integrations/$app/$tab", IntegrationSettingsPage),
+    rulesChild,
+    settingsChild("/rules/test", RuleTesterRoute),
+    settingsChild("/rules/$integration/$rule", RuleEditor),
     settingsChild("/access", AccessKeys),
     settingsChild("/jobs", Jobs),
+    settingsChild("/webhook-log", WebhookLogRoute),
+    settingsChild("/webhook-log/$call", WebhookCallRoute),
     settingsChild("/system", System),
   ]),
   sheetsRoute,

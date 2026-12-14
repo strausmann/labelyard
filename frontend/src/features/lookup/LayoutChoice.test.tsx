@@ -5,8 +5,7 @@ import { configure, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
-import { mockApi, pngResponse, PRINTER_A, PRINTER_B, respond, status, type Call } from "../test-api";
-import { reloadCart } from "./cart";
+import { mockApi, pngResponse, PRINTER_A, PRINTER_B, respond, status, type Call, seedCart } from "../test-api";
 
 const BATCH = "cccccccc-0000-4000-8000-000000000001";
 const JOB = "jjjjjjjj-0000-4000-8000-000000000001";
@@ -31,7 +30,7 @@ afterAll(() => configure({ asyncUtilTimeout: defaultAsyncTimeout }));
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("lph.printer", PRINTER_B.id);
-  reloadCart();
+  seedCart();
 });
 afterEach(() => vi.unstubAllGlobals());
 

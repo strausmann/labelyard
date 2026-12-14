@@ -29,8 +29,10 @@ export function useNavLabels() {
     general: t`General`,
     printers: t`Printers`,
     integrations: t`Integrations`,
+    rules: t`Print rules`,
     access: t`Access and keys`,
     jobs: t`Jobs`,
+    "webhook-log": t`Webhook log`,
     system: t`System`,
   };
   return { entry, group, sections };

@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useLingui } from "@lingui/react/macro";
+import { useSheetTypes } from "../../archive/api";
+import { useContentTypeLabel } from "../../lookup/apps";
+import type { ContentType } from "../../lookup/cart";
+import { typeLabel } from "../../sheets/typeLabel";
+import { em, type Words } from "./ruleSummary";
+
+/** The enum choice as a person says it ("stock_entry" is "stock entry"); unknown values are shown as they are. */
+export function useChoiceName(): (value: string, capital?: boolean) => string {
+  const { t } = useLingui();
+  return (value, capital = false) => {
+    const known: Record<string, [string, string]> = {
+      product: [t`product`, t`Product`],
+      stock_entry: [t`stock entry`, t`Stock entry`],
+      chore: [t`chore`, t`Chore`],
+      battery: [t`battery`, t`Battery`],
+      recipe: [t`recipe`, t`Recipe`],
+    };
+    const pair = known[value];
+    if (pair) return pair[capital ? 1 : 0];
+    return capital ? value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ") : value.replace(/_/g, " ");
+  };
+}
+
+/** The property's name for a field ("Label type") and inside a sentence ("label type"); unknown ones keep the API's label. */
+export function usePropertyName(): (name: string, fallback: string, inSentence?: boolean) => string {
+  const { t } = useLingui();
+  return (name, fallback, inSentence = false) => {
+    if (name === "label_type") return inSentence ? t`label type` : t`Label type`;
+    if (name === "name") return inSentence ? t`name` : t`Name`;
+    if (name === "entity_id") return t`Grocy ID`;
+    return fallback;
+  };
+}
+
+/** The operator as a phrase ("is one of"); the API names the operators, the words are ours. */
+export function useOperatorName(): (op: string) => string {
+  const { t } = useLingui();
+  return (op) => {
+    switch (op) {
+      case "is":
+        return t`is`;
+      case "is_not":
+        return t`is not`;
+      case "is_one_of":
+        return t`is one of`;
+      case "is_none_of":
+        return t`is none of`;
+      case "contains":
+        return t`contains`;
+      case "starts_with":
+        return t`starts with`;
+      case "lt":
+        return t`is less than`;
+      case "le":
+        return t`is at most`;
+      case "gt":
+        return t`is greater than`;
+      case "ge":
+        return t`is at least`;
+      case "is_set":
+        return t`is set`;
+      case "is_not_set":
+        return t`is not set`;
+      default:
+        return op;
+    }
+  };
+}
+
+/** Every phrase of a rule sentence in the interface language. */
+export function useRuleWords(): Words {
+  const { t } = useLingui();
+  const choice = useChoiceName();
+  const property = usePropertyName();
+  const operator = useOperatorName();
+  const contentType = useContentTypeLabel();
+  const sheetTypes = useSheetTypes({ include_archived: true });
+  const defaultPrinter = t`default printer`;
+  const inbox = t`inbox`;
+  return {
+    anyLabel: t`any label`,
+    and: t` and `,
+    otherwise: t`Otherwise`,
+    skip: t`Do not print`,
+    yes: t`yes`,
+    no: t`no`,
+    property: (name, fallback) => property(name, fallback, true),
+    op: operator,
+    choice: (value) => choice(value),
+    layout: (type) => contentType(type as ContentType),
+    sheetType: (key) => {
+      const found = sheetTypes.data?.find((s) => s.key === key);
+      return found ? typeLabel(found) : key;
+    },
+    condition: (prop, op, value) => (value === null ? t`${prop} ${op}` : t`${prop} ${op} ${em(value)}`),
+    printNow: (printer) => t`Print now on ${em(printer)}`,
+    printNowDefault: t`Print now on the ${em(defaultPrinter)}`,
+    inInbox: t`Print in the ${em(inbox)}`,
+    withSheetType: (sheetType) => t`sheet type ${em(sheetType)}`,
+    withLayout: (layout) => t`layout ${em(layout)}`,
+    copies: (count) => t`${count} copies`,
+  };
+}
+
+/** The recorded call as a person says it: when, which route, what became of it. */
+export function useOutcomeName(): (outcome: string | null) => string {
+  const { t } = useLingui();
+  return (outcome) => {
+    switch (outcome) {
+      case "parked":
+        return t`Parked`;
+      case "printed":
+        return t`Printed`;
+      case "skipped":
+        return t`Skipped`;
+      case "duplicate":
+        return t`Duplicate`;
+      case "rejected":
+        return t`Rejected`;
+      case "accepted":
+        return t`Accepted`;
+      default:
+        return outcome ?? t`Unknown`;
+    }
+  };
+}

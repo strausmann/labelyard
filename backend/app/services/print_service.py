@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final, cast
 from uuid import UUID, uuid4
@@ -45,6 +45,7 @@ from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, LayoutDefault, QlLayoutPreset
 from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData
 from app.schemas.tape_geometry import TAPE_GEOMETRY
+from app.services.batch_dispatch import BatchItemMeta
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_gate import BatchDeadline, lookup_gate
@@ -747,6 +748,7 @@ class PrintService:
         slot: UUID | None = None,
         api_key_id: UUID | None = None,
         source_ip: str | None = None,
+        item_meta: Sequence[BatchItemMeta] | None = None,
     ) -> list[UUID]:
         """Render N items and submit them to the queue as one tape run (#277).
 
@@ -757,6 +759,9 @@ class PrintService:
         of ``TAPE_GROUP_SIZE``. *run_id* names the run (the batch id of the API). *label_ids*,
         when given, receives the job id of every label (copies included) in print order.
         Every row records *api_key_id* and *source_ip*: the key owns the run's jobs (#294).
+        *item_meta*, when given (the print inbox, B42), has one entry per request: its source app
+        replaces ``manual`` in ``label_data.source_app``, its reference is stored as
+        ``payload.item_ref`` (no key without one) and its data source on every job row.
         Preflight wird 1x am Anfang für alle Items geprüft.
 
         NOTE: Diese Methode verwendet noch direkte LayoutEngine-Render-Aufrufe
@@ -764,6 +769,11 @@ class PrintService:
         """
         if not requests:
             raise ValueError("submit_batch_job requires at least one request")
+        if item_meta is not None and len(item_meta) != len(requests):
+            raise ValueError("submit_batch_job needs one item_meta per request")
+        metas: list[BatchItemMeta | None] = (
+            list(item_meta) if item_meta is not None else [None] * len(requests)
+        )
 
         # 1. Preflight (1x für alle): one fresh status read for the whole run (#389).
         tape_mm, roll = await self._read_roll()
@@ -813,19 +823,23 @@ class PrintService:
         lookups = lookup_gate()  # shared with every other batch and render check
         deadline = BatchDeadline()  # one deadline over every lookup of the batch (#405)
 
-        async def _gated(req: PrintRequest) -> LabelData:
+        async def _gated(req: PrintRequest, meta: BatchItemMeta | None) -> LabelData:
             async with lookups:
-                return await self._resolve_label_data(req)
+                if meta is None:
+                    return await self._resolve_label_data(req)
+                return await self._resolve_label_data(req, source_app=meta.source_app)
 
         async def _prepare_one(
-            req: PrintRequest, opts: PrintOptions
+            req: PrintRequest, opts: PrintOptions, meta: BatchItemMeta | None
         ) -> tuple[Image.Image, dict[str, Any], ContentType, dict[str, str] | None]:
             if req.lookup is None:
-                label_data = await _gated(req)
+                label_data = await _gated(req, meta)
             else:
-                label_data = await deadline.run(_gated(req))
+                label_data = await deadline.run(_gated(req, meta))
             drawn_as, fallback = content_type_for_data(
-                req.content_type, label_data, from_lookup=req.lookup is not None
+                req.content_type,
+                label_data,
+                from_lookup=req.lookup is not None or (meta is not None and meta.from_lookup),
             )
             image = await asyncio.to_thread(
                 functools.partial(
@@ -845,7 +859,10 @@ class PrintService:
             return image, label_data.model_dump(), drawn_as, fallback
 
         prepared = await asyncio.gather(
-            *[_prepare_one(r, o) for r, o in zip(requests, resolved_options, strict=True)]
+            *[
+                _prepare_one(r, o, m)
+                for r, o, m in zip(requests, resolved_options, metas, strict=True)
+            ]
         )
 
         # Audit run 27: every label of the batch against the tape's length limit, before anything
@@ -875,8 +892,8 @@ class PrintService:
         job_ids: list[UUID] = []  # master IDs, 1 pro request — Hangar-API
         all_job_ids: list[UUID] = []  # alle inkl. Copies — für enqueue_batch
         images: list[Image.Image] = []
-        for request, opts, (img, ld_dump, drawn_as, fallback) in zip(
-            requests, resolved_options, prepared, strict=True
+        for request, opts, meta, (img, ld_dump, drawn_as, fallback) in zip(
+            requests, resolved_options, metas, prepared, strict=True
         ):
             n = max(1, int(request.options.copies))
             master_id = uuid4()
@@ -894,6 +911,7 @@ class PrintService:
                         "rendered_tape_mm": tape_mm,
                         "options": opts.model_dump(mode="json"),
                         "label_data": ld_dump,
+                        **({"item_ref": meta.item_ref} if meta and meta.item_ref else {}),
                         "copy_index": copy_idx,
                         "copy_total": n,
                         "copy_master_id": str(master_id),
@@ -907,6 +925,7 @@ class PrintService:
                     },
                     api_key_id=api_key_id,
                     source_ip=source_ip,
+                    data_source=None if meta is None else meta.data_source,
                 )
                 await self._store.save_queued(db_job)
                 images.append(img)

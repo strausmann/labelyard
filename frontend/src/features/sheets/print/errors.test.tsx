@@ -45,6 +45,12 @@ describe("print dialog error words", () => {
     expect(await textFor(error, "de")).toBe("Gerade laufen zu viele Vorschauen. Versuch es gleich noch einmal.");
   });
 
+  it("a stray insufficient_cells says what to do next, never the code, en and de", async () => {
+    const error = new ApiError(409, "insufficient_cells", "server words", { needed: 5, shortfall: 2 });
+    expect(await textFor(error)).toBe("The sheet has no room for these labels. Choose a sheet with more free cells, or print fewer labels.");
+    expect(await textFor(error, "de")).toBe("Auf dem Bogen ist kein Platz für diese Etiketten. Wähle einen Bogen mit mehr freien Zellen oder drucke weniger Etiketten.");
+  });
+
   it("an unknown error ends in the fallback, never in the server's words", async () => {
     expect(await textFor(new ApiError(500, null, "HTTP 500"))).toBe("The labels could not be put on the sheet.");
   });

@@ -136,11 +136,19 @@ class _SecurityHeaders:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers: list[tuple[bytes, bytes]] = list(message.get("headers", []))
-                headers.append((b"x-content-type-options", b"nosniff"))
-                headers.append((b"referrer-policy", b"same-origin"))
+                present = {name.lower() for name, _ in headers}
+
+                def add(name: bytes, value: bytes) -> None:
+                    # A route that sets one of these itself (the inbox image does) keeps its
+                    # own value; the header is never sent twice.
+                    if name not in present:
+                        headers.append((name, value))
+
+                add(b"x-content-type-options", b"nosniff")
+                add(b"referrer-policy", b"same-origin")
                 if scope.get(_SPA_SCOPE_KEY):
-                    headers.append((b"content-security-policy", SPA_CSP.encode()))
-                    headers.append((b"permissions-policy", b"camera=(self)"))
+                    add(b"content-security-policy", SPA_CSP.encode())
+                    add(b"permissions-policy", b"camera=(self)")
                 message = {**message, "headers": headers}
             await send(message)
 

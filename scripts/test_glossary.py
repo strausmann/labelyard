@@ -110,7 +110,7 @@ class LoaderTests(unittest.TestCase):
         ):
             self.assertIn(wanted, ids)
         by_id = {t.id: t for t in terms}
-        self.assertEqual(by_id["inbox"].de, "Druckeingang")
+        self.assertEqual(by_id["inbox"].de, "Druck-Eingang")
         self.assertEqual(by_id["job"].reject_de, ("Job", "Druckjob"))
         self.assertEqual(by_id["roll"].de, "Rolle")
 

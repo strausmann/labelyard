@@ -5,7 +5,7 @@ description: What Labelyard protects, what it does not, the access log for Crowd
 
 ## What the hub protects
 
-- **Every API call and every page is authenticated** with an API key or a trusted SSO proxy (see [users and SSO](/admin/users-and-sso/)). Scopes (`read`, `print`, `admin`) and per-key printer lists limit what a key can do.
+- **Every API call and every page is authenticated** with an API key or a trusted SSO proxy (see [users and SSO](/admin/users-and-sso/)). Scopes (`inbox`, `read`, `print`, `admin`) and per-key printer lists limit what a key can do.
 - **Keys are stored as bcrypt hashes.** The plaintext is shown once, when the key is created.
 - **Stored secrets are encrypted** with `LABELYARD_SECRET_KEY` (32 bytes): the API keys of integrations, the Spoolman password and header value, and the SNMP community of tape printers. Without the key, integrations cannot sign in and tape printers stay "Not wired".
 - **Secrets stay out of logs, error messages and pages.** The web UI shows a saved secret as stored, never its value.
@@ -13,6 +13,8 @@ description: What Labelyard protects, what it does not, the access log for Crowd
 - **Proxy headers count only with the trust token,** and forwarded client addresses only from the one proxy in `FORWARDED_ALLOW_IPS`.
 - **Sign-in attempts are rate limited** per client address, and every API key has its own rate limit.
 - **Webhooks need their own key** (`X-API-Key`, at least 32 characters).
+- **Webhook calls are logged, without their secrets.** The [webhook log](#webhook-call-log) records every call to a webhook and every add to the print inbox made with a key, refused ones included.
+- **The print inbox treats what other apps send as untrusted text.** Names and lines from Grocy and other apps are shown as plain text, never as a link or as markup, and never put into events or metrics.
 - **The container runs as a non-root user** (UID 1000).
 
 ## What it does not protect against
@@ -121,6 +123,17 @@ What the stock scenarios of the collection count (checked against `crowdsecurity
 The two brute-force scenarios are defined in the [`http-generic-bf` file](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) of the [`base-http-scenarios` collection](https://github.com/crowdsecurity/hub/blob/master/collections/crowdsecurity/base-http-scenarios.yaml); they count `POST` only. A refused `GET` counts in `http-probing` when it is answered `403`, and not at all when it is answered `401`. No stock scenario counts `429`: the hub's own rate limits stay the answer to too many calls. The collection's `crowdsecurity/nginx-req-limit-exceeded` reads nginx's error log, not this access log, and does not apply.
 
 The scenarios can also hit your own users: a browser whose session expired can send a few `POST` requests that answer `401` in a row, and one busy tab of the web UI sends many `GET` requests. Put the ranges your users come from into the whitelist above, and watch `cscli decisions list` for the first days after you turn it on.
+
+## Webhook call log
+
+The hub keeps a record of every call to `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` and of every `POST /api/v1/inbox/items` made with an API key, so you can see what an app sent and what the hub did with it. Refused calls are recorded too, with the status the hub answered. Only admins can read it, under **Settings > Webhook log** (see [webhooks](/integrations/webhooks/#the-webhook-log)).
+
+What it keeps and what it never keeps:
+
+- **Never a key or a token.** A call is tied to its key by the key's name and ID, not its value. Headers are not stored, except the content type and the user agent. A field named `token`, `key`, `secret`, `signature` or `password` (or ending in one of them) becomes `[redacted]`, the `token` of Grocy's address becomes `[redacted]`, other query parameters are dropped, and anything that looks like a hub key is stored as `lh_pat_***`.
+- **Only the fields the route knows.** The stored content is the body cut down to the fields the route declares; every other field is dropped and counted, not named. A body that does not parse or is not accepted stores no content, only its size class, its content type and the error code. A call refused before its body was read stores no content at all.
+- **Small and short-lived.** At most 32 KiB of content per call, 2 KiB for a caller the hub does not know. The log keeps 14 days or 2000 calls, whichever comes first; calls without a valid key have their own limit of 500, so a flood of anonymous calls cannot push out your own history. Per source (an IPv4 address, or an IPv6 /64 prefix) the hub records at most 30 unauthenticated calls per minute, and at most 300 across all sources; further ones are answered as usual but only counted, and one summary entry per minute stands for them, so an anonymous flood cannot hold up printing.
+- **Replay is admin-only and does not resend a key.** A refused Grocy label can be run through the current rules again; it runs with the admin's own rights.
 
 ## Reporting a vulnerability
 

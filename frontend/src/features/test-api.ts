@@ -89,7 +89,15 @@ export function mockApi(routes: Record<string, Handler | unknown>) {
     const url = new URL(String(input), "http://localhost");
     const method = (init.method ?? "GET").toUpperCase();
     calls.push({ method, path: url.pathname, search: url.search, headers: new Headers(init.headers), body: typeof init.body === "string" ? init.body : undefined });
-    const route = routes[`${method} ${url.pathname}`];
+    // A key ending in `/*` answers every path below its prefix (an exact key wins). A route value of
+    // `null` is a real answer (204), so presence is tested with `in`, never with `??`.
+    const exact = `${method} ${url.pathname}`;
+    const wildcard = Object.keys(routes).find((k) => k.endsWith("/*") && exact.startsWith(k.slice(0, -1)));
+    const key = exact in routes ? exact : wildcard;
+    // Page tests that do not care how the inbox answers get the shared fake one (see `seedCart`).
+    const inboxKey = [exact, `${method} ${url.pathname.replace(/\/[^/]+$/, "/*")}`].find((k) => k in sharedInbox.routes);
+    const route: Handler | unknown =
+      key !== undefined ? routes[key] : url.pathname.startsWith("/api/v1/inbox") && inboxKey !== undefined ? sharedInbox.routes[inboxKey] : undefined;
     if (route === undefined) {
       return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404, headers: { "Content-Type": "application/json" } });
     }
@@ -141,16 +149,6 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.grocy.web_url", "url", { value: "" }),
     settingView("integrations.grocy.timeout", "float", { value: 5 }),
     settingView("integrations.grocy.label.enabled", "bool", { value: false }),
-    settingView("integrations.grocy.label.printer", "str", { value: "" }),
-    settingView("integrations.grocy.label.sheet_type", "str", { value: "" }),
-    ...(["product", "stock_entry", "chore", "battery", "recipe"] as const).flatMap((type) => [
-      settingView(`integrations.grocy.label.${type}.content_type`, "enum", {
-        value: type === "stock_entry" ? "qr_three_lines" : "qr_two_lines",
-        choices: ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"],
-      }),
-      settingView(`integrations.grocy.label.${type}.printer`, "str", { value: "" }),
-      settingView(`integrations.grocy.label.${type}.sheet_type`, "str", { value: "" }),
-    ]),
     settingView("integrations.spoolman.url", "url", { value: "" }),
     settingView("integrations.spoolman.web_url", "url", { value: "" }),
     settingView("integrations.spoolman.timeout", "float", { value: 5 }),
@@ -170,6 +168,12 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.paperless.timeout", "float", { value: 5 }),
     settingView("access.webhook_api_key", "secret"),
     settingView("jobs.retention_days", "int", { value: 30 }),
+    settingView("inbox.max_items", "int", { value: 500 }),
+    settingView("inbox.expiry_days", "int", { value: 30 }),
+    settingView("inbox.expiry_warning_days", "int", { value: 3 }),
+    settingView("inbox.idempotency_days", "int", { value: 7 }),
+    settingView("inbox.max_image_mib", "int", { value: 64 }),
+    settingView("inbox.freshness", "enum", { value: "fresh_with_fallback", choices: ["snapshot", "fresh", "fresh_with_fallback"] }),
   ].map((view) => ({ ...view, ...over[view.key] }));
 
 export const KEY_ADMIN: Record<string, unknown> & { id: string; name: string } = {
@@ -479,3 +483,147 @@ export const PRINTED_PAGE: Schemas["PrintedPage"] = {
 export const apiErrorBody = (code: string, message: string, detail?: Record<string, unknown>) => ({
   detail: { error_code: code, error_message: message, ...(detail ? { error_detail: detail } : {}) },
 });
+
+type InboxItemFixture = components["schemas"]["InboxItemRead"];
+type InboxReadFixture = components["schemas"]["InboxRead"];
+
+/** One label line of the print inbox as `GET /api/v1/inbox` answers it (fake data only). */
+export const inboxLine = (id: string, over: Partial<InboxItemFixture> = {}): InboxItemFixture => ({
+  id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+  kind: "label",
+  source_app: "grocy",
+  item_ref: id,
+  title: `Item ${id}`,
+  snapshot: { title: `Item ${id}`, primary_id: id },
+  copies: 1,
+  layout: { kind: "content_type", content_type: "qr_two_lines" },
+  version: 1,
+  refreshable: true,
+  snapshot_complete: true,
+  snapshot_at: "2026-12-13T10:00:00Z",
+  created_at: "2026-12-13T10:00:00Z",
+  expires_at: "2027-01-12T10:00:00Z",
+  expires_in_days: 30,
+  origin: "manual",
+  origin_detail: null,
+  intended_printer_id: null,
+  image: null,
+  ...over,
+});
+
+/** The whole inbox answer around some lines. */
+export const inboxRead = (items: InboxItemFixture[] = [], over: Partial<InboxReadFixture> = {}): InboxReadFixture => ({
+  freshness: "snapshot",
+  items,
+  limits: { expiry_days: 30, max_items: 500, warning_days: 3 },
+  revision: 1,
+  summary: {
+    lines: items.length,
+    labels: items.reduce((n, i) => n + i.copies, 0),
+    waiting: 0,
+    expiring_soon: { count: 0, labels: 0 },
+  },
+  ...over,
+});
+
+/** What a test seeds the inbox with: the shape the old local cart held. */
+export interface SeedItem {
+  app: string;
+  id: string;
+  name: string;
+  content_type: string;
+  copies: number;
+}
+
+/**
+ * A small stateful print inbox for page tests: reading, adding (merging by app and id), changing, removing and
+ * clearing behave like the server's, so a page test can click through without hand-written answers.
+ */
+export function fakeInbox(seed: SeedItem[] = []) {
+  let serial = 0;
+  let revision = 1;
+  const make = (i: SeedItem) => {
+    serial += 1;
+    return inboxLine(String(serial), {
+      source_app: i.app,
+      item_ref: i.id,
+      title: i.name,
+      snapshot: { title: i.name, primary_id: i.id },
+      copies: i.copies,
+      layout: { kind: "content_type", content_type: i.content_type },
+    });
+  };
+  let lines = seed.map(make);
+  const body = (init: RequestInit) => JSON.parse(String(init.body ?? "{}")) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const idOf = (url: URL) => url.pathname.split("/").pop() ?? "";
+  const routes: Record<string, Handler> = {
+    "GET /api/v1/inbox": () => inboxRead(lines, { revision }),
+    "GET /api/v1/inbox/summary": () => {
+      const { revision: current, limits, summary } = inboxRead(lines, { revision });
+      return { revision: current, limits, summary };
+    },
+    "POST /api/v1/inbox/items": (init) => {
+      const results = (body(init).items as Record<string, any>[]).map((entry, index) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+        const app = String(entry.lookup?.app ?? "manual");
+        const id = String(entry.lookup?.identifier ?? "");
+        const found = lines.find((l) => l.source_app === app && l.item_ref === id);
+        if (found) {
+          found.copies += Number(entry.copies ?? 1);
+          found.version += 1;
+          return { index, item_id: found.id, outcome: "merged", duplicate: false };
+        }
+        const added = make({ app, id, name: String(entry.data?.title ?? id), content_type: String(entry.layout?.content_type ?? "qr_two_lines"), copies: Number(entry.copies ?? 1) });
+        lines.push(added);
+        return { index, item_id: added.id, outcome: "parked", duplicate: false };
+      });
+      revision += 1;
+      return { results, revision };
+    },
+    "PATCH /api/v1/inbox/items/*": (init, url) => {
+      const line = lines.find((l) => l.id === idOf(url));
+      if (!line) return respond(404, { detail: { code: "inbox_item_not_found" } });
+      const b = body(init);
+      if (b.version !== line.version) return respond(409, { detail: { code: "inbox_item_changed" } });
+      if (typeof b.copies === "number") line.copies = b.copies;
+      if (b.layout) line.layout = b.layout;
+      line.version += 1;
+      revision += 1;
+      return line;
+    },
+    "DELETE /api/v1/inbox/items/*": (_init, url) => {
+      const id = idOf(url);
+      lines = lines.filter((l) => l.id !== id);
+      revision += 1;
+      return { removed: [id], revision };
+    },
+    "POST /api/v1/inbox/remove": (init) => {
+      const ids = (body(init).items as { id: string }[]).map((i) => i.id);
+      lines = lines.filter((l) => !ids.includes(l.id));
+      revision += 1;
+      return { removed: ids, revision };
+    },
+    "DELETE /api/v1/inbox": () => {
+      const removed = lines.map((l) => l.id);
+      lines = [];
+      revision += 1;
+      return { removed, revision };
+    },
+  };
+  return { routes, lines: () => lines };
+}
+
+let sharedInbox = fakeInbox();
+/** Puts these items into the shared fake inbox that `mockApi` falls back to (a fresh server-side cart). */
+export function seedCart(items: SeedItem[] = []): void {
+  sharedInbox = fakeInbox(items);
+}
+/** What the shared fake inbox holds now, in the old cart's shape. */
+export function storedCart(): SeedItem[] {
+  return sharedInbox.lines().map((l) => ({
+    app: l.source_app,
+    id: l.item_ref ?? "",
+    name: l.title ?? "",
+    content_type: String((l.layout as { content_type?: string } | null)?.content_type ?? ""),
+    copies: l.copies,
+  }));
+}

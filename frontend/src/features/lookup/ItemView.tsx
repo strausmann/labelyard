@@ -21,6 +21,7 @@ import {
   useContentTypeLabel,
 } from "./apps";
 import { swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
+import { useInboxErrorText } from "../inbox/errors";
 import { MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
 import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
@@ -122,7 +123,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
       </div>
     );
   }
-  return <ItemDetail item={lookup.data} />;
+  return <ItemDetail key={`${lookup.data.app}:${lookup.data.id}`} item={lookup.data} />;
 }
 
 function ItemDetail({ item }: { item: LookupResult }) {
@@ -133,6 +134,9 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // A read key may look and fill the cart but not print: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
   const cart = useCart();
+  const inboxErrorText = useInboxErrorText();
+  // The outcome of the last "Add to print inbox": confirmed only once the hub has stored the line.
+  const [addOutcome, setAddOutcome] = useState<{ ok: true } | { ok: false; text: string } | null>(null);
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
   const statuses = usePrinterStatuses(enabled);
@@ -254,11 +258,19 @@ function ItemDetail({ item }: { item: LookupResult }) {
             <Button
               className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
-              onPress={() => cart.add(asItem)}
+              onPress={() => {
+                setAddOutcome(null);
+                cart.add(asItem).then(
+                  () => setAddOutcome({ ok: true }),
+                  (failure: unknown) => setAddOutcome({ ok: false, text: inboxErrorText(failure) }),
+                );
+              }}
             >
-              {t`Add to cart`}
+              {t`Add to print inbox`}
             </Button>
           </div>
+          {addOutcome?.ok === true && <p role="status" className="m-0 text-small font-bold">{t`Added to the print inbox.`}</p>}
+          {addOutcome?.ok === false && <p role="alert" className="m-0 text-small font-bold text-bad">{addOutcome.text}</p>}
           {readOnly && !pagePrinter && <p className={`${HINT} m-0`}>{t`Printing needs a print or admin key.`}</p>}
           {print.isError && (
             <p role="alert" className="text-bad">{errorText(print.error)}</p>

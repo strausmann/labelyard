@@ -9,16 +9,21 @@ Everything that is not a browser behind an SSO proxy signs in with an API key: t
 
 | Scope | Allows | Use for |
 |---|---|---|
+| `inbox` | Adding items to the [print inbox](/using/print-inbox/), nothing else | Apps that only hand over labels |
 | `read` | Reading only | Monitoring, status pages |
 | `print` | Reading and printing | Apps and scripts that print |
 | `admin` | Everything, including settings and keys | People who manage the hub |
 
-Each scope includes the ones above it. A `read` or `print` key can also be limited to some printers; an empty list allows all of them. A key with the `admin` scope always acts on every printer, so it cannot be limited: a printer list on an admin key is refused with `422` and `admin_key_not_restrictable`.
+Each scope includes the ones above it.
+
+An **`inbox`** key is the narrowest: it can call `POST /api/v1/inbox/items` and nothing more. It cannot read the inbox, listen to the event stream or print, and the answer to an add never returns stored data, so a key that is lost cannot be used to read your inventory back. The key form offers it as **Can add items to the print inbox**. A key with this scope cannot sign in to the web UI; that takes `print` or higher. Every other scope can add to the inbox too, because `read` includes `inbox`. Changing a line (copies, removing, refreshing) and printing the inbox take `print`; the print rules and the webhook log take `admin`. A printer list on a key does not limit adding, because nothing prints when a line is added; it limits where the key can print from the inbox, as everywhere.
+
+Grocy's label call keeps asking for a `print` key (see [keys in a URL](#keys-in-a-url)): an `inbox` key does not work there. A `print` key whose rule says "inbox" simply parks the label. A `read` or `print` key can also be limited to some printers; an empty list allows all of them. A key with the `admin` scope always acts on every printer, so it cannot be limited: a printer list on an admin key is refused with `422` and `admin_key_not_restrictable`.
 
 ## Creating a key
 
 1. Sign in with an admin key and open **Settings > Access and keys**.
-2. Create a key with a name that says who uses it, its scope and its printers: **All printers**, or **Only these printers** and tick them. With the `admin` scope the choice stays on all printers. **Printers** on a key's row changes the list later; the key itself is not shown again. The form sets no rate limit; set `rate_limit_per_minute` through the API, with `POST /api/v1/admin/api-keys` or `PATCH /api/v1/admin/api-keys/{id}` (which also take `allowed_printer_ids`).
+2. Create a key with a name that says who uses it, its scope and its printers: **All printers**, or **Only these printers** and tick them. With the `admin` scope the choice stays on all printers. The printer choice appears only while a scope that can print (`print` or `admin`) is ticked; an `inbox` or `read` key has no printers to choose. **Printers** on a key's row changes the list later; a key that cannot print but still holds a printer list from an earlier version shows the list on its row with a note that it has no effect, and **Clear the list** removes it; the key itself is not shown again. The form sets no rate limit; set `rate_limit_per_minute` through the API, with `POST /api/v1/admin/api-keys` or `PATCH /api/v1/admin/api-keys/{id}` (which also take `allowed_printer_ids`).
 3. Copy the key. It is shown **once**; the hub stores only a bcrypt hash of it.
 
 Create one key per caller, so you can revoke one without touching the others.

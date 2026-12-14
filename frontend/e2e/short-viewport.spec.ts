@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
 import { reportNewerHub, updateToast } from "./newerHub";
+import { clearInbox, numberedLines, seedInbox } from "./inbox-seed";
 
 // Issue #279: with the on-screen keyboard open, the field, its list and the main buttons of a dialog stay in sight.
 //
@@ -72,13 +73,9 @@ async function expectWithin(what: Locator, top: number, bottom: number, name: st
   expect(box!.y + box!.height, `${name} ends at or above ${bottom}`).toBeLessThanOrEqual(bottom + 1);
 }
 
-/** Fills the cart of the browser (the key and the shape are those of `features/lookup/cart.ts`) with `entries` lines. */
-const putInCart = (page: Page, entries: number) =>
-  page.evaluate((n) => {
-    const line = (id: number) => ({ app: "grocy", id: String(id), name: `Item ${id}`, content_type: "qr_two_lines", copies: 4 });
-    localStorage.setItem("lph.cart", JSON.stringify(Array.from({ length: n }, (_, i) => line(i + 1))));
-  }, entries);
-const emptyCart = (page: Page) => page.evaluate(() => localStorage.removeItem("lph.cart"));
+/** Fills the print inbox of the hub with `entries` lines of one label each. */
+const putInInbox = (page: Page, entries: number) => seedInbox(page.request, numberedLines(entries));
+const emptyInbox = (page: Page) => clearInbox(page.request);
 
 type Box = { x: number; y: number; width: number; height: number };
 const intersects = (a: Box, b: Box) =>
@@ -169,14 +166,14 @@ test.describe("short viewport (on-screen keyboard)", () => {
     return dialog;
   }
 
-  test("Top bar at 320 px: the cart badge overlaps no other control", async () => {
+  test("Top bar at 320 px: the print inbox badge overlaps no other control", async () => {
     await prepare({ name: "narrow", width: 320, height: 640 });
     await page.goto("/sheets");
     // The widest badge: more than 99 entries.
-    await putInCart(page, 120);
+    await putInInbox(page, 120);
     await page.reload();
     const header = page.locator("header");
-    const cart = header.getByRole("link", { name: "Cart, 120 items" });
+    const cart = header.getByRole("link", { name: "Print inbox, 120 items" });
     await expect(cart).toBeVisible();
     await expect(cart).toContainText("99+");
     // Below 1024 px About, the theme and Sign out live in the menu (#319); the top bar keeps Menu, the Search magnifier, the bell and the cart.
@@ -207,7 +204,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         expect(intersects(first.box, second.box), `${first.name} and ${second.name} do not overlap`).toBe(false);
       }
     });
-    await emptyCart(page);
+    await emptyInbox(page);
   });
 
   for (const mode of modes) {
@@ -373,10 +370,10 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expect(panel).toBeHidden();
       });
 
-      test("with the search keyboard up the cart icon stays in sight", async () => {
+      test("with the search keyboard up the print inbox icon stays in sight", async () => {
         await prepare(mode);
         await page.goto("/sheets");
-        await putInCart(page, 3);
+        await putInInbox(page, 3);
         await page.reload();
         await focusSearch(mode);
         await keyboard(mode);
@@ -385,10 +382,10 @@ test.describe("short viewport (on-screen keyboard)", () => {
           await page.keyboard.press("Escape");
           await expect(page.getByRole("dialog")).toBeHidden();
         }
-        const cart = page.locator("header").getByRole("link", { name: "Cart, 3 items" });
+        const cart = page.locator("header").getByRole("link", { name: "Print inbox, 3 items" });
         await expect(cart).toBeVisible();
         await expectInSight(page, cart, "the cart icon");
-        await emptyCart(page);
+        await emptyInbox(page);
       });
 
       test("Discard sheet (a confirmation): its buttons are in sight", async () => {
@@ -867,21 +864,30 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectFocusClearsSaveBar(card.getByRole("textbox", { name: "Public web address" }), card, "the public web address field");
       });
 
+      /** The default panel of the Grocy labels tab (P3): the decision for a label no rule picks. The Save bar is the tab's own, below the panels. */
+      const grocyDefault = () => page.getByRole("region", { name: "Default", exact: true });
+      /** "Print now" shows the Printer select (and, for a page printer, the sheet type); the draft stays unsaved. */
+      async function printNow() {
+        const group = page.getByRole("radiogroup", { name: "What happens" });
+        await group.locator("label", { has: page.getByRole("radio", { name: "Print now", exact: true }) }).click();
+      }
+
       test("Save bar: focusing the lowest field of the Grocy labels scrolls it fully above the bar", async () => {
         test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
         await prepare(mode);
         await page.goto("/settings/integrations/grocy/labels");
-        const panel = page.getByRole("group", { name: "Grocy labels" });
-        const lowest = panel.getByRole("button", { name: /Printer$/ }).last();
-        await expectFocusClearsSaveBar(lowest, panel, "the last printer select");
+        const panel = grocyDefault();
+        await printNow();
+        // The Copies stepper is the last control of the default panel, right above the bar.
+        await expectFocusClearsSaveBar(panel.getByRole("button", { name: "More copies" }), page.locator("#content"), "the copies stepper");
       });
 
       test("Grocy labels: a printer list and the Save button can be brought into sight (inline panel, page scrolls)", async () => {
         await prepare(mode);
         await page.goto("/settings/integrations/grocy/labels");
-        const panel = page.getByRole("group", { name: "Grocy labels" });
-        const recipe = panel.getByRole("group", { name: "Recipe" });
-        const printer = recipe.getByRole("button", { name: /Printer$/ });
+        const panel = grocyDefault();
+        await printNow();
+        const printer = panel.getByRole("button", { name: /Printer$/ });
         await printer.evaluate((el) => el.scrollIntoView({ block: "start" }));
         // A select is a button: tapping it opens no keyboard (and closes one that was open), so its list is checked on
         // the screen as it is. On a short screen the list must still fit what is visible.
@@ -890,10 +896,10 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await page.keyboard.press("Escape");
         // The keyboard opened by a field of this page (the Grocy URL above) must not hide the panel's buttons for good.
         await keyboard(mode);
-        const save = panel.getByRole("button", { name: "Save" });
+        const save = page.getByRole("button", { name: "Save" });
         await save.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await expectInSight(page, save, "the Save button of the Grocy labels");
-        const copy = panel.getByRole("button", { name: "Copy lines" });
+        const copy = page.getByRole("button", { name: "Copy lines" });
         await copy.evaluate((el) => el.scrollIntoView({ block: "start" }));
         if (mode.visible) {
           // The button is near the end of the page, which cannot scroll further: with the layout viewport left at full
@@ -909,13 +915,13 @@ test.describe("short viewport (on-screen keyboard)", () => {
       test("Grocy labels: the sheet type list of a page printer and the Save button can be brought into sight", async () => {
         await prepare(mode);
         await page.goto("/settings/integrations/grocy/labels");
-        const panel = page.getByRole("group", { name: "Grocy labels" });
-        const battery = panel.getByRole("group", { name: "Battery" });
-        const printer = battery.getByRole("button", { name: /Printer$/ });
+        const panel = grocyDefault();
+        await printNow();
+        const printer = panel.getByRole("button", { name: /Printer$/ });
         await printer.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await printer.click();
         await page.getByRole("option", { name: "Office page printer" }).click();
-        const sheetType = battery.getByRole("button", { name: /Sheet type$/ });
+        const sheetType = panel.getByRole("button", { name: /Sheet type$/ });
         await sheetType.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await expectInSight(page, sheetType, "the sheet type field");
         // A select opens no keyboard; on a short screen its list must still fit what is visible.
@@ -923,7 +929,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectInSight(page, page.locator('[role="option"]').first(), "the first sheet type");
         await page.keyboard.press("Escape");
         await keyboard(mode);
-        const save = panel.getByRole("button", { name: "Save" });
+        const save = page.getByRole("button", { name: "Save" });
         await save.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await expectInSight(page, save, "the Save button of the Grocy labels");
         // Nothing was saved: the next test loads the page again with the stored values.
@@ -933,14 +939,15 @@ test.describe("short viewport (on-screen keyboard)", () => {
         test.skip(!mode.visible, "the keyboard covers the screen only in the covered modes");
         await prepare(mode);
         await page.goto("/settings/integrations/grocy/labels");
-        const panel = page.getByRole("group", { name: "Grocy labels" });
-        const printer = panel.getByRole("group", { name: "Recipe" }).getByRole("button", { name: /Printer$/ });
+        const panel = grocyDefault();
+        await printNow();
+        const printer = panel.getByRole("button", { name: /Printer$/ });
         await printer.scrollIntoViewIfNeeded();
         await coverWithKeyboard(page, mode.visible!);
         // The Save bar of the form sticks just above the keyboard and covers what lies under it (a click would hit the bar).
         // The lowest place a person can reach a select is therefore just above that bar.
         const view = await visible(page);
-        const barTop = (await panel.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
+        const barTop = (await page.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
         const floor = Math.min(view.bottom, barTop);
         // Place the trigger deterministically just above that floor, so the list has to open upwards.
         const placed = await printer.boundingBox();

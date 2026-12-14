@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { SHOTS } from "./env";
 import { signInWith } from "./fixtures";
+import { seedInbox } from "./inbox-seed";
 
 /**
  * Renders the screenshots of the README into `docs/screenshots/` and those of the website (run by `pnpm screenshots`,
@@ -27,8 +28,8 @@ import { signInWith } from "./fixtures";
  *   calibration     calibration
  *   calibration-guide  (phone only) the reading guide of step 2, opened
  *   print-dialog    print-dialog
- *   cart-sheet      cart-sheet
- *   cart-check      cart-check
+ *   cart-sheet      cart-sheet (the print inbox onto a sheet; the file name stays)
+ *   cart-check      cart-check (the print inbox with a line the hub cannot draw)
  *   grocy-labels    grocy-labels
  *   web-address     (desktop only, no website shot) the integrations with the Public web address callout and the Snipe-IT card (#247)
  *   notifications   notifications
@@ -72,8 +73,9 @@ const TEXT = {
     item: "Snipe-IT item" as string | undefined,
     preview: "Label preview",
     ontoSheet: "Print onto a sheet",
-    ontoSheetButton: "Print onto sheet",
-    grocyLabels: "Grocy labels",
+    ontoSheetButton: /^Print 9 of 9 labels onto L4736-0001$/,
+    selectAll: "Select all lines",
+    grocyDefault: "Default",
     wontPrint: /will not print\./,
     bell: /^Notifications/,
     panel: "Notifications",
@@ -93,8 +95,9 @@ const TEXT = {
     item: undefined, // the heading names the item in German word order; the preview below proves the page
     preview: "Etikettenvorschau",
     ontoSheet: "Auf einen Bogen drucken",
-    ontoSheetButton: "Auf den Bogen drucken",
-    grocyLabels: "Grocy-Etiketten",
+    ontoSheetButton: /^9 von 9 Etiketten auf L4736-0001 drucken$/,
+    selectAll: "Alle Zeilen auswählen",
+    grocyDefault: "Standard",
     wontPrint: /nicht gedruckt\./,
     bell: /^Benachrichtigungen/,
     panel: "Benachrichtigungen",
@@ -143,20 +146,21 @@ async function settle(page: Page, text: Text) {
   await page.mouse.move(0, 0);
 }
 
-/** A cart of Grocy labels and the page printer as the chosen one: what the print-onto-sheet page needs. */
-async function fillCart(page: Page) {
+/** A print inbox of Grocy labels (stored on the hub) and the page printer as the chosen one: what the print-onto-sheet page needs. */
+async function fillInbox(page: Page) {
   const printer = await id(page, "Office page printer");
-  await page.evaluate((p) => {
-    localStorage.setItem("lph.printer", p);
-    const line = (n: string, copies: number) => ({ app: "grocy", id: n, name: "Flour", content_type: "qr_two_lines", copies });
-    localStorage.setItem("lph.cart", JSON.stringify([line("7", 6), line("8", 3)]));
-  }, printer);
+  await page.evaluate((p) => localStorage.setItem("lph.printer", p), printer);
+  await seedInbox(
+    page.request,
+    [
+      { app: "grocy", ref: "7", title: "Flour", primaryId: "7", copies: 6 },
+      { app: "grocy", ref: "8", title: "Flour", primaryId: "8", copies: 3 },
+    ],
+    KEY(),
+  );
 }
 
-/**
- * A cart on a Brother QL with 62 mm tape: two layouts to preview and one item whose link the QR code cannot hold. The
- * hub's QL is not polled, so the tape is served from here (the fixtures have no tape reading for it).
- */
+/** The hub's QL is not polled, so its 62 mm tape is served from here (the fixtures have no tape reading for it). */
 async function serveQlTape(page: Page): Promise<string> {
   const printer = await id(page, "Office QL-820NWB");
   await page.route(new RegExp(`/api/v1/printers/${printer}/status$`), async (route) => {
@@ -168,16 +172,23 @@ async function serveQlTape(page: Page): Promise<string> {
   return printer;
 }
 
-async function fillQlCart(page: Page) {
-  const printer = await serveQlTape(page);
-  await page.evaluate((p) => {
-    localStorage.setItem("lph.printer", p);
-    const line = (app: string, n: string, name: string, content_type: string, copies: number) => ({ app, id: n, name, content_type, copies });
-    localStorage.setItem(
-      "lph.cart",
-      JSON.stringify([line("snipeit", "42", "Cordless drill", "qr_two_lines", 1), line("spoolman", "7", "PLA red", "qr_only", 2), line("snipeit", "a".repeat(250), "Shelf label", "qr_two_lines", 1)]),
-    );
-  }, printer);
+/**
+ * A print inbox on the bench P-touch (12 mm tape, the one printer the hub polls): two layouts to preview and one line the hub
+ * cannot draw, because it stores no QR text. The hub checks a line against the tape in its own status cache, so the unpolled QL
+ * (whose tape the old cart check read from the browser) is no stand-in any more.
+ */
+async function fillCheckInbox(page: Page) {
+  const printer = await id(page, "Bench PT-P750W");
+  await page.evaluate((p) => localStorage.setItem("lph.printer", p), printer);
+  await seedInbox(
+    page.request,
+    [
+      { title: "Cordless drill", primaryId: "42", qrPayload: "https://assets.example.invalid/snipeit/42" },
+      { title: "PLA red", primaryId: "7", contentType: "qr_only", copies: 2, qrPayload: "https://spools.example.invalid/spool/7" },
+      { title: "Shelf label", primaryId: "none" },
+    ],
+    KEY(),
+  );
 }
 
 const VIEWS: View[] = [
@@ -319,8 +330,9 @@ const VIEWS: View[] = [
     phone: false,
     open: async (page, text) => {
       await page.goto("/");
-      await fillCart(page);
-      await page.goto("/cart?sheet=L4736-0001");
+      await fillInbox(page);
+      await page.goto("/inbox?sheet=L4736-0001");
+      await page.getByRole("checkbox", { name: text.selectAll }).check();
       await expect(page.getByRole("heading", { level: 2, name: text.ontoSheet })).toBeVisible();
       await expect(page.getByRole("button", { name: text.ontoSheetButton })).toBeEnabled({ timeout: 30_000 });
     },
@@ -330,12 +342,15 @@ const VIEWS: View[] = [
     phone: false,
     open: async (page, text) => {
       await page.goto("/");
-      await fillQlCart(page);
-      await page.goto("/cart");
+      await fillCheckInbox(page);
+      await page.goto("/inbox");
+      await page.getByRole("checkbox", { name: text.selectAll }).check();
       await expect(page.getByText(text.wontPrint)).toBeVisible({ timeout: 30_000 });
+      // Two layouts are in the inbox (two-line QR and QR only), so the preview section draws two; the scroll below hides them, which is
+      // why this is asserted before it and not left to the picture.
       await expect(page.getByRole("img", { name: text.preview })).toHaveCount(2);
-      // Bring the flagged item's top below the sticky top bar: its note, the layout choice and the previews fit one view.
-      await page.getByRole("link", { name: "Shelf label" }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
+      // Bring the flagged line's top below the sticky top bar: its note and the lines above it fit one view.
+      await page.getByRole("listitem").filter({ hasText: "Shelf label" }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
     },
   },
   {
@@ -343,7 +358,8 @@ const VIEWS: View[] = [
     phone: false,
     open: async (page, text) => {
       await page.goto("/settings/integrations/grocy/labels");
-      const panel = page.getByRole("group", { name: text.grocyLabels });
+      // The default panel and the read-only rules below it are what the tab shows; the switch above is a short panel.
+      const panel = page.getByRole("region", { name: text.grocyDefault, exact: true });
       await expect(panel).toBeVisible();
       // Bring the panel's top below the sticky top bar.
       await panel.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
@@ -371,7 +387,7 @@ const VIEWS: View[] = [
     phone: true,
     open: async (page, text) => {
       // The entries come from the printers' statuses, and a cold hub reads them in its own time ("not monitored" until the
-      // first probe has landed). The two printers that are probed are served as ready from here, like `fillQlCart` does,
+      // first probe has landed). The two printers that are probed are served as ready from here, like `serveQlTape` does,
       // so the list is the same in every run; the bench printer is never polled and stays "Not monitored" on its own.
       for (const name of ["Office QL-820NWB", "Office page printer"]) {
         const printer = await id(page, name);

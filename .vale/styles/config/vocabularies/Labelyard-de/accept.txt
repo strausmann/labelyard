@@ -3,7 +3,7 @@
 ^Bogen$
 ^Zelle$
 ^Bogentyp$
-^Druckeingang$
+^Druck-Eingang$
 ^Band$
 ^Rolle$
 ^Vorlage$

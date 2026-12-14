@@ -7,7 +7,7 @@ description: Every LABELYARD_ environment variable, its default and what it does
 
 Every setting is an environment variable with the `LABELYARD_` prefix. The names of earlier releases are still read until at least 2.0.0, and a `LABELYARD_` variable always wins; an empty value counts as not set on both prefixes. See [upgrades](/admin/upgrades/) for the details.
 
-Printers have no variables: you add them in the web UI under Settings > Printers.
+Printers have no variables: you add them in the web UI under Settings > Printers. The limits of the print inbox have none either: you change them under Settings > Jobs (see [print inbox](/using/print-inbox/#limits)).
 
 ## Required
 

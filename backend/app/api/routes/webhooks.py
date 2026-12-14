@@ -54,9 +54,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.webhook_auth import enforce_webhook_rate_limit, require_webhook_key
 from app.api.print_errors import print_error_response, print_error_responses
+from app.api.webhook_call_log import record as record_call
 from app.db.session import get_session
-from app.models.printer import is_page_printer
-from app.repositories import printers as printers_repo
+from app.inbox.default_printer import resolve_default_printer_id
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import PrintLookupRequest, PrintOptions, PrintRequest
@@ -88,23 +88,6 @@ _WEBHOOK_RESPONSES = print_error_responses(
 _WEBHOOK_DEPENDENCIES = [Depends(require_webhook_key), Depends(enforce_webhook_rate_limit)]
 
 
-async def _resolve_default_printer_id(session: AsyncSession) -> str:
-    """Return the first enabled *tape* printer's ID, or raise 503.
-
-    Webhooks go to the first enabled tape printer: the payload names no printer and there is
-    no per-webhook printer setting.  A webhook job is a tape label job, and
-    tape jobs are never routed to an IPP page printer (spec 11.4).
-    """
-    printers = await printers_repo.list_all(session)
-    enabled = [p for p in printers if p.enabled and not is_page_printer(p)]
-    if not enabled:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="No enabled printers registered that print tape labels — cannot accept webhook",
-        )
-    return str(enabled[0].id)
-
-
 _QUANTITY_LINES: dict[str, Callable[[float | None, str], str | None]] = {
     "spoolman": spoolman_quantity_line,
     "grocy": grocy_quantity_line,
@@ -132,7 +115,7 @@ async def _print_label(
 
     A ``quantity`` in range becomes the third line, in the hub's language (#284).
     """
-    printer_id = UUID(await _resolve_default_printer_id(session))
+    printer_id = UUID(await resolve_default_printer_id(session))
     service = request.app.state.printer_runtime.print_service_for(printer_id)
     if service is None:
         raise HTTPException(
@@ -154,6 +137,7 @@ async def _print_label(
         )
     except KNOWN_PRINT_ERROR_TYPES as exc:
         return print_error_response(exc, request)
+    record_call(request, outcome="printed", job_ids=[job_id])
     return WebhookAcceptedResponse(job_id=job_id)
 
 
