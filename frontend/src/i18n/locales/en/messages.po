@@ -2035,6 +2035,7 @@ msgstr "Can't be read with the current secret key — enter it again"
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 #: src/features/sheets/PurgeDialog.tsx
@@ -2201,6 +2202,10 @@ msgstr "Changed measurements"
 #: src/features/scan/GrocycodePage.tsx
 msgid "Charge cycles"
 msgstr "Charge cycles"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Check first"
+msgstr "Check first"
 
 #: src/features/printers/wiring.tsx
 msgid "Check Jobs and the hub log, then save the printer again."
@@ -7257,6 +7262,18 @@ msgstr "Replace the device?"
 msgid "Replaced:"
 msgstr "Replaced:"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay call"
+msgstr "Replay call"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay this call"
+msgstr "Replay this call"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay this call?"
+msgstr "Replay this call?"
+
 #: src/features/archive/FeedbackLinks.tsx
 msgid "Report a problem with the dimensions"
 msgstr "Report a problem with the dimensions"
@@ -9817,6 +9834,10 @@ msgstr "The recorded call could not be loaded."
 msgid "The recorded calls could not be loaded."
 msgstr "The recorded calls could not be loaded."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The replay could not be started."
+msgstr "The replay could not be started."
+
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll changed again while you were choosing. Pick the colour of the new roll."
 msgstr "The roll changed again while you were choosing. Pick the colour of the new roll."
@@ -10035,6 +10056,14 @@ msgstr "The split of this print no longer fits. Check the preview and try again.
 msgid "The states could not be loaded."
 msgstr "The states could not be loaded."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The stored payload is not complete enough to replay."
+msgstr "The stored payload is not complete enough to replay."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one."
+msgstr "The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one."
+
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
 msgstr "the stored SNMP community cannot be read"
@@ -10251,6 +10280,10 @@ msgstr "This app is not set up in the hub."
 msgid "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 msgstr "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call cannot be replayed."
+msgstr "This call cannot be replayed."
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "This call has no readable payload."
 msgstr "This call has no readable payload."
@@ -10258,6 +10291,15 @@ msgstr "This call has no readable payload."
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "This call is not in the log (any more)."
 msgstr "This call is not in the log (any more)."
+
+#. placeholder {0}: call.reason ?? ""
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call was refused ({0}). Make sure the cause is fixed."
+msgstr "This call was refused ({0}). Make sure the cause is fixed."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call was replayed already."
+msgstr "This call was replayed already."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "This cell holds the code of the sheet itself. The hub prints it so the sheet can be scanned and found again."

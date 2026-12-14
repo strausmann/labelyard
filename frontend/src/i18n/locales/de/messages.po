@@ -2035,6 +2035,7 @@ msgstr "Lässt sich mit dem aktuellen Geheimschlüssel nicht lesen — bitte ern
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 #: src/features/sheets/PurgeDialog.tsx
@@ -2201,6 +2202,10 @@ msgstr "Geänderte Maße"
 #: src/features/scan/GrocycodePage.tsx
 msgid "Charge cycles"
 msgstr "Ladezyklen"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Check first"
+msgstr "Zuerst prüfen"
 
 #: src/features/printers/wiring.tsx
 msgid "Check Jobs and the hub log, then save the printer again."
@@ -7257,6 +7262,18 @@ msgstr "Gerät ersetzen?"
 msgid "Replaced:"
 msgstr "Ersetzt:"
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay call"
+msgstr "Aufruf wiederholen"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay this call"
+msgstr "Diesen Aufruf wiederholen"
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "Replay this call?"
+msgstr "Diesen Aufruf wiederholen?"
+
 #: src/features/archive/FeedbackLinks.tsx
 msgid "Report a problem with the dimensions"
 msgstr "Ein Problem mit den Maßen melden"
@@ -9817,6 +9834,10 @@ msgstr "Der aufgezeichnete Aufruf ließ sich nicht laden."
 msgid "The recorded calls could not be loaded."
 msgstr "Die aufgezeichneten Aufrufe ließen sich nicht laden."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The replay could not be started."
+msgstr "Die Wiederholung konnte nicht gestartet werden."
+
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll changed again while you were choosing. Pick the colour of the new roll."
 msgstr "Die Rolle wurde noch einmal gewechselt, während du ausgewählt hast. Wähle die Farbe der neuen Rolle."
@@ -10035,6 +10056,14 @@ msgstr "Die Aufteilung dieses Drucks passt nicht mehr. Prüfe die Vorschau und v
 msgid "The states could not be loaded."
 msgstr "Die Zustände konnten nicht geladen werden."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The stored payload is not complete enough to replay."
+msgstr "Die gespeicherten Daten reichen für eine Wiederholung nicht aus."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one."
+msgstr "Die gespeicherten Daten laufen mit den heutigen Regeln erneut durch, als hätte Grocy sie noch einmal gesendet. Sagt eine Regel „sofort drucken“, wird gedruckt. Das Ergebnis ist ein neuer Eintrag im Protokoll, verknüpft mit diesem."
+
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
 msgstr "die gespeicherte SNMP-Community lässt sich nicht lesen"
@@ -10251,6 +10280,10 @@ msgstr "Diese App ist im Hub nicht eingerichtet."
 msgid "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 msgstr "Der Browser hat die Kamera für diese Seite gesperrt. Erlaube sie in den Website-Einstellungen (Symbol neben der Adresse, dann Kamera) und versuche es erneut."
 
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call cannot be replayed."
+msgstr "Dieser Aufruf kann nicht wiederholt werden."
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "This call has no readable payload."
 msgstr "Dieser Aufruf hat keine lesbare Nutzlast."
@@ -10258,6 +10291,15 @@ msgstr "Dieser Aufruf hat keine lesbare Nutzlast."
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "This call is not in the log (any more)."
 msgstr "Dieser Aufruf steht (nicht mehr) im Protokoll."
+
+#. placeholder {0}: call.reason ?? ""
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call was refused ({0}). Make sure the cause is fixed."
+msgstr "Dieser Aufruf wurde abgewiesen ({0}). Prüfe, ob die Ursache behoben ist."
+
+#: src/features/settings/webhooklog/WebhookCallDetail.tsx
+msgid "This call was replayed already."
+msgstr "Dieser Aufruf wurde bereits wiederholt."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "This cell holds the code of the sheet itself. The hub prints it so the sheet can be scanned and found again."

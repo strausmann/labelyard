@@ -3,13 +3,16 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import { StatusBadge } from "../../../shell/StatusBadge";
 import { useRelativeTime } from "../../../shell/relativeTime";
-import { PANEL } from "../../ui";
+import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../ui";
+import { ModalDialog } from "../controls";
+import { useState } from "react";
 import { Breadcrumb } from "../rules/parts";
-import { lineState, useCall, type CallDetail } from "./api";
+import { canOfferReplay, lineState, useCall, useReplay, type CallDetail } from "./api";
 import { outcomeBadge, useLogWords } from "./words";
 
 const route = getRouteApi("/settings/webhook-log/$call");
@@ -90,6 +93,58 @@ function Became({ call }: { call: CallDetail }) {
   );
 }
 
+/** The replay action of a call refused for a configuration reason: asks first, because it can print. */
+function ReplayAction({ call }: { call: CallDetail }) {
+  const { t } = useLingui();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const replay = useReplay(call.id);
+  const message = (error: unknown): string => {
+    const code = error instanceof ApiError ? error.code : null;
+    if (code === "replay_already_done") return t`This call was replayed already.`;
+    if (code === "replay_not_possible") return t`The stored payload is not complete enough to replay.`;
+    if (code === "replay_not_allowed") return t`This call cannot be replayed.`;
+    return t`The replay could not be started.`;
+  };
+  return (
+    <>
+      <Button onPress={() => (replay.reset(), setOpen(true))} className={SECONDARY_BUTTON}>
+        {t`Replay this call`}
+      </Button>
+      <ModalDialog title={t`Replay this call?`} alert isOpen={open} onClose={() => !replay.isPending && setOpen(false)}>
+        <p>{t`The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one.`}</p>
+        <div role="note" className="rounded-r2 border border-line bg-sunken p-3 text-small">
+          <b>{t`Check first`}</b> {t`This call was refused (${call.reason ?? ""}). Make sure the cause is fixed.`}
+        </div>
+        {replay.isError ? (
+          <p role="alert" className="font-bold text-bad">
+            {message(replay.error)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <Button onPress={() => setOpen(false)} isDisabled={replay.isPending} className={SECONDARY_BUTTON}>
+            {t`Cancel`}
+          </Button>
+          <Button
+            isDisabled={replay.isPending}
+            onPress={() =>
+              replay.mutate(undefined, {
+                onSuccess: (created) => {
+                  setOpen(false);
+                  void navigate({ to: "/settings/webhook-log/$call", params: { call: created.id } });
+                },
+              })
+            }
+            className={PRIMARY_BUTTON}
+          >
+            {t`Replay call`}
+          </Button>
+        </div>
+      </ModalDialog>
+    </>
+  );
+}
+
 export function WebhookCallRoute() {
   const { t } = useLingui();
   const words = useLogWords();
@@ -120,6 +175,11 @@ export function WebhookCallRoute() {
         <h2 className="text-title font-bold">{t`Call ${time}`}</h2>
         <span className="font-mono text-lg font-bold">{call.http_status}</span>
         <StatusBadge state={outcomeBadge(call.outcome)} label={words.outcome(call.outcome)} />
+        {canOfferReplay(call) ? (
+          <span className="ml-auto">
+            <ReplayAction call={call} />
+          </span>
+        ) : null}
       </div>
       {call.reason ? <p className="font-bold">{call.reason}</p> : null}
       {call.replay_of ? (
