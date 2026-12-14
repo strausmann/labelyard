@@ -864,7 +864,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectFocusClearsSaveBar(card.getByRole("textbox", { name: "Public web address" }), card, "the public web address field");
       });
 
-      /** The default panel of the Grocy labels tab (P3): the decision for a label no rule picks, with the Save bar of the tab. */
+      /** The default panel of the Grocy labels tab (P3): the decision for a label no rule picks. The Save bar is the tab's own, below the panels. */
       const grocyDefault = () => page.getByRole("region", { name: "Default", exact: true });
       /** "Print now" shows the Printer select (and, for a page printer, the sheet type); the draft stays unsaved. */
       async function printNow() {
@@ -879,7 +879,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         const panel = grocyDefault();
         await printNow();
         // The Copies stepper is the last control of the default panel, right above the bar.
-        await expectFocusClearsSaveBar(panel.getByRole("button", { name: "More copies" }), panel, "the copies stepper");
+        await expectFocusClearsSaveBar(panel.getByRole("button", { name: "More copies" }), page.locator("#content"), "the copies stepper");
       });
 
       test("Grocy labels: a printer list and the Save button can be brought into sight (inline panel, page scrolls)", async () => {
@@ -896,7 +896,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await page.keyboard.press("Escape");
         // The keyboard opened by a field of this page (the Grocy URL above) must not hide the panel's buttons for good.
         await keyboard(mode);
-        const save = panel.getByRole("button", { name: "Save" });
+        const save = page.getByRole("button", { name: "Save" });
         await save.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await expectInSight(page, save, "the Save button of the Grocy labels");
         const copy = page.getByRole("button", { name: "Copy lines" });
@@ -929,7 +929,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectInSight(page, page.locator('[role="option"]').first(), "the first sheet type");
         await page.keyboard.press("Escape");
         await keyboard(mode);
-        const save = panel.getByRole("button", { name: "Save" });
+        const save = page.getByRole("button", { name: "Save" });
         await save.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await expectInSight(page, save, "the Save button of the Grocy labels");
         // Nothing was saved: the next test loads the page again with the stored values.
@@ -947,7 +947,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         // The Save bar of the form sticks just above the keyboard and covers what lies under it (a click would hit the bar).
         // The lowest place a person can reach a select is therefore just above that bar.
         const view = await visible(page);
-        const barTop = (await panel.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
+        const barTop = (await page.getByRole("button", { name: "Save" }).boundingBox())!.y - 12;
         const floor = Math.min(view.bottom, barTop);
         // Place the trigger deterministically just above that floor, so the list has to open upwards.
         const placed = await printer.boundingBox();

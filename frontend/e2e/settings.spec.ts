@@ -125,8 +125,8 @@ test.describe.serial("settings", () => {
       await printNow(defaults);
       await defaults.getByRole("button", { name: /Printer$/ }).click();
       await page.getByRole("option", { name: "Workshop PT-P750W" }).click();
-      await defaults.getByRole("button", { name: "Save" }).click();
-      await expect(defaults.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await shot(page, "t9-grocy-labels-desktop.png", true);
 
       await page.reload();
@@ -158,13 +158,13 @@ test.describe.serial("settings", () => {
       const sheetType = defaults.getByRole("button", { name: /Sheet type$/ });
       await expect(sheetType).toBeVisible();
       await expect(defaults.getByText("Choose a sheet type for this page printer.")).toBeVisible();
-      const save = defaults.getByRole("button", { name: "Save" });
+      const save = page.getByRole("button", { name: "Save" });
       await expect(save).toBeDisabled();
       await sheetType.click();
       await page.locator('[role="option"]').filter({ hasText: "avery-zweckform-l4736rev" }).click();
       await expect(save).toBeEnabled();
       await save.click();
-      await expect(defaults.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await shot(page, "t8b-grocy-sheet-target-desktop.png", true);
 
       await page.reload();
