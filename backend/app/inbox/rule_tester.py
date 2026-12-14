@@ -12,20 +12,23 @@ the source declares, text is bounded, and nothing else of the sample is echoed.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.inbox.rule_admin import IntegrationNotFoundError, source_of
 from app.inbox.rules import (
+    IntegrationNotFoundError,
     PrintOutcome,
     ResolvedDecision,
     RuleValidationError,
     evaluate,
     first_failing_condition,
+    first_unevaluable_condition,
     load_rule_set,
     resolve,
     select_rule,
+    source_of,
     unreachable_rules,
 )
 from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
@@ -148,12 +151,22 @@ async def run_test(
     else:
         props = declared_properties(source, source.extract_properties(payload))
     rule_set = await load_rule_set(session, integration)
-    winner = select_rule(rule_set, props)
-    outcome = evaluate(rule_set, props)
+    # A stored operator its property's type no longer allows cannot be evaluated: like the
+    # receiver, the test skips that rule (it never matches) and warns, rather than refusing.
+    broken = {
+        rule.id: index
+        for rule in rule_set.rules
+        if (index := first_unevaluable_condition(source, rule)) is not None
+    }
+    evaluable = replace(rule_set, rules=[r for r in rule_set.rules if r.id not in broken])
+    winner = select_rule(evaluable, props)
+    outcome = evaluate(evaluable, props)
     hidden = unreachable_rules(rule_set.rules)
     rules: list[TesterRuleRead] = []
     for rule in sorted(rule_set.rules, key=lambda r: r.position):
-        failing = first_failing_condition(source, rule, props)
+        failing = (
+            broken[rule.id] if rule.id in broken else first_failing_condition(source, rule, props)
+        )
         rules.append(
             TesterRuleRead(
                 id=rule.id,
@@ -179,6 +192,11 @@ async def run_test(
         TesterWarningRead(code="rule_unreachable", rule_id=rule.id)
         for rule in sorted(rule_set.rules, key=lambda r: r.position)
         if rule.id in hidden
+    )
+    warnings.extend(
+        TesterWarningRead(code="rule_unevaluable", rule_id=rule.id)
+        for rule in sorted(rule_set.rules, key=lambda r: r.position)
+        if rule.id in broken
     )
     return TesterResultRead(
         integration=integration,

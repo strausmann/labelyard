@@ -28,26 +28,22 @@ from app.inbox.rules import (
     MAX_RULES,
     Condition,
     Decision,
+    IntegrationNotFoundError,
     PrintOutcome,
     Rule,
     RuleValidationError,
     SkipOutcome,
     load_rule_set,
     reorder_rules,
+    source_of,
     validate_condition,
 )
-from app.inbox.sources import RULE_SOURCES, RuleSource
+from app.inbox.sources import RuleSource
 from app.models.printer import Printer, is_page_printer
 from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as sheet_types_repo
 from app.schemas.print_rules import RuleBody, RulePatchBody
-
-
-class IntegrationNotFoundError(InboxApiError):
-    status = 404
-    error_code = "integration_not_found"
-    message = "The integration is not known."
 
 
 class RuleNotFoundError(InboxApiError):
@@ -95,13 +91,6 @@ class SheetTypeRequiredError(RuleValidationError):
 
 class LayoutNotOfferedError(RuleValidationError):
     message = "A layout is not offered by this integration."
-
-
-def source_of(integration: str) -> RuleSource:
-    try:
-        return RULE_SOURCES[integration]
-    except KeyError:
-        raise IntegrationNotFoundError from None
 
 
 def _refuse(error: RuleValidationError, field: str) -> RuleValidationError:

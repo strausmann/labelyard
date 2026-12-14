@@ -337,3 +337,48 @@ async def test_tester_request_shape(inbox_hub) -> None:
         headers={**headers, "content-type": "application/json"},
     )
     assert big.status_code == 413
+
+
+async def test_tester_skips_a_stored_rule_whose_operator_the_type_no_longer_allows(
+    inbox_hub,
+) -> None:
+    headers = await _admin(inbox_hub)
+    broken_id, working_id = uuid4(), uuid4()
+    async with engine_module.async_session() as s:
+        s.add(IntegrationPrintDefault(integration="grocy", decision=None, version=1))
+        s.add_all(
+            [
+                PrintRule(
+                    id=broken_id,
+                    integration="grocy",
+                    position=0,
+                    # ``contains`` is not an operator of an enum property
+                    conditions=[{"property": "label_type", "op": "contains", "value": "cho"}],
+                    outcome={"kind": "print", "decisions": [{"target": "inbox"}]},
+                ),
+                PrintRule(
+                    id=working_id,
+                    integration="grocy",
+                    position=1,
+                    conditions=[{"property": "label_type", "op": "is", "value": "chore"}],
+                    outcome={"kind": "print", "decisions": [{"target": "inbox"}]},
+                ),
+            ]
+        )
+        await s.commit()
+    response = await _test(
+        inbox_hub, headers, {"integration": "grocy", "properties": {"label_type": "chore"}}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    by_id = {r["id"]: r for r in body["rules"]}
+    assert by_id[str(broken_id)]["matched"] is False
+    assert by_id[str(broken_id)]["first_failing"] == {
+        "index": 0,
+        "property": "label_type",
+        "op": "contains",
+    }
+    assert body["winner"] == {"kind": "rule", "rule_id": str(working_id)}
+    assert {(w["code"], w["rule_id"]) for w in body["warnings"]} == {
+        ("rule_unevaluable", str(broken_id))
+    }

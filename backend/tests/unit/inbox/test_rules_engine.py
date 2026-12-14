@@ -283,13 +283,11 @@ def test_limits_8_conditions_50_values_120_chars() -> None:
         _rule(0, [c] * 9)
     src = RULE_SOURCES["grocy"]
     validate_condition(src, _c("name", "is_one_of", ["x"] * 50))
-    with pytest.raises(RuleValidationError):
-        validate_condition(src, _c("name", "is_one_of", ["x"] * 51))
     validate_condition(src, _c("name", "is", "x" * 120))
-    with pytest.raises(RuleValidationError):
-        validate_condition(src, _c("name", "is", "x" * 121))
-    with pytest.raises(RuleValidationError):
-        validate_condition(src, _c("name", "is_one_of", ["x" * 121]))
+    # past the bounds the model itself refuses (see test_a_condition_is_bounded_where_it_is_built)
+    for value in (["x"] * 51, "x" * 121, ["x" * 121]):
+        with pytest.raises(ValidationError):
+            _c("name", "is_one_of" if isinstance(value, list) else "is", value)
 
 
 def test_five_decisions_are_refused() -> None:
@@ -419,3 +417,53 @@ def test_property_operators_leave_out_what_can_never_match() -> None:
     assert shapes["is_one_of"] == "list"
     assert shapes["contains"] == "one"
     assert list(dict(property_operators(PropertyDef("on", "bool", "On")))) == ["is"]
+
+
+def test_is_not_set_is_refused_where_it_can_never_match() -> None:
+    src = RULE_SOURCES["grocy"]
+    for prop in ("name", "entity_id"):
+        with pytest.raises(RuleValidationError):
+            validate_condition(src, _c(prop, "is_not_set"))
+    # the operator itself stays valid where the source can deliver a blank text
+    from app.inbox.sources import PropertyDef, RuleSource
+
+    blank = RuleSource(
+        key="x",
+        display_name="X",
+        properties=(PropertyDef("note", "text", "Note", can_be_blank=True),),
+        content_types=("qr_two_lines",),
+        extract_properties=lambda _d: {},
+    )
+    validate_condition(blank, _c("note", "is_not_set"))
+
+
+def test_a_condition_is_bounded_where_it_is_built() -> None:
+    _c("name", "is_one_of", ["x"] * MAX_VALUES)
+    _c("name", "is", "x" * MAX_TEXT)
+    for value in (
+        ["x"] * (MAX_VALUES + 1),
+        "x" * (MAX_TEXT + 1),
+        ["x" * (MAX_TEXT + 1)],
+        [[1]],
+        {},
+    ):
+        with pytest.raises(ValidationError):
+            _c("name", "is_one_of", value)
+
+
+async def test_a_rule_set_loads_at_most_max_rules(session: AsyncSession) -> None:
+    from app.inbox.rules import MAX_RULES
+
+    for position in range(MAX_RULES + 3):
+        session.add(
+            PrintRule(
+                integration="grocy",
+                position=position,
+                conditions=[],
+                outcome={"kind": "skip"},
+            )
+        )
+    await session.commit()
+    rs = await load_rule_set(session, "grocy")
+    assert len(rs.rules) == MAX_RULES
+    assert [r.position for r in rs.rules] == list(range(MAX_RULES))

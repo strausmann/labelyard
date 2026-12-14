@@ -176,6 +176,7 @@ class TesterWarningRead(BaseModel):
         "sheet_type_unavailable",
         "layout_unknown",
         "rule_unreachable",
+        "rule_unevaluable",
     ]
     decision_index: int | None = None
     rule_id: UUID | None = None

@@ -115,6 +115,22 @@ class UnknownIntegrationError(LookupError):
     """The integration is not registered in ``RULE_SOURCES``."""
 
 
+class IntegrationNotFoundError(InboxApiError):
+    """The integration named by an API caller is not registered (404)."""
+
+    status = 404
+    error_code = "integration_not_found"
+    message = "The integration is not known."
+
+
+def source_of(integration: str) -> RuleSource:
+    """The registered source of ``integration``; the error is the API's 404."""
+    try:
+        return RULE_SOURCES[integration]
+    except KeyError:
+        raise IntegrationNotFoundError from None
+
+
 class Condition(BaseModel):
     """One comparison of a payload property; all conditions of a rule must hold."""
 
@@ -123,6 +139,20 @@ class Condition(BaseModel):
     property: Annotated[str, Field(min_length=1, max_length=MAX_SLUG)]
     op: Annotated[str, Field(min_length=1, max_length=MAX_SLUG)]
     value: Any = None
+
+    @field_validator("value")
+    @classmethod
+    def _bounded(cls, value: Any) -> Any:
+        """Bound the value where it is built: a stored row is read through this model too."""
+        items = value if isinstance(value, list) else [value]
+        if len(items) > MAX_VALUES:
+            raise ValueError("a value list has at most 50 entries")
+        for item in items:
+            if isinstance(item, list | dict):
+                raise ValueError("a value is a scalar or a flat list of scalars")
+            if isinstance(item, str) and len(item) > MAX_TEXT:
+                raise ValueError("a text value has at most 120 characters")
+        return value
 
 
 class Decision(BaseModel):
@@ -254,6 +284,7 @@ async def load_rule_set(
                 select(PrintRule)
                 .where(col(PrintRule.integration) == integration)
                 .order_by(col(PrintRule.position))
+                .limit(MAX_RULES)  # the write path never stores more; a bound for a damaged table
                 .execution_options(populate_existing=True)
             )
         )
@@ -354,6 +385,9 @@ def validate_condition(source: RuleSource, condition: Condition) -> None:
     prop = source.property(condition.property)
     if prop is None or condition.op not in _OPERATORS[prop.type]:
         raise RuleValidationError("A condition names an unknown property or operator.")
+    if condition.op == "is_not_set" and not prop.can_be_blank:
+        # the editor does not offer it either (``property_operators``): it could never match
+        raise RuleValidationError("This property is never blank, so is_not_set never matches.")
     if condition.op in _NO_VALUE_OPS:
         if condition.value is not None:
             raise RuleValidationError("This operator takes no value.")
@@ -414,6 +448,19 @@ def _condition_holds(prop: PropertyDef, condition: Condition, raw: Any) -> bool:
     return bool(
         {"lt": actual < want, "le": actual <= want, "gt": actual > want, "ge": actual >= want}[op]
     )
+
+
+def first_unevaluable_condition(source: RuleSource, rule: Rule) -> int | None:
+    """Index of the first condition the engine cannot evaluate, ``None`` when all can be.
+
+    A stored operator the property's type no longer allows (``evaluate`` raises on it). The
+    tester shows such a rule as not matching with a warning instead of failing the whole test.
+    """
+    for index, condition in enumerate(rule.conditions):
+        prop = source.property(condition.property)
+        if prop is not None and condition.op not in _OPERATORS[prop.type]:
+            return index
+    return None
 
 
 def first_failing_condition(
