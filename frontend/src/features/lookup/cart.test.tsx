@@ -107,6 +107,33 @@ describe("useCart on the print inbox", () => {
     expect(JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/remove")?.body ?? "{}")).toEqual({ items: [{ id: line.id, version: 2 }] });
   });
 
+  it("print sends the inbox as it is now, also from a print function taken before a line arrived", async () => {
+    const first = inboxLine("42", { source_app: "snipeit", version: 2 });
+    const second = inboxLine("43", { source_app: "grocy", version: 1 });
+    let current = [first];
+    const { calls } = mockApi(
+      batchRoutes({
+        "GET /api/v1/inbox": () => inboxRead(current),
+        "POST /api/v1/inbox/remove": { removed: [first.id, second.id], revision: 4 },
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const withClient = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useCart(), { wrapper: withClient });
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    const earlier = result.current.print;
+    // Another device adds a line; this page reads it, but the print function in hand is from before.
+    current = [first, second];
+    await act(async () => client.invalidateQueries({ queryKey: ["inbox"] }));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    await act(async () => {
+      await earlier(PRINTER);
+    });
+    const batch = JSON.parse(calls.find((c) => c.path.endsWith("/batch"))?.body ?? "{}") as { items: unknown[] };
+    expect(batch.items).toHaveLength(2);
+    expect((JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/remove")?.body ?? "{}") as { items: unknown[] }).items).toHaveLength(2);
+  });
+
   it("keeps the lines when the batch is rejected", async () => {
     const line = inboxLine("42", { source_app: "snipeit" });
     const { calls } = mockApi(

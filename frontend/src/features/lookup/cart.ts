@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
@@ -98,6 +98,12 @@ export function useCart(): Cart {
   const mutations = useInboxMutations();
   const client = useQueryClient();
   const items = lines.map((l) => l.item);
+  // `print` reads the inbox as it is when it runs, not as it was when this render made the function: a line another
+  // device added in between is then printed and taken out with the rest, and a line it removed is not printed.
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
   // The first page that uses the cart moves a browser's old local cart into the inbox (once per page load).
   useEffect(() => {
     migrateOnFirstLoad(client);
@@ -105,6 +111,7 @@ export function useCart(): Cart {
 
   const removeItems = (list: readonly SubmittedLine[]) => mutations.takeOut(list);
   const print = async (printerKey: string, layout?: LayoutOptions): Promise<BatchRead> => {
+    const items = latest.current;
     if (items.length === 0) throw new Error("The print inbox is empty.");
     const accepted = await submitBatch(printerKey, items, layout);
     // Only now: a rejected batch leaves the inbox as it was. Lines added meanwhile stay.
