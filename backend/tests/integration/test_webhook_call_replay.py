@@ -323,3 +323,32 @@ async def test_the_detail_names_the_replay_that_went_through(hub: Hub) -> None:
         new_id = (await client.post(_replay_url(call.id), headers=ADMIN)).json()["id"]
         after = await client.get(f"{BASE}/{call.id}", headers=ADMIN)
         assert after.json()["replayed_by"] == new_id
+
+
+async def test_an_unexpected_failure_still_leaves_a_record_and_the_replay_can_be_retried(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.inbox import grocy_execute
+
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        real = grocy_execute.process_label
+
+        async def boom(*args: Any, **kwargs: Any) -> Any:
+            kwargs["on_rule"](None)
+            raise RuntimeError("something nobody planned for")
+
+        monkeypatch.setattr(grocy_execute, "process_label", boom)
+        with pytest.raises(RuntimeError):
+            await client.post(_replay_url(call.id), headers=ADMIN)
+        monkeypatch.setattr(grocy_execute, "process_label", real)
+
+        failed = [c for c in await _calls() if c.replay_of == call.id]
+        assert [(c.http_status, c.outcome, c.reason) for c in failed] == [
+            (500, "rejected", "internal_error")
+        ]
+        assert "planned for" not in (failed[0].response_body or "")  # no message of the error
+        # a 500 is not "already done": the replay can be tried again
+        await _fix_rules_to_print()
+        again = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert again.status_code == 201, again.text

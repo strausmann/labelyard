@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
 import weakref
 from collections.abc import Callable
@@ -48,6 +49,8 @@ from app.inbox.layouts import InboxApiError
 from app.models.api_key import ApiKey
 from app.models.webhook_call import WebhookCall
 from app.schemas.grocy_label import GrocyLabelAccepted
+
+logger = logging.getLogger(__name__)
 
 ROUTE = "grocy/label"
 REPLAYABLE_REASONS = frozenset(
@@ -207,6 +210,7 @@ async def replay_call(
         attempt_id = uuid4()
         started = time.monotonic()
         result = _Result()
+        unexpected: Exception | None = None
         try:
             await _run(request, session, auth, document, result, attempt_id=attempt_id)
         except (HTTPException, InboxApiError) as exc:
@@ -214,6 +218,20 @@ async def replay_call(
             result.outcome = "rejected"
             result.response = json.dumps(
                 {"detail": {"error_code": result.reason, "error_message": message}}
+            )
+        except Exception as exc:
+            # Anything else: the attempt may already have printed, so it is recorded all the
+            # same (never the error's message), and the error goes on to the route's 500.
+            logger.exception("a replay failed unexpectedly")
+            unexpected = exc
+            result.http_status, result.reason, result.outcome = 500, "internal_error", "rejected"
+            result.response = json.dumps(
+                {
+                    "detail": {
+                        "error_code": "internal_error",
+                        "error_message": "The replay failed unexpectedly.",
+                    }
+                }
             )
         await write_call_row(
             WebhookCall(
@@ -237,4 +255,6 @@ async def replay_call(
                 replay_of=original.id,
             )
         )
+        if unexpected is not None:
+            raise unexpected
     return attempt_id
