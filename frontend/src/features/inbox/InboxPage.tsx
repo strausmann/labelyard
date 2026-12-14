@@ -4,8 +4,8 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { useSession } from "../../app/session";
@@ -248,15 +248,39 @@ export function InboxPage() {
   }, [someSelected, lines.length]);
 
   // The changes of one line, opened from its badge; they close by themselves once the line is decided.
-  // The open detail is the `diff` parameter of the URL: opening is a normal navigation (Back closes it), the other ways
-  // of closing replace the entry. A value that names no pending line shows nothing.
+  // The open detail is the `diff` parameter of the URL: opening is a normal navigation (Back closes it). The other ways
+  // of closing (Escape, a decision) take the entry that opening pushed off the history again, so Back does not land on the
+  // same inbox twice; a detail that was not opened here (a link, a reload) has no such entry and is replaced instead.
+  // A value that names no pending line shows nothing.
   const diffItem = diffId === undefined ? undefined : refreshFlow.pending.find((i) => i.item_id === diffId);
-  const closeDiff = () => void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: undefined }), replace: true });
+  const router = useRouter();
+  const pushedDiff = useRef<string | null>(null);
+  // The detail being closed: a second close (Accept, then the line leaving the pending list) must not leave twice.
+  const closingDiff = useRef<string | null>(null);
+  useEffect(() => {
+    if (diffId !== closingDiff.current) closingDiff.current = null;
+    if (diffId === undefined) pushedDiff.current = null;
+  }, [diffId]);
+  const closeDiffFor = useCallback(
+    (id: string) => {
+      if (closingDiff.current === id) return;
+      closingDiff.current = id;
+      if (pushedDiff.current === id) {
+        router.history.back();
+        return;
+      }
+      void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: undefined }), replace: true });
+    },
+    [router, navigate],
+  );
+  const closeDiff = () => {
+    if (diffId !== undefined) closeDiffFor(diffId);
+  };
   // A line decided in the sheet (accepted or kept) is no longer pending: the sheet closes by replacing its entry.
   const refreshed = refreshFlow.result !== null && !refreshFlow.busy;
   useEffect(() => {
-    if (diffId !== undefined && diffItem === undefined && refreshed) void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: undefined }), replace: true });
-  }, [diffId, diffItem, refreshed, navigate]);
+    if (diffId !== undefined && diffItem === undefined && refreshed) closeDiffFor(diffId);
+  }, [diffId, diffItem, refreshed, closeDiffFor]);
   const diffLine = diffItem === undefined ? undefined : lines.find((l) => l.id === diffItem.item_id);
   // The two pictures are drawn for a tape: the chosen one, else any other tape printer (a sheet's cell needs a sheet type).
   // A page printer draws one cell of the sheet type of the sheet section below; without a type there is nothing to draw.
@@ -469,7 +493,10 @@ export function InboxPage() {
                         layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
                         claimed={claimedIds.has(line.id)}
                         refreshed={refreshFlow.badges.get(line.id) ?? null}
-                        onOpenChanges={() => void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: line.id }) })}
+                        onOpenChanges={() => {
+                          pushedDiff.current = line.id;
+                          void navigate({ to: "/inbox", search: (prev) => ({ ...prev, diff: line.id }) });
+                        }}
                         onToggle={() => selection.toggle(line.id)}
                         onFocusRow={() => setActiveId(line.id)}
                         onCopies={(copies) => mutations.setCopies({ id: line.id, version: line.version }, copies)}

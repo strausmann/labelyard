@@ -309,21 +309,35 @@ describe("refresh and diff", () => {
     expect(screen.getByRole("list", { name: "Print inbox" })).toBeVisible();
   });
 
-  it("Escape and Accept leave no extra history entry", async () => {
+  it("Escape and Accept take the entry that opening pushed, so Back does not show the inbox twice", async () => {
     server();
     const app = await refreshed();
+    expect(app.router.history.canGoBack()).toBe(false);
     await openRouter();
-    const opened = app.router.history.length;
+    expect(app.router.history.canGoBack()).toBe(true);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(diffParam(app)).toBeUndefined();
-    expect(app.router.history.length).toBe(opened);
+    expect(app.router.history.canGoBack()).toBe(false);
     const dialog = await openRouter();
-    const again = app.router.history.length;
+    expect(app.router.history.canGoBack()).toBe(true);
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(diffParam(app)).toBeUndefined();
-    expect(app.router.history.length).toBe(again);
+    expect(app.router.history.canGoBack()).toBe(false);
+  });
+
+  it("a detail opened by a link has no entry of ours to take, so closing replaces it", async () => {
+    const { lines } = server();
+    const app = await refreshed();
+    await act(async () => app.router.navigate({ to: "/inbox", search: { diff: lines[0]!.id } }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(diffParam(app)).toBeUndefined();
+    // Not ours to take off the history (it may belong to another page): the entry was replaced, so the Back below the
+    // detail is still there.
+    expect(app.router.history.canGoBack()).toBe(true);
   });
 
   it("navigating away while the detail is open leaves nothing open behind", async () => {
