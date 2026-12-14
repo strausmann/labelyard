@@ -597,6 +597,34 @@ async def test_a_refused_call_hidden_by_an_unverified_header_is_counted_not_stor
     assert [r.reason for r in summaries] == ["3 unauthenticated calls not recorded"]
 
 
+async def test_only_a_refused_hidden_call_is_counted_not_a_successful_session_add(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.webhook_call_log as call_log
+
+    key = await hub.make_key("print")
+    await hub.client.post("/api/v1/auth/session", json={"key": key["X-Label-Hub-Key"]})
+    headers = {"X-CSRF-Token": hub.client.cookies.get("lph_csrf") or ""}
+    counted: list[int] = []
+    real_hide = call_log._UnauthBudget.hide
+
+    def spy(self: call_log._UnauthBudget) -> int:
+        counted.append(1)
+        return real_hide(self)
+
+    monkeypatch.setattr(call_log._UnauthBudget, "hide", spy)
+    for _ in range(3):
+        ok = await hub.client.post(INBOX, json={"items": [manual("By click")]}, headers=headers)
+        assert ok.status_code == 200, ok.text
+    assert counted == []  # a successful session add is ordinary traffic: not counted
+    hub.client.cookies.clear()
+    refused = await hub.client.post(
+        INBOX, json={}, headers={"Authorization": "Bearer not-a-hub-key"}
+    )
+    assert refused.status_code in (401, 403)
+    assert counted == [1]  # a refused call hidden by an unverified header is counted
+
+
 async def test_authenticated_calls_are_still_recorded_during_an_anonymous_flood(
     hub: Hub,
 ) -> None:
@@ -767,3 +795,24 @@ async def test_an_answer_over_32_kib_is_not_stored(
     await hub.client.post(path, json={})
     call = await _only_call()
     assert call.response_body is None
+
+
+async def test_an_answer_just_under_32_kib_is_stored(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control for the test above: the same route stores an answer below the cap."""
+    from app.api import webhook_call_log as log
+    from fastapi.responses import JSONResponse
+
+    path = "/api/v1/_big_answer"
+    monkeypatch.setitem(
+        log.RECORDED_PATHS, path, log._Route("big", None, "app.schemas.inbox:InboxAddRequest")
+    )
+
+    async def big_answer() -> JSONResponse:
+        return JSONResponse({"pad": "x" * 30_000})
+
+    hub.app.add_api_route(path, big_answer, methods=["POST"])
+    await hub.client.post(path, json={})
+    call = await _only_call()
+    assert call.response_body is not None

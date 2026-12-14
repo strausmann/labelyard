@@ -475,10 +475,13 @@ class WebhookCallLogMiddleware:
                     else _carries_key_or_no_credential(headers)
                 )
                 if not wanted:
-                    # Kept out of the log (I8), but counted: the summary row shows the volume.
-                    summarised = self._budget.hide()
-                    if summarised:
-                        await write_call_row(_summary_row(route, summarised), prune=False)
+                    # Kept out of the log (I8). Only a REFUSED call hidden by an unverified
+                    # header is counted for the summary row; a successful session/SSO/bypass
+                    # add (auth_source set) is ordinary browser traffic and is not counted.
+                    if source is None and status >= 400:
+                        summarised = self._budget.hide()
+                        if summarised:
+                            await write_call_row(_summary_row(route, summarised), prune=False)
                     return
             row = self._build(
                 scope,
