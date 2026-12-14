@@ -348,3 +348,28 @@ async def test_detail_of_a_tape_job_has_no_sheet(hub: Hub) -> None:
     assert body["produced"]["jobs"] == [
         {"id": str(job_id), "state": "done", "sheet_code": None, "cells": None}
     ]
+
+
+async def test_malformed_settlement_notes_never_make_the_detail_or_list_fail(hub: Hub) -> None:
+    admin = await hub.make_key("admin")
+    good = {
+        "item_id": "11111111-1111-1111-1111-111111111111",
+        "state": "printed",
+        "job_ids": [],
+        "at": "2026-12-01T12:00:00+00:00",
+    }
+    notes: list[Any] = [
+        7,
+        "text",
+        None,
+        {"item_id": 5},
+        {**good, "state": "teleported"},
+        {**good, "job_ids": "not-a-list"},
+        {**good, "at": "yesterday-ish"},
+        good,
+    ]
+    call_id = await _row(inbox_item_ids=[good["item_id"]], settlements=notes)
+    detail = await _detail(hub, admin, call_id)
+    assert [n["item_id"] for n in detail["settlements"]] == [good["item_id"]]
+    listed = await hub.client.get(URL, headers=admin)
+    assert listed.status_code == 200, listed.text
