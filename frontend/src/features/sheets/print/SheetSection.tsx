@@ -42,9 +42,9 @@ export interface SheetSectionProps {
   /** The cart lines (or the one item of an item view, or a cell printed again); every copy becomes a label. */
   items: readonly PrintLine[];
   printer: Printer;
-  /** A sheet code from `/cart?sheet=<code>`. */
+  /** A sheet code from `/inbox?sheet=<code>` (`/cart` redirects there). */
   preselectedSheet?: string | undefined;
-  /** A tray key from `/cart?tray=<key>`; used while the printer has that tray and nothing else was chosen. */
+  /** A tray key from `/inbox?tray=<key>`; used while the printer has that tray and nothing else was chosen. */
   preselectedTray?: string | undefined;
   /** The item view: offers "Add to print inbox" beside the print button, to collect the item for one sheet run. */
   addToCart?: boolean;
