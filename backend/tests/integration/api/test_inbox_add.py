@@ -457,9 +457,26 @@ async def test_lookup_over_the_bounds_is_clipped_not_a_500(inbox_hub) -> None:
     assert len(line.snapshot["secondary"]) <= 10
 
 
-async def test_a_non_string_upstream_value_is_422_not_a_500(inbox_hub) -> None:
+async def test_a_wrong_typed_upstream_value_is_coerced_not_a_500(inbox_hub) -> None:
     headers = await inbox_hub.make_key("inbox")
-    broken = LabelData.model_construct(source_app=FAKE_APP, title=12345, primary_id="x")
+    broken = LabelData.model_construct(
+        source_app=FAKE_APP, title=12345, primary_id="x", secondary=("a", None)
+    )
+
+    async def garbage(*args: Any, **kwargs: Any) -> LabelData:
+        return broken
+
+    with patch("app.api.routes.inbox.lookup_snapshot", garbage):
+        response = await inbox_hub.post([item("17")], headers)
+    assert response.status_code == 200, response.text
+    [line] = await all_items()
+    assert line.snapshot is not None
+    assert line.snapshot["title"] == "12345" and line.snapshot["secondary"] == ["a"]
+
+
+async def test_an_upstream_value_that_cannot_be_stored_is_422_not_a_500(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("inbox")
+    broken = LabelData.model_construct(source_app=FAKE_APP, title="x", swatch="not a swatch")
 
     async def garbage(*args: Any, **kwargs: Any) -> LabelData:
         return broken
@@ -469,6 +486,102 @@ async def test_a_non_string_upstream_value_is_422_not_a_500(inbox_hub) -> None:
     assert response.status_code == 422
     assert _error(response)["error_code"] == "invalid_request"
     assert await count(InboxItem) == 0
+
+
+async def test_the_read_transaction_ends_before_the_upstream_lookup(inbox_hub) -> None:
+    """A lookup that takes seconds must not hold the pre-check's WAL snapshot open."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    headers = await inbox_hub.make_key("inbox")
+    seen: list[str] = []
+    original = AsyncSession.rollback
+
+    async def spy(self: AsyncSession) -> None:
+        seen.append("rollback")
+        await original(self)
+
+    def lookup_behaviour(identifier: str) -> LabelData:
+        seen.append("lookup")
+        return LabelData(source_app=FAKE_APP, title=f"Item {identifier}")
+
+    inbox_hub.plugin.behaviour = lookup_behaviour
+    with patch.object(AsyncSession, "rollback", spy):
+        response = await inbox_hub.post([item("17", idempotency_key=KEY)], headers)
+    assert response.status_code == 200, response.text
+    assert "lookup" in seen and "rollback" in seen
+    assert seen.index("rollback") < seen.index("lookup")
+
+
+async def test_a_failing_commit_is_rolled_back_by_the_write_block(inbox_hub_500) -> None:
+    from app.repositories import write_lock
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    hub = inbox_hub_500
+    headers = await hub.make_key("inbox")
+    original_commit, original_rollback = AsyncSession.commit, AsyncSession.rollback
+    original_lock = write_lock.acquire_sheet_write_lock
+    state = {"locked": False, "rollbacks_after_lock": 0}
+
+    async def lock(session: AsyncSession) -> None:
+        await original_lock(session)
+        state["locked"] = True
+
+    async def failing_commit(self: AsyncSession) -> None:
+        if state["locked"]:  # the commit inside the write block
+            raise RuntimeError("commit failed")
+        await original_commit(self)
+
+    async def spy_rollback(self: AsyncSession) -> None:
+        if state["locked"]:
+            state["rollbacks_after_lock"] += 1
+        await original_rollback(self)
+
+    with (
+        patch.object(write_lock, "acquire_sheet_write_lock", lock),
+        patch.object(AsyncSession, "commit", failing_commit),
+        patch.object(AsyncSession, "rollback", spy_rollback),
+    ):
+        response = await hub.post([manual("Commit fails")], headers)
+    assert response.status_code == 500
+    assert state["rollbacks_after_lock"] >= 1  # the block rolled the failed commit back
+    assert await count(InboxItem) == 0
+
+
+async def test_a_recorded_outcome_is_looked_up_one_way_for_every_write_path(
+    inbox_hub_500,
+) -> None:
+    """``_recorded`` is the one lookup/conflict step of the add and import routes."""
+    import app.db.engine as engine_module
+    from app.api.routes.inbox import _recorded
+    from app.inbox.idempotency import remember
+    from fastapi import HTTPException
+
+    async with engine_module.async_session() as s:
+        assert await _recorded(s, 3, None, "h") is None  # a keyless line has no record
+        assert await _recorded(s, 3, "c:k", "h") is None  # no record yet
+        await remember(s, "c:k", "h", item_id=None, outcome="parked")
+        await s.commit()
+        hit = await _recorded(s, 3, "c:k", "h")
+        assert hit is not None and hit.duplicate is True and hit.outcome == "parked"
+        with pytest.raises(HTTPException) as conflict:
+            await _recorded(s, 3, "c:k", "other-hash")
+        assert conflict.value.status_code == 409
+        assert conflict.value.detail["error_detail"]["index"] == 3  # type: ignore[index]
+
+
+async def test_caller_names_the_key_the_user_or_the_shared_credential() -> None:
+    from app.api.routes.inbox import _caller
+
+    def ctx(source: str, key: UUID | None = None, user: str | None = None) -> AuthContext:
+        return AuthContext(source=source, scope="inbox", api_key_id=key, ip="127.0.0.1", user=user)  # type: ignore[arg-type]
+
+    key_id = uuid4()
+    assert _caller(ctx("api-key", key=key_id)) == str(key_id)
+    assert _caller(ctx("session", key=key_id)) == str(key_id)  # the key it was minted from
+    assert _caller(ctx("pangolin-sso", user="ada")) == "user:ada"
+    # One shared credential is one caller: these cannot collide with a key id or a user.
+    assert _caller(ctx("pangolin-bypass")) == "pangolin-bypass"
+    assert _caller(ctx("bootstrap")) == "bootstrap"
 
 
 # --------------------------------------------------------------------------- bad requests

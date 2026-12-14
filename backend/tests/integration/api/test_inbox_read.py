@@ -99,8 +99,8 @@ async def test_image_route_sets_nosniff_and_sandbox_headers(inbox_hub) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
     assert response.headers["content-disposition"] == "inline"
-    # The route sets it itself; the app-wide security headers add the same value again.
-    assert set(response.headers.get_list("x-content-type-options")) == {"nosniff"}
+    # The route sets it itself and the app-wide security headers leave it alone: sent once.
+    assert response.headers.get_list("x-content-type-options") == ["nosniff"]
     assert response.headers["content-security-policy"] == "sandbox"
     assert response.content == _png()
     listed = (await inbox_hub.client.get("/api/v1/inbox", headers=headers)).json()["items"][0]

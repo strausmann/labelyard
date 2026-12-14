@@ -51,7 +51,13 @@ from app.auth.dependencies import AuthContext
 from app.auth.ownership import owner_key_of, owner_only
 from app.auth.scope_deps import require_read_stream
 from app.config import Settings, get_settings
-from app.inbox.events import INBOX_CHANGED, INBOX_CHANNEL, InboxSummary, inbox_summary
+from app.inbox.events import (
+    INBOX_CHANGED,
+    INBOX_CHANNEL,
+    InboxSummary,
+    changed_data,
+    inbox_summary,
+)
 from app.models.job import Job
 from app.models.print_batch import PrintBatch
 from app.observability.sse_metrics import (
@@ -142,14 +148,14 @@ def _inbox_snapshot_item(summary: InboxSummary) -> dict[str, Any]:
         "channel": INBOX_CHANNEL,
         "type": INBOX_CHANGED,
         "ts": datetime.now(UTC),
-        "data": {
-            "revision": summary.revision,
-            "reason": "snapshot",
-            "item_ids": [],
-            "lines": summary.lines,
-            "labels": summary.labels,
-            "waiting": summary.waiting,
-        },
+        "data": changed_data(
+            revision=summary.revision,
+            reason="snapshot",
+            item_ids=[],
+            lines=summary.lines,
+            labels=summary.labels,
+            waiting=summary.waiting,
+        ),
     }
 
 

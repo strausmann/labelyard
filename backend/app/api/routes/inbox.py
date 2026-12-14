@@ -282,7 +282,13 @@ class _LostRaceError(Exception):
 
 
 def _caller(auth: AuthContext) -> str:
-    """Who an idempotency key belongs to (spec 6.5): the key, else the SSO user, else the source."""
+    """Who an idempotency key belongs to (spec 6.5): the key, else the SSO user, else the source.
+
+    A browser session carries the id of the key it was minted from. The Pangolin Basic bypass and
+    a bootstrap session have neither a key nor a user: each is one shared credential, so each is
+    one caller, named by its ``auth.source`` (``pangolin-bypass``, ``bootstrap``). The spec's
+    literal ``webhook`` belongs to the legacy webhook secret, which does not reach this route.
+    """
     if auth.api_key_id is not None:
         return str(auth.api_key_id)
     if auth.user:
@@ -342,6 +348,24 @@ def _conflict(index: int) -> HTTPException:
         "The idempotency key was used with a different request.",
         {"index": index},
     )
+
+
+async def _recorded(
+    session: AsyncSession, index: int, scope: str | None, body_hash: str
+) -> _Outcome | None:
+    """The outcome a record of the idempotency key answers with, or ``None`` without one.
+
+    The one lookup/conflict step of the add and the import route, before the lookups (to answer
+    a retry with no upstream call) and again under the write lock; a key reused with a different
+    request raises the 409 of line ``index``.
+    """
+    if scope is None:
+        return None
+    try:
+        hit = await lookup(session, scope, body_hash)
+    except IdempotencyConflictError:
+        raise _conflict(index) from None
+    return None if hit is None else _duplicate(hit)
 
 
 def _duplicate(hit: IdempotencyHit) -> _Outcome:
@@ -501,15 +525,11 @@ async def _write(
                         written.replay = earlier
                         return written
                 for p in prepared:
-                    if p.scope is not None:
-                        # Under the lock: a request that finished meanwhile is seen here.
-                        try:
-                            hit = await lookup(session, p.scope, p.body_hash)
-                        except IdempotencyConflictError:
-                            raise _conflict(p.index) from None
-                        if hit is not None:
-                            written.outcomes[p.index] = _duplicate(hit)
-                            continue
+                    # Under the lock: a request that finished meanwhile is seen here.
+                    known = await _recorded(session, p.index, p.scope, p.body_hash)
+                    if known is not None:
+                        written.outcomes[p.index] = known
+                        continue
                     result = await add_label_line(session, lines[p.index], limits=limits)
                     written.revision = result.revision
                     written.outcomes[p.index] = _Outcome(
@@ -533,7 +553,7 @@ async def _write(
                         window[1], window[2], [written.outcomes[p.index] for p in prepared]
                     )
                     reserved = True
-            await session.commit()
+                await session.commit()  # inside: a failing commit is rolled back as well
             return written
         except _LostRaceError:
             # The transaction is rolled back, our line included; the retry finds the winner.
@@ -588,14 +608,9 @@ async def add_items(
     # Idempotency first: a retry answers from the record with no upstream call.
     hits: dict[int, _Outcome] = {}
     for p in prepared:
-        if p.scope is None:
-            continue
-        try:
-            hit = await lookup(session, p.scope, p.body_hash)
-        except IdempotencyConflictError:
-            raise _conflict(p.index) from None
-        if hit is not None:
-            hits[p.index] = _duplicate(hit)
+        known = await _recorded(session, p.index, p.scope, p.body_hash)
+        if known is not None:
+            hits[p.index] = known
 
     todo = [p for p in prepared if p.index not in hits]
     outcomes: dict[int, _Outcome] = dict(hits)
@@ -608,6 +623,10 @@ async def add_items(
         }
         found: dict[tuple[str, str], LabelData | Exception] = {}
         if wanted:
+            # The reads above (authentication, the idempotency pre-check) left a transaction
+            # open; end it so a lookup that takes seconds does not hold a WAL snapshot.
+            if session.in_transaction():
+                await session.rollback()
             charge_lookup_fan_out(auth, len(wanted))
             found = await _fetch_all(wanted)
         origin, origin_detail = await _origin(session, auth)
@@ -756,12 +775,10 @@ async def _import_write(
         try:
             async with write_transaction(session):
                 for p in prepared:
-                    try:
-                        hit = await lookup(session, p.scope, p.body_hash)
-                    except IdempotencyConflictError:  # cannot differ: the hash is the identity
-                        raise _conflict(p.index) from None
-                    if hit is not None:
-                        done.outcomes[p.index] = _duplicate(hit)
+                    # The hash is the identity here, so a conflict cannot arise.
+                    known = await _recorded(session, p.index, p.scope, p.body_hash)
+                    if known is not None:
+                        done.outcomes[p.index] = known
                         continue
                     if done.refused:
                         done.refused.append(p.index)  # the inbox is full: no line is skipped
@@ -785,7 +802,7 @@ async def _import_write(
                     )
                     if recorded.replayed:
                         raise _LostRaceError
-            await session.commit()
+                await session.commit()
             return done
         except _LostRaceError:
             _log.info("inbox import lost an idempotency race (attempt %d)", attempt + 1)
@@ -826,12 +843,9 @@ async def import_cart(
     # Idempotency first: a retry answers from the records with no upstream call.
     done = _Imported()
     for p in prepared:
-        try:
-            hit = await lookup(session, p.scope, p.body_hash)
-        except IdempotencyConflictError:
-            raise _conflict(p.index) from None
-        if hit is not None:
-            done.outcomes[p.index] = _duplicate(hit)
+        known = await _recorded(session, p.index, p.scope, p.body_hash)
+        if known is not None:
+            done.outcomes[p.index] = known
     todo = [p for p in prepared if p.index not in done.outcomes]
     lines: dict[int, NewLabelLine] = {}
     reasons: dict[int, str] = {}
@@ -910,15 +924,39 @@ async def import_cart(
 
 # ------------------------------------------------------------------ changing and removing
 
-_CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
-    404: {"description": "`inbox_item_not_found`."},
+_NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "`inbox_item_not_found`."}}
+_TOO_LARGE: dict[int | str, dict[str, Any]] = {
+    413: {"description": "`body_too_large`: the body is larger than 256 KiB."}
+}
+_ITEM_CHANGED: dict[int | str, dict[str, Any]] = {
     409: {
-        "description": (
-            "`inbox_item_changed` (the current line is in `error_detail`) or `inbox_changed`."
-        )
-    },
-    413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
+        "description": "`inbox_item_changed`: the current line is in `error_detail`.",
+    }
+}
+
+# Only what each route can answer: the one with a query parameter has no body to be too large,
+# and the clear route addresses no single line.
+_CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_NOT_FOUND,
+    **_ITEM_CHANGED,
+    **_TOO_LARGE,
     422: {"description": "`invalid_request` or `layout_kind_not_supported`."},
+}
+_DELETE_ITEM_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_NOT_FOUND,
+    **_ITEM_CHANGED,
+    422: {"description": "`invalid_request`: `version` is missing or below 1."},
+}
+_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_NOT_FOUND,
+    **_ITEM_CHANGED,
+    **_TOO_LARGE,
+    422: {"description": "`invalid_request`."},
+}
+_CLEAR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: {"description": "`inbox_changed`: the current revision is in `error_detail`."},
+    **_TOO_LARGE,
+    422: {"description": "`invalid_request`."},
 }
 
 
@@ -979,19 +1017,20 @@ async def patch_item(
                 layout=body.layout,
                 limits=limits,
             )
-        await session.commit()
+            await session.commit()
     except InboxItemChangedError as exc:
         raise await _changed_error(session, exc) from None
-    summary: InboxSummary = await inbox_summary(session)
-    publish_changed(
-        getattr(request.app.state, "event_bus", None),
-        revision=summary.revision,
-        reason="updated",
-        item_ids=[item.id],
-        lines=summary.lines,
-        labels=summary.labels,
-        waiting=summary.waiting,
-    )
+    if item.version != body.version:  # a request that changed nothing announces nothing
+        summary: InboxSummary = await inbox_summary(session)
+        publish_changed(
+            getattr(request.app.state, "event_bus", None),
+            revision=summary.revision,
+            reason="updated",
+            item_ids=[item.id],
+            lines=summary.lines,
+            labels=summary.labels,
+            waiting=summary.waiting,
+        )
     images = await _image_metadata(session)
     return item_read(item, image=images.get(item.id))
 
@@ -1001,7 +1040,7 @@ async def patch_item(
     response_model=InboxRemoveResponse,
     summary="Remove one line from the print inbox",
     description="Removes the line if `version` is still current. Scope `print`.",
-    responses=_CHANGE_RESPONSES,
+    responses=_DELETE_ITEM_RESPONSES,
 )
 async def delete_item(
     item_id: Annotated[UUID, Path()],
@@ -1022,7 +1061,7 @@ async def delete_item(
         "(409 `inbox_item_changed`) removes none. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxRemoveRequest),
-    responses=_CHANGE_RESPONSES,
+    responses=_REMOVE_RESPONSES,
 )
 async def remove_items(
     request: Request,
@@ -1039,7 +1078,7 @@ async def _remove(
     try:
         async with write_transaction(session):
             removed = await remove_lines(session, refs)
-        await session.commit()
+            await session.commit()
     except InboxItemChangedError as exc:
         raise await _changed_error(session, exc) from None
     revision = await _publish_removed(request, session, removed)
@@ -1055,7 +1094,7 @@ async def _remove(
         "`inbox_changed` with the current revision. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxClearRequest),
-    responses=_CHANGE_RESPONSES,
+    responses=_CLEAR_RESPONSES,
 )
 async def clear_inbox(
     request: Request,
@@ -1065,7 +1104,7 @@ async def clear_inbox(
 ) -> InboxRemoveResponse:
     async with write_transaction(session):
         removed = await clear(session, body.revision)
-    await session.commit()
+        await session.commit()
     if not removed:
         return InboxRemoveResponse(revision=await _current_revision(session), removed=[])
     revision = await _publish_removed(request, session, removed)

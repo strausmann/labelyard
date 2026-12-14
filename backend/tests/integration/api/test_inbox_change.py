@@ -83,6 +83,27 @@ async def test_patch_copies_bumps_version(inbox_hub) -> None:
     assert published.call_args.kwargs["revision"] == before + 1
 
 
+async def test_patch_that_asks_for_what_the_line_already_is_changes_nothing(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("print")
+    line_id = await seed_line("Milk", copies=3)
+    before = await revision()
+    for body in ({"copies": 3}, {"layout": LAYOUT}, {"copies": 3, "layout": LAYOUT}):
+        with patch("app.api.routes.inbox.publish_changed") as published:
+            response = await inbox_hub.client.patch(
+                f"/api/v1/inbox/items/{line_id}", json={"version": 1, **body}, headers=headers
+            )
+        assert response.status_code == 200, response.text
+        assert response.json()["version"] == 1
+        published.assert_not_called()
+    [line] = await all_items()
+    assert (line.copies, line.version) == (3, 1)
+    assert await revision() == before
+    bad = await inbox_hub.client.patch(  # an unchanged value is still validated
+        f"/api/v1/inbox/items/{line_id}", json={"version": 1, "copies": 99}, headers=headers
+    )
+    assert bad.status_code == 422
+
+
 async def test_patch_with_stale_version_is_409_and_returns_the_line(inbox_hub) -> None:
     headers = await inbox_hub.make_key("print")
     line_id = await seed_line("Milk", copies=2)
@@ -372,3 +393,15 @@ async def test_oversized_body_is_413(inbox_hub) -> None:
     )
     assert response.status_code == 413
     assert _detail(response)["error_code"] == "body_too_large"
+
+
+async def test_each_change_route_documents_only_the_codes_it_can_answer(inbox_hub) -> None:
+    paths = inbox_hub.app.openapi()["paths"]
+    delete_item = set(paths["/api/v1/inbox/items/{item_id}"]["delete"]["responses"])
+    clear = set(paths["/api/v1/inbox"]["delete"]["responses"])
+    remove = set(paths["/api/v1/inbox/remove"]["post"]["responses"])
+    patch = set(paths["/api/v1/inbox/items/{item_id}"]["patch"]["responses"])
+    assert "413" not in delete_item  # no body to be too large
+    assert "404" not in clear  # addresses no single line
+    assert {"404", "409", "413", "422"} <= remove and {"404", "409", "413", "422"} <= patch
+    assert {"404", "409", "422"} <= delete_item and {"409", "413", "422"} <= clear

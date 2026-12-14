@@ -57,6 +57,28 @@ def warning_days() -> int:
 
 
 ChangeReason = Literal["added", "updated", "removed", "printed", "expired", "accepted"]
+FrameReason = ChangeReason | Literal["snapshot"]
+"""What an ``inbox.changed`` frame carries; ``snapshot`` is the connect frame, not a change."""
+
+
+def changed_data(
+    *,
+    revision: int,
+    reason: FrameReason,
+    item_ids: Sequence[UUID],
+    lines: int,
+    labels: int,
+    waiting: int,
+) -> dict[str, object]:
+    """The ``data`` of an ``inbox.changed`` frame: the one place its shape is written down."""
+    return {
+        "revision": revision,
+        "reason": reason,
+        "item_ids": [str(i) for i in item_ids],
+        "lines": lines,
+        "labels": labels,
+        "waiting": waiting,
+    }
 
 
 def _publish(bus: EventBus, event_type: str, data: dict[str, object]) -> None:
@@ -89,14 +111,14 @@ def publish_changed(
         _publish(
             bus,
             INBOX_CHANGED,
-            {
-                "revision": revision,
-                "reason": reason,
-                "item_ids": [str(i) for i in item_ids],
-                "lines": lines,
-                "labels": labels,
-                "waiting": waiting,
-            },
+            changed_data(
+                revision=revision,
+                reason=reason,
+                item_ids=item_ids,
+                lines=lines,
+                labels=labels,
+                waiting=waiting,
+            ),
         )
     except Exception:
         logger.exception("inbox.changed (%s) could not be published", reason)

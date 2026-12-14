@@ -55,6 +55,24 @@ def test_changed_event_has_exactly_the_documented_keys_and_no_text() -> None:
     assert event.data["revision"] == 7
 
 
+def test_connect_snapshot_frame_has_the_shape_of_a_published_change() -> None:
+    """The events route builds its connect frame from ``changed_data``, not a copy of the dict."""
+    from app.api.routes.events_v1 import _inbox_snapshot_item
+
+    bus = EventBus()
+    queue = bus.subscribe(INBOX_CHANNEL, "s1")
+    publish_changed(bus, revision=7, reason="added", item_ids=[], lines=2, labels=3, waiting=1)
+    published = queue.get_nowait()
+    assert published is not None
+    summary = events.InboxSummary(
+        lines=2, labels=3, waiting=1, expiring_soon_lines=0, expiring_soon_labels=0, revision=7
+    )
+    frame = _inbox_snapshot_item(summary)
+    assert frame["type"] == INBOX_CHANGED and frame["channel"] == INBOX_CHANNEL
+    assert set(frame["data"]) == set(published.data) == CHANGED_KEYS
+    assert frame["data"] == {**published.data, "reason": "snapshot"}
+
+
 def test_changed_event_key_set_check_fails_when_a_title_is_added(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
