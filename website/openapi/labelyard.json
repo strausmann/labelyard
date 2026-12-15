@@ -19592,6 +19592,9 @@
             },
             "description": "The picture."
           },
+          "304": {
+            "description": "The caller's `If-None-Match` is still current."
+          },
           "404": {
             "description": "The item has no picture (`item_image_not_found`)."
           },
@@ -19600,6 +19603,9 @@
           },
           "502": {
             "description": "The picture was refused or could not be fetched."
+          },
+          "503": {
+            "description": "The integration is not set up (`integration_not_configured`)."
           }
         },
         "security": [

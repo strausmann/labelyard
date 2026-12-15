@@ -20,12 +20,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from app.images.cache import CachedImage, ImageCache, PurgeResult
+from app.images.cache import MISSING, CachedImage, ImageCache, PurgeResult
 from app.images.encode import reencode
-from app.images.errors import ImageError, ImageNotFound, ImageUpstreamFailed
+from app.images.errors import (
+    ImageError,
+    ImageNotFound,
+    ImageRefused,
+    ImageRefusedReason,
+    ImageUpstreamFailed,
+)
 from app.images.fetch import FetchedImage, NotModified, fetch_image
 from app.images.source import Generated, UpstreamImage
-from app.integrations.registry import IntegrationRegistry
+from app.integrations.registry import IntegrationNotFoundError, IntegrationRegistry
 from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
 from app.services.lookup_gate import BatchDeadline, lookup_gate
 
@@ -67,7 +73,7 @@ class ImageService:
     ) -> None:
         self.cache = cache
         self._get_plugin = get_plugin
-        self._clock = clock or cache._clock
+        self._clock = clock or cache.clock
         self._flights: dict[tuple[str, str, str], asyncio.Task[ServedImage]] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
 
@@ -78,16 +84,24 @@ class ImageService:
         return slot
 
     async def purge(self, app: str) -> PurgeResult:
+        # The negative list belongs to the loop thread: clear it here, then do the disk work.
+        self.cache.forget_missing(app)
         return await asyncio.to_thread(self.cache.purge, app)
 
     # -- the one entry point -----------------------------------------------------------
 
     async def image(self, app: str, identifier: str, size: Size) -> ServedImage:
-        plugin = self._get_plugin(app)
+        try:
+            plugin = self._get_plugin(app)
+        except IntegrationNotFoundError:
+            raise ImageNotFound from None
         if not hasattr(plugin, "image"):
             raise ImageNotFound
-        if self.cache.is_missing(app, identifier):
+        remembered = self.cache.negative(app, identifier)
+        if remembered == MISSING:
             raise ImageNotFound
+        if remembered is not None:
+            raise ImageRefused(ImageRefusedReason(remembered))
         key = (app, identifier, size)
         flight = self._flights.get(key)
         if flight is None:
@@ -117,6 +131,11 @@ class ImageService:
             return await BatchDeadline(IMAGE_DEADLINE_S).run(
                 self._upstream(app, identifier, size, plugin, target, base_key, cached)
             )
+        except ImageRefused as exc:
+            self.cache.note_refused(app, identifier, exc.reason.value)
+            raise
+        except ImageUpstreamFailed:
+            return self._stale_or_raise(app, cached)
         except ImageError:
             raise
         except IntegrationNotConfiguredError:
@@ -127,7 +146,15 @@ class ImageService:
         except Exception as exc:
             # The class name only: the text of an upstream error can carry its address.
             _log.warning("image for %s failed (%s)", app, type(exc).__name__)
-            raise ImageUpstreamFailed from None
+            return self._stale_or_raise(app, cached)
+
+    @staticmethod
+    def _stale_or_raise(app: str, cached: CachedImage | None) -> ServedImage:
+        """The app is down while a copy is on disk: serve the copy; without one, fail."""
+        if cached is None:
+            raise ImageUpstreamFailed
+        _log.warning("image for %s: serving the cached copy, the app did not answer", app)
+        return ServedImage.of(cached.data, cached.content_type)
 
     async def _cached(
         self, app: str, identifier: str, size: str, base_key: str
@@ -163,6 +190,7 @@ class ImageService:
                     target,  # type: ignore[arg-type]
                     source.path,
                     etag=cached.etag if cached is not None else None,
+                    last_modified=cached.last_modified if cached is not None else None,
                 )
             except ImageNotFound:
                 self.cache.note_missing(app, identifier)
@@ -187,6 +215,7 @@ class ImageService:
             encoded.content_type,
             fetched.etag,
             base_key,
+            fetched.last_modified,
         )
         return ServedImage.of(encoded.data, encoded.content_type)
 

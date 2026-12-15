@@ -120,7 +120,9 @@ async def read_capped(chunks: AsyncIterator[bytes], cap: int) -> bytes:
     return bytes(buffer)
 
 
-def _request_headers(target: ImageTarget, etag: str | None) -> dict[str, str]:
+def _request_headers(
+    target: ImageTarget, etag: str | None, last_modified: str | None
+) -> dict[str, str]:
     try:
         auth: Mapping[str, str] = target.auth_headers()
     except Exception:
@@ -130,6 +132,8 @@ def _request_headers(target: ImageTarget, etag: str | None) -> dict[str, str]:
     headers["Accept-Encoding"] = "identity"
     if etag:
         headers["If-None-Match"] = etag
+    if last_modified:
+        headers["If-Modified-Since"] = last_modified
     return headers
 
 
@@ -139,6 +143,7 @@ async def fetch_image(
     *,
     resolver: Resolver = system_resolver,
     etag: str | None = None,
+    last_modified: str | None = None,
     tls_context: ssl.SSLContext | None = None,
 ) -> FetchedImage | NotModified:
     """Fetch the picture at ``path`` below the target's base address, validated.
@@ -150,7 +155,7 @@ async def fetch_image(
     """
     try:
         async with asyncio.timeout(TOTAL_TIMEOUT):
-            return await _fetch(target, path, resolver, etag, tls_context)
+            return await _fetch(target, path, resolver, etag, last_modified, tls_context)
     except TimeoutError:
         raise ImageUpstreamFailed from None
 
@@ -160,6 +165,7 @@ async def _fetch(
     path: str,
     resolver: Resolver,
     etag: str | None,
+    last_modified: str | None,
     tls_context: ssl.SSLContext | None,
 ) -> FetchedImage | NotModified:
     url = httpx.URL(build_url(target.base_url, path))
@@ -176,7 +182,7 @@ async def _fetch(
         base_host_is_private=base_host_is_private(url.host),
         resolver=resolver,
     )
-    headers = _request_headers(target, etag)
+    headers = _request_headers(target, etag, last_modified)
     timeout = httpx.Timeout(
         connect=CONNECT_TIMEOUT, read=READ_TIMEOUT, write=READ_TIMEOUT, pool=CONNECT_TIMEOUT
     )
@@ -201,7 +207,7 @@ async def _fetch(
                         if redirects > MAX_REDIRECTS:
                             raise ImageRefused(ImageRefusedReason.TOO_MANY_REDIRECTS)
                         continue
-                    return await _accept(response, etag)
+                    return await _accept(response, bool(etag or last_modified))
             except httpx.HTTPError:
                 raise ImageUpstreamFailed from None
 
@@ -245,9 +251,9 @@ def _next_hop(
     return target
 
 
-async def _accept(response: httpx.Response, etag: str | None) -> FetchedImage | NotModified:
+async def _accept(response: httpx.Response, conditional: bool) -> FetchedImage | NotModified:
     status = response.status_code
-    if status == 304 and etag:
+    if status == 304 and conditional:
         return NotModified()
     if status in {404, 410}:
         raise ImageNotFound

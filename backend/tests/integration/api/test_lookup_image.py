@@ -349,7 +349,7 @@ async def test_no_token_address_or_upstream_text_in_response_or_logs(
         for error in (ImageRefused(ImageRefusedReason.SVG), ImageUpstreamFailed(), ImageNotFound()):
             failing_fetch(monkeypatch, error)
             service = lookup_image._service(None)  # type: ignore[arg-type]
-            service.cache._missing.clear()
+            service.cache._negative.clear()
             resp = await api_client_with_seed.get(
                 "/api/v1/lookup/snipeit/1/image", headers={"X-Label-Hub-Key": key}
             )
@@ -456,3 +456,52 @@ async def test_image_route_work_bounds_deadline_and_gate(
             gate.release()
     assert resp.status_code == 502
     assert calls == []  # it never got to fetch
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_integration_is_503_fixed_text(
+    api_client_with_seed: AsyncClient, served: Served
+) -> None:
+    from app.services.errors import IntegrationNotConfiguredError
+
+    plugin = Plugin()
+    plugin.raises = IntegrationNotConfiguredError("Snipe-IT is not configured at canary-app")
+    served(plugin)
+    key = await insert_key(["read"])
+    resp = await api_client_with_seed.get(
+        "/api/v1/lookup/snipeit/1/image", headers={"X-Label-Hub-Key": key}
+    )
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == {
+        "error_code": "integration_not_configured",
+        "error_message": "The integration is not set up.",
+    }
+    assert "canary" not in resp.text
+
+
+@pytest.mark.asyncio
+async def test_unregistered_app_is_404_not_a_crash(
+    api_client_with_seed: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from app.integrations.registry import IntegrationNotFoundError
+
+    def unknown(_name: str) -> Any:
+        raise IntegrationNotFoundError("x")
+
+    cache = ImageCache(tmp_path / "c", budget_bytes=10**6, ttl=86_400, share_percent=100)
+    service = ImageService(cache, get_plugin=unknown)
+    monkeypatch.setattr(lookup_image, "_service", lambda _request: service)
+    key = await insert_key(["read"])
+    resp = await api_client_with_seed.get(
+        "/api/v1/lookup/snipeit/1/image", headers={"X-Label-Hub-Key": key}
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"]["error_code"] == "item_image_not_found"
+
+
+def test_openapi_documents_503_and_304() -> None:
+    from app.main import create_app
+
+    schema = create_app()._app.openapi()
+    op = schema["paths"]["/api/v1/lookup/{app}/{entity_id}/image"]["get"]
+    assert {"304", "404", "422", "502", "503"} <= set(op["responses"])

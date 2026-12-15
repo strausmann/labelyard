@@ -15,17 +15,24 @@ import hashlib
 import logging
 import os
 import re
+import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.images import service as service_module
-from app.images.cache import ImageCache, PurgeResult
-from app.images.errors import ImageNotFound, ImageUpstreamFailed
+from app.images.cache import NEGATIVE_MAX, ImageCache, PurgeResult
+from app.images.errors import (
+    ImageNotFound,
+    ImageRefused,
+    ImageRefusedReason,
+    ImageUpstreamFailed,
+)
 from app.images.fetch import FetchedImage, NotModified
 from app.images.service import REVALIDATE_AFTER_S, ImageService
 from app.images.source import Generated, ImageSource, ImageTarget, UpstreamImage
+from app.integrations.registry import IntegrationNotFoundError
 from app.integrations.snipeit.plugin import SnipeITPlugin
 from app.services import lookup_gate
 
@@ -523,3 +530,224 @@ async def test_an_unrelated_setting_keeps_the_cache(tmp_path: Path) -> None:
     cache, scheduled = await _changed(tmp_path, "integrations.snipeit.timeout")
     assert scheduled == 0
     assert cache.get("snipeit", "1", "thumb", "k1") is not None
+
+
+# --- review round: I1 purge races ----------------------------------------------------
+
+
+def test_purge_counts_a_file_removed_meanwhile_as_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "1")
+    real_unlink = Path.unlink
+
+    def vanishing(self: Path, *args: Any, **kwargs: Any) -> None:
+        real_unlink(self, missing_ok=True)  # someone else removed it between list and unlink
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", vanishing)
+    result = cache.purge("snipeit")
+    assert result.failed == 0
+    assert result.removed == 2
+
+
+def test_purge_while_puts_run_leaves_no_error(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock, budget=40_000)
+    for n in range(30):
+        put(cache, "snipeit", f"seed{n}")
+    errors: list[BaseException] = []
+    failed: list[int] = []
+    stop = threading.Event()
+
+    def writer(tag: str) -> None:
+        n = 0
+        try:
+            while not stop.is_set():
+                put(cache, "snipeit", f"{tag}{n % 40}")
+                cache.get("snipeit", f"{tag}{(n * 7) % 40}", "thumb", "k1")
+                n += 1
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(t,)) for t in ("a", "b", "c")]
+    for t in threads:
+        t.start()
+    try:
+        for _ in range(25):
+            failed.append(cache.purge("snipeit").failed)
+    finally:
+        stop.set()
+        for t in threads:
+            t.join()
+    assert errors == []
+    assert failed == [0] * 25
+    cache.purge("snipeit")
+    put(cache, "snipeit", "after")
+    assert cache.get("snipeit", "after", "thumb", "k1") is not None  # written after the purge
+
+
+# --- I2 / I3: the negative list ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_service_purge_clears_negatives_on_the_loop_before_the_disk_work(
+    tmp_path: Path,
+) -> None:
+    service, cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    cache.note_missing("fakeapp", "1")
+    seen: list[bool] = []
+
+    def blocking_purge(app: str) -> PurgeResult:
+        seen.append(cache.is_missing("fakeapp", "1"))
+        return PurgeResult(0, 0)
+
+    cache.purge = blocking_purge  # type: ignore[method-assign]
+    await service.purge("fakeapp")
+    assert seen == [False]  # already forgotten when the thread starts
+
+
+def test_purge_itself_does_not_touch_the_negative_list(tmp_path: Path) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    cache.note_missing("snipeit", "1")
+    cache.purge("snipeit")
+    assert cache.is_missing("snipeit", "1")  # only forget_missing (on the loop) clears it
+    cache.forget_missing("snipeit")
+    assert not cache.is_missing("snipeit", "1")
+
+
+def test_negative_list_is_bounded(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock)
+    for n in range(NEGATIVE_MAX + 100):
+        cache.note_missing("snipeit", f"id{n}")
+    assert len(cache._negative) <= NEGATIVE_MAX
+    assert cache.is_missing("snipeit", f"id{NEGATIVE_MAX + 99}")  # the newest are kept
+    assert not cache.is_missing("snipeit", "id0")  # the oldest went
+
+
+def test_expired_negatives_are_pruned_first(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock)
+    for n in range(NEGATIVE_MAX):
+        cache.note_missing("snipeit", f"old{n}")
+    clock.advance(601)
+    cache.note_missing("snipeit", "fresh")
+    assert len(cache._negative) == 1
+
+
+# --- I4: no rescan per put ------------------------------------------------------------
+
+
+def test_put_does_not_rescan_the_cache_each_time(tmp_path: Path) -> None:
+    cache = make_cache(tmp_path / "c", Clock(), budget=10_000)
+    scans = 0
+    real = cache._scan
+
+    def counting() -> Any:
+        nonlocal scans
+        scans += 1
+        return real()
+
+    cache._scan = counting  # type: ignore[method-assign]
+    for n in range(50):
+        put(cache, "snipeit", f"n{n}", size=500)
+        cache.get("snipeit", f"n{n}", "thumb", "k1")
+    assert scans <= 1
+    cache.purge("snipeit")
+    put(cache, "snipeit", "again")
+    assert scans <= 2  # a rescan only after a purge
+
+
+def test_index_survives_a_restart(tmp_path: Path) -> None:
+    clock = Clock()
+    first = make_cache(tmp_path / "c", clock, budget=2_600)
+    put(first, "snipeit", "a")
+    clock.advance(1)
+    put(first, "snipeit", "b")
+    clock.advance(1)
+    second = make_cache(tmp_path / "c", clock, budget=2_600)  # a new process: index from disk
+    put(second, "snipeit", "c")  # over the budget: the oldest, found on disk, goes
+    assert second.get("snipeit", "a", "thumb", "k1") is None
+    assert second.get("snipeit", "c", "thumb", "k1") is not None
+
+
+# --- I5 / M3 / M4 / M2 / M5 in the service -----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_last_modified_revalidation_304_keeps_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, clock = make_service(tmp_path, FakeImagePlugin())
+    stamp = "Tue, 15 Dec 2026 08:00:00 GMT"
+    fetch = FetchRecorder(
+        FetchedImage(data=JPEG, content_type="image/jpeg", etag=None, last_modified=stamp)
+    )
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    first = await service.image("fakeapp", "1", "thumb")
+    clock.advance(REVALIDATE_AFTER_S + 1)
+    fetch.result = NotModified()
+    second = await service.image("fakeapp", "1", "thumb")
+    assert [(c.get("etag"), c.get("last_modified")) for c in fetch.calls] == [
+        (None, None),
+        (None, stamp),
+    ]
+    assert second.data == first.data
+
+
+@pytest.mark.asyncio
+async def test_refusal_is_remembered_ten_minutes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(ImageRefused(ImageRefusedReason.TOO_LARGE))
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    for _ in range(2):
+        with pytest.raises(ImageRefused) as caught:
+            await service.image("fakeapp", "1", "thumb")
+    assert len(fetch.calls) == 1
+    assert caught.value.reason is ImageRefusedReason.TOO_LARGE
+    clock.advance(601)
+    with pytest.raises(ImageRefused):
+        await service.image("fakeapp", "1", "thumb")
+    assert len(fetch.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_stale_copy_served_when_revalidation_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    first = await service.image("fakeapp", "1", "thumb")
+    clock.advance(REVALIDATE_AFTER_S + 1)
+    fetch.result = ImageUpstreamFailed()
+    assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    fetch.result = RuntimeError("canary")  # any non-picture failure, too
+    assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    # a refusal or a vanished picture still wins over the stale copy
+    fetch.result = ImageRefused(ImageRefusedReason.SVG)
+    with pytest.raises(ImageRefused):
+        await service.image("fakeapp", "1", "thumb")
+    # and without a copy a failure stays a failure
+    fetch.result = ImageUpstreamFailed()
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "2", "thumb")
+
+
+@pytest.mark.asyncio
+async def test_unregistered_plugin_is_not_found(tmp_path: Path) -> None:
+    def unknown(_name: str) -> Any:
+        raise IntegrationNotFoundError("nope")
+
+    service = ImageService(make_cache(tmp_path / "c", Clock()), get_plugin=unknown)
+    with pytest.raises(ImageNotFound):
+        await service.image("snipeit", "1", "thumb")
+
+
+def test_cache_clock_is_public(tmp_path: Path) -> None:
+    clock = Clock()
+    assert make_cache(tmp_path / "c", clock).clock is clock

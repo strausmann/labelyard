@@ -26,6 +26,7 @@ from app.auth.scope_deps import require_admin, require_read
 from app.images.errors import ImageError
 from app.images.service import ImageService
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
+from app.services.errors import IntegrationNotConfiguredError
 
 router = APIRouter(prefix="/api/v1/lookup", tags=["lookup"])
 
@@ -34,6 +35,7 @@ AdminAuthDep = Annotated[AuthContext, Depends(require_admin)]
 
 _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     404: {"description": "The item has no picture (`item_image_not_found`)."},
+    503: {"description": "The integration is not set up (`integration_not_configured`)."},
     422: {"description": "Unknown integration or size."},
     502: {"description": "The picture was refused or could not be fetched."},
 }
@@ -61,6 +63,7 @@ def _service(request: Request) -> ImageService:
     responses={
         **_ERROR_RESPONSES,
         200: {"content": {"image/webp": {}, "image/png": {}}, "description": "The picture."},
+        304: {"description": "The caller's `If-None-Match` is still current."},
     },
     response_class=Response,
     summary="The picture of an integration item",
@@ -84,6 +87,14 @@ async def item_image(
 ) -> Response:
     try:
         served = await _service(request).image(app, entity_id, size)
+    except IntegrationNotConfiguredError:
+        raise HTTPException(
+            503,
+            detail={
+                "error_code": "integration_not_configured",
+                "error_message": "The integration is not set up.",
+            },
+        ) from None
     except ImageError as exc:
         raise HTTPException(
             exc.status, detail={"error_code": exc.code, "error_message": exc.message}

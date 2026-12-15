@@ -11,8 +11,8 @@ Search results and item pages show a picture of the item when the app has one. T
 
 - One small file per item, size and integration, below `LABELYARD_IMAGE_CACHE_DIR` (default `/data/image-cache`, inside the data volume). The item's ID is hashed in the file name.
 - Spoolman pictures are drawn by the hub and are not cached.
-- "This item has no picture" is remembered for 10 minutes, so a long list does not ask the app again and again.
-- A copy younger than one hour is served as it is; an older one is checked with the app first (the app's `ETag`, when it sends one), and kept when the app says it did not change.
+- "This item has no picture" and "the hub refused this picture" (wrong type, too large, not a picture) are remembered for 10 minutes, so a long list does not ask the app again and again.
+- A copy younger than one hour is served as it is; an older one is checked with the app first (the app's `ETag` or `Last-Modified`, whichever it sends), and kept when the app says it did not change. If the app does not answer during that check, the copy you already have is shown.
 
 ## Limits
 

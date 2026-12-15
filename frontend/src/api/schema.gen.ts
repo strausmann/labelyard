@@ -12059,6 +12059,13 @@ export interface operations {
                     "image/webp": unknown;
                 };
             };
+            /** @description The caller's `If-None-Match` is still current. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The item has no picture (`item_image_not_found`). */
             404: {
                 headers: {
@@ -12075,6 +12082,13 @@ export interface operations {
             };
             /** @description The picture was refused or could not be fetched. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration is not set up (`integration_not_configured`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

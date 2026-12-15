@@ -11,8 +11,8 @@ Suchergebnisse und Artikelseiten zeigen ein Bild des Artikels, wenn die App eins
 
 - Eine kleine Datei je Artikel, Größe und Integration unter `LABELYARD_IMAGE_CACHE_DIR` (Standard `/data/image-cache`, im Daten-Volume). Die ID des Artikels steht nur als Hash im Dateinamen.
 - Bilder von Spoolman zeichnet der Hub selbst; sie werden nicht gespeichert.
-- „Dieser Artikel hat kein Bild“ merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt.
-- Eine Kopie, die jünger als eine Stunde ist, kommt unverändert; bei einer älteren fragt der Hub zuerst die App (mit dem `ETag` der App, wenn sie einen sendet) und behält die Kopie, wenn sich nichts geändert hat.
+- „Dieser Artikel hat kein Bild“ und „der Hub hat dieses Bild abgelehnt“ (falscher Typ, zu groß, kein Bild) merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt.
+- Eine Kopie, die jünger als eine Stunde ist, kommt unverändert; bei einer älteren fragt der Hub zuerst die App (mit `ETag` oder `Last-Modified` der App, was sie sendet) und behält die Kopie, wenn sich nichts geändert hat. Antwortet die App bei dieser Prüfung nicht, zeigt der Hub die Kopie, die er schon hat.
 
 ## Grenzen
 

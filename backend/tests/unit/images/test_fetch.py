@@ -637,6 +637,27 @@ async def test_etag_304_returns_not_modified() -> None:
     assert isinstance(result, NotModified)
 
 
+async def test_last_modified_304_returns_not_modified() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: ServedRequest) -> ServedResponse:
+        seen.append(request.headers.get("if-modified-since"))
+        if request.headers.get("if-modified-since") == "Tue, 15 Dec 2026 08:00:00 GMT":
+            return ServedResponse(status=304)
+        return image_response()
+
+    async with LoopbackHTTP(handler) as s:
+        result = await fetch_image(
+            target(f"http://127.0.0.1:{s.port}"),
+            "a.jpg",
+            last_modified="Tue, 15 Dec 2026 08:00:00 GMT",
+        )
+        plain = await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert isinstance(result, NotModified)
+    assert seen == ["Tue, 15 Dec 2026 08:00:00 GMT", None]  # sent only when we have one
+    assert isinstance(plain, FetchedImage)
+
+
 async def test_304_without_a_validator_we_sent_is_an_upstream_failure() -> None:
     async with LoopbackHTTP(lambda _: ServedResponse(status=304)) as s:
         with pytest.raises(ImageUpstreamFailed):
