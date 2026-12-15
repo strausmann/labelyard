@@ -13,7 +13,9 @@ from uuid import uuid4
 import app.models  # noqa: F401
 import bcrypt
 import pytest
+from app.api.routes import info as info_module
 from app.config import get_settings
+from app.integrations.capabilities import CAPABILITIES
 from app.models.api_key import ApiKey
 from sqlalchemy import select
 
@@ -172,12 +174,22 @@ async def test_info_integrations_follow_is_configured(
 
     # Nothing is bound in this app (no lifespan), so every integration reads as not set up.
     body = (await api_client_with_seed.get("/api/v1/info")).json()
-    assert body["integrations"] == [
-        {"name": "snipeit", "configured": False, "searchable": False},
-        {"name": "grocy", "configured": False, "searchable": False},
+    assert [(i["name"], i["configured"], i["searchable"]) for i in body["integrations"]] == [
+        ("snipeit", False, False),
+        ("grocy", False, False),
         # #242/#383: Spoolman lists and searches its spools.
-        {"name": "spoolman", "configured": False, "searchable": True},
+        ("spoolman", False, True),
+        ("paperless", False, False),
     ]
+    # The four flags come from the capability table, not from the plugin objects.
+    for entry in body["integrations"]:
+        caps = CAPABILITIES[entry["name"]]
+        assert (entry["lookup"], entry["search"], entry["details"], entry["asn"]) == (
+            caps.lookup,
+            caps.search,
+            caps.details,
+            caps.asn,
+        )
 
     monkeypatch.setattr(IntegrationRegistry.get("grocy"), "is_configured", lambda: True)
     body = (await api_client_with_seed.get("/api/v1/info")).json()
@@ -185,6 +197,7 @@ async def test_info_integrations_follow_is_configured(
         "snipeit": False,
         "grocy": True,
         "spoolman": False,
+        "paperless": False,
     }
 
 
@@ -201,7 +214,10 @@ async def test_info_integrations_leak_no_url_or_key(
     resp = await api_client_with_seed.get("/api/v1/info")
     assert {i["name"]: i["configured"] for i in resp.json()["integrations"]}["snipeit"] is True
     assert url not in resp.text and "snipe-it.example" not in resp.text and key not in resp.text
-    assert all(set(i) == {"name", "configured", "searchable"} for i in resp.json()["integrations"])
+    assert all(
+        set(i) == {"name", "configured", "searchable", "lookup", "search", "details", "asn"}
+        for i in resp.json()["integrations"]
+    )
 
 
 async def test_info_license_and_source(
@@ -286,3 +302,57 @@ async def test_first_run_tells_an_anonymous_caller_nothing_more(api_client_with_
     text = str(second)
     assert all(name not in text for name in names)
     assert "lh_pat_" not in text
+
+
+# -- capability table in /info (1.9.0 P4) ---------------------------------------------------
+
+# -- /info ---------------------------------------------------------------------------------
+
+
+async def test_info_reports_capabilities_and_paperless_configured_from_settings(
+    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def entries() -> dict[str, dict[str, object]]:
+        body = (await api_client_with_seed.get("/api/v1/info")).json()
+        return {i["name"]: i for i in body["integrations"]}
+
+    got = await entries()
+    assert list(got) == list(CAPABILITIES)
+    for name, caps in CAPABILITIES.items():
+        assert {k: got[name][k] for k in ("lookup", "search", "details", "asn")} == {
+            "lookup": caps.lookup,
+            "search": caps.search,
+            "details": caps.details,
+            "asn": caps.asn,
+        }
+    assert got["spoolman"]["searchable"] is True
+    assert got["paperless"]["searchable"] is False
+    assert got["paperless"]["configured"] is False
+
+    monkeypatch.setenv("LABELYARD_PAPERLESS_URL", "https://paperless.example.invalid")
+    get_settings.cache_clear()
+    assert (await entries())["paperless"]["configured"] is False  # address without a token
+
+    monkeypatch.setenv("LABELYARD_PAPERLESS_TOKEN", "fake-paperless-token-for-tests")
+    get_settings.cache_clear()
+    got = await entries()
+    assert got["paperless"]["configured"] is True
+    assert "fake-paperless-token-for-tests" not in str(got)
+
+
+async def test_features_are_computed_per_request(
+    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = iter([False, True])
+
+    async def asn_available(request: object) -> bool:
+        return next(answers)
+
+    monkeypatch.setattr(info_module, "_asn_available", asn_available)
+    first = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
+    second = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
+    assert first["asn"] is False
+    assert second["asn"] is True
+    assert {k: v for k, v in first.items() if k != "asn"} == {
+        k: v for k, v in second.items() if k != "asn"
+    }

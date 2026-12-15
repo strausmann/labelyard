@@ -3005,6 +3005,70 @@
         "title": "FacetCount",
         "type": "object"
       },
+      "Fact": {
+        "description": "One labelled fact about an item (an asset's status, a product's stock, a spool's weight).\n\n``value`` is ``None`` when the app has none. ``person`` marks a value that names a person;\nit is dropped before it leaves the hub unless the person-names switch is on.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code, for kind money",
+            "title": "Currency"
+          },
+          "key": {
+            "description": "Stable key of the fact (not translated)",
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "How the value is shown",
+            "enum": [
+              "text",
+              "badge",
+              "date",
+              "money",
+              "quantity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "The fact's name as the app calls it",
+            "title": "Label",
+            "type": "string"
+          },
+          "person": {
+            "default": false,
+            "description": "The value names a person",
+            "title": "Person",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fact's value; null when unknown",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
       "FailingConditionRead": {
         "properties": {
           "index": {
@@ -5723,18 +5787,39 @@
       "InfoIntegration": {
         "description": "Whether an integration is set up. Never carries a URL or a key.",
         "properties": {
+          "asn": {
+            "default": false,
+            "title": "Asn",
+            "type": "boolean"
+          },
           "configured": {
             "title": "Configured",
+            "type": "boolean"
+          },
+          "details": {
+            "default": false,
+            "title": "Details",
+            "type": "boolean"
+          },
+          "lookup": {
+            "default": false,
+            "title": "Lookup",
             "type": "boolean"
           },
           "name": {
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "paperless"
             ],
             "title": "Name",
             "type": "string"
+          },
+          "search": {
+            "default": false,
+            "title": "Search",
+            "type": "boolean"
           },
           "searchable": {
             "default": false,
@@ -6423,10 +6508,36 @@
             "description": "One line of context from the integration (for a spool: its material)",
             "title": "Detail"
           },
+          "facts": {
+            "description": "Facts that help to recognise the item before printing",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "id": {
             "description": "The identifier the item lookup and the batch print take",
             "title": "Id",
             "type": "string"
+          },
+          "image": {
+            "default": false,
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item is (asset, location, product, ...), if the app has kinds",
+            "title": "Kind"
           },
           "location": {
             "anyOf": [

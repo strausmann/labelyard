@@ -17,8 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from app.images.source import ImageSource, ImageTarget
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import LookupHit
+from app.schemas.lookup import ItemDetails, LookupHit
 
 if TYPE_CHECKING:
     from app.settings_store import SettingsStore
@@ -72,3 +73,51 @@ class SearchablePlugin(Protocol):
 
         ``offset`` and ``limit`` select the slice; ``total`` counts every match.
         """
+
+
+@runtime_checkable
+class DetailsPlugin(Protocol):
+    """Optional: facts and a picture flag for one item, for the item page."""
+
+    #: The fact keys that carry a person; empty for a plugin without one.
+    person_fact_keys: frozenset[str]
+
+    async def details(self, identifier: str) -> ItemDetails:
+        """The item's title, kind and facts. Raises like ``lookup`` when it does not exist."""
+
+
+@runtime_checkable
+class ImagePlugin(Protocol):
+    """Optional: says where an item's picture comes from; never fetches it itself."""
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        """The picture source, or ``None`` when the item has no picture."""
+
+
+@runtime_checkable
+class ImageTargetPlugin(Protocol):
+    """Optional, next to :class:`ImagePlugin`: where and how the image service may fetch.
+
+    Built by the same code that builds the plugin's own requests, so the app's
+    authentication is honoured. A plugin that never fetches (Spoolman, whose ``image()``
+    answers ``Generated`` only) does not have it; ``None`` means the service never fetches
+    for that plugin either.
+    """
+
+    def image_target(self) -> ImageTarget | None:
+        """The fetch target for the current settings, or ``None`` when not configured."""
+
+
+@runtime_checkable
+class RecognisingPlugin(Protocol):
+    """Optional: tells, without a network call, whether a text is one of its identifiers."""
+
+    def canonical_id(self, identifier: str) -> str | None:
+        """The form the plugin's own ``LookupHit.id`` takes, or ``None`` if not recognised.
+
+        Qualified by kind where kinds collide: a Snipe-IT asset is ``12`` for ``12``, ``#12`` or
+        an asset link, but a location stays ``loc:12``.
+        """
+
+    def recognises(self, identifier: str) -> bool:
+        """``canonical_id(identifier) is not None``."""

@@ -25,7 +25,7 @@ class LookupResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    app: Literal["snipeit", "grocy", "spoolman"] = Field(
+    app: Literal["snipeit", "grocy", "spoolman"] = Field(  # keep in step with LOOKUP_APPS
         description="Integration app that resolved this entity",
     )
     id: str = Field(
@@ -57,6 +57,41 @@ LOOKUP_PAGE_SIZE_MAX = 100
 LOOKUP_QUERY_MAX = 200
 
 
+FactKind = Literal["text", "badge", "date", "money", "quantity"]
+
+
+class Fact(BaseModel):
+    """One labelled fact about an item (an asset's status, a product's stock, a spool's weight).
+
+    ``value`` is ``None`` when the app has none. ``person`` marks a value that names a person;
+    it is dropped before it leaves the hub unless the person-names switch is on.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str = Field(description="Stable key of the fact (not translated)")
+    label: str = Field(description="The fact's name as the app calls it")
+    value: str | None = Field(default=None, description="The fact's value; null when unknown")
+    kind: FactKind = Field(description="How the value is shown")
+    currency: str | None = Field(default=None, description="ISO 4217 code, for kind money")
+    person: bool = Field(default=False, description="The value names a person")
+
+
+class ItemDetails(BaseModel):
+    """What the item page shows: title, kind, facts, whether a picture exists."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str
+    kind: str
+    fields: list[Fact] = Field(default_factory=list)
+    image: bool = Field(description="The item has a picture at the image route")
+    restricted: list[str] = Field(
+        default_factory=list,
+        description="Keys of facts left out because the caller may not see them",
+    )
+
+
 class LookupHit(BaseModel):
     """One item of a listing or search (#242, #383): enough to recognise and pick it.
 
@@ -85,6 +120,14 @@ class LookupHit(BaseModel):
         default_factory=list,
         description="Spools only: the filament colours as RRGGBB codes (several: multi-colour)",
     )
+    kind: str | None = Field(
+        default=None,
+        description="What the item is (asset, location, product, ...), if the app has kinds",
+    )
+    facts: list[Fact] = Field(
+        default_factory=list, description="Facts that help to recognise the item before printing"
+    )
+    image: bool = Field(default=False, description="The item has a picture at the image route")
 
 
 class LookupPage(BaseModel):
@@ -92,7 +135,7 @@ class LookupPage(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    app: Literal["snipeit", "grocy", "spoolman"]
+    app: Literal["snipeit", "grocy", "spoolman"]  # keep in step with LOOKUP_APPS
     items: list[LookupHit]
     page: int = Field(ge=1, description="The page asked for, from 1")
     page_size: int = Field(ge=1, le=LOOKUP_PAGE_SIZE_MAX)

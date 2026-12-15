@@ -4007,6 +4007,47 @@ export interface components {
             /** Value */
             value: string;
         };
+        /**
+         * Fact
+         * @description One labelled fact about an item (an asset's status, a product's stock, a spool's weight).
+         *
+         *     ``value`` is ``None`` when the app has none. ``person`` marks a value that names a person;
+         *     it is dropped before it leaves the hub unless the person-names switch is on.
+         */
+        Fact: {
+            /**
+             * Currency
+             * @description ISO 4217 code, for kind money
+             */
+            currency?: string | null;
+            /**
+             * Key
+             * @description Stable key of the fact (not translated)
+             */
+            key: string;
+            /**
+             * Kind
+             * @description How the value is shown
+             * @enum {string}
+             */
+            kind: "text" | "badge" | "date" | "money" | "quantity";
+            /**
+             * Label
+             * @description The fact's name as the app calls it
+             */
+            label: string;
+            /**
+             * Person
+             * @description The value names a person
+             * @default false
+             */
+            person: boolean;
+            /**
+             * Value
+             * @description The fact's value; null when unknown
+             */
+            value?: string | null;
+        };
         /** FailingConditionRead */
         FailingConditionRead: {
             /** Index */
@@ -5161,13 +5202,33 @@ export interface components {
          * @description Whether an integration is set up. Never carries a URL or a key.
          */
         InfoIntegration: {
+            /**
+             * Asn
+             * @default false
+             */
+            asn: boolean;
             /** Configured */
             configured: boolean;
+            /**
+             * Details
+             * @default false
+             */
+            details: boolean;
+            /**
+             * Lookup
+             * @default false
+             */
+            lookup: boolean;
             /**
              * Name
              * @enum {string}
              */
-            name: "snipeit" | "grocy" | "spoolman";
+            name: "snipeit" | "grocy" | "spoolman" | "paperless";
+            /**
+             * Search
+             * @default false
+             */
+            search: boolean;
             /**
              * Searchable
              * @default false
@@ -5476,10 +5537,26 @@ export interface components {
              */
             detail?: string | null;
             /**
+             * Facts
+             * @description Facts that help to recognise the item before printing
+             */
+            facts?: components["schemas"]["Fact"][];
+            /**
              * Id
              * @description The identifier the item lookup and the batch print take
              */
             id: string;
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             * @default false
+             */
+            image: boolean;
+            /**
+             * Kind
+             * @description What the item is (asset, location, product, ...), if the app has kinds
+             */
+            kind?: string | null;
             /**
              * Location
              * @description Where the item is, if the app knows

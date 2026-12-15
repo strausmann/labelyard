@@ -127,7 +127,8 @@ def _public_link(app: str, internal_url: str | None, request: Request) -> str | 
     return web_link_for(app, internal_url, getattr(request.app.state, "settings_store", None))
 
 
-# Shared type alias for the app path parameter
+# Shared type alias for the app path parameter; kept in step with LOOKUP_APPS by
+# tests/unit/integrations/test_capabilities.py (a Literal cannot be built from a tuple).
 AppLiteral = Literal["snipeit", "grocy", "spoolman"]
 
 

@@ -80,6 +80,7 @@ A guard test (`backend/tests/unit/test_decision_register.py`) fails if a `D<n>` 
 | D65 | One ordered rule set per integration decides print now, park or do not print; integration default when no rule matches; AND conditions, first match wins, missing property never matches; an update keeps today's Grocy behaviour (#27) | 2026-12-14 | Accepted | [0075](0075-one-rule-set-decides-what-each-integration-prints.md) |
 | D66 | The scope chain gains `inbox` below `read`; an `inbox` key may only add lines to the print inbox and cannot sign in to the browser (#27) | 2026-12-14 | Accepted | [0076](0076-the-scope-chain-gains-inbox-below-read.md) |
 | D67 | Every hub webhook call is recorded with an allow-list projection of its declared fields (no raw bodies), redacted tokens, outcome and final state; 14 days, at most 2000 authenticated and 500 unauthenticated calls (#27) | 2026-12-14 | Accepted | [0075](0075-one-rule-set-decides-what-each-integration-prints.md) |
+| D68 | Integrations are listed in one capability table (lookup, search, details, ASN flags); every hard-coded list of integration names is checked against it | 2026-12-15 | Accepted | [0077](0077-integrations-are-listed-in-one-capability-table.md) |
 | V1 | Media type `labels` is settable on the test printer via `media-col` | 2026-11-06 | To verify | — |
 | V2 | L4731REV has no vertical gap (pitch 10 mm) | 2026-11-05 | To verify | — |
 | V3 | A QR does not scan reliably on 25.4 × 10 mm cells | 2026-11-05 | To verify | — |

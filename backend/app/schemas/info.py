@@ -35,10 +35,15 @@ class InfoIntegration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    name: Literal["snipeit", "grocy", "spoolman"]
+    name: Literal["snipeit", "grocy", "spoolman", "paperless"]  # same names as CAPABILITIES
     configured: bool
     #: The integration lists and searches its items (``GET /api/v1/lookup/{app}``, #242).
     searchable: bool = False
+    #: The four capability flags of ``app.integrations.capabilities`` (ADR 0077).
+    lookup: bool = False
+    search: bool = False
+    details: bool = False
+    asn: bool = False
 
 
 class Info(BaseModel):

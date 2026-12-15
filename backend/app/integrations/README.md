@@ -66,6 +66,31 @@ entry-points.
    loads at app start. `IntegrationRegistry.names()` will include
    `"myapp"`.
 
+## Capability table and optional protocols
+
+`capabilities.py` holds `CAPABILITIES`, the one list of integrations with four flags each
+(`lookup`, `search`, `details`, `asn`; ADR 0077). A new bundled integration needs a row
+there; `tests/unit/integrations/test_capabilities.py` names every hand-written list
+(route `Literal`, schemas, `/info`, settings registry, rule sources) that was not updated.
+A `search` or `details` flag must match what the plugin implements.
+
+Beyond `IntegrationPlugin`, a plugin implements only the parts it can do:
+
+| Protocol | Method | Purpose |
+|---|---|---|
+| `SearchablePlugin` | `search(query, offset=, limit=)` | list and search items |
+| `DetailsPlugin` | `details(identifier)`, `person_fact_keys` | facts for the item page; `person_fact_keys` names the facts that carry a person (empty when none) |
+| `ImagePlugin` | `image(identifier)` | where the picture comes from (`UpstreamImage` path or `Generated` PNG); never fetches |
+| `ImageTargetPlugin` | `image_target()` | base address and auth headers the image service may use; absent for a plugin that never fetches (Spoolman) |
+| `RecognisingPlugin` | `canonical_id(text)`, `recognises(text)` | cheap, no network: is the text one of my identifiers? |
+
+`canonical_id` answers the form the plugin's own `LookupHit.id` takes, qualified by kind
+where kinds collide (a Snipe-IT asset is `12` for `12`, `#12` or an asset link; a location
+stays `loc:12`). `recognises` is `canonical_id(...) is not None`.
+
+`ImageTarget` (`app/images/source.py`) shows only its base address in `repr`; the header
+callable is called per request and its result is never stored or logged.
+
 ## Adding a third-party plugin (external repo)
 
 External plugins are standalone Python packages. Their own

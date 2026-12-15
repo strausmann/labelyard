@@ -10,9 +10,9 @@ import { KEY_ADMIN, mockApi, settingsList } from "../test-api";
 afterEach(() => vi.unstubAllGlobals());
 
 const CONFIGURED = [
-  { name: "snipeit" as const, configured: false, searchable: false },
-  { name: "grocy" as const, configured: false, searchable: false },
-  { name: "spoolman" as const, configured: true, searchable: false },
+  { name: "snipeit" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false },
+  { name: "grocy" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false },
+  { name: "spoolman" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
 ];
 
 async function openSpoolman(extra: Record<string, unknown> = {}, language: "en" | "de" = "en", tab: "labels" | "connection" = "labels") {
