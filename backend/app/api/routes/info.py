@@ -55,10 +55,11 @@ async def compute_features(request: Request) -> dict[str, bool]:
 
 #: The integrations the web UI knows, in the order its navigation lists them. Kept in step
 #: with ``CAPABILITIES`` by tests/unit/integrations/test_capabilities.py.
-INTEGRATIONS: tuple[Literal["snipeit", "grocy", "spoolman", "paperless"], ...] = (
+INTEGRATIONS: tuple[Literal["snipeit", "grocy", "spoolman", "kept", "paperless"], ...] = (
     "snipeit",
     "grocy",
     "spoolman",
+    "kept",
     "paperless",
 )
 

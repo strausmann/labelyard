@@ -20,7 +20,7 @@ function checkedBase(app: LookupApp, value: string | null | undefined): string |
 }
 
 /** A deep link of each app, so a stored base can be run through the same reader as a lookup's link. */
-const SAMPLE_PATH: Record<LookupApp, string> = { snipeit: "/hardware/1", grocy: "/product/1", spoolman: "/spool/show/1" };
+const SAMPLE_PATH: Record<LookupApp, string> = { snipeit: "/hardware/1", grocy: "/product/1", spoolman: "/spool/show/1", kept: "/l/1" };
 
 function readStored(app: LookupApp): string | null {
   try {

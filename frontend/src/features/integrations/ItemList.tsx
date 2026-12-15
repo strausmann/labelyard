@@ -24,12 +24,13 @@ import { byLabelOrder, distinctItems, swatchBackground, useItemList, type Lookup
 /** Typing settles for this long before the list asks again. */
 export const FILTER_DEBOUNCE_MS = 300;
 
-const HEADING = { snipeit: msg`All items`, grocy: msg`All items`, spoolman: msg`All spools` };
-const FILTER_LABEL = { snipeit: msg`Filter the items`, grocy: msg`Filter the items`, spoolman: msg`Filter the spools` };
+const HEADING = { snipeit: msg`All items`, grocy: msg`All items`, spoolman: msg`All spools`, kept: msg`All items` };
+const FILTER_LABEL = { snipeit: msg`Filter the items`, grocy: msg`Filter the items`, spoolman: msg`Filter the spools`, kept: msg`Filter the items` };
 const FILTER_HINT = {
   snipeit: msg`Every word must match.`,
   grocy: msg`Every word must match.`,
   spoolman: msg`Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs.`,
+  kept: msg`Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item.`,
 };
 
 const CHECKBOX = "size-5 shrink-0 accent-accent";

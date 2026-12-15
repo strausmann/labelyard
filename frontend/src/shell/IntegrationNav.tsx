@@ -6,12 +6,13 @@ import type { ReactNode } from "react";
 import { useAppName } from "../features/lookup/apps";
 import type { LookupApp } from "../features/lookup/cart";
 import type { IntegrationState } from "../features/integrations/api";
-import { AssetIcon, ProductIcon, SpoolIcon } from "./icons";
+import { AssetIcon, BoxIcon, ProductIcon, SpoolIcon } from "./icons";
 
 export const INTEGRATION_ICON: Record<LookupApp, ReactNode> = {
   snipeit: <AssetIcon />,
   grocy: <ProductIcon />,
   spoolman: <SpoolIcon />,
+  kept: <BoxIcon />,
 };
 
 const ROW = "press flex h-10 items-center gap-3 rounded-r2 px-3 transition-colors duration-150 hover:bg-sunken";

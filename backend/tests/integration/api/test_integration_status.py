@@ -42,7 +42,7 @@ async def test_nothing_configured_probes_nothing(client) -> None:
         any_call = router.route().respond(200)
         by_name = _by_name(await client.get(STATUS))
         assert any_call.call_count == 0
-    assert set(by_name) == {"snipeit", "grocy", "spoolman", "paperless"}
+    assert set(by_name) == {"snipeit", "grocy", "spoolman", "kept", "paperless"}
     for item in by_name.values():
         assert item["configured"] is False
         assert item["state"] == "not_configured"

@@ -80,6 +80,7 @@ describe("integration start page", () => {
     ["https://hub.example.invalid/loc/17", "/lookup/snipeit/loc%3A17"],
     ["https://hub.example.invalid/spool/5", "/lookup/spoolman/5"],
     ["https://hub.example.invalid/product/9", "/lookup/grocy/9"],
+    ["https://kept.example.invalid/l/7KQ-4MZ", "/lookup/kept/7KQ-4MZ"],
   ])("a pasted label link %s is routed to %s", async (url, target) => {
     mockApi({ "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/integrations/snipeit" });
@@ -96,15 +97,15 @@ describe("integration start page", () => {
   });
 });
 
-const KEPT = { name: "kept", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false } as never;
+const WIKI = { name: "wiki", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false } as never;
 const NEVER = () => new Promise<never>(() => {});
 
 describe("integration start page: unknown apps and /info (1.9.0 P4)", () => {
   it("renders a lookup app the build has no text for, with generic words", async () => {
     mockApi({});
-    await renderApp({ path: "/integrations/kept", info: { integrations: [...INFO.integrations, KEPT] } });
-    expect(screen.getByRole("heading", { level: 1, name: "kept" })).toBeVisible();
-    const field = screen.getByRole("textbox", { name: "Find in kept" });
+    await renderApp({ path: "/integrations/wiki", info: { integrations: [...INFO.integrations, WIKI] } });
+    expect(screen.getByRole("heading", { level: 1, name: "wiki" })).toBeVisible();
+    const field = screen.getByRole("textbox", { name: "Find in wiki" });
     expect(field).toHaveAccessibleDescription("ID");
     expect(page().getByRole("link", { name: "Scan" })).toBeVisible();
   });

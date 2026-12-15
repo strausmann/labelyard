@@ -16,6 +16,7 @@ describe("recent items", () => {
     expect(kindOf("snipeit", "loc:17")).toBe("location");
     expect(kindOf("grocy", "118")).toBe("product");
     expect(kindOf("spoolman", "5")).toBe("spool");
+    expect(kindOf("kept", "7KQ4MZ")).toBe("item");
   });
 
   it("records id, name, kind and time under lph.recent.<app>, newest first", () => {

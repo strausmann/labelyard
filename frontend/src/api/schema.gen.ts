@@ -985,7 +985,7 @@ export interface paths {
         };
         /**
          * Resolve an integration entity
-         * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
+         * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
          */
         get: operations["lookup_api_v1_lookup__app___entity_id__get"];
         put?: never;
@@ -5270,7 +5270,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "snipeit" | "grocy" | "spoolman" | "paperless";
+            name: "snipeit" | "grocy" | "spoolman" | "kept" | "paperless";
             /**
              * Search
              * @default false
@@ -5634,7 +5634,7 @@ export interface components {
              * App
              * @enum {string}
              */
-            app: "snipeit" | "grocy" | "spoolman";
+            app: "snipeit" | "grocy" | "spoolman" | "kept";
             /** Items */
             items: components["schemas"]["LookupHit"][];
             /**
@@ -5666,7 +5666,7 @@ export interface components {
              * @description Integration app that resolved this entity
              * @enum {string}
              */
-            app: "snipeit" | "grocy" | "spoolman";
+            app: "snipeit" | "grocy" | "spoolman" | "kept";
             /**
              * Extra
              * @description Integration-specific extras not covered by the core fields. Contents vary by app — see each integration's plugin docs.
@@ -11923,7 +11923,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
             };
             cookie?: never;
         };
@@ -11966,7 +11966,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
             };
             cookie?: never;
         };
@@ -12002,7 +12002,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
                 entity_id: string;
             };
             cookie?: never;
@@ -12042,7 +12042,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
                 entity_id: string;
             };
             cookie?: never;

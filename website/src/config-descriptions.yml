@@ -85,9 +85,24 @@ spoolman_timeout:
 spoolman_label_title_source:
   en: 'What the black bar of the spool label shows: `material` (default) or the filament `name`. The line under the bar shows the other one.'
   de: 'Was der schwarze Balken des Spulen-Etiketts zeigt: `material` (Standard) oder den Filamentnamen `name`. Die Zeile darunter zeigt jeweils das andere.'
+kept_url:
+  en: 'Kept base address, for example `https://kept.example.com`. Labelyard only reads Kept; it writes nothing to it.'
+  de: 'Basisadresse von Kept, zum Beispiel `https://kept.example.com`. Labelyard liest Kept nur; es schreibt nichts hinein.'
+kept_web_url:
+  en: 'Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and printed codes keep the base address. http or https, no user name or password, no query or fragment.'
+  de: 'Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link, gedruckte Codes behalten die Basisadresse. http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.'
+kept_token:
+  en: 'A Kept personal token with scope `read`. A secret bound to the Kept address it was saved with: enter it again when the address changes.'
+  de: 'Ein persönliches Kept-Token mit dem Bereich `read`. Ein Geheimnis, gebunden an die Kept-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.'
+kept_timeout:
+  en: 'Seconds to wait for Kept.'
+  de: 'Sekunden, die auf Kept gewartet wird.'
 lookup_batch_deadline_s:
   en: 'Seconds the integration lookups of one batch print, sheet print or render check may take together, at most `300` (default `30`). Waiting for the shared lookup bound counts. An item not looked up by then fails with `lookup-timeout` (`504` for a print, a per-item verdict for a render check); an integration error before it keeps its own code.'
   de: 'Sekunden, die die Abfragen bei den Integrationen für einen Stapeldruck, einen Bogendruck oder eine Darstellungsprüfung zusammen brauchen dürfen, höchstens `300` (Standard `30`). Das Warten auf die gemeinsame Abfragegrenze zählt mit. Ein Eintrag, der bis dahin nicht abgefragt ist, scheitert mit `lookup-timeout` (`504` beim Drucken, ein Ergebnis je Eintrag bei der Darstellungsprüfung); ein Fehler der Integration davor behält seinen eigenen Code.'
+image_cache_dir:
+  en: 'Directory of the cached integration pictures (see [image cache](/admin/image-cache/)). It must be writable by the user the hub runs as; without it pictures are still shown, only not kept.'
+  de: 'Verzeichnis der zwischengespeicherten Bilder der Integrationen (siehe [Bild-Zwischenspeicher](/de/admin/image-cache/)). Der Benutzer, unter dem der Hub läuft, muss darin schreiben dürfen; ohne es werden Bilder weiter gezeigt, nur nicht behalten.'
 server_port:
   en: 'The port the container listens on. The start command and the container healthcheck read it, not the application itself; they take `LABELYARD_SERVER_PORT` (or its name from earlier releases, see [upgrades](/admin/upgrades/)), then `PORT`, and use `8000` when none is set. Change the published port in your compose file to match.'
   de: 'Der Port, auf dem der Container lauscht. Den liest der Startbefehl des Containers samt Healthcheck, nicht die Anwendung selbst; er nimmt `LABELYARD_SERVER_PORT` (oder den Namen aus früheren Versionen, siehe [Aktualisieren](/de/admin/upgrades/)), dann `PORT` und fällt auf `8000` zurück. Passe den veröffentlichten Port in deiner Compose-Datei entsprechend an.'

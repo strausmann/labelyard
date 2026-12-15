@@ -8,6 +8,7 @@ const DEEP_LINK: Record<LookupApp, RegExp> = {
   snipeit: /^(.*)\/(?:hardware|locations)\/[^/]+$/,
   grocy: /^(.*)\/product\/[^/]+$/,
   spoolman: /^(.*)\/spool\/show\/[^/]+$/,
+  kept: /^(.*)\/(?:l|t|p)\/[^/]+$/,
 };
 
 /** `https://host/hardware/7` -> `https://host`; null when the link is not one of the known shapes. */

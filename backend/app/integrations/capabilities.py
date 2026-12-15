@@ -29,11 +29,12 @@ class Capabilities:
     asn: bool
 
 
-#: In registry order (the order the web UI lists them). Kept joins with its plugin.
+#: In registry order (the order the web UI lists them).
 CAPABILITIES: Mapping[str, Capabilities] = {
     "snipeit": Capabilities(lookup=True, search=False, details=False, asn=False),
     "grocy": Capabilities(lookup=True, search=False, details=False, asn=False),
     "spoolman": Capabilities(lookup=True, search=True, details=False, asn=False),
+    "kept": Capabilities(lookup=True, search=True, details=True, asn=False),
     "paperless": Capabilities(lookup=False, search=False, details=False, asn=True),
 }
 

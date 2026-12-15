@@ -25,6 +25,7 @@ from app.integrations.capabilities import (
     capabilities_of,
 )
 from app.integrations.grocy.plugin import GrocyPlugin
+from app.integrations.kept.plugin import KeptPlugin
 from app.integrations.snipeit.plugin import SnipeITPlugin
 from app.integrations.spoolman.plugin import SpoolmanPlugin
 from app.schemas.info import InfoIntegration
@@ -32,18 +33,23 @@ from app.schemas.lookup import Fact, ItemDetails, LookupHit, LookupPage, LookupR
 from app.settings_store import registry as store_registry
 from pydantic import BaseModel, ValidationError
 
-_PLUGINS = {"snipeit": SnipeITPlugin, "grocy": GrocyPlugin, "spoolman": SpoolmanPlugin}
+_PLUGINS = {
+    "snipeit": SnipeITPlugin,
+    "grocy": GrocyPlugin,
+    "spoolman": SpoolmanPlugin,
+    "kept": KeptPlugin,
+}
 
 
 def test_table_is_in_registry_order() -> None:
-    assert tuple(CAPABILITIES) == ("snipeit", "grocy", "spoolman", "paperless")
+    assert tuple(CAPABILITIES) == ("snipeit", "grocy", "spoolman", "kept", "paperless")
     assert capabilities_of("spoolman") is CAPABILITIES["spoolman"]
     with pytest.raises(KeyError):
         capabilities_of("nope")
 
 
 def test_every_lookup_app_has_a_plugin_class_to_check() -> None:
-    """A new lookup app (Kept in Task 18) must be added to ``_PLUGINS`` and so be checked."""
+    """A new lookup app must be added to ``_PLUGINS`` and so be checked."""
     assert set(_PLUGINS) == set(LOOKUP_APPS)
 
 

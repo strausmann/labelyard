@@ -34,6 +34,7 @@ const mixed = (): Row[] => {
     snipeit: { web_url_set: true },
     grocy: { state: "access_denied", http_status: 401, checked_at: minutesAgo(120), web_url_set: true },
     spoolman: { state: "not_reachable", http_status: null },
+    kept: { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: false },
     paperless: { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null },
   };
   return INTEGRATION_APPS.map((app) => row(app, special[app] ?? {}));
@@ -175,7 +176,7 @@ describe("the integrations overview", () => {
   });
 
   it("says Nothing connected yet in an info banner, only while every integration is not set up", async () => {
-    const unset = ["snipeit", "grocy", "spoolman", "paperless"].map((name) => row(name, { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }));
+    const unset = ["snipeit", "grocy", "spoolman", "kept", "paperless"].map((name) => row(name, { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }));
     await open(unset);
     const note = await screen.findByRole("note");
     expect(within(note).getByText("Nothing connected yet")).toBeVisible();
@@ -185,7 +186,7 @@ describe("the integrations overview", () => {
 
   it("shows no Nothing connected note once one integration works", async () => {
     await open();
-    await screen.findByText("Not set up");
+    await screen.findAllByText("Not set up");
     expect(screen.queryByText("Nothing connected yet")).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();
   });

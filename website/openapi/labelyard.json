@@ -5829,6 +5829,7 @@
               "snipeit",
               "grocy",
               "spoolman",
+              "kept",
               "paperless"
             ],
             "title": "Name",
@@ -6613,7 +6614,8 @@
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "kept"
             ],
             "title": "App",
             "type": "string"
@@ -6668,7 +6670,8 @@
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "kept"
             ],
             "title": "App",
             "type": "string"
@@ -19354,7 +19357,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"
@@ -19443,7 +19447,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"
@@ -19481,7 +19486,7 @@
     },
     "/api/v1/lookup/{app}/{entity_id}": {
       "get": {
-        "description": "Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.",
+        "description": "Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.",
         "operationId": "lookup_api_v1_lookup__app___entity_id__get",
         "parameters": [
           {
@@ -19492,7 +19497,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"
@@ -19551,7 +19557,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"

@@ -3354,6 +3354,10 @@ msgid "Every tray needs a label."
 msgstr "Jedes Fach braucht eine Bezeichnung."
 
 #: src/features/integrations/ItemList.tsx
+msgid "Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Jedes Wort muss passen: Name, Modell, Schlagwort oder Ort. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
+
+#: src/features/integrations/ItemList.tsx
 msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
 msgstr "Jedes Wort muss passen: Hersteller, Filament, Material, Ort oder Charge. Eine Zahl ist eine Spulen-ID, 41-50 ein Bereich von IDs."
 
@@ -3481,6 +3485,10 @@ msgstr "Filter"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filters ({activeFilters} active)"
 msgstr "Filter ({activeFilters} aktiv)"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Find a box, place or thing"
+msgstr "Kiste, Ort oder Ding finden"
 
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Find a product"
@@ -4140,6 +4148,7 @@ msgstr "Er ragt über die Seite hinaus. Lass ihn innerhalb des Bogens."
 msgid "It will probably become <0>{hintCode}</0>."
 msgstr "Er bekommt voraussichtlich die Nummer <0>{hintCode}</0>."
 
+#: src/features/integrations/IntegrationPage.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "Item"
 msgstr "Artikel"
@@ -4210,6 +4219,10 @@ msgstr "Gespeicherte Daten behalten"
 #: src/features/printers/PrinterDetail.tsx
 msgid "Keep them"
 msgstr "Behalten"
+
+#: src/features/lookup/apps.ts
+msgid "Kept"
+msgstr "Kept"
 
 #: src/pages/placeholders.tsx
 #: src/shell/labels.ts
@@ -8142,6 +8155,10 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
+msgstr "Kurz-ID (zum Beispiel 7KQ-4MZ), ein Etikettenlink oder eine ID eines Dings."
 
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx

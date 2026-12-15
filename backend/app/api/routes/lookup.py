@@ -129,7 +129,7 @@ def _public_link(app: str, internal_url: str | None, request: Request) -> str | 
 
 # Shared type alias for the app path parameter; kept in step with LOOKUP_APPS by
 # tests/unit/integrations/test_capabilities.py (a Literal cannot be built from a tuple).
-AppLiteral = Literal["snipeit", "grocy", "spoolman"]
+AppLiteral = Literal["snipeit", "grocy", "spoolman", "kept"]
 
 
 def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> LookupResult:
@@ -213,7 +213,7 @@ async def search(
     summary="Resolve an integration entity",
     description=(
         "Looks up an entity from the given integration app by its identifier.  "
-        "``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an "
+        "``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an "
         "unsupported value returns 422.  "
         "Returns 404 ProblemDetail when the entity does not exist in the "
         "integration's backend.  "

@@ -51,7 +51,7 @@ export function useLookupAppGate(): { status: "pending" | "error" | "ready"; isL
 }
 
 /** The same mapping as the QR landing paths in `backend/app/api/routes/qr.py`. */
-export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy" } as const satisfies Record<string, LookupApp>;
+export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy", l: "kept", t: "kept", p: "kept" } as const satisfies Record<string, LookupApp>;
 
 /** Layouts a looked-up item can be printed with (a label needs a title, a code and a link). */
 export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
@@ -63,6 +63,8 @@ export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
   "text_one_line",
 ];
 export const DEFAULT_CONTENT_TYPE: ContentType = "qr_two_lines";
+/** A Kept label shows the name, the brand and model and the code (the agreed container label); Task 19 gives the lines. */
+export const KEPT_CONTENT_TYPE: ContentType = "qr_three_lines";
 
 /**
  * The spool labels: Classic (QR code left, #493), Tower (QR code on top, #493), Swatch (the colour swatch of #346, #503),
@@ -146,12 +148,12 @@ export const cartContentTypesFor = (app: LookupApp, current: ContentType, ctx?: 
  * Line, without spool data Basic. Other apps start on the default.
  */
 export const defaultContentTypeFor = (app: LookupApp, ctx?: MediumContext): ContentType =>
-  app === "spoolman" ? contentTypesFor(app, ctx)[0]! : DEFAULT_CONTENT_TYPE;
+  app === "spoolman" ? contentTypesFor(app, ctx)[0]! : app === "kept" ? KEPT_CONTENT_TYPE : DEFAULT_CONTENT_TYPE;
 
 /** A cart line as stored: a Spoolman spool with a generic template (stored before #503) is a Classic line. */
 export const spoolLineContentType = (app: LookupApp, type: ContentType): ContentType => (app === "spoolman" && !isSpoolLabel(type) ? SPOOL_CLASSIC : type);
 
-const APP_NAMES = { snipeit: msg`Snipe-IT`, grocy: msg`Grocy`, spoolman: msg`Spoolman` };
+const APP_NAMES = { snipeit: msg`Snipe-IT`, grocy: msg`Grocy`, spoolman: msg`Spoolman`, kept: msg`Kept` };
 
 /** For code outside React (search sources); components use `useAppName`. */
 export const appNameOf = (app: LookupApp): string => {

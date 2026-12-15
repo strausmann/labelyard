@@ -11,12 +11,16 @@ export interface LookupTarget {
 
 type QrPath = keyof typeof QR_PATH_APP;
 
-/** The last two path segments: `/asset/42`, also behind a sub-path or with a trailing slash. */
-const LABEL_PATH = /(?:^|\/)(asset|loc|spool|product)\/([^/]+)\/?$/;
+/**
+ * The last two path segments: `/asset/42`, also behind a sub-path or with a trailing slash. `/l/<code>` (a Kept label),
+ * `/t/<id>` (a Kept thing page) and `/p/<id>` (a Kept place page) open the item in Kept from any host: the QR code of a
+ * Kept label is Kept's own web address, so the hub has no landing route for these paths (it only reads them).
+ */
+const LABEL_PATH = /(?:^|\/)(asset|loc|spool|product|l|t|p)\/([^/]+)\/?$/;
 const MAX_ID_LENGTH = 200;
 
 /** The `/loc` path is the one label whose id the lookup API only understands with a prefix. */
-export const lookupIdFromQrPath = (kind: QrPath, id: string): string => (kind === "loc" ? `loc:${id}` : id);
+export const lookupIdFromQrPath = (kind: QrPath, id: string): string => (kind === "loc" ? `loc:${id}` : kind === "p" ? `place:${id}` : id);
 
 export interface LabelPath {
   kind: QrPath;

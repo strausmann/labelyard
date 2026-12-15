@@ -261,6 +261,7 @@ _DEFS: list[SettingDef] = [
     ),
     *_spoolman_auth(),
     *_spoolman_label(),
+    *_integration("kept", secrets=(("token", "kept_token"),), web=True),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(
@@ -288,7 +289,7 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}
 # Settings that are always locked, whatever the environment says (the field is required).
 ALWAYS_LOCKED: frozenset[str] = frozenset({"general.public_url"})
 
-INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "paperless")
+INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "kept", "paperless")
 
 
 def integration_url_key(name: str) -> str:

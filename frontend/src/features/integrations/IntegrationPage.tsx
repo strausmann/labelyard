@@ -36,18 +36,21 @@ const FIND_HEADING = {
   snipeit: msg`Find an asset or location`,
   grocy: msg`Find a product`,
   spoolman: msg`Find a spool`,
+  kept: msg`Find a box, place or thing`,
 };
 const HINT = {
   snipeit: msg`Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17.`,
   grocy: msg`Product ID or barcode.`,
   spoolman: msg`Spool ID.`,
+  kept: msg`Short ID (for example 7KQ-4MZ), a label link or a thing ID.`,
 };
-const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan` };
+const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan`, kept: msg`Scan` };
 const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
   asset: msg`Asset`,
   location: msg`Location`,
   product: msg`Product`,
   spool: msg`Spool`,
+  item: msg`Item`,
 };
 
 /** A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens. */

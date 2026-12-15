@@ -179,6 +179,8 @@ async def test_info_integrations_follow_is_configured(
         ("grocy", False, False),
         # #242/#383: Spoolman lists and searches its spools.
         ("spoolman", False, True),
+        # Kept lists and searches its things and places (1.9.0 P4).
+        ("kept", False, True),
         ("paperless", False, False),
     ]
     # The four flags come from the capability table, not from the plugin objects.
@@ -197,6 +199,7 @@ async def test_info_integrations_follow_is_configured(
         "snipeit": False,
         "grocy": True,
         "spoolman": False,
+        "kept": False,
         "paperless": False,
     }
 

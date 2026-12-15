@@ -9,9 +9,9 @@ Eine App und Labelyard arbeiten auf drei Wegen zusammen:
 
 | Weg | Wer ihn anstößt | Apps |
 |---|---|---|
-| **Plugin** | Du, in Labelyard: Du scannst oder tippst eine ID, das Plugin schlägt den Eintrag in seiner App nach, und der Hub druckt das Etikett | [Snipe-IT](/de/integrations/snipe-it/), [Grocy](/de/integrations/grocy/), [Spoolman](/de/integrations/spoolman/) |
+| **Plugin** | Du, in Labelyard: Du scannst oder tippst eine ID, das Plugin schlägt den Eintrag in seiner App nach, und der Hub druckt das Etikett | [Snipe-IT](/de/integrations/snipe-it/), [Grocy](/de/integrations/grocy/), [Spoolman](/de/integrations/spoolman/), [Kept](/de/integrations/kept/) |
 | **Webhook** | Die App: Ein Ereignis darin schickt eine Anfrage, und der Hub druckt | [Spoolman und Grocy](/de/integrations/webhooks/) |
-| **API** | Die App: Sie ruft die REST-API des Hubs mit einem eigenen Schlüssel auf | [Paperless](/de/integrations/paperless/), [Kept](/de/integrations/kept/), deine eigenen Skripte |
+| **API** | Die App: Sie ruft die REST-API des Hubs mit einem eigenen Schlüssel auf | [Paperless](/de/integrations/paperless/), [Kept](/de/integrations/kept/) (druckt auch über die API), deine eigenen Skripte |
 
 ## Eine App verbinden
 
@@ -23,13 +23,13 @@ Ein Geheimnis gehört zu der Adresse, mit der es gespeichert wurde: Änderst du 
 
 ## Öffentliche Webadresse
 
-Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Im Reiter **Verbindung** von Snipe-IT, Grocy und Spoolman gibt es ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil der Hub keine Paperless-Einträge druckt.
+Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Im Reiter **Verbindung** von Snipe-IT, Grocy, Spoolman und Kept gibt es ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil der Hub keine Paperless-Einträge druckt.
 
 - **Links:** Der Link „In … öffnen“ an einem Eintrag entsteht daraus. Solange das Feld leer ist, gibt es keinen Link, und die Karte zeigt „Keine Links“.
 - **Gedruckte Codes:** Ist sie gesetzt, nutzen auch die QR-Codes auf gedruckten Etiketten sie, denn ein Code, den du mit dem Handy scannst, muss irgendwohin führen, wo das Handy hinkommt. Leer bleiben gedruckte Codes, wie sie sind.
 - **Vorschau:** Die Vorschau eines Eintrags zeichnet den Code, den auch der Druck trägt.
 - **Regeln:** http oder https, kein Benutzername und kein Passwort, kein `?` und kein `#`, höchstens 2048 Zeichen. Ein Schrägstrich am Ende fällt weg. Das Feld zeigt die Ablehnung schon beim Tippen, und Speichern bleibt aus, bis die Adresse gültig ist.
-- **Umgebung:** `LABELYARD_SNIPEIT_WEB_URL`, `LABELYARD_GROCY_WEB_URL` und `LABELYARD_SPOOLMAN_WEB_URL` setzen sie und sperren das Feld, wie die anderen Werte. Die interne Adresse sehen nur Admins.
+- **Umgebung:** `LABELYARD_SNIPEIT_WEB_URL`, `LABELYARD_GROCY_WEB_URL`, `LABELYARD_SPOOLMAN_WEB_URL` und `LABELYARD_KEPT_WEB_URL` setzen sie und sperren das Feld, wie die anderen Werte. Die interne Adresse sehen nur Admins.
 
 ## Einträge aus Skripten nachschlagen
 

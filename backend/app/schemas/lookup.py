@@ -25,7 +25,7 @@ class LookupResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    app: Literal["snipeit", "grocy", "spoolman"] = Field(  # keep in step with LOOKUP_APPS
+    app: Literal["snipeit", "grocy", "spoolman", "kept"] = Field(  # keep in step with LOOKUP_APPS
         description="Integration app that resolved this entity",
     )
     id: str = Field(
@@ -135,7 +135,7 @@ class LookupPage(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    app: Literal["snipeit", "grocy", "spoolman"]  # keep in step with LOOKUP_APPS
+    app: Literal["snipeit", "grocy", "spoolman", "kept"]  # keep in step with LOOKUP_APPS
     items: list[LookupHit]
     page: int = Field(ge=1, description="The page asked for, from 1")
     page_size: int = Field(ge=1, le=LOOKUP_PAGE_SIZE_MAX)

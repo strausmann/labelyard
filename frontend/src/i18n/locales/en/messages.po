@@ -3354,6 +3354,10 @@ msgid "Every tray needs a label."
 msgstr "Every tray needs a label."
 
 #: src/features/integrations/ItemList.tsx
+msgid "Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item."
+
+#: src/features/integrations/ItemList.tsx
 msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
 msgstr "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
 
@@ -3481,6 +3485,10 @@ msgstr "Filters"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filters ({activeFilters} active)"
 msgstr "Filters ({activeFilters} active)"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Find a box, place or thing"
+msgstr "Find a box, place or thing"
 
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Find a product"
@@ -4140,6 +4148,7 @@ msgstr "It reaches outside the page. Keep it inside the sheet."
 msgid "It will probably become <0>{hintCode}</0>."
 msgstr "It will probably become <0>{hintCode}</0>."
 
+#: src/features/integrations/IntegrationPage.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "Item"
 msgstr "Item"
@@ -4210,6 +4219,10 @@ msgstr "Keep stored data"
 #: src/features/printers/PrinterDetail.tsx
 msgid "Keep them"
 msgstr "Keep them"
+
+#: src/features/lookup/apps.ts
+msgid "Kept"
+msgstr "Kept"
 
 #: src/pages/placeholders.tsx
 #: src/shell/labels.ts
@@ -8142,6 +8155,10 @@ msgstr "Sheets last printed from {sheetsLabel}; this correction applies to {tray
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Sheets with free cells"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
+msgstr "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
 
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx

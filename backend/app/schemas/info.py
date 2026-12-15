@@ -35,7 +35,7 @@ class InfoIntegration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    name: Literal["snipeit", "grocy", "spoolman", "paperless"]  # same names as CAPABILITIES
+    name: Literal["snipeit", "grocy", "spoolman", "kept", "paperless"]  # same names as CAPABILITIES
     configured: bool
     #: The integration lists and searches its items (``GET /api/v1/lookup/{app}``, #242).
     searchable: bool = False

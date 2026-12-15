@@ -82,6 +82,7 @@ printer-hub = "app.cli:main"
 snipeit = "app.integrations.snipeit.plugin:SnipeITPlugin"
 spoolman = "app.integrations.spoolman.plugin:SpoolmanPlugin"
 grocy = "app.integrations.grocy.plugin:GrocyPlugin"
+kept = "app.integrations.kept.plugin:KeptPlugin"
 
 [project.entry-points."label_hub.printer_backends"]
 mock = "app.printer_backends.mock_backend:MockPrinterBackend"

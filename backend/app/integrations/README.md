@@ -173,3 +173,20 @@ def _stub_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_MYAPP_URL", "https://example.test")
     get_settings.cache_clear()
 ```
+
+## Kept (read-only, ADR 0081)
+
+`kept/` reads the Kept home inventory with one personal token of scope `read` and sends
+only GET requests (a fake Kept in `tests/helpers/fake_kept.py` fails on any other method).
+It has `lookup`, `search`, `details`, `image` and `recognises`/`canonical_id`.
+
+- Identifiers: the 6-character short code (any case, with or without the hyphen), an
+  `/l/<code>` label link from any host, a thing id or `/t/<id>` link, a place as `/p/<id>` or
+  `place:<id>` (`kept/codes.py`). A hit's id is the short code; a place hit is `place:<id>`.
+- Kinds: `place`, `container` (a thing with `isContainer: true`) and `thing`.
+- No person field is read (Kept pages name an owner or a borrower; the plugin never looks).
+- A picture is the thumbnail address of the thing or place, taken only when it lies under the
+  configured address (`/f/<token>`); an address on an object store gives none.
+- Rate limits of Kept: a personal token may read 120 times and write 30 times a minute, so a
+  search of several pages paces itself; the hub never writes. Kept's own limit for label
+  prints is 60 a minute per key (spec 9), so bulk Kept printing paces itself too.

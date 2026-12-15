@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -23,7 +24,7 @@ import {
 
 const PAPERLESS: InfoData["integrations"][number] = { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true };
 /** An integration the build does not know yet: only `/info` names it. */
-const FOURTH = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false } as unknown as InfoData["integrations"][number];
+const FOURTH = { name: "wiki", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false } as unknown as InfoData["integrations"][number];
 
 const clientWith = (integrations: InfoData["integrations"]) => {
   const queryClient = new QueryClient();
@@ -36,7 +37,7 @@ const hook = <T,>(queryClient: QueryClient, use: () => T) =>
 describe("the lookup apps come from /info (1.9.0 P4)", () => {
   it("useLookupApps returns the apps with the lookup capability", () => {
     const apps = hook(clientWith([...INFO.integrations, FOURTH]), useLookupApps);
-    expect(apps).toEqual(["snipeit", "grocy", "spoolman", "kept"]);
+    expect(apps).toEqual(["snipeit", "grocy", "spoolman", "wiki"]);
   });
 
   it("useLookupApps does not contain paperless", () => {
@@ -47,21 +48,23 @@ describe("the lookup apps come from /info (1.9.0 P4)", () => {
 
   it("useIsLookupApp follows the same list", () => {
     const is = hook(clientWith([...INFO.integrations, FOURTH]), useIsLookupApp);
-    expect(is("kept")).toBe(true);
+    expect(is("wiki")).toBe(true);
     expect(is("grocy")).toBe(true);
     expect(is("nothing")).toBe(false);
   });
 
   it("lookupAppsNow reads the cached info outside React", () => {
     const client = clientWith([...INFO.integrations, PAPERLESS, FOURTH]);
-    expect(lookupAppsNow(client)).toEqual(["snipeit", "grocy", "spoolman", "kept"]);
-    expect(isLookupAppNow(client, "kept")).toBe(true);
+    expect(lookupAppsNow(client)).toEqual(["snipeit", "grocy", "spoolman", "wiki"]);
+    expect(isLookupAppNow(client, "wiki")).toBe(true);
     expect(isLookupAppNow(client, "paperless")).toBe(false);
     expect(lookupAppsNow(new QueryClient())).toEqual([]); // /info has not answered yet
   });
 
   it("an app without a translated name shows its product name", () => {
-    expect(apps.appNameOf("kept" as never)).toBe("kept");
+    expect(apps.appNameOf("wiki" as never)).toBe("wiki");
+    i18n.loadAndActivate({ locale: "en", messages: {} });
+    expect(apps.appNameOf("kept")).toBe("Kept"); // a known integration has its product name
   });
 });
 
@@ -153,6 +156,12 @@ describe("content types per app (#346, #493, #503)", () => {
     expect(["spool_swatch", "spool_classic", "spool_tower", "spool_line", "spool_two_lines", "spool_basic"].every(isSpoolLabel)).toBe(true);
     expect(isSpoolLabel("qr_two_lines")).toBe(false);
     expect(apps).not.toHaveProperty("canonicalContentType");
+  });
+
+  it("a Kept item starts on the three-line QR label (the agreed container label)", () => {
+    expect(defaultContentTypeFor("kept")).toBe("qr_three_lines");
+    expect(contentTypesFor("kept")).toEqual(LOOKUP_CONTENT_TYPES);
+    expect(contentTypesFor("kept")).toContain("qr_three_lines");
   });
 
   it("other apps do not offer the spool label", () => {

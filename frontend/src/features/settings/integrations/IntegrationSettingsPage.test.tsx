@@ -27,6 +27,7 @@ describe("the tab registry", () => {
       snipeit: ["connection"],
       grocy: ["connection", "labels"],
       spoolman: ["connection", "labels"],
+      kept: ["connection"],
       paperless: ["connection"],
     });
     expect(firstTab("grocy")).toBe("connection");

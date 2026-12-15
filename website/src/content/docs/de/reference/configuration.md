@@ -43,12 +43,6 @@ Einmalschlüssel (mindestens 32 Zeichen), mit dem du dich anmeldest, solange es 
 
 Geheim: wird nie protokolliert oder angezeigt.
 
-### `LABELYARD_IMAGE_CACHE_DIR`
-
-Standard: `/data/image-cache`
-
-Verzeichnis der zwischengespeicherten [Bilder der Integrationen](/de/admin/image-cache/). Es muss für den Benutzer beschreibbar sein, unter dem der Hub läuft; der Standard liegt im Volume `/data`. Ohne Schreibrecht werden Bilder trotzdem gezeigt, nur nicht behalten.
-
 ### `LABELYARD_WEB_DIST_DIR`
 
 Standard: `/opt/app/web`
@@ -241,6 +235,40 @@ Was der schwarze Balken des Spulen-Etiketts zeigt: `material` (Standard) oder de
 
 Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
 
+### `LABELYARD_KEPT_URL`
+
+Standard: leer
+
+Basisadresse von Kept, zum Beispiel `https://kept.example.com`. Labelyard liest Kept nur; es schreibt nichts hinein.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_KEPT_WEB_URL`
+
+Standard: leer
+
+Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link, gedruckte Codes behalten die Basisadresse. http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_KEPT_TOKEN`
+
+Standard: leer
+
+Ein persönliches Kept-Token mit dem Bereich `read`. Ein Geheimnis, gebunden an die Kept-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.
+
+Geheim: wird nie protokolliert oder angezeigt.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
+### `LABELYARD_KEPT_TIMEOUT`
+
+Standard: `5.0`
+
+Sekunden, die auf Kept gewartet wird.
+
+Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
+
 ### `LABELYARD_LOOKUP_BATCH_DEADLINE_S`
 
 Standard: `30.0`
@@ -248,6 +276,12 @@ Standard: `30.0`
 Sekunden, die die Abfragen bei den Integrationen für einen Stapeldruck, einen Bogendruck oder eine Darstellungsprüfung zusammen brauchen dürfen, höchstens `300` (Standard `30`). Das Warten auf die gemeinsame Abfragegrenze zählt mit. Ein Eintrag, der bis dahin nicht abgefragt ist, scheitert mit `lookup-timeout` (`504` beim Drucken, ein Ergebnis je Eintrag bei der Darstellungsprüfung); ein Fehler der Integration davor behält seinen eigenen Code.
 
 Auch über die Einstellungs-API oder einen Einstellungsimport einstellbar (noch ohne Feld in der Oberfläche); ein hier gesetzter Wert gewinnt und sperrt sie dort.
+
+### `LABELYARD_IMAGE_CACHE_DIR`
+
+Standard: `/data/image-cache`
+
+Verzeichnis der zwischengespeicherten Bilder der Integrationen (siehe [Bild-Zwischenspeicher](/de/admin/image-cache/)). Der Benutzer, unter dem der Hub läuft, muss darin schreiben dürfen; ohne es werden Bilder weiter gezeigt, nur nicht behalten.
 
 ### `LABELYARD_SERVER_PORT`
 
