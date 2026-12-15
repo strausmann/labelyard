@@ -108,6 +108,57 @@ def _grocy_label() -> list[SettingDef]:
     return defs
 
 
+KEPT_LABEL_KINDS: tuple[str, ...] = ("container", "place", "thing")
+KEPT_LABEL_COPIES_RANGE: tuple[int, int] = (1, 10)
+"""The copies of one Kept print: the print options' own bounds (``PrintOptions.copies``)."""
+KEPT_LABEL_MEDIUM = "QL 62 mm continuous"
+"""The roll the Kept label formats were agreed and tested on (#173)."""
+KEPT_LABEL_PRESETS: tuple[str, ...] = ("compact", "small_qr", "standard")
+KEPT_LABEL_ORIENTATIONS: tuple[str, ...] = ("across", "along")
+
+
+def kept_label_key(kind: str, field: str) -> str:
+    return f"integrations.kept.label.{kind}.{field}"
+
+
+def _kept_label() -> list[SettingDef]:
+    """1.9.0 P4 (#173): the default print format of each kind of Kept item.
+
+    One rule on the server, no copy in the client: the lookup answers it as
+    ``extra["label_defaults"]``. A container prints two copies (one for each side of the box),
+    a place and a thing one.
+    """
+    defs: list[SettingDef] = []
+    for kind in KEPT_LABEL_KINDS:
+        defs += [
+            SettingDef(
+                kept_label_key(kind, "content_type"),
+                "enum",
+                "qr_three_lines",
+                None,
+                choices=GROCY_LABEL_CONTENT_TYPES,
+            ),
+            SettingDef(
+                kept_label_key(kind, "layout_preset"),
+                "enum",
+                "compact",
+                None,
+                choices=KEPT_LABEL_PRESETS,
+            ),
+            SettingDef(
+                kept_label_key(kind, "orientation"),
+                "enum",
+                "across",
+                None,
+                choices=KEPT_LABEL_ORIENTATIONS,
+            ),
+            SettingDef(
+                kept_label_key(kind, "copies"), "int", 2 if kind == "container" else 1, None
+            ),
+        ]
+    return defs
+
+
 SPOOLMAN_LABEL_KEY_SETTINGS: tuple[tuple[str, str], ...] = (
     ("integrations.spoolman.label.nozzle_field", "nozzle_temperature"),
     ("integrations.spoolman.label.pressure_advance_field", "flowdynamics"),
@@ -262,6 +313,7 @@ _DEFS: list[SettingDef] = [
     *_spoolman_auth(),
     *_spoolman_label(),
     *_integration("kept", secrets=(("token", "kept_token"),), web=True),
+    *_kept_label(),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(

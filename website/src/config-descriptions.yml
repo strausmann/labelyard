@@ -89,8 +89,8 @@ kept_url:
   en: 'Kept base address, for example `https://kept.example.com`. Labelyard only reads Kept; it writes nothing to it.'
   de: 'Basisadresse von Kept, zum Beispiel `https://kept.example.com`. Labelyard liest Kept nur; es schreibt nichts hinein.'
 kept_web_url:
-  en: 'Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and printed codes keep the base address. http or https, no user name or password, no query or fragment.'
-  de: 'Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link, gedruckte Codes behalten die Basisadresse. http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.'
+  en: 'Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and no Kept label is printed, because its QR code is this address (the hub never prints the base address, which is often internal and does not open on a phone). http or https, no user name or password, no query or fragment.'
+  de: 'Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link und kein Kept-Etikett, denn sein QR-Code ist genau diese Adresse (die Basisadresse, oft intern und auf dem Handy nicht erreichbar, druckt der Hub nie). http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.'
 kept_token:
   en: 'A Kept personal token with scope `read`. A secret bound to the Kept address it was saved with: enter it again when the address changes.'
   de: 'Ein persönliches Kept-Token mit dem Bereich `read`. Ein Geheimnis, gebunden an die Kept-Adresse, mit der es gespeichert wurde: Gib es neu ein, wenn sich die Adresse ändert.'

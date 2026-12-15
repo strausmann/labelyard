@@ -1,0 +1,298 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The Kept label: lookup lines, QR address, print defaults, structure at 62 mm (1.9.0 P4, #173).
+
+The line rules themselves are in ``test_kept_lines.py``. All hosts, names and codes are invented.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import respx
+import zxingcpp
+from app.config import get_settings
+from app.integrations import links
+from app.integrations.kept.lines import container_lines, line_map
+from app.integrations.kept.plugin import KeptPlugin
+from app.printer_backends.exceptions import ContentTypeDataMismatchError
+from app.schemas.content_type import ContentType
+from app.schemas.label_data import LabelData
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.security.secret_box import SecretBox
+from app.services.layout_engine import LayoutEngine
+from app.settings_store import SettingsStore
+from PIL import Image
+
+from tests.helpers.fake_kept import (
+    BASE,
+    BOX,
+    BOX_CODE,
+    DRILL_CODE,
+    OWNER,
+    SHELF_CODE,
+    TOKEN,
+    FakeKept,
+)
+
+WEB = "https://kept-public.example.invalid"
+KEY = b"test-secret-key-0123456789abcdef"
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("LABELYARD_KEPT_URL", BASE)
+    monkeypatch.setenv("LABELYARD_KEPT_TOKEN", TOKEN)
+    monkeypatch.setenv("LABELYARD_KEPT_TIMEOUT", "5.0")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def kept() -> Iterator[FakeKept]:
+    with respx.mock(assert_all_called=False) as router:
+        yield FakeKept(router)
+
+
+@pytest.fixture
+def store() -> SettingsStore:
+    return SettingsStore(SecretBox(KEY))
+
+
+def plugin(store: SettingsStore) -> KeptPlugin:
+    p = KeptPlugin()
+    p.bind(store)
+    return p
+
+
+class _Settings:
+    def __init__(self, values: dict[str, Any]) -> None:
+        self._values = values
+
+    def get(self, key: str) -> Any:
+        return self._values.get(key, "")
+
+
+# -- lookup lines -------------------------------------------------------------------------
+
+
+async def test_container_label_lines(kept: FakeKept, store: SettingsStore) -> None:
+    label = await plugin(store).lookup(BOX_CODE)
+    # Line 1 large, line 2 medium, line 3 small: the fields qr_three_lines draws in that order.
+    assert label.primary_id == "Box Cables (14 \u00d7 18 \u00d7 10 cm)"
+    assert label.title == "Acme Stackbox 14"
+    assert label.secondary == ("Kept 7KQ-4MZ",)
+    assert label.item_name == label.primary_id
+    assert OWNER not in repr(label)
+
+
+async def test_place_label_lines(kept: FakeKept, store: SettingsStore) -> None:
+    label = await plugin(store).lookup(SHELF_CODE)
+    assert label.primary_id == "Shelf 2"
+    assert label.title == "Garage"  # the path above the place; the place itself is left out
+    assert label.secondary == (f"Kept {SHELF_CODE[:3]}-{SHELF_CODE[3:]}",)
+
+
+async def test_thing_label_lines_show_the_place_path(kept: FakeKept, store: SettingsStore) -> None:
+    label = await plugin(store).lookup(DRILL_CODE)
+    assert label.primary_id == "Cordless Drill"
+    assert label.title == "Acme DR-18"
+    assert label.secondary == ("Garage \u203a Shelf 2",)
+
+
+async def test_the_lookup_maps_lines_with_the_registered_line_map(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    label = await plugin(store).lookup(BOX)
+    fields = line_map("container").apply(("a", "b", "c"))
+    assert set(fields) == {"primary_id", "title", "secondary"}
+    assert label.primary_id is not None and label.secondary
+
+
+# -- QR address ---------------------------------------------------------------------------
+
+
+async def test_qr_payload_uses_web_url_not_internal(kept: FakeKept, store: SettingsStore) -> None:
+    label = await plugin(store).lookup(BOX_CODE)
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    payload = links.qr_payload_for("kept", BOX_CODE, label, settings)
+    assert payload == f"{WEB}/l/{BOX_CODE}"
+    assert BASE not in (payload or "")
+
+
+async def test_no_web_url_means_no_qr_payload_error_fixed_text(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    label = await plugin(store).lookup(BOX_CODE)
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": ""})
+    printed = links.printed_label("kept", BOX_CODE, label, settings)
+    assert printed.qr_payload is None
+    with pytest.raises(ContentTypeDataMismatchError) as caught:
+        LayoutEngine().render(
+            62,
+            ContentType.QR_THREE_LINES,
+            printed,
+            orientation=LabelOrientation.ACROSS,
+            preset=QlLayoutPreset.COMPACT,
+        )
+    # The refusal names the missing field and nothing of Kept: no address, no code, no token.
+    assert "qr_payload" in str(caught.value)
+    for secret in (BASE, TOKEN, BOX_CODE):
+        assert secret not in str(caught.value)
+
+
+def test_other_apps_keep_the_internal_address_without_a_web_address() -> None:
+    label = LabelData(source_app="grocy", qr_payload="http://grocy.internal.example.invalid/p/1")
+    settings = _Settings({"integrations.grocy.url": "http://grocy.internal.example.invalid"})
+    assert links.qr_payload_for("grocy", "1", label, settings) == label.qr_payload
+
+
+# -- print defaults -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("identifier", "copies"), [(BOX_CODE, 2), (SHELF_CODE, 1), (DRILL_CODE, 1)]
+)
+async def test_defaults_per_kind(
+    kept: FakeKept, store: SettingsStore, identifier: str, copies: int
+) -> None:
+    defaults = (await plugin(store).lookup(identifier)).label_defaults
+    assert defaults is not None
+    assert defaults.model_dump() == {
+        "content_type": "qr_three_lines",
+        "layout_preset": "compact",
+        "orientation": "across",
+        "copies": copies,
+        "medium": "QL 62 mm continuous",
+    }
+
+
+async def test_container_defaults_two_copies_compact_across_qr_three_lines(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    d = (await plugin(store).lookup(BOX_CODE)).label_defaults
+    assert d is not None
+    assert (d.copies, d.layout_preset, d.orientation, d.content_type) == (
+        2,
+        "compact",
+        "across",
+        "qr_three_lines",
+    )
+
+
+async def test_place_and_thing_default_one_copy(kept: FakeKept, store: SettingsStore) -> None:
+    p = plugin(store)
+    for identifier in (SHELF_CODE, DRILL_CODE):
+        d = (await p.lookup(identifier)).label_defaults
+        assert d is not None
+        assert d.copies == 1
+
+
+async def test_label_defaults_follow_the_registry_settings(
+    kept: FakeKept, store: SettingsStore, async_session_factory: Any
+) -> None:
+    p = plugin(store)
+    async with async_session_factory() as session:
+        await store.set_many(
+            session,
+            {
+                "integrations.kept.label.container.copies": 3,
+                "integrations.kept.label.container.layout_preset": "standard",
+                "integrations.kept.label.thing.copies": 4,
+            },
+        )
+    box = (await p.lookup(BOX_CODE)).label_defaults
+    drill = (await p.lookup(DRILL_CODE)).label_defaults
+    shelf = (await p.lookup(SHELF_CODE)).label_defaults
+    assert box is not None and drill is not None and shelf is not None
+    assert (box.copies, box.layout_preset) == (3, "standard")
+    assert drill.copies == 4
+    assert shelf.copies == 1  # the other kinds keep their own defaults
+
+
+@pytest.mark.parametrize("copies", [0, 11, True, "2"])
+async def test_copies_setting_is_bounded(
+    store: SettingsStore, async_session_factory: Any, copies: object
+) -> None:
+    from app.settings_store import InvalidSettingValueError
+
+    async with async_session_factory() as session:
+        with pytest.raises(InvalidSettingValueError):
+            await store.set_many(session, {"integrations.kept.label.container.copies": copies})
+
+
+# -- structure at 62 mm -------------------------------------------------------------------
+
+
+def _bands(flags: list[bool], *, close: int = 6) -> int:
+    """The runs of dark rows; gaps of up to ``close`` rows (the dot of an i) do not split one."""
+    bands = 0
+    gap = close + 1
+    for on in flags:
+        if on:
+            bands += gap > close
+            gap = 0
+        else:
+            gap += 1
+    return bands
+
+
+def _render_62(label: LabelData) -> Image.Image:
+    d = label.label_defaults
+    assert d is not None
+    return LayoutEngine().render(
+        62,
+        ContentType(d.content_type),
+        label,
+        orientation=LabelOrientation(d.orientation),
+        preset=QlLayoutPreset(d.layout_preset),
+    )
+
+
+def _qr_boxes(image: Image.Image) -> list[tuple[str, int]]:
+    """Text and right edge (in label pixels) of every QR code read from the label."""
+    framed = Image.new("L", (image.width + 40, image.height + 40), 255)
+    framed.paste(image.convert("L"), (20, 20))
+    codes = zxingcpp.read_barcodes(framed, formats=zxingcpp.barcode_formats_from_str("QRCode"))
+    return [(c.text, max(c.position.top_right.x, c.position.bottom_right.x) - 20) for c in codes]
+
+
+async def test_container_label_renders_at_62mm_structurally(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    """QR left, three text boxes right: compared by structure, not pixel for pixel."""
+    found = await plugin(store).lookup(BOX_CODE)
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    # The agreed example of #173 (a short name, so no line is wrapped) on the looked-up label.
+    agreed = found.model_copy(
+        update=line_map("container").apply(
+            container_lines("BOX-022-001", "IKEA", "SAMLA 22 l", BOX_CODE)
+        )
+    )
+    image = _render_62(links.printed_label("kept", BOX_CODE, agreed, settings))
+    assert image.width == 696  # the 62 mm roll across: every dot of the head
+    ((text, qr_right),) = _qr_boxes(image)
+    assert text == f"{WEB}/l/{BOX_CODE}"
+    dark = image.convert("L").point(lambda v: 255 if v < 128 else 0)
+
+    def rows(x_from: int, x_to: int) -> list[bool]:
+        """Per pixel row: is any pixel between the two columns dark?"""
+        return [
+            dark.crop((x_from, y, x_to, y + 1)).getbbox() is not None for y in range(image.height)
+        ]
+
+    assert _bands(rows(qr_right + 2, image.width)) == 3  # one box per line
+    assert _bands(rows(0, qr_right)) == 1  # the code is one block, left of the text
+
+
+async def test_the_looked_up_container_label_prints_with_its_code(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    found = await plugin(store).lookup(BOX_CODE)
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    image = _render_62(links.printed_label("kept", BOX_CODE, found, settings))
+    assert [t for t, _ in _qr_boxes(image)] == [f"{WEB}/l/{BOX_CODE}"]

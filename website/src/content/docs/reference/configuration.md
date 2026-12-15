@@ -247,7 +247,7 @@ Also set in the web UI; a value set here wins and locks the field there.
 
 Default: empty
 
-Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and printed codes keep the base address. http or https, no user name or password, no query or fragment.
+Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and no Kept label is printed, because its QR code is this address (the hub never prints the base address, which is often internal and does not open on a phone). http or https, no user name or password, no query or fragment.
 
 Also set in the web UI; a value set here wins and locks the field there.
 

@@ -23,10 +23,26 @@ LayoutEngine, NOT here.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.spool_swatch import SpoolSwatch
+
+
+class LabelDefaults(BaseModel):
+    """How an integration wants one of its items printed (Kept, 1.9.0 P4, #173).
+
+    The values are runtime settings, so there is one rule on the server and the client holds no
+    copy. ``medium`` names the roll the defaults were agreed on.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    content_type: str
+    layout_preset: str
+    orientation: str
+    copies: int
+    medium: str
 
 
 class LabelData(BaseModel):
@@ -58,3 +74,12 @@ class LabelData(BaseModel):
 
     swatch: SpoolSwatch | None = None
     """Spoolman spool data of the swatch label (#346); required by spool_swatch only."""
+
+    item_name: str | None = Field(default=None, exclude=True)
+    """The item's own name when the label's lines show something else (Kept: line 1 is the name,
+    but ``title`` is line 2). The lookup answers it as ``name``. Left out of every dump, so
+    no job payload or snapshot stores it."""
+
+    label_defaults: LabelDefaults | None = Field(default=None, exclude=True)
+    """How the integration wants this item printed; the lookup route answers it as
+    ``extra["label_defaults"]``. Left out of every dump: not part of a printed or stored label."""

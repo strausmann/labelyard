@@ -38,6 +38,8 @@ from app.settings_store.registry import (
     INBOX_INT_RANGES,
     INBOX_WARNING_KEY,
     INTEGRATIONS,
+    KEPT_LABEL_COPIES_RANGE,
+    KEPT_LABEL_KINDS,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -109,6 +111,7 @@ _SPOOLMAN_USERNAME_KEY = "integrations.spoolman.username"
 _SPOOLMAN_SENT_SECRET_KEYS = frozenset({SPOOLMAN_PASSWORD_KEY, SPOOLMAN_HEADER_VALUE_KEY})
 
 _SHEET_CAP_KEYS = frozenset({"sheets.max_active", "sheets.max_active_per_type"})
+KEPT_COPIES_KEYS = frozenset(f"integrations.kept.label.{kind}.copies" for kind in KEPT_LABEL_KINDS)
 
 
 def _validate(d: SettingDef, value: Any) -> Any:
@@ -139,6 +142,12 @@ def _validate(d: SettingDef, value: Any) -> Any:
             low, high = (INBOX_INT_RANGES | IMAGE_INT_RANGES)[d.key]
             if not low <= value <= high:
                 raise bad(f"must be between {low} and {high}")
+        if d.key in KEPT_COPIES_KEYS and not (
+            KEPT_LABEL_COPIES_RANGE[0] <= value <= KEPT_LABEL_COPIES_RANGE[1]
+        ):
+            raise bad(
+                f"must be between {KEPT_LABEL_COPIES_RANGE[0]} and {KEPT_LABEL_COPIES_RANGE[1]}"
+            )
         return value
     if kind == "float":
         if isinstance(value, bool) or not isinstance(value, int | float):

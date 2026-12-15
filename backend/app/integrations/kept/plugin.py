@@ -47,10 +47,18 @@ from app.integrations.kept.codes import (
     parse_reference,
     printed_code,
 )
+from app.integrations.kept.lines import (
+    Kind,
+    container_lines,
+    line_map,
+    place_lines,
+    thing_lines,
+)
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, LabelDefaults
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
+from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
 
 _UUID: Final = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
@@ -97,6 +105,10 @@ class _Item:
     @property
     def title(self) -> str:
         return _text(self.page.get("name")) or "Unnamed"
+
+
+def _label_kind(kind: str) -> Kind:
+    return "place" if kind == "place" else "container" if kind == "container" else "thing"
 
 
 def _obj(value: object) -> Mapping[str, Any]:
@@ -311,17 +323,50 @@ class KeptPlugin(StoreBoundPlugin):
     # -- lookup -------------------------------------------------------------------------
 
     async def lookup(self, identifier: str) -> LabelData:
-        """The label data of the item: name, its code as printed and the item's own address.
+        """The label of the item: three lines, the item's ``/l/<code>`` address and its defaults.
 
-        The QR address is the item's ``/l/<code>`` page under the configured address; the lookup
-        route and the print paths move it onto the web address (ADR 0033).
+        Line 1 is the name, line 2 brand and model (a place: its path), line 3 ``Kept <code>``
+        (a thing: where it is); :func:`line_map` names the label field of each. The QR address is
+        built under the configured address here; the lookup route and the print paths move it
+        onto the web address (ADR 0033), and without a web address there is no code to print.
         """
         item = await self._item(identifier)
+        page = item.page
+        kind = _label_kind(item.kind)
+        place_path = _path(page.get("path"), own_id=item.id)
+        if kind == "place":
+            lines = place_lines(item.title, place_path, item.code)
+        else:
+            brand = _text(_obj(page.get("brand")).get("name"))
+            model = _text(page.get("model"))
+            if kind == "container":
+                lines = container_lines(item.title, brand, model, item.code)
+            else:
+                brand_model = " ".join(part for part in (brand, model) if part)
+                lines = thing_lines(item.title, brand_model, place_path, item.code)
+        fields = line_map(kind).apply(lines)
         return LabelData(
             source_app="kept",
-            title=item.title,
-            primary_id=printed_code(item.code) if item.code else None,
             qr_payload=_link(item.base, item.kind, item.id, item.code),
+            item_name=item.title,
+            label_defaults=self._label_defaults(kind),
+            **fields,
+        )
+
+    def _label_defaults(self, kind: Kind) -> LabelDefaults:
+        """The print format of ``kind`` from the settings: one rule, no copy in the client."""
+        store = self._store
+
+        def setting(field: str) -> Any:
+            key = kept_label_key(kind, field)
+            return store.get(key) if store is not None else SETTINGS[key].default
+
+        return LabelDefaults(
+            content_type=str(setting("content_type")),
+            layout_preset=str(setting("layout_preset")),
+            orientation=str(setting("orientation")),
+            copies=int(setting("copies")),
+            medium=KEPT_LABEL_MEDIUM,
         )
 
     # -- details ------------------------------------------------------------------------

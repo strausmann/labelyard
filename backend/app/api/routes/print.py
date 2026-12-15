@@ -304,7 +304,7 @@ async def render_preview(
         title=body.data.title or (found.title if found else None),
         qr_payload=qr_payload,
         source_app="preview",
-        secondary=body.data.secondary,
+        secondary=body.data.secondary or (found.secondary if found else ()),
         items=body.data.items,
         swatch=body.data.swatch or (found.swatch if found else None),
     )

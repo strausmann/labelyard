@@ -9,7 +9,7 @@ description: Labelyard mit der Hausinventur Kept verbinden, um Kisten, Orte und 
 
 1. Leg in Kept ein persönliches Token mit dem Bereich **read** an.
 2. Öffne in Labelyard **Einstellungen > Integrationen > Kept**, trag die Adresse von Kept ein, so wie du sie im Browser öffnest (zum Beispiel `https://kept.example.invalid`), dazu das Token, und teste die Verbindung. Oder setz `LABELYARD_KEPT_URL` und `LABELYARD_KEPT_TOKEN`.
-3. Optional: Trag die **Öffentliche Webadresse** von Kept ein, die Adresse, die Leute öffnen und scannen. Der QR-Code eines Kept-Etiketts ist `<öffentliche Webadresse>/l/<Code>`, ein Telefon, das ihn scannt, öffnet also den Eintrag in Kept. Siehe [Öffentliche Webadresse](/de/integrations/#öffentliche-webadresse).
+3. Trag die **Öffentliche Webadresse** von Kept ein, die Adresse, die Leute öffnen und scannen. Der QR-Code eines Kept-Etiketts ist `<öffentliche Webadresse>/l/<Code>`, ein Telefon, das ihn scannt, öffnet also den Eintrag in Kept. Ohne sie wird kein Kept-Etikett gedruckt: Der Hub druckt nie die Basisadresse, die oft intern ist und auf dem Telefon nicht aufgeht. Siehe [Öffentliche Webadresse](/de/integrations/#öffentliche-webadresse).
 
 Das Token gehört zu der Adresse, mit der es gespeichert wurde: Ändert sich die Adresse, gib das Token neu ein. Es wird nie angezeigt, protokolliert oder in einen Fehler geschrieben.
 
@@ -40,6 +40,24 @@ Eine Trefferzeile zeigt Art, Name, Ortspfad, Schlagwörter und Zustand. Marke un
 Kept zeigt, wem ein Ding gehört oder wer es geliehen hat. Labelyard liest das nicht: Kein Personenname erreicht den Hub.
 
 Aus einem Skript löst `GET /api/v1/lookup/kept/{id}` einen Eintrag auf und `GET /api/v1/lookup/kept?q=…` listet oder sucht. Siehe die [API-Referenz](/de/developers/api/).
+
+## Die Etiketten
+
+Alle drei Arten drucken auf der QL-Endlosrolle mit 62 mm, im Layout `compact` und mit dem Inhaltstyp **QR-Code mit drei Zeilen**, etwa 62 × 17 mm.
+
+| Art | Zeile 1 (groß) | Zeile 2 (mittel) | Zeile 3 (klein) | Kopien |
+|---|---|---|---|---|
+| **Behälter** | Der Name | Marke und Modell. Ein führendes „Box " und eine Größe in Klammern wie „(14 × 18 × 10 cm)" entfallen. | `Kept 7KQ-4MZ` | 2 |
+| **Ort** | Der Name | Der Pfad des Orts | `Kept 3PD-8RX` | 1 |
+| **Ding** | Der Name | Marke und Modell | Wo es liegt (der Ortspfad) | 1 |
+
+Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Behälteretikett mit Absicht: Kisten wandern, und der QR-Code öffnet immer den aktuellen Ort in Kept. Ein Ding zeigt seinen Ort, weil man danach sucht.
+
+Format und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.content_type`, `.layout_preset`, `.orientation`, `.copies`); der Druckdialog startet damit, die Kopien änderst du dort.
+
+Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken" an.
+
+Ein API-Schlüssel von Labelyard erlaubt standardmäßig 60 Anfragen pro Minute, und ein Druckaufruf ist eine Anfrage. Ein Massendruck von Kept-Etiketten aus einem Skript bleibt unter diesem Limit oder nimmt einen Schlüssel mit höherem (siehe [API-Schlüssel](/de/admin/api-keys/)).
 
 ## Drucken aus Kept über die API
 

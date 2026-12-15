@@ -144,10 +144,13 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
     if data.swatch is not None:
         # #346: the swatch label's data; the client sends it back as ``data.swatch``.
         extra["swatch"] = data.swatch.model_dump(mode="json")
+    if data.label_defaults is not None:
+        # The print format the integration wants for this item (Kept): one rule on the server.
+        extra["label_defaults"] = data.label_defaults.model_dump(mode="json")
     return LookupResult(
         app=app,
         id=entity_id,
-        name=data.title,
+        name=data.item_name or data.title,
         url=None,  # set by the route from the web address (``_public_link``)
         extra=extra,
     )

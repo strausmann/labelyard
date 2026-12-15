@@ -247,7 +247,7 @@ Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sper
 
 Standard: leer
 
-Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link, gedruckte Codes behalten die Basisadresse. http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.
+Öffentliche Adresse von Kept, die Menschen öffnen, zum Beispiel `https://kept.example.com`. Links in der Weboberfläche und die QR-Codes, die für Kept-Einträge gedruckt werden, nutzen sie (`<Adresse>/l/<Code>`); leer: kein Link und kein Kept-Etikett, denn sein QR-Code ist genau diese Adresse (die Basisadresse, oft intern und auf dem Handy nicht erreichbar, druckt der Hub nie). http oder https, ohne Benutzername und Passwort, ohne Abfrage und Fragment.
 
 Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
 

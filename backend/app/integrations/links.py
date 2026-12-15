@@ -26,7 +26,7 @@ import copy
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 from urllib.parse import unquote, urlsplit
 
 from app.integrations.urls import STRIP_API, base_url
@@ -64,6 +64,13 @@ def bind_settings(settings: SettingsLike | None) -> SettingsLike | None:
 def bound_settings() -> SettingsLike | None:
     """The settings bound at startup, or ``None``: no web address, payloads stay as they are."""
     return _bound
+
+
+#: Apps whose printed code is the item's page under the web address and nothing else. Without a
+#: web address there is no code to print (the label is refused as lacking its QR payload), where
+#: the other apps keep printing the address the hub reaches them on. Kept's address is its own
+#: label link, and Kept's scanner opens it on a phone, where an internal address does not work.
+WEB_ADDRESS_ONLY_APPS: Final = frozenset({"kept"})
 
 
 def web_url_key(name: str) -> str:
@@ -179,6 +186,8 @@ def qr_payload_for(
     if payload is None:
         return None
     rebased = web_link_for(app, payload, settings)
+    if rebased is None and app in WEB_ADDRESS_ONLY_APPS:
+        return None
     return payload if rebased is None else rebased
 
 

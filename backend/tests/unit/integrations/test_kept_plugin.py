@@ -119,8 +119,10 @@ async def test_classifies_container_place_thing(kept: FakeKept) -> None:
 async def test_lookup_by_short_code_link_and_thing_id(kept: FakeKept, identifier: str) -> None:
     label = await plugin().lookup(identifier)
     assert label.source_app == "kept"
-    assert label.title == "Box Cables (14 \u00d7 18 \u00d7 10 cm)"
-    assert label.primary_id == "7KQ-4MZ"
+    # Line 1 of the label is the name, line 3 the code (the line rules: test_kept_lines.py).
+    assert label.primary_id == "Box Cables (14 \u00d7 18 \u00d7 10 cm)"
+    assert label.item_name == label.primary_id
+    assert label.secondary == ("Kept 7KQ-4MZ",)
     # The QR address is the item's /l/ address under the configured address (the route rebases
     # it onto the web address, ADR 0033).
     assert label.qr_payload == f"{BASE}/l/{BOX_CODE}"
@@ -130,14 +132,15 @@ async def test_lookup_of_a_place_by_code_and_by_id(kept: FakeKept) -> None:
     by_code = await plugin().lookup(SHELF_CODE)
     by_id = await plugin().lookup(f"place:{PLACE_SHELF}")
     assert by_code == by_id
-    assert by_code.title == "Shelf 2"
+    assert by_code.primary_id == "Shelf 2"
     assert by_code.qr_payload == f"{BASE}/l/{SHELF_CODE}"
-    assert (await plugin().lookup(f"/p/{PLACE_GARAGE}")).primary_id == "5NP-Q2R"
+    assert (await plugin().lookup(f"/p/{PLACE_GARAGE}")).secondary == ("Kept 5NP-Q2R",)
 
 
 async def test_lookup_of_a_thing_without_code_links_by_id(kept: FakeKept) -> None:
     label = await plugin().lookup(PENDING)
-    assert label.primary_id is None
+    assert label.primary_id == "Fresh Thing"
+    assert not any(line.startswith("Kept ") for line in label.secondary)
     assert label.qr_payload == f"{BASE}/t/{PENDING}"
 
 
@@ -502,7 +505,7 @@ async def test_inbox_refresh_uses_the_kept_lookup_and_snapshot_has_no_owner_name
     finally:
         IntegrationRegistry.clear()
     assert label.source_app == "kept"
-    assert label.title == "Box Cables (14 \u00d7 18 \u00d7 10 cm)"
+    assert label.primary_id == "Box Cables (14 \u00d7 18 \u00d7 10 cm)"
     snapshot = to_snapshot(label.model_dump(mode="json"))
     dumped = snapshot.model_dump_json()
     assert OWNER not in dumped and "Canary" not in dumped
@@ -568,7 +571,7 @@ async def test_a_remembered_item_that_is_gone_falls_back_to_the_search(kept: Fak
     moved = kept.things.pop(DRILL)
     new_id = "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a99"
     kept.things[new_id] = {**moved, "id": new_id}
-    assert (await p.lookup(DRILL_CODE)).title == "Cordless Drill"
+    assert (await p.lookup(DRILL_CODE)).primary_id == "Cordless Drill"
 
 
 async def test_memo_cleared_when_address_changes(
@@ -643,7 +646,7 @@ async def test_a_remembered_code_that_now_names_another_item_is_searched_again(
         "shortCode": DRILL_CODE,
         "name": "Merged",
     }
-    assert (await p.lookup(DRILL_CODE)).title == "Merged"
+    assert (await p.lookup(DRILL_CODE)).primary_id == "Merged"
 
 
 async def test_the_memo_evicts_the_least_recently_used_code(kept: FakeKept) -> None:

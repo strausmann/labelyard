@@ -9,7 +9,7 @@ description: Connect Labelyard to the Kept home inventory to find its boxes, pla
 
 1. In Kept, create a personal token with the scope **read**.
 2. In Labelyard, open **Settings > Integrations > Kept**, enter the Kept address as you open it in the browser (for example `https://kept.example.invalid`) and the token, and test the connection. Or set `LABELYARD_KEPT_URL` and `LABELYARD_KEPT_TOKEN`.
-3. Optional: enter the **Public web address** of Kept, the address people open and scan. The QR code of a Kept label is `<public web address>/l/<code>`, so a phone that scans it opens the item in Kept. See [Public web address](/integrations/#public-web-address).
+3. Enter the **Public web address** of Kept, the address people open and scan. The QR code of a Kept label is `<public web address>/l/<code>`, so a phone that scans it opens the item in Kept. Without it no Kept label is printed: the hub never prints the base address, which is often internal and does not open on a phone. See [Public web address](/integrations/#public-web-address).
 
 The token belongs to the address it was saved with: when you change the address, enter the token again. It is never shown, logged or put in an error.
 
@@ -40,6 +40,24 @@ A search result row shows the kind, name, place path, tags and state. The brand 
 Kept shows who owns or has borrowed a thing. Labelyard does not read that: no person's name reaches the hub.
 
 From a script, `GET /api/v1/lookup/kept/{id}` resolves an item and `GET /api/v1/lookup/kept?q=…` lists or searches. See the [API reference](/developers/api/).
+
+## The labels
+
+All three kinds print on the QL 62 mm continuous roll with the `compact` layout and the content type **QR code with three lines**, about 62 × 17 mm.
+
+| Kind | Line 1 (large) | Line 2 (medium) | Line 3 (small) | Copies |
+|---|---|---|---|---|
+| **Container** | The name | Brand and model. A leading "Box " and a size in brackets such as "(14 × 18 × 10 cm)" are dropped. | `Kept 7KQ-4MZ` | 2 |
+| **Place** | The name | The path of the place | `Kept 3PD-8RX` | 1 |
+| **Thing** | The name | Brand and model | Where it is (the place path) | 1 |
+
+A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because where it is is what people look for.
+
+Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`); the print dialog starts from them and you can change the copies there.
+
+Labelyard never marks a label as printed in Kept, so Kept still offers the item under "print unprinted".
+
+A Labelyard API key allows 60 requests per minute by default, and one print call is one request. A bulk run of Kept labels from a script stays under that limit or uses a key with a higher one (see [API keys](/admin/api-keys/)).
 
 ## Printing from Kept through the API
 
