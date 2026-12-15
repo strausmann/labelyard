@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.images import cache as cache_module
 from app.images import service as service_module
 from app.images.cache import NEGATIVE_MAX, ImageCache, PurgeResult
 from app.images.errors import (
@@ -30,7 +31,7 @@ from app.images.errors import (
     ImageUpstreamFailed,
 )
 from app.images.fetch import FetchedImage, NotModified
-from app.images.service import REVALIDATE_AFTER_S, ImageService
+from app.images.service import APP_FAILING_S, REVALIDATE_AFTER_S, ImageService
 from app.images.source import Generated, ImageSource, ImageTarget, UpstreamImage
 from app.integrations.registry import IntegrationNotFoundError
 from app.integrations.snipeit.plugin import SnipeITPlugin
@@ -726,13 +727,16 @@ async def test_stale_copy_served_when_revalidation_fails(
     clock.advance(REVALIDATE_AFTER_S + 1)
     fetch.result = ImageUpstreamFailed()
     assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    clock.advance(APP_FAILING_S + 1)
     fetch.result = RuntimeError("canary")  # any non-picture failure, too
     assert (await service.image("fakeapp", "1", "thumb")).data == first.data
-    # a refusal or a vanished picture still wins over the stale copy
+    # a refusal or a vanished picture still wins over the stale copy (once the app is asked again)
+    clock.advance(APP_FAILING_S + 1)
     fetch.result = ImageRefused(ImageRefusedReason.SVG)
     with pytest.raises(ImageRefused):
         await service.image("fakeapp", "1", "thumb")
     # and without a copy a failure stays a failure
+    clock.advance(APP_FAILING_S + 1)
     fetch.result = ImageUpstreamFailed()
     with pytest.raises(ImageUpstreamFailed):
         await service.image("fakeapp", "2", "thumb")
@@ -751,3 +755,139 @@ async def test_unregistered_plugin_is_not_found(tmp_path: Path) -> None:
 def test_cache_clock_is_public(tmp_path: Path) -> None:
     clock = Clock()
     assert make_cache(tmp_path / "c", clock).clock is clock
+
+
+# --- review round 2: N1 / N2 / O1 ---------------------------------------------------------
+
+
+def _bytes_on_disk(cache: ImageCache, app: str) -> int:
+    return sum(p.stat().st_size for p in (cache.root / app).iterdir() if p.is_file())
+
+
+def test_purge_of_one_integration_keeps_the_others_indexed(tmp_path: Path) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "1")
+    put(cache, "grocy", "1")
+    scans = 0
+    real = cache._scan
+
+    def counting() -> Any:
+        nonlocal scans
+        scans += 1
+        return real()
+
+    cache._scan = counting  # type: ignore[method-assign]
+    cache.purge("snipeit")
+    assert cache.get("grocy", "1", "thumb", "k1") is not None
+    put(cache, "snipeit", "2")
+    put(cache, "grocy", "2")
+    assert scans == 0  # no rebuild of the whole index for one integration's purge
+    assert cache._app_bytes["snipeit"] == _bytes_on_disk(cache, "snipeit")
+    assert cache._app_bytes["grocy"] == _bytes_on_disk(cache, "grocy")
+
+
+def test_a_file_that_would_not_go_stays_indexed_after_purge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "stubborn")
+    stubborn = hashlib.sha256(b"stubborn").hexdigest()[:32]
+    real_unlink = Path.unlink
+
+    def failing(self: Path, *args: Any, **kwargs: Any) -> None:
+        if self.name.startswith(stubborn) and self.suffix == ".webp":
+            raise OSError("no")
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", failing)
+    cache.purge("snipeit")
+    assert cache._app_bytes["snipeit"] == _bytes_on_disk(cache, "snipeit") > 0
+
+
+def test_eviction_does_not_sort_per_put(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock, budget=100_000, share=10)  # share: ~10 kB
+    for n in range(15):  # past the share: every further put evicts
+        put(cache, "snipeit", f"s{n}")
+        clock.advance(1)
+    sorts = 0
+    real_sorted = sorted
+
+    def counting_sorted(*a: Any, **k: Any) -> Any:
+        nonlocal sorts
+        sorts += 1
+        return real_sorted(*a, **k)
+
+    monkeypatch.setattr(cache_module, "sorted", counting_sorted, raising=False)
+    for n in range(50):
+        put(cache, "snipeit", f"t{n}")
+        clock.advance(1)
+    assert sorts == 0
+    # the oldest went first: the earliest of the new ones is gone, the newest is there
+    assert cache.get("snipeit", "t49", "thumb", "k1") is not None
+    assert cache.get("snipeit", "s0", "thumb", "k1") is None
+
+
+def test_a_get_moves_an_entry_to_the_back_of_the_line(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock, budget=3_900)
+    for ident in ("a", "b", "c"):
+        put(cache, "snipeit", ident)
+        clock.advance(1)
+    cache.get("snipeit", "a", "thumb", "k1")  # a is now the newest
+    clock.advance(1)
+    put(cache, "snipeit", "d")
+    assert cache.get("snipeit", "b", "thumb", "k1") is None
+    assert cache.get("snipeit", "a", "thumb", "k1") is not None
+
+
+@pytest.mark.asyncio
+async def test_failing_app_is_remembered_for_a_minute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    first = await service.image("fakeapp", "1", "thumb")
+    clock.advance(REVALIDATE_AFTER_S + 1)
+    fetch.result = ImageUpstreamFailed()
+    assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    calls = len(fetch.calls)
+    # inside the window: no upstream call, the stale copy at once, a 502 at once without one
+    assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "2", "thumb")
+    assert len(fetch.calls) == calls
+    clock.advance(APP_FAILING_S + 1)
+    fetch.result = NotModified()
+    assert (await service.image("fakeapp", "1", "thumb")).data == first.data
+    assert len(fetch.calls) == calls + 1  # asked again once the window is over
+    fetch.result = fetched()
+    assert (await service.image("fakeapp", "2", "thumb")).data  # and it works again
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_does_not_mark_the_app_as_failing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(ImageRefused(ImageRefusedReason.SVG))
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    with pytest.raises(ImageRefused):
+        await service.image("fakeapp", "1", "thumb")
+    fetch.result = fetched()
+    assert (await service.image("fakeapp", "2", "thumb")).data  # another item still fetched
+
+
+@pytest.mark.asyncio
+async def test_an_unexpected_failure_marks_the_app_as_failing_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(RuntimeError("canary"))
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "1", "thumb")
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "2", "thumb")
+    assert len(fetch.calls) == 1

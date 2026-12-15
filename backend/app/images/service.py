@@ -46,6 +46,11 @@ IMAGE_DEADLINE_S: Final[float] = 15.0
 """One deadline over a picture's whole upstream work: waiting for the gate, asking the plugin
 where the picture is, fetching it (the fetch itself has its own 10 s total)."""
 
+APP_FAILING_S: Final = 60.0
+"""After a failed check or fetch the app is not asked again for this long: stale copies are
+served at once and a missing picture answers 502 at once, so a hanging app does not make
+every request wait for the deadline."""
+
 REVALIDATE_AFTER_S: Final = 3600.0
 """A cached picture this young is served without asking the app; older ones are revalidated
 with the stored ETag (a 304 keeps the copy)."""
@@ -76,6 +81,7 @@ class ImageService:
         self._clock = clock or cache.clock
         self._flights: dict[tuple[str, str, str], asyncio.Task[ServedImage]] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
+        self._failing: dict[str, float] = {}  # app -> until
 
     def _slot(self, app: str) -> asyncio.Semaphore:
         slot = self._slots.get(app)
@@ -127,14 +133,19 @@ class ImageService:
             cached = await self._cached(app, identifier, size, base_key)
             if cached is not None and self._clock() - cached.stored_at < REVALIDATE_AFTER_S:
                 return ServedImage.of(cached.data, cached.content_type)
+        if self._failing.get(app, 0.0) > self._clock():
+            return self._stale_or_raise(app, cached)  # the app is failing: do not wait for it
         try:
-            return await BatchDeadline(IMAGE_DEADLINE_S).run(
+            served = await BatchDeadline(IMAGE_DEADLINE_S).run(
                 self._upstream(app, identifier, size, plugin, target, base_key, cached)
             )
+            self._failing.pop(app, None)
+            return served
         except ImageRefused as exc:
             self.cache.note_refused(app, identifier, exc.reason.value)
             raise
         except ImageUpstreamFailed:
+            self._failing[app] = self._clock() + APP_FAILING_S
             return self._stale_or_raise(app, cached)
         except ImageError:
             raise
@@ -146,6 +157,7 @@ class ImageService:
         except Exception as exc:
             # The class name only: the text of an upstream error can carry its address.
             _log.warning("image for %s failed (%s)", app, type(exc).__name__)
+            self._failing[app] = self._clock() + APP_FAILING_S
             return self._stale_or_raise(app, cached)
 
     @staticmethod

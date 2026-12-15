@@ -27,6 +27,7 @@ import logging
 import os
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -104,7 +105,7 @@ class ImageCache:
         # (app, id) -> (until, MISSING or the reason a picture was refused); loop thread only
         self._negative: dict[tuple[str, str], tuple[float, str]] = {}
         self._lock = threading.RLock()
-        self._index: dict[Path, _Entry] | None = None  # data path -> entry; None = rescan
+        self._apps: dict[str, OrderedDict[Path, _Entry]] | None = None  # None = not built yet
         self._app_bytes: dict[str, int] = {}
         self._total = 0
         self._last_prune = float("-inf")
@@ -150,19 +151,21 @@ class ImageCache:
                 )
         return found
 
-    def _indexed(self) -> dict[Path, _Entry]:
-        if self._index is None:
-            self._index = {}
+    def _indexed(self) -> dict[str, OrderedDict[Path, _Entry]]:
+        """Per integration, its entries from least to most recently used."""
+        if self._apps is None:
+            self._apps = {}
             self._app_bytes = {}
             self._total = 0
-            for entry in self._scan():
+            for entry in sorted(self._scan(), key=_by_use):  # once, when the index is built
                 self._add(entry)
-        return self._index
+        return self._apps
 
     def _add(self, entry: _Entry) -> None:
-        assert self._index is not None
-        self._discount(self._index.get(entry.data_path))
-        self._index[entry.data_path] = entry
+        assert self._apps is not None
+        mine = self._apps.setdefault(entry.app, OrderedDict())
+        self._discount(mine.pop(entry.data_path, None))
+        mine[entry.data_path] = entry  # the back of the line: the newest use
         self._app_bytes[entry.app] = self._app_bytes.get(entry.app, 0) + entry.size
         self._total += entry.size
 
@@ -171,6 +174,12 @@ class ImageCache:
             self._app_bytes[entry.app] = self._app_bytes.get(entry.app, 0) - entry.size
             self._total -= entry.size
 
+    def _forget(self, entry: _Entry) -> None:
+        mine = self._apps.get(entry.app) if self._apps is not None else None
+        if mine is not None and entry.data_path in mine:
+            del mine[entry.data_path]
+            self._discount(entry)
+
     def _remove(self, entry: _Entry) -> None:
         """Delete an entry's files and forget it."""
         for path in (entry.meta_path, entry.data_path):
@@ -178,8 +187,7 @@ class ImageCache:
                 path.unlink(missing_ok=True)
             except OSError:
                 _log.warning("image cache: an entry could not be removed")
-        if self._index is not None and self._index.pop(entry.data_path, None) is not None:
-            self._discount(entry)
+        self._forget(entry)
 
     # -- reading ---------------------------------------------------------------------
 
@@ -194,7 +202,7 @@ class ImageCache:
             return None
         data_path = directory / f"{stem}.{ext}"
         with self._lock:
-            entry = self._indexed().get(data_path)
+            entry = (self._indexed().get(app) or OrderedDict()).get(data_path)
             if entry is None:
                 return None
             now = self.clock()
@@ -208,6 +216,7 @@ class ImageCache:
             except OSError:
                 return None
             entry.last_used = now
+            self._apps[app].move_to_end(data_path)  # type: ignore[index]
             with contextlib.suppress(OSError):  # served anyway; only the on-disk use is stale
                 os.utime(data_path, (now, now))
         etag, last_modified, stored = (
@@ -253,7 +262,9 @@ class ImageCache:
             now = self.clock()
             for other in _ALL_EXTENSIONS:
                 if other != ext:
-                    old = self._index.get(directory / f"{stem}.{other}") if self._index else None
+                    old = (self._indexed().get(app) or OrderedDict()).get(
+                        directory / f"{stem}.{other}"
+                    )
                     if old is not None:
                         self._remove(old)
                     else:
@@ -350,27 +361,28 @@ class ImageCache:
             self._evict_locked(force_prune=True)
 
     def _evict_locked(self, *, force_prune: bool = False) -> None:
-        assert self._index is not None
+        apps = self._indexed()
         now = self.clock()
         ttl = _value(self._ttl)
         budget = _value(self._budget)
         share = budget * _value(self._share) / 100.0
         if force_prune or now - self._last_prune >= _PRUNE_EVERY_S:
             self._last_prune = now
-            for entry in [e for e in self._index.values() if now - e.last_used > ttl]:
-                self._remove(entry)
-        for app, held in [(a, b) for a, b in self._app_bytes.items() if b > share]:
-            mine = sorted((e for e in self._index.values() if e.app == app), key=_by_use)
-            for entry in mine:
-                if held <= share:
-                    break
-                held -= entry.size
-                self._remove(entry)
-        if self._total > budget:
-            for entry in sorted(self._index.values(), key=_by_use):
-                if self._total <= budget:
-                    break
-                self._remove(entry)
+            for mine in apps.values():  # each line is oldest first: stop at the first young one
+                while mine:
+                    oldest = next(iter(mine.values()))
+                    if now - oldest.last_used <= ttl:
+                        break
+                    self._remove(oldest)
+        for app, mine in apps.items():
+            while mine and self._app_bytes.get(app, 0) > share:
+                self._remove(next(iter(mine.values())))
+        while self._total > budget:
+            lines = [m for m in apps.values() if m]
+            if not lines:
+                break
+            oldest_line = min(lines, key=lambda m: next(iter(m.values())).last_used)
+            self._remove(next(iter(oldest_line.values())))
 
     # -- purge -----------------------------------------------------------------------
 
@@ -393,7 +405,23 @@ class ImageCache:
                     removed += 1
                 except OSError:
                     failed += 1
-            self._index = None  # rebuilt from disk the next time it is needed
+            if self._apps is not None:
+                # Only this integration's entries leave the index; a file that would not go
+                # stays indexed, so the counters keep matching the disk.
+                for entry in list(self._apps.get(app, {}).values()):
+                    if not entry.data_path.exists():
+                        self._forget(entry)
+                        continue
+                    try:  # what is left of it: the picture, perhaps without its metadata
+                        left = entry.data_path.stat().st_size
+                        if entry.meta_path.exists():
+                            left += entry.meta_path.stat().st_size
+                    except OSError:
+                        self._forget(entry)
+                        continue
+                    self._forget(entry)
+                    entry.size = left
+                    self._add(entry)
         if failed:
             _log.warning("image cache purge for %s left %d file(s) behind", app, failed)
         return PurgeResult(removed, failed)
