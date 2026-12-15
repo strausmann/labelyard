@@ -28,6 +28,8 @@ import { useDebounced } from "../sheets/print/useDebounced";
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { NO_SHEET_REQUEST, useInboxSheetPreview, usePrintInboxSheet, type InboxLine, type InboxSheetPrintResponse, type InboxSheetRequest } from "./api";
 import { useIsWide } from "./useIsWide";
+import { candidatesOf } from "../../api/errorDetail";
+import { CandidateList } from "../lookup/CandidateList";
 
 /** A worst-case preview takes seconds to render on the server, so it is asked for only once the choices have settled. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -346,6 +348,11 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                       <b>{nameOf(line)}</b>
                       <br />
                       <span className="text-small text-ink-2">{reasonText(n.inbox_item_id, n.reason)}</span>
+                      {n.reason === "app-lookup-ambiguous" && (
+                        <span className="mt-1 flex flex-col gap-1 text-small">
+                          <CandidateList {...candidatesOf(n.detail)} />
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 rounded-r2 border border-warn px-1.5 text-small tabular-nums">{plural(line?.copies ?? 1, { one: "# label", other: "# labels" })}</span>
                   </li>

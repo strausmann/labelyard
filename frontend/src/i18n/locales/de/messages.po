@@ -1572,7 +1572,7 @@ msgstr "Ein Eintrag"
 msgid "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 msgstr "Ein Eintrag ist in seiner App nicht mehr vorhanden und lässt sich nicht drucken. Nimm ihn aus dem Druck-Eingang und versuche es noch einmal."
 
-#: src/features/lookup/ItemView.tsx
+#: src/features/lookup/CandidateList.tsx
 msgid "and {more} more"
 msgstr "und {more} weitere"
 

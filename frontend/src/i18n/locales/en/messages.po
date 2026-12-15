@@ -1572,7 +1572,7 @@ msgstr "An item"
 msgid "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 msgstr "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 
-#: src/features/lookup/ItemView.tsx
+#: src/features/lookup/CandidateList.tsx
 msgid "and {more} more"
 msgstr "and {more} more"
 

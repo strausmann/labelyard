@@ -72,6 +72,7 @@ _LOCATION_MAX_PAGES = 20
 _LOCATION_SEARCH_BUDGET_S = 10.0
 #: A candidate's name as relayed: no control characters, at most this long.
 _CANDIDATE_NAME_MAX = 120
+_HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
@@ -80,13 +81,20 @@ def _as_object(response_json: object, what: str) -> dict[str, Any]:
     return response_json
 
 
+class _SearchProgress:
+    """How far the code search got: tells a slow first page from a search that ran long."""
+
+    pages_read = 0
+
+
 def _too_many(code: str) -> str:
     return f"The code {code!r} matches too many Snipe-IT locations to read; use a longer code"
 
 
 def _clean_name(name: str) -> str:
     """A name safe to relay: control characters dropped, cut to :data:`_CANDIDATE_NAME_MAX`."""
-    cleaned = "".join(ch for ch in name if unicodedata.category(ch) != "Cc").strip()
+    # Control (Cc), format (Cf: bidi overrides, zero-width) and line/paragraph separators (Zl, Zp).
+    cleaned = "".join(ch for ch in name if unicodedata.category(ch) not in _HIDDEN).strip()
     if len(cleaned) > _CANDIDATE_NAME_MAX:
         return cleaned[: _CANDIDATE_NAME_MAX - 1].rstrip() + "\u2026"
     return cleaned
@@ -98,7 +106,9 @@ def _candidates(hits: list[dict[str, Any]]) -> list[LookupCandidate]:
     for hit in hits:
         loc_id, name = hit.get("id"), hit.get("name")
         if isinstance(loc_id, int) and not isinstance(loc_id, bool) and isinstance(name, str):
-            found.append({"id": loc_id, "name": _clean_name(name)})
+            cleaned = _clean_name(name)
+            if cleaned:  # nothing readable left: still a match (the caller counts it), not listed
+                found.append({"id": loc_id, "name": cleaned})
     return found[:MAX_LOOKUP_CANDIDATES]
 
 
@@ -197,10 +207,15 @@ class SnipeITPlugin(StoreBoundPlugin):
         result is too large to read (:data:`_LOCATION_MAX_PAGES`) or Snipe-IT's answer is
         inconsistent, it raises instead of guessing.
         """
+        progress = _SearchProgress()
         try:
-            async with asyncio.timeout(_LOCATION_SEARCH_BUDGET_S):
-                hits, base = await self._search_location_pages(value, code)
+            async with asyncio.timeout(_LOCATION_SEARCH_BUDGET_S) as budget:
+                hits, base = await self._search_location_pages(value, code, progress)
         except TimeoutError:
+            # Only the budget's own expiry after a page was read means "too many rows"; a slow
+            # first page is a slow Snipe-IT, and a TimeoutError of the call itself is not ours.
+            if not budget.expired() or progress.pages_read == 0:
+                raise
             raise SnipeITLocationSearchTruncatedError(
                 f"The search for the code {code!r} took too long; use a longer code"
             ) from None
@@ -215,7 +230,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         return self._location_label(hits[0], value, base)
 
     async def _search_location_pages(
-        self, value: str, code: str
+        self, value: str, code: str, progress: _SearchProgress
     ) -> tuple[list[dict[str, Any]], str]:
         """The rows named ``code``, read page by page; and the base URL the requests used."""
         named = re.compile(rf"{re.escape(code)}(?:\s+[{_TITLE_SEPARATORS}]\s+.*)?", re.IGNORECASE)
@@ -231,6 +246,7 @@ class SnipeITPlugin(StoreBoundPlugin):
             # 401/403/5xx surface as httpx.HTTPStatusError, like every other Snipe-IT lookup.
             response.raise_for_status()
             body = await read_json_bounded(response)
+            progress.pages_read += 1
             if _is_error_payload(body):
                 break
             answer = _as_object(body, repr(value))

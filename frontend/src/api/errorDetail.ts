@@ -151,7 +151,11 @@ export interface LookupCandidate {
  */
 export function ambiguousLookup(error: unknown): { candidates: LookupCandidate[]; total: number } | null {
   if (!(error instanceof ApiError) || error.code !== "app-lookup-ambiguous") return null;
-  const d = error.errorDetail;
+  return candidatesOf(error.errorDetail);
+}
+
+/** The same fields read from a bare detail object (the sheet preview's `not_printable[].detail`); never throws. */
+export function candidatesOf(d: Record<string, unknown> | null | undefined): { candidates: LookupCandidate[]; total: number } {
   const raw = d && Array.isArray(d.candidates) ? d.candidates : [];
   const candidates = raw.filter(
     (c): c is LookupCandidate => typeof c === "object" && c !== null && typeof (c as LookupCandidate).id === "number" && typeof (c as LookupCandidate).name === "string",

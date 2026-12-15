@@ -495,10 +495,10 @@ async def test_lookup_location_code_stops_at_the_page_cap_when_no_total_is_annou
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_answers_too_broad_when_paging_runs_out_of_time(
+async def test_lookup_location_code_a_slow_first_page_stays_an_upstream_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A slow search under the lookup deadline is the 422 of its own, not the service's 502."""
+    """One slow request is a slow Snipe-IT, not a code that is too broad: no 422, no blame."""
     monkeypatch.setattr("app.integrations.snipeit.plugin._LOCATION_SEARCH_BUDGET_S", 0.05)
 
     async def slow(request: httpx.Request) -> httpx.Response:
@@ -506,9 +506,40 @@ async def test_lookup_location_code_answers_too_broad_when_paging_runs_out_of_ti
         return httpx.Response(200, json={"total": 1, "rows": [_row(7, "SH-1")]})
 
     respx.get(_SEARCH).mock(side_effect=slow)
+    with pytest.raises(TimeoutError) as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not isinstance(caught.value, SnipeITLocationSearchTruncatedError)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_answers_too_broad_when_a_later_page_runs_out_of_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.integrations.snipeit.plugin._LOCATION_SEARCH_BUDGET_S", 0.1)
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["offset"] != "0":
+            await asyncio.sleep(0.5)
+        return httpx.Response(
+            200, json={"total": 250, "rows": [_row(i, f"SH-1{i}") for i in range(100)]}
+        )
+
+    respx.get(_SEARCH).mock(side_effect=answer)
     with pytest.raises(SnipeITLocationSearchTruncatedError, match="took too long") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
     assert caught.value.code == "app-lookup-too-broad"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_a_timeout_raised_by_the_upstream_call_is_not_the_budget() -> (
+    None
+):
+    respx.get(_SEARCH).mock(side_effect=TimeoutError("not our budget"))
+    with pytest.raises(TimeoutError, match="not our budget") as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not isinstance(caught.value, SnipeITLocationSearchTruncatedError)
 
 
 @pytest.mark.asyncio
@@ -729,3 +760,25 @@ async def test_lookup_non_object_responses_are_a_clean_error(body: object) -> No
         await bound(SnipeITPlugin).lookup("A-1")
     with pytest.raises(ValueError, match="not an object"):
         await bound(SnipeITPlugin).lookup("loc:4")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_candidate_names_lose_bidi_and_zero_width_characters() -> None:
+    spoof = "SH-1 - Box\u202e\u2066\u200b\ufeff\u200f\u2028Evil"
+    rows = [_row(1, spoof), _row(2, "SH-1 - \u200b\u202e"), _row(3, "SH-1")]
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 3, "rows": rows}))
+    with pytest.raises(SnipeITAmbiguousLocationError) as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+    error = caught.value
+    assert error.total == 3
+    names = {c["id"]: c["name"] for c in error.candidates}
+    assert names == {1: "SH-1 - BoxEvil", 2: "SH-1 -", 3: "SH-1"}
+
+
+def test_candidates_omit_a_name_that_is_empty_once_cleaned_but_the_caller_still_counts_it() -> None:
+    from app.integrations.snipeit.plugin import _candidates
+
+    hits = [{"id": 1, "name": "\u200b\u202e"}, {"id": 2, "name": "SH-1"}]
+    assert _candidates(hits) == [{"id": 2, "name": "SH-1"}]

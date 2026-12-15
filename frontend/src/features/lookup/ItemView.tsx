@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
+import { CandidateList } from "./CandidateList";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
@@ -106,7 +107,6 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
     // Two entries carry the same code: a retry cannot help, the data in the integration must change.
     const ambiguous = ambiguousLookup(error);
     if (ambiguous) {
-      const more = ambiguous.total - ambiguous.candidates.length;
       return (
         <div className="flex flex-col gap-3">
           <h1 className="text-title font-bold">{t`Several entries match in ${name}`}</h1>
@@ -117,16 +117,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
               : t`More than one item in ${name} has this ID. Fix it there, then try again:`}{" "}
             <code className="break-words text-ink">{id}</code>
           </p>
-          {ambiguous.candidates.length > 0 ? (
-            <ul className="flex flex-col gap-1">
-              {ambiguous.candidates.map((c) => (
-                <li key={c.id}>
-                  <span className="break-words">{c.name}</span> <span className="text-ink-2">#{c.id}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {more > 0 ? <p className="text-ink-2">{t`and ${more} more`}</p> : null}
+          <CandidateList candidates={ambiguous.candidates} total={ambiguous.total} />
         </div>
       );
     }
