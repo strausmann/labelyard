@@ -49,9 +49,11 @@ Alle drei Arten drucken auf der QL-Endlosrolle mit 62 mm, im Layout `compact` un
 |---|---|---|---|---|
 | **Behälter** | Der Name | Marke und Modell. Ein führendes „Box " und eine Größe in Klammern wie „(14 × 18 × 10 cm)" entfallen. | `Kept 7KQ-4MZ` | 2 |
 | **Ort** | Der Name | Der Pfad des Orts | `Kept 3PD-8RX` | 1 |
-| **Ding** | Der Name | Marke und Modell | Wo es liegt (der Ortspfad) | 1 |
+| **Ding** | Der Name | `In <Behälter oder Ort>` | `Kept 9AB-CDE` | 1 |
 
-Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Behälteretikett mit Absicht: Kisten wandern, und der QR-Code öffnet immer den aktuellen Ort in Kept. Ein Ding zeigt seinen Ort, weil man danach sucht.
+Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Behälteretikett mit Absicht: Kisten wandern, und der QR-Code öffnet immer den aktuellen Ort in Kept. Ein Ding zeigt seinen Ort, weil man danach sucht; Marke und Modell druckt es nicht. Fehlt einer Zeile der Inhalt (eine Kiste ohne Marke und Modell, ein Ding ohne Ort, ein Eintrag ohne Code), rückt die nächste auf, und das Etikett hat zwei oder eine Zeile.
+
+Ohne Öffentliche Webadresse druckt Labelyard kein Kept-Etikett und antwortet mit `web_address_required` (422), das Etikett nennt die Einstellung.
 
 Format und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.content_type`, `.layout_preset`, `.orientation`, `.copies`); der Druckdialog startet damit, die Kopien änderst du dort.
 

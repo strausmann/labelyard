@@ -11,9 +11,12 @@ from __future__ import annotations
 import pytest
 from app.integrations.kept.lines import (
     LINE_MAX,
+    PATH_SEPARATOR,
     LineMap,
     clean_name_line,
     container_lines,
+    content_type_for,
+    join_path,
     line_map,
     place_lines,
     thing_lines,
@@ -111,13 +114,61 @@ def test_place_lines() -> None:
     assert place_lines("Garage", None, None) == ("Garage", "", "")
 
 
-def test_thing_lines_show_place_path() -> None:
-    assert thing_lines("Cordless Drill", "Acme DR-18", "Garage \u203a Shelf 2", "9ABCDE") == (
-        "Cordless Drill",
-        "Acme DR-18",
-        "Garage \u203a Shelf 2",
-    )
+def test_thing_lines_show_where_it_is_and_the_code() -> None:
+    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
+    path = "Garage" + PATH_SEPARATOR + "Shelf 2"
+    expected = ("Cordless Drill", "In Shelf 2", "Kept 9AB-CDE")
+    assert thing_lines("Cordless Drill", "Acme DR-18", path, "9ABCDE") == expected
+    assert thing_lines("Cordless Drill", None, ["Garage", "Shelf 2"], "9ABCDE") == expected
     assert thing_lines("Thing", None, None, None) == ("Thing", "", "")
+    assert thing_lines("Thing", None, None, "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+
+
+def test_cleaning_runs_for_containers_only() -> None:
+    assert place_lines("Box Shelf (1 x 2 cm)", "Box Garage (3 x 4 cm)", None)[:2] == (
+        "Box Shelf (1 x 2 cm)",
+        "Box Garage (3 x 4 cm)",
+    )
+    assert thing_lines("Box Drill (1 x 2 cm)", "Box Acme (1 x 2 cm)", None, None)[0] == (
+        "Box Drill (1 x 2 cm)"
+    )
+    assert container_lines("B", "Acme", "Box Lid (1 x 2 cm)", None)[1] == "Acme Lid"
+
+
+def test_join_path() -> None:
+    assert PATH_SEPARATOR == " \u203a "
+    assert join_path(["Garage", "Shelf 2"]) == "Garage" + PATH_SEPARATOR + "Shelf 2"
+    assert join_path([]) == ""
+    assert join_path(["", "A"]) == "A"
+    assert len(join_path(["x" * 500] * 40)) <= 200
+    # place_lines takes a joined string or the steps: the same line.
+    assert place_lines("P", ["Garage", "Shelf"], None) == place_lines(
+        "P", "Garage" + PATH_SEPARATOR + "Shelf", None
+    )
+
+
+@pytest.mark.parametrize(
+    ("lines", "content_type"),
+    [
+        (("a", "b", "c"), "qr_three_lines"),
+        (("a", "", "c"), "qr_two_lines"),
+        (("a", "b", ""), "qr_two_lines"),
+        (("a", "", ""), "qr_one_line"),
+        (("", "", ""), "qr_one_line"),
+    ],
+)
+def test_content_type_follows_the_lines_that_exist(
+    lines: tuple[str, str, str], content_type: str
+) -> None:
+    assert content_type_for(lines) == content_type
+
+
+def test_a_cut_line_ends_with_an_ellipsis() -> None:
+    cut = container_lines("W" * 200, None, None, None)[0]
+    assert len(cut) == LINE_MAX
+    assert cut.endswith("\u2026")
+    exact = "W" * LINE_MAX
+    assert container_lines(exact, None, None, None)[0] == exact
 
 
 def test_label_text_bounded() -> None:
@@ -144,9 +195,12 @@ def test_line_map_per_kind_names_the_label_fields() -> None:
         }
 
 
-def test_line_map_leaves_empty_lines_out() -> None:
-    assert line_map("thing").apply(("one", "", "")) == {
+def test_line_map_collapses_empty_lines_upward() -> None:
+    m = line_map("thing")
+    assert m.apply(("one", "", "")) == {"primary_id": "one", "title": None, "secondary": ()}
+    assert m.apply(("one", "", "three")) == {
         "primary_id": "one",
-        "title": None,
+        "title": "three",
         "secondary": (),
     }
+    assert m.apply(("one", "two", "")) == {"primary_id": "one", "title": "two", "secondary": ()}

@@ -49,9 +49,11 @@ All three kinds print on the QL 62 mm continuous roll with the `compact` layout 
 |---|---|---|---|---|
 | **Container** | The name | Brand and model. A leading "Box " and a size in brackets such as "(14 × 18 × 10 cm)" are dropped. | `Kept 7KQ-4MZ` | 2 |
 | **Place** | The name | The path of the place | `Kept 3PD-8RX` | 1 |
-| **Thing** | The name | Brand and model | Where it is (the place path) | 1 |
+| **Thing** | The name | `In <container or place>` | `Kept 9AB-CDE` | 1 |
 
-A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because where it is is what people look for.
+A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because where it is is what people look for; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
+
+Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting.
 
 Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`); the print dialog starts from them and you can change the copies there.
 

@@ -47,7 +47,7 @@ from app.config import get_settings
 from app.integrations.links import (
     bound_settings,
     preview_qr_for,
-    printed_label,
+    printable_label,
     rebased_job_payload,
 )
 from app.models.job import Job
@@ -62,7 +62,7 @@ from app.repositories import sheet_types as types_repo
 from app.repositories import sheets as repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_label, spool_kind
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.print_request import PrintLookupRequest
 from app.schemas.sheet_print import (
     QR_PAYLOAD_MAX,
@@ -409,7 +409,7 @@ def _purpose(item: SheetItem, label: LabelData) -> str:
         cleaned = sanitise_text(item.purpose, max_len=PURPOSE_MAX)
         if cleaned:
             return cleaned
-    return default_purpose(label.title, label.primary_id)
+    return default_purpose(*name_and_other(label.source_app, label.title, label.primary_id))
 
 
 def _capped_lookup_label(label: LabelData, index: int) -> LabelData:
@@ -484,7 +484,7 @@ async def resolve_items(
         async with gate:
             found = await lookup.lookup(request.app, request.identifier)
         # ADR 0033: the printed code follows the integration's web address once it is set.
-        return printed_label(request.app, request.identifier, found, bound_settings())
+        return printable_label(request.app, request.identifier, found, bound_settings())
 
     async def fetch(request: PrintLookupRequest) -> LabelData:
         return await deadline.run(gated(request))
@@ -2924,7 +2924,10 @@ def _retry_meta(cell: SheetCellPayload) -> ItemMeta:
     """The record keeping of a cell of the failed job, from its payload. A payload stored before
     the record was kept falls back to what the label says (no ``ref``)."""
     label = cell.label_data
-    title, primary_id = label.get("title"), label.get("primary_id")
+    app = label.get("source_app")
+    title, primary_id = name_and_other(
+        app if isinstance(app, str) else None, label.get("title"), label.get("primary_id")
+    )
     return ItemMeta(
         source=cell.source or str(label.get("source_app") or _DEFAULT_SOURCE),
         purpose=cell.purpose

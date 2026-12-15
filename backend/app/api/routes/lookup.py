@@ -51,7 +51,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
-from app.integrations.links import web_link_for
+from app.integrations.links import WEB_ADDRESS_ONLY_APPS, web_link_for
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import (
@@ -235,7 +235,11 @@ async def lookup(
     # AppLookupNotFoundError propagates to the global handler → 404 ProblemDetail.
     data = await answered(_lookup_service.lookup(app, entity_id))
     result = _label_data_to_result(app, entity_id, data)
-    return result.model_copy(update={"url": _public_link(app, data.qr_payload, request)})
+    url = _public_link(app, data.qr_payload, request)
+    if url is None and app in WEB_ADDRESS_ONLY_APPS:
+        # Task 20 explains it before the operator presses Print; the print itself answers 422.
+        result.extra["label_blocked"] = "web_address_required"
+    return result.model_copy(update={"url": url})
 
 
 @router.get(

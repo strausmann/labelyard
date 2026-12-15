@@ -28,6 +28,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.spool_swatch import SpoolSwatch
 
+#: Apps whose label carries the item's name as ``primary_id`` (line 1, the large one) and
+#: something else as ``title``: Kept (``qr_three_lines`` draws ``primary_id`` large).
+NAME_IN_PRIMARY_ID: frozenset[str] = frozenset({"kept"})
+
+
+def name_and_other(
+    source_app: str | None, title: str | None, primary_id: str | None
+) -> tuple[str | None, str | None]:
+    """``(title, primary_id)`` in the order that puts the item's name first.
+
+    Where a name is wanted (a sheet cell's purpose, a job's title) the first of the two is it.
+    """
+    if source_app in NAME_IN_PRIMARY_ID:
+        return primary_id, title
+    return title, primary_id
+
 
 class LabelDefaults(BaseModel):
     """How an integration wants one of its items printed (Kept, 1.9.0 P4, #173).

@@ -48,8 +48,11 @@ from app.integrations.kept.codes import (
     printed_code,
 )
 from app.integrations.kept.lines import (
+    PATH_MAX,
     Kind,
     container_lines,
+    content_type_for,
+    join_path,
     line_map,
     place_lines,
     thing_lines,
@@ -70,10 +73,6 @@ _SHORT_CODE: Final = re.compile(r"[0-9A-HJKMNP-TV-Z]{6}")
 TEXT_MAX: Final = 200
 #: Tags shown on one item.
 TAGS_MAX: Final = 12
-#: Path steps shown (a thing sits a few levels deep, never hundreds).
-PATH_MAX: Final = 12
-#: The separator of a place path as a person reads it.
-PATH_SEPARATOR: Final = " \u203a "
 #: Places a text search lists (they come first), and places checked for a short code.
 PLACE_CAP: Final = 10
 #: Rows one request to Kept asks for (Kept's own page limit is 200).
@@ -107,6 +106,10 @@ class _Item:
         return _text(self.page.get("name")) or "Unnamed"
 
 
+#: Lines each content type draws (a setting that asks for fewer than the item has is kept).
+_LINES_OF: Final = {"qr_only": 0, "qr_one_line": 1, "qr_two_lines": 2, "qr_three_lines": 3}
+
+
 def _label_kind(kind: str) -> Kind:
     return "place" if kind == "place" else "container" if kind == "container" else "thing"
 
@@ -135,17 +138,21 @@ def _code(value: object) -> str | None:
     return value if isinstance(value, str) and _SHORT_CODE.fullmatch(value) else None
 
 
-def _path(steps: object, *, own_id: str | None = None) -> str | None:
-    """The names of the path steps joined for reading; the item's own step is left out."""
+def _path_names(steps: object, *, own_id: str | None = None) -> list[str]:
+    """The names of the path steps; the item's own step is left out."""
     if not isinstance(steps, list):
-        return None
-    names = [
+        return []
+    return [
         name
         for step in steps[:PATH_MAX]
         if (step_obj := _obj(step)).get("id") != own_id
         if (name := _text(step_obj.get("name")))
     ]
-    return PATH_SEPARATOR.join(names) or None
+
+
+def _path(steps: object, *, own_id: str | None = None) -> str | None:
+    """The names of the path steps joined for reading; the item's own step is left out."""
+    return join_path(_path_names(steps, own_id=own_id)) or None
 
 
 def _tags(tags: object) -> str | None:
@@ -333,9 +340,9 @@ class KeptPlugin(StoreBoundPlugin):
         item = await self._item(identifier)
         page = item.page
         kind = _label_kind(item.kind)
-        place_path = _path(page.get("path"), own_id=item.id)
+        steps = _path_names(page.get("path"), own_id=item.id)
         if kind == "place":
-            lines = place_lines(item.title, place_path, item.code)
+            lines = place_lines(item.title, steps, item.code)
         else:
             brand = _text(_obj(page.get("brand")).get("name"))
             model = _text(page.get("model"))
@@ -343,26 +350,35 @@ class KeptPlugin(StoreBoundPlugin):
                 lines = container_lines(item.title, brand, model, item.code)
             else:
                 brand_model = " ".join(part for part in (brand, model) if part)
-                lines = thing_lines(item.title, brand_model, place_path, item.code)
+                lines = thing_lines(item.title, brand_model, steps, item.code)
         fields = line_map(kind).apply(lines)
         return LabelData(
             source_app="kept",
             qr_payload=_link(item.base, item.kind, item.id, item.code),
             item_name=item.title,
-            label_defaults=self._label_defaults(kind),
+            label_defaults=self._label_defaults(kind, lines),
             **fields,
         )
 
-    def _label_defaults(self, kind: Kind) -> LabelDefaults:
-        """The print format of ``kind`` from the settings: one rule, no copy in the client."""
+    def _label_defaults(self, kind: Kind, lines: tuple[str, str, str]) -> LabelDefaults:
+        """The print format of ``kind`` from the settings: one rule, no copy in the client.
+
+        The content type follows the lines the item has (a container without brand and model has
+        two): the content type that draws them. An admin who asked for fewer lines than the item
+        has keeps the setting.
+        """
         store = self._store
 
         def setting(field: str) -> Any:
             key = kept_label_key(kind, field)
             return store.get(key) if store is not None else SETTINGS[key].default
 
+        wanted = str(setting("content_type"))
+        fitting = content_type_for(lines)
+        if _LINES_OF.get(wanted, 3) >= _LINES_OF[fitting]:
+            wanted = fitting
         return LabelDefaults(
-            content_type=str(setting("content_type")),
+            content_type=wanted,
             layout_preset=str(setting("layout_preset")),
             orientation=str(setting("orientation")),
             copies=int(setting("copies")),

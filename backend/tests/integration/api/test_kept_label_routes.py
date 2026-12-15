@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.helpers.fake_kept import BASE, BOX_CODE, DRILL_CODE, SHELF_CODE, TOKEN
+from tests.helpers.fake_kept import BASE, BOX, BOX_CODE, DRILL_CODE, SHELF_CODE, TOKEN
 from tests.helpers.qr_decode import decode_qr
 from tests.helpers.web_url_hub import WEB, Hub, h, hub
 
@@ -85,8 +85,12 @@ async def test_preview_draws_the_web_address_as_the_code(hub: Hub) -> None:
     assert decode_qr(r.content) == [f"{WEB['kept'].rstrip('/')}/l/{BOX_CODE}"]
 
 
-async def test_without_a_web_address_the_print_is_refused_with_a_fixed_text(hub: Hub) -> None:
+async def test_without_a_web_address_every_print_path_answers_web_address_required(
+    hub: Hub,
+) -> None:
+    fixed = "Kept needs its public web address before labels can be printed."
     async with hub.running() as (client, keys):
+        looked = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
         printed = await client.post(
             "/api/v1/print",
             json={
@@ -95,12 +99,93 @@ async def test_without_a_web_address_the_print_is_refused_with_a_fixed_text(hub:
             },
             headers=h(keys.admin),
         )
+        preview = await client.post(
+            "/api/v1/render/preview",
+            json={
+                "content_type": "qr_three_lines",
+                "tape_mm": 62,
+                "data": {},
+                "item": {"app": "kept", "id": BOX_CODE},
+            },
+            headers=h(keys.admin),
+        )
+        checked = await client.post(
+            "/api/v1/render/check",
+            json={
+                "tape_mm": 62,
+                "items": [
+                    {
+                        "content_type": "qr_three_lines",
+                        "lookup": {"app": "kept", "identifier": BOX_CODE},
+                    }
+                ],
+            },
+            headers=h(keys.read),
+        )
         assert hub.kept is not None
         methods = hub.kept.methods
-    assert printed.status_code == 422, printed.text
-    for secret in (BASE, TOKEN, BOX_CODE):
-        assert secret not in printed.text
+    # A read works, and says in advance that a print will be refused.
+    assert looked.status_code == 200
+    assert looked.json()["extra"]["label_blocked"] == "web_address_required"
+    for refused in (printed, preview):
+        assert refused.status_code == 422, refused.text
+        body = refused.json()
+        detail = body.get("detail", body)  # the print answers flat, the preview under detail
+        assert detail["error_code"] == "web_address_required"
+        assert detail["error_message"].startswith(fixed)
+        assert "Settings > Integrations > Kept" in detail["error_message"]
+    verdict = checked.json()["results"][0]
+    assert (verdict["ok"], verdict["error_code"]) == (False, "web_address_required")
+    for text in (printed.text, preview.text, checked.text):
+        for secret in (BASE, TOKEN, BOX_CODE):
+            assert secret not in text
     assert methods == {"GET"}
+
+
+async def test_with_a_web_address_the_lookup_is_not_blocked(hub: Hub) -> None:
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        r = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
+    assert "label_blocked" not in r.json()["extra"]
+
+
+async def _lookup_then_print(client, keys, identifier: str) -> tuple[dict, int]:
+    """The flow of the print dialog: look up, take the defaults' content type, print."""
+    looked = await client.get(f"/api/v1/lookup/kept/{identifier}", headers=h(keys.read))
+    assert looked.status_code == 200, looked.text
+    defaults = looked.json()["extra"]["label_defaults"]
+    printed = await client.post(
+        "/api/v1/print",
+        json={
+            "content_type": defaults["content_type"],
+            "lookup": {"app": "kept", "identifier": identifier},
+        },
+        headers=h(keys.admin),
+    )
+    return defaults, printed.status_code
+
+
+async def test_items_with_fewer_lines_print_with_their_own_defaults(hub: Hub) -> None:
+    """A container without brand and model, an Unplaced thing, a top-level place and an item
+    without a code: each prints with 202 under the content type its defaults name."""
+    from tests.helpers.fake_kept import DRILL, GARAGE_CODE, PENDING
+
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        assert hub.kept is not None
+        hub.kept.things[BOX] = {**hub.kept.things[BOX], "brand": None, "model": None}
+        hub.kept.things[DRILL] = {**hub.kept.things[DRILL], "path": []}
+        got = {
+            "container_no_brand": await _lookup_then_print(client, keys, BOX_CODE),
+            "unplaced_thing": await _lookup_then_print(client, keys, DRILL_CODE),
+            "top_level_place": await _lookup_then_print(client, keys, GARAGE_CODE),
+            "no_code": await _lookup_then_print(client, keys, PENDING),
+        }
+    assert {name: status for name, (_d, status) in got.items()} == dict.fromkeys(got, 202)
+    assert got["container_no_brand"][0]["content_type"] == "qr_two_lines"
+    assert got["unplaced_thing"][0]["content_type"] == "qr_two_lines"
+    assert got["top_level_place"][0]["content_type"] == "qr_two_lines"
+    assert got["no_code"][0]["content_type"] == "qr_two_lines"
 
 
 async def test_a_print_with_a_web_address_stores_three_lines_and_no_defaults(hub: Hub) -> None:

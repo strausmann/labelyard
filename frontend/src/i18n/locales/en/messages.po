@@ -8841,6 +8841,10 @@ msgid "The address people reach {name} on. The hub builds the links in the app f
 msgstr "The address people reach {name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+msgid "The address people reach {name} on. The hub builds the links in the app from it, and the QR code of every {name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no {name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed. It never changes the address the hub itself uses."
+msgstr "The address people reach {name} on. The hub builds the links in the app from it, and the QR code of every {name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no {name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed. It never changes the address the hub itself uses."
+
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."
 msgstr "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."
 

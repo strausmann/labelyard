@@ -26,7 +26,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image
 
-from app.integrations.links import bound_settings, printed_label
+from app.integrations.links import bound_settings, printable_label
 from app.models.job import Job, JobState
 from app.printer_backends.exceptions import (
     ConflictingOrientationError,
@@ -736,7 +736,9 @@ class PrintService:
             ),
         )
         # ADR 0033: the printed code follows the integration's web address once it is set.
-        return printed_label(request.lookup.app, request.lookup.identifier, found, bound_settings())
+        return printable_label(
+            request.lookup.app, request.lookup.identifier, found, bound_settings()
+        )
 
     async def submit_batch_job(
         self,

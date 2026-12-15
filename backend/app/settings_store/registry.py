@@ -113,6 +113,14 @@ KEPT_LABEL_COPIES_RANGE: tuple[int, int] = (1, 10)
 """The copies of one Kept print: the print options' own bounds (``PrintOptions.copies``)."""
 KEPT_LABEL_MEDIUM = "QL 62 mm continuous"
 """The roll the Kept label formats were agreed and tested on (#173)."""
+KEPT_LABEL_CONTENT_TYPES: tuple[str, ...] = (
+    "qr_only",
+    "qr_one_line",
+    "qr_two_lines",
+    "qr_three_lines",
+)
+"""The content types a Kept label may use: its own list, so a change to the Grocy one (a
+different set of types) never changes Kept's choices."""
 KEPT_LABEL_PRESETS: tuple[str, ...] = ("compact", "small_qr", "standard")
 KEPT_LABEL_ORIENTATIONS: tuple[str, ...] = ("across", "along")
 
@@ -136,7 +144,7 @@ def _kept_label() -> list[SettingDef]:
                 "enum",
                 "qr_three_lines",
                 None,
-                choices=GROCY_LABEL_CONTENT_TYPES,
+                choices=KEPT_LABEL_CONTENT_TYPES,
             ),
             SettingDef(
                 kept_label_key(kind, "layout_preset"),

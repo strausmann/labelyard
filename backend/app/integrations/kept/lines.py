@@ -16,6 +16,7 @@ the webhook (P5a) and the lookup both call these functions, and the frontend hol
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
@@ -26,6 +27,8 @@ Kind = Literal["container", "place", "thing"]
 #: Characters of one printed line. A label shows far less; this keeps a hostile or huge name
 #: from reaching the renderer and the stored snapshot whole.
 LINE_MAX: Final = 60
+#: A joined path is cut here (the plugin read the same bound).
+TEXT_MAX: Final = 200
 
 #: A leading "Box " (one word, then more text).
 _LEADING_BOX: Final = re.compile(r"^box\s+(?=\S)", re.IGNORECASE)
@@ -38,9 +41,38 @@ _DIMENSION_SUFFIX: Final = re.compile(
 )
 
 
+#: The separator of a place path as a person reads it, and the steps a path shows (a thing sits
+#: a few levels deep, never hundreds). One place for the lookup and the webhook (P5a).
+PATH_SEPARATOR: Final = " \u203a "
+PATH_MAX: Final = 12
+ELLIPSIS: Final = "\u2026"
+
+
 def _bounded(text: str | None) -> str:
-    """``text`` trimmed, white space collapsed and cut to :data:`LINE_MAX` characters."""
-    return " ".join((text or "").split())[:LINE_MAX]
+    """``text`` with white space collapsed, cut to :data:`LINE_MAX` characters ending in an
+    ellipsis when it was longer."""
+    clean = " ".join((text or "").split())
+    return clean if len(clean) <= LINE_MAX else clean[: LINE_MAX - 1].rstrip() + ELLIPSIS
+
+
+def join_path(steps: Sequence[str]) -> str:
+    """The names of the place steps joined for reading; empty names are left out."""
+    names = [name for step in steps[:PATH_MAX] if (name := " ".join(step.split()))]
+    return PATH_SEPARATOR.join(names)[:TEXT_MAX]
+
+
+def _steps(path: str | Sequence[str] | None) -> list[str]:
+    if path is None:
+        return []
+    if isinstance(path, str):
+        return [part for part in path.split(PATH_SEPARATOR) if part]
+    return [part for part in path if part]
+
+
+def _joined(path: str | Sequence[str] | None) -> str:
+    if isinstance(path, str):
+        return path
+    return join_path(path or ())
 
 
 def clean_name_line(name: str) -> str:
@@ -58,13 +90,17 @@ def clean_name_line(name: str) -> str:
 
 
 def _code_line(code: str | None) -> str:
-    return _bounded(f"Kept {printed_code(code)}") if code else ""
+    return f"Kept {printed_code(code)}" if code else ""
 
 
 def container_lines(
     name: str, brand: str | None, model: str | None, code: str | None
 ) -> tuple[str, str, str]:
-    """Name, ``brand model`` cleaned, ``Kept 7KQ-4MZ``. The place is left off on purpose."""
+    """Name, ``brand model`` cleaned, ``Kept 7KQ-4MZ``. The place is left off on purpose.
+
+    Only a container is cleaned (a leading "Box " and a size in brackets are the habit of how
+    boxes are named); a place or thing name is printed as written.
+    """
     # The rules apply to the model on its own (a leading "Box " starts the model, not the
     # brand) and to the joined text (a container without a brand starts with the model).
     cleaned_model = clean_name_line(model) if model else ""
@@ -72,21 +108,39 @@ def container_lines(
     return _bounded(name), _bounded(brand_model), _code_line(code)
 
 
-def place_lines(name: str, path: str | None, code: str | None) -> tuple[str, str, str]:
-    """Name, the path of the place, ``Kept <code>``."""
-    return _bounded(name), _bounded(path), _code_line(code)
+def place_lines(
+    name: str, path: str | Sequence[str] | None, code: str | None
+) -> tuple[str, str, str]:
+    """Name, the path of the place (a joined text or its steps), ``Kept <code>``."""
+    return _bounded(name), _bounded(_joined(path)), _code_line(code)
 
 
 def thing_lines(
-    name: str, brand_model: str | None, place_path: str | None, code: str | None
+    name: str,
+    brand_model: str | None,
+    place_path: str | Sequence[str] | None,
+    code: str | None,
 ) -> tuple[str, str, str]:
-    """Name, ``brand model`` cleaned, where the thing is (the code is the QR code's job)."""
-    del code
-    return (
-        _bounded(name),
-        _bounded(clean_name_line(brand_model or "")),
-        _bounded(place_path),
-    )
+    """Name, ``In <where it is>``, ``Kept <code>`` (the approved mockup p4-06).
+
+    Where it is names the container or place the thing sits in: the last step of
+    ``place_path``. ``brand_model`` is accepted for symmetry with the container and is not
+    printed: a thing's label says where it is, which is what people look for.
+    """
+    del brand_model
+    steps = _steps(place_path)
+    where = f"In {steps[-1]}" if steps else ""
+    return _bounded(name), _bounded(where), _code_line(code)
+
+
+def _present(lines: tuple[str, str, str]) -> list[str]:
+    return [line for line in lines if line]
+
+
+def content_type_for(lines: tuple[str, str, str]) -> str:
+    """The content type that draws the lines that exist: three, two or one."""
+    count = len(_present(lines))
+    return {3: "qr_three_lines", 2: "qr_two_lines"}.get(count, "qr_one_line")
 
 
 @dataclass(frozen=True)
@@ -100,10 +154,17 @@ class LineMap:
     line_3: str = "secondary"
 
     def apply(self, lines: tuple[str, str, str]) -> dict[str, Any]:
-        """The label fields of ``lines``; an empty line is left empty (``None`` or no entry)."""
-        one, two, three = lines
-        fields: dict[str, Any] = {self.line_1: one or None, self.line_2: two or None}
-        fields[self.line_3] = (three,) if three else ()
+        """The label fields of ``lines``, empty lines collapsed upward.
+
+        The name stays first and the next line takes an empty one's place, so a label with fewer
+        lines is drawn by a content type with fewer lines (:func:`content_type_for`).
+        """
+        present = _present(lines)
+        fields: dict[str, Any] = {
+            self.line_1: present[0] if present else None,
+            self.line_2: present[1] if len(present) > 1 else None,
+            self.line_3: (present[2],) if len(present) > 2 else (),
+        }
         return fields
 
 

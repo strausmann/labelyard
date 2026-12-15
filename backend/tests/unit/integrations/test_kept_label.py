@@ -18,11 +18,11 @@ from app.config import get_settings
 from app.integrations import links
 from app.integrations.kept.lines import container_lines, line_map
 from app.integrations.kept.plugin import KeptPlugin
-from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.security.secret_box import SecretBox
+from app.services.errors import WebAddressRequiredError
 from app.services.layout_engine import LayoutEngine
 from app.settings_store import SettingsStore
 from PIL import Image
@@ -31,6 +31,7 @@ from tests.helpers.fake_kept import (
     BASE,
     BOX,
     BOX_CODE,
+    DRILL,
     DRILL_CODE,
     OWNER,
     SHELF_CODE,
@@ -97,11 +98,14 @@ async def test_place_label_lines(kept: FakeKept, store: SettingsStore) -> None:
     assert label.secondary == (f"Kept {SHELF_CODE[:3]}-{SHELF_CODE[3:]}",)
 
 
-async def test_thing_label_lines_show_the_place_path(kept: FakeKept, store: SettingsStore) -> None:
+async def test_thing_label_lines_show_where_it_is_and_the_code(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
     label = await plugin(store).lookup(DRILL_CODE)
     assert label.primary_id == "Cordless Drill"
-    assert label.title == "Acme DR-18"
-    assert label.secondary == ("Garage \u203a Shelf 2",)
+    assert label.title == "In Shelf 2"
+    assert label.secondary == (f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}",)
 
 
 async def test_the_lookup_maps_lines_with_the_registered_line_map(
@@ -129,20 +133,18 @@ async def test_no_web_url_means_no_qr_payload_error_fixed_text(
 ) -> None:
     label = await plugin(store).lookup(BOX_CODE)
     settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": ""})
-    printed = links.printed_label("kept", BOX_CODE, label, settings)
-    assert printed.qr_payload is None
-    with pytest.raises(ContentTypeDataMismatchError) as caught:
-        LayoutEngine().render(
-            62,
-            ContentType.QR_THREE_LINES,
-            printed,
-            orientation=LabelOrientation.ACROSS,
-            preset=QlLayoutPreset.COMPACT,
-        )
-    # The refusal names the missing field and nothing of Kept: no address, no code, no token.
-    assert "qr_payload" in str(caught.value)
+    # A read keeps working without the address: only the code is missing.
+    assert links.printed_label("kept", BOX_CODE, label, settings).qr_payload is None
+    with pytest.raises(WebAddressRequiredError) as caught:
+        links.printable_label("kept", BOX_CODE, label, settings)
+    # One fixed answer that names the setting and nothing of Kept: no address, code or token.
+    assert (caught.value.status, caught.value.code) == (422, "web_address_required")
+    assert "Settings > Integrations > Kept" in caught.value.message
     for secret in (BASE, TOKEN, BOX_CODE):
-        assert secret not in str(caught.value)
+        assert secret not in caught.value.message + str(caught.value)
+    # With the address set the same call answers the label.
+    web = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    assert links.printable_label("kept", BOX_CODE, label, web).qr_payload == f"{WEB}/l/{BOX_CODE}"
 
 
 def test_other_apps_keep_the_internal_address_without_a_web_address() -> None:
@@ -296,3 +298,132 @@ async def test_the_looked_up_container_label_prints_with_its_code(
     settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
     image = _render_62(links.printed_label("kept", BOX_CODE, found, settings))
     assert [t for t, _ in _qr_boxes(image)] == [f"{WEB}/l/{BOX_CODE}"]
+
+
+# -- fewer lines, long text, other consumers ----------------------------------------------
+
+
+async def test_a_container_without_brand_and_model_is_drawn_by_two_lines(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    kept.things[BOX] = {**kept.things[BOX], "brand": None, "model": None}
+    label = await plugin(store).lookup(BOX_CODE)
+    assert (label.primary_id, label.title, label.secondary) == (
+        kept.things[BOX]["name"],
+        "Kept 7KQ-4MZ",
+        (),
+    )
+    assert label.label_defaults is not None
+    assert label.label_defaults.content_type == "qr_two_lines"
+    # The label the defaults name is drawn without a missing-field refusal.
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    image = _render_62(links.printable_label("kept", BOX_CODE, label, settings))
+    assert [t for t, _ in _qr_boxes(image)] == [f"{WEB}/l/{BOX_CODE}"]
+
+
+async def test_an_unplaced_thing_without_code_gets_the_content_type_that_fits(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    kept.things[DRILL] = {**kept.things[DRILL], "path": [], "shortCode": None}
+    label = await plugin(store).lookup(DRILL)
+    assert (label.primary_id, label.title, label.secondary) == ("Cordless Drill", None, ())
+    assert label.label_defaults is not None
+    assert label.label_defaults.content_type == "qr_one_line"
+
+
+async def test_an_admin_who_asks_for_fewer_lines_keeps_the_setting(
+    kept: FakeKept, store: SettingsStore, async_session_factory: Any
+) -> None:
+    async with async_session_factory() as session:
+        await store.set_many(
+            session, {"integrations.kept.label.container.content_type": "qr_two_lines"}
+        )
+    defaults = (await plugin(store).lookup(BOX_CODE)).label_defaults
+    assert defaults is not None
+    assert defaults.content_type == "qr_two_lines"  # the item has three lines
+
+
+async def test_a_long_label_stays_within_62mm(kept: FakeKept, store: SettingsStore) -> None:
+    long = "Heavy duty storage crate for the winter tyres, lid incl. 12345"[:60]
+    assert len(long) == 60
+    kept.things[BOX] = {**kept.things[BOX], "name": long, "brand": {"name": long}, "model": long}
+    label = await plugin(store).lookup(BOX_CODE)
+    assert label.primary_id == long  # the bound is 60 and the name has exactly 60
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+    image = _render_62(links.printable_label("kept", BOX_CODE, label, settings))
+    assert image.width == 696
+    ((_, qr_right),) = _qr_boxes(image)
+    dark = image.convert("L").point(lambda v: 255 if v < 128 else 0)
+    # Nothing is drawn into the last pixel column (no text cut off by the roll), one QR block,
+    # at most six text bands (each of the three lines may wrap once).
+    assert dark.crop((image.width - 2, 0, image.width, image.height)).getbbox() is None
+    text_rows = [
+        dark.crop((qr_right + 2, y, image.width, y + 1)).getbbox() is not None
+        for y in range(image.height)
+    ]
+    assert 3 <= _bands(text_rows) <= 6
+    assert image.height <= 300  # about 26 mm: it grows, but bounded (the example is 17.6 mm)
+
+
+def test_the_lookup_of_a_cut_name_ends_with_an_ellipsis() -> None:
+    from app.integrations.kept.lines import LINE_MAX
+
+    assert container_lines("N" * 300, "B" * 300, None, None)[0].endswith("\u2026")
+    assert all(
+        len(line) <= LINE_MAX for line in container_lines("N" * 300, "B" * 300, None, "ABCDEF")
+    )
+
+
+# -- names where a label's title was read (M2) --------------------------------------------
+
+
+def test_the_kept_diff_labels_name_the_lines() -> None:
+    from app.inbox.refresh import _SOURCE_LABELS
+
+    assert _SOURCE_LABELS["kept"] == {"primary_id": "Name", "title": "Brand and model"}
+
+
+def test_purpose_and_job_title_of_a_kept_label_are_its_name() -> None:
+    from app.schemas.label_data import name_and_other
+    from app.sheets.print_service import default_purpose
+
+    label = LabelData(
+        source_app="kept", primary_id="BOX-022-001", title="IKEA SAMLA 22 l", secondary=("Kept 1",)
+    )
+    assert default_purpose(*name_and_other("kept", label.title, label.primary_id)) == "BOX-022-001"
+    # The other apps keep reading the title first.
+    assert name_and_other("grocy", "Oat", "7") == ("Oat", "7")
+
+
+async def test_the_sheet_print_refuses_a_kept_label_without_the_web_address(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    from app.schemas.print_request import PrintLookupRequest
+    from app.schemas.sheet_print import SheetItem
+    from app.sheets.errors import ItemLookupFailedError
+    from app.sheets.print_service import resolve_items
+
+    class _Lookup:
+        async def lookup(self, app: str, identifier: str) -> LabelData:
+            return await plugin(store).lookup(identifier)
+
+    item = SheetItem(
+        content_type=ContentType.QR_THREE_LINES,
+        lookup=PrintLookupRequest(app="kept", identifier=BOX_CODE),
+    )
+    previous = links.bound_settings()
+    try:
+        links.bind_settings(_Settings({"integrations.kept.url": BASE}))
+        with pytest.raises(ItemLookupFailedError) as caught:
+            await resolve_items([item], _Lookup())  # type: ignore[arg-type]
+        links.bind_settings(
+            _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
+        )
+        (resolved,) = await resolve_items([item], _Lookup())  # type: ignore[arg-type]
+    finally:
+        links.bind_settings(previous)
+    assert (getattr(caught.value, "status", None), getattr(caught.value, "error_code", None)) == (
+        422,
+        "web_address_required",
+    )
+    assert resolved.label.qr_payload == f"{WEB}/l/{BOX_CODE}"

@@ -73,6 +73,23 @@ class LookupRefusedError(LookupFailedError):
         return {}
 
 
+class WebAddressRequiredError(LookupRefusedError):
+    """A label whose QR code is the item's page under the web address, and none is set (HTTP 422).
+
+    Kept's code is ``<web address>/l/<code>``; the base address is often internal and opens
+    nowhere on a phone, so the hub prints nothing instead. Reading, searching and the inbox
+    snapshot do not need the address; only a print, a sheet, the render check and the preview
+    raise this. The text names the setting and no address, code or token.
+    """
+
+    status = 422
+    code = "web_address_required"
+    message = (
+        "Kept needs its public web address before labels can be printed. "
+        "Set it under Settings > Integrations > Kept."
+    )
+
+
 class LookupCandidate(TypedDict):
     """One item an ambiguous identifier names: the integration's integer id and its name."""
 

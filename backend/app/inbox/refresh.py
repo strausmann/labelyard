@@ -51,6 +51,8 @@ _GENERIC_LABELS = {
 }
 _SOURCE_LABELS: dict[str, dict[str, str]] = {
     "grocy": {"title": "Name", "primary_id": "Grocy ID"},
+    # Kept's line 1 is the name and line 2 brand and model (``line_map``).
+    "kept": {"primary_id": "Name", "title": "Brand and model"},
 }
 
 

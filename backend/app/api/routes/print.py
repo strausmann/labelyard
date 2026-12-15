@@ -21,7 +21,7 @@ from app.api.tape_guard import require_tape_printer
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out, check_printer_access
 from app.auth.scope_deps import require_print, require_read
 from app.db.session import get_session
-from app.integrations.links import preview_qr_for, qr_payload_for
+from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
 from app.schemas.content_type import ContentType
@@ -293,9 +293,16 @@ async def render_preview(
     if body.item is not None:
         # ADR 0033: the code a print of this item carries, never one the client chose. One
         # lookup, paid by the request's own token like GET /api/v1/lookup/{app}/{id}.
-        found = await answered(_lookup_service.lookup(body.item.app, body.item.id))
         settings = getattr(http.app.state, "settings_store", None)
-        qr_payload = qr_payload_for(body.item.app, body.item.id, found, settings)
+        item = body.item
+
+        async def _printable() -> LabelData:
+            looked_up = await _lookup_service.lookup(item.app, item.id)
+            # 422 web_address_required for an app whose code is its web address and none is set.
+            return printable_label(item.app, item.id, looked_up, settings)
+
+        found = await answered(_printable())
+        qr_payload = found.qr_payload
         # A caller that cannot print must not read an internal base address from the image:
         # the web form if there is one, else a stand-in code (header below).
         qr_payload, withheld = preview_qr_for(_auth, body.item.app, qr_payload, settings)
