@@ -67,6 +67,8 @@ _TITLE_SEPARATORS = "-\u2013\u2014"
 #: substring search (``SH-1`` also matches ``SH-10``), so a short code can match many rows.
 _LOCATION_PAGE_SIZE = 100
 _LOCATION_MAX_ROWS = _LOCATION_PAGE_SIZE * 20
+#: Requests one code search may make, whatever the step: a clamped page size cannot multiply them.
+_LOCATION_MAX_REQUESTS = 20
 #: Time the code search may take; below the lookup deadline (15 s), so a slow search answers
 #: "too broad" (422) instead of the service's generic timeout (502).
 _LOCATION_SEARCH_BUDGET_S = 10.0
@@ -249,7 +251,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         base = ""
         step = _LOCATION_PAGE_SIZE  # rows asked per page; Snipe-IT may clamp it (MAX_RESULTS)
         offset = 0
-        while offset < _LOCATION_MAX_ROWS:
+        while offset < _LOCATION_MAX_ROWS and progress.pages_read < _LOCATION_MAX_REQUESTS:
             # ``code`` is safe in a query string: _ASSET_TAG (the gate) allows no ``& = # ? %``.
             response, base = await self._get(
                 f"/api/v1/locations?search={code}&limit={step}&offset={offset}", self._headers

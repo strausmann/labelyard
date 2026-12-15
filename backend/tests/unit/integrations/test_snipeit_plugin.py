@@ -750,14 +750,14 @@ async def test_lookup_location_code_a_page_shorter_than_the_clamped_step_is_inco
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_the_row_cap_holds_with_a_clamped_step() -> None:
+async def test_lookup_location_code_the_request_cap_holds_with_a_clamped_step() -> None:
     def endless(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"rows": [_row(i, f"SH-1{i}") for i in range(50)]})
 
     route = respx.get(_SEARCH).mock(side_effect=endless)
     with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
         await bound(SnipeITPlugin).lookup("loc:SH-1")
-    assert route.call_count == 40  # 2000 rows in steps of 50
+    assert route.call_count == 20  # 2000 rows would be 40 pages of 50: the request cap is 20
 
 
 @pytest.mark.asyncio
@@ -898,3 +898,52 @@ def test_candidates_omit_a_name_that_is_empty_once_cleaned_but_the_caller_still_
 
     hits = [{"id": 1, "name": "\u200b\u202e"}, {"id": 2, "name": "SH-1"}]
     assert _candidates(hits) == [{"id": 2, "name": "SH-1"}]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_stops_at_twenty_requests_whatever_the_step() -> None:
+    """Snipe-IT clamps the limit to 1 row and announces 150: 150 requests would be an amplifier."""
+
+    def one_row(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        return httpx.Response(200, json={"total": 150, "rows": [_row(offset, f"SH-1{offset}")]})
+
+    route = respx.get(_SEARCH).mock(side_effect=one_row)
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many") as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 20
+    assert caught.value.code == "app-lookup-too-broad"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_without_a_total_a_short_first_page_costs_two_requests() -> None:
+    """No total to say it is the end: one more request, empty, then done; the page-1 hit stands."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        rows = [_row(7, "SH-1"), _row(8, "SH-1-X")] if offset == 0 else []
+        return httpx.Response(200, json={"rows": rows})
+
+    route = respx.get(_SEARCH).mock(side_effect=answer)
+    data = await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert data.primary_id == "loc:7"
+    assert [c.request.url.params["offset"] for c in route.calls] == ["0", "2"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_a_clamp_without_a_total_reads_on_until_a_short_page() -> None:
+    names = [*_fillers(60), (7, "SH-1"), *_fillers(59)]  # 120 rows, clamped to 50 per page
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        return httpx.Response(
+            200, json={"rows": [_row(i, n) for i, n in names[offset : offset + 50]]}
+        )
+
+    route = respx.get(_SEARCH).mock(side_effect=answer)
+    data = await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert data.primary_id == "loc:7"
+    assert [c.request.url.params["offset"] for c in route.calls] == ["0", "50", "100"]
