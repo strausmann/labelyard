@@ -30,7 +30,7 @@ from app.inbox.snapshot import snapshot_hash, to_snapshot
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
-from app.services.errors import AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
 
@@ -202,11 +202,15 @@ def is_source_failure(exc: BaseException) -> bool:
 
 def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
     """``no_source`` for a line without a source, ``deleted`` for the plugin's not-found,
-    ``unavailable`` for any other failure, else changed or unchanged by the stored hash."""
+    ``unavailable`` for any other failure (an ambiguous reference too, flagged as an error),
+    else changed or unchanged by the stored hash."""
     if not line.refreshable or line.item_ref is None or line.kind != "label":
         return LookedUp("no_source")
     if isinstance(result, AppLookupNotFoundError):
         return LookedUp("deleted")
+    if isinstance(result, AmbiguousLookupError):
+        # The item still exists, its reference is just not unique any more: never "deleted".
+        return LookedUp("unavailable", error=True)
     if isinstance(result, Exception):
         return LookedUp("unavailable", error=not is_source_failure(result))
     if result is None:

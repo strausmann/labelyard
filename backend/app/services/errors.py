@@ -49,3 +49,13 @@ class LookupFailedError(Exception):
     ``lookup_service``, so the plugin base can raise subclasses without an import cycle;
     ``app.services.lookup_service`` re-exports it.
     """
+
+
+class AmbiguousLookupError(LookupFailedError):
+    """The identifier names several items in the integration, so none can be picked (HTTP 409).
+
+    Not an ``AppLookupNotFoundError``: the item exists, it is just not unique. Clients and the
+    inbox refresh must not treat it as a deleted item. A ``LookupFailedError`` subclass so every
+    lookup path that already handles a failed lookup keeps working; the REST layer answers it
+    with its own ``app-lookup-ambiguous`` problem before the generic 502.
+    """

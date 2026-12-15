@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+from typing import Any
 from unittest.mock import patch
 
 import httpx
@@ -8,9 +9,11 @@ import pytest
 import respx
 from app.integrations.snipeit.plugin import (
     SnipeITAmbiguousLocationError,
+    SnipeITLocationSearchTruncatedError,
     SnipeITNotFoundError,
     SnipeITPlugin,
 )
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
 
 from tests.unit.integrations._bound import bound
 
@@ -290,16 +293,34 @@ async def test_lookup_location_with_an_unusable_value_is_not_found_without_a_req
 # --- location codes (`loc:SH-A01-D03`): resolved by name, never "not found" unasked (#236) ---
 
 _SEARCH = "https://snipe-it.example/api/v1/locations"
+_EM = "\u2014"
+_EN = "\u2013"
+
+
+def _row(i: int, name: str) -> dict[str, object]:
+    return {"id": i, "name": name, "address": None}
 
 
 def _rows(*rows: tuple[int, str]) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "total": len(rows),
-            "rows": [{"id": i, "name": n, "address": None} for i, n in rows],
-        },
-    )
+    return httpx.Response(200, json={"total": len(rows), "rows": [_row(i, n) for i, n in rows]})
+
+
+def _paged(names: list[tuple[int, str]], *, total: int | None = None) -> Any:
+    """A Snipe-IT list answer that honours ``offset`` and ``limit`` like the real API."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        limit = int(request.url.params["limit"])
+        page = [_row(i, n) for i, n in names[offset : offset + limit]]
+        return httpx.Response(
+            200, json={"total": len(names) if total is None else total, "rows": page}
+        )
+
+    return answer
+
+
+def _fillers(count: int) -> list[tuple[int, str]]:
+    return [(1000 + n, f"SH-1{n}") for n in range(count)]
 
 
 @pytest.mark.asyncio
@@ -318,13 +339,36 @@ async def test_lookup_location_code_resolves_an_exact_name_match() -> None:
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_matches_a_name_with_a_title() -> None:
+async def test_lookup_location_code_pins_the_search_query() -> None:
+    route = respx.get(_SEARCH).mock(return_value=_rows((7, "SH-1")))
+    await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+    query = route.calls.last.request.url.params
+    assert dict(query) == {"search": "SH-1", "limit": "100", "offset": "0"}
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("sep", ["-", _EN, _EM])
+async def test_lookup_location_code_matches_a_name_with_a_title(sep: str) -> None:
     respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(
-        return_value=_rows((8, "SH-A01-D03 \u2014 Desk drawer 3"), (9, "SH-A01-D030"))
+        return_value=_rows((8, f"SH-A01-D03 {sep} Desk drawer 3"), (9, "SH-A01-D030"))
     )
     data = await bound(SnipeITPlugin).lookup("loc:SH-A01-D03")
     assert data.primary_id == "loc:8"
-    assert data.title == "SH-A01-D03 \u2014 Desk drawer 3"
+    assert data.title == f"SH-A01-D03 {sep} Desk drawer 3"
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    ("scanned", "name"),
+    [("sh-a01-d03", "SH-A01-D03"), ("SH-A01-D03", "sh-a01-d03"), ("sh-1", f"SH-1 {_EM} Box")],
+)
+async def test_lookup_location_code_ignores_case(scanned: str, name: str) -> None:
+    respx.get(_SEARCH).mock(return_value=_rows((3, name)))
+    data = await bound(SnipeITPlugin).lookup(f"loc:{scanned}")
+    assert data.primary_id == "loc:3"
 
 
 @pytest.mark.asyncio
@@ -342,26 +386,94 @@ async def test_lookup_location_code_never_calls_the_id_endpoint() -> None:
     "response",
     [
         _rows(),
-        _rows((9, "SH-A01-D03-X1"), (5, "OTHER-SH-A01-D03"), (6, "sh-a01-d03")),
+        _rows(
+            (9, "SH-A01-D03-X1"), (5, "OTHER-SH-A01-D03"), (6, "SH-A01-D03Z"), (4, "SH-A01-D03-")
+        ),
+        _rows((9, "SH-A01-D03 -X"), (5, "SH-A01-D03 x Title")),
         httpx.Response(200, json={"status": "error", "messages": "nope"}),
+        httpx.Response(200, json={"total": 0}),
     ],
 )
 async def test_lookup_location_code_without_an_exact_match_is_not_found(
     response: httpx.Response,
 ) -> None:
-    respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(return_value=response)
-    with pytest.raises(SnipeITNotFoundError, match="SH-A01-D03"):
+    route = respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(return_value=response)
+    with pytest.raises(SnipeITNotFoundError, match="has the code 'SH-A01-D03'"):
         await bound(SnipeITPlugin).lookup("loc:SH-A01-D03")
+    assert route.called
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_with_several_exact_matches_names_the_ids() -> None:
-    respx.get(_SEARCH, params={"search": "SH-1"}).mock(
-        return_value=_rows((4, "SH-1"), (5, "SH-1 \u2014 Second"))
-    )
-    with pytest.raises(SnipeITAmbiguousLocationError, match="4, 5"):
+async def test_lookup_location_code_finds_an_exact_match_on_the_second_page() -> None:
+    names = [*_fillers(120), (7, "SH-1"), *_fillers(10)]
+    route = respx.get(_SEARCH).mock(side_effect=_paged(names))
+    data = await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+    assert data.primary_id == "loc:7"
+    assert [c.request.url.params["offset"] for c in route.calls] == ["0", "100"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_finds_a_duplicate_on_the_second_page() -> None:
+    names = [(7, "SH-1"), *_fillers(130), (8, f"SH-1 {_EM} Again")]
+    respx.get(_SEARCH).mock(side_effect=_paged(names))
+    with pytest.raises(SnipeITAmbiguousLocationError, match="7, 8"):
         await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_pages_until_a_short_page_when_total_is_missing() -> None:
+    names = [*_fillers(100), (7, "SH-1")]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        return httpx.Response(
+            200, json={"rows": [_row(i, n) for i, n in names[offset : offset + 100]]}
+        )
+
+    respx.get(_SEARCH).mock(side_effect=answer)
+    data = await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert data.primary_id == "loc:7"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_fails_loudly_when_the_search_is_too_large() -> None:
+    route = respx.get(_SEARCH).mock(side_effect=_paged(_fillers(100) * 30, total=3000))
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 20
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_fails_loudly_when_a_page_comes_back_empty_early() -> None:
+    respx.get(_SEARCH).mock(side_effect=_paged(_fillers(100), total=250))
+    with pytest.raises(SnipeITLocationSearchTruncatedError):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+def test_the_search_errors_are_not_not_found() -> None:
+    assert not issubclass(SnipeITAmbiguousLocationError, AppLookupNotFoundError)
+    assert issubclass(SnipeITAmbiguousLocationError, AmbiguousLookupError)
+    assert not issubclass(SnipeITLocationSearchTruncatedError, AppLookupNotFoundError)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_ambiguity_lists_integer_ids_only_and_is_capped() -> None:
+    rows: list[dict[str, object]] = [_row(n, "SH-1") for n in range(1, 13)]
+    rows.append({"id": "<script>", "name": "SH-1"})
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 13, "rows": rows}))
+    with pytest.raises(SnipeITAmbiguousLocationError) as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+    message = str(caught.value)
+    assert "1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 3 more" in message
+    assert "<script>" not in message
 
 
 @pytest.mark.asyncio
@@ -369,6 +481,19 @@ async def test_lookup_location_code_with_several_exact_matches_names_the_ids() -
 @pytest.mark.parametrize("status", [401, 403, 429, 500, 503])
 async def test_lookup_location_code_upstream_error_raises_httpx_error(status: int) -> None:
     respx.get(_SEARCH, params={"search": "SH-1"}).mock(return_value=httpx.Response(status))
+    with pytest.raises(httpx.HTTPStatusError):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_upstream_error_on_a_later_page_propagates() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["offset"] == "0":
+            return httpx.Response(200, json={"total": 150, "rows": [_row(1, "X")] * 100})
+        return httpx.Response(503)
+
+    respx.get(_SEARCH).mock(side_effect=answer)
     with pytest.raises(httpx.HTTPStatusError):
         await bound(SnipeITPlugin).lookup("loc:SH-1")
 
@@ -384,11 +509,21 @@ async def test_lookup_location_code_network_error_propagates(error: httpx.HTTPEr
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("body", [[], {"rows": "x"}, {"rows": ["x"]}, {}])
-async def test_lookup_location_code_malformed_answer_is_not_a_match(body: object) -> None:
-    respx.get(_SEARCH, params={"search": "SH-1"}).mock(return_value=httpx.Response(200, json=body))
-    with pytest.raises((SnipeITNotFoundError, ValueError)):
+async def test_lookup_location_code_non_object_answer_is_a_value_error() -> None:
+    route = respx.get(_SEARCH).mock(return_value=httpx.Response(200, json=[]))
+    with pytest.raises(ValueError, match="not an object"):
         await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("body", [{"rows": "x"}, {"rows": ["x"]}, {}])
+async def test_lookup_location_code_malformed_rows_are_not_a_match(body: object) -> None:
+    route = respx.get(_SEARCH).mock(return_value=httpx.Response(200, json=body))
+    with pytest.raises(SnipeITNotFoundError, match="has the code 'SH-1'"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.called
 
 
 @pytest.mark.asyncio

@@ -26,7 +26,7 @@ from app.printer_backends.exceptions import (
     TapeEmptyError,
     TapeMismatchError,
 )
-from app.services.errors import AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -41,6 +41,19 @@ def _app_raising(exc: Exception) -> FastAPI:
         raise exc
 
     return app
+
+
+def test_ambiguous_lookup_returns_409_problem_detail() -> None:
+    client = TestClient(
+        _app_raising(AmbiguousLookupError("Several locations have the code 'SH-1'")),
+        raise_server_exceptions=False,
+    )
+    r = client.get("/boom")
+    assert r.status_code == 409
+    body = r.json()
+    assert body["type"] == "app-lookup-ambiguous"
+    assert body["status"] == 409
+    assert "Several locations" in body["detail"]
 
 
 # ---------------------------------------------------------------------------

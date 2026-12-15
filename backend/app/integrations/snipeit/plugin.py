@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import re
 from typing import Any, TypedDict, cast
-from urllib.parse import quote
 
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData
-from app.services.errors import AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupFailedError
 
 
 class _SnipeITAssetResponse(TypedDict, total=False):
@@ -40,8 +39,12 @@ class SnipeITNotFoundError(AppLookupNotFoundError):
     """Raised when no Snipe-IT asset or location matches the given value."""
 
 
-class SnipeITAmbiguousLocationError(SnipeITNotFoundError):
+class SnipeITAmbiguousLocationError(AmbiguousLookupError):
     """Several Snipe-IT locations carry the same code, so none can be picked for the scan."""
+
+
+class SnipeITLocationSearchTruncatedError(LookupFailedError):
+    """The location search matched too many rows to read them all, so no answer is certain."""
 
 
 #: ``loc:<id>`` addresses a location; every other value is an asset (tag or numeric id).
@@ -50,16 +53,30 @@ LOCATION_PREFIX = "loc:"
 # ".." would reach another endpoint: allow letters, digits, "-", "_" and "." (never dots only).
 _ASSET_TAG = re.compile(r"(?!\.+$)[A-Za-z0-9._-]{1,64}")
 _DIGITS = re.compile(r"[0-9]{1,20}")
-#: Snipe-IT names a location ``<code>`` or ``<code> — <title>``; the dash is an em dash.
-_TITLE_SEPARATOR = "\u2014"
-#: Page size of the code search: more than any one code can match by name.
-_LOCATION_SEARCH_LIMIT = 100
+#: Snipe-IT names a location ``<code>`` or ``<code> <dash> <title>``; people type any dash.
+_TITLE_SEPARATORS = "-\u2013\u2014"
+#: Page size of the code search and the most pages read for one scan (2000 rows). The search is a
+#: substring search (``SH-1`` also matches ``SH-10``), so a short code can match many rows.
+_LOCATION_PAGE_SIZE = 100
+_LOCATION_MAX_PAGES = 20
+#: Ids named in the ambiguity message; the rest is counted.
+_AMBIGUOUS_IDS_SHOWN = 10
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
     if not isinstance(response_json, dict):
         raise ValueError(f"Snipe-IT response for {what} is not an object")
     return response_json
+
+
+def _ambiguity_message(code: str, hits: list[dict[str, Any]]) -> str:
+    """Name the clashing ids: integers only (the answer is upstream data), the first few."""
+    ids = [h["id"] for h in hits if isinstance(h.get("id"), int) and not isinstance(h["id"], bool)]
+    listed = ids[:_AMBIGUOUS_IDS_SHOWN]
+    shown = ", ".join(str(i) for i in listed)
+    more = len(hits) - len(listed)
+    tail = f" and {more} more" if more > 0 else ""
+    return f"Several Snipe-IT locations have the code {code!r} (ids {shown}{tail})"
 
 
 def _is_error_payload(response_json: object) -> bool:
@@ -150,34 +167,59 @@ class SnipeITPlugin(StoreBoundPlugin):
         return await self._lookup_location_by_code(value, location_id)
 
     async def _lookup_location_by_code(self, value: str, code: str) -> LabelData:
-        """Search locations by name; the hit is the one named ``code`` or ``code — <title>``."""
-        response, base = await self._get(
-            f"/api/v1/locations?search={quote(code, safe='')}&limit={_LOCATION_SEARCH_LIMIT}",
-            self._headers,
-        )
-        # 401/403/5xx surface as httpx.HTTPStatusError, like every other Snipe-IT lookup.
-        response.raise_for_status()
-        body = await read_json_bounded(response)
-        if _is_error_payload(body):
-            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
-        rows = _as_object(body, repr(value)).get("rows")
-        if not isinstance(rows, list):
-            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
-        titled = f"{code} {_TITLE_SEPARATOR} "
-        hits = [
-            row
-            for row in rows
-            if isinstance(row, dict)
-            and isinstance(row.get("name"), str)
-            and (row["name"] == code or row["name"].startswith(titled))
-        ]
+        """Find the location named ``code`` or ``code - <title>`` (any case, any dash).
+
+        Reads the search result page by page until Snipe-IT's ``total`` is reached, so an exact
+        row behind 100 near-misses is found and a duplicate behind them is not missed. When the
+        result is too large to read (:data:`_LOCATION_MAX_PAGES`) or Snipe-IT's answer is
+        inconsistent, it raises instead of guessing.
+        """
+        named = re.compile(rf"{re.escape(code)}(?:\s+[{_TITLE_SEPARATORS}]\s+.*)?", re.IGNORECASE)
+        hits: list[dict[str, Any]] = []
+        base = ""
+        for page in range(_LOCATION_MAX_PAGES):
+            offset = page * _LOCATION_PAGE_SIZE
+            # ``code`` is safe in a query string: _ASSET_TAG (the gate) allows no ``& = # ? %``.
+            response, base = await self._get(
+                f"/api/v1/locations?search={code}&limit={_LOCATION_PAGE_SIZE}&offset={offset}",
+                self._headers,
+            )
+            # 401/403/5xx surface as httpx.HTTPStatusError, like every other Snipe-IT lookup.
+            response.raise_for_status()
+            body = await read_json_bounded(response)
+            if _is_error_payload(body):
+                break
+            answer = _as_object(body, repr(value))
+            rows = answer.get("rows")
+            if not isinstance(rows, list):
+                break
+            hits += [
+                row
+                for row in rows
+                if isinstance(row, dict)
+                and isinstance(row.get("name"), str)
+                and named.fullmatch(row["name"].strip())
+            ]
+            if len(hits) > 1:
+                break  # ambiguous already: more pages cannot change that
+            total = answer.get("total")
+            if not isinstance(total, int) or isinstance(total, bool):
+                if len(rows) < _LOCATION_PAGE_SIZE:
+                    break
+            elif offset + len(rows) >= total:
+                break
+            elif not rows:
+                raise SnipeITLocationSearchTruncatedError(
+                    f"Snipe-IT announced {total} locations for the code {code!r} but stopped early"
+                )
+        else:
+            raise SnipeITLocationSearchTruncatedError(
+                f"The code {code!r} matches too many Snipe-IT locations to read; use a longer code"
+            )
         if not hits:
             raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
         if len(hits) > 1:
-            ids = ", ".join(str(row.get("id")) for row in hits)
-            raise SnipeITAmbiguousLocationError(
-                f"Several Snipe-IT locations have the code {code!r} (ids {ids})"
-            )
+            raise SnipeITAmbiguousLocationError(_ambiguity_message(code, hits))
         return self._location_label(hits[0], value, base)
 
     async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:
