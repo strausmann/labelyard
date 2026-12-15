@@ -79,7 +79,7 @@ describe("PhoneMenu", () => {
     await renderApp({ path: "/", info: { integrations } });
     const menu = await open();
     for (const i of integrations) {
-      const link = within(menu).queryByRole("link", { name: INTEGRATION_NAMES[i.name] });
+      const link = within(menu).queryByRole("link", { name: (INTEGRATION_NAMES as Record<string, string>)[i.name] ?? i.name });
       if (i.configured && i.lookup) expect(link).toHaveAttribute("href", `/integrations/${i.name}`);
       else expect(link, i.name).toBeNull();
     }

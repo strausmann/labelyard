@@ -14,7 +14,7 @@ import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout, type LayoutOptions } from "../layout/ql";
 import { LabelPreview } from "../lookup/LabelPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
-import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isLookupApp, isSpoolLabel, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { cartContentTypesFor, DEFAULT_CONTENT_TYPE, isSpoolLabel, useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import { type ContentType } from "../lookup/cart";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { notePrintError } from "../printers/coverRefusals";
@@ -135,6 +135,7 @@ export function InboxPage() {
   const readOnly = useSession().scope === "read";
   const inbox = useInbox();
   const appName = useAppName();
+  const isLookupApp = useIsLookupApp();
   const refreshFlow = useRefreshFlow();
   const mutations = useInboxMutations();
   const printInbox = usePrintInbox();

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useInfo, useSession } from "../../app/session";
-import { LOOKUP_APPS } from "../lookup/apps";
+import { lookupAppsOf } from "../lookup/apps";
 import type { LookupApp } from "../lookup/cart";
 
 export interface IntegrationState {
@@ -19,7 +19,7 @@ export const useIsAdmin = (): boolean => useSession().scope === "admin";
 export function useIntegrationStates(): IntegrationState[] {
   const info = useInfo().data;
   if (!info) return [];
-  return LOOKUP_APPS.flatMap((app) => {
+  return lookupAppsOf(info).flatMap((app) => {
     const found = info.integrations.find((i) => i.name === app);
     return found ? [{ app, configured: found.configured, searchable: found.searchable }] : [];
   });

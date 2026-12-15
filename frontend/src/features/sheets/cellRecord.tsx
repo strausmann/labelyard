@@ -4,8 +4,8 @@
 import { useLingui } from "@lingui/react/macro";
 import type { components } from "../../api/schema.gen";
 import { AssetIcon, ClockIcon, InfoIcon, PencilIcon, ProductIcon, QrCodeIcon, QuestionIcon, SpoolIcon } from "../../shell/icons";
-import type { ContentType } from "../lookup/cart";
-import { isLookupApp, isSpoolLabel } from "../lookup/apps";
+import type { ContentType, LookupApp } from "../lookup/cart";
+import { isSpoolLabel, useIsLookupApp } from "../lookup/apps";
 import type { CellContent } from "./SheetGrid";
 import { isCartLine, type PrintLine, type RawLabelData } from "./print/plan";
 
@@ -41,14 +41,15 @@ export function cellLines(cell: CellRead): string[] {
 const APP_ICON = { snipeit: AssetIcon, grocy: ProductIcon, spoolman: SpoolIcon } as const;
 
 /** The icon of the integration a cell's label came from; a label from any other client gets the tag. */
-export function sourceIcon(source: string): { key: string; icon: React.JSX.Element } {
-  const Icon = isLookupApp(source) ? APP_ICON[source] : AssetIcon;
+export function sourceIcon(source: string, isLookupApp: (value: string) => boolean): { key: string; icon: React.JSX.Element } {
+  const Icon = (APP_ICON as Partial<Record<string, typeof AssetIcon>>)[source] ?? AssetIcon;
   return { key: isLookupApp(source) ? source : "label", icon: <Icon /> };
 }
 
 /** What each cell shows in the sheet view: icon and text from the sheet answer alone, no render (#248, M13). */
 export function useCellContent(): (cell: CellRead | undefined) => CellContent | null {
   const { t } = useLingui();
+  const isLookupApp = useIsLookupApp();
   return (cell) => {
     if (!cell) return null;
     const kind = cellKind(cell);
@@ -58,7 +59,7 @@ export function useCellContent(): (cell: CellRead | undefined) => CellContent | 
     if (cell.state === "reserved") return { icon: <ClockIcon />, iconKey: "printing", lines: [t({ message: "Printing…", context: "cell content" }), ...lines.slice(0, 1)], muted: true };
     if (cell.state === "unconfirmed") return { icon: <QuestionIcon />, iconKey: "unconfirmed", lines: [t({ message: "Unconfirmed", context: "cell content" }), ...lines.slice(0, 1)] };
     if (kind === "not-recorded") return { icon: <InfoIcon />, iconKey: "not-recorded", lines: [t({ message: "Not recorded", context: "cell content" })], muted: true };
-    const { key, icon } = sourceIcon(cell.source);
+    const { key, icon } = sourceIcon(cell.source, isLookupApp);
     return { icon, iconKey: key, lines, code: !!cell.ref?.trim() };
   };
 }
@@ -82,7 +83,7 @@ function rawData(data: Record<string, unknown>): RawLabelData {
  * and ref, like any other print of it. Any other label goes out as the raw data it was printed from, listing rows
  * and spool swatch included. The content type is the one asked for, so the hub maps it for the target sheet again.
  */
-export function printLineOf(label: CellLabel, cell: number): PrintLine {
+export function printLineOf(label: CellLabel, cell: number, isLookupApp: (value: string) => value is LookupApp): PrintLine {
   const requested = label.layout.requested_content_type;
   const asked = (typeof requested === "string" && requested !== "" ? requested : label.content_type) as ContentType;
   const data = label.label_data;

@@ -3,7 +3,7 @@
 
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { renderApp, SIGNED_IN } from "../test-utils";
+import { INFO, renderApp, SIGNED_IN } from "../test-utils";
 
 describe("Sidebar", () => {
   it("shows the Labelyard mark next to the display name", async () => {
@@ -111,5 +111,20 @@ describe("Sidebar", () => {
       const nav = screen.getByRole("navigation", { name: "Main" });
       expect(within(nav).getByRole("link", { name: "Grocy" })).toHaveAttribute("aria-current", "page");
     });
+  });
+
+  it("the sidebar lists no item page for an app without the lookup capability", async () => {
+    await renderApp({
+      path: "/",
+      info: {
+        integrations: [
+          ...INFO.integrations,
+          { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true },
+        ],
+      },
+    });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Grocy" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Paperless" })).toBeNull();
   });
 });

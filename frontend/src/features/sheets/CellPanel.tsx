@@ -11,7 +11,7 @@ import { useSession } from "../../app/session";
 import type { components } from "../../api/schema.gen";
 import { CloseIcon, ExternalIcon, PrintersIcon } from "../../shell/icons";
 import { Badge } from "../archive/fields";
-import { isLookupApp, isSpoolLabel, safeHref, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { isSpoolLabel, safeHref, useIsLookupApp, useAppName, useContentTypeLabel } from "../lookup/apps";
 import type { ContentType } from "../lookup/cart";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { usePrinters, usePrinterStatuses } from "../printers/api";
@@ -176,6 +176,7 @@ function Recorded({
   const { t, i18n } = useLingui();
   const translate: Translate = (d) => i18n._(d);
   const appName = useAppName();
+  const isLookupApp = useIsLookupApp();
   const contentLabel = useContentTypeLabel();
   const read = useCellLabel(code, cell.cell);
   const answer: CellLabelRead | undefined = read.data;
@@ -187,7 +188,7 @@ function Recorded({
   const href = safeHref(answer?.url);
   const contentType = (label?.content_type ?? cell.summary?.content_type ?? "") as ContentType;
   const printedAt = answer?.printed_at ?? cell.printed_at ?? null;
-  const line = label ? printLineOf(label, cell.cell) : null;
+  const line = label ? printLineOf(label, cell.cell, isLookupApp) : null;
   const withheld = label !== null && line !== null && codeWithheld(label, line);
   // The read came back, but without a label (it went missing since the sheet was read): nothing to print again.
   const nothingStored = !!answer && !label;

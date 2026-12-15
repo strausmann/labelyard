@@ -2,13 +2,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { i18n } from "@lingui/core";
+import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
+import type { QueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { INFO_KEY, useInfo, type InfoData } from "../../app/session";
+import { INTEGRATION_NAMES, isIntegrationApp } from "../settings/integrations/apps";
 import type { ContentType, LookupApp } from "./cart";
 
-export const LOOKUP_APPS: readonly LookupApp[] = ["snipeit", "grocy", "spoolman"];
-export const isLookupApp = (value: string): value is LookupApp => (LOOKUP_APPS as readonly string[]).includes(value);
+/**
+ * The integrations that have item pages: the ones `/api/v1/info` flags with `lookup`, in the hub's order. Paperless has
+ * none (`lookup` false), so it is never in the list. Until `/info` has answered the list is empty.
+ */
+export const lookupAppsOf = (info: InfoData | undefined): readonly LookupApp[] =>
+  (info?.integrations ?? []).filter((i) => i.lookup).map((i) => i.name as LookupApp);
+
+/** For components: the lookup integrations as `/info` says. The array is the same one until `/info` changes. */
+export function useLookupApps(): readonly LookupApp[] {
+  const info = useInfo().data;
+  return useMemo(() => lookupAppsOf(info), [info]);
+}
+
+/** For code outside React (search sources): the same list, read from the cached `/info`. */
+export const lookupAppsNow = (queryClient: QueryClient): readonly LookupApp[] => lookupAppsOf(queryClient.getQueryData<InfoData>(INFO_KEY));
+
+export const isLookupAppNow = (queryClient: QueryClient, value: string): value is LookupApp => lookupAppsNow(queryClient).includes(value as LookupApp);
+
+/** For components: whether `value` names an integration with item pages. */
+export function useIsLookupApp(): (value: string) => value is LookupApp {
+  const apps = useLookupApps();
+  return (value): value is LookupApp => apps.includes(value as LookupApp);
+}
 
 /** The same mapping as the QR landing paths in `backend/app/api/routes/qr.py`. */
 export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy" } as const satisfies Record<string, LookupApp>;
@@ -114,11 +140,15 @@ export const spoolLineContentType = (app: LookupApp, type: ContentType): Content
 const APP_NAMES = { snipeit: msg`Snipe-IT`, grocy: msg`Grocy`, spoolman: msg`Spoolman` };
 
 /** For code outside React (search sources); components use `useAppName`. */
-export const appNameOf = (app: LookupApp): string => i18n._(APP_NAMES[app]);
+export const appNameOf = (app: LookupApp): string => {
+  const known = (APP_NAMES as Partial<Record<string, MessageDescriptor>>)[app];
+  // An integration the build has no translated name for still gets its product name (they are not translated).
+  return known ? i18n._(known) : isIntegrationApp(app) ? INTEGRATION_NAMES[app] : app;
+};
 
 export function useAppName(): (app: LookupApp) => string {
-  const { _ } = useLingui();
-  return (app) => _(APP_NAMES[app]);
+  useLingui(); // renders again when the language changes
+  return appNameOf;
 }
 
 export function useContentTypeLabel(): (type: ContentType) => string {

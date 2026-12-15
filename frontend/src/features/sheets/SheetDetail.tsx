@@ -16,7 +16,7 @@ import { useIsDesktop } from "../../shell/useIsDesktop";
 import { ClockIcon } from "../../shell/icons";
 import { Badge } from "../archive/fields";
 import { useSheetTypes } from "../archive/api";
-import { isLookupApp, useAppName } from "../lookup/apps";
+import { useAppName, useIsLookupApp } from "../lookup/apps";
 import { ModalDialog, TextInput } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { useMarkCells, useResolveAllCells, useResolveCells, useSheet, useUnmarkCells, type SheetRead } from "./api";
@@ -44,6 +44,7 @@ type Mode = "view" | "mark" | "unmark";
 function useSourceName(): (source: string) => string {
   const { t } = useLingui();
   const appName = useAppName();
+  const isLookupApp = useIsLookupApp();
   return (source) => {
     if (isLookupApp(source)) return appName(source);
     if (source === "manual") return t({ message: "marked by hand", context: "cell source" });

@@ -36,7 +36,7 @@ export function IntegrationNavEntries({
         onClick={onNavigate}
         className={`${row} text-ink-2 hover:text-ink data-[status=active]:bg-sunken data-[status=active]:font-bold data-[status=active]:text-ink`}
       >
-        {INTEGRATION_ICON[app]}
+        {(INTEGRATION_ICON as Partial<Record<string, ReactNode>>)[app] ?? <AssetIcon />}
         <span>{appName(app)}</span>
       </Link>
     </li>

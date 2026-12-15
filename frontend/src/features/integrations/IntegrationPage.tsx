@@ -11,7 +11,7 @@ import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
-import { defaultContentTypeFor, isLookupApp, useAppName } from "../lookup/apps";
+import { defaultContentTypeFor, useAppName, useIsLookupApp } from "../lookup/apps";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { resolveInput } from "../lookup/labelUrl";
@@ -26,6 +26,7 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
+  const isLookupApp = useIsLookupApp();
   return isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
 }
 
