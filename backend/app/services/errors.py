@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import ClassVar, TypedDict
+
 
 class AppLookupNotFoundError(Exception):
     """Raised when an App-Lookup client cannot find the requested entity.
@@ -51,11 +54,69 @@ class LookupFailedError(Exception):
     """
 
 
-class AmbiguousLookupError(LookupFailedError):
+class LookupRefusedError(LookupFailedError):
+    """A lookup the integration answered, but whose answer cannot be used as asked.
+
+    Not an outage and not "not found": the REST layer answers it with its own ``status`` and
+    ``code`` and the fixed ``message`` (ADR 0068: the exception text is never relayed, it can hold
+    upstream data). What a client may act on is in :meth:`detail`, as fields. A
+    ``LookupFailedError`` subclass so every lookup path that already handles a failed lookup keeps
+    working; the sites that know it answer it before the generic 502.
+    """
+
+    status: ClassVar[int] = 502
+    code: ClassVar[str] = "integration_lookup_failed"
+    message: ClassVar[str] = "The integration failed or could not be reached."
+
+    def detail(self) -> dict[str, object]:
+        """The structured values of the answer; empty when there are none."""
+        return {}
+
+
+class LookupCandidate(TypedDict):
+    """One item an ambiguous identifier names: the integration's integer id and its name."""
+
+    id: int
+    name: str
+
+
+#: Candidates an ambiguous answer lists; the rest is counted in ``total``.
+MAX_LOOKUP_CANDIDATES = 10
+
+
+class AmbiguousLookupError(LookupRefusedError):
     """The identifier names several items in the integration, so none can be picked (HTTP 409).
 
     Not an ``AppLookupNotFoundError``: the item exists, it is just not unique. Clients and the
-    inbox refresh must not treat it as a deleted item. A ``LookupFailedError`` subclass so every
-    lookup path that already handles a failed lookup keeps working; the REST layer answers it
-    with its own ``app-lookup-ambiguous`` problem before the generic 502.
+    inbox refresh must not treat it as a deleted item. ``candidates`` are validated by the
+    plugin (integer id, string name, at most :data:`MAX_LOOKUP_CANDIDATES`), ``total`` is how
+    many items matched.
     """
+
+    status = 409
+    code = "app-lookup-ambiguous"
+    message = "Several items in the integration have this identifier."
+
+    def __init__(
+        self,
+        message: str,
+        candidates: Sequence[LookupCandidate] = (),
+        total: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.candidates: tuple[LookupCandidate, ...] = tuple(candidates)[:MAX_LOOKUP_CANDIDATES]
+        self.total = total if total is not None else len(self.candidates)
+
+    def detail(self) -> dict[str, object]:
+        return {"candidates": list(self.candidates), "total": self.total}
+
+
+class LookupTooBroadError(LookupRefusedError):
+    """The identifier matches more items than the hub reads, so no answer is certain (HTTP 422).
+
+    The client can fix it with a longer identifier, so it is a 422 of its own and not a 502.
+    """
+
+    status = 422
+    code = "app-lookup-too-broad"
+    message = "The identifier matches too many items in the integration; use a longer one."

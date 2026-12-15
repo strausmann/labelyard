@@ -632,8 +632,16 @@ class ItemLookupFailedError(SheetApiError):
     lookup raised (pre-flight C10) and names the item; the message is fixed text, because the
     lookup's own text can carry URLs and upstream detail."""
 
-    def __init__(self, *, status: int, code: str, message: str, item_index: int) -> None:
-        super().__init__(message, detail={"item_index": item_index})
+    def __init__(
+        self,
+        *,
+        status: int,
+        code: str,
+        message: str,
+        item_index: int,
+        fields: dict[str, object] | None = None,
+    ) -> None:
+        super().__init__(message, detail={"item_index": item_index, **(fields or {})})
         self.status = status
         self.error_code = code
 

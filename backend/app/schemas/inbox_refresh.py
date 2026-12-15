@@ -42,7 +42,7 @@ class RefreshItemRead(BaseModel):
     item_id: UUID
     item_version: int = Field(description="The line's version at refresh time (the token).")
     status: Literal["changed", "unchanged", "unavailable", "deleted", "no_source"]
-    reason: Literal["app-lookup-ambiguous"] | None = Field(
+    reason: Literal["app-lookup-ambiguous", "app-lookup-too-broad"] | None = Field(
         default=None,
         description="Why a line is `unavailable` when the hub can name it: several items in "
         "the integration have the line's identifier.",

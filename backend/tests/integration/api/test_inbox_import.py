@@ -22,6 +22,7 @@ from app.services.errors import (
     AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
+    LookupTooBroadError,
 )
 from app.services.lookup_service import LookupFailedError
 
@@ -363,6 +364,7 @@ async def test_import_origin_is_ui_for_a_session(inbox_hub) -> None:
         (AppLookupNotFoundError("x"), "app-lookup-not-found"),
         (IntegrationNotConfiguredError("x"), "integration_not_configured"),
         (AmbiguousLookupError("x"), "app-lookup-ambiguous"),
+        (LookupTooBroadError("x"), "app-lookup-too-broad"),
     ],
 )
 async def test_an_unknown_item_is_refused_per_line(

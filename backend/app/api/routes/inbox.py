@@ -86,6 +86,8 @@ from app.services.errors import (
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
+    LookupRefusedError,
+    LookupTooBroadError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -467,13 +469,8 @@ def _build_line(
         raise _error(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
-    if isinstance(found, AmbiguousLookupError):  # before LookupFailedError: it is the subclass
-        raise _error(
-            409,
-            "app-lookup-ambiguous",
-            "Several items in the integration have this identifier.",
-            detail,
-        )
+    if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
+        raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
         if item.data is None:
             raise _error(
@@ -734,6 +731,7 @@ _IMPORT_REFUSALS: tuple[tuple[type[Exception], str], ...] = (
     (UnknownAppError, "integration_unknown_app"),  # before LookupFailedError: its subclass
     (AppLookupNotFoundError, "app-lookup-not-found"),
     (AmbiguousLookupError, "app-lookup-ambiguous"),  # before LookupFailedError: its subclass
+    (LookupTooBroadError, "app-lookup-too-broad"),
     (IntegrationNotConfiguredError, "integration_not_configured"),
 )
 

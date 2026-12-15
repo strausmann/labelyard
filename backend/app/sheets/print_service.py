@@ -87,10 +87,10 @@ from app.services import render_slots
 from app.services.errors import (
     LOOKUP_TIMEOUT_CODE,
     LOOKUP_TIMEOUT_MESSAGE,
-    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
+    LookupRefusedError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -256,19 +256,13 @@ _DEFAULT_SOURCE: Final = "api"
 
 # The status, code and message of each lookup failure (pre-flight C10). The text is fixed: the
 # lookup's own message can carry URLs and upstream detail. UnknownAppError is a LookupFailedError,
-# so it comes first, then the ambiguous one (also a LookupFailedError).
+# so it comes first. A refused lookup (ambiguous, too broad) has its own code and is answered above.
 _LOOKUP_ERRORS: Final[tuple[tuple[type[Exception], int, str, str], ...]] = (
     (
         UnknownAppError,
         422,
         "integration_unknown_app",
         "The requested integration is not available.",
-    ),
-    (
-        AmbiguousLookupError,
-        409,
-        "app-lookup-ambiguous",
-        "Several items in the integration have this identifier.",
     ),
     (
         LookupFailedError,
@@ -448,6 +442,14 @@ def _capped_lookup_label(label: LabelData, index: int) -> LabelData:
 
 
 def _lookup_error(exc: Exception, index: int) -> ItemLookupFailedError | None:
+    if isinstance(exc, LookupRefusedError):  # before the table: it is a LookupFailedError
+        return ItemLookupFailedError(
+            status=exc.status,
+            code=exc.code,
+            message=exc.message,
+            item_index=index,
+            fields=exc.detail(),
+        )
     for cls, status, code, message in _LOOKUP_ERRORS:
         if isinstance(exc, cls):
             return ItemLookupFailedError(

@@ -34,6 +34,8 @@ from app.services.errors import (
     LOOKUP_TIMEOUT_MESSAGE,
     AmbiguousLookupError,
     LookupDeadlineError,
+    LookupRefusedError,
+    LookupTooBroadError,
 )
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 
@@ -41,6 +43,7 @@ SYNC_ERROR_MAP: dict[type[Exception], tuple[int, str]] = {
     UnknownAppError: (422, "integration_unknown_app"),
     LookupFailedError: (502, "integration_lookup_failed"),
     AmbiguousLookupError: (409, "app-lookup-ambiguous"),
+    LookupTooBroadError: (422, "app-lookup-too-broad"),
     LookupDeadlineError: (504, LOOKUP_TIMEOUT_CODE),
     PrinterDisabledError: (409, "printer_disabled"),
     TapeMismatchError: (409, "tape_mismatch"),
@@ -64,7 +67,6 @@ KNOWN_PRINT_ERROR_TYPES: tuple[type[Exception], ...] = tuple(SYNC_ERROR_MAP)
 _FIXED_MESSAGES: dict[str, str] = {
     "integration_unknown_app": "The requested integration is not available.",
     "integration_lookup_failed": "The integration failed or could not be reached.",
-    "app-lookup-ambiguous": "Several items in the integration have this identifier.",
     LOOKUP_TIMEOUT_CODE: LOOKUP_TIMEOUT_MESSAGE,
 }
 
@@ -151,6 +153,9 @@ def describe_print_error(exc: Exception) -> KnownPrintError:
     elif isinstance(exc, MediaTypeMismatchError):
         message = _DIE_CUT
         detail = {"loaded_kind": exc.loaded_kind, "media_raw": exc.media_raw}
+    elif isinstance(exc, LookupRefusedError):
+        message = exc.message
+        detail = exc.detail() or None
     elif code in _FIXED_MESSAGES:
         message = _FIXED_MESSAGES[code]
     elif code in _UNREACHABLE:

@@ -26,7 +26,7 @@ from app.printer_backends.exceptions import (
     TapeEmptyError,
     TapeMismatchError,
 )
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupTooBroadError
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -43,18 +43,34 @@ def _app_raising(exc: Exception) -> FastAPI:
     return app
 
 
-def test_ambiguous_lookup_returns_409_with_the_fixed_sentence() -> None:
-    client = TestClient(
-        _app_raising(AmbiguousLookupError("Several locations have the code 'SH-1'")),
-        raise_server_exceptions=False,
+def test_ambiguous_lookup_returns_409_with_the_fixed_sentence_and_the_candidates() -> None:
+    error = AmbiguousLookupError(
+        "Several locations have the code 'SH-1'",
+        candidates=[{"id": 4, "name": "SH-1"}, {"id": 5, "name": "SH-1 - Box"}],
+        total=2,
     )
-    r = client.get("/boom")
+    r = TestClient(_app_raising(error), raise_server_exceptions=False).get("/boom")
     assert r.status_code == 409
     body = r.json()
     assert body["type"] == "app-lookup-ambiguous"
-    # The fixed sentence of the shared table: the exception text can carry upstream data.
+    # The fixed sentence of the shared table (ADR 0068): the exception text is never relayed.
     assert body["title"] == "Several items in the integration have this identifier."
-    assert "SH-1" not in r.text
+    assert "Several locations" not in r.text
+    assert body["extensions"] == {
+        "candidates": [{"id": 4, "name": "SH-1"}, {"id": 5, "name": "SH-1 - Box"}],
+        "total": 2,
+    }
+
+
+def test_too_broad_lookup_returns_422_with_its_own_code() -> None:
+    r = TestClient(
+        _app_raising(LookupTooBroadError("matches 3000 rows of the upstream")),
+        raise_server_exceptions=False,
+    ).get("/boom")
+    assert r.status_code == 422
+    body = r.json()
+    assert body["type"] == "app-lookup-too-broad"
+    assert "3000" not in r.text
 
 
 # ---------------------------------------------------------------------------

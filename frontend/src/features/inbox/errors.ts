@@ -35,6 +35,8 @@ export function useRefusalText(): (reason: RefusalReason) => string {
         return t`The app has no such item any more.`;
       case "app-lookup-ambiguous":
         return t`Several entries in the app have this code. Rename one of them there and add the item again.`;
+      case "app-lookup-too-broad":
+        return t`The code of this item is too short for the app to tell its entries apart.`;
       case "integration_not_configured":
         return t`This app is not set up in the hub.`;
       // No reason, or one a newer hub sends: never blank.

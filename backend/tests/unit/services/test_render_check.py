@@ -18,7 +18,11 @@ from app.schemas.render_check import (
     RenderCheckLookup,
     RenderCheckRequest,
 )
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupTooBroadError,
+)
 from app.services.lookup_gate import MAX_BATCH_LOOKUPS
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.render_check import check_items
@@ -106,6 +110,16 @@ async def test_an_ambiguous_identifier_is_its_own_per_item_error():
     assert out.results[0].error_code == "app-lookup-ambiguous"
     assert "ids 1, 2" not in (out.results[0].error_message or "")
     assert out.results[1].ok
+
+
+@pytest.mark.asyncio
+async def test_a_too_broad_identifier_is_its_own_per_item_error():
+    out = await check_items(
+        _req(_item("S"), _item("A1")),
+        _FakeLookups(raises={"S": LookupTooBroadError("matches 3000 rows")}),
+    )
+    assert out.results[0].error_code == "app-lookup-too-broad"
+    assert "3000" not in (out.results[0].error_message or "")
 
 
 @pytest.mark.asyncio

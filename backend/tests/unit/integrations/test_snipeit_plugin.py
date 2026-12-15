@@ -13,7 +13,11 @@ from app.integrations.snipeit.plugin import (
     SnipeITNotFoundError,
     SnipeITPlugin,
 )
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupTooBroadError,
+)
 
 from tests.unit.integrations._bound import bound
 
@@ -419,8 +423,10 @@ async def test_lookup_location_code_finds_an_exact_match_on_the_second_page() ->
 async def test_lookup_location_code_finds_a_duplicate_on_the_second_page() -> None:
     names = [(7, "SH-1"), *_fillers(130), (8, f"SH-1 {_EM} Again")]
     respx.get(_SEARCH).mock(side_effect=_paged(names))
-    with pytest.raises(SnipeITAmbiguousLocationError, match="7, 8"):
+    with pytest.raises(SnipeITAmbiguousLocationError) as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert [c["id"] for c in caught.value.candidates] == [7, 8]
+    assert caught.value.total == 2
 
 
 @pytest.mark.asyncio
@@ -443,9 +449,10 @@ async def test_lookup_location_code_pages_until_a_short_page_when_total_is_missi
 @respx.mock
 async def test_lookup_location_code_fails_loudly_when_the_search_is_too_large() -> None:
     route = respx.get(_SEARCH).mock(side_effect=_paged(_fillers(100) * 30, total=3000))
-    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
     assert route.call_count == 20
+    assert (caught.value.status, caught.value.code) == (422, "app-lookup-too-broad")
 
 
 @pytest.mark.asyncio
@@ -459,21 +466,28 @@ async def test_lookup_location_code_fails_loudly_when_a_page_comes_back_empty_ea
 def test_the_search_errors_are_not_not_found() -> None:
     assert not issubclass(SnipeITAmbiguousLocationError, AppLookupNotFoundError)
     assert issubclass(SnipeITAmbiguousLocationError, AmbiguousLookupError)
+    assert issubclass(SnipeITLocationSearchTruncatedError, LookupTooBroadError)
     assert not issubclass(SnipeITLocationSearchTruncatedError, AppLookupNotFoundError)
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_ambiguity_lists_integer_ids_only_and_is_capped() -> None:
-    rows: list[dict[str, object]] = [_row(n, "SH-1") for n in range(1, 13)]
-    rows.append({"id": "<script>", "name": "SH-1"})
-    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 13, "rows": rows}))
+async def test_lookup_location_code_ambiguity_carries_validated_candidates_and_the_total() -> None:
+    rows: list[dict[str, object]] = [_row(n, f"SH-1 {_EM} Box {n}") for n in range(1, 13)]
+    rows.insert(
+        2, {"id": "<script>", "name": "SH-1"}
+    )  # an id that is no integer: counted, not listed
+    rows.insert(3, {"id": 99, "name": 5})  # a name that is no string: never a match
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 14, "rows": rows}))
     with pytest.raises(SnipeITAmbiguousLocationError) as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
 
-    message = str(caught.value)
-    assert "1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 3 more" in message
-    assert "<script>" not in message
+    error = caught.value
+    assert error.total == 13  # twelve named boxes and the one with the odd id
+    assert [c["id"] for c in error.candidates] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    assert error.candidates[0] == {"id": 1, "name": f"SH-1 {_EM} Box 1"}
+    assert error.detail() == {"candidates": list(error.candidates), "total": 13}
+    assert "<script>" not in repr(error.detail())
 
 
 @pytest.mark.asyncio

@@ -20,7 +20,12 @@ import app.models  # noqa: F401
 import pytest
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupFailedError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupFailedError,
+    LookupTooBroadError,
+)
 from PIL import Image
 from sqlalchemy import select
 
@@ -177,6 +182,21 @@ async def test_an_ambiguous_reference_is_unavailable_never_deleted(hub: Hub) -> 
     summary = response.json()["summary"]
     assert (summary["deleted"], summary["unavailable"]) == (0, 1)
     assert summary["errors"] == 1  # a duplicate reference is the operator's to fix, not an outage
+
+
+async def test_a_too_broad_reference_is_unavailable_with_its_reason(hub: Hub) -> None:
+    headers = await hub.make_key("print")
+    (a,) = await _park(hub, headers, "1")
+
+    def behave(_ident: str) -> LabelData:
+        raise LookupTooBroadError("matches 3000 rows")
+
+    hub.plugin.behaviour = behave
+    response = await _refresh(hub, headers)
+
+    assert _by_id(response)[str(a)]["status"] == "unavailable"
+    assert _by_id(response)[str(a)]["reason"] == "app-lookup-too-broad"
+    assert "3000" not in response.text
 
 
 async def test_unreachable_and_deleted_are_flagged_separately(hub: Hub) -> None:

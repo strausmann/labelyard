@@ -1567,6 +1567,10 @@ msgstr "An item"
 msgid "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 msgstr "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 
+#: src/features/lookup/ItemView.tsx
+msgid "and {more} more"
+msgstr "and {more} more"
+
 #: src/features/sheets/PurgeDialog.tsx
 msgid "and {rest} more"
 msgstr "and {rest} more"
@@ -8947,6 +8951,18 @@ msgstr "The check readings could not be recorded."
 msgid "The code is the same."
 msgstr "The code is the same."
 
+#: src/features/lookup/ItemView.tsx
+msgid "The code is too short for {name}"
+msgstr "The code is too short for {name}"
+
+#: src/features/sheets/print/errors.ts
+msgid "The code of one of these items matches too many entries in its app. Use a longer code and try again."
+msgstr "The code of one of these items matches too many entries in its app. Use a longer code and try again."
+
+#: src/features/inbox/errors.ts
+msgid "The code of this item is too short for the app to tell its entries apart."
+msgstr "The code of this item is too short for the app to tell its entries apart."
+
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "The code on the label changes too."
 msgstr "The code on the label changes too."
@@ -10398,6 +10414,10 @@ msgstr "This check print was made without a correction, so what it shows is the 
 #: src/features/scan/ScanScreen.tsx
 msgid "This code is not one the hub knows. Its text:"
 msgstr "This code is not one the hub knows. Its text:"
+
+#: src/features/lookup/ItemView.tsx
+msgid "This code matches too many entries in {name} to tell them apart. Scan the label again or use a longer code:"
+msgstr "This code matches too many entries in {name} to tell them apart. Scan the label again or use a longer code:"
 
 #: src/shell/SignIn.tsx
 msgid "This hub has no admin key. Create the first one on the machine that runs the hub:"

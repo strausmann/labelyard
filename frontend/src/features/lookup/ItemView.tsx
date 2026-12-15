@@ -6,6 +6,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
+import { ambiguousLookup } from "../../api/errorDetail";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
@@ -103,12 +104,35 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
       );
     }
     // Two entries carry the same code: a retry cannot help, the data in the integration must change.
-    if (error instanceof ApiError && error.status === 409 && error.code === "app-lookup-ambiguous") {
+    const ambiguous = ambiguousLookup(error);
+    if (ambiguous) {
+      const more = ambiguous.total - ambiguous.candidates.length;
       return (
         <div className="flex flex-col gap-3">
           <h1 className="text-title font-bold">{t`Several entries match in ${name}`}</h1>
           <p className="text-ink-2">
             {t`More than one location in ${name} has this code. Rename one of them there, then scan again:`} <code className="text-ink">{id}</code>
+          </p>
+          {ambiguous.candidates.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {ambiguous.candidates.map((c) => (
+                <li key={c.id}>
+                  <span>{c.name}</span> <span className="text-ink-2">#{c.id}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {more > 0 ? <p className="text-ink-2">{t`and ${more} more`}</p> : null}
+        </div>
+      );
+    }
+    // The code is shorter than the hub can search for: a longer one answers.
+    if (error instanceof ApiError && error.status === 422 && error.code === "app-lookup-too-broad") {
+      return (
+        <div className="flex flex-col gap-3">
+          <h1 className="text-title font-bold">{t`The code is too short for ${name}`}</h1>
+          <p className="text-ink-2">
+            {t`This code matches too many entries in ${name} to tell them apart. Scan the label again or use a longer code:`} <code className="text-ink">{id}</code>
           </p>
         </div>
       );

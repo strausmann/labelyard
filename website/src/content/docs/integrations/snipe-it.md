@@ -17,7 +17,7 @@ Scan or type one of these on the lookup page:
 
 - an asset tag, for example `AT-0042`,
 - a numeric asset ID, for example `42`,
-- a location with the `loc:` prefix: a numeric ID (`loc:17`) or a location code (`loc:SH-A01-D03`). The hub finds a code by name, ignoring case: the location is named like the code, or like the code followed by a dash (`-`, `–` or `—`) and a title. If two locations answer to the same code, the hub refuses the scan (HTTP 409) and names their IDs instead of picking one. A code that matches more than 2,000 location names (for example a very short one) is refused too; use a longer code,
+- a location with the `loc:` prefix: a numeric ID (`loc:17`) or a location code (`loc:SH-A01-D03`). The hub finds a code by name, ignoring case: the location is named like the code, or like the code followed by a dash (`-`, `–` or `—`) and a title. If two locations answer to the same code, the hub refuses the scan (HTTP 409, `app-lookup-ambiguous`) instead of picking one. The answer lists up to ten of them as `candidates` (`id` and `name`) and the number of matches as `total`; the scan page shows them. A code that matches more than 2,000 location names (for example a very short one) is refused with HTTP 422 `app-lookup-too-broad`; use a longer code,
 - or a label link the hub printed earlier (`/asset/…`, `/loc/…`).
 
 From a script, the same lookup in one step:

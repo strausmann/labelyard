@@ -17,7 +17,7 @@ Scanne oder tippe auf der Suchseite eines davon:
 
 - eine Inventarnummer, zum Beispiel `AT-0042`,
 - eine numerische Asset-ID, zum Beispiel `42`,
-- einen Standort mit dem Präfix `loc:`: eine numerische ID (`loc:17`) oder einen Standortcode (`loc:SH-A01-D03`). Den Code sucht der Hub im Namen, ohne auf Groß- und Kleinschreibung zu achten: Der Standort heißt wie der Code oder wie der Code, gefolgt von einem Bindestrich (`-`, `–` oder `—`) und einem Titel. Passen zwei Standorte zum selben Code, lehnt der Hub den Scan ab (HTTP 409) und nennt ihre IDs, statt einen auszuwählen. Ein Code, der auf mehr als 2.000 Standortnamen passt (zum Beispiel ein sehr kurzer), wird ebenfalls abgelehnt; nimm dann einen längeren Code,
+- einen Standort mit dem Präfix `loc:`: eine numerische ID (`loc:17`) oder einen Standortcode (`loc:SH-A01-D03`). Den Code sucht der Hub im Namen, ohne auf Groß- und Kleinschreibung zu achten: Der Standort heißt wie der Code oder wie der Code, gefolgt von einem Bindestrich (`-`, `–` oder `—`) und einem Titel. Passen zwei Standorte zum selben Code, lehnt der Hub den Scan ab (HTTP 409, `app-lookup-ambiguous`), statt einen auszuwählen. Die Antwort nennt bis zu zehn davon als `candidates` (`id` und `name`) und die Zahl der Treffer als `total`; die Scan-Seite zeigt sie an. Ein Code, der auf mehr als 2.000 Standortnamen passt (zum Beispiel ein sehr kurzer), wird mit HTTP 422 `app-lookup-too-broad` abgelehnt; nimm dann einen längeren Code,
 - oder einen Etikettenlink, den der Hub früher gedruckt hat (`/asset/…`, `/loc/…`).
 
 Aus einem Skript dieselbe Abfrage in einem Schritt:

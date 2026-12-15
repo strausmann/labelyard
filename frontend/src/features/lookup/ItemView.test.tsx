@@ -45,14 +45,32 @@ describe("ItemView", () => {
   });
 
   it("409 app-lookup-ambiguous says several entries match the code, with no retry", async () => {
-    const ambiguous = respond(409, { detail: { error_code: "app-lookup-ambiguous", error_message: "Several items in the integration have this identifier." } });
+    const ambiguous = respond(409, {
+      detail: {
+        error_code: "app-lookup-ambiguous",
+        error_message: "Several items in the integration have this identifier.",
+        error_detail: { candidates: [{ id: 4, name: "SH-A01-D03" }, { id: 9, name: "SH-A01-D03 - Desk drawer" }], total: 12 },
+      },
+    });
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": ambiguous });
     await renderApp({ path: "/loc/SH-A01-D03" });
     expect(await screen.findByRole("heading", { name: "Several entries match in Snipe-IT" })).toBeVisible();
     expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible();
     expect(screen.getByText("loc:SH-A01-D03")).toBeVisible();
+    // The clashing entries by name and ID, and how many more there are.
+    expect(screen.getByText("SH-A01-D03 - Desk drawer")).toBeVisible();
+    expect(screen.getByText(/#9/)).toBeVisible();
+    expect(screen.getByText(/10 more/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByText("The item could not be loaded.")).toBeNull();
+  });
+
+  it("422 app-lookup-too-broad asks for a longer code, with no retry", async () => {
+    const broad = respond(422, { detail: { error_code: "app-lookup-too-broad", error_message: "The identifier matches too many items in the integration; use a longer one." } });
+    mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH": broad });
+    await renderApp({ path: "/loc/SH" });
+    expect(await screen.findByRole("heading", { name: "The code is too short for Snipe-IT" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("an integration that does not answer is named, with where to check (newcomer walkthrough)", async () => {

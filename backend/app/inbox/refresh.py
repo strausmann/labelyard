@@ -30,7 +30,7 @@ from app.inbox.snapshot import snapshot_hash, to_snapshot
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupTooBroadError
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
 
@@ -161,7 +161,7 @@ class LookedUp:
     status: RefreshStatus
     candidate: RawLabelData | None = None
     diff: SnapshotDiff | None = None
-    reason: Literal["app-lookup-ambiguous"] | None = None
+    reason: Literal["app-lookup-ambiguous", "app-lookup-too-broad"] | None = None
     """Why a line is unavailable when the hub can name it (the reference is not unique)."""
     error: bool = False
     """An unavailable line whose lookup failed in the hub itself (not the source)."""
@@ -210,9 +210,12 @@ def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
         return LookedUp("no_source")
     if isinstance(result, AppLookupNotFoundError):
         return LookedUp("deleted")
-    if isinstance(result, AmbiguousLookupError):
-        # The item still exists, its reference is just not unique any more: never "deleted".
-        return LookedUp("unavailable", error=True, reason="app-lookup-ambiguous")
+    if isinstance(result, AmbiguousLookupError | LookupTooBroadError):
+        # The item still exists, its reference is just not unique (or too short) any more: never
+        # "deleted".
+        if isinstance(result, AmbiguousLookupError):
+            return LookedUp("unavailable", error=True, reason="app-lookup-ambiguous")
+        return LookedUp("unavailable", error=True, reason="app-lookup-too-broad")
     if isinstance(result, Exception):
         return LookedUp("unavailable", error=not is_source_failure(result))
     if result is None:

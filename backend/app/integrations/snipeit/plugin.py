@@ -16,7 +16,13 @@ from typing import Any, TypedDict, cast
 
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData
-from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupFailedError
+from app.services.errors import (
+    MAX_LOOKUP_CANDIDATES,
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupCandidate,
+    LookupTooBroadError,
+)
 
 
 class _SnipeITAssetResponse(TypedDict, total=False):
@@ -43,7 +49,7 @@ class SnipeITAmbiguousLocationError(AmbiguousLookupError):
     """Several Snipe-IT locations carry the same code, so none can be picked for the scan."""
 
 
-class SnipeITLocationSearchTruncatedError(LookupFailedError):
+class SnipeITLocationSearchTruncatedError(LookupTooBroadError):
     """The location search matched too many rows to read them all, so no answer is certain."""
 
 
@@ -59,8 +65,6 @@ _TITLE_SEPARATORS = "-\u2013\u2014"
 #: substring search (``SH-1`` also matches ``SH-10``), so a short code can match many rows.
 _LOCATION_PAGE_SIZE = 100
 _LOCATION_MAX_PAGES = 20
-#: Ids named in the ambiguity message; the rest is counted.
-_AMBIGUOUS_IDS_SHOWN = 10
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
@@ -69,14 +73,14 @@ def _as_object(response_json: object, what: str) -> dict[str, Any]:
     return response_json
 
 
-def _ambiguity_message(code: str, hits: list[dict[str, Any]]) -> str:
-    """Name the clashing ids: integers only (the answer is upstream data), the first few."""
-    ids = [h["id"] for h in hits if isinstance(h.get("id"), int) and not isinstance(h["id"], bool)]
-    listed = ids[:_AMBIGUOUS_IDS_SHOWN]
-    shown = ", ".join(str(i) for i in listed)
-    more = len(hits) - len(listed)
-    tail = f" and {more} more" if more > 0 else ""
-    return f"Several Snipe-IT locations have the code {code!r} (ids {shown}{tail})"
+def _candidates(hits: list[dict[str, Any]]) -> list[LookupCandidate]:
+    """The clashing locations as ``{id, name}``; only what validates (upstream data)."""
+    found: list[LookupCandidate] = []
+    for hit in hits:
+        loc_id, name = hit.get("id"), hit.get("name")
+        if isinstance(loc_id, int) and not isinstance(loc_id, bool) and isinstance(name, str):
+            found.append({"id": loc_id, "name": name})
+    return found[:MAX_LOOKUP_CANDIDATES]
 
 
 def _is_error_payload(response_json: object) -> bool:
@@ -200,8 +204,6 @@ class SnipeITPlugin(StoreBoundPlugin):
                 and isinstance(row.get("name"), str)
                 and named.fullmatch(row["name"].strip())
             ]
-            if len(hits) > 1:
-                break  # ambiguous already: more pages cannot change that
             total = answer.get("total")
             if not isinstance(total, int) or isinstance(total, bool):
                 if len(rows) < _LOCATION_PAGE_SIZE:
@@ -219,7 +221,11 @@ class SnipeITPlugin(StoreBoundPlugin):
         if not hits:
             raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
         if len(hits) > 1:
-            raise SnipeITAmbiguousLocationError(_ambiguity_message(code, hits))
+            raise SnipeITAmbiguousLocationError(
+                f"Several Snipe-IT locations have the code {code!r}",
+                candidates=_candidates(hits),
+                total=len(hits),
+            )
         return self._location_label(hits[0], value, base)
 
     async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:

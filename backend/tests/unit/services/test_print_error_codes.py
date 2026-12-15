@@ -23,7 +23,7 @@ from app.printer_backends.exceptions import (
     TapeMismatchError,
     UnsupportedTapeError,
 )
-from app.services.errors import AmbiguousLookupError, LookupDeadlineError
+from app.services.errors import AmbiguousLookupError, LookupDeadlineError, LookupTooBroadError
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.print_error_codes import (
     KNOWN_PRINT_ERROR_TYPES,
@@ -50,7 +50,12 @@ SAMPLES: dict[type[Exception], Exception] = {
     SnmpQueryError: SnmpQueryError("preflight SNMP failed"),
     MediaTypeMismatchError: MediaTypeMismatchError(loaded_kind="die_cut", media_raw="29mm x 90mm"),
     PrinterReportedError: PrinterReportedError(["jammed"]),
-    AmbiguousLookupError: AmbiguousLookupError("Several locations have the code (ids 1, 2)"),
+    AmbiguousLookupError: AmbiguousLookupError(
+        "Several locations have the code (ids 1, 2)",
+        candidates=[{"id": 1, "name": "SH-1"}],
+        total=2,
+    ),
+    LookupTooBroadError: LookupTooBroadError("matches 3000 rows"),
 }
 
 
