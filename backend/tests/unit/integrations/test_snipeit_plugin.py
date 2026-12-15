@@ -395,8 +395,6 @@ async def test_lookup_location_code_never_calls_the_id_endpoint() -> None:
             (9, "SH-A01-D03-X1"), (5, "OTHER-SH-A01-D03"), (6, "SH-A01-D03Z"), (4, "SH-A01-D03-")
         ),
         _rows((9, "SH-A01-D03 -X"), (5, "SH-A01-D03 x Title")),
-        httpx.Response(200, json={"status": "error", "messages": "nope"}),
-        httpx.Response(200, json={"total": 0}),
     ],
 )
 async def test_lookup_location_code_without_an_exact_match_is_not_found(
@@ -561,10 +559,44 @@ async def test_lookup_location_code_candidate_names_are_cleaned_and_capped() -> 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_fails_loudly_when_a_page_comes_back_empty_early() -> None:
-    respx.get(_SEARCH).mock(side_effect=_paged(_fillers(100), total=250))
-    with pytest.raises(SnipeITLocationSearchTruncatedError):
+@pytest.mark.parametrize("announced", [250, 160])
+async def test_lookup_location_code_a_short_page_before_the_total_is_an_upstream_failure(
+    announced: int,
+) -> None:
+    """Page 2 is empty (250) or short (160 would need 60 more than the 50 it has): never complete."""
+    names = _fillers(100) if announced == 250 else _fillers(150)
+    route = respx.get(_SEARCH).mock(side_effect=_paged(names, total=announced))
+    with pytest.raises(ValueError, match="incomplete") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not isinstance(caught.value, SnipeITNotFoundError)
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    "second_page",
+    [
+        {"status": "error", "messages": "nope"},
+        {"total": 150},  # rows missing
+        {"total": 150, "rows": "x"},  # rows no list
+    ],
+)
+async def test_lookup_location_code_a_bad_later_page_never_yields_a_partial_answer(
+    second_page: dict[str, object],
+) -> None:
+    """One exact match on page 1 must not succeed while page 2 (a possible duplicate) is unseen."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["offset"] == "0":
+            rows = [_row(7, "SH-1"), *[_row(1000 + i, f"SH-1{i}") for i in range(99)]]
+            return httpx.Response(200, json={"total": 150, "rows": rows})
+        return httpx.Response(200, json=second_page)
+
+    route = respx.get(_SEARCH).mock(side_effect=answer)
+    with pytest.raises(ValueError, match="incomplete"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 2
 
 
 def test_the_search_errors_are_not_not_found() -> None:
@@ -636,12 +668,31 @@ async def test_lookup_location_code_non_object_answer_is_a_value_error() -> None
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("body", [{"rows": "x"}, {"rows": ["x"]}, {}])
-async def test_lookup_location_code_malformed_rows_are_not_a_match(body: object) -> None:
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"rows": "x"},
+        {},
+        {"total": 0},
+        {"status": "error", "messages": "nope"},
+    ],
+)
+async def test_lookup_location_code_a_malformed_first_page_is_an_upstream_failure(
+    body: object,
+) -> None:
     route = respx.get(_SEARCH).mock(return_value=httpx.Response(200, json=body))
+    with pytest.raises(ValueError, match="incomplete") as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not isinstance(caught.value, SnipeITNotFoundError)
+    assert route.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_rows_that_are_no_objects_are_no_match() -> None:
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"rows": ["x"]}))
     with pytest.raises(SnipeITNotFoundError, match="has the code 'SH-1'"):
         await bound(SnipeITPlugin).lookup("loc:SH-1")
-    assert route.called
 
 
 @pytest.mark.asyncio

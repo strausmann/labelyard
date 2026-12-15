@@ -88,6 +88,10 @@ class _SearchProgress:
     pages_read = 0
 
 
+def _incomplete(value: str) -> str:
+    return f"Snipe-IT answered an incomplete location search for {value!r}"
+
+
 def _too_many(code: str) -> str:
     return f"The code {code!r} matches too many Snipe-IT locations to read; use a longer code"
 
@@ -254,12 +258,14 @@ class SnipeITPlugin(StoreBoundPlugin):
             response.raise_for_status()
             body = await read_json_bounded(response)
             progress.pages_read += 1
+            # A page that cannot be read (error payload, no list of rows) is never "no more rows":
+            # the search would look complete while a duplicate sits on the unseen page.
             if _is_error_payload(body):
-                break
+                raise ValueError(_incomplete(value))
             answer = _as_object(body, repr(value))
             rows = answer.get("rows")
             if not isinstance(rows, list):
-                break
+                raise ValueError(_incomplete(value))
             hits += [
                 row
                 for row in rows
@@ -276,10 +282,9 @@ class SnipeITPlugin(StoreBoundPlugin):
             elif total > _LOCATION_MAX_PAGES * _LOCATION_PAGE_SIZE:
                 # Announced up front: more than the hub reads, so do not read any further.
                 raise SnipeITLocationSearchTruncatedError(_too_many(code))
-            elif not rows:
-                raise SnipeITLocationSearchTruncatedError(
-                    f"Snipe-IT announced {total} locations for the code {code!r} but stopped early"
-                )
+            elif len(rows) < _LOCATION_PAGE_SIZE:
+                # A short page before the announced total: Snipe-IT cut the answer off.
+                raise ValueError(_incomplete(value))
         else:
             raise SnipeITLocationSearchTruncatedError(_too_many(code))
         return hits, base
