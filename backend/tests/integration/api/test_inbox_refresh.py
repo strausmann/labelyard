@@ -137,6 +137,7 @@ async def test_diff_lists_only_changed_fields(hub: Hub) -> None:
         "unavailable": 0,
         "deleted": 0,
         "no_source": 0,
+        "refused": 0,
         "errors": 0,
     }
     assert datetime.fromisoformat(body["expires_at"]) > datetime.now(UTC)
