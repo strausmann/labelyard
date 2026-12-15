@@ -144,3 +144,24 @@ Links: [page](./p3-10-states.html), [claim 1280 dark](png/p3-10-states-claim-128
 The centre with the three new entries: “N labels wait in the print inbox”, “N labels expire in 3 days or less” and “N labels expired and were removed”, next to an existing printer entry; a full-height sheet on a phone.
 [![P3-11 Notification centre entries, 1280 px, light](png/p3-11-notifications-1280-light.png)](png/p3-11-notifications-1280-light.png)
 Links: [page](./p3-11-notifications.html), [1280 dark](png/p3-11-notifications-1280-dark.png), [390 dark](png/p3-11-notifications-390-dark.png), [390 light](png/p3-11-notifications-390-light.png)
+
+## Part P4: integration layer (#28, #244, #242, #236, #343, #173, #151)
+
+Mockups for the integration layer of 1.9.0: free-text search in one integration and across all of them, the item page with details and the hub image proxy, the per-integration switch for person names (D10), the Snipe-IT location scan, the Kept labels and the Paperless ASN label job. Same format as P2 and P3 (static pages, `?theme=dark`, `?view=<name>`, real tokens). Everything is demo data; pictures are drawn demo images. Mockups are for approval before any UI code is written (D25). Build with `node ../docs/designs/1.9.0/src/build.mjs p4`, `shoot.mjs p4` and `quantize.py`.
+
+| Page | Views | What it shows |
+|---|---|---|
+| [P4-1 Search in one integration](./p4-01-search-one.html) | `results` (phone with keyboard open too), `loading`, `none`, `error`, `start`, `german` | Field “Search or enter an ID”, hits with thumbnail, kind, decision line, status and location (#242, #28) |
+| [P4-2 Search across all integrations](./p4-02-search-all.html) | `results`, `exact`, `partial`, `loading`, `none`, `down` | Grouped results per integration with counts, exact match first, an unreachable integration as a calm notice (#343) |
+| [P4-3 Item page with details](./p4-03-item-details.html) | `hidden`, `shown`, `noimage`, `imgerror` | Image through the proxy, details list, person field hidden by default (D10), print controls first on a phone (#244) |
+| [P4-4 Show person names](./p4-04-person-names-switch.html) | `off`, `on` | The switch in Settings › Integrations › Snipe-IT, off by default (D10) |
+| [P4-5 Snipe-IT location scan](./p4-05-snipeit-location.html) | `default`, `sublocations`, `several`, `notfound`, `down` | Assets at a location, sub-locations, print from the list, honest not-found messages (#236) |
+| [P4-6 Kept label](./p4-06-kept-label.html) | `container`, `place`, `thing` | The agreed container label (62 mm, QR plus three lines, two copies) at true proportions; places and things as proposals (#173) |
+| [P4-7a Paperless ASN job](./p4-07a-asn-job.html) | `new-partly` (keyboard shot), `new-complete`, `use-up`, `continue`, `down` | Sheet type L4731REV, new or started sheet, fill gaps or continue, number preview, IPP print (#151) |
+| [P4-7b ASN numbers](./p4-07b-asn-numbers.html) | `overview`, `release`, `down` | Assigned, printed-not-scanned and free sets, stale list with Mark lost and Release, release confirmation (#151) |
+| [P4-7c ASN label](./p4-07c-asn-label.html) | `new-sheet`, `started-sheet` | One label at 25.4 × 10 mm proportions, true size, 7 × 27 sheet map with used and free cells (#151) |
+| [P4-7d ASN series and connections](./p4-07d-asn-series.html) | `picker`, `settings`, `editor` | **Added after operator decision 2026-12-15, needs its own approval.** Series picker in the ASN job (connection, range, next free number), Paperless connections with their series, overlap and marker validation (#151) |
+
+Screenshots: `png/p4-*` in the naming of P2 and P3 (`-1280|390-light|dark`, views with a keyboard shot also `-390x500-light`).
+
+Open points for the builder (also in the notes of each page): whether Kept's “labelPrinted” flag is set by the hub (#173); a bulk “Mark selected lost” for stale ASN numbers (not in #151, not drawn); the 0 mm vertical gap of L4731REV (calibration sheet settles it).
