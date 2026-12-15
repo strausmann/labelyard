@@ -53,6 +53,12 @@ export function usePrintDialogErrorText(itemName: (index: number) => string): (e
       if (error.code === "app-lookup-not-found") {
         return t`An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again.`;
       }
+      if (error.code === "app-lookup-ambiguous") {
+        return t`Several entries in an app have the code of one of these items, so it cannot be printed. Rename one of them in the app and try again.`;
+      }
+      if (error.code === "app-lookup-too-broad") {
+        return t`The code of one of these items matches too many entries in its app. Use a longer code and try again.`;
+      }
       const trays = trayUnknown(error);
       if (trays) {
         const list = trays.trays.join(", ");

@@ -138,9 +138,11 @@ function summarySentence(summary: NonNullable<RefreshFlow["result"]>["summary"])
   const total = summary.total;
   // Every `unavailable` line wears the "Source unreachable" badge (the answer does not say which one the hub itself failed
   // on), so the headline counts the same lines; `errors` is told apart in its own sentence.
-  const unreachable = summary.unavailable;
+  // The lines whose code the source could not resolve have their own badge and count, not "unreachable".
+  const unreachable = summary.unavailable - summary.refused;
   const parts = [plural(summary.changed, { one: `# of ${total} changed`, other: `# of ${total} changed` })];
   if (unreachable > 0) parts.push(plural(unreachable, { one: "# unreachable", other: "# unreachable" }));
+  if (summary.refused > 0) parts.push(plural(summary.refused, { one: "# with a code to fix", other: "# with a code to fix" }));
   if (summary.deleted > 0) parts.push(plural(summary.deleted, { one: "# deleted at the source", other: "# deleted at the source" }));
   return parts.join(" · ");
 }

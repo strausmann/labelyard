@@ -42,6 +42,11 @@ class RefreshItemRead(BaseModel):
     item_id: UUID
     item_version: int = Field(description="The line's version at refresh time (the token).")
     status: Literal["changed", "unchanged", "unavailable", "deleted", "no_source"]
+    reason: Literal["app-lookup-ambiguous", "app-lookup-too-broad"] | None = Field(
+        default=None,
+        description="Why a line is `unavailable` when the hub can name it: several items in "
+        "the integration have the line's identifier.",
+    )
     changes: list[RefreshChange]
     link_changed: bool = Field(
         description="The link (QR code) differs; the values are never shown (ADR 0033)."
@@ -55,6 +60,10 @@ class RefreshSummaryRead(BaseModel):
     unavailable: int
     deleted: int
     no_source: int
+    refused: int = Field(
+        description="Lines counted as `unavailable` whose reference is ambiguous or too broad "
+        "(`reason`): the source answered, the code needs fixing there. Not an `errors` line."
+    )
     errors: int = Field(
         description="Lines counted as `unavailable` because the hub itself failed to check them."
     )

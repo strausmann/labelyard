@@ -32,7 +32,7 @@ from app.models.printer_status_cache import PrinterStatusCache
 from app.models.printer_tray import PrinterTray
 from app.models.sheet import Sheet, SheetCell
 from app.printer_backends.ipp.attributes import IppStatusRecord
-from app.services.errors import LookupFailedError
+from app.services.errors import LookupCandidate, LookupFailedError
 from app.services.producers.ipp_status_producer import _empty_summary
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
@@ -333,7 +333,7 @@ async def test_unsupported_content_type_is_not_printable_and_the_rest_is_placed(
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["not_printable"] == [
-            {"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported"}
+            {"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported", "detail": None}
         ]
         assert body["placed"] == 1
         assert [m["inbox_item_id"] for m in body["item_map"]] == [str(good[0])]
@@ -422,7 +422,11 @@ async def test_an_image_line_is_not_printable_in_p3() -> None:
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["not_printable"] == [
-            {"inbox_item_id": str(added.item_id), "reason": "image_print_not_available"}
+            {
+                "inbox_item_id": str(added.item_id),
+                "reason": "image_print_not_available",
+                "detail": None,
+            }
         ]
         assert body["placed"] == 1
         assert "image_size_mismatch" not in response.text  # B44: no size check in P3
@@ -440,7 +444,7 @@ async def test_fresh_mode_marks_unavailable_lines_not_printable() -> None:
 
         assert preview.status_code == 200, preview.text
         assert preview.json()["not_printable"] == [
-            {"inbox_item_id": str(down[0]), "reason": "unavailable"}
+            {"inbox_item_id": str(down[0]), "reason": "unavailable", "detail": None}
         ]
         assert UPSTREAM_SECRET not in preview.text
         assert preview.json()["placed"] == 1
@@ -468,6 +472,49 @@ async def test_upstream_not_found_is_unavailable_in_the_preview_and_404_in_the_p
         printed = await rig.print([gone], code)
         assert printed.status_code == 404 and _code(printed) == "app-lookup-not-found"
         await _assert_kept_and_free(gone[0])
+
+
+@pytest.mark.parametrize("freshness", ["fresh", "fresh_with_fallback"])
+async def test_the_preview_names_an_ambiguous_reference_like_the_print_does(freshness: str) -> None:
+    from app.services.errors import AmbiguousLookupError
+
+    candidates: list[LookupCandidate] = [
+        {"id": 4, "name": "SH-1"},
+        {"id": 5, "name": "SH-1 - Box"},
+    ]
+    async with running() as rig:
+        await _set_freshness(rig.hub, freshness)
+        rig.hub.plugin.behaviour = AmbiguousLookupError(UPSTREAM_SECRET, candidates, total=2)
+        code = await _sheet()
+        twice = await _park("Drill", source_app=FAKE_APP, ref="17")
+
+        preview = await rig.preview([twice], code)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["not_printable"] == [
+            {
+                "inbox_item_id": str(twice[0]),
+                "reason": "app-lookup-ambiguous",
+                "detail": {"candidates": candidates, "total": 2},
+            }
+        ]
+        assert UPSTREAM_SECRET not in preview.text
+        printed = await rig.print([twice], code)
+        assert printed.status_code == 409 and _code(printed) == "app-lookup-ambiguous"
+
+
+async def test_an_ambiguous_reference_is_409_in_the_print() -> None:
+    from app.services.errors import AmbiguousLookupError
+
+    async with running() as rig:
+        await _set_freshness(rig.hub, "fresh")
+        rig.hub.plugin.behaviour = AmbiguousLookupError("two locations")
+        code = await _sheet()
+        twice = await _park("Drill", source_app=FAKE_APP, ref="17")
+
+        printed = await rig.print([twice], code)
+        assert printed.status_code == 409 and _code(printed) == "app-lookup-ambiguous"
+        assert await rig.jobs() == []
+        await _assert_kept_and_free(twice[0])
 
 
 async def test_read_key_can_preview_but_not_print() -> None:
@@ -533,7 +580,7 @@ async def test_print_removes_placed_lines_and_keeps_next_sheet_and_not_printable
         assert body["placed"] == 2 and body["remaining"] == 1  # Placed and Later; Another waits
         assert [n["inbox_item_id"] for n in body["next_sheet"]] == [str(another[0])]
         assert body["not_printable"] == [
-            {"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported"}
+            {"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported", "detail": None}
         ]
         assert body["kept_changed"] == [] and body["unsettled"] == []
         remaining = {i.id for i in await all_items()}
@@ -912,7 +959,9 @@ async def test_a_line_without_a_usable_content_type_is_set_aside_not_a_500(
                 update(InboxItem).where(col(InboxItem.id) == bad[0]).values(layout=layout)
             )
             await s.commit()
-        expected = [{"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported"}]
+        expected = [
+            {"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported", "detail": None}
+        ]
 
         preview = await rig.preview([good, bad], code)
         assert preview.status_code == 200, preview.text

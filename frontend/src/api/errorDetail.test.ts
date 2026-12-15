@@ -11,6 +11,7 @@ import {
   insufficientCells,
   invalidGeometry,
   invalidImport,
+  ambiguousLookup,
   ippRejected,
   itemIndexOf,
   planChanged,
@@ -109,5 +110,26 @@ describe("typed error readers", () => {
     expect(itemIndexOf(err("integration_unreachable", { item_index: "3" }))).toBeNull();
     expect(itemIndexOf(err("integration_unreachable", null))).toBeNull();
     expect(itemIndexOf(new Error("plain"))).toBeNull();
+  });
+});
+
+describe("ambiguousLookup", () => {
+  it("reads the candidates and the total of a 409 app-lookup-ambiguous", () => {
+    const e = err("app-lookup-ambiguous", { candidates: [{ id: 4, name: "SH-1" }, { id: 5, name: "SH-1 - Box" }], total: 12 });
+    expect(ambiguousLookup(e)).toEqual({ candidates: [{ id: 4, name: "SH-1" }, { id: 5, name: "SH-1 - Box" }], total: 12 });
+  });
+
+  it("drops entries of the wrong shape and falls back to the list length for the total", () => {
+    const e = err("app-lookup-ambiguous", { candidates: [{ id: 4, name: "SH-1" }, { id: "x", name: "bad" }, "nope", { id: 6 }] });
+    expect(ambiguousLookup(e)).toEqual({ candidates: [{ id: 4, name: "SH-1" }], total: 1 });
+  });
+
+  it("is an empty list, not a crash, when the answer carries no detail", () => {
+    expect(ambiguousLookup(err("app-lookup-ambiguous", null))).toEqual({ candidates: [], total: 0 });
+  });
+
+  it("is null for any other code or error", () => {
+    expect(ambiguousLookup(err("inbox_full", { candidates: [] }))).toBeNull();
+    expect(ambiguousLookup(new Error("x"))).toBeNull();
   });
 });

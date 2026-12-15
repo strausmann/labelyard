@@ -18,7 +18,12 @@ from app.inbox.legacy_cart import (
     legacy_content_type,
 )
 from app.models.inbox import InboxIdempotency
-from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+    LookupTooBroadError,
+)
 from app.services.lookup_service import LookupFailedError
 from sqlmodel import col
 
@@ -364,6 +369,8 @@ async def test_import_origin_is_ui_for_a_session(inbox_hub) -> None:
         (None, "integration_unknown_app"),
         (AppLookupNotFoundError("x"), "app-lookup-not-found"),
         (IntegrationNotConfiguredError("x"), "integration_not_configured"),
+        (AmbiguousLookupError("x"), "app-lookup-ambiguous"),
+        (LookupTooBroadError("x"), "app-lookup-too-broad"),
     ],
 )
 async def test_an_unknown_item_is_refused_per_line(

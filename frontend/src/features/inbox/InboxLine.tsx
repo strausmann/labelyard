@@ -35,7 +35,7 @@ export interface InboxLineViewProps {
   /** Another device holds this line while it prints. */
   claimed: boolean;
   /** What the last refresh found out about this line; null when there is none (or the change is decided). */
-  refreshed?: "changed" | "unavailable" | "deleted" | null;
+  refreshed?: "changed" | "unavailable" | "ambiguous" | "too_broad" | "deleted" | null;
   /** Opens the changes of a `changed` line. */
   onOpenChanges?: () => void;
   onToggle: () => void;
@@ -119,7 +119,7 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const stored = line.layout?.kind === "content_type" ? String(line.layout.content_type) : null;
   const options = layouts !== null && !readOnly && !isImage ? layouts : null;
   const base = selected ? "bg-info-soft" : isImage ? "bg-sunken" : "bg-surface";
-  const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
+  const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" || refreshed === "ambiguous" || refreshed === "too_broad" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
   const tone = `${edge} ${base}`;
 
   return (
@@ -197,6 +197,8 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
                 </button>
               )}
               {refreshed === "unavailable" && <Badge tone="warn">{t`Source unreachable`}</Badge>}
+              {refreshed === "ambiguous" && <Badge tone="warn">{t`Several matches`}</Badge>}
+              {refreshed === "too_broad" && <Badge tone="warn">{t`Code too short`}</Badge>}
               {refreshed === "deleted" && <Badge tone="bad">{t`Deleted at source`}</Badge>}
               {origin !== null && <Badge tone="info">{origin}</Badge>}
               {isImage && line.image && <Badge tone="info">{t`Image ${width} × ${height} px`}</Badge>}

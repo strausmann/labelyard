@@ -41,7 +41,7 @@ function refreshOf(items: RefreshItem[], over: Partial<Refresh["summary"]> = {})
     refresh_id: REFRESH_ID,
     expires_at: "2026-12-13T12:00:00Z",
     items,
-    summary: { total: items.length, changed: count("changed"), unchanged: count("unchanged"), unavailable: count("unavailable"), deleted: count("deleted"), no_source: count("no_source"), errors: 0, ...over },
+    summary: { total: items.length, changed: count("changed"), unchanged: count("unchanged"), unavailable: count("unavailable"), deleted: count("deleted"), no_source: count("no_source"), refused: items.filter((i) => i.reason != null).length, errors: 0, ...over },
   };
 }
 
@@ -121,6 +121,29 @@ describe("refresh and diff", () => {
     expect(await screen.findByRole("heading", { name: "2 of 5 changed · 2 unreachable · 1 deleted at the source" })).toBeVisible();
     expect(screen.getByText("2 of the unreachable lines could not be checked because of an error in the hub.")).toBeVisible();
     expect(within(screen.getByRole("list", { name: "Print inbox" })).getAllByText("Source unreachable")).toHaveLength(2);
+  });
+
+  it("an ambiguous or too broad code has its own badge and count, and is no hub error", async () => {
+    server({
+      "POST /api/v1/inbox/refresh": () => {
+        const lines = [router(), spool(), petg(), flour(), laptop()];
+        return refreshOf([
+          item(lines[0]!, { status: "unavailable" }),
+          item(lines[1]!, { status: "unavailable", reason: "app-lookup-ambiguous" }),
+          item(lines[2]!, { status: "unavailable", reason: "app-lookup-too-broad" }),
+          item(lines[3]!, {}),
+          item(lines[4]!, {}),
+        ]);
+      },
+    });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh data" }));
+    expect(await screen.findByRole("heading", { name: "0 of 5 changed · 1 unreachable · 2 with a code to fix" })).toBeVisible();
+    const list = within(screen.getByRole("list", { name: "Print inbox" }));
+    expect(list.getAllByText("Source unreachable")).toHaveLength(1);
+    expect(list.getAllByText("Several matches")).toHaveLength(1);
+    expect(list.getAllByText("Code too short")).toHaveLength(1);
+    expect(screen.queryByText(/could not be checked/)).toBeNull(); // not an error of the hub
   });
 
   it("badges mark changed, unreachable and deleted lines", async () => {

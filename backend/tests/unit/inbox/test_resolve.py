@@ -13,10 +13,12 @@ from app.inbox.claims import ClaimedLine
 from app.inbox.resolve import LinePreviewCache, resolve_line
 from app.schemas.label_data import LabelData
 from app.services.errors import (
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
     LookupFailedError,
+    LookupTooBroadError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -136,6 +138,21 @@ async def test_fallback_prints_the_snapshot_after_a_call_was_made_and_flags_it(
     assert len(lookup.calls) == 1
     assert resolved.data_source == "snapshot_fallback"
     assert resolved.label is not None and resolved.label.title == "Stored title"
+
+
+@pytest.mark.parametrize("error", [AmbiguousLookupError("two"), LookupTooBroadError("many")])
+async def test_fallback_never_hides_an_ambiguous_or_too_broad_reference(error: Exception) -> None:
+    """Not transient: the stored snapshot must not print for a code the person has to fix."""
+    lookup = FakeLookup()
+    lookup.behaviour = error
+    with pytest.raises(type(error)):
+        await resolve_line(
+            _line(),
+            freshness="fresh_with_fallback",
+            lookup=lookup,
+            deadline=BatchDeadline(30),
+        )
+    assert len(lookup.calls) == 1
 
 
 async def test_fallback_mode_reports_fresh_when_the_lookup_works() -> None:

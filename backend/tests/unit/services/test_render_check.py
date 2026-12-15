@@ -18,7 +18,11 @@ from app.schemas.render_check import (
     RenderCheckLookup,
     RenderCheckRequest,
 )
-from app.services.errors import AppLookupNotFoundError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupTooBroadError,
+)
 from app.services.lookup_gate import MAX_BATCH_LOOKUPS
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.render_check import check_items
@@ -97,6 +101,33 @@ async def test_lookup_not_found_is_per_item():
     assert [r.ok for r in out.results] == [False, True]
     assert out.results[0].error_code == "integration_item_not_found"
     assert "secret detail" not in (out.results[0].error_message or "")
+
+
+@pytest.mark.asyncio
+async def test_an_ambiguous_identifier_is_its_own_per_item_error():
+    err = AmbiguousLookupError(
+        "Several locations have the code 'X' (ids 1, 2)",
+        candidates=[{"id": 1, "name": "X"}, {"id": 2, "name": "X - Box"}],
+        total=2,
+    )
+    out = await check_items(_req(_item("DUP"), _item("A1")), _FakeLookups(raises={"DUP": err}))
+    assert out.results[0].error_code == "app-lookup-ambiguous"
+    assert out.results[0].error_detail == {
+        "candidates": [{"id": 1, "name": "X"}, {"id": 2, "name": "X - Box"}],
+        "total": 2,
+    }
+    assert "ids 1, 2" not in (out.results[0].error_message or "")
+    assert out.results[1].ok
+
+
+@pytest.mark.asyncio
+async def test_a_too_broad_identifier_is_its_own_per_item_error():
+    out = await check_items(
+        _req(_item("S"), _item("A1")),
+        _FakeLookups(raises={"S": LookupTooBroadError("matches 3000 rows")}),
+    )
+    assert out.results[0].error_code == "app-lookup-too-broad"
+    assert "3000" not in (out.results[0].error_message or "")
 
 
 @pytest.mark.asyncio
