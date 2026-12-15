@@ -21,18 +21,11 @@ from app.models.job import Job
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
 from app.sheets import sheet_service as ss
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_page_job_retry import _fail_cleanly, _job_count, _retry
-from tests.integration.api.test_sheet_print_api import (
-    Rig,
-    _body,
-    _count,
-    _err,
-    _factory,
-    _sheet,
-    running,
-)
-from tests.integration.api.test_sheet_types_api import _insert_key
+from tests.integration.api.test_sheet_print_api import Rig, _body, _count, _err, _sheet, running
+from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -45,7 +38,7 @@ async def _discarded(code: str, days_ago: float) -> None:
     async with _factory()() as s:
         await ss.discard_sheet(s, code, actor="t")
     async with _factory()() as s:
-        sheet = (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
         sheet.discarded_at = datetime.now(UTC) - timedelta(days=days_ago)
         await s.commit()
 
@@ -56,7 +49,7 @@ async def _purge(rig: Rig, headers: dict[str, str], **body: Any) -> httpx.Respon
 
 async def _codes() -> list[str]:
     async with _factory()() as s:
-        return sorted((await s.execute(select(Sheet.code))).scalars().all())
+        return sorted((await s.execute(select(col(Sheet.code)))).scalars().all())
 
 
 async def test_purge_dry_run_lists_without_deleting() -> None:
@@ -163,7 +156,7 @@ async def test_purged_code_is_not_reissued() -> None:
         code = await _sheet()
         await _discarded(code, 40)
         async with _factory()() as s:
-            before = (await s.get(SheetIdCounter, "AT1")).next_value  # type: ignore[union-attr]
+            before = (await s.get(SheetIdCounter, "AT1")).next_value
         admin = await _admin()
 
         assert (await _purge(rig, admin, older_than_days=30, dry_run=False)).status_code == 200
@@ -249,7 +242,7 @@ async def test_purge_db_error_rolls_back(monkeypatch: pytest.MonkeyPatch) -> Non
         admin = await _admin()
         real = repo.delete_sheets
 
-        async def broken(session, sheet_ids):  # type: ignore[no-untyped-def]
+        async def broken(session, sheet_ids):
             await real(session, sheet_ids)  # the cells and the sheets are gone in the session
             raise RuntimeError("disk I/O error")
 

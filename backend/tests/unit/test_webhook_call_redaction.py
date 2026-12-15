@@ -9,8 +9,15 @@ Every value below is invented; the key-shaped value is built at runtime from a f
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from app.observability.call_redaction import redact_payload
+
+
+def _redact(obj: object) -> tuple[Any, list[str]]:
+    """``redact_payload`` with the redacted JSON tree typed ``Any``, so the tests can index it."""
+    return redact_payload(obj)
+
 
 FAKE_KEY = "lh_pat_" + "q" * 43
 
@@ -27,7 +34,7 @@ def test_secret_named_fields_become_redacted_at_any_depth() -> None:
         "bearer": "y",
         "title": "Oat milk",
     }
-    red, paths = redact_payload(body)
+    red, paths = _redact(body)
     assert red["token"] == red["Key"] == red["user_password"] == "[redacted]"
     assert red["nested"]["api_secret"] == "[redacted]"
     assert red["nested"]["list"][0]["signature"] == "[redacted]"
@@ -41,7 +48,7 @@ def test_secret_named_fields_become_redacted_at_any_depth() -> None:
 
 
 def test_key_shaped_values_in_free_text_are_hidden() -> None:
-    red, paths = redact_payload({"note": f"sent with {FAKE_KEY} today", "n": 5, "ok": None})
+    red, paths = _redact({"note": f"sent with {FAKE_KEY} today", "n": 5, "ok": None})
     assert FAKE_KEY not in json.dumps(red)
     assert "lh_pat_***" in red["note"]
     assert red["n"] == 5
@@ -49,7 +56,7 @@ def test_key_shaped_values_in_free_text_are_hidden() -> None:
 
 
 def test_a_top_level_list_and_a_scalar_pass_through() -> None:
-    red, paths = redact_payload([{"token": "t"}, "plain"])
+    red, paths = _redact([{"token": "t"}, "plain"])
     assert red == [{"token": "[redacted]"}, "plain"]
     assert paths == ["$[0].token"]
     assert redact_payload("x") == ("x", [])
@@ -59,7 +66,7 @@ def test_a_pathologically_deep_value_is_cut_not_followed() -> None:
     deep: object = "leaf"
     for _ in range(200):
         deep = {"a": deep}
-    red, _paths = redact_payload(deep)
+    red, _paths = _redact(deep)
     assert "leaf" not in json.dumps(red)
 
 
@@ -92,7 +99,7 @@ import pytest  # noqa: E402
     ],
 )
 def test_secret_name_variants_are_redacted(name: str) -> None:
-    red, paths = redact_payload({name: "value-1", "plain": "ok"})
+    red, paths = _redact({name: "value-1", "plain": "ok"})
     assert red[name] == "[redacted]", name
     assert red["plain"] == "ok"
     assert paths == [f"$.{name}"]
@@ -102,14 +109,14 @@ def test_secret_name_variants_are_redacted(name: str) -> None:
     "name", ["keyboard", "monkey", "title", "author", "product", "keyword", "passenger", "pinned"]
 )
 def test_ordinary_names_are_left_alone(name: str) -> None:
-    red, paths = redact_payload({name: "value-1"})
+    red, paths = _redact({name: "value-1"})
     assert red == {name: "value-1"}
     assert paths == []
 
 
 @pytest.mark.parametrize("label", ["name", "key", "header"])
 def test_a_name_value_pair_with_a_secret_name_redacts_the_value(label: str) -> None:
-    red, paths = redact_payload({"headers": [{label: "Authorization", "value": "Bearer x"}]})
+    red, paths = _redact({"headers": [{label: "Authorization", "value": "Bearer x"}]})
     assert red["headers"][0]["value"] == "[redacted]"
     # the label stays readable unless the name rule itself hides it (a field called "key")
     assert red["headers"][0][label] in ("Authorization", "[redacted]")
@@ -117,12 +124,12 @@ def test_a_name_value_pair_with_a_secret_name_redacts_the_value(label: str) -> N
 
 
 def test_a_name_value_pair_with_a_harmless_name_keeps_its_value() -> None:
-    red, _ = redact_payload({"name": "Content-Type", "value": "json"})
+    red, _ = _redact({"name": "Content-Type", "value": "json"})
     assert red == {"name": "Content-Type", "value": "json"}
 
 
 def test_a_key_shaped_field_name_is_hidden_in_payload_and_paths() -> None:
-    red, paths = redact_payload({FAKE_KEY: "x"})
+    red, paths = _redact({FAKE_KEY: "x"})
     assert FAKE_KEY not in json.dumps(red)
     assert FAKE_KEY not in json.dumps(paths)
     assert red == {"lh_pat_***": "x"}
@@ -155,7 +162,7 @@ def test_a_key_shaped_field_name_is_hidden_in_payload_and_paths() -> None:
     ],
 )
 def test_the_wide_suffix_fallback_and_the_added_words_redact(name: str) -> None:
-    red, paths = redact_payload({name: "value-1"})
+    red, paths = _redact({name: "value-1"})
     assert red == {name: "[redacted]"}, name
     assert paths == [f"$.{name}"]
 
@@ -175,7 +182,7 @@ def test_the_wide_suffix_fallback_and_the_added_words_redact(name: str) -> None:
     ],
 )
 def test_the_false_positive_allow_list_stays_readable(name: str) -> None:
-    red, paths = redact_payload({name: "value-1"})
+    red, paths = _redact({name: "value-1"})
     assert red == {name: "value-1"}
     assert paths == []
 
@@ -193,22 +200,22 @@ def test_the_false_positive_allow_list_stays_readable(name: str) -> None:
 def test_pair_objects_with_other_labels_and_value_fields_redact_the_value(
     pair: dict[str, str],
 ) -> None:
-    red, _ = redact_payload({"entry": pair})
+    red, _ = _redact({"entry": pair})
     value_field = next(k for k in pair if k.lower() in {"val", "v", "content", "value"})
     assert red["entry"][value_field] == "[redacted]"
 
 
 def test_array_pairs_redact_the_second_element() -> None:
-    red, paths = redact_payload({"headers": [["Authorization", "x"], ["Accept", "json"]]})
+    red, paths = _redact({"headers": [["Authorization", "x"], ["Accept", "json"]]})
     assert red["headers"] == [["Authorization", "[redacted]"], ["Accept", "json"]]
     assert paths == ["$.headers[0][1]"]
 
 
 def test_pair_mode_never_weakens_name_redaction() -> None:
-    red, _ = redact_payload(
+    red, _ = _redact(
         {"name": "Accept", "value": "json", "password": "S", "apikey": "S", "jwt": "S"}
     )
     assert red["password"] == red["apikey"] == red["jwt"] == "[redacted]"
     assert red["value"] == "json"  # a harmless pair keeps its value
-    red, _ = redact_payload({"name": "Authorization", "value": "x", "password": "S", "jwt": "S"})
+    red, _ = _redact({"name": "Authorization", "value": "x", "password": "S", "jwt": "S"})
     assert red["value"] == red["password"] == red["jwt"] == "[redacted]"

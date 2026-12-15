@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pytest
 from app.printer_backends.exceptions import QrPayloadTooLongError
 from app.schemas.tape_geometry import TAPE_GEOMETRY
@@ -130,7 +132,7 @@ def _ring_is_ink_free(image: Image.Image, module: int) -> bool:
     ],
 )
 def test_margin_gives_two_module_quiet_ring(
-    kind: str, w: int | None, h: int, dpi: int, min_module: int
+    kind: Literal["classic", "tower"], w: int | None, h: int, dpi: int, min_module: int
 ) -> None:
     for sample_payload in (SAMPLE_URL, "x"):  # a tiny symbol has the largest module
         image, _ = render_spool_label(
@@ -140,7 +142,7 @@ def test_margin_gives_two_module_quiet_ring(
             w,
             h,
             dpi,
-            min_module_px=min_module,  # type: ignore[arg-type]
+            min_module_px=min_module,
         )
         x0, y0, x1, _ = qr_bbox(image)
         module = (x1 - x0) // (17 + 4 * (1 if sample_payload == "x" else 3))
@@ -174,7 +176,7 @@ def test_qr_mask_is_passed_through() -> None:
 # --- _ellipsize: the cut costs O(log n) measurements, not O(n) (audit 1.8.0 run 2, R2-1) ----------
 
 
-def _linear_ellipsize(text: str, width_mm: float, measure) -> str:  # type: ignore[no-untyped-def]
+def _linear_ellipsize(text: str, width_mm: float, measure) -> str:
     """The reference cut: drop one character at a time (what the old loop did)."""
     from app.services.spool_label.draw import ELLIPSIS
 

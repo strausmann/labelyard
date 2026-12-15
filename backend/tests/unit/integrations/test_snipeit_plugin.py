@@ -209,7 +209,7 @@ async def test_lookup_reuses_http_client_across_calls() -> None:
     instances: list[httpx.AsyncClient] = []
     real_init = httpx.AsyncClient.__init__
 
-    def capturing_init(self: httpx.AsyncClient, *args: object, **kwargs: object) -> None:
+    def capturing_init(self: httpx.AsyncClient, *args: Any, **kwargs: Any) -> None:
         real_init(self, *args, **kwargs)
         instances.append(self)
 

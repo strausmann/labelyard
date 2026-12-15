@@ -8,7 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from app.config import Settings
+
+from tests.helpers.settings import make_settings
 
 
 def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -21,7 +22,7 @@ def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     monkeypatch.setenv("LABELYARD_GROCY_API_KEY", "grocy-key")
     monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", "https://spoolman.example")
 
-    settings = Settings(_env_file=None)
+    settings = make_settings()
 
     assert settings.database_url == f"sqlite:///{tmp_path}/test.db"
     assert settings.webhook_api_key.get_secret_value() == "test-key-32-bytes-long-enough-here"
@@ -35,12 +36,12 @@ def test_settings_load_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 def test_settings_rejects_short_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_WEBHOOK_API_KEY", "too-short")
     with pytest.raises(ValueError, match="at least 32"):
-        Settings(_env_file=None)
+        make_settings()
 
 
 def test_sse_settings_defaults() -> None:
     """SSE settings must have documented defaults when env vars are absent."""
-    s = Settings(_env_file=None)
+    s = make_settings()
     assert s.sse_queue_size == 32
     assert s.sse_idle_timeout_s == 300.0
     assert s.sse_max_subscribers == 100
@@ -78,18 +79,17 @@ def test_sse_settings_reject_non_positive(field: str, value: float | int) -> Non
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        Settings(**{field: value}, _env_file=None)  # type: ignore[arg-type]
+        make_settings(**{field: value})
 
 
 def test_sse_settings_accept_positive_one() -> None:
     """Boundary: value=1 must be accepted for all five SSE settings."""
-    s = Settings(
+    s = make_settings(
         sse_queue_size=1,
         sse_heartbeat_s=1.0,
         sse_idle_timeout_s=1.0,
         sse_max_subscribers=1,
         sse_probe_interval_s=1.0,
-        _env_file=None,  # type: ignore[call-arg]
     )
     assert s.sse_queue_size == 1
     assert s.sse_heartbeat_s == 1.0
@@ -142,7 +142,7 @@ def test_settings_extra_forbid_rejects_old_kwargs() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings(printer_model="PT-P750W", _env_file=None)  # type: ignore[call-arg]
+        make_settings(printer_model="PT-P750W")
 
 
 def test_settings_extra_forbid_rejects_pt750w_host_kwarg() -> None:
@@ -150,7 +150,7 @@ def test_settings_extra_forbid_rejects_pt750w_host_kwarg() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings(pt750w_host="1.2.3.4", _env_file=None)  # type: ignore[call-arg]
+        make_settings(pt750w_host="1.2.3.4")
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +164,7 @@ def test_settings_extra_forbid_rejects_pt750w_host_kwarg() -> None:
 )
 def test_settings_log_level_accepts_valid(level: str) -> None:
     """Alle dokumentierten Python-Loglevels muessen akzeptiert werden."""
-    s = Settings(log_level=level, _env_file=None)  # type: ignore[call-arg]
+    s = make_settings(log_level=level)
     assert s.log_level == level
 
 
@@ -177,12 +177,12 @@ def test_settings_log_level_rejects_invalid(invalid: str) -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        Settings(log_level=invalid, _env_file=None)  # type: ignore[call-arg]
+        make_settings(log_level=invalid)
 
 
 def test_settings_log_level_default_is_info() -> None:
     """Default-Loglevel bleibt INFO (keine Regression)."""
-    s = Settings(_env_file=None)
+    s = make_settings()
     assert s.log_level == "INFO"
 
 
@@ -204,19 +204,19 @@ def test_settings_webhook_api_key_rejects_whitespace_only(whitespace_key: str) -
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="whitespace"):
-        Settings(webhook_api_key=whitespace_key, _env_file=None)  # type: ignore[call-arg]
+        make_settings(webhook_api_key=whitespace_key)
 
 
 def test_settings_webhook_api_key_accepts_real_key() -> None:
     """Echte Keys (32+ Zeichen, kein whitespace-only) bleiben akzeptiert."""
     real_key = "a" * 32
-    s = Settings(webhook_api_key=real_key, _env_file=None)  # type: ignore[call-arg]
+    s = make_settings(webhook_api_key=real_key)
     assert s.webhook_api_key.get_secret_value() == real_key
 
 
 def test_settings_webhook_api_key_empty_still_accepted() -> None:
     """Leerer Key (Phase 1-Default) bleibt erlaubt fuer Bootstrap ohne Webhook-Auth."""
-    s = Settings(webhook_api_key="", _env_file=None)  # type: ignore[call-arg]
+    s = make_settings(webhook_api_key="")
     assert s.webhook_api_key.get_secret_value() == ""
 
 
@@ -238,7 +238,7 @@ def test_settings_webhook_api_key_rejects_short_effective_length(padded_key: str
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="at least 32 non-whitespace"):
-        Settings(webhook_api_key=padded_key, _env_file=None)  # type: ignore[call-arg]
+        make_settings(webhook_api_key=padded_key)
 
 
 def test_settings_webhook_api_key_strips_leading_trailing_whitespace() -> None:
@@ -248,5 +248,5 @@ def test_settings_webhook_api_key_strips_leading_trailing_whitespace() -> None:
     """
     real_key = "x" * 40
     padded = "  " + real_key + " \n"
-    s = Settings(webhook_api_key=padded, _env_file=None)  # type: ignore[call-arg]
+    s = make_settings(webhook_api_key=padded)
     assert s.webhook_api_key.get_secret_value() == real_key

@@ -13,6 +13,8 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin, require_print, require_read
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
+
 
 @pytest_asyncio.fixture
 async def slug_check_client():
@@ -25,7 +27,7 @@ async def slug_check_client():
     )
     from app.main import create_app
 
-    _sess.async_session = _eng.async_session
+    rebind(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()

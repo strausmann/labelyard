@@ -83,7 +83,7 @@ async def test_render_check_checks_the_printed_payload(bound: Any) -> None:
         ],
     )
     bound("")
-    assert (await check_items(request, _Lookup())).results[0].ok  # type: ignore[arg-type]
+    assert (await check_items(request, _Lookup())).results[0].ok
     bound(WEB + "/" + "p" * 600)
-    verdict = (await check_items(request, _Lookup())).results[0]  # type: ignore[arg-type]
+    verdict = (await check_items(request, _Lookup())).results[0]
     assert (verdict.ok, verdict.error_code) == (False, "qr_payload_too_long")

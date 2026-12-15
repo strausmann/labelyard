@@ -24,6 +24,7 @@ import subprocess
 import tomllib
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -123,7 +124,7 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 @cache
-def _annotations() -> list[dict[str, object]]:
+def _annotations() -> list[dict[str, Any]]:
     data = tomllib.loads(REUSE_TOML.read_text(encoding="utf-8"))
     annotations = data["annotations"]
     assert isinstance(annotations, list)
@@ -135,7 +136,7 @@ def _reuse_toml_only() -> tuple[re.Pattern[str], ...]:
     patterns: list[re.Pattern[str]] = []
     for ann in _annotations():
         paths = ann["path"]
-        for path in [paths] if isinstance(paths, str) else paths:  # type: ignore[union-attr]
+        for path in [paths] if isinstance(paths, str) else paths:
             patterns.append(_glob_to_regex(str(path)))
     return tuple(patterns)
 
@@ -236,7 +237,7 @@ def test_third_party_files_not_relicensed() -> None:
     by_path = {}
     for ann in _annotations():
         paths = ann["path"]
-        for p in [paths] if isinstance(paths, str) else paths:  # type: ignore[union-attr]
+        for p in [paths] if isinstance(paths, str) else paths:
             by_path[str(p)] = ann
     for path in THIRD_PARTY:
         if path == "LICENSE":

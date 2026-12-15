@@ -34,6 +34,7 @@ from app.services.hardware_identity import record_identity
 from app.services.job_lifecycle import JobState
 from app.services.print_queue import PrintQueue
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_print_api import (
     TIMEOUT_S,
@@ -312,6 +313,7 @@ async def test_different_identity_sets_mismatch() -> None:
         [event] = _drain(events, "printer.identity_mismatch")
         assert set(event.data) == {"mismatch", "since"}
         assert event.data["mismatch"] is True
+        assert row.mismatch_since is not None
         assert event.data["since"] == row.mismatch_since.replace(tzinfo=UTC).isoformat()
         text = json.dumps(event.data)
         assert SERIAL_A not in text and SERIAL_B not in text
@@ -455,7 +457,9 @@ async def test_seen_probe_lifts_a_stale_hold(monkeypatch: pytest.MonkeyPatch) ->
 async def _seed_mismatch() -> None:
     """A printer that was flagged before the hub was stopped, and one that never was."""
     async with _eng.async_session() as s:
-        printer = (await s.execute(select(Printer).where(Printer.slug == "page-1"))).scalar_one()
+        printer = (
+            await s.execute(select(Printer).where(col(Printer.slug) == "page-1"))
+        ).scalar_one()
         s.add(
             PrinterIdentity(
                 printer_id=printer.id,
@@ -497,7 +501,9 @@ async def test_the_flag_is_on_every_status_branch() -> None:
 
     async with running(seeds=seed) as rig:
         async with _eng.async_session() as s:
-            other = (await s.execute(select(Printer).where(Printer.slug == "page-2"))).scalar_one()
+            other = (
+                await s.execute(select(Printer).where(col(Printer.slug) == "page-2"))
+            ).scalar_one()
         status = await _status(rig, other.id)
         assert status["identity_mismatch"] is True
         assert status["online"] is None  # the branch without a probe

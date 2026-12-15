@@ -28,6 +28,8 @@ from app.sheets.geometry import Geometry, cell_count
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.helpers.narrow import present
+
 # 4 x 12 labels of 45.7 x 21.2 mm on A4 (L4736-like).
 G_4X12 = Geometry(
     page_size="A4",
@@ -134,7 +136,7 @@ async def test_page_dimensions_must_match_the_page_size(session: AsyncSession) -
     wrong = replace(G_4X12, page_w=20000)
     with pytest.raises(InvalidGeometryError) as exc:
         await ts.create_type(session, fields(), wrong, actor="tester")
-    assert exc.value.detail["field"] == "page_w"
+    assert present(exc.value.detail)["field"] == "page_w"
     t, _ = await ts.create_type(session, fields(), G_4X12, actor="tester")
     with pytest.raises(InvalidGeometryError):
         await ts.add_version(
@@ -168,10 +170,12 @@ async def test_listing_counts_sheets_in_one_query(session: AsyncSession) -> None
     def spy(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
         seen.append(statement)
 
+    assert session.bind is not None
     event.listen(session.bind.sync_engine, "before_cursor_execute", spy)
     try:
         grouped = await ts.list_versions_with_sheet_counts_many(session, [t.id for t in types])
     finally:
+        assert session.bind is not None
         event.remove(session.bind.sync_engine, "before_cursor_execute", spy)
     assert len(seen) == 1
     assert all(len(v) == 1 for v in grouped.values()) and len(grouped) == 3
@@ -374,7 +378,7 @@ async def test_delete_rules(session: AsyncSession) -> None:
         key = f"{origin}-type"
         await ts.create_type(
             session, fields(key, origin[:4].upper() + "1"), G_4X12, actor="t", origin=origin
-        )  # type: ignore[arg-type]
+        )
         await ts.delete_type(session, key, actor="t")
         with pytest.raises(SheetTypeNotFoundError):
             await ts.get_type(session, key)

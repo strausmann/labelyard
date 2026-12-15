@@ -17,6 +17,7 @@ import app.models  # noqa: F401
 import httpx
 import pytest
 from app.models.printer_status_cache import PrinterStatusCache
+from app.printer_backends.ipp.attributes import IppStatusRecord
 from app.printer_backends.ipp.client import IppClient
 from app.printer_backends.ipp.codec import Attr, Tag
 from app.services.event_bus import EventBus
@@ -29,6 +30,7 @@ from app.services.producers.ipp_status_producer import (
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FailingTransport, FakeIppPrinter
+from tests.helpers.narrow import present
 
 PDF = b"%PDF-1.4\n%%EOF\n"
 TEST_TIMEOUT_S = 10.0  # a hang must fail the test, not the run (no pytest-timeout)
@@ -69,7 +71,7 @@ def _make(
     state: IppPrinterState | None = None,
     interval_s: float = 30.0,
     limiter: asyncio.Semaphore | None = None,
-) -> tuple[IppStatusProducer, uuid4, MagicMock, IppPrinterState]:
+) -> tuple[IppStatusProducer, UUID, MagicMock, IppPrinterState]:
     pid = uuid4()
     bus = bus or _bus()
     state = state or IppPrinterState()
@@ -101,8 +103,8 @@ async def test_probe_writes_cache_and_publishes(async_session_factory) -> None:
     assert record is not None and record.online
 
     row = await _cache(async_session_factory, pid)
-    assert row.parsed["kind"] == "page"
-    assert row.parsed["online"] is True
+    assert present(row.parsed)["kind"] == "page"
+    assert present(row.parsed)["online"] is True
     assert row.captured_at is not None
     assert state.status is record and state.summary is record.summary
     assert bus.publish.call_count == 1
@@ -131,8 +133,8 @@ async def test_offline_on_unreachable(async_session_factory) -> None:
     )
     assert await producer.probe_once() is None  # no exception
     row = await _cache(async_session_factory, pid)
-    assert row.parsed["online"] is False
-    assert row.parsed["last_error"] == "IppUnreachableError"
+    assert present(row.parsed)["online"] is False
+    assert present(row.parsed)["last_error"] == "IppUnreachableError"
     assert state.status is not None and state.status.online is False
     assert bus.publish.call_count == 1
     assert bus.publish.call_args[0][1].data["online"] is False
@@ -155,12 +157,12 @@ async def test_offline_keeps_last_snapshot_and_recovers(async_session_factory) -
     )
     assert await producer.probe_once() is None
     row = await _cache(async_session_factory, pid)
-    assert row.parsed["online"] is False and row.parsed["markers"]
+    assert present(row.parsed)["online"] is False and present(row.parsed)["markers"]
     assert producer._failures == 1
     producer._client = IppClient(FAKE_URI, transport=httpx.ASGITransport(app=fake))
     assert await producer.probe_once() is not None
     assert producer._failures == 0
-    assert (await _cache(async_session_factory, pid)).parsed["online"] is True
+    assert present((await _cache(async_session_factory, pid)).parsed)["online"] is True
     assert bus.publish.call_count == 3  # online, offline, online again
     await producer.stop()
 
@@ -181,11 +183,13 @@ async def test_offline_write_keeps_the_time_the_values_were_read(async_session_f
     assert await producer.probe_once() is None
     assert await producer.probe_once() is None
     row = await _cache(async_session_factory, pid)
-    assert row.parsed["online"] is False
+    assert present(row.parsed)["online"] is False
     assert row.captured_at == read_at
     producer._client = IppClient(FAKE_URI, transport=httpx.ASGITransport(app=fake))
     assert await producer.probe_once() is not None
-    assert (await _cache(async_session_factory, pid)).captured_at > read_at  # a new reading
+    assert (
+        present((await _cache(async_session_factory, pid)).captured_at) > read_at
+    )  # a new reading
     await producer.stop()
 
 
@@ -209,10 +213,13 @@ async def test_offline_at_startup_keeps_the_cached_real_summary(async_session_fa
     assert state.status is None
     assert await second.probe_once() is None
     row = await _cache(async_session_factory, pid)
-    assert row.parsed["online"] is False
-    assert row.parsed["summary"]["pdf_supported"] is True
-    assert row.parsed["summary"]["resolutions_dpi"] == before.parsed["summary"]["resolutions_dpi"]
-    assert row.parsed["markers"]
+    assert present(row.parsed)["online"] is False
+    assert present(row.parsed)["summary"]["pdf_supported"] is True
+    assert (
+        present(row.parsed)["summary"]["resolutions_dpi"]
+        == present(before.parsed)["summary"]["resolutions_dpi"]
+    )
+    assert present(row.parsed)["markers"]
     assert row.captured_at == before.captured_at
     await second.stop()
 
@@ -240,7 +247,7 @@ async def test_garbage_answer_does_not_raise(async_session_factory) -> None:
         FakeIppPrinter(), async_session_factory, transport=httpx.MockTransport(handler)
     )
     assert await producer.probe_once() is None
-    assert (await _cache(async_session_factory, pid)).parsed["online"] is False
+    assert present((await _cache(async_session_factory, pid)).parsed)["online"] is False
     await producer.stop()
 
 
@@ -431,14 +438,14 @@ async def test_loop_survives_an_unexpected_error(async_session_factory) -> None:
     calls = 0
     real = producer.probe_once
 
-    async def flaky() -> object:
+    async def flaky() -> IppStatusRecord | None:
         nonlocal calls
         calls += 1
         if calls == 1:
             raise RuntimeError("boom")
         return await real()
 
-    producer.probe_once = flaky  # type: ignore[method-assign]
+    producer.probe_once = flaky  # type: ignore[method-assign]  # swapped in to fail once
     async with asyncio.timeout(TEST_TIMEOUT_S):
         await producer.start()
         while calls < 3:
@@ -474,9 +481,10 @@ async def test_hanging_printer_does_not_block_the_others(
     assert hung_result is None
     assert healthy_result is not None and healthy_state.status is not None
     row = await _cache(async_session_factory, hung_id)
-    assert row.parsed["online"] is False and row.parsed["last_error"] == "TimeoutError"
+    assert present(row.parsed)["online"] is False
+    assert present(row.parsed)["last_error"] == "TimeoutError"
     assert hung_state.status is not None and hung_state.status.online is False
-    assert (await _cache(async_session_factory, healthy_id)).parsed["online"] is True
+    assert present((await _cache(async_session_factory, healthy_id)).parsed)["online"] is True
     # and the healthy one is polled again afterwards
     assert await healthy.probe_once() is not None
     for p in (hung, healthy):

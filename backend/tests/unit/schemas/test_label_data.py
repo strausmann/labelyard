@@ -27,7 +27,7 @@ def test_label_data_all_fields() -> None:
 def test_label_data_with_secondary_fields() -> None:
     data = LabelData(
         source_app="spoolman",
-        secondary=["Color: Black", "Weight: 850g"],
+        secondary=["Color: Black", "Weight: 850g"],  # type: ignore[arg-type]  # JSON-shaped list, pydantic makes the tuple
     )
     assert len(data.secondary) == 2
     assert data.secondary[0] == "Color: Black"
@@ -39,14 +39,14 @@ def test_label_data_is_frozen() -> None:
     """LabelData is an immutable value object — mutating fields after construction must fail."""
     data = LabelData(source_app="snipeit")
     with pytest.raises(ValidationError, match="frozen_instance"):
-        data.title = "different"  # type: ignore[misc]
+        data.title = "different"
 
 
 def test_label_data_secondary_is_immutable() -> None:
     """A tuple field cannot be mutated in-place — append must raise AttributeError."""
     data = LabelData(
         source_app="snipeit",
-        secondary=["a"],
+        secondary=["a"],  # type: ignore[arg-type]  # JSON-shaped list, pydantic makes the tuple
     )
     with pytest.raises(AttributeError):
         data.secondary.append("b")  # type: ignore[attr-defined]
@@ -76,7 +76,7 @@ class TestLabelDataOptionalFields:
     def test_frozen(self) -> None:
         data = LabelData(source_app="manual")
         with pytest.raises(ValidationError, match="frozen_instance"):
-            data.title = "x"  # type: ignore[misc]
+            data.title = "x"
 
     def test_source_app_required(self) -> None:
         with pytest.raises(ValidationError, match="source_app"):

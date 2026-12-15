@@ -128,7 +128,7 @@ def test_worst_schema_allowed_label_costs_at_most_20x_the_reference_label() -> N
         assert best(content_type, worst) <= 20 * base
 
 
-def _render(data: LabelData, content_type: ContentType, orientation: LabelOrientation):  # type: ignore[no-untyped-def]
+def _render(data: LabelData, content_type: ContentType, orientation: LabelOrientation):
     return LayoutEngine().render(62, content_type, data, orientation=orientation)
 
 

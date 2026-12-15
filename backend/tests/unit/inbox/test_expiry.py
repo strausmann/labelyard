@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.inbox import expiry
+from app.inbox import idempotency as inbox_idempotency
 from app.inbox.claims import LineRef, claim_lines
 from app.inbox.events import INBOX_CHANGED, INBOX_CHANNEL, INBOX_EXPIRING
 from app.inbox.expiry import ExpiryResult, expire_once
@@ -42,6 +43,7 @@ from app.settings_store import SettingsStore
 from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
@@ -267,7 +269,7 @@ async def test_settled_idempotency_is_purged_after_the_retention(factory, sessio
     await session.commit()
     await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
     session.expire_all()
-    kept = set((await session.execute(select(InboxIdempotency.scope_key))).scalars())
+    kept = set((await session.execute(select(col(InboxIdempotency.scope_key)))).scalars())
     assert kept == {"fresh", "open"}
 
 
@@ -367,7 +369,7 @@ async def test_a_failing_step_does_not_stop_the_others(
     async def boom(*_a, **_k) -> int:
         raise RuntimeError("secret-looking detail must not be logged")
 
-    monkeypatch.setattr(expiry.idempotency, "purge", boom)
+    monkeypatch.setattr(inbox_idempotency, "purge", boom)
     with caplog.at_level(logging.INFO):
         out = await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
     assert out.removed == 1 and out.refreshes_purged == 1

@@ -26,6 +26,7 @@ from app.sheets.geometry import Geometry
 from app.sheets.sheet_service import MarkedCell
 from PIL import Image
 from sqlalchemy import func, select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
@@ -482,7 +483,7 @@ async def test_no_db_connection_is_held_while_the_lookups_run(
                 break
             await asyncio.sleep(0.05)
         assert slow.started == 48
-        held = pool.checkedout()  # type: ignore[attr-defined]
+        held = pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         await asyncio.gather(*tasks)
     finally:
         fastapi_app.dependency_overrides.pop(get_lookup_service, None)
@@ -693,7 +694,7 @@ async def test_a_key_with_a_stuck_page_job_render_gets_429_for_its_preview(
         from app.models.api_key import ApiKey
 
         key_id = (
-            await s.execute(select(ApiKey.id).where(ApiKey.key_prefix == key[:16]))
+            await s.execute(select(col(ApiKey.id)).where(col(ApiKey.key_prefix) == key[:16]))
         ).scalar_one()
     release = threading.Event()
     try:

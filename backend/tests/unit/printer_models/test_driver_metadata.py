@@ -56,13 +56,14 @@ def test_every_driver_declares_its_metadata() -> None:
         assert isinstance(driver.untested, bool), driver
         if driver.backend == "ptouch":
             assert isinstance(driver.ptouch_class, type), driver
+            ptouch_class: Any = driver.ptouch_class  # the isinstance above narrows it to ``type``
             assert set(driver.supported_tapes) <= set(PT_TZE_TAPES + PT_HS_2_1_TAPES), driver
             assert set(PT_TZE_TAPES) <= set(driver.supported_tapes), driver
             # dpi and pins as the library's class has them (read, never guessed).
-            res = driver.ptouch_class.RESOLUTION_DPI
+            res = ptouch_class.RESOLUTION_DPI
             assert driver.dpi == (res, res), driver
-            assert driver.print_head_pins == driver.ptouch_class.TOTAL_PINS, driver
-            assert driver.has_cutter is driver.ptouch_class.SUPPORTS_AUTO_CUT, driver
+            assert driver.print_head_pins == ptouch_class.TOTAL_PINS, driver
+            assert driver.has_cutter is ptouch_class.SUPPORTS_AUTO_CUT, driver
             assert driver.pjl_signatures == [driver.model_id], driver
             assert driver.snmp_model_oid_value_substr == driver.model_id, driver
     assert QL820NWBDriver.supported_tapes == QL_DK_ENDLESS_TAPES
@@ -98,12 +99,12 @@ def test_each_former_map_model_has_a_driver_with_the_same_ptouch_class() -> None
     for model_id, ptouch_cls in FORMER_MAP.items():
         driver = ModelRegistry.find_by_model_id(model_id)
         assert driver.ptouch_class is ptouch_cls, model_id  # type: ignore[attr-defined]
-        assert driver.backend == "ptouch", model_id  # type: ignore[attr-defined]
+        assert driver.backend == "ptouch", model_id
 
 
 def test_former_map_models_are_marked_untested() -> None:
     for model_id in UNTESTED:
-        assert ModelRegistry.find_by_model_id(model_id).untested is True, model_id  # type: ignore[attr-defined]
+        assert ModelRegistry.find_by_model_id(model_id).untested is True, model_id
 
 
 def test_the_untested_drivers_behave_as_the_pt_p750w_driver() -> None:
@@ -122,7 +123,8 @@ def test_a_pjl_string_resolves_to_the_longest_matching_signature() -> None:
 
 
 def test_ptouch_class_comes_from_the_driver(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.printer_backends.ptouch_backend import PTouchBackend, _ptouch_class
+    from app.printer_backends.ptouch_backend import PTouchBackend
+    from app.printer_backends.ptouch_raw import _ptouch_class
 
     class Fake:
         RESOLUTION_DPI = 540
@@ -133,7 +135,7 @@ def test_ptouch_class_comes_from_the_driver(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_ptouch_class_of_a_ql_model_is_refused() -> None:
-    from app.printer_backends.ptouch_backend import _ptouch_class
+    from app.printer_backends.ptouch_raw import _ptouch_class
 
     with pytest.raises(ModelNotFoundError):
         _ptouch_class("QL-820NWB")

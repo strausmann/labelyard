@@ -24,6 +24,7 @@ from app.models.job import Job, JobState
 from app.models.print_batch import PrintBatch
 from app.models.printer import Printer
 from sqlalchemy import func, select
+from sqlmodel import col
 
 pytestmark = pytest.mark.asyncio
 
@@ -116,7 +117,9 @@ def _not_found(job_id: UUID) -> bytes:
 async def _jobs_on(printer: UUID) -> int:
     async with _factory()() as s:
         return int(
-            await s.scalar(select(func.count()).select_from(Job).where(Job.printer_id == printer))
+            await s.scalar(
+                select(func.count()).select_from(Job).where(col(Job.printer_id) == printer)
+            )
             or 0
         )
 

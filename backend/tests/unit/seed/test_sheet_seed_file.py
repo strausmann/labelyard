@@ -174,7 +174,7 @@ N4737 = (
 )
 
 
-def _geometry(key: str):  # type: ignore[no-untyped-def]
+def _geometry(key: str):
     return _by_key()[key].version.geometry  # type: ignore[attr-defined]
 
 
@@ -297,6 +297,7 @@ def test_correction_names_l4731rev() -> None:
         "(top margin 13.5 \u2192 12.54 mm, row pitch 10.0 \u2192 9.98 mm)"
     )
     assert c.previous_geometry_hash == geometry_hash(geometry_from_doc(old.version.geometry))
+    assert old.type.notes is not None
     assert c.previous_notes_sha256 == hashlib.sha256(old.type.notes.encode()).hexdigest()
 
 

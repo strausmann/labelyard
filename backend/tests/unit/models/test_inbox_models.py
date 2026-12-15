@@ -9,13 +9,15 @@ from app.models import Job
 from app.models.inbox import InboxIdempotency, InboxImage, InboxItem, InboxState
 from sqlalchemy import JSON, LargeBinary
 
+from tests.helpers.tables import table_of
+
 
 def _index_columns(model: type) -> set[tuple[str, ...]]:
-    return {tuple(c.name for c in idx.columns) for idx in model.__table__.indexes}  # type: ignore[attr-defined]
+    return {tuple(c.name for c in idx.columns) for idx in table_of(model).indexes}
 
 
 def test_inbox_item_columns_and_indexes() -> None:
-    cols = InboxItem.__table__.columns
+    cols = table_of(InboxItem).columns
     for name in (
         "id", "kind", "source_app", "item_ref", "refreshable", "layout", "snapshot", "snapshot_at",
         "snapshot_complete", "snapshot_hash", "image_id", "medium_key", "copies", "cut", "version",
@@ -33,7 +35,7 @@ def test_inbox_item_columns_and_indexes() -> None:
 
 
 def test_inbox_image_columns_and_cascade() -> None:
-    cols = InboxImage.__table__.columns
+    cols = table_of(InboxImage).columns
     for name in ("id", "item_id", "data", "mime", "width_px", "height_px", "sha256", "size_bytes"):
         assert name in cols, name
     assert isinstance(cols["data"].type, LargeBinary)
@@ -43,7 +45,7 @@ def test_inbox_image_columns_and_cascade() -> None:
 
 
 def test_inbox_idempotency_columns() -> None:
-    cols = InboxIdempotency.__table__.columns
+    cols = table_of(InboxIdempotency).columns
     for name in (
         "id", "scope_key", "request_hash", "item_id", "outcome", "job_ids", "created_at",
         "settled_at", "final_state",
@@ -55,13 +57,13 @@ def test_inbox_idempotency_columns() -> None:
 
 
 def test_inbox_state_is_one_row() -> None:
-    assert {c.name for c in InboxState.__table__.columns} == {"id", "revision"}
-    checks = {str(c.sqltext) for c in InboxState.__table__.constraints if hasattr(c, "sqltext")}
+    assert {c.name for c in table_of(InboxState).columns} == {"id", "revision"}
+    checks = {str(c.sqltext) for c in table_of(InboxState).constraints if hasattr(c, "sqltext")}
     assert any("id = 1" in c for c in checks)
 
 
 def test_job_data_source_is_nullable_and_checked() -> None:
-    col = Job.__table__.columns["data_source"]
+    col = table_of(Job).columns["data_source"]
     assert col.nullable
-    sql = [str(c.sqltext) for c in Job.__table__.constraints if hasattr(c, "sqltext")]
+    sql = [str(c.sqltext) for c in table_of(Job).constraints if hasattr(c, "sqltext")]
     assert any("data_source" in s and "snapshot_fallback" in s for s in sql)

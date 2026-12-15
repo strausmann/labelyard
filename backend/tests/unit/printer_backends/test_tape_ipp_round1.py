@@ -107,7 +107,7 @@ async def test_an_ipp_test_job_that_does_not_complete_is_never_sent_over_9100(
 ) -> None:
     snmp = _Snmp(monkeypatch)
     fake = FakeIppPrinter(formats=RASTER, job_script=script, impressions_script=[0])
-    backend = _backend(httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    backend = _backend(httpx.ASGITransport(app=fake))
     sink = _Sink()
     backend.send_state.sink = sink
 
@@ -126,7 +126,7 @@ async def test_an_ipp_test_job_that_does_not_complete_is_never_sent_over_9100(
 async def test_a_timed_out_ipp_job_is_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
     _Snmp(monkeypatch)
     fake = FakeIppPrinter(formats=RASTER, job_script=[5], impressions_script=[0])
-    backend = _backend(httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    backend = _backend(httpx.ASGITransport(app=fake))
     await backend.print_image(_image(), _spec())
 
     with pytest.raises(LabelsNotConfirmedError):
@@ -141,7 +141,7 @@ async def test_a_timed_out_job_whose_cancel_fails_may_still_print(
 ) -> None:
     _Snmp(monkeypatch)
     fake = FakeIppPrinter(formats=RASTER, job_script=[5], impressions_script=[0])
-    transport = FailingTransport(httpx.ASGITransport(app=fake), "Cancel-Job", httpx.ReadError)  # type: ignore[arg-type]
+    transport = FailingTransport(httpx.ASGITransport(app=fake), "Cancel-Job", httpx.ReadError)
     backend = _backend(transport)
     await backend.print_image(_image(), _spec())
 
@@ -159,7 +159,7 @@ class _Forgetting(httpx.AsyncBaseTransport):
 
     def __init__(self, fake: FakeIppPrinter) -> None:
         self.fake = fake
-        self.inner = httpx.ASGITransport(app=fake)  # type: ignore[arg-type]
+        self.inner = httpx.ASGITransport(app=fake)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         response = await self.inner.handle_async_request(request)

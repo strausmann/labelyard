@@ -203,7 +203,7 @@ async def test_one_statement_reads_both_fields(api) -> None:
     seen: list[str] = []
 
     async with factory() as s:
-        engine = s.bind.sync_engine  # type: ignore[union-attr]
+        engine = s.bind.sync_engine
 
     def _count(conn, cursor, statement, parameters, context, executemany):
         if statement.lstrip().upper().startswith("SELECT") and "FROM jobs" in statement:

@@ -245,6 +245,7 @@ class TestPrinterCreatePayload:
         )
         assert payload.enabled is False
         assert payload.queue.timeout_s == 60
+        assert isinstance(payload.connection, PrinterConnection)
         assert payload.connection.snmp.community == "private"
 
 
@@ -275,7 +276,7 @@ class TestPrinterUpdatePayload:
 
     def test_partial_patch_connection(self) -> None:
         patch = PrinterUpdatePayload(connection=PrinterConnection(host="192.0.2.99", port=9100))
-        assert patch.connection is not None
+        assert isinstance(patch.connection, PrinterConnection)
         assert patch.connection.host == "192.0.2.99"
 
     def test_partial_patch_queue(self) -> None:

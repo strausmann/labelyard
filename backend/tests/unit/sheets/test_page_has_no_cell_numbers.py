@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from app.page_render import pdf as pdf_module
+from app.page_render.transform import PageName
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.services.page_jobs import PagePayload
@@ -44,7 +45,7 @@ def _drawn_strings(monkeypatch: pytest.MonkeyPatch, payload: PagePayload) -> lis
     original_pdf = pdf_module.write_pdf
     original_text = ImageDraw.ImageDraw.text
 
-    def spy_pdf(media: str, *, images: Any, texts: Any, **kw: Any) -> bytes:
+    def spy_pdf(media: PageName, *, images: Any, texts: Any, **kw: Any) -> bytes:
         drawn.extend(t.text for t in texts)
         return original_pdf(media, images=images, texts=texts, **kw)
 

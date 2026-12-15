@@ -34,6 +34,7 @@ from app.services.spool_swatch import (
 from app.sheets.cell_render import QrDoesNotFitError
 from PIL import Image, ImageDraw
 
+from tests.helpers.pixels import gray_at
 from tests.helpers.spool_swatch import (
     L4736REV,
     L4737REV,
@@ -82,7 +83,7 @@ def _place(spool: SpoolSwatch, box: tuple[int, int], metrics: SwatchMetrics) -> 
 def _black_rows(image: Image.Image, x0: int, x1: int) -> list[int]:
     gray = image.convert("L")
     return [
-        y for y in range(gray.height) if any(gray.getpixel((x, y)) < 128 for x in range(x0, x1))
+        y for y in range(gray.height) if any(gray_at(gray, (x, y)) < 128 for x in range(x0, x1))
     ]
 
 
@@ -197,7 +198,7 @@ def _finder_top_left(image: Image.Image, x0: int, y0: int) -> tuple[int, int]:
     gray = image.convert("L")
     for y in range(y0, gray.height):
         for x in range(x0, gray.width):
-            if gray.getpixel((x, y)) < 128:
+            if gray_at(gray, (x, y)) < 128:
                 return x, y
     raise AssertionError("no QR ink")
 
@@ -249,7 +250,7 @@ def test_qr_quiet_zone_is_two_modules() -> None:
         for xx in range(gray.width):
             inside = inner[0] <= xx < inner[2] and inner[1] <= yy < inner[3]
             if not inside:
-                assert gray.getpixel((xx, yy)) >= 128, (xx, yy)
+                assert gray_at(gray, (xx, yy)) >= 128, (xx, yy)
 
 
 @pytest.mark.parametrize(
@@ -279,8 +280,8 @@ def test_bar_and_vendor_are_full_width_above_the_qr(dpi: int) -> None:
     image, _ = _render(swatch(title=""), box, SHEET_METRICS, dpi)
     gray = image.convert("L")
     middle = to_px(480 + 170, dpi)
-    assert all(gray.getpixel((x, middle)) < 128 for x in range(to_px(2000, dpi), gray.width))
-    assert all(gray.getpixel((x, middle)) < 128 for x in range(to_px(50, dpi)))
+    assert all(gray_at(gray, (x, middle)) < 128 for x in range(to_px(2000, dpi), gray.width))
+    assert all(gray_at(gray, (x, middle)) < 128 for x in range(to_px(50, dpi)))
     assert layout.bar == (0, 480, box[0], 340)
     x, y, _ = layout.qr_box
     assert y == 480 + 340
@@ -290,7 +291,7 @@ def test_bar_and_vendor_are_full_width_above_the_qr(dpi: int) -> None:
 
 def _first_row_all_black(image: Image.Image, y: int, x0: int, x1: int) -> bool:
     gray = image.convert("L")
-    return all(gray.getpixel((x, y)) < 128 for x in range(x0, x1))
+    return all(gray_at(gray, (x, y)) < 128 for x in range(x0, x1))
 
 
 @pytest.mark.parametrize("medium", [L4737REV, "ql"])
@@ -538,7 +539,7 @@ def _rule_rows(image: Image.Image) -> list[int]:
     """Rows that are black over the whole width."""
     gray = image.convert("L")
     return [
-        y for y in range(gray.height) if all(gray.getpixel((x, y)) < 128 for x in range(gray.width))
+        y for y in range(gray.height) if all(gray_at(gray, (x, y)) < 128 for x in range(gray.width))
     ]
 
 

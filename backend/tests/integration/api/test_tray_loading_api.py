@@ -18,8 +18,8 @@ from sqlalchemy import select
 from sqlmodel import col
 
 from tests.integration.api.test_identity_resolve import _flag_swap, _resolve
-from tests.integration.api.test_sheet_print_api import Rig, _count, _err, _factory, running
-from tests.integration.api.test_sheet_types_api import _insert_key
+from tests.integration.api.test_sheet_print_api import Rig, _count, _err, running
+from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
 

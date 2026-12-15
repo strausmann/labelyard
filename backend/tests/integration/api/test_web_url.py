@@ -560,18 +560,15 @@ async def test_cell_label_url_from_a_real_print_with_web_url(hub: Hub) -> None:
     the cell still links to the item. A real reservation, not a hand-stored row."""
     import app.db.engine as eng
     from app.schemas.label_data import LabelData
-    from app.schemas.sheet_print import (
-        PlacementInModel,
-        PrintLookupRequest,
-        SheetItem,
-        SheetPrintRequest,
-    )
+    from app.schemas.print_request import PrintLookupRequest
+    from app.schemas.sheet_print import PlacementInModel, SheetItem, SheetPrintRequest
+    from app.services.lookup_service import AppLookupService
     from app.sheets import print_service
 
     from tests.unit.sheets.test_print_service_preview import make_printer, record
     from tests.unit.sheets.test_print_service_print import FakeQueue
 
-    class _Plugin:
+    class _Plugin(AppLookupService):
         """Answers as the Snipe-IT plugin does: the code under the internal base."""
 
         async def lookup(self, source_app: str, identifier: str) -> LabelData:

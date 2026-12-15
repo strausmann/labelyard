@@ -36,6 +36,7 @@ from tests.helpers.fake_ipp_printer import (
     FakeIppPrinter,
     FlakyTransport,
 )
+from tests.helpers.narrow import present
 from tests.helpers.page_jobs import RecordingHandler, payload, registered
 
 TEST_TIMEOUT_S = 10.0
@@ -242,7 +243,7 @@ async def test_restart_does_not_adopt_a_foreign_job_that_reuses_the_ipp_job_id(
         )
         await _tracked_in_db(store, jid)
         await _until(lambda: handler.names(jid) == ["started"])
-    ipp_id = (await _row(store, jid)).result["ipp_job_id"]
+    ipp_id = present((await _row(store, jid)).result)["ipp_job_id"]
     fake.reuse_job_id_for_foreign_job(ipp_id)  # the foreign job is printing, state 5
     fake.received.clear()
     async with _running(_side(store, fake, page_id)) as second:
@@ -270,7 +271,7 @@ async def test_restart_does_not_cancel_a_foreign_job_when_a_cancel_waited(
             page_id, payload(), api_key_id=None, source_ip=None
         )
         await _tracked_in_db(store, jid)
-    ipp_id = (await _row(store, jid)).result["ipp_job_id"]
+    ipp_id = present((await _row(store, jid)).result)["ipp_job_id"]
     fake.reuse_job_id_for_foreign_job(ipp_id)
     fake.received.clear()
     transport = FailingTransport(httpx.ASGITransport(app=fake), "Get-Jobs", httpx.ConnectError)
@@ -297,7 +298,7 @@ async def test_api_cancel_after_resume_waits_for_the_identity_check(
             page_id, payload(), api_key_id=None, source_ip=None
         )
         await _tracked_in_db(store, jid)
-    ipp_id = (await _row(store, jid)).result["ipp_job_id"]
+    ipp_id = present((await _row(store, jid)).result)["ipp_job_id"]
     fake.reuse_job_id_for_foreign_job(ipp_id)
     fake.received.clear()
     blind = FailingTransport(
@@ -391,7 +392,7 @@ async def test_unknown_outcome_handler_failure_does_not_stop_startup(
     async def boom(_job_id: UUID) -> None:
         raise RuntimeError("handler bug")
 
-    handler.on_unknown = boom  # type: ignore[method-assign]
+    handler.on_unknown = boom  # type: ignore[method-assign, assignment]  # swapped in to fail
     page_id = uuid4()
     jid = await _seed_printing(store, page_id, {"phase": "uploading", "started": False})
     queued = DbJob(
@@ -670,7 +671,7 @@ async def test_hanging_unknown_handler_does_not_block_startup(
     async def hang(_job_id: UUID) -> None:
         await release.wait()
 
-    handler.on_unknown = hang  # type: ignore[method-assign]
+    handler.on_unknown = hang  # type: ignore[method-assign, assignment]  # swapped in to hang
     page_id = uuid4()
     jid = await _seed_printing(store, page_id, {"phase": "uploading", "started": False})
     queued = DbJob(

@@ -8,6 +8,8 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
+from tests.helpers.narrow import present
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -193,8 +195,8 @@ async def test_producer_writes_media_raw(_printer_id, monkeypatch):
     async with _eng.async_session() as s:
         row = await s.get(PrinterStatusCache, _printer_id)
     assert row is not None
-    assert row.parsed["media_raw"] == '62mm(2.44")'
-    assert row.parsed["loaded_tape_mm"] == 62
+    assert present(row.parsed)["media_raw"] == '62mm(2.44")'
+    assert present(row.parsed)["loaded_tape_mm"] == 62
 
 
 # ---------------------------------------------------------------------------
@@ -228,16 +230,19 @@ async def test_probe_records_the_roll_and_a_tracker_failure_does_not_fail_the_pr
     await producer._probe_once()
     async with _eng.async_session() as s:
         roll = await s.get(PrinterRoll, _printer_id)
+    assert roll is not None
     assert (roll.width_mm, roll.media_raw, roll.prompt_pending) == (12, '12mm(0.47")', True)
 
     async def _boom(*_a, **_k):
         raise RuntimeError("tracker down")
 
+    assert producer._roll_tracker is not None
     producer._roll_tracker.observe = _boom  # type: ignore[method-assign]
     await producer._probe_once()
     async with _eng.async_session() as s:
         cache = await s.get(PrinterStatusCache, _printer_id)
-    assert cache.parsed["online"] is True  # not marked offline by the tracker failure
+    assert cache is not None
+    assert present(cache.parsed)["online"] is True  # not marked offline by the tracker failure
 
 
 async def test_probe_failure_stores_the_class_name_only(_printer_id, monkeypatch):
@@ -334,6 +339,6 @@ async def test_offline_write_keeps_a_null_captured_at():
         row = await s.get(PrinterStatusCache, pid)
         assert row is not None
         assert row.captured_at is None
-        assert row.parsed["online"] is False
+        assert present(row.parsed)["online"] is False
         assert row.updated_at >= first_updated
     await producer.stop()

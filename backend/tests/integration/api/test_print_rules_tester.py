@@ -323,12 +323,13 @@ async def test_tester_properties_are_filtered_and_nothing_else_is_echoed(inbox_h
 
 async def test_tester_request_shape(inbox_hub) -> None:
     headers = await _admin(inbox_hub)
-    for body in (
+    bodies: list[dict[str, Any]] = [
         {"integration": "grocy"},  # neither
         {"integration": "grocy", "properties": {}, "payload": {}},  # both
         {"integration": "nope", "properties": {}},
         {"properties": {}},
-    ):
+    ]
+    for body in bodies:
         response = await _test(inbox_hub, headers, body)
         assert response.status_code == 422, (body, response.text)
     big = await inbox_hub.client.post(

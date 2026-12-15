@@ -34,6 +34,8 @@ from fastapi.responses import PlainTextResponse
 from starlette.types import Message, Receive, Scope, Send
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from tests.helpers.settings import make_settings
+
 # A made-up value in the key's shape; never a real key.
 SECRET = "lh_pat_abcdefghij0123456789"
 PREFIX = "lh_pat_abcdefghi"  # its first 16 characters, as stored in ApiKey.key_prefix
@@ -89,9 +91,13 @@ def _client(
     asgi = AccessLogMiddleware(
         _app(), include_probes=include_probes, write=lines.append, clock=lambda: FIXED
     )
-    # The middlewares are typed against different ASGI aliases (uvicorn's, httpx's, ours).
-    outer = ProxyHeadersMiddleware(cast(Any, asgi), trusted_hosts=trusted) if trusted else asgi
-    transport = httpx.ASGITransport(app=cast(Any, outer), client=(peer, 40000))
+    # uvicorn types the app it wraps with ASGI TypedDicts; starlette's ASGI types are looser.
+    outer: Any = (
+        ProxyHeadersMiddleware(asgi, trusted_hosts=trusted)  # type: ignore[arg-type]  # starlette vs uvicorn ASGI types
+        if trusted
+        else asgi
+    )
+    transport = httpx.ASGITransport(app=outer, client=(peer, 40000))
     return httpx.AsyncClient(transport=transport, base_url="http://hub.example.com")
 
 
@@ -589,11 +595,11 @@ def restore_loggers() -> Iterator[None]:
 
 
 def _settings(**kw: object) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg, arg-type]
+    return make_settings(**kw)
 
 
 def _has_access_log(app: FastAPI) -> bool:
-    return any(cast(Any, m.cls) is AccessLogMiddleware for m in app.user_middleware)
+    return any(cast("object", m.cls) is AccessLogMiddleware for m in app.user_middleware)
 
 
 def test_enabled_by_default_and_probes_excluded() -> None:
@@ -644,4 +650,4 @@ def test_create_app_installs_the_access_log() -> None:
     inner = app._app  # the FastAPI app inside the lifespan wrapper
     assert _has_access_log(inner)
     # Outermost of the hub's own middlewares, so it sees the final status of every response.
-    assert cast(Any, inner.user_middleware[0].cls) is AccessLogMiddleware
+    assert cast("object", inner.user_middleware[0].cls) is AccessLogMiddleware

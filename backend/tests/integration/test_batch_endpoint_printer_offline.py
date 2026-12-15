@@ -15,6 +15,8 @@ from app.printer_backends.exceptions import PrinterOfflineError
 from app.services.print_service import PrintService
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
+
 
 @pytest_asyncio.fixture
 async def offline_client():
@@ -31,7 +33,7 @@ async def offline_client():
     )
     from app.main import create_app
 
-    _sess.async_session = _eng.async_session
+    rebind(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()

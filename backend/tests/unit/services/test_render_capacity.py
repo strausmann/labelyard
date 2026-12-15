@@ -17,10 +17,11 @@ from uuid import uuid4
 
 import pydantic
 import pytest
-from app.config import Settings
 from app.services import render_slots
 from app.settings_store.registry import SETTINGS
 from app.settings_store.store import InvalidSettingValueError, _validate
+
+from tests.helpers.settings import make_settings
 
 pytestmark = pytest.mark.anyio
 
@@ -126,7 +127,7 @@ def test_the_store_accepts_a_sane_slot_count(value: int) -> None:
 def test_the_env_slot_count_is_bounded(value: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_RENDER_MAX_CONCURRENT", value)
     with pytest.raises(pydantic.ValidationError, match="render_max_concurrent"):
-        Settings(_env_file=None)  # type: ignore[call-arg]
+        make_settings()
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "301", "inf", "nan"])
@@ -134,7 +135,7 @@ def test_the_env_lookup_deadline_is_bounded(value: str, monkeypatch: pytest.Monk
     """Fix round 1, Q4: like ``render_timeout_s``, no way to switch the deadline off."""
     monkeypatch.setenv("LABELYARD_LOOKUP_BATCH_DEADLINE_S", value)
     with pytest.raises(pydantic.ValidationError, match="lookup_batch_deadline_s"):
-        Settings(_env_file=None)  # type: ignore[call-arg]
+        make_settings()
 
 
 @pytest.mark.parametrize("value", ["0.5", "30", "300"])
@@ -142,4 +143,4 @@ def test_the_env_lookup_deadline_accepts_sane_values(
     value: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LABELYARD_LOOKUP_BATCH_DEADLINE_S", value)
-    assert Settings(_env_file=None).lookup_batch_deadline_s == float(value)  # type: ignore[call-arg]
+    assert make_settings().lookup_batch_deadline_s == float(value)

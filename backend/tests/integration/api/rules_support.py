@@ -17,6 +17,7 @@ from app.models.printer import Printer
 from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.models.sheet import SheetType
 from sqlalchemy import func, select
+from sqlmodel import col
 
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
 TAPE = "tape-a"
@@ -123,9 +124,9 @@ async def stored_positions(integration: str) -> list[tuple[str, int]]:
     async with engine_module.async_session() as s:
         rows = (
             await s.execute(
-                select(PrintRule.id, PrintRule.position)
-                .where(PrintRule.integration == integration)  # type: ignore[arg-type]
-                .order_by(PrintRule.position)  # type: ignore[arg-type]
+                select(col(PrintRule.id), col(PrintRule.position))
+                .where(col(PrintRule.integration) == integration)
+                .order_by(col(PrintRule.position))
             )
         ).all()
     return [(str(r[0]), r[1]) for r in rows]

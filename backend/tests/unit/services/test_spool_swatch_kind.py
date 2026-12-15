@@ -47,7 +47,7 @@ def _sheet(ct: ContentType) -> bytes:
 def _queue(ct: ContentType, tape_mm: int = 62, orientation: str = "across") -> bytes:
     from app.services.print_queue import PrintQueue
 
-    queue = PrintQueue([], store=None, engine=LayoutEngine())  # type: ignore[arg-type]
+    queue = PrintQueue([], store=None, engine=LayoutEngine())
     payload = {
         "label_data": _data().model_dump(),
         "content_type": ct.value,

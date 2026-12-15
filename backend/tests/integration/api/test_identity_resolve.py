@@ -29,6 +29,7 @@ from app.printer_backends.snmp_helper import ObservedIdentity
 from app.repositories import printer_identity as identity_repo
 from app.services.printer_admin_service import PrinterAdminService
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FAKE_URI
 from tests.integration.api.test_sheet_print_api import Rig, _body, _sheet, running
@@ -78,9 +79,9 @@ async def _seed_calibrations(printer_id: UUID, *trays: str) -> None:
 async def _calibration_trays(printer_id: UUID) -> list[str]:
     async with _factory()() as s:
         rows = await s.execute(
-            select(PrinterCalibration.tray_key)
-            .where(PrinterCalibration.printer_id == printer_id)  # type: ignore[arg-type]
-            .order_by(PrinterCalibration.tray_key)  # type: ignore[arg-type]
+            select(col(PrinterCalibration.tray_key))
+            .where(col(PrinterCalibration.printer_id) == printer_id)
+            .order_by(PrinterCalibration.tray_key)
         )
         return [r[0] for r in rows]
 

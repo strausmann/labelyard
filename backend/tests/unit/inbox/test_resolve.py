@@ -21,11 +21,12 @@ from app.services.errors import (
     LookupTooBroadError,
 )
 from app.services.lookup_gate import BatchDeadline
+from app.services.lookup_service import AppLookupService
 
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
 
 
-class FakeLookup:
+class FakeLookup(AppLookupService):
     """Stands in for ``AppLookupService``; ``behaviour`` is a label factory or an exception."""
 
     def __init__(self) -> None:
@@ -73,7 +74,7 @@ async def test_snapshot_mode_makes_zero_client_calls() -> None:
         _line(),
         freshness="snapshot",
         lookup=lookup,
-        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
     )
     assert len(lookup.calls) == 0
     assert resolved.data_source == "snapshot"
@@ -86,7 +87,7 @@ async def test_fresh_mode_prints_the_looked_up_data() -> None:
         _line(),
         freshness="fresh",
         lookup=lookup,
-        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
     )
     assert lookup.calls == [("grocy", "grcy:p:12")]
     assert resolved.data_source == "fresh"
@@ -110,7 +111,7 @@ async def test_fresh_mode_refuses_on_failure_with_the_integration_error(error: E
             _line(),
             freshness="fresh",
             lookup=lookup,
-            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
         )
 
 
@@ -131,7 +132,7 @@ async def test_fallback_prints_the_snapshot_after_a_call_was_made_and_flags_it(
     resolved = await resolve_line(
         _line(),
         freshness="fresh_with_fallback",
-        lookup=lookup,  # type: ignore[arg-type]
+        lookup=lookup,
         deadline=BatchDeadline(30),
     )
     assert len(lookup.calls) == 1
@@ -148,7 +149,7 @@ async def test_fallback_never_hides_an_ambiguous_or_too_broad_reference(error: E
         await resolve_line(
             _line(),
             freshness="fresh_with_fallback",
-            lookup=lookup,  # type: ignore[arg-type]
+            lookup=lookup,
             deadline=BatchDeadline(30),
         )
     assert len(lookup.calls) == 1
@@ -159,7 +160,7 @@ async def test_fallback_mode_reports_fresh_when_the_lookup_works() -> None:
     resolved = await resolve_line(
         _line(),
         freshness="fresh_with_fallback",
-        lookup=lookup,  # type: ignore[arg-type]
+        lookup=lookup,
         deadline=BatchDeadline(30),
     )
     assert resolved.data_source == "fresh"
@@ -172,7 +173,7 @@ async def test_an_unexpected_error_is_not_swallowed_by_the_fallback() -> None:
         await resolve_line(
             _line(),
             freshness="fresh_with_fallback",
-            lookup=lookup,  # type: ignore[arg-type]
+            lookup=lookup,
             deadline=BatchDeadline(30),
         )
 
@@ -189,7 +190,7 @@ async def test_lines_without_a_source_report_stored_under_every_setting(freshnes
             line,
             freshness=freshness,
             lookup=lookup,
-            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
         )
         assert resolved.data_source == "stored"
         assert resolved.label is not None and resolved.label.title == "Stored title"
@@ -203,7 +204,7 @@ async def test_image_line_reports_stored_without_a_label() -> None:
         line,
         freshness="fresh",
         lookup=lookup,
-        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
     )
     assert resolved.data_source == "stored"
     assert resolved.label is None
@@ -218,7 +219,7 @@ async def test_lookup_does_not_overwrite_the_snapshot() -> None:
         line,
         freshness="fresh",
         lookup=lookup,
-        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
     )
     assert resolved.line.snapshot == before
     assert line.snapshot == before
@@ -233,7 +234,7 @@ async def test_incomplete_snapshot_prints_name_only() -> None:
             line,
             freshness=freshness,
             lookup=lookup,
-            deadline=BatchDeadline(30),  # type: ignore[arg-type]
+            deadline=BatchDeadline(30),
         )
         label = resolved.label
         assert label is not None
@@ -253,7 +254,7 @@ async def test_over_long_upstream_value_is_clipped_on_resolve() -> None:
         _line(),
         freshness="fresh",
         lookup=lookup,
-        deadline=BatchDeadline(30),  # type: ignore[arg-type]
+        deadline=BatchDeadline(30),
     )
     assert resolved.label is not None
     assert resolved.label.title is not None and len(resolved.label.title) == 512
@@ -269,7 +270,7 @@ async def test_preview_cache_holds_failures_for_60_seconds() -> None:
         resolved = await resolve_line(
             _line(),
             freshness=freshness,
-            lookup=lookup,  # type: ignore[arg-type]
+            lookup=lookup,
             deadline=BatchDeadline(30),
             **kw,
         )
@@ -300,7 +301,7 @@ async def test_preview_cache_replays_a_failure_under_fresh() -> None:
             await resolve_line(
                 _line(),
                 freshness="fresh",
-                lookup=lookup,  # type: ignore[arg-type]
+                lookup=lookup,
                 deadline=BatchDeadline(30),
                 cache=cache,
             )
@@ -314,7 +315,7 @@ async def test_preview_cache_serves_a_success_and_keys_by_app_and_ref() -> None:
         await resolve_line(
             _line(item_ref=ref),
             freshness="fresh",
-            lookup=lookup,  # type: ignore[arg-type]
+            lookup=lookup,
             deadline=BatchDeadline(30),
             cache=cache,
         )
@@ -342,7 +343,7 @@ async def test_a_cached_failure_does_not_grow_its_traceback_on_every_hit() -> No
             await resolve_line(
                 _line(),
                 freshness="fresh",
-                lookup=lookup,  # type: ignore[arg-type]
+                lookup=lookup,
                 deadline=BatchDeadline(30),
                 cache=cache,
             )
@@ -362,7 +363,7 @@ async def test_an_unknown_freshness_setting_is_refused_for_every_line(refreshabl
             await resolve_line(
                 line,
                 freshness="fresh-ish",
-                lookup=lookup,  # type: ignore[arg-type]
+                lookup=lookup,
                 deadline=BatchDeadline(30),
             )
     assert lookup.calls == []
@@ -374,7 +375,7 @@ async def test_fetch_without_an_item_reference_is_a_value_error_not_an_assert() 
     with pytest.raises(ValueError, match="item reference"):
         await _fetch(
             _line(item_ref=None),
-            lookup=FakeLookup(),  # type: ignore[arg-type]
+            lookup=FakeLookup(),
             deadline=BatchDeadline(30),
             cache=None,
         )

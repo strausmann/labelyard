@@ -35,6 +35,8 @@ from app.services.print_service import PrintService
 from app.services.test_label import TapeTestText
 from app.services.test_label import test_label_band as band_of
 
+from tests.helpers.narrow import present
+
 _PRINTER_ID = UUID("bbbbbbbb-0000-0000-0000-000000000001")
 
 
@@ -637,7 +639,7 @@ class TestCancelDeferred:
         await svc.cancel_deferred()
         frames = []
         while not events.empty():
-            frames.append(events.get_nowait())
+            frames.append(present(events.get_nowait()))
         assert [(f.data["job_id"], f.data["from_state"], f.data["to_state"]) for f in frames] == [
             (str(ids[0]), "queued", "failed_restart")
         ]

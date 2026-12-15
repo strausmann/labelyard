@@ -31,6 +31,7 @@ from app.sheets.exchange import geometry_from_doc
 from app.sheets.geometry import Geometry, geometry_hash
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 Factory = async_sessionmaker[AsyncSession]
 
@@ -405,7 +406,7 @@ async def test_internal_keys_do_not_reach_the_settings_store(
     await _import(async_session_factory, K6121, "A6121", replace(_shipped(K6121), margin_top=900))
     await run_sheet_seed(async_session_factory)
     async with async_session_factory() as s:
-        keys = set((await s.execute(select(AppSetting.key))).scalars())
+        keys = set((await s.execute(select(col(AppSetting.key)))).scalars())
         assert {ADOPTED_KEY, CORRECTED_KEY, NOTICES_KEY} <= keys
         store = SettingsStore()
         await store.load(s)

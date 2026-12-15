@@ -17,7 +17,6 @@ import pytest
 import pytest_asyncio
 from app.auth.dependencies import MAX_KEY_LENGTH, require_scope
 from app.auth.verifier import _cache as verifier_cache
-from app.config import Settings
 from app.db.session import get_session
 from app.models.api_key import ApiKey
 from app.repositories import api_keys as api_keys_repo
@@ -25,6 +24,8 @@ from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
+
+from tests.helpers.settings import make_settings
 
 # Built at runtime: a literal in the key format would trip the repository's secret scanner.
 KEY = "lh_pat_" + "overlong" + "K" * 35
@@ -52,7 +53,7 @@ async def client() -> AsyncIterator[AsyncClient]:
             )
         )
         await s.commit()
-    settings = Settings(_env_file=None)
+    settings = make_settings()
     app = FastAPI()
 
     @app.get("/t")

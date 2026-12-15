@@ -42,7 +42,7 @@ NEEDS_DATA = [
 ]
 
 
-async def _live(found: LabelData, tape_mm: int = 62):  # type: ignore[no-untyped-def]
+async def _live(found: LabelData, tape_mm: int = 62):
     backend = MockPrinterBackend(loaded_tape_mm=tape_mm)
     store = MemoryJobStore()
     queue = PrintQueue([_QueuePrinter(backend)], store=store, engine=LayoutEngine())  # type: ignore[list-item]
@@ -95,7 +95,7 @@ async def test_a_cart_line_without_spool_data_prints_as_spool_basic_and_says_so(
     try:
         ids = await svc.submit_batch_job([_request(content_type)], half_cut=False)
         await _printed(backend, 1)
-        row = await store.get(ids[0])  # type: ignore[attr-defined]
+        row = await store.get(ids[0])
         assert row.payload["content_type"] == "spool_basic"
         assert row.payload["content_type_fallback"] == {
             "requested": str(content_type),
@@ -103,7 +103,7 @@ async def test_a_cart_line_without_spool_data_prints_as_spool_basic_and_says_so(
         }
         expected = LayoutEngine().render(62, BASIC, WITHOUT)
         # the batch of a Swatch line is ``across``: the upright label is turned for it
-        assert sorted(backend.printed_images[0].size) == sorted(expected.size)  # type: ignore[attr-defined]
+        assert sorted(backend.printed_images[0].size) == sorted(expected.size)
     finally:
         await queue.stop()
 
@@ -113,7 +113,7 @@ async def test_a_cart_line_with_spool_data_keeps_its_layout_and_has_no_note() ->
     try:
         ids = await svc.submit_batch_job([_request(ContentType.SPOOL_CLASSIC)], half_cut=False)
         await _printed(backend, 1)
-        row = await store.get(ids[0])  # type: ignore[attr-defined]
+        row = await store.get(ids[0])
         assert row.payload["content_type"] == "spool_classic"
         assert "content_type_fallback" not in row.payload
     finally:
@@ -125,7 +125,7 @@ async def test_a_single_print_of_a_spool_without_data_falls_back_too() -> None:
     try:
         job_id = await svc.submit_print_job(_request(ContentType.SPOOL_CLASSIC))
         await _printed(backend, 1)
-        row = await store.get(job_id)  # type: ignore[attr-defined]
+        row = await store.get(job_id)
         assert row.payload["content_type"] == "spool_basic"
         assert row.payload["content_type_fallback"]["reason"] == "no_spool_data"
     finally:
@@ -136,7 +136,7 @@ async def test_a_stored_fallback_job_rerenders_as_spool_basic() -> None:
     svc, _, store, queue = await _live(WITHOUT)
     try:
         ids = await svc.submit_batch_job([_request(ContentType.SPOOL_CLASSIC)], half_cut=False)
-        row = await store.get(ids[0])  # type: ignore[attr-defined]
+        row = await store.get(ids[0])
         again = queue._rerender_from_db_payload(row.payload)
         assert again.size == LayoutEngine().render(62, BASIC, WITHOUT).size
     finally:
@@ -170,12 +170,12 @@ async def test_a_single_swatch_print_without_spool_data_is_the_along_image_of_sp
     try:
         job_id = await svc.submit_print_job(_request(ContentType.SPOOL_SWATCH))
         await _printed(backend, 1)
-        row = await store.get(job_id)  # type: ignore[attr-defined]
+        row = await store.get(job_id)
         expected = LayoutEngine().render(tape_mm, BASIC, WITHOUT)
-        assert backend.printed_orientations[-1] is LabelOrientation.ALONG  # type: ignore[attr-defined]
+        assert backend.printed_orientations[-1] is LabelOrientation.ALONG
         assert row.payload["options"]["orientation"] == "along"
         assert row.payload["content_type"] == "spool_basic"
-        assert backend.printed_images[0].tobytes() == expected.tobytes()  # type: ignore[attr-defined]
+        assert backend.printed_images[0].tobytes() == expected.tobytes()
         # a retry or a restart draws the same image
         assert queue._rerender_from_db_payload(row.payload).tobytes() == expected.tobytes()
     finally:
@@ -190,8 +190,8 @@ async def test_a_batch_swatch_line_without_spool_data_rerenders_as_it_printed(
     try:
         ids = await svc.submit_batch_job([_request(ContentType.SPOOL_SWATCH)], half_cut=False)
         await _printed(backend, 1)
-        row = await store.get(ids[0])  # type: ignore[attr-defined]
+        row = await store.get(ids[0])
         again = queue._rerender_from_db_payload(row.payload)
-        assert again.tobytes() == backend.printed_images[0].tobytes()  # type: ignore[attr-defined]
+        assert again.tobytes() == backend.printed_images[0].tobytes()
     finally:
         await queue.stop()

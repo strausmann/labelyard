@@ -20,12 +20,14 @@ import asyncio
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 import pytest_asyncio
 from alembic import command
 from alembic.config import Config
-from app.config import Settings
 from app.models.printer import Printer
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from tests.helpers.settings import make_settings
 
 _ALEMBIC_INI = Path(__file__).parents[3] / "alembic.ini"
 
@@ -92,10 +94,10 @@ async def settings_at_head(tmp_path):
     db_path = tmp_path / "readiness_settings.db"
     url = f"sqlite+aiosqlite:///{db_path}"
     await asyncio.to_thread(_run_migrations, url)
-    return Settings(_env_file=None, database_url=url)
+    return make_settings(database_url=url)
 
 
-@pytest_asyncio.fixture
+@pytest.fixture
 def runtime_printer_id() -> UUID:
     """Stable UUID used as app.state.printer_id in printer_runtime check tests."""
     return _TEST_PRINTER_ID

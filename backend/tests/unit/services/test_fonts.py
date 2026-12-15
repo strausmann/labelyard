@@ -5,7 +5,8 @@
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
+
 from app.page_render.pdf import resolve_font_path
 from app.services import ql_layout
 from app.services.fonts import PINNED_LAYOUT, load_truetype
@@ -20,7 +21,7 @@ def test_pinned_layout_is_the_engine_of_the_release_image() -> None:
     assert PINNED_LAYOUT == ImageFont.Layout.BASIC
 
 
-def test_runner_engine_is_recorded(record_property: pytest.RecordProperty) -> None:
+def test_runner_engine_is_recorded(record_property: Callable[[str, object], None]) -> None:
     """Records which engine Pillow would pick on this machine; the pin makes it irrelevant.
 
     Shown with ``-rP`` and kept in the junit properties, so a runner that differs from the

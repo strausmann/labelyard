@@ -10,6 +10,7 @@ from functools import cache
 
 import pytest
 from app.calibration import layout as lay
+from app.calibration.codes import CELL_QR_HMM, QUIET_MODULES
 from app.calibration.fit import crossing_point
 from app.calibration.layout import (
     CORNER_LEG_INNER_HMM,
@@ -134,6 +135,7 @@ def test_page_codes_clear_of_cell_elements_and_scales(key: str, hw: int) -> None
         if spot.spot == "corner_cell":
             # The cell's number moved to its inner corner, still inside the label.
             [num] = [n for n in layout.cell_numbers if n.cell == spot.cell]
+            assert spot.cell is not None
             c, r = (spot.cell - 1) % g.cols, (spot.cell - 1) // g.cols
             x0 = (g.margin_left + c * g.pitch_x) / 100
             y0 = (g.margin_top + r * g.pitch_y) / 100
@@ -479,7 +481,7 @@ def test_the_cell_code_stays_when_only_the_quiet_zones_touch() -> None:
     assert (spot.spot, spot.cell) == ("corner_cell", 1)
     [code] = [c for c in layout.cell_codes if c.cell == 1]
     assert _overlap(_grow(_r(spot.box), quiet), _r(code.box))  # the quiet zones touch ...
-    cell_quiet = lay.CELL_QR_HMM / 100 * lay.QUIET_MODULES / 29
+    cell_quiet = CELL_QR_HMM / 100 * QUIET_MODULES / 29
     assert not _overlap(_grow(_r(spot.box), quiet), _grow(_r(code.box), -cell_quiet))
     assert not _overlap(_r(spot.box), _r(code.box))  # ... no ink meets the other's zone
     assert {c.cell for c in layout.cell_codes} == {1, 2, 3, 4}

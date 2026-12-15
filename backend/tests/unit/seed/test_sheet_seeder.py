@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from app.models.sheet import Sheet, SheetType, SheetTypeVersion
@@ -16,6 +17,7 @@ from app.sheets import type_service as ts
 from app.sheets.exchange import ExportDoc, geometry_from_doc
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 pytestmark = pytest.mark.repo_guard
 
@@ -49,9 +51,9 @@ async def test_seeder_inserts_once(async_session_factory: Factory) -> None:
     assert not second.inserted and not second.versions_added and not second.skipped
     assert await _count(async_session_factory, SheetType) == 39
     async with async_session_factory() as s:
-        origins = set((await s.execute(select(SheetType.origin))).scalars())
+        origins = set((await s.execute(select(col(SheetType.origin)))).scalars())
         assert origins == {"seed"}
-        verified = set((await s.execute(select(SheetType.verified))).scalars())
+        verified = set((await s.execute(select(col(SheetType.verified)))).scalars())
         assert verified == {False, True}
 
 
@@ -243,7 +245,7 @@ async def test_one_bad_seed_entry_keeps_the_others(
     """264-10: a failing entry is rolled back alone and logged; the other seeds are stored."""
     real = ts.create_type_locked
 
-    async def failing(session: AsyncSession, fields: ts.TypeFields, *a: object, **kw: object):
+    async def failing(session: AsyncSession, fields: ts.TypeFields, *a: Any, **kw: Any):
         if fields.key == "herma-4098":
             await real(session, fields, *a, **kw)  # writes rows, then fails: the savepoint undoes
             raise RuntimeError("broken entry")
@@ -335,7 +337,7 @@ async def test_seed_inserts_ultragrip_and_links_both_types(async_session_factory
     assert report.designs_inserted == [ULTRAGRIP]
     async with async_session_factory() as s:
         design = (
-            await s.execute(select(BackingDesign).where(BackingDesign.key == ULTRAGRIP))
+            await s.execute(select(BackingDesign).where(col(BackingDesign.key) == ULTRAGRIP))
         ).scalar_one()
     assert design.page_size == "A4" and design.origin == "seed"
     assert design.strips == [

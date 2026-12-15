@@ -34,7 +34,7 @@ def _body(identifier: str, app_name: str = "snipeit") -> dict[str, Any]:
 
 async def test_identifier_over_120_is_422(batch_env) -> None:  # noqa: F811
     client, queue, _ = batch_env
-    IntegrationRegistry.register(_Plugin("snipeit", None))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", None))
     response = await client.post("/api/v1/print/p/batch", json=_body("9" * 121))
     assert response.status_code == 422, response.text
     assert "identifier" in response.text
@@ -43,7 +43,7 @@ async def test_identifier_over_120_is_422(batch_env) -> None:  # noqa: F811
 
 async def test_identifier_of_120_reaches_the_lookup(batch_env) -> None:  # noqa: F811
     client, queue, _ = batch_env
-    IntegrationRegistry.register(_Plugin("snipeit", None))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", None))
     response = await client.post("/api/v1/print/p/batch", json=_body("9" * 120))
     assert response.status_code == 202, response.text
     queue.enqueue_batch.assert_awaited_once()

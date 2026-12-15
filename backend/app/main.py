@@ -25,7 +25,7 @@ import asyncio
 import logging
 import os
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -642,7 +642,7 @@ class _LifespanManager:
 
     async def _run_lifespan_for_server(
         self,
-        scope: dict[str, Any],  # noqa: ARG002  # unused; received from ASGI server but not forwarded
+        scope: MutableMapping[str, Any],  # noqa: ARG002  # unused; received from ASGI server but not forwarded
         receive: Any,
         send: Any,
     ) -> None:
@@ -679,7 +679,7 @@ class _LifespanManager:
 
     async def __call__(
         self,
-        scope: dict[str, Any],
+        scope: MutableMapping[str, Any],
         receive: Any,
         send: Any,
     ) -> None:

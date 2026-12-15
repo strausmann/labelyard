@@ -109,7 +109,7 @@ async def test_e2e_control_route_absent_by_request() -> None:
     """
     from httpx import ASGITransport, AsyncClient
 
-    inner = create_app()._app  # type: ignore[attr-defined]
+    inner = create_app()._app
     async with AsyncClient(transport=ASGITransport(app=inner), base_url="http://t") as c:
         for method, path in (
             ("GET", "/__e2e/page-printer"),
@@ -139,7 +139,7 @@ async def test_e2e_control_route_absent_with_the_web_bundle(
     monkeypatch.setenv("LABELYARD_WEB_DIST_DIR", str(dist))
     get_settings.cache_clear()
     try:
-        inner = create_app()._app  # type: ignore[attr-defined]
+        inner = create_app()._app
         async with AsyncClient(transport=ASGITransport(app=inner), base_url="http://t") as c:
             shell = await c.get("/__e2e/page-printer")
             assert shell.status_code == 200, shell.text[:120]

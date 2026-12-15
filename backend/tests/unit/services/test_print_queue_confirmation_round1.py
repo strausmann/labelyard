@@ -60,7 +60,7 @@ def _ql_printer(monkeypatch: pytest.MonkeyPatch, fake: FakeIppPrinter, tape_mm: 
     backend = BrotherQLBackend(
         host="192.0.2.50",
         model_id="QL-820NWB",
-        ipp_transport=httpx.ASGITransport(app=fake),  # type: ignore[arg-type]
+        ipp_transport=httpx.ASGITransport(app=fake),
     )
     printer = QL820NWBDriver(backend=backend).make_queue_printer(TapeRegistry(), printer_id=uuid4())
     printer.post_send_settle_s = 0
@@ -132,7 +132,7 @@ def _with_printed(error: Exception, printed: int) -> Exception:
 
 async def test_a_tape_end_with_a_known_count_splits_the_group_and_pauses() -> None:
     printer = _Checked(_with_printed(TapeEmptyError(), 3))
-    queue, run_id, ids, _store = await _run(printer, 5)  # type: ignore[arg-type]
+    queue, run_id, ids, _store = await _run(printer, 5)
     try:
         await _until(_stopped(queue, run_id))
         assert await _states(queue, ids) == [JobState.COMPLETED] * 3 + [JobState.FAILED] * 2
@@ -148,7 +148,7 @@ async def test_a_tape_end_with_a_known_count_splits_the_group_and_pauses() -> No
 
 async def test_a_confirmation_that_may_still_print_is_outcome_unknown() -> None:
     printer = _Checked(ConfirmationUnknownError())
-    queue = PrintQueue([printer])  # type: ignore[list-item]
+    queue = PrintQueue([printer])
     await queue.start()
     try:
         job_id = await queue.submit(printer.id, Image.new("1", (306, 120)), tape_mm=29)

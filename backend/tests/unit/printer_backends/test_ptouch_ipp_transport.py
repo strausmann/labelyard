@@ -14,7 +14,8 @@ from typing import Any
 import httpx
 import pytest
 from app.models.tape import TapeSpec
-from app.printer_backends.ptouch_backend import PTouchBackend, _ptouch_render
+from app.printer_backends.ptouch_backend import PTouchBackend
+from app.printer_backends.ptouch_raw import _ptouch_render
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.services.status_block import MediaType
 from app.services.tape_registry import TapeRegistry

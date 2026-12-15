@@ -10,6 +10,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine.interfaces import ReflectedColumn
 
 _ALEMBIC_INI = Path(__file__).parents[3] / "alembic.ini"
 _REV = "20261105a1"
@@ -68,7 +69,7 @@ _MARK_REV = "20261107a1"
 _MARK_PREV = "20261105b1"
 
 
-def _sheet_columns(db) -> dict[str, dict]:
+def _sheet_columns(db) -> dict[str, ReflectedColumn]:
     eng = create_engine(f"sqlite:///{db}")
     try:
         return {c["name"]: c for c in inspect(eng).get_columns("sheets")}
@@ -153,7 +154,9 @@ def test_upgrade_adds_placement_columns_with_auto(tmp_path):
         row = c.execute(
             text("SELECT id_placement, id_cell, backing_design_id FROM sheet_types")
         ).one()
-        sheets = dict(c.execute(text("SELECT code, id_placement FROM sheets")).all())
+        sheets = {
+            row[0]: row[1] for row in c.execute(text("SELECT code, id_placement FROM sheets"))
+        }
         cell_nos = set(c.execute(text("SELECT id_cell_no FROM sheets")).scalars())
     eng.dispose()
     assert tuple(row) == ("auto", None, None)
@@ -199,7 +202,9 @@ def test_downgrade_maps_back_side_to_manual(tmp_path):
 
     eng = create_engine(f"sqlite:///{db}")
     with eng.connect() as c:
-        sheets = dict(c.execute(text("SELECT code, id_placement FROM sheets")).all())
+        sheets = {
+            row[0]: row[1] for row in c.execute(text("SELECT code, id_placement FROM sheets"))
+        }
     eng.dispose()
     assert sheets == {"AT1-0001": "manual", "AT1-0002": "margin"}
     assert not ({"backing_designs", "printer_tray_loading"} & _tables(db))
@@ -238,7 +243,7 @@ def test_placement_changed_columns_keep_existing_sheets(tmp_path):
     assert not ({"placement_changed_at", "placement_changed_by"} & set(_sheet_columns(db)))
     eng = create_engine(f"sqlite:///{db}")
     with eng.connect() as c:
-        kept = dict(c.execute(text("SELECT code, id_placement FROM sheets")).all())
+        kept = {row[0]: row[1] for row in c.execute(text("SELECT code, id_placement FROM sheets"))}
     eng.dispose()
     assert kept == {"AT1-0001": "margin", "AT1-0002": "back_side"}
 
@@ -266,6 +271,6 @@ def test_back_side_state_is_null_for_existing_sheets(tmp_path):
     assert "back_side_state" not in _sheet_columns(db)
     eng = create_engine(f"sqlite:///{db}")
     with eng.connect() as c:
-        kept = dict(c.execute(text("SELECT code, id_placement FROM sheets")).all())
+        kept = {row[0]: row[1] for row in c.execute(text("SELECT code, id_placement FROM sheets"))}
     eng.dispose()
     assert kept == {"AT1-0001": "margin", "AT1-0002": "back_side"}

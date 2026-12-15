@@ -50,7 +50,7 @@ OTHER = {
 VALUE_KEYS = ("offset_x_mm", "offset_y_mm", "scale_x", "scale_y", "rotation_deg")
 
 
-def _factory():  # type: ignore[no-untyped-def]
+def _factory():
     import app.db.engine as _engine_module
 
     return _engine_module.async_session
@@ -576,7 +576,7 @@ async def test_history_retention_500(api_client_with_seed: Any) -> None:
     assert len(seqs) == 500 and min(seqs) == 6 and max(seqs) == 505
 
 
-async def test_two_concurrent_saves_are_two_entries_in_commit_order(production_engine) -> None:  # type: ignore[no-untyped-def]
+async def test_two_concurrent_saves_are_two_entries_in_commit_order(production_engine) -> None:
     del production_engine
     pid = await _printer()
 

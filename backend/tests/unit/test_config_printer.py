@@ -19,26 +19,27 @@ Hinweis zu extra="forbid" in pydantic-settings:
 from __future__ import annotations
 
 import pytest
-from app.config import Settings
 from pydantic import ValidationError
+
+from tests.helpers.settings import make_settings
 
 
 def test_removed_fields_raise_on_direct_kwarg_printer_backend() -> None:
     """CA-1: printer_backend als Kwarg → ValidationError wegen extra=forbid."""
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings(printer_backend="mock", _env_file=None)  # type: ignore[call-arg]
+        make_settings(printer_backend="mock")
 
 
 def test_removed_pt750w_host_raises_as_kwarg() -> None:
     """CA-1: pt750w_host als Kwarg → ValidationError wegen extra=forbid."""
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings(pt750w_host="192.0.2.1", _env_file=None)  # type: ignore[call-arg]
+        make_settings(pt750w_host="192.0.2.1")
 
 
 def test_removed_ql820_host_raises_as_kwarg() -> None:
     """CA-1: ql820_host als Kwarg → ValidationError wegen extra=forbid."""
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings(ql820_host="192.0.2.2", _env_file=None)  # type: ignore[call-arg]
+        make_settings(ql820_host="192.0.2.2")
 
 
 def test_removed_fields_not_on_settings_object(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,7 +49,7 @@ def test_removed_fields_not_on_settings_object(monkeypatch: pytest.MonkeyPatch) 
     Das Feld ist schlicht nicht mehr vorhanden.
     """
     monkeypatch.setenv("LABELYARD_PT750W_HOST", "192.0.2.1")
-    s = Settings(_env_file=None)
+    s = make_settings()
     assert not hasattr(s, "pt750w_host"), "pt750w_host darf nicht auf Settings existieren"
     assert not hasattr(s, "printer_backend"), "printer_backend darf nicht auf Settings existieren"
     assert not hasattr(s, "printer_model"), "printer_model darf nicht auf Settings existieren"

@@ -202,7 +202,7 @@ def test_a_reprinted_code_keeps_the_earlier_rectangle() -> None:
     assert merged_margin_rect(None, top) == top
     back = merged_margin_rect(once, bottom)  # back at the first place: both still on the sheet
     assert back == {**bottom, "earlier": [top]}
-    many = top
+    many: dict[str, Any] = top
     for i in range(MAX_EARLIER_RECTS + 3):
         many = merged_margin_rect(many, {**top, "x": i})
     assert len(many["earlier"]) == MAX_EARLIER_RECTS

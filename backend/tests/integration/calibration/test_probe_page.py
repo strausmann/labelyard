@@ -23,13 +23,13 @@ from app.models.printer import Printer
 from app.models.printer_calibration import PrinterCalibration
 from app.models.printer_tray import PrinterTray
 from app.models.sheet import Sheet, SheetCell, SheetType
-from app.page_render.pdf import PT_PER_MM
-from app.page_render.transform import Deviation, apply_deviation
+from app.page_render.transform import PT_PER_MM, Deviation, apply_deviation
 from app.services.page_jobs import snapshot_to_deviation
 from app.sheets import type_service as ts
 from app.sheets.geometry import Geometry
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 from tests.helpers import pdf_inspect as pi
 
@@ -65,7 +65,7 @@ async def _type(factory: Factory, key: str, g: Geometry = G48, **row: Any) -> No
             actor="t",
         )  # fmt: skip
         if row:
-            await s.execute(update(SheetType).where(SheetType.key == key).values(**row))
+            await s.execute(update(SheetType).where(col(SheetType.key) == key).values(**row))
             await s.commit()
 
 
@@ -262,8 +262,8 @@ async def test_measurement_grid_at_whole_mm_from_the_corner_and_unaffected_by_co
     assert probe.GRID_FOOTER in texts
     assert any(t.startswith("Measurement sheet · probe-grid v1 · No run") for t in texts)
     # The labels are drawn too, uncorrected, at the geometry.
-    for got, want in zip(sorted(_rects_mm(pdf)), sorted(_cells_mm(G48)), strict=True):
-        assert _close(got, want), (got, want)
+    for got_rect, want_rect in zip(sorted(_rects_mm(pdf)), sorted(_cells_mm(G48)), strict=True):
+        assert _close(got_rect, want_rect), (got_rect, want_rect)
 
 
 # ---------------------------------------------------------------------------- zones and the ID

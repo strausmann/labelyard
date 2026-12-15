@@ -14,7 +14,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Before a pull request, from `backend/`: `ruff check .`, `ruff format --check .`, `mypy app/` (strict) and `pytest`. CI runs the same, and all four are hard gates.
+Before a pull request, from `backend/`: `ruff check .`, `ruff format --check .`, `mypy app/` (strict), `mypy tests/` (strict without the annotation-only checks) and `pytest`. CI runs the same, and all five are hard gates.
 
 ## How changes are made
 

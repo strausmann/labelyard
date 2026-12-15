@@ -28,7 +28,7 @@ from app.sheets.errors import (
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, col
 
 from tests.unit.sheets.test_exchange import G, _base_doc, _doc_dict, _fields, _placed_type, _raw
 
@@ -184,7 +184,9 @@ async def test_catalog_types_stay_unedited_after_the_migration(session: AsyncSes
     )
     session.add(t)
     await session.flush()
-    stored = (await session.execute(select(SheetType).where(SheetType.key == t.key))).scalar_one()
+    stored = (
+        await session.execute(select(SheetType).where(col(SheetType.key) == t.key))
+    ).scalar_one()
     assert stored.id_margin_band == "auto" and stored.preprint_zones == []
     rebuilt = loader.type_doc_of(stored, None)
     assert rebuilt is not None

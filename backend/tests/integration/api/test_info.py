@@ -248,7 +248,7 @@ async def test_openapi_license(api_client_with_seed) -> None:
 # -- auth.first_run (newcomer walkthrough of 1.8.0-rc.1) --------------------------------------
 
 
-async def _first_run(client) -> bool:  # type: ignore[no-untyped-def]
+async def _first_run(client) -> bool:
     resp = await client.get("/api/v1/info")
     assert resp.status_code == 200
     value = resp.json()["auth"]["first_run"]

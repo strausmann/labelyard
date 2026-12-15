@@ -29,7 +29,7 @@ from app.printer_backends.ipp.client import IppClient
 from app.services.event_bus import BusEvent, EventBus
 from app.services.job_store_sqlite import SQLiteJobStore
 from app.services.page_job_runner import PageJobRunner
-from app.services.page_jobs import IppPagePrinter
+from app.services.page_jobs import IppPagePrinter, PageKind
 from app.services.print_queue import PrintQueue
 from app.services.producers.ipp_status_producer import IppPrinterState
 from app.services.producers.print_queue_producer import PrintQueueProducer
@@ -38,6 +38,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
+from tests.helpers.narrow import present
 from tests.helpers.page_jobs import RecordingHandler, payload, registered
 
 TEST_TIMEOUT_S = 10.0
@@ -70,12 +71,12 @@ class _Env:
     def ops(self, name: str) -> int:
         return sum(1 for r in self.fake.received if r.operation == name)
 
-    async def submit(self, kind: str = "calibration_page") -> UUID:
+    async def submit(self, kind: PageKind = "calibration_page") -> UUID:
         return await self.queue.submit_page_job(
             self.printer_id,
             payload(kind),
             api_key_id=None,
-            source_ip=None,  # type: ignore[arg-type]
+            source_ip=None,
         )
 
     async def row(self, job_id: UUID) -> Job:
@@ -314,7 +315,7 @@ async def test_job_responses_and_events_never_carry_the_printer_address(env: _En
     assert env.events, "the runner emitted no job events"
     _assert_no_printer_address(json.dumps([e.data for e in env.events], default=str))
     # the reference tracking uses is still stored
-    assert (await env.row(jid)).result["ipp_job_id"] == 1
+    assert present((await env.row(jid)).result)["ipp_job_id"] == 1
 
 
 @pytest.mark.asyncio

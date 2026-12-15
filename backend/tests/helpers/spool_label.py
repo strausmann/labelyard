@@ -76,7 +76,7 @@ def qr_bbox(image: Image.Image) -> tuple[int, int, int, int]:
     gray = image.convert("L")
     framed = Image.new("L", (gray.width + 40, gray.height + 40), 255)
     framed.paste(gray, (20, 20))
-    found = zxingcpp.read_barcodes(framed, formats=zxingcpp.BarcodeFormat.QRCode)
+    found = zxingcpp.read_barcodes(framed, formats=zxingcpp.barcode_formats_from_str("QRCode"))
     assert found, "no QR code found"
     pos = found[0].position
     xs = [p.x - 20 for p in (pos.top_left, pos.top_right, pos.bottom_left, pos.bottom_right)]

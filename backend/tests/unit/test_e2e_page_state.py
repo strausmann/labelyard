@@ -66,6 +66,10 @@ def test_door_open_sets_and_reset_clears_the_flag() -> None:
     import tests.e2e_app as e2e
 
     backend = MockPrinterBackend(loaded_tape_mm=24)
+
+    def cover_open() -> bool:  # read afresh: an earlier assert would narrow the attribute
+        return backend._cover_open
+
     e2e._TAPE_BACKENDS.append(backend)
     try:
         e2e._apply_tape_state(e2e._TapeState.model_validate({"door_open": True}))
@@ -73,7 +77,7 @@ def test_door_open_sets_and_reset_clears_the_flag() -> None:
         assert asyncio.run(e2e._fake_preflight("192.0.2.12")).error_flags == ["doorOpen"]
 
         e2e._reset_tape_state()
-        assert backend._cover_open is False
+        assert cover_open() is False
         assert asyncio.run(e2e._fake_preflight("192.0.2.12")).error_flags == []
     finally:
         e2e._TAPE_BACKENDS.remove(backend)

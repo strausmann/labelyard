@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import pytest
@@ -128,6 +128,13 @@ def test_docker_hub_namespace_is_written_out() -> None:
 TAGLINE = "Labelyard — the self-hosted Label Printer Hub for all your labels"
 
 
+def _triggers(wf: dict[str, Any]) -> dict[str, Any]:
+    """The on: block. YAML 1.1 reads the bare key on as the boolean True."""
+    triggers = wf.get("on", cast("dict[Any, Any]", wf).get(True))
+    assert isinstance(triggers, dict)
+    return triggers
+
+
 def _image_steps(wf: dict[str, Any]) -> dict[str, dict[str, Any]]:
     found = {}
     for job_name in ("build", "merge"):
@@ -187,7 +194,7 @@ def test_cleanup_targets_labelyard_only() -> None:
     assert prune[0]["with"]["package"] == "labelyard"
     # The action fails on a package that does not exist yet; only a dry run reaches it then.
     assert prune[0]["if"] == "steps.keep.outputs.empty != 'true'"
-    triggers = wf.get("on", wf.get(True))
+    triggers = _triggers(wf)
     assert "dry-run" in triggers["workflow_dispatch"]["inputs"]
     for job in wf["jobs"].values():
         envs = {k: v for s in job["steps"] for k, v in (s.get("env") or {}).items()}
@@ -255,7 +262,7 @@ def test_dockerhub_description_workflow() -> None:
     assert [job.get("if") for job in wf["jobs"].values()] == [
         "github.repository_owner == 'strausmann'"
     ]
-    triggers = wf.get("on", wf.get(True))
+    triggers = _triggers(wf)
     assert "workflow_dispatch" in triggers
     assert triggers["push"]["branches"] == ["main"]
     assert triggers["push"]["paths"] == [".github/dockerhub/README.md"]
@@ -643,7 +650,7 @@ def test_release_tools_check_always_reports_and_is_read_only() -> None:
     """The check must exist on every PR (it is meant to become a required check)."""
     wf = _load("release-tools.yml")
     # YAML parses the key `on` as the boolean True.
-    triggers = wf.get("on", wf.get(True))
+    triggers = _triggers(wf)
     assert set(triggers) == {"pull_request", "push"}
     for event in ("pull_request", "push"):
         assert triggers[event]["branches"] == ["main", "milestone/**"]

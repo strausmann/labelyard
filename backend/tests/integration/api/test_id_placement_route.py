@@ -199,7 +199,7 @@ async def test_margin_check_reports_the_rectangle() -> None:
         assert zoned.json()["rect"]["x_mm"] == 50.85
         assert zoned.json()["band"] == "top" and zoned.json()["printable"] is True
         async with _factory()() as s:
-            ids = list((await s.execute(select(Printer.slug))).scalars())
+            ids = list((await s.execute(select(col(Printer.slug)))).scalars())
         assert "page-1" in ids
 
 

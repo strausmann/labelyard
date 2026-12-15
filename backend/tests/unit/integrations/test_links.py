@@ -505,7 +505,7 @@ def test_preview_label_data_redacts_every_code_for_a_read_key() -> None:
     """The preview draws only ``qr_payload``; the listing rows are redacted all the same."""
     from app.integrations.links import preview_label_data
 
-    data = {
+    data: dict[str, Any] = {
         "source_app": "snipeit",
         "primary_id": "Shelf 1",
         "qr_payload": SNIPE + "/locations/3",

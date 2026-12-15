@@ -63,10 +63,12 @@ async def test_the_check_waits_before_it_reads(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr("app.printer_backends.post_send.asyncio.sleep", fake_sleep)
     backend = _backend()
-    backend.preflight_check.side_effect = lambda: (
+
+    def read_status() -> PreflightStatus:
         order.append("read")
-        or PreflightStatus(hr_printer_status="idle", loaded_tape_mm=29, error_flags=[])
-    )
+        return PreflightStatus(hr_printer_status="idle", loaded_tape_mm=29, error_flags=[])
+
+    backend.preflight_check.side_effect = read_status
 
     await check_after_send(backend, settle_s=1.5)
 

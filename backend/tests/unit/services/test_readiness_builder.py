@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import types
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -20,11 +21,16 @@ from app.models.printer import Printer
 from app.models.printer_status_cache import PrinterStatusCache
 from app.schemas.readiness import ReadinessResponse
 
+from tests.helpers.narrow import present
+
 pytestmark = pytest.mark.asyncio
 
 
 class _FakeState:
     """Minimal stand-in for app.state with a printer_id."""
+
+    print_queue: Any  # set by the tests that need a queue or a bus
+    event_bus: Any
 
     def __init__(self, printer_id=None):
         self.printer_id = printer_id
@@ -214,7 +220,7 @@ async def test_check_snmp_discovery_ok_when_fresh(async_session_with_one_printer
         revision="r",
     )
     assert body.checks["snmp_discovery"].status == "ok"
-    assert "last_probe_age_s" in body.checks["snmp_discovery"].metric
+    assert "last_probe_age_s" in present(body.checks["snmp_discovery"].metric)
 
 
 async def test_check_snmp_discovery_stale_between_90_and_600(

@@ -35,6 +35,7 @@ from app.sheets import type_service as ts
 from app.sheets.geometry import Geometry
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FakeIppPrinter
 
@@ -571,7 +572,7 @@ async def test_admin_response_reports_the_row_when_the_wiring_fails(live: Live) 
     assert pid not in live.app.state.ipp_printer_states
     assert (await live.client.get("/healthz")).status_code == 200
     async with _factory()() as s:
-        rows = (await s.execute(select(Printer.slug))).scalars().all()
+        rows = (await s.execute(select(col(Printer.slug)))).scalars().all()
     assert list(rows) == ["office-laser"]
 
 

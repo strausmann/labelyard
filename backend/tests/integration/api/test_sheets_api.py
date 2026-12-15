@@ -11,7 +11,9 @@ from uuid import uuid4
 import app.models  # noqa: F401
 import pytest
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
+from app.sheets.events import publish_sheet_updated as events_publish_sheet_updated
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_types_api import _body, _factory, _insert_key
 
@@ -55,7 +57,7 @@ async def _sheet(client, headers, type_key: str = "acme-t1", **extra: Any) -> di
 
 async def _insert_cell(code: str, cell: int, state: str, **kw: Any) -> None:
     async with _factory()() as s:
-        sheet = (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
         s.add(SheetCell(sheet_id=sheet.id, cell_no=cell, state=state, **{"source": "hub", **kw}))
         await s.commit()
 
@@ -502,7 +504,7 @@ async def test_discard_requires_admin(ready, printer, admin, monkeypatch):
     sheet = await _sheet(ready, printer, used_cells=[{"cell": 1}])
     code = sheet["code"]
     seen: list[Any] = []
-    real_publish = sheet_service.publish_sheet_updated
+    real_publish = events_publish_sheet_updated
 
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.append(args)

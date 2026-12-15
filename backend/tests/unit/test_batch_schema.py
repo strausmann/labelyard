@@ -62,7 +62,7 @@ def test_batch_response_requires_sub_job_size():
     A default would let a response silently carry a size the queue does not use, and the
     OpenAPI document (and the generated web client) mark the field as always present."""
     with pytest.raises(ValidationError, match="sub_job_size"):
-        BatchResponse(
+        BatchResponse(  # type: ignore[call-arg]  # sub_job_size is deliberately omitted
             batch_id=uuid4(),
             printer_id=uuid4(),
             queued_at="2026-05-30T19:42:01Z",

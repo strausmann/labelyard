@@ -22,6 +22,7 @@ from app.sheets.grocy_sheet import choose_grocy_sheet
 from app.sheets.sheet_service import MarkedCell
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 # 2 x 5 = 10 cells: small, so "free n" is easy to set up.
 G10 = Geometry("A4", 21000, 29700, 4570, 2120, 2, 5, 4850, 2120, 2150, 840, None, "rectangle")
@@ -75,7 +76,7 @@ async def test_tie_goes_to_code_order(session: AsyncSession) -> None:
     # Free one cell on the tenth sheet first, then on the second: order of creation must not
     # decide, the code does.
     for code in (tenth, second):
-        sheet = (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        sheet = (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
         cell = await session.get(SheetCell, (sheet.id, 10))
         assert cell is not None
         await session.delete(cell)
@@ -86,7 +87,7 @@ async def test_tie_goes_to_code_order(session: AsyncSession) -> None:
 
 async def test_unconfirmed_cells_are_not_free(session: AsyncSession) -> None:
     code = await _sheet(session, free=2)
-    sheet = (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    sheet = (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
     session.add_all(
         SheetCell(sheet_id=sheet.id, cell_no=n, state=state, job_id=uuid4(), source="api")
         for n, state in ((9, "unconfirmed"), (10, "reserved"))
