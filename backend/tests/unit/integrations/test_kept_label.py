@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.integrations import links
 from app.integrations.kept.lines import container_lines, line_map
 from app.integrations.kept.plugin import KeptPlugin
-from app.schemas.content_type import ContentType
+from app.schemas.content_type import ContentType, has_qr
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.security.secret_box import SecretBox
@@ -377,10 +377,23 @@ def test_the_lookup_of_a_cut_name_ends_with_an_ellipsis() -> None:
 # -- names where a label's title was read (M2) --------------------------------------------
 
 
-def test_the_kept_diff_labels_name_the_lines() -> None:
-    from app.inbox.refresh import _SOURCE_LABELS
+def test_the_kept_diff_labels_name_the_lines_by_position() -> None:
+    """A collapsed label keeps the code line in ``title``: the diff must not call it brand."""
+    from app.inbox.refresh import diff_snapshots
+    from app.schemas.print_request import RawLabelData
 
-    assert _SOURCE_LABELS["kept"] == {"primary_id": "Name", "title": "Brand and model"}
+    # A container without brand and model: line 2 is the code.
+    before = RawLabelData(primary_id="BOX-1", title="Kept 7KQ-4MZ")
+    after = RawLabelData(primary_id="BOX-2", title="Kept 7KQ-4MD", secondary=("Extra",))
+    labels = {c.field: c.label for c in diff_snapshots("kept", before, after).changes}
+    assert labels == {
+        "primary_id": "Name",
+        "title": "Second line",
+        "secondary[0]": "Third line",
+    }
+    # Other apps keep their own wording.
+    other = {c.field: c.label for c in diff_snapshots("grocy", before, after).changes}
+    assert other["title"] == "Name"
 
 
 def test_purpose_and_job_title_of_a_kept_label_are_its_name() -> None:
@@ -427,3 +440,22 @@ async def test_the_sheet_print_refuses_a_kept_label_without_the_web_address(
         "web_address_required",
     )
     assert resolved.label.qr_payload == f"{WEB}/l/{BOX_CODE}"
+
+
+# -- text layouts need no web address (N2) ----------------------------------------------------
+
+
+async def test_a_text_layout_prints_without_the_web_address(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    label = await plugin(store).lookup(BOX_CODE)
+    settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": ""})
+    for content_type in (ContentType.TEXT_ONE_LINE, ContentType.TEXT_TWO_LINES):
+        printable = links.printable_label(
+            "kept", BOX_CODE, label, settings, needs_qr=has_qr(content_type)
+        )
+        assert printable.qr_payload is None
+    with pytest.raises(WebAddressRequiredError):
+        links.printable_label(
+            "kept", BOX_CODE, label, settings, needs_qr=has_qr(ContentType.QR_TWO_LINES)
+        )

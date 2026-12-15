@@ -220,17 +220,23 @@ def stored_code_link(app: str, item_ref: str | None, settings: SettingsLike | No
 
 
 def printable_label(
-    app: str, item_id: str, label: LabelData, settings: SettingsLike | None
+    app: str,
+    item_id: str,
+    label: LabelData,
+    settings: SettingsLike | None,
+    *,
+    needs_qr: bool = True,
 ) -> LabelData:
     """:func:`printed_label` for a label that is about to be printed or drawn.
 
     An app whose code is its web address (:data:`WEB_ADDRESS_ONLY_APPS`) with no web address
     set has nothing to print: it raises :class:`~app.services.errors.WebAddressRequiredError`
     (422 ``web_address_required``) instead of a label the renderer would refuse as lacking
-    its code. Reads and the inbox snapshot keep :func:`printed_label`.
+    its code. ``needs_qr`` is whether the layout draws a QR code (:func:`has_qr`): a text layout
+    prints without the address. Reads and the inbox snapshot keep :func:`printed_label`.
     """
     printed = printed_label(app, item_id, label, settings)
-    if printed.qr_payload is None and app in WEB_ADDRESS_ONLY_APPS:
+    if needs_qr and printed.qr_payload is None and app in WEB_ADDRESS_ONLY_APPS:
         raise WebAddressRequiredError("web address required")
     return printed
 

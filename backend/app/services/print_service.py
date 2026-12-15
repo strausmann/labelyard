@@ -40,7 +40,7 @@ from app.printer_backends.exceptions import (
     TapeMismatchError,
 )
 from app.printer_backends.snmp_helper import parse_media_kind
-from app.schemas.content_type import ContentType, is_spool_label, spool_kind
+from app.schemas.content_type import ContentType, has_qr, is_spool_label, spool_kind
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, LayoutDefault, QlLayoutPreset
 from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData
@@ -737,7 +737,11 @@ class PrintService:
         )
         # ADR 0033: the printed code follows the integration's web address once it is set.
         return printable_label(
-            request.lookup.app, request.lookup.identifier, found, bound_settings()
+            request.lookup.app,
+            request.lookup.identifier,
+            found,
+            bound_settings(),
+            needs_qr=has_qr(request.content_type),
         )
 
     async def submit_batch_job(

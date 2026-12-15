@@ -20,6 +20,7 @@ from app.inbox.claims import ClaimedLine
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
 from app.integrations.links import WEB_ADDRESS_ONLY_APPS, bound_settings, stored_code_link
+from app.schemas.content_type import ContentType, has_qr
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
@@ -153,9 +154,12 @@ async def resolve_line(
         # A snapshot stored before the address was set has no code: build it from the address
         # as it is now and the item the line names; refuse only when that is not possible.
         link = stored_code_link(line.source_app, line.item_ref, bound_settings())
-        if link is None:
+        if link is not None:
+            return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
+        # A text layout draws no code and prints without the address.
+        layout = line.layout or {}
+        if has_qr(ContentType(layout.get("content_type", ContentType.QR_ONLY))):
             raise WebAddressRequiredError("web address required")
-        return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
     return resolved
 
 

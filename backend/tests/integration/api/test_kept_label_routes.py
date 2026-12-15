@@ -206,3 +206,28 @@ async def test_a_print_with_a_web_address_stores_three_lines_and_no_defaults(hub
     assert label["secondary"] == ["Kept 7KQ-4MZ"]
     # The defaults and the item name travel to the client, not into the stored job.
     assert "label_defaults" not in label and "item_name" not in label
+
+
+async def test_a_text_layout_prints_without_a_web_address_and_a_qr_layout_does_not(
+    hub: Hub,
+) -> None:
+    async with hub.running() as (client, keys):
+        text = await client.post(
+            "/api/v1/print",
+            json={
+                "content_type": "text_two_lines",
+                "lookup": {"app": "kept", "identifier": BOX_CODE},
+            },
+            headers=h(keys.admin),
+        )
+        qr = await client.post(
+            "/api/v1/print",
+            json={
+                "content_type": "qr_two_lines",
+                "lookup": {"app": "kept", "identifier": BOX_CODE},
+            },
+            headers=h(keys.admin),
+        )
+    assert text.status_code == 202, text.text
+    assert qr.status_code == 422
+    assert qr.json()["error_code"] == "web_address_required"

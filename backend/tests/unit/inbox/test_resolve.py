@@ -490,3 +490,49 @@ async def test_a_line_that_names_no_item_is_still_refused(web_address: Any) -> N
             lookup=FakeLookup(),
             deadline=BatchDeadline(30),
         )
+
+
+@pytest.mark.parametrize(
+    ("item_ref", "path"),
+    [
+        ("https://evil.example.invalid/l/7KQ4MZ", "/l/7KQ4MZ"),
+        (
+            "http://evil.example.invalid/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10",
+            "/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10",
+        ),
+        ("https://evil.example.invalid/prefix/l/7KQ4MZ/?x=1#y", "/l/7KQ4MZ"),
+        ("/l/7KQ4MZ?next=https://evil.example.invalid#frag", "/l/7KQ4MZ"),
+    ],
+)
+async def test_the_stored_reference_never_brings_a_host_query_or_fragment(
+    web_address: Any, item_ref: str, path: str
+) -> None:
+    web_address(WEB)
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref=item_ref, snapshot=KEPT_SNAPSHOT),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == WEB + path
+    assert "evil" not in resolved.label.qr_payload
+
+
+async def test_a_text_layout_line_prints_without_the_web_address(web_address: Any) -> None:
+    web_address("")
+    text = {"kind": "content_type", "content_type": "text_two_lines"}
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT, layout=text),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None and resolved.label.qr_payload is None
+    with pytest.raises(WebAddressRequiredError):  # a QR layout of the same line is refused
+        await resolve_line(
+            _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
+        )

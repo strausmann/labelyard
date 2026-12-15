@@ -480,14 +480,23 @@ async def resolve_items(
     gate = asyncio.Semaphore(LOOKUP_CONCURRENCY)
     deadline = BatchDeadline()
 
-    async def gated(request: PrintLookupRequest) -> LabelData:
+    async def gated(request: PrintLookupRequest, needs_qr: bool) -> LabelData:
         async with gate:
             found = await lookup.lookup(request.app, request.identifier)
         # ADR 0033: the printed code follows the integration's web address once it is set.
-        return printable_label(request.app, request.identifier, found, bound_settings())
+        return printable_label(
+            request.app, request.identifier, found, bound_settings(), needs_qr=needs_qr
+        )
+
+    # A lookup shared by several items needs the code when any of them draws a QR code.
+    qr_wanted: dict[tuple[str, str], bool] = {}
+    for item in items:
+        if item.lookup is not None:
+            key = (item.lookup.app, item.lookup.identifier)
+            qr_wanted[key] = qr_wanted.get(key, False) or has_qr(item.content_type)
 
     async def fetch(request: PrintLookupRequest) -> LabelData:
-        return await deadline.run(gated(request))
+        return await deadline.run(gated(request, qr_wanted[(request.app, request.identifier)]))
 
     # One lookup per distinct (app, identifier); the answer fans out to every item that asked.
     wanted: dict[tuple[str, str], PrintLookupRequest] = {}

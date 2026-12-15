@@ -51,8 +51,8 @@ _GENERIC_LABELS = {
 }
 _SOURCE_LABELS: dict[str, dict[str, str]] = {
     "grocy": {"title": "Name", "primary_id": "Grocy ID"},
-    # Kept's line 1 is the name and line 2 brand and model (``line_map``).
-    "kept": {"primary_id": "Name", "title": "Brand and model"},
+    # Kept's lines collapse upward (``line_map``): a label is named by position, not by content.
+    "kept": {"primary_id": "Name", "title": "Second line", "secondary": "Third line"},
 }
 
 
@@ -80,13 +80,17 @@ class NotChangedError(InboxApiError):
     message = "The line has no change to accept in this refresh."
 
 
+#: List fields that hold one row by construction: their label carries no row number.
+_ONE_ROW_FIELDS = frozenset({("kept", "secondary")})
+
+
 def field_label(source_app: str, key: str) -> str:
     """The label of a diff field: the source's wording, the generic one, else ``key``."""
     base, bracket, row = key.partition("[")
     label = _SOURCE_LABELS.get(source_app, {}).get(base) or _GENERIC_LABELS.get(base)
     if label is None:
         return key
-    if bracket:
+    if bracket and (source_app, base) not in _ONE_ROW_FIELDS:
         return f"{label} {int(row.rstrip(']')) + 1}"
     return label
 

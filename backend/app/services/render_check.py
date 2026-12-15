@@ -22,7 +22,7 @@ from app.printer_backends.exceptions import (
     QrPayloadTooLongError,
     UnsupportedTapeError,
 )
-from app.schemas.content_type import ContentType, is_spool_label
+from app.schemas.content_type import ContentType, has_qr, is_spool_label
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.render_check import (
@@ -197,16 +197,18 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
     gate = lookup_gate()
     deadline = BatchDeadline()  # one deadline over every lookup of the request (#405)
 
-    async def _gated(app: str, identifier: str) -> LabelData:
+    async def _gated(app: str, identifier: str, content_type: ContentType) -> LabelData:
         async with gate:
             found = await lookups.lookup(app, identifier)
         # ADR 0033: checked with the code a print carries (it can be longer than the internal one).
-        return printable_label(app, identifier, found, bound_settings())
+        return printable_label(
+            app, identifier, found, bound_settings(), needs_qr=has_qr(content_type)
+        )
 
     async def _checked(key: _Key) -> _Verdict:
         app, identifier, content_type = key
         try:
-            data = await deadline.run(_gated(app, identifier))
+            data = await deadline.run(_gated(app, identifier, content_type))
         except LookupDeadlineError:
             return (LOOKUP_TIMEOUT_CODE, LOOKUP_TIMEOUT_MESSAGE, None)
         except UnknownAppError:  # before LookupFailedError: it is the subclass
