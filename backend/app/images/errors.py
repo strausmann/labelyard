@@ -59,6 +59,15 @@ class ImageUpstreamFailed(ImageError):  # noqa: N818
     message = "The image could not be fetched."
 
 
+class ImageUpstreamUnreachable(ImageUpstreamFailed):
+    """The app could not be reached at all (connect, DNS, read or total timeout).
+
+    Same code and text as its parent: the response does not change. The service tells the two
+    apart because only an unreachable app is left alone for a while; an error answer about one
+    item says nothing about the next one.
+    """
+
+
 class ImageRefused(ImageError):  # noqa: N818
     """The hub refused to touch or to pass on this picture."""
 

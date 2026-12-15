@@ -20,6 +20,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final, Literal
 
+import httpx
+
 from app.images.cache import MISSING, CachedImage, ImageCache, PurgeResult
 from app.images.encode import reencode
 from app.images.errors import (
@@ -28,11 +30,16 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamUnreachable,
 )
 from app.images.fetch import FetchedImage, NotModified, fetch_image
 from app.images.source import Generated, UpstreamImage
 from app.integrations.registry import IntegrationNotFoundError, IntegrationRegistry
-from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
+from app.services.errors import (
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+    LookupDeadlineError,
+)
 from app.services.lookup_gate import BatchDeadline, lookup_gate
 
 _log = logging.getLogger(__name__)
@@ -54,6 +61,14 @@ every request wait for the deadline."""
 REVALIDATE_AFTER_S: Final = 3600.0
 """A cached picture this young is served without asking the app; older ones are revalidated
 with the stored ETag (a 304 keeps the copy)."""
+
+
+@dataclass
+class _Run:
+    """Where one picture's upstream work stands: only a deadline that runs out after the slot
+    and the gate were held says anything about the app (waiting in the queue is our own)."""
+
+    holding: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,6 +107,7 @@ class ImageService:
     async def purge(self, app: str) -> PurgeResult:
         # The negative list belongs to the loop thread: clear it here, then do the disk work.
         self.cache.forget_missing(app)
+        self._failing.pop(app, None)  # the operator changed something: ask the app again
         return await asyncio.to_thread(self.cache.purge, app)
 
     # -- the one entry point -----------------------------------------------------------
@@ -135,18 +151,21 @@ class ImageService:
                 return ServedImage.of(cached.data, cached.content_type)
         if self._failing.get(app, 0.0) > self._clock():
             return self._stale_or_raise(app, cached)  # the app is failing: do not wait for it
+        run = _Run()
         try:
             served = await BatchDeadline(IMAGE_DEADLINE_S).run(
-                self._upstream(app, identifier, size, plugin, target, base_key, cached)
+                self._upstream(app, identifier, size, plugin, target, base_key, cached, run)
             )
             self._failing.pop(app, None)
             return served
         except ImageRefused as exc:
             self.cache.note_refused(app, identifier, exc.reason.value)
             raise
-        except ImageUpstreamFailed:
-            self._failing[app] = self._clock() + APP_FAILING_S
+        except ImageUpstreamUnreachable:
+            self._open_window(app)
             return self._stale_or_raise(app, cached)
+        except ImageUpstreamFailed:
+            return self._stale_or_raise(app, cached)  # an answer about this item only
         except ImageError:
             raise
         except IntegrationNotConfiguredError:
@@ -154,11 +173,20 @@ class ImageService:
         except AppLookupNotFoundError:
             self.cache.note_missing(app, identifier)
             raise ImageNotFound from None
+        except LookupDeadlineError:
+            if run.holding:  # it ran out while the app was being asked, not while queueing
+                self._open_window(app)
+            return self._stale_or_raise(app, cached)
+        except (httpx.TransportError, TimeoutError):
+            self._open_window(app)
+            return self._stale_or_raise(app, cached)
         except Exception as exc:
             # The class name only: the text of an upstream error can carry its address.
             _log.warning("image for %s failed (%s)", app, type(exc).__name__)
-            self._failing[app] = self._clock() + APP_FAILING_S
             return self._stale_or_raise(app, cached)
+
+    def _open_window(self, app: str) -> None:
+        self._failing[app] = self._clock() + APP_FAILING_S
 
     @staticmethod
     def _stale_or_raise(app: str, cached: CachedImage | None) -> ServedImage:
@@ -186,8 +214,10 @@ class ImageService:
         target: object,
         base_key: str | None,
         cached: CachedImage | None,
+        run: _Run,
     ) -> ServedImage:
         async with self._slot(app), lookup_gate():
+            run.holding = True
             source = await plugin.image(identifier)  # type: ignore[attr-defined]
             if source is None:
                 self.cache.note_missing(app, identifier)

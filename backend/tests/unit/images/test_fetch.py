@@ -11,6 +11,7 @@ asserts ``exc.reason``, the layer that fired, never just "some error".
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import gzip
 import logging
@@ -27,6 +28,7 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamUnreachable,
 )
 from app.images.fetch import (
     MAX_BYTES,
@@ -741,3 +743,47 @@ async def test_error_text_never_contains_address_path_or_answer(
             assert exc.reason.value not in repr(exc)
             assert exc.reason.value not in exc.args.__repr__()
     assert not [bad for bad in forbidden if bad in caplog.text]
+
+
+# -------------------------------------------------- unreachable vs. answered with an error
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+async def test_a_refused_connection_is_unreachable() -> None:
+    port = _free_port()
+    with pytest.raises(ImageUpstreamUnreachable) as caught:
+        await fetch_image(target(f"http://127.0.0.1:{port}"), "a.jpg")
+    assert (caught.value.code, caught.value.status) == ("image_upstream_failed", 502)
+    assert caught.value.message == ImageUpstreamFailed.message
+
+
+async def test_an_unresolvable_name_is_unreachable() -> None:
+    async def nothing(_host: str) -> list[str]:
+        return []
+
+    with pytest.raises(ImageUpstreamUnreachable):
+        await fetch_image(target("http://gone.example.invalid"), "a.jpg", resolver=nothing)
+
+
+async def test_an_error_status_is_a_plain_failure_not_unreachable() -> None:
+    async with LoopbackHTTP(lambda _: ServedResponse(status=500)) as s:
+        with pytest.raises(ImageUpstreamFailed) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+
+
+async def test_the_total_timeout_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch_module, "TOTAL_TIMEOUT", 0.2)
+
+    async def slow(_request: ServedRequest) -> ServedResponse:
+        await asyncio.sleep(5)
+        return ServedResponse()
+
+    async with LoopbackHTTP(slow) as s:
+        with pytest.raises(ImageUpstreamUnreachable):
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")

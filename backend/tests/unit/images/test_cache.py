@@ -20,15 +20,18 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from app.images import cache as cache_module
 from app.images import service as service_module
 from app.images.cache import NEGATIVE_MAX, ImageCache, PurgeResult
 from app.images.errors import (
+    ImageError,
     ImageNotFound,
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamUnreachable,
 )
 from app.images.fetch import FetchedImage, NotModified
 from app.images.service import APP_FAILING_S, REVALIDATE_AFTER_S, ImageService
@@ -850,7 +853,7 @@ async def test_failing_app_is_remembered_for_a_minute(
     monkeypatch.setattr(service_module, "fetch_image", fetch)
     first = await service.image("fakeapp", "1", "thumb")
     clock.advance(REVALIDATE_AFTER_S + 1)
-    fetch.result = ImageUpstreamFailed()
+    fetch.result = ImageUpstreamUnreachable()
     assert (await service.image("fakeapp", "1", "thumb")).data == first.data
     calls = len(fetch.calls)
     # inside the window: no upstream call, the stale copy at once, a 502 at once without one
@@ -879,15 +882,142 @@ async def test_a_refusal_does_not_mark_the_app_as_failing(
     assert (await service.image("fakeapp", "2", "thumb")).data  # another item still fetched
 
 
+class RaisingPlugin(FakeImagePlugin):
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error: Exception | None = error
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        if self.error is not None:
+            raise self.error
+        return await super().image(identifier)
+
+
+async def _second_is_fetched(
+    service: ImageService, fetch: FetchRecorder, monkeypatch: pytest.MonkeyPatch
+) -> bool:
+    """After a failure on id 1: is id 2 still sent to the app (the window stayed shut)?"""
+    before = len(fetch.calls)
+    fetch.result = fetched()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    try:
+        await service.image("fakeapp", "2", "thumb")
+    except ImageUpstreamFailed:
+        return False
+    return len(fetch.calls) == before + 1
+
+
 @pytest.mark.asyncio
-async def test_an_unexpected_failure_marks_the_app_as_failing_too(
+@pytest.mark.parametrize(
+    "failure",
+    [ImageNotFound(), ImageUpstreamFailed(), RuntimeError("canary")],
+    ids=["404", "error-status-for-one-item", "unexpected"],
+)
+async def test_answers_about_one_item_do_not_open_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(failure)
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    with pytest.raises(ImageError):
+        await service.image("fakeapp", "1", "thumb")
+    assert await _second_is_fetched(service, fetch, monkeypatch)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.HTTPStatusError(
+            "canary",
+            request=httpx.Request("GET", "https://x.invalid"),
+            response=httpx.Response(500),
+        ),
+        ValueError("a malformed record"),
+    ],
+    ids=["plugin-status-error", "malformed-record"],
+)
+async def test_a_plugin_error_about_one_item_does_not_open_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    plugin = RaisingPlugin(error)
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "1", "thumb")
+    plugin.error = None  # the plugin answers normally from now on
+    assert await _second_is_fetched(service, fetch, monkeypatch)
+
+
+@pytest.mark.asyncio
+async def test_waiting_for_the_gate_does_not_open_the_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
-    fetch = FetchRecorder(RuntimeError("canary"))
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.2)
+    gate = lookup_gate.lookup_gate()
+    for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
+        await gate.acquire()
+    try:
+        with pytest.raises(ImageUpstreamFailed):
+            await asyncio.wait_for(service.image("fakeapp", "1", "thumb"), timeout=5)
+    finally:
+        for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
+            gate.release()
+    assert fetch.calls == []
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 15.0)
+    assert await _second_is_fetched(service, fetch, monkeypatch)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    [ImageUpstreamUnreachable(), httpx.ConnectError("canary"), TimeoutError()],
+    ids=["unreachable", "plugin-connect-error", "timeout"],
+)
+async def test_an_unreachable_app_opens_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(failure)
     monkeypatch.setattr(service_module, "fetch_image", fetch)
     with pytest.raises(ImageUpstreamFailed):
         await service.image("fakeapp", "1", "thumb")
+    assert not await _second_is_fetched(service, fetch, monkeypatch)
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_running_out_during_the_upstream_call_opens_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.2)
+    calls = 0
+
+    async def hanging(*_a: Any, **_k: Any) -> FetchedImage:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(30)
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", hanging)
+    with pytest.raises(ImageUpstreamFailed):
+        await asyncio.wait_for(service.image("fakeapp", "1", "thumb"), timeout=5)
     with pytest.raises(ImageUpstreamFailed):
         await service.image("fakeapp", "2", "thumb")
-    assert len(fetch.calls) == 1
+    assert calls == 1  # the hanging app was not asked again
+
+
+@pytest.mark.asyncio
+async def test_a_purge_closes_the_failing_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder(ImageUpstreamUnreachable())
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "1", "thumb")
+    await service.purge("fakeapp")  # the operator fixed the address
+    assert await _second_is_fetched(service, fetch, monkeypatch)

@@ -19,7 +19,12 @@ from collections.abc import Awaitable, Callable, Sequence
 
 import httpx
 
-from app.images.errors import ImageRefused, ImageRefusedReason, ImageUpstreamFailed
+from app.images.errors import (
+    ImageRefused,
+    ImageRefusedReason,
+    ImageUpstreamFailed,
+    ImageUpstreamUnreachable,
+)
 
 Resolver = Callable[[str], Awaitable[Sequence[str]]]
 
@@ -29,7 +34,9 @@ async def system_resolver(host: str) -> list[str]:
     loop = asyncio.get_running_loop()
     try:
         infos = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    except (OSError, UnicodeError):
+    except OSError:
+        raise ImageUpstreamUnreachable from None
+    except UnicodeError:
         raise ImageUpstreamFailed from None
     return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
@@ -107,7 +114,7 @@ async def validated_address(host: str, *, base_host_is_private: bool, resolver: 
     else:
         answers = await resolver(host)
     if not answers:
-        raise ImageUpstreamFailed
+        raise ImageUpstreamUnreachable
     if not base_host_is_private:
         if any(is_forbidden_target(a) for a in answers):
             raise ImageRefused(ImageRefusedReason.PRIVATE_ADDRESS)

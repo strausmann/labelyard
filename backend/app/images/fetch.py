@@ -28,6 +28,7 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamUnreachable,
 )
 from app.images.pinned import (
     PinnedTransport,
@@ -157,7 +158,7 @@ async def fetch_image(
         async with asyncio.timeout(TOTAL_TIMEOUT):
             return await _fetch(target, path, resolver, etag, last_modified, tls_context)
     except TimeoutError:
-        raise ImageUpstreamFailed from None
+        raise ImageUpstreamUnreachable from None
 
 
 async def _fetch(
@@ -208,6 +209,8 @@ async def _fetch(
                             raise ImageRefused(ImageRefusedReason.TOO_MANY_REDIRECTS)
                         continue
                     return await _accept(response, bool(etag or last_modified))
+            except httpx.TransportError:
+                raise ImageUpstreamUnreachable from None
             except httpx.HTTPError:
                 raise ImageUpstreamFailed from None
 
