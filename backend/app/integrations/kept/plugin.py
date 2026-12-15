@@ -383,6 +383,7 @@ class KeptPlugin(StoreBoundPlugin):
             orientation=str(setting("orientation")),
             copies=int(setting("copies")),
             medium=KEPT_LABEL_MEDIUM,
+            kind=kind,
         )
 
     # -- details ------------------------------------------------------------------------

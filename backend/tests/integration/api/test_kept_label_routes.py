@@ -27,15 +27,22 @@ DEFAULTS = {
 }
 
 
-@pytest.mark.parametrize(("code", "copies"), [(BOX_CODE, 2), (SHELF_CODE, 1), (DRILL_CODE, 1)])
+@pytest.mark.parametrize(
+    ("code", "kind", "copies"),
+    [(BOX_CODE, "container", 2), (SHELF_CODE, "place", 1), (DRILL_CODE, "thing", 1)],
+)
 async def test_lookup_result_carries_label_defaults_for_the_items_kind(
-    hub: Hub, code: str, copies: int
+    hub: Hub, code: str, kind: str, copies: int
 ) -> None:
     hub.web("kept")
     async with hub.running() as (client, keys):
         r = await client.get(f"/api/v1/lookup/kept/{code}", headers=h(keys.read))
     assert r.status_code == 200, r.text
-    assert r.json()["extra"]["label_defaults"] == {**DEFAULTS, "copies": copies}
+    assert r.json()["extra"]["label_defaults"] == {
+        **DEFAULTS,
+        "kind": kind,
+        "copies": copies,
+    }
 
 
 async def test_the_result_names_the_item_not_its_second_line(hub: Hub) -> None:

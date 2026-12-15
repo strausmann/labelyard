@@ -59,6 +59,9 @@ class LabelDefaults(BaseModel):
     orientation: str
     copies: int
     medium: str
+    kind: str
+    """``container``, ``place`` or ``thing``: the label rules the item follows, so the print dialog
+    can say where each line comes from without holding the rules itself."""
 
 
 class LabelData(BaseModel):

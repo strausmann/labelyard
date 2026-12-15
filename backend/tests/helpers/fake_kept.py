@@ -168,7 +168,7 @@ def place_row(place: dict[str, Any]) -> dict[str, Any]:
 class FakeKept:
     """Routes ``BASE`` requests; ``requests`` lists ``(method, path-with-query)`` in order."""
 
-    def __init__(self, router: respx.MockRouter, *, token: str = TOKEN) -> None:
+    def __init__(self, router: respx.MockRouter | None = None, *, token: str = TOKEN) -> None:
         self.requests: list[tuple[str, str]] = []
         self.token = token
         self.things = copy.deepcopy(THINGS)
@@ -180,7 +180,8 @@ class FakeKept:
         #: Called with the path of each authorised request before it is answered (a test changes the
         #: settings from inside a request with it).
         self.on_request: Callable[[str], None] | None = None
-        router.route(host="kept.example.invalid").mock(side_effect=self._handle)
+        if router is not None:  # without one the e2e hub serves it over HTTP (``answer``)
+            router.route(host="kept.example.invalid").mock(side_effect=self._handle)
 
     # -- helpers for tests --------------------------------------------------------------
 
@@ -204,6 +205,21 @@ class FakeKept:
         for i in range(count):
             thing_id = f"0199b0a2-6c1e-7a4b-9f00-{i:012d}"
             self.things[thing_id] = _thing(thing_id, None, f"Bulk {i:03d}")
+
+    def answer(
+        self, method: str, target: str, headers: dict[str, str]
+    ) -> tuple[int, dict[str, str], bytes]:
+        """The answer to one request that did not come through ``respx`` (the e2e hub's Kept).
+
+        ``target`` is the path with its query. A request that is not a GET is refused with 405
+        instead of failing the fake: over HTTP the refusal is what a test can observe.
+        """
+        if method != "GET":
+            self.requests.append((method, target))
+            return 405, {}, b""
+        request = httpx.Request(method, f"{BASE}{target}", headers=headers)
+        response = self._handle(request)
+        return response.status_code, dict(response.headers), response.content
 
     # -- the routes ---------------------------------------------------------------------
 

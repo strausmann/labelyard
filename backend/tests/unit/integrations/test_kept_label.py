@@ -158,10 +158,11 @@ def test_other_apps_keep_the_internal_address_without_a_web_address() -> None:
 
 
 @pytest.mark.parametrize(
-    ("identifier", "copies"), [(BOX_CODE, 2), (SHELF_CODE, 1), (DRILL_CODE, 1)]
+    ("identifier", "kind", "copies"),
+    [(BOX_CODE, "container", 2), (SHELF_CODE, "place", 1), (DRILL_CODE, "thing", 1)],
 )
 async def test_defaults_per_kind(
-    kept: FakeKept, store: SettingsStore, identifier: str, copies: int
+    kept: FakeKept, store: SettingsStore, identifier: str, kind: str, copies: int
 ) -> None:
     defaults = (await plugin(store).lookup(identifier)).label_defaults
     assert defaults is not None
@@ -171,6 +172,7 @@ async def test_defaults_per_kind(
         "orientation": "across",
         "copies": copies,
         "medium": "QL 62 mm continuous",
+        "kind": kind,
     }
 
 
