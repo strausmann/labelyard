@@ -563,7 +563,7 @@ async def test_lookup_location_code_candidate_names_are_cleaned_and_capped() -> 
 async def test_lookup_location_code_a_short_page_before_the_total_is_an_upstream_failure(
     announced: int,
 ) -> None:
-    """Page 2 is empty (250) or short (160 would need 60 more than the 50 it has): never complete."""
+    """Page 2 is empty (250) or short (160 needs 60 more but has 50): never complete."""
     names = _fillers(100) if announced == 250 else _fillers(150)
     route = respx.get(_SEARCH).mock(side_effect=_paged(names, total=announced))
     with pytest.raises(ValueError, match="incomplete") as caught:
