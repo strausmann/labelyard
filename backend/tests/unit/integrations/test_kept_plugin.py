@@ -612,16 +612,16 @@ async def test_a_request_that_spans_a_token_change_leaves_no_entry(
     )  # the answer belongs to the old scope: nothing is remembered for the new one
 
 
-async def test_a_listing_that_spans_a_change_leaves_no_entry(
+async def test_a_listing_that_spans_an_address_change_leaves_no_entry(
     kept: FakeKept, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     p = plugin()
 
     def change_url(path: str) -> None:
-        monkeypatch.setenv("LABELYARD_KEPT_TOKEN", "kpt_another-token-0123456789")
+        # The same fake answers under the new address (another scheme, same host).
+        monkeypatch.setenv("LABELYARD_KEPT_URL", BASE.replace("https:", "http:"))
         get_settings.cache_clear()
         p._refresh()
-        kept.token = "kpt_another-token-0123456789"
         kept.on_request = None
 
     kept.on_request = change_url
