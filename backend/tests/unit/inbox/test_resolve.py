@@ -19,6 +19,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupFailedError,
     LookupTooBroadError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -379,3 +380,42 @@ async def test_fetch_without_an_item_reference_is_a_value_error_not_an_assert() 
             deadline=BatchDeadline(30),
             cache=None,
         )
+
+
+# -- Kept: the code is the web address (1.9.0 P4) ---------------------------------------------
+
+KEPT_SNAPSHOT = {"primary_id": "BOX-1", "title": "Acme Stackbox", "secondary": ["Kept 7KQ-4MZ"]}
+
+
+@pytest.mark.parametrize("freshness", ["snapshot", "fresh", "fresh_with_fallback"])
+async def test_a_kept_line_without_a_code_answers_web_address_required(freshness: str) -> None:
+    """Whether the snapshot is printed or a fresh lookup ran (no web address bound here), the
+    line has no QR payload: the fixed refusal, not a renderer's missing-field error."""
+    lookup = FakeLookup()
+    with pytest.raises(WebAddressRequiredError) as caught:
+        await resolve_line(
+            _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT),
+            freshness=freshness,
+            lookup=lookup,
+            deadline=BatchDeadline(30),
+        )
+    assert (caught.value.status, caught.value.code) == (422, "web_address_required")
+
+
+async def test_a_kept_line_with_its_code_is_resolved() -> None:
+    snapshot = {**KEPT_SNAPSHOT, "qr_payload": "https://kept.example.invalid/l/7KQ4MZ"}
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref="7KQ4MZ", snapshot=snapshot),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == "https://kept.example.invalid/l/7KQ4MZ"
+
+
+async def test_a_line_of_another_app_without_a_code_is_unchanged() -> None:
+    resolved = await resolve_line(
+        _line(), freshness="snapshot", lookup=FakeLookup(), deadline=BatchDeadline(30)
+    )
+    assert resolved.label is not None and resolved.label.qr_payload is None

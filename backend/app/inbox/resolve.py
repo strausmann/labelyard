@@ -19,6 +19,7 @@ from typing import Literal
 from app.inbox.claims import ClaimedLine
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
+from app.integrations.links import WEB_ADDRESS_ONLY_APPS
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
@@ -27,6 +28,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupFailedError,
     LookupRefusedError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -130,6 +132,29 @@ async def _fetch(
 
 
 async def resolve_line(
+    line: ClaimedLine,
+    *,
+    freshness: str,
+    lookup: AppLookupService,
+    deadline: BatchDeadline,
+    cache: LinePreviewCache | None = None,
+) -> ResolvedLine:
+    """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
+
+    A label of an app whose code is its web address (Kept) that has no QR payload, fresh or
+    from the stored snapshot, would reach the renderer and be refused as a missing field. It
+    answers ``web_address_required`` here, the same fixed text a print of the item gives.
+    """
+    resolved = await _resolve_line(
+        line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
+    )
+    label = resolved.label
+    if label is not None and label.qr_payload is None and line.source_app in WEB_ADDRESS_ONLY_APPS:
+        raise WebAddressRequiredError("web address required")
+    return resolved
+
+
+async def _resolve_line(
     line: ClaimedLine,
     *,
     freshness: str,
