@@ -344,16 +344,16 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                 const line = byId.get(n.inbox_item_id);
                 return (
                   <li key={n.inbox_item_id} className="flex min-w-0 items-baseline justify-between gap-3">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <b>{nameOf(line)}</b>
                       <br />
                       <span className="text-small text-ink-2">{reasonText(n.inbox_item_id, n.reason)}</span>
                       {n.reason === "app-lookup-ambiguous" && (
-                        <span className="mt-1 flex flex-col gap-1 text-small">
+                        <div className="mt-1 flex flex-col gap-1 text-small">
                           <CandidateList {...candidatesOf(n.detail)} />
-                        </span>
+                        </div>
                       )}
-                    </span>
+                    </div>
                     <span className="shrink-0 rounded-r2 border border-warn px-1.5 text-small tabular-nums">{plural(line?.copies ?? 1, { one: "# label", other: "# labels" })}</span>
                   </li>
                 );

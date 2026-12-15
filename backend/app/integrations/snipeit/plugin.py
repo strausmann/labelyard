@@ -70,7 +70,8 @@ _LOCATION_MAX_PAGES = 20
 #: Time the code search may take; below the lookup deadline (15 s), so a slow search answers
 #: "too broad" (422) instead of the service's generic timeout (502).
 _LOCATION_SEARCH_BUDGET_S = 10.0
-#: A candidate's name as relayed: no control characters, at most this long.
+#: A candidate's name as relayed: control, format (bidi, zero-width) and line/paragraph
+#: separator characters removed, at most this long.
 _CANDIDATE_NAME_MAX = 120
 _HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
@@ -92,8 +93,14 @@ def _too_many(code: str) -> str:
 
 
 def _clean_name(name: str) -> str:
-    """A name safe to relay: control characters dropped, cut to :data:`_CANDIDATE_NAME_MAX`."""
-    # Control (Cc), format (Cf: bidi overrides, zero-width) and line/paragraph separators (Zl, Zp).
+    """A name safe to relay: hidden characters dropped, cut to :data:`_CANDIDATE_NAME_MAX`.
+
+    Dropped are control characters (Cc), format characters (Cf: bidi overrides and isolates,
+    zero-width space, joiners, byte order mark) and line and paragraph separators (Zl, Zp).
+    The zero-width joiner is a format character too, so it is removed from emoji sequences in a
+    name as well; the emoji then show as their separate parts. That is the price of closing
+    the display-spoofing gap.
+    """
     cleaned = "".join(ch for ch in name if unicodedata.category(ch) not in _HIDDEN).strip()
     if len(cleaned) > _CANDIDATE_NAME_MAX:
         return cleaned[: _CANDIDATE_NAME_MAX - 1].rstrip() + "\u2026"
