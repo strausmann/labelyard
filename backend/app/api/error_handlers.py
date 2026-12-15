@@ -40,10 +40,7 @@ from app.printer_backends.exceptions import (
     TapeMismatchError,
 )
 from app.schemas.problem import ProblemDetail
-from app.services.errors import (
-    AppLookupNotFoundError,
-    IntegrationNotConfiguredError,
-)
+from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 
 # Mapping: exception class → (HTTP status code, problem-type slug)

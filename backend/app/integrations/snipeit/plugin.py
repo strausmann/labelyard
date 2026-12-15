@@ -11,7 +11,9 @@ shape.
 
 from __future__ import annotations
 
+import asyncio
 import re
+import unicodedata
 from typing import Any, TypedDict, cast
 
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
@@ -65,6 +67,11 @@ _TITLE_SEPARATORS = "-\u2013\u2014"
 #: substring search (``SH-1`` also matches ``SH-10``), so a short code can match many rows.
 _LOCATION_PAGE_SIZE = 100
 _LOCATION_MAX_PAGES = 20
+#: Time the code search may take; below the lookup deadline (15 s), so a slow search answers
+#: "too broad" (422) instead of the service's generic timeout (502).
+_LOCATION_SEARCH_BUDGET_S = 10.0
+#: A candidate's name as relayed: no control characters, at most this long.
+_CANDIDATE_NAME_MAX = 120
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
@@ -73,13 +80,25 @@ def _as_object(response_json: object, what: str) -> dict[str, Any]:
     return response_json
 
 
+def _too_many(code: str) -> str:
+    return f"The code {code!r} matches too many Snipe-IT locations to read; use a longer code"
+
+
+def _clean_name(name: str) -> str:
+    """A name safe to relay: control characters dropped, cut to :data:`_CANDIDATE_NAME_MAX`."""
+    cleaned = "".join(ch for ch in name if unicodedata.category(ch) != "Cc").strip()
+    if len(cleaned) > _CANDIDATE_NAME_MAX:
+        return cleaned[: _CANDIDATE_NAME_MAX - 1].rstrip() + "\u2026"
+    return cleaned
+
+
 def _candidates(hits: list[dict[str, Any]]) -> list[LookupCandidate]:
     """The clashing locations as ``{id, name}``; only what validates (upstream data)."""
     found: list[LookupCandidate] = []
     for hit in hits:
         loc_id, name = hit.get("id"), hit.get("name")
         if isinstance(loc_id, int) and not isinstance(loc_id, bool) and isinstance(name, str):
-            found.append({"id": loc_id, "name": name})
+            found.append({"id": loc_id, "name": _clean_name(name)})
     return found[:MAX_LOOKUP_CANDIDATES]
 
 
@@ -178,6 +197,27 @@ class SnipeITPlugin(StoreBoundPlugin):
         result is too large to read (:data:`_LOCATION_MAX_PAGES`) or Snipe-IT's answer is
         inconsistent, it raises instead of guessing.
         """
+        try:
+            async with asyncio.timeout(_LOCATION_SEARCH_BUDGET_S):
+                hits, base = await self._search_location_pages(value, code)
+        except TimeoutError:
+            raise SnipeITLocationSearchTruncatedError(
+                f"The search for the code {code!r} took too long; use a longer code"
+            ) from None
+        if not hits:
+            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
+        if len(hits) > 1:
+            raise SnipeITAmbiguousLocationError(
+                f"Several Snipe-IT locations have the code {code!r}",
+                candidates=_candidates(hits),
+                total=len(hits),
+            )
+        return self._location_label(hits[0], value, base)
+
+    async def _search_location_pages(
+        self, value: str, code: str
+    ) -> tuple[list[dict[str, Any]], str]:
+        """The rows named ``code``, read page by page; and the base URL the requests used."""
         named = re.compile(rf"{re.escape(code)}(?:\s+[{_TITLE_SEPARATORS}]\s+.*)?", re.IGNORECASE)
         hits: list[dict[str, Any]] = []
         base = ""
@@ -210,23 +250,16 @@ class SnipeITPlugin(StoreBoundPlugin):
                     break
             elif offset + len(rows) >= total:
                 break
+            elif total > _LOCATION_MAX_PAGES * _LOCATION_PAGE_SIZE:
+                # Announced up front: more than the hub reads, so do not read any further.
+                raise SnipeITLocationSearchTruncatedError(_too_many(code))
             elif not rows:
                 raise SnipeITLocationSearchTruncatedError(
                     f"Snipe-IT announced {total} locations for the code {code!r} but stopped early"
                 )
         else:
-            raise SnipeITLocationSearchTruncatedError(
-                f"The code {code!r} matches too many Snipe-IT locations to read; use a longer code"
-            )
-        if not hits:
-            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
-        if len(hits) > 1:
-            raise SnipeITAmbiguousLocationError(
-                f"Several Snipe-IT locations have the code {code!r}",
-                candidates=_candidates(hits),
-                total=len(hits),
-            )
-        return self._location_label(hits[0], value, base)
+            raise SnipeITLocationSearchTruncatedError(_too_many(code))
+        return hits, base
 
     async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:
         response, base = await self._get(f"/api/v1/locations/{location_id}", self._headers)

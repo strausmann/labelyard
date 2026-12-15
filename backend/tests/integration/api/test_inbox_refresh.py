@@ -181,7 +181,8 @@ async def test_an_ambiguous_reference_is_unavailable_never_deleted(hub: Hub) -> 
     assert _by_id(response)[str(a)]["reason"] == "app-lookup-ambiguous"
     summary = response.json()["summary"]
     assert (summary["deleted"], summary["unavailable"]) == (0, 1)
-    assert summary["errors"] == 1  # a duplicate reference is the operator's to fix, not an outage
+    # A duplicate reference is the operator's to fix: counted on its own, not as a hub failure.
+    assert (summary["errors"], summary["refused"]) == (0, 1)
 
 
 async def test_a_too_broad_reference_is_unavailable_with_its_reason(hub: Hub) -> None:
@@ -196,6 +197,7 @@ async def test_a_too_broad_reference_is_unavailable_with_its_reason(hub: Hub) ->
 
     assert _by_id(response)[str(a)]["status"] == "unavailable"
     assert _by_id(response)[str(a)]["reason"] == "app-lookup-too-broad"
+    assert (response.json()["summary"]["errors"], response.json()["summary"]["refused"]) == (0, 1)
     assert "3000" not in response.text
 
 

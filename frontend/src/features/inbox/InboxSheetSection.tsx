@@ -245,6 +245,8 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
       return layout ? t`The layout “${layout}” is not available on sheet type ${typeName}.` : t`This layout is not available on sheet type ${typeName}.`;
     }
     if (reason === "unavailable") return t`The app did not answer, so the current data could not be read.`;
+    if (reason === "app-lookup-ambiguous") return t`Several entries in the app have this code. Rename one of them there.`;
+    if (reason === "app-lookup-too-broad") return t`The code is too short for the app to tell its entries apart.`;
     if (reason === "image_print_not_available") return t`Images cannot be printed onto sheets yet.`;
     return t`This label cannot be printed here.`;
   };

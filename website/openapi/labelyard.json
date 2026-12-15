@@ -4770,6 +4770,19 @@
       },
       "InboxNotPrintable": {
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The structured values of the refusal: for `app-lookup-ambiguous` the `candidates` (`id`, `name`) and the `total`; null otherwise.",
+            "title": "Detail"
+          },
           "inbox_item_id": {
             "format": "uuid",
             "title": "Inbox Item Id",
@@ -4779,7 +4792,9 @@
             "enum": [
               "content_type_not_supported",
               "unavailable",
-              "image_print_not_available"
+              "image_print_not_available",
+              "app-lookup-ambiguous",
+              "app-lookup-too-broad"
             ],
             "title": "Reason",
             "type": "string"
@@ -9783,6 +9798,11 @@
             "title": "No Source",
             "type": "integer"
           },
+          "refused": {
+            "description": "Lines counted as `unavailable` whose reference is ambiguous or too broad (`reason`): the source answered, the code needs fixing there. Not an `errors` line.",
+            "title": "Refused",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -9803,6 +9823,7 @@
           "unavailable",
           "deleted",
           "no_source",
+          "refused",
           "errors"
         ],
         "title": "RefreshSummaryRead",

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import asyncio
 from typing import Any
 from unittest.mock import patch
 
@@ -409,6 +410,29 @@ async def test_lookup_location_code_without_an_exact_match_is_not_found(
 
 @pytest.mark.asyncio
 @respx.mock
+@pytest.mark.parametrize(
+    ("name", "matches"),
+    [
+        ("SH", True),
+        ("SH - Shelf", True),  # code, spaced dash, title: the title may be anything
+        ("SH-A01 - D03", False),  # a dash without spaces belongs to a longer code
+        ("SH-A01", False),
+        ("SH -Shelf", False),  # the dash needs a space on both sides
+    ],
+)
+async def test_lookup_location_code_title_rule_needs_a_spaced_dash(
+    name: str, matches: bool
+) -> None:
+    respx.get(_SEARCH).mock(return_value=_rows((3, name)))
+    if matches:
+        assert (await bound(SnipeITPlugin).lookup("loc:SH")).primary_id == "loc:3"
+    else:
+        with pytest.raises(SnipeITNotFoundError):
+            await bound(SnipeITPlugin).lookup("loc:SH")
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_lookup_location_code_finds_an_exact_match_on_the_second_page() -> None:
     names = [*_fillers(120), (7, "SH-1"), *_fillers(10)]
     route = respx.get(_SEARCH).mock(side_effect=_paged(names))
@@ -447,12 +471,61 @@ async def test_lookup_location_code_pages_until_a_short_page_when_total_is_missi
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_fails_loudly_when_the_search_is_too_large() -> None:
+async def test_lookup_location_code_announced_total_over_the_cap_is_refused_after_one_request() -> (
+    None
+):
     route = respx.get(_SEARCH).mock(side_effect=_paged(_fillers(100) * 30, total=3000))
     with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
-    assert route.call_count == 20
+    assert route.call_count == 1  # no amplification: the total says it is too large
     assert (caught.value.status, caught.value.code) == (422, "app-lookup-too-broad")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_stops_at_the_page_cap_when_no_total_is_announced() -> None:
+    def endless(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"rows": [_row(i, f"SH-1{i}") for i in range(100)]})
+
+    route = respx.get(_SEARCH).mock(side_effect=endless)
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 20
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_answers_too_broad_when_paging_runs_out_of_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slow search under the lookup deadline is the 422 of its own, not the service's 502."""
+    monkeypatch.setattr("app.integrations.snipeit.plugin._LOCATION_SEARCH_BUDGET_S", 0.05)
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.2)
+        return httpx.Response(200, json={"total": 1, "rows": [_row(7, "SH-1")]})
+
+    respx.get(_SEARCH).mock(side_effect=slow)
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="took too long") as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert caught.value.code == "app-lookup-too-broad"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_candidate_names_are_cleaned_and_capped() -> None:
+    long_name = "SH-1 - " + "x" * 300
+    rows = [
+        _row(1, "SH-1 - Box\x07\x1b[31m"),
+        _row(2, long_name),
+    ]
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 2, "rows": rows}))
+    with pytest.raises(SnipeITAmbiguousLocationError) as caught:
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+    first, second = caught.value.candidates
+    assert first["name"] == "SH-1 - Box[31m"  # control characters are gone
+    assert len(second["name"]) == 120 and second["name"].endswith("\u2026")
 
 
 @pytest.mark.asyncio

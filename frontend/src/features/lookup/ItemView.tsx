@@ -111,13 +111,17 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
         <div className="flex flex-col gap-3">
           <h1 className="text-title font-bold">{t`Several entries match in ${name}`}</h1>
           <p className="text-ink-2">
-            {t`More than one location in ${name} has this code. Rename one of them there, then scan again:`} <code className="text-ink">{id}</code>
+            {/* Snipe-IT's `loc:` codes are the only refusal today, so only its wording says "location". */}
+            {app === "snipeit"
+              ? t`More than one location in ${name} has this code. Rename one of them there, then scan again:`
+              : t`More than one item in ${name} has this ID. Fix it there, then try again:`}{" "}
+            <code className="break-words text-ink">{id}</code>
           </p>
           {ambiguous.candidates.length > 0 ? (
             <ul className="flex flex-col gap-1">
               {ambiguous.candidates.map((c) => (
                 <li key={c.id}>
-                  <span>{c.name}</span> <span className="text-ink-2">#{c.id}</span>
+                  <span className="break-words">{c.name}</span> <span className="text-ink-2">#{c.id}</span>
                 </li>
               ))}
             </ul>
@@ -132,7 +136,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
         <div className="flex flex-col gap-3">
           <h1 className="text-title font-bold">{t`The code is too short for ${name}`}</h1>
           <p className="text-ink-2">
-            {t`This code matches too many entries in ${name} to tell them apart. Scan the label again or use a longer code:`} <code className="text-ink">{id}</code>
+            {t`This code matches too many entries in ${name} to tell them apart. Scan the label again or use a longer code:`} <code className="break-words text-ink">{id}</code>
           </p>
         </div>
       );

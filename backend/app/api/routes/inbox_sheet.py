@@ -81,6 +81,7 @@ from app.schemas.inbox import (
 from app.schemas.label_data import LabelData
 from app.schemas.sheet_print import SheetPreview, SheetPrintRequest, SheetPrintResponse
 from app.services import render_slots
+from app.services.errors import AmbiguousLookupError, LookupTooBroadError
 from app.services.lookup_gate import BatchDeadline
 from app.sheets import print_service
 from app.sheets.cell_render import DEFAULT_CELL_RENDERER
@@ -123,10 +124,15 @@ class _Resolved:
     printable: list[ResolvedLine]
     resolved: list[ResolvedLine]
     excluded: dict[UUID, NotPrintableReason] = field(default_factory=dict)
+    excluded_detail: dict[UUID, dict[str, object]] = field(default_factory=dict)
 
     def not_printable(self) -> list[InboxNotPrintable]:
         return [
-            InboxNotPrintable(inbox_item_id=line.id, reason=self.excluded[line.id])
+            InboxNotPrintable(
+                inbox_item_id=line.id,
+                reason=self.excluded[line.id],
+                detail=self.excluded_detail.get(line.id),
+            )
             for line in self.lines
             if line.id in self.excluded
         ]
@@ -276,14 +282,25 @@ async def _resolve_for_preview(
         return_exceptions=True,
     )
     resolved: list[ResolvedLine] = []
+    detail: dict[UUID, dict[str, object]] = {}
     for line, outcome in zip(labels, outcomes, strict=True):
         if isinstance(outcome, ResolvedLine):
             resolved.append(outcome)
+        elif isinstance(outcome, AmbiguousLookupError | LookupTooBroadError):
+            # The print refuses these with the same code (the person must pick the right item),
+            # so the preview names the cause instead of a plain "unavailable".
+            excluded[line.id] = (
+                "app-lookup-ambiguous"
+                if isinstance(outcome, AmbiguousLookupError)
+                else "app-lookup-too-broad"
+            )
+            if fields := outcome.detail():
+                detail[line.id] = fields
         elif isinstance(outcome, FALLBACK_ERRORS):
             excluded[line.id] = "unavailable"
         elif isinstance(outcome, BaseException):
             raise outcome
-    return _Resolved(lines, list(resolved), resolved, excluded)
+    return _Resolved(lines, list(resolved), resolved, excluded, detail)
 
 
 def _as_shown(auth: AuthContext, settings: Any, entry: ResolvedLine) -> tuple[ResolvedLine, bool]:

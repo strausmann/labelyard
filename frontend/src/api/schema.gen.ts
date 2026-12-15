@@ -4716,6 +4716,13 @@ export interface components {
         /** InboxNotPrintable */
         InboxNotPrintable: {
             /**
+             * Detail
+             * @description The structured values of the refusal: for `app-lookup-ambiguous` the `candidates` (`id`, `name`) and the `total`; null otherwise.
+             */
+            detail?: {
+                [key: string]: unknown;
+            } | null;
+            /**
              * Inbox Item Id
              * Format: uuid
              */
@@ -4724,7 +4731,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "content_type_not_supported" | "unavailable" | "image_print_not_available";
+            reason: "content_type_not_supported" | "unavailable" | "image_print_not_available" | "app-lookup-ambiguous" | "app-lookup-too-broad";
         };
         /**
          * InboxPatchRequest
@@ -7022,6 +7029,11 @@ export interface components {
             errors: number;
             /** No Source */
             no_source: number;
+            /**
+             * Refused
+             * @description Lines counted as `unavailable` whose reference is ambiguous or too broad (`reason`): the source answered, the code needs fixing there. Not an `errors` line.
+             */
+            refused: number;
             /** Total */
             total: number;
             /** Unavailable */

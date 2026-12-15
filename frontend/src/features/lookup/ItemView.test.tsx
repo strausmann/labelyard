@@ -55,7 +55,7 @@ describe("ItemView", () => {
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": ambiguous });
     await renderApp({ path: "/loc/SH-A01-D03" });
     expect(await screen.findByRole("heading", { name: "Several entries match in Snipe-IT" })).toBeVisible();
-    expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible();
+    expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible(); // Snipe-IT's own noun
     expect(screen.getByText("loc:SH-A01-D03")).toBeVisible();
     // The clashing entries by name and ID, and how many more there are.
     expect(screen.getByText("SH-A01-D03 - Desk drawer")).toBeVisible();
@@ -63,6 +63,25 @@ describe("ItemView", () => {
     expect(screen.getByText(/10 more/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByText("The item could not be loaded.")).toBeNull();
+  });
+
+  it("a very long candidate name wraps instead of overflowing", async () => {
+    const name = `SH-A01-D03 - ${"very-long-title-".repeat(30)}`;
+    mockApi({
+      "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": respond(409, {
+        detail: { error_code: "app-lookup-ambiguous", error_message: "x", error_detail: { candidates: [{ id: 4, name }], total: 1 } },
+      }),
+    });
+    await renderApp({ path: "/loc/SH-A01-D03" });
+    expect(await screen.findByText(name)).toHaveClass("break-words");
+  });
+
+  it("another app's ambiguous answer says items, not locations", async () => {
+    mockApi({
+      "GET /api/v1/lookup/grocy/1": respond(409, { detail: { error_code: "app-lookup-ambiguous", error_message: "x", error_detail: { candidates: [], total: 2 } } }),
+    });
+    await renderApp({ path: "/product/1" });
+    expect(await screen.findByText(/More than one item in Grocy has this ID/)).toBeVisible();
   });
 
   it("422 app-lookup-too-broad asks for a longer code, with no retry", async () => {

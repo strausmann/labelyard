@@ -51,6 +51,8 @@ afterEach(() => {
 interface Plan {
   cap?: number;
   notPrintable?: string[];
+  /** Why the not printable lines are left out (default: the sheet type cannot show them). */
+  reason?: string;
   fallback?: string[];
 }
 
@@ -71,7 +73,7 @@ function planner(lines: Line[], plan: Plan = {}) {
       remaining: printable.length - onSheet.length,
       item_map: onSheet.map((e, i) => ({ index: i, inbox_item_id: e.l.id, copy: e.k + 1, source_app: e.l.source_app, title: e.l.title })),
       next_sheet: next,
-      not_printable: (plan.notPrintable ?? []).map((id) => ({ inbox_item_id: id, reason: "content_type_not_supported" })),
+      not_printable: (plan.notPrintable ?? []).map((id) => ({ inbox_item_id: id, reason: plan.reason ?? "content_type_not_supported" })),
       data_sources: picked.map((l) => ({ item_id: l.id, data_source: (plan.fallback ?? []).includes(l.id) ? "snapshot_fallback" : "fresh" })),
     } as never);
   };
@@ -202,6 +204,18 @@ describe("the sheet section of the print inbox", () => {
     expect(within(box).getByText("Snipe-IT · Router")).toBeVisible();
     expect(within(box).getByText(/The layout “QR code, code and title” is not available on sheet type/)).toBeVisible();
     expect(screen.getByText(/1 cannot print on this sheet type\./)).toBeVisible();
+  });
+
+  it.each([
+    ["app-lookup-ambiguous", /Several entries in the app have this code\. Rename one of them there\./],
+    ["app-lookup-too-broad", /The code is too short for the app to tell its entries apart\./],
+  ])("a refused reference (%s) says what to fix, not that the app did not answer", async (reason, words) => {
+    const lines = [oat(), router()];
+    await open(lines, {}, { notPrintable: [router().id], reason });
+    await printButton("Print 1 of 2 labels onto L4736-0001");
+    const box = screen.getByRole("region", { name: "Not printable here" });
+    expect(within(box).getByText(words)).toBeVisible();
+    expect(within(box).queryByText(/did not answer/)).toBeNull();
   });
 
   it("the print button counts placed labels only", async () => {

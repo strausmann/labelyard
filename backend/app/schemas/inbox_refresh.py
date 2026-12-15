@@ -60,6 +60,10 @@ class RefreshSummaryRead(BaseModel):
     unavailable: int
     deleted: int
     no_source: int
+    refused: int = Field(
+        description="Lines counted as `unavailable` whose reference is ambiguous or too broad "
+        "(`reason`): the source answered, the code needs fixing there. Not an `errors` line."
+    )
     errors: int = Field(
         description="Lines counted as `unavailable` because the hub itself failed to check them."
     )

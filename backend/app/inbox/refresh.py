@@ -204,8 +204,8 @@ def is_source_failure(exc: BaseException) -> bool:
 
 def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
     """``no_source`` for a line without a source, ``deleted`` for the plugin's not-found,
-    ``unavailable`` for any other failure (an ambiguous reference too, flagged as an error),
-    else changed or unchanged by the stored hash."""
+    ``unavailable`` for any other failure (an ambiguous or too broad reference carries its
+    ``reason`` and is no hub error), else changed or unchanged by the stored hash."""
     if not line.refreshable or line.item_ref is None or line.kind != "label":
         return LookedUp("no_source")
     if isinstance(result, AppLookupNotFoundError):
@@ -214,8 +214,8 @@ def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
         # The item still exists, its reference is just not unique (or too short) any more: never
         # "deleted".
         if isinstance(result, AmbiguousLookupError):
-            return LookedUp("unavailable", error=True, reason="app-lookup-ambiguous")
-        return LookedUp("unavailable", error=True, reason="app-lookup-too-broad")
+            return LookedUp("unavailable", reason="app-lookup-ambiguous")
+        return LookedUp("unavailable", reason="app-lookup-too-broad")
     if isinstance(result, Exception):
         return LookedUp("unavailable", error=not is_source_failure(result))
     if result is None:

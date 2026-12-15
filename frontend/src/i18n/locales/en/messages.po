@@ -193,6 +193,11 @@ msgstr "{0, plural, one {# unconfirmed cell} other {# unconfirmed cells}}"
 msgid "{0, plural, one {# was already in it.} other {# were already in it.}}"
 msgstr "{0, plural, one {# was already in it.} other {# were already in it.}}"
 
+#. placeholder {0}: summary.refused
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# with a code to fix} other {# with a code to fix}}"
+msgstr "{0, plural, one {# with a code to fix} other {# with a code to fix}}"
+
 #. placeholder {0}: type.sheets_total
 #: src/features/archive/TypeDetail.tsx
 msgid "{0, plural, one {Delete is only possible while no sheet uses the type. This type has # sheet: archive it instead, or discard and purge it first.} other {Delete is only possible while no sheet uses the type. This type has # sheets: archive it instead, or discard and purge them first.}}"
@@ -2496,6 +2501,10 @@ msgstr "Code only, no QR code"
 #: src/features/archive/TypeForm.tsx
 msgid "Code prefix"
 msgstr "Code prefix"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Code too short"
+msgstr "Code too short"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Colour modes"
@@ -4939,6 +4948,10 @@ msgstr "More in the guide"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "More on labelyard.app"
 msgstr "More on labelyard.app"
+
+#: src/features/lookup/ItemView.tsx
+msgid "More than one item in {name} has this ID. Fix it there, then try again:"
+msgstr "More than one item in {name} has this ID. Fix it there, then try again:"
 
 #: src/features/lookup/ItemView.tsx
 msgid "More than one location in {name} has this code. Rename one of them there, then scan again:"
@@ -7930,9 +7943,17 @@ msgstr "Several entries in an app have the code of one of these items, so it can
 msgid "Several entries in the app have this code. Rename one of them there and add the item again."
 msgstr "Several entries in the app have this code. Rename one of them there and add the item again."
 
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "Several entries in the app have this code. Rename one of them there."
+msgstr "Several entries in the app have this code. Rename one of them there."
+
 #: src/features/lookup/ItemView.tsx
 msgid "Several entries match in {name}"
 msgstr "Several entries match in {name}"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Several matches"
+msgstr "Several matches"
 
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx
@@ -8954,6 +8975,10 @@ msgstr "The code is the same."
 #: src/features/lookup/ItemView.tsx
 msgid "The code is too short for {name}"
 msgstr "The code is too short for {name}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "The code is too short for the app to tell its entries apart."
+msgstr "The code is too short for the app to tell its entries apart."
 
 #: src/features/sheets/print/errors.ts
 msgid "The code of one of these items matches too many entries in its app. Use a longer code and try again."
