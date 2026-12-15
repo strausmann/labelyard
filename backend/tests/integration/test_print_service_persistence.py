@@ -12,6 +12,7 @@ async_session_factory kommt aus tests/conftest.py (sichtbar für alle Tests).
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -38,6 +39,11 @@ class _FakePrinter:
 
     async def print_image(self, image, *, tape_mm, **options):
         pass  # kein wirklicher Druck im Test
+
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
 
 
 @pytest_asyncio.fixture

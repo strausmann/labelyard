@@ -11,6 +11,8 @@ import pytest
 from app.config import Settings
 from pydantic import ValidationError
 
+from tests.helpers.settings import make_settings
+
 FAKE_KEY = base64.urlsafe_b64encode(b"fake-test-key-0123456789abcdef!!").decode()
 PUBLIC_URL = "http://localhost:8000"
 
@@ -18,7 +20,7 @@ PUBLIC_URL = "http://localhost:8000"
 def _make(**overrides: object) -> Settings:
     kwargs: dict[str, object] = {"secret_key": FAKE_KEY, "public_url": PUBLIC_URL}
     kwargs.update(overrides)
-    return Settings(_env_file=None, **kwargs)  # type: ignore[arg-type]
+    return make_settings(**kwargs)
 
 
 def test_printers_config_field_removed() -> None:
@@ -28,14 +30,14 @@ def test_printers_config_field_removed() -> None:
 @pytest.mark.usefixtures("clean_settings_env")
 def test_secret_key_required() -> None:
     with pytest.raises(ValidationError) as exc:
-        Settings(_env_file=None, public_url=PUBLIC_URL)  # type: ignore[call-arg]
+        make_settings(public_url=PUBLIC_URL)
     assert "secret_key" in str(exc.value)
 
 
 @pytest.mark.usefixtures("clean_settings_env")
 def test_public_url_required() -> None:
     with pytest.raises(ValidationError) as exc:
-        Settings(_env_file=None, secret_key=FAKE_KEY)  # type: ignore[call-arg]
+        make_settings(secret_key=FAKE_KEY)
     assert "public_url" in str(exc.value)
 
 

@@ -68,7 +68,7 @@ class TestTapeGeometryModel:
             font_s=10,
         )
         with pytest.raises(ValidationError, match="frozen_instance"):
-            geom.printable_px = 100  # type: ignore[misc]
+            geom.printable_px = 100
 
 
 class TestTapeGeometryConstants:

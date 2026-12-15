@@ -9,9 +9,23 @@ import pytest
 from app.integrations.registry import IntegrationRegistry
 from app.schemas.label_data import LabelData
 from app.services.lookup_service import AppLookupService, UnknownAppError
+from app.settings_store import SettingsStore
 
 
-class _StubPlugin:
+class _PluginLifecycle:
+    """The lifecycle half of ``IntegrationPlugin``; these doubles are always ready and ignore it."""
+
+    def bind(self, store: SettingsStore) -> None:
+        pass
+
+    async def reconfigure(self) -> None:
+        pass
+
+    def is_configured(self) -> bool:
+        return True
+
+
+class _StubPlugin(_PluginLifecycle):
     def __init__(self, name: str) -> None:
         self.name = name
         self.display_name = name.title()
@@ -71,7 +85,7 @@ async def test_lookup_propagates_app_lookup_not_found_unchanged() -> None:
     """AppLookupNotFoundError from a plugin must propagate — the service does not swallow it."""
     from app.services.errors import AppLookupNotFoundError
 
-    class _RaisingPlugin:
+    class _RaisingPlugin(_PluginLifecycle):
         name = "failing"
         display_name = "Failing"
 

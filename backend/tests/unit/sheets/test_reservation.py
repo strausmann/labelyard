@@ -16,7 +16,7 @@ import pytest_asyncio
 from app.models.job import Job, JobState
 from app.models.sheet import Sheet, SheetCell
 from app.page_render.transform import Deviation
-from app.services.event_bus import BusEvent
+from app.services.event_bus import BusEvent, EventBus
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
 from app.sheets.errors import (
@@ -121,8 +121,9 @@ async def do_reserve(session: AsyncSession, placements: list[PlacementRequest], 
     return await reserve(session, **args)
 
 
-class FakeBus:
+class FakeBus(EventBus):
     def __init__(self) -> None:
+        super().__init__()
         self.events: list[BusEvent] = []
         self._n = 0
 
@@ -158,7 +159,7 @@ async def make_sheet(
 
 async def cells(session: AsyncSession) -> list[SheetCell]:
     return list(
-        (await session.execute(select(SheetCell).order_by(SheetCell.cell_no))).scalars().all()
+        (await session.execute(select(SheetCell).order_by(col(SheetCell.cell_no)))).scalars().all()
     )
 
 
@@ -324,7 +325,7 @@ async def _job(session: AsyncSession, job_id: UUID, state: str, detail: dict[str
 
 async def test_margin_id_in_flight_rules(session: AsyncSession) -> None:
     code = await make_sheet(session, placement="margin")
-    sheet_id = (await session.execute(select(Sheet.id))).scalar_one()
+    sheet_id = (await session.execute(select(col(Sheet.id)))).scalar_one()
     other_id = uuid4()
     assert await margin_id_in_flight(session, sheet_id) is False
 
@@ -595,7 +596,7 @@ async def test_new_sheet_gets_the_mark_on_its_first_page(session: AsyncSession) 
 
 async def test_feed_mark_in_flight_rules(session: AsyncSession) -> None:
     await make_sheet(session)
-    sheet_id = (await session.execute(select(Sheet.id))).scalar_one()
+    sheet_id = (await session.execute(select(col(Sheet.id)))).scalar_one()
     assert await feed_mark_in_flight(session, sheet_id) is False
 
     # a queued job of another sheet, or of this sheet without a mark, does not count
@@ -701,7 +702,7 @@ async def test_a_finished_job_whose_cells_are_not_settled_still_carries_id_and_m
     transaction. In between the job is over but its cells are still ``reserved``; a print
     planned then must not draw the margin ID and the feed mark a second time."""
     code = await make_sheet(session, placement="margin")
-    sheet_id = (await session.execute(select(Sheet.id))).scalar_one()
+    sheet_id = (await session.execute(select(col(Sheet.id)))).scalar_one()
     job_id = uuid4()
     await _job(
         session,
@@ -806,7 +807,7 @@ async def test_deferred_reservation_counts_as_unattached(session: AsyncSession) 
     """C26 for the Grocy stored row: its reserved cells have a ``jobs`` row, but the row still
     carries the deferred payload (no ``detail.margin_id``) until the hand-off."""
     await make_sheet(session, placement="margin")
-    sheet_id = (await session.execute(select(Sheet.id))).scalar_one()
+    sheet_id = (await session.execute(select(col(Sheet.id)))).scalar_one()
     job_id = uuid4()
     session.add(
         Job(
@@ -885,7 +886,7 @@ async def test_in_flight_pages_keep_their_code_and_mark_free(session: AsyncSessi
     from app.sheets.reservation import load_sheet_view
 
     code = await make_sheet(session, placement="margin")
-    sheet_id = (await session.execute(select(Sheet.id))).scalar_one()
+    sheet_id = (await session.execute(select(col(Sheet.id)))).scalar_one()
     geometry = {
         "page_size": "A4", "page_w": 21000, "page_h": 29700, "label_w": 4570, "label_h": 2120,
         "cols": 4, "rows": 12, "pitch_x": 4820, "pitch_y": 2120, "margin_top": 2130,
@@ -902,7 +903,12 @@ async def test_in_flight_pages_keep_their_code_and_mark_free(session: AsyncSessi
     }
     rect = {"x_hmm": 14000, "y_hmm": 500, "w_hmm": 6015, "h_hmm": 1530, "content": "code"}
     mark = {"text": "Top - this edge first", "x_hmm": 985, "baseline_y_hmm": 1354, "size_pt": 7.0}
-    base = {"sheet_id": str(sheet_id), "geometry": geometry, "cells": [], "id_cell": None}
+    base: dict[str, Any] = {
+        "sheet_id": str(sheet_id),
+        "geometry": geometry,
+        "cells": [],
+        "id_cell": None,
+    }
     await _job(session, uuid4(), JobState.QUEUED.value, {**base, "margin_id": margin_id,
                "margin_id_rect": rect})  # fmt: skip
     await _job(session, uuid4(), JobState.PRINTING.value, {**base, "margin_id": margin_id})

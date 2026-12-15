@@ -63,7 +63,7 @@ def _dev(shift_mm: int) -> Deviation:
     return Deviation(offset_x_hmm=shift_mm * 100, offset_y_hmm=-shift_mm * 100)
 
 
-def _sheet(key: str):  # type: ignore[no-untyped-def]
+def _sheet(key: str):
     doc = loader.load_entry(key)
     t = doc.type
     assert t.preprint_preset is not None
@@ -74,7 +74,7 @@ def _sheet(key: str):  # type: ignore[no-untyped-def]
     return t, geometry_from_doc(doc.version.geometry), zones
 
 
-def _id_and_mark(key: str, shift_mm: int):  # type: ignore[no-untyped-def]
+def _id_and_mark(key: str, shift_mm: int):
     t, g, zones = _sheet(key)
     code = f"{t.prefix}-0001"
     placement, _ = margin_placement_beside_mark(
@@ -99,13 +99,13 @@ def _id_and_mark(key: str, shift_mm: int):  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture(autouse=True)
-def _fresh_catalog_caches():  # type: ignore[no-untyped-def]
+def _fresh_catalog_caches():
     loader.clear_caches()
     yield
     loader.clear_caches()
 
 
-def _box_of(g: Geometry, mark) -> Rect:  # type: ignore[no-untyped-def]
+def _box_of(g: Geometry, mark) -> Rect:
     detail = {"feed_mark": feed_mark_payload(mark).model_dump(), "feed_mark_end": mark.end}
     detail["geometry"] = g.__dict__
     rect = printed_mark_rect(detail)

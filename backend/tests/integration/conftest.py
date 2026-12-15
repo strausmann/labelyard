@@ -10,6 +10,7 @@ mock backend so that lifespan startup succeeds without a printer on the network.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import app.db.engine as _engine_module
@@ -31,8 +32,10 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
+from tests.helpers.modules import rebind
 
-@pytest_asyncio.fixture(autouse=True)
+
+@pytest_asyncio.fixture(autouse=True)  # type: ignore[type-var]  # stubs: no fixture may return None
 async def _temp_db_engine(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:  # type: ignore[misc]
     """Swap the module-level async engine for a per-test temp-file SQLite DB.
 
@@ -123,7 +126,7 @@ def _as_an_upgraded_installation(
 
 
 @pytest_asyncio.fixture
-async def production_engine(monkeypatch: pytest.MonkeyPatch, tmp_path):  # type: ignore[no-untyped-def]
+async def production_engine(monkeypatch: pytest.MonkeyPatch, tmp_path):
     """A per-test engine configured like ``app/db/engine.py`` (Task 6a, #204 note 7).
 
     The autouse ``_temp_db_engine`` builds a plain engine; concurrency tests need the
@@ -209,7 +212,7 @@ async def api_client_with_broken_db(tmp_path):
         await conn.run_sync(SQLModel.metadata.create_all)
     sess = async_sessionmaker(bind=eng, expire_on_commit=False)
 
-    _sess.async_session = sess
+    rebind(_sess, "async_session", sess)
 
     from unittest.mock import patch
 
@@ -240,7 +243,7 @@ async def api_client_with_broken_db(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _mock_backend_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def _mock_backend_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Ensure integration tests use the mock backend and a known model.
 
     Phase 5 (#124): printers.yaml und LABELYARD_PRINTERS_CONFIG entfernt.
@@ -327,7 +330,7 @@ async def client(app_with_fake_auth):
 
 
 @pytest_asyncio.fixture
-async def db_session() -> AsyncSession:
+async def db_session() -> AsyncIterator[AsyncSession]:
     """DB-Session gegen die per-test temp-Engine aus `_temp_db_engine`.
 
     Liest async_session dynamisch aus dem Engine-Modul, damit der

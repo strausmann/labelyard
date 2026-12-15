@@ -14,6 +14,8 @@ from app.services.event_bus import EventBus
 from app.services.roll_tracker import RollTracker
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.helpers.narrow import present
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -30,10 +32,10 @@ async def test_pt_and_ql_both_prompt(async_session_factory) -> None:
     bus = EventBus()
     tracker = RollTracker(bus, async_session_factory)
     pt, ql = uuid4(), uuid4()
-    assert (await tracker.observe(pt, 12, '12mm(0.47")')).prompt_pending is True
-    assert (await tracker.observe(ql, 62, '62mm / 2.4"')).prompt_pending is True
-    assert (await _row(async_session_factory, pt)).prompt_pending is True
-    assert (await _row(async_session_factory, ql)).prompt_pending is True
+    assert present(await tracker.observe(pt, 12, '12mm(0.47")')).prompt_pending is True
+    assert present(await tracker.observe(ql, 62, '62mm / 2.4"')).prompt_pending is True
+    assert present(await _row(async_session_factory, pt)).prompt_pending is True
+    assert present(await _row(async_session_factory, ql)).prompt_pending is True
 
 
 async def test_roll_change_clears_colour_and_raises_prompt(async_session_factory) -> None:
@@ -46,7 +48,9 @@ async def test_roll_change_clears_colour_and_raises_prompt(async_session_factory
     change = await RollTracker(bus, async_session_factory).observe(pid, 29, "29mm")
     row = await _row(async_session_factory, pid)
     assert change is not None
+    assert row is not None
     assert (row.width_mm, row.media_raw, row.colour, row.set_at) == (29, "29mm", None, None)
+    assert row is not None
     assert row.prompt_pending is True
     assert q.qsize() == 1
     event = q.get_nowait()
@@ -76,7 +80,7 @@ async def test_first_probe_after_restart_detects_change_once(async_session_facto
     second = await fresh.observe(pid, 12, "12mm")
     assert first is not None and second is None
     assert q.qsize() == 1
-    assert (await _row(async_session_factory, pid)).colour is None
+    assert present(await _row(async_session_factory, pid)).colour is None
 
 
 async def test_stored_roll_unchanged_after_restart_stays_quiet(async_session_factory) -> None:
@@ -86,7 +90,7 @@ async def test_stored_roll_unchanged_after_restart_stays_quiet(async_session_fac
         s.add(PrinterRoll(printer_id=pid, width_mm=62, media_raw="62mm", colour="blue"))
         await s.commit()
     assert await RollTracker(bus, async_session_factory).observe(pid, 62, "62mm") is None
-    assert (await _row(async_session_factory, pid)).colour == "blue"
+    assert present(await _row(async_session_factory, pid)).colour == "blue"
 
 
 async def test_no_tape_clears_without_prompt(async_session_factory) -> None:
@@ -103,6 +107,7 @@ async def test_no_tape_clears_without_prompt(async_session_factory) -> None:
     change = await tracker.observe(pid, None, None)
     row = await _row(async_session_factory, pid)
     assert change is not None and change.prompt_pending is False
+    assert row is not None
     assert (row.width_mm, row.colour, row.prompt_pending) == (None, None, False)
 
 
@@ -136,7 +141,7 @@ async def test_put_between_tracker_read_and_write_is_not_lost(async_session_fact
         )
         await s.commit()
     tracker = RollTracker(EventBus(), async_session_factory)
-    fired = []
+    fired: list[int] = []
 
     async def put_now() -> None:
         if fired:
@@ -156,6 +161,7 @@ async def test_put_between_tracker_read_and_write_is_not_lost(async_session_fact
     change = await tracker.observe(pid, 12, "12mm")
     row = await _row(async_session_factory, pid)
     assert change is not None
+    assert row is not None
     assert (row.width_mm, row.media_raw, row.colour, row.prompt_pending) == (12, "12mm", None, True)
 
 
@@ -163,7 +169,7 @@ async def test_media_raw_is_trimmed_and_capped(async_session_factory) -> None:
     pid = uuid4()
     change = await RollTracker(EventBus(), async_session_factory).observe(pid, 12, " " + "x" * 200)
     assert change is not None and change.media_raw == "x" * 64
-    assert (await _row(async_session_factory, pid)).media_raw == "x" * 64
+    assert present(await _row(async_session_factory, pid)).media_raw == "x" * 64
 
 
 async def _seed(factory, pid: UUID, *, colour: str | None = "red") -> None:
@@ -181,11 +187,12 @@ async def test_single_no_tape_probe_keeps_colour(async_session_factory) -> None:
     tracker = RollTracker(bus, async_session_factory)
     assert await tracker.observe(pid, None, None) is None
     row = await _row(async_session_factory, pid)
+    assert row is not None
     assert (row.width_mm, row.media_raw, row.colour) == (62, "62mm", "red")
     assert q.qsize() == 0
     # The same cassette is back: no new question for the operator.
     assert await tracker.observe(pid, 62, "62mm") is None
-    assert (await _row(async_session_factory, pid)).colour == "red"
+    assert present(await _row(async_session_factory, pid)).colour == "red"
     assert q.qsize() == 0
 
 
@@ -198,6 +205,7 @@ async def test_two_no_tape_probes_clear_colour(async_session_factory) -> None:
     change = await tracker.observe(pid, None, None)
     assert change is not None and change.width_mm is None
     row = await _row(async_session_factory, pid)
+    assert row is not None
     assert (row.width_mm, row.colour, row.prompt_pending) == (None, None, False)
 
 
@@ -208,7 +216,7 @@ async def test_a_tape_probe_resets_the_no_tape_count(async_session_factory) -> N
     tracker = RollTracker(EventBus(), async_session_factory)
     for width, raw in ((None, None), (62, "62mm"), (None, None)):
         assert await tracker.observe(pid, width, raw) is None
-    assert (await _row(async_session_factory, pid)).colour == "red"
+    assert present(await _row(async_session_factory, pid)).colour == "red"
 
 
 async def test_a_different_roll_is_still_found_at_once(async_session_factory) -> None:

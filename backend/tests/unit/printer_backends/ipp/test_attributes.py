@@ -702,9 +702,11 @@ def test_summary_state_and_accepting_jobs_when_unknown() -> None:
 
 
 def test_summary_lists_are_bounded() -> None:
+    media_supported: list[Value] = [f"m{i}" for i in range(500)]
+    media_supported += ["x" * 500, 3, "bad\x00key"]
     summary = summarise(
         _base(
-            media_supported=[f"m{i}" for i in range(500)] + ["x" * 500, 3, "bad\x00key"],
+            media_supported=media_supported,
             media_type_supported=["labels", OutOfBand(Tag.NO_VALUE)],
         )
     )
@@ -715,7 +717,7 @@ def test_summary_lists_are_bounded() -> None:
 
 def test_media_col_is_found_beyond_the_list_cut() -> None:
     """A printer with a long creation-attribute list must not hide ``media-col`` behind the cut."""
-    listed: list[Value] = [f"attr-{i}" for i in range(200)] + ["media-col"]
+    listed: list[Value] = [*(f"attr-{i}" for i in range(200)), "media-col"]
     summary = summarise(_base(job_creation_attributes_supported=listed))
     assert summary.media_col_supported is True
 
@@ -724,9 +726,11 @@ def test_media_col_is_found_beyond_the_list_cut() -> None:
 
 
 def test_blocker_beyond_the_display_cut_still_blocks() -> None:
-    reasons: list[Value] = (
-        ["toner-low-warning"] * 40 + ["media-jam-error"] + ["sleep-mode-report"] * 20
-    )
+    reasons: list[Value] = [
+        *["toner-low-warning"] * 40,
+        "media-jam-error",
+        *["sleep-mode-report"] * 20,
+    ]
     rec = map_status(_base(printer_state_reasons=reasons))
     assert rec.blocking_reason == "media-jam"
     assert len(rec.reasons) == 32

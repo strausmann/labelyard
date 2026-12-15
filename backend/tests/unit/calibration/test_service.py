@@ -79,7 +79,8 @@ def test_ranges_enforced(field: str, value: float) -> None:
     # ``model_construct``: the schema refuses NaN and Infinity itself (R12-1); the service keeps
     # its own check for a value that got past it.
     with pytest.raises(CalibrationOutOfRangeError) as err:
-        to_deviation(CalibrationIn.model_construct(**{field: value}))
+        values: dict[str, Any] = {field: value}
+        to_deviation(CalibrationIn.model_construct(**values))
     assert err.value.error_code == "calibration_out_of_range"
     assert err.value.status == 422
     assert err.value.detail is not None and err.value.detail["field"] == field

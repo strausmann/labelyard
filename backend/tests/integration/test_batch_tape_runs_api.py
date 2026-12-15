@@ -74,7 +74,7 @@ class Rig:
                 assert r.status_code == 200, r.text
                 run = r.json()["run"]
                 if cond(run):
-                    return run  # type: ignore[no-any-return]
+                    return run
                 await asyncio.sleep(0.02)
 
 

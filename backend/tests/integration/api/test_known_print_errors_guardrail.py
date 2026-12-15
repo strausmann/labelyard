@@ -372,7 +372,9 @@ def _expected(case: Case, cls: type[Exception]) -> tuple[int, str]:
 async def test_every_printing_route_has_a_case(app_with_fake_auth: Any) -> None:
     listed = {("POST", c.route) for c in (*MATRIX, *NET)} | set(NOT_PRINTING)
     routes = iter_api_routes(app_with_fake_auth._app.routes)
-    printing = {("POST", r.path) for r in routes if "POST" in r.methods and PRINTING.match(r.path)}
+    printing = {
+        ("POST", r.path) for r in routes if "POST" in (r.methods or ()) and PRINTING.match(r.path)
+    }
     assert printing, "the route walk found nothing: the guard would pass vacuously"
     missing = sorted(printing - listed)
     assert not missing, f"printing routes without a guard case: {missing}"

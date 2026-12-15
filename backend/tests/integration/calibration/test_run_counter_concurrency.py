@@ -55,7 +55,7 @@ async def _allocate(printer_id: UUID) -> int:
         return run.run_no
 
 
-async def test_concurrent_submits_get_distinct_numbers(production_engine) -> None:  # type: ignore[no-untyped-def]
+async def test_concurrent_submits_get_distinct_numbers(production_engine) -> None:
     del production_engine
     pid = await _printer()
     numbers = await asyncio.gather(*(_allocate(pid) for _ in range(20)))

@@ -8,7 +8,7 @@ counter is not read."""
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -41,7 +41,7 @@ class _Agent:
     sticks."""
 
     def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, module: str, answers: list[bool | None]
+        self, monkeypatch: pytest.MonkeyPatch, module: str, answers: Sequence[bool | None]
     ) -> None:
         self.answers = answers
         self.asked: list[bool] = []
@@ -71,7 +71,7 @@ class _Sink:
 
 @pytest.fixture(params=_BACKENDS, ids=["ql", "pt"])
 def backend_kind(request: pytest.FixtureRequest) -> tuple[str, Callable[[], Any]]:
-    return request.param  # type: ignore[no-any-return]
+    return request.param
 
 
 async def _reads(backend: Any, n: int) -> None:
@@ -203,7 +203,7 @@ async def test_a_test_print_asks_for_the_counter_in_its_own_read_before_sending(
     monkeypatch.setattr(f"{module}.query_preflight", _with_media(agent, module))
     if module.endswith("ptouch_backend"):
         monkeypatch.setattr(f"{module}._ptouch_print", lambda *a, **k: None)
-        backend = PTouchBackend(
+        backend: PTouchBackend | BrotherQLBackend = PTouchBackend(
             host="192.0.2.33", model_id="PT-P750W", ipp_transport=_refusing_ipp()
         )
         spec = TapeRegistry.lookup_pt(12, MediaType.LAMINATED)

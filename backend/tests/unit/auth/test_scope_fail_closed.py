@@ -15,6 +15,8 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.settings import make_settings
+
 # --------------------------------------------------------------------------
 # Fix B: _scope_satisfies must be fail-closed for unknown scopes
 # --------------------------------------------------------------------------
@@ -94,11 +96,10 @@ async def test_key_with_empty_scopes_returns_401():
         await s.commit()
 
     from app.auth.dependencies import require_scope
-    from app.config import Settings
     from app.db.session import get_session
     from fastapi import Depends, FastAPI
 
-    settings = Settings(_env_file=None)
+    settings = make_settings()
     app_t = FastAPI()
 
     @app_t.get("/test")
@@ -153,7 +154,6 @@ async def _key_request(scopes: list[str], required: str, dependency=None):
     """
     import bcrypt
     from app.auth.dependencies import require_scope
-    from app.config import Settings
     from app.db.session import get_session
     from app.models.api_key import ApiKey
     from fastapi import Depends, FastAPI
@@ -179,7 +179,7 @@ async def _key_request(scopes: list[str], required: str, dependency=None):
         )
         await s.commit()
 
-    settings = Settings(_env_file=None)
+    settings = make_settings()
     app_t = FastAPI()
 
     @app_t.get("/test")

@@ -24,8 +24,9 @@ from sqlmodel import col
 
 from tests.integration.api.test_calibration_page_api import _factory as _api_factory
 from tests.integration.api.test_calibration_page_api import _key, _printer, _type
-from tests.integration.api.test_sheet_code_panel_api import _factory, _margin, _printed
+from tests.integration.api.test_sheet_code_panel_api import _margin, _printed
 from tests.integration.api.test_sheet_print_api import running
+from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
 

@@ -26,11 +26,12 @@ from app.models.printer_status_cache import PrinterStatusCache
 from app.printer_backends.ipp.client import IppClient
 from app.printer_backends.snmp_helper import ObservedIdentity, PreflightStatus
 from app.services.event_bus import EventBus
-from app.services.hardware_identity import record_identity
+from app.services.hardware_identity import IdentityOutcome, record_identity
 from app.services.producers.ipp_status_producer import IppPrinterState, IppStatusProducer
 from app.services.producers.status_probe_producer import StatusProbeProducer
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
+from tests.helpers.narrow import present
 from tests.integration.api.test_printer_live_wiring import (  # noqa: F401  (fixture + helpers)
     ADMIN,
     URI,
@@ -70,10 +71,10 @@ class Sink:
     """The real ``record_identity`` behind the sink contract, remembering every outcome."""
 
     def __init__(self) -> None:
-        self.outcomes: list[str] = []
+        self.outcomes: list[IdentityOutcome] = []
         self.calls = 0
 
-    async def __call__(self, printer_id: UUID, observed: ObservedIdentity) -> str:
+    async def __call__(self, printer_id: UUID, observed: ObservedIdentity) -> IdentityOutcome:
         self.calls += 1
         outcome = await record_identity(
             printer_id, observed, datetime.now(UTC), session_factory=_eng.async_session
@@ -189,7 +190,7 @@ async def test_identity_query_failure_never_fails_probe(
         AsyncMock(return_value=OK),
     ):
         await _snmp_producer(printer_id, sink)._probe_once()
-    assert (await _cache(printer_id)).parsed["online"] is True
+    assert present((await _cache(printer_id)).parsed)["online"] is True
     assert sink.outcomes == ["none"]  # the observed identity was empty
     assert await _identity(printer_id) is None
 
@@ -208,7 +209,7 @@ async def test_identity_error_status_never_fails_probe(
         AsyncMock(return_value=OK),
     ):
         await _snmp_producer(printer_id, sink)._probe_once()
-    assert (await _cache(printer_id)).parsed["online"] is True
+    assert present((await _cache(printer_id)).parsed)["online"] is True
     assert sink.outcomes == ["none"]
     assert await _identity(printer_id) is None
 
@@ -284,7 +285,7 @@ async def test_a_failing_sink_never_fails_probe(printer_id: UUID) -> None:
     pre, ident = _snmp_patches(ObservedIdentity(SERIAL, None, None))
     with pre, ident:
         await _snmp_producer(printer_id, broken)._probe_once()
-    assert (await _cache(printer_id)).parsed["online"] is True
+    assert present((await _cache(printer_id)).parsed)["online"] is True
 
     fake = FakeIppPrinter(printer_uuid=PRINTER_UUID)
     producer = _ipp_producer(printer_id, fake, broken)
@@ -321,7 +322,7 @@ async def test_failed_probe_does_not_touch_identity(printer_id: UUID) -> None:
         await _snmp_producer(printer_id, sink)._probe_once()
     assert identity_query.await_count == 0  # not even asked
     assert sink.calls == calls
-    assert (await _cache(printer_id)).parsed["online"] is False
+    assert present((await _cache(printer_id)).parsed)["online"] is False
     after = await _identity(printer_id)
     assert after is not None and stored is not None
     assert after.hardware_id == SERIAL
@@ -330,9 +331,7 @@ async def test_failed_probe_does_not_touch_identity(printer_id: UUID) -> None:
     # IPP: an unreachable printer does not reach the sink either
     ipp_sink = Sink()
     producer = _ipp_producer(printer_id, FakeIppPrinter(printer_uuid=PRINTER_UUID), ipp_sink)
-    producer._client = IppClient(  # type: ignore[attr-defined]
-        FAKE_URI, transport=_Unreachable()
-    )
+    producer._client = IppClient(FAKE_URI, transport=_Unreachable())
     assert await producer.probe_once() is None
     assert ipp_sink.calls == 0
     await producer.stop()

@@ -22,6 +22,8 @@ from app.services import render_slots
 from app.services.readiness import _check_render_slots
 from app.sheets import print_service as sps
 
+from tests.helpers.settings import make_settings
+
 pytestmark = pytest.mark.anyio
 
 SHORT_S = 0.05  # the injected time limit
@@ -442,7 +444,7 @@ def test_the_render_timeout_setting_is_bounded(value: str, monkeypatch: pytest.M
 
     monkeypatch.setenv("LABELYARD_RENDER_TIMEOUT_S", value)
     with pytest.raises(pydantic.ValidationError, match="render_timeout_s"):
-        Settings(_env_file=None)  # type: ignore[call-arg]
+        make_settings()
 
 
 @pytest.mark.parametrize("value", ["0.5", "60", "600"])
@@ -450,7 +452,7 @@ def test_the_render_timeout_setting_accepts_sane_values(
     value: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LABELYARD_RENDER_TIMEOUT_S", value)
-    assert Settings(_env_file=None).render_timeout_s == float(value)  # type: ignore[call-arg]
+    assert make_settings().render_timeout_s == float(value)
 
 
 async def test_a_normal_render_is_unaffected() -> None:

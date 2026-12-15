@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+from typing import Any
 from unittest.mock import patch
 
 import httpx
@@ -194,7 +195,7 @@ async def test_lookup_reuses_http_client_across_calls() -> None:
     instances: list[httpx.AsyncClient] = []
     real_init = httpx.AsyncClient.__init__
 
-    def capturing_init(self: httpx.AsyncClient, *args: object, **kwargs: object) -> None:
+    def capturing_init(self: httpx.AsyncClient, *args: Any, **kwargs: Any) -> None:
         real_init(self, *args, **kwargs)
         instances.append(self)
 
@@ -307,7 +308,8 @@ async def _store_lookup(
 ) -> object:
     client = bound(SpoolmanPlugin)
     for key, value in (values or {}).items():
-        client._store._values[key] = value  # type: ignore[attr-defined]
+        assert client._store is not None
+        client._store._values[key] = value
     return await client.lookup("27")
 
 

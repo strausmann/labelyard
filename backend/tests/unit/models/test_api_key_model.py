@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from sqlalchemy import Boolean, DateTime, Integer, String
 
+from tests.helpers.tables import table_of
+
 
 def test_api_key_model_importable():
     from app.models.api_key import ApiKey
@@ -23,23 +25,23 @@ def test_api_key_table_name():
 def test_api_key_has_uuid_primary_key():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["id"]
+    col = table_of(ApiKey).columns["id"]
     assert col.primary_key is True
 
 
 def test_api_key_name_is_string_and_indexed():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["name"]
+    col = table_of(ApiKey).columns["name"]
     assert isinstance(col.type, String)
-    index_cols = {c.name for idx in ApiKey.__table__.indexes for c in idx.columns}
+    index_cols = {c.name for idx in table_of(ApiKey).indexes for c in idx.columns}
     assert "name" in index_cols
 
 
 def test_api_key_key_hash_is_string():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["key_hash"]
+    col = table_of(ApiKey).columns["key_hash"]
     assert isinstance(col.type, String)
     assert col.nullable is False
 
@@ -47,16 +49,16 @@ def test_api_key_key_hash_is_string():
 def test_api_key_key_prefix_is_string_and_indexed():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["key_prefix"]
+    col = table_of(ApiKey).columns["key_prefix"]
     assert isinstance(col.type, String)
-    index_cols = {c.name for idx in ApiKey.__table__.indexes for c in idx.columns}
+    index_cols = {c.name for idx in table_of(ApiKey).indexes for c in idx.columns}
     assert "key_prefix" in index_cols
 
 
 def test_api_key_scopes_is_json():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["scopes"]
+    col = table_of(ApiKey).columns["scopes"]
     assert "json" in type(col.type).__name__.lower()
     assert col.nullable is False
 
@@ -64,7 +66,7 @@ def test_api_key_scopes_is_json():
 def test_api_key_allowed_printer_ids_is_json():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["allowed_printer_ids"]
+    col = table_of(ApiKey).columns["allowed_printer_ids"]
     assert "json" in type(col.type).__name__.lower()
     assert col.nullable is False
 
@@ -72,21 +74,21 @@ def test_api_key_allowed_printer_ids_is_json():
 def test_api_key_rate_limit_is_integer():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["rate_limit_per_minute"]
+    col = table_of(ApiKey).columns["rate_limit_per_minute"]
     assert isinstance(col.type, Integer)
 
 
 def test_api_key_enabled_is_boolean():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["enabled"]
+    col = table_of(ApiKey).columns["enabled"]
     assert isinstance(col.type, Boolean)
 
 
 def test_api_key_created_at_timezone_aware():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["created_at"]
+    col = table_of(ApiKey).columns["created_at"]
     assert isinstance(col.type, DateTime)
     assert col.type.timezone is True
 
@@ -94,7 +96,7 @@ def test_api_key_created_at_timezone_aware():
 def test_api_key_last_used_at_nullable_datetime():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["last_used_at"]
+    col = table_of(ApiKey).columns["last_used_at"]
     assert isinstance(col.type, DateTime)
     assert col.nullable is True
 
@@ -102,7 +104,7 @@ def test_api_key_last_used_at_nullable_datetime():
 def test_api_key_last_used_ip_nullable_string():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["last_used_ip"]
+    col = table_of(ApiKey).columns["last_used_ip"]
     assert isinstance(col.type, String)
     assert col.nullable is True
 
@@ -110,7 +112,7 @@ def test_api_key_last_used_ip_nullable_string():
 def test_api_key_expires_at_nullable_datetime():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["expires_at"]
+    col = table_of(ApiKey).columns["expires_at"]
     assert isinstance(col.type, DateTime)
     assert col.nullable is True
 
@@ -118,7 +120,7 @@ def test_api_key_expires_at_nullable_datetime():
 def test_api_key_notes_nullable_string():
     from app.models.api_key import ApiKey
 
-    col = ApiKey.__table__.columns["notes"]
+    col = table_of(ApiKey).columns["notes"]
     assert isinstance(col.type, String)
     assert col.nullable is True
 
@@ -141,14 +143,14 @@ def test_api_key_default_values():
 def test_job_has_api_key_id_column():
     from app.models.job import Job
 
-    col = Job.__table__.columns["api_key_id"]
+    col = table_of(Job).columns["api_key_id"]
     assert col.nullable is True
 
 
 def test_job_has_source_ip_column():
     from app.models.job import Job
 
-    col = Job.__table__.columns["source_ip"]
+    col = table_of(Job).columns["source_ip"]
     assert isinstance(col.type, String)
     assert col.nullable is True
 

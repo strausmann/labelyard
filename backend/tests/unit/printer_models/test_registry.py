@@ -3,13 +3,19 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import pytest
 from app.models.tape import TapeSpec
+from app.printer_models.base import PrinterModel
 from app.printer_models.registry import ModelNotFoundError, ModelRegistry
 from app.services.status_block import StatusBlock
 from PIL import Image
+
+
+def _as_model(double: object) -> PrinterModel:
+    """A test double that carries only the metadata the registry reads, typed as the Protocol."""
+    return cast("PrinterModel", double)
 
 
 class FakePtModel:
@@ -41,14 +47,14 @@ class FakePtModel:
 
 
 def test_registry_register_and_find_by_pjl() -> None:
-    fake = FakePtModel()
+    fake = _as_model(FakePtModel())
     ModelRegistry.register(fake)
     pjl = "MFG:Brother;CMD:PJL;MDL:PT-P750W;CLS:PRINTER;"
     assert ModelRegistry.find_by_pjl(pjl) is fake
 
 
 def test_registry_find_by_snmp_oid_value() -> None:
-    fake = FakePtModel()
+    fake = _as_model(FakePtModel())
     ModelRegistry.register(fake)
     oid_value = "Brother PT-P750W"
     assert ModelRegistry.find_by_snmp_oid_value(oid_value) is fake
@@ -67,7 +73,7 @@ def test_registry_unknown_snmp_raises() -> None:
 
 
 def test_registry_all_returns_copy() -> None:
-    fake = FakePtModel()
+    fake = _as_model(FakePtModel())
     ModelRegistry.register(fake)
     snapshot = ModelRegistry.all()
     snapshot.clear()  # mutating the copy must not affect the registry
@@ -79,7 +85,7 @@ def test_register_rejects_empty_pjl_signature() -> None:
         pjl_signatures: ClassVar[list[str]] = [""]
 
     with pytest.raises(ValueError, match="empty PJL signature"):
-        ModelRegistry.register(BadModel())
+        ModelRegistry.register(_as_model(BadModel()))
 
 
 def test_register_rejects_empty_snmp_substring() -> None:
@@ -87,7 +93,7 @@ def test_register_rejects_empty_snmp_substring() -> None:
         snmp_model_oid_value_substr = ""
 
     with pytest.raises(ValueError, match="empty SNMP OID substring"):
-        ModelRegistry.register(BadModel())
+        ModelRegistry.register(_as_model(BadModel()))
 
 
 # ---------------------------------------------------------------------------
@@ -106,6 +112,9 @@ class _FakeDriver:
         self._backend = backend
 
 
+_FAKE_DRIVER = cast("type[PrinterModel]", _FakeDriver)  # same double, as the registry types it
+
+
 @pytest.fixture(autouse=True)
 def reset_registry():
     saved = list(ModelRegistry._models)
@@ -119,13 +128,13 @@ def reset_registry():
 
 
 def test_find_by_model_id_returns_class() -> None:
-    ModelRegistry.register(_FakeDriver)
+    ModelRegistry.register(_FAKE_DRIVER)
     cls = ModelRegistry.find_by_model_id("FAKE-001")
-    assert cls is _FakeDriver
+    assert cls is _FAKE_DRIVER
 
 
 def test_find_by_model_id_unknown_lists_available() -> None:
-    ModelRegistry.register(_FakeDriver)
+    ModelRegistry.register(_FAKE_DRIVER)
     with pytest.raises(ModelNotFoundError) as exc:
         ModelRegistry.find_by_model_id("PT-P750W")
     msg = str(exc.value)
@@ -159,4 +168,4 @@ def test_entry_point_discovery_registers_fake_plugin(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr("app.printer_models.registry.entry_points", fake_iter)
     ModelRegistry.ensure_discovered()
-    assert ModelRegistry.find_by_model_id("FAKE-001") is _FakeDriver
+    assert ModelRegistry.find_by_model_id("FAKE-001") is _FAKE_DRIVER

@@ -77,7 +77,7 @@ def _ctx(dev: Deviation | None = None) -> MarginContext:
     )
 
 
-def _choose(rule: MarginRule, *, hw: Margins | None = None, dev: Deviation | None = None, **kw):  # type: ignore[no-untyped-def]
+def _choose(rule: MarginRule, *, hw: Margins | None = None, dev: Deviation | None = None, **kw):
     return choose_margin_placement(
         L4736,
         hw=hw,
@@ -355,6 +355,7 @@ def _band_of_1_7(g: Geometry, hw: Margins, payload: str) -> tuple[str, bool] | N
         MIN_MARGIN_TEXT_HMM,
         MIN_MARGIN_TEXT_RUN_HMM,
         VERTICAL_BAND_LEAD_HMM,
+        MarginBand,
         band_length_hmm,
         margin_bands_hmm,
         margin_qr_allowed,
@@ -374,7 +375,7 @@ def _band_of_1_7(g: Geometry, hw: Margins, payload: str) -> tuple[str, bool] | N
     if any(qr.values()):
         qr = {b: q for b, q in qr.items() if q}
 
-    def deepest(bands: tuple[str, ...]) -> str | None:
+    def deepest(bands: tuple[MarginBand, ...]) -> MarginBand | None:
         best = None
         for b in bands:
             if b in qr and (best is None or usable[b] > usable[best]):
@@ -541,7 +542,7 @@ def _reprint_path(view: SheetView) -> tuple[Rect | None, Rect | None]:
     return _boxes(placement, None)
 
 
-def _boxes(placement, mark) -> tuple[Rect | None, Rect | None]:  # type: ignore[no-untyped-def]
+def _boxes(placement, mark) -> tuple[Rect | None, Rect | None]:
     mark_box = (
         None if mark is None else Rect(mark.x_hmm, 500, mark.width_hmm, 1530)  # top band, drawn
     )
@@ -604,7 +605,7 @@ _PATHS = {"plan": _plan_path, "retry": _retry_path, "reprint": _reprint_path}
         if p != "reprint" or s.startswith("code_")  # the reprint places only the code
     ],
 )
-def test_no_path_places_over_what_the_sheet_already_carries(path, scenario) -> None:  # type: ignore[no-untyped-def]
+def test_no_path_places_over_what_the_sheet_already_carries(path, scenario) -> None:
     """Every path that places a margin code or a feed mark on an existing sheet keeps the other
     element's box free (``printed_boxes``): printed and recorded, printed by 1.7.x (nothing
     recorded), or on its way on another job's stored page."""

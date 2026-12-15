@@ -66,6 +66,11 @@ class _Backend:
             raise self._error
         self.printed += 1
 
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
+
 
 async def _printer(session: AsyncSession) -> Printer:
     p = Printer(
@@ -194,8 +199,8 @@ async def test_worker_state_not_paused_means_not_paused(session) -> None:
         client = TestClient(_app(session, queue))
         assert client.get(f"/api/v1/printers/{printer.id}").json()["paused"] is True
 
-        queue.is_paused = lambda _id: False  # type: ignore[method-assign]
-        queue.pause_info = lambda _id: None  # type: ignore[method-assign]
+        queue.is_paused = lambda _id: False
+        queue.pause_info = lambda _id: None
         row = client.get(f"/api/v1/printers/{printer.id}").json()
         assert row["paused"] is False
         assert row["pause"] is None

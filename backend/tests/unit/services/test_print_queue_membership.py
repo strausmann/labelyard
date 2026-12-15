@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -117,7 +117,7 @@ class _WatchedEvent(asyncio.Event):
         self.waiting = asyncio.Event()
         self._spin_guard = spin_guard
 
-    async def wait(self) -> bool:
+    async def wait(self) -> Literal[True]:
         self.waits += 1
         self.waiting.set()
         if self.waits >= self._spin_guard:

@@ -21,6 +21,8 @@ from app.db.engine import _apply_pragmas
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from tests.helpers.settings import make_settings
+
 
 @pytest.fixture
 async def file_engine(tmp_path: Path):
@@ -62,9 +64,8 @@ def test_settings_default_database_url_has_aiosqlite_driver() -> None:
     async driver), which would cause "The asyncio extension requires an async
     driver" at runtime when engine.py creates the async engine from Settings.
     """
-    from app.config import Settings
 
-    s = Settings(_env_file=None)
+    s = make_settings()
     assert "+aiosqlite" in s.database_url, (
         f"Settings.database_url default {s.database_url!r} must contain '+aiosqlite'. "
         "create_async_engine requires an async driver specifier."
@@ -81,11 +82,10 @@ def test_settings_respects_labelyard_database_url_env(
     After the fix, Settings (LABELYARD_ prefix) is the single source of
     truth and must honour the correctly-prefixed env var.
     """
-    from app.config import Settings
 
     custom_url = f"sqlite+aiosqlite:///{tmp_path}/custom.db"
     monkeypatch.setenv("LABELYARD_DATABASE_URL", custom_url)
-    s = Settings(_env_file=None)
+    s = make_settings()
     assert s.database_url == custom_url
 
 
@@ -99,12 +99,11 @@ def test_label_hub_database_url_is_ignored(
     old var must have no effect. Settings uses env_prefix='LABELYARD_' and
     extra='ignore', so unknown prefixes are silently dropped.
     """
-    from app.config import Settings
 
     monkeypatch.setenv("LABEL_HUB_DATABASE_URL", "sqlite+aiosqlite:////tmp/old.db")
     # Do NOT set LABELYARD_DATABASE_URL so we get the default.
     monkeypatch.delenv("LABELYARD_DATABASE_URL", raising=False)
-    s = Settings(_env_file=None)
+    s = make_settings()
     # Must fall back to the default, not the old env var.
     assert "old.db" not in s.database_url, (
         "LABEL_HUB_DATABASE_URL must be ignored; only LABELYARD_DATABASE_URL is read."

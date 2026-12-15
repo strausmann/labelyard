@@ -34,7 +34,7 @@ from app.models.calibration_run import CalibrationRun
 from app.models.job import Job
 from app.models.printer import Printer
 from app.models.printer_tray import PrinterTray
-from app.page_render.pdf import PT_PER_MM
+from app.page_render.transform import PT_PER_MM
 from app.printer_backends.ipp.client import IppClient
 from app.services import page_jobs
 from app.services.job_store_sqlite import SQLiteJobStore
@@ -48,6 +48,7 @@ from app.sheets.geometry import Geometry
 from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 from tests.helpers import pdf_inspect as pi
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
@@ -177,6 +178,7 @@ class _Env:
     transport: _Timeouts
     factory: async_sessionmaker[AsyncSession]
     printer_id: UUID
+    runner: PageJobRunner
 
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t")
@@ -203,7 +205,9 @@ class _Env:
     async def run_row(self, job_id: str) -> CalibrationRun:
         async with self.factory() as s:
             row = (
-                await s.execute(select(CalibrationRun).where(CalibrationRun.job_id == UUID(job_id)))
+                await s.execute(
+                    select(CalibrationRun).where(col(CalibrationRun.job_id) == UUID(job_id))
+                )
             ).scalar_one()
         return row
 
@@ -219,7 +223,7 @@ class _Env:
                 await asyncio.sleep(0.02)
 
     def queue_runner_busy(self) -> bool:
-        return bool(self.runner._active)  # type: ignore[attr-defined]
+        return bool(self.runner._active)
 
 
 @pytest_asyncio.fixture

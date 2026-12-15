@@ -36,6 +36,7 @@ from app.services.print_queue import (
     TAPE_GROUP_SIZE,
     PrintQueue,
     RunStateError,
+    _PrinterLike,
 )
 from PIL import Image
 
@@ -90,7 +91,7 @@ def _img() -> Image.Image:
 
 
 async def _run(
-    printer: TapeRoll,
+    printer: _PrinterLike,
     n: int,
     store: MemoryJobStore | None = None,
     on_run_change: Callable[[UUID, UUID, str], None] | None = None,
@@ -1294,10 +1295,10 @@ async def test_double_reprint_and_double_confirm_each_act_once() -> None:
     queue, run_id, _, _ = await _run(printer, 60)
     try:
         await _until(lambda: queue.run_info(run_id).state == "awaiting_confirmation")  # type: ignore[union-attr]
-        results = await asyncio.gather(
+        confirmed = await asyncio.gather(
             queue.confirm_run(run_id), queue.confirm_run(run_id), return_exceptions=True
         )
-        assert sorted(type(r).__name__ for r in results) == ["RunInfo", "RunStateError"]
+        assert sorted(type(r).__name__ for r in confirmed) == ["RunInfo", "RunStateError"]
         await _until(lambda: queue.run_info(run_id) is None)
         await asyncio.sleep(0.1)
         assert printer.calls == [10] * 6
@@ -1382,12 +1383,12 @@ async def test_at_most_five_runs_wait_per_printer_the_oldest_is_discarded() -> N
                 slot=slot,
             )
             runs.append((run_id, ids))
-            await _until(
-                lambda r=run_id: (
-                    queue.run_info(r) is not None
-                    and queue.run_info(r).state == "awaiting_confirmation"
-                )
-            )  # type: ignore[misc,union-attr]
+
+            def is_held(r: UUID = run_id) -> bool:
+                info = queue.run_info(r)
+                return info is not None and info.state == "awaiting_confirmation"
+
+            await _until(is_held)
         held = [info.run_id for info in queue.held_runs(printer.id)]
         assert held == [r for r, _ in [*runs[:4], runs[5]]]  # the third key's first run gone
         oldest_label = runs[4][1][50]

@@ -20,7 +20,9 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from app.api.routes import inbox_print as route_module
+from app.auth.dependencies import charge_lookup_fan_out as dependencies_charge_lookup_fan_out
 from app.inbox.claims import LineRef, claim_lines
+from app.inbox.claims import finish_print as claims_finish_print
 from app.inbox.images import check_image
 from app.inbox.service import (
     InboxLimits,
@@ -45,6 +47,7 @@ from app.services.print_queue import TooManyQueuedRunsError
 from app.services.print_service import PrintService
 from fastapi import HTTPException
 from PIL import Image
+from sqlmodel import col
 
 from tests.integration.api.inbox_support import (
     FAKE_APP,
@@ -324,7 +327,7 @@ async def test_a_label_line_without_a_usable_content_type_is_422_not_a_500(
 
     item_id, version = await _park()
     async with engine_module.async_session() as s:  # a row no writer would produce
-        await s.execute(update(InboxItem).where(InboxItem.id == item_id).values(layout=layout))
+        await s.execute(update(InboxItem).where(col(InboxItem.id) == item_id).values(layout=layout))
         await s.commit()
     response = await rig.print([(item_id, version)])
     assert response.status_code == 422 and _code(response) == "invalid_request"
@@ -480,7 +483,7 @@ async def test_fresh_mode_lookups_are_charged_to_the_key(
     charge comes before the first lookup."""
     await _set_freshness(rig.hub, "fresh")
     charges: list[tuple[int, int]] = []
-    real = route_module.charge_lookup_fan_out
+    real = dependencies_charge_lookup_fan_out
 
     def spy(auth: Any, lookups: int) -> int:
         charges.append((lookups, len(rig.hub.plugin.calls)))
@@ -580,7 +583,7 @@ async def test_crash_after_the_queue_accepted_keeps_the_printed_line_and_never_l
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     printed = await _park("Printed")
-    real_finish = route_module.finish_print
+    real_finish = claims_finish_print
     finish = AsyncMock(side_effect=RuntimeError("db went away"))
     monkeypatch.setattr(route_module, "finish_print", finish)
     response = await rig.print([printed])

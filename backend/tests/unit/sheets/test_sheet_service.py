@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
-from app.services.event_bus import BusEvent
+from app.services.event_bus import BusEvent, EventBus
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
 from app.sheets.errors import (
@@ -36,6 +36,7 @@ from app.sheets.geometry import Geometry
 from app.sheets.sheet_service import MarkedCell
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 # 4 x 12 = 48 labels (L4736REV-like).
 G48 = Geometry(
@@ -80,10 +81,11 @@ async def l4736(session: AsyncSession) -> str:
     return "avery-l4736rev"
 
 
-class FakeBus:
+class FakeBus(EventBus):
     """Records what the service publishes; same surface as EventBus."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.events: list[tuple[str, BusEvent]] = []
         self._n = 0
 
@@ -109,7 +111,7 @@ async def _create(session: AsyncSession, key: str = "avery-l4736rev", **kw: Any)
 
 
 async def _add_cell(session: AsyncSession, code: str, cell: int, state: str, **kw: Any) -> None:
-    sheet = (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    sheet = (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
     session.add(SheetCell(sheet_id=sheet.id, cell_no=cell, state=state, **{"source": "hub", **kw}))
     await session.commit()
 

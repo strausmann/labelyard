@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
+from typing import cast
 from uuid import UUID, uuid4
 from uuid import uuid4 as _uuid4
 
@@ -33,11 +34,15 @@ from app.db.engine import _apply_pragmas
 from app.db.session import get_session
 from app.models.job import Job, JobState
 from app.models.printer import Printer
-from fastapi import FastAPI
+from app.schemas.job import JobRead
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
+
+# Routes called directly as functions never read their auth parameter.
+_NO_AUTH = cast("AuthContext", None)
 
 # ---------------------------------------------------------------------------
 # In-memory DB fixtures (same pattern as test_printers_routes.py)
@@ -495,11 +500,11 @@ async def test_list_jobs_direct_returns_all(session) -> None:
     j1 = await _make_job(session, printer.id, state=JobState.QUEUED.value)
     j2 = await _make_job(session, printer.id, state=JobState.DONE.value)
 
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    request = cast("Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())))
     result = await list_jobs(
-        request=request,  # type: ignore[arg-type]
+        request=request,
         session=session,
-        _auth=None,
+        _auth=_NO_AUTH,
         state=None,
         printer_id=None,
         since=None,
@@ -538,9 +543,12 @@ async def test_cancel_job_direct_returns_job_read(session) -> None:
     printer = await _make_printer(session)
     job = await _make_job(session, printer.id, state=JobState.QUEUED.value)
 
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))  # no print_queue
-    result = await cancel_job(request=request, job_id=job.id, session=session, _auth=None)
+    request = cast(
+        "Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    )  # no print_queue
+    result = await cancel_job(request=request, job_id=job.id, session=session, _auth=_NO_AUTH)
 
+    assert isinstance(result, JobRead)
     assert str(result.id) == str(job.id)
     assert result.state == JobState.CANCELLED.value
     assert result.finished_at is not None
@@ -558,7 +566,9 @@ async def test_retry_job_direct_returns_new_queued_job(session) -> None:
     original = await _make_job(session, printer.id, state=JobState.FAILED.value)
 
     fake_auth = AuthContext(source="api-key", scope="admin", api_key_id=_uuid4(), ip="127.0.0.1")
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))  # no print_queue
+    request = cast(
+        "Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    )  # no print_queue
     result = await retry_job(request=request, job_id=original.id, session=session, _auth=fake_auth)
 
     assert str(result.id) != str(original.id)

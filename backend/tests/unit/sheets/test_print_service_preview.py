@@ -43,12 +43,14 @@ from app.services.errors import (
     IntegrationNotConfiguredError,
     LookupTooBroadError,
 )
-from app.services.lookup_service import LookupFailedError, UnknownAppError
+from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
 from app.services.producers.ipp_status_producer import _empty_summary, _offline_record
+from app.services.spool_label.draw import render_spool_label as draw_render_spool_label
 from app.sheets import cell_render, print_service
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
 from app.sheets.cell_render import DEFAULT_CELL_RENDERER, content_box
+from app.sheets.cell_render import build_qr_preview as cell_render_build_qr_preview
 from app.sheets.errors import (
     InsufficientCellsError,
     ItemContentMismatchError,
@@ -60,13 +62,18 @@ from app.sheets.errors import (
     TrayUnknownError,
 )
 from app.sheets.geometry import Geometry
+from app.sheets.planner import plan as planner_plan
 from app.sheets.print_service import ItemHint, resolve_items
 from app.sheets.printer_facts import load_printer_facts
 from app.sheets.sheet_page import FeedMarkPayload, MarginIdPayload
+from app.sheets.sheet_page import render_preview_png as sheet_page_render_preview_png
 from app.sheets.sheet_service import MarkedCell
 from PIL import Image
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
+
+from tests.helpers.narrow import present
 
 G48 = Geometry("A4", 21000, 29700, 4570, 2120, 4, 12, 4850, 2120, 2150, 840, None, "rectangle")
 G_SMALL = Geometry("A4", 21000, 29700, 2540, 1000, 7, 27, 2790, 1000, 1350, 860, 150, "rectangle")
@@ -78,7 +85,7 @@ KEY_SMALL_QR = "small-with-qr"  # the same 25.4 x 10 mm geometry, QR from the de
 # ---------------------------------------------------------------------------- doubles
 
 
-class FakeLookup:
+class FakeLookup(AppLookupService):
     """Stands in for ``AppLookupService``; remembers the highest number of calls in flight."""
 
     def __init__(
@@ -263,7 +270,7 @@ class Spy:
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[dict[str, Any]] = []
-        original = print_service.render_preview_png
+        original = sheet_page_render_preview_png
 
         def wrapper(geometry: Geometry, cells: Any, margin: Any, **kw: Any) -> bytes:
             self.calls.append({"geometry": geometry, "cells": cells, "margin": margin, **kw})
@@ -338,7 +345,7 @@ async def test_preview_page_lists_every_cell_with_state_and_purpose(
 ) -> None:
     printer = await make_printer(session, record())
     code = await make_sheet(session, used=1)
-    sheet = (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    sheet = (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
     now = datetime.now(UTC)
     for n, state in ((2, "reserved"), (3, "unconfirmed")):
         session.add(
@@ -462,7 +469,7 @@ async def test_preview_draws_a_placeholder_for_a_qr_too_fine_for_150_dpi(
     left, top = px(box.x), px(box.y)
     img = png_of(out.pages[0]).convert("L")
     square = img.crop((left, top, left + edge, top + edge))
-    dark = sum(1 for v in square.getdata() if v == 0)
+    dark = square.histogram()[0]
     assert 0.05 * edge * edge < dark < 0.6 * edge * edge
 
 
@@ -526,7 +533,7 @@ async def test_preview_has_no_side_effects(session: AsyncSession) -> None:
 async def _printed_before(
     s: AsyncSession, code: str, cell: int, state: str, ref: str, source: str = "grocy"
 ) -> datetime:
-    sheet = (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
     when = datetime(2026, 11, 1, 12, 30, tzinfo=UTC)
     s.add(
         SheetCell(
@@ -965,7 +972,7 @@ async def test_resolve_items_raw_and_lookup() -> None:
     lookup = FakeLookup()
     items = [raw(0, purpose="Shelf label", source="shelf", ref="r-0"), grocy(42)]
 
-    out = await resolve_items(items, lookup)  # type: ignore[arg-type]
+    out = await resolve_items(items, lookup)
 
     assert out[0].label.source_app == "manual" and out[0].label.title == "Item 0"
     assert (out[0].meta.source, out[0].meta.purpose, out[0].meta.ref) == (
@@ -996,7 +1003,7 @@ async def test_resolve_items_default_source_and_purpose_chain() -> None:
         ),
     ]
 
-    out = await resolve_items(items, FakeLookup())  # type: ignore[arg-type]
+    out = await resolve_items(items, FakeLookup())
 
     assert [m.meta.source for m in out] == ["api", "api", "api"]
     assert [m.meta.purpose for m in out] == ["Item 0", "ONLY-ID", "Label"]
@@ -1006,7 +1013,7 @@ async def test_resolve_items_default_source_and_purpose_chain() -> None:
 async def test_resolve_items_cleans_an_explicit_purpose() -> None:
     items = [raw(0, purpose="Two\x07 ‮parts\n here")]
 
-    out = await resolve_items(items, FakeLookup())  # type: ignore[arg-type]
+    out = await resolve_items(items, FakeLookup())
 
     assert out[0].meta.purpose == "Two parts here"
 
@@ -1019,7 +1026,7 @@ async def test_resolve_items_cuts_a_long_default_purpose_instead_of_refusing() -
 
     items = [raw(0, title="T" * 512), grocy(1)]
 
-    out = await resolve_items(items, LongTitle())  # type: ignore[arg-type]
+    out = await resolve_items(items, LongTitle())
 
     assert [o.meta.purpose for o in out] == ["T" * 120, "T" * 120]
 
@@ -1027,7 +1034,7 @@ async def test_resolve_items_cuts_a_long_default_purpose_instead_of_refusing() -
 async def test_resolve_items_runs_at_most_eight_lookups_at_once() -> None:
     lookup = FakeLookup(default_delay=0.02)
 
-    out = await resolve_items([grocy(i) for i in range(40)], lookup)  # type: ignore[arg-type]
+    out = await resolve_items([grocy(i) for i in range(40)], lookup)
 
     assert len(out) == 40
     assert 2 <= lookup.max_in_flight <= 8
@@ -1042,7 +1049,7 @@ async def test_resolve_items_reports_the_lowest_failing_index() -> None:
     )
 
     with pytest.raises(ItemLookupFailedError) as err:
-        await resolve_items([grocy(i) for i in range(30)], lookup)  # type: ignore[arg-type]
+        await resolve_items([grocy(i) for i in range(30)], lookup)
 
     assert err.value.detail == {"item_index": 3}
 
@@ -1052,7 +1059,7 @@ async def test_resolve_items_hands_the_candidates_of_an_ambiguous_item_to_the_cl
         "secret-host.example.invalid", candidates=[{"id": 4, "name": "SH-1"}], total=3
     )
     with pytest.raises(ItemLookupFailedError) as err:
-        await resolve_items([grocy(5)], FakeLookup(fail={"5": error}))  # type: ignore[arg-type]
+        await resolve_items([grocy(5)], FakeLookup(fail={"5": error}))
     assert err.value.status == 409
     assert err.value.detail == {
         "item_index": 0,
@@ -1098,10 +1105,11 @@ async def test_resolve_items_carries_status_and_code_of_the_underlying_error(
     lookup = FakeLookup(fail={"5": exc})
 
     with pytest.raises(ItemLookupFailedError) as err:
-        await resolve_items([grocy(i) for i in range(8)], lookup)  # type: ignore[arg-type]
+        await resolve_items([grocy(i) for i in range(8)], lookup)
 
     assert (err.value.status, err.value.error_code) == (status, code)
-    assert err.value.detail["item_index"] == 5  # a refused lookup adds its own fields beside it
+    # a refused lookup adds its own fields beside it
+    assert present(err.value.detail)["item_index"] == 5
     assert "secret-host" not in err.value.message  # fixed text, never the upstream's
 
 
@@ -1109,13 +1117,13 @@ async def test_resolve_items_unexpected_error_is_not_swallowed() -> None:
     lookup = FakeLookup(fail={"1": RuntimeError("bug")})
 
     with pytest.raises(RuntimeError):
-        await resolve_items([grocy(0), grocy(1)], lookup)  # type: ignore[arg-type]
+        await resolve_items([grocy(0), grocy(1)], lookup)
 
 
 async def test_identical_lookups_run_once_and_fan_out() -> None:
     lookup = FakeLookup()
 
-    out = await resolve_items([grocy(42) for _ in range(40)], lookup)  # type: ignore[arg-type]
+    out = await resolve_items([grocy(42) for _ in range(40)], lookup)
 
     assert lookup.calls == [("grocy", "42")]
     assert [o.label.primary_id for o in out] == ["G-42"] * 40
@@ -1130,7 +1138,7 @@ async def test_deduplicated_lookups_still_report_the_lowest_failing_index() -> N
     items = [grocy(1), grocy(4), grocy(9), grocy(4), grocy(9)]
 
     with pytest.raises(ItemLookupFailedError) as err:
-        await resolve_items(items, lookup)  # type: ignore[arg-type]
+        await resolve_items(items, lookup)
 
     assert err.value.detail == {"item_index": 1}
     assert sorted(lookup.calls) == [("grocy", "1"), ("grocy", "4"), ("grocy", "9")]
@@ -1250,7 +1258,7 @@ def test_the_placeholder_hatch_stays_inside_the_qr_square() -> None:
 
     outside = (100, 0, 300, 100)
     assert list(image.crop(outside).getdata()) == list(before.crop(outside).getdata())
-    assert sum(1 for v in image.crop((0, 0, 100, 100)).getdata() if v == 0) > 300  # hatched
+    assert image.crop((0, 0, 100, 100)).histogram()[0] > 300  # hatched
 
 
 async def test_a_lookup_qr_payload_over_512_characters_is_refused_with_its_index() -> None:
@@ -1262,7 +1270,7 @@ async def test_a_lookup_qr_payload_over_512_characters_is_refused_with_its_index
             return label
 
     with pytest.raises(ItemContentMismatchError) as err:
-        await resolve_items([grocy(1), grocy(2)], LongPayload())  # type: ignore[arg-type]
+        await resolve_items([grocy(1), grocy(2)], LongPayload())
 
     assert err.value.detail == {"item_index": 1, "missing_fields": ["qr_payload"]}
 
@@ -1371,7 +1379,7 @@ async def test_a_lookup_result_is_cut_to_the_caps_of_a_raw_item() -> None:
     """R10-6: a hostile Grocy, Spoolman or Snipe-IT could return megabytes that were stored
     whole in the job row and served to every read key. The caps of a raw item apply: 512 per
     text, 10 secondary lines, 100 listing rows."""
-    (item,) = await resolve_items([grocy(1, ContentType.QR_WITH_LISTING)], _HostileLookup())  # type: ignore[arg-type]
+    (item,) = await resolve_items([grocy(1, ContentType.QR_WITH_LISTING)], _HostileLookup())
 
     label = item.label
     assert label.title is not None and len(label.title) == 512
@@ -1393,13 +1401,13 @@ async def test_a_lookup_listing_qr_payload_over_512_characters_is_refused_with_i
             return label.model_copy(update={"items": (row,)})
 
     with pytest.raises(ItemContentMismatchError) as err:
-        await resolve_items([grocy(1), grocy(2)], LongRowPayload())  # type: ignore[arg-type]
+        await resolve_items([grocy(1), grocy(2)], LongRowPayload())
 
     assert err.value.detail == {"item_index": 0, "missing_fields": ["qr_payload"]}
 
 
 async def test_a_lookup_result_within_the_caps_is_stored_unchanged() -> None:
-    (item,) = await resolve_items([grocy(1)], FakeLookup())  # type: ignore[arg-type]
+    (item,) = await resolve_items([grocy(1)], FakeLookup())
 
     assert item.label == LabelData(
         source_app="grocy",
@@ -1415,7 +1423,7 @@ async def test_the_page_bound_is_checked_before_anything_is_read_or_planned(
     """R10-5: a plan has one page per placement, so a refused 50-page request must not cost
     the plan (about a second of CPU) nor a database read."""
     planned: list[int] = []
-    real_plan = print_service.plan
+    real_plan = planner_plan
 
     def counting(*args: Any, **kwargs: Any) -> Any:
         planned.append(1)
@@ -1433,7 +1441,7 @@ async def test_the_page_bound_is_checked_before_anything_is_read_or_planned(
             NoSessions(),  # type: ignore[arg-type]
             printer=printer,
             request=req([raw(i) for i in range(50)], [fresh(count=1) for _ in range(50)]),
-            lookup=FakeLookup(),  # type: ignore[arg-type]
+            lookup=FakeLookup(),
             renderer=DEFAULT_CELL_RENDERER,
             language="en",
         )
@@ -1449,7 +1457,7 @@ async def test_the_plan_runs_off_the_event_loop(
 
     loop_thread = threading.get_ident()
     seen: list[int] = []
-    real_plan = print_service.plan
+    real_plan = planner_plan
 
     def recording(*args: Any, **kwargs: Any) -> Any:
         seen.append(threading.get_ident())
@@ -1473,7 +1481,7 @@ async def test_a_dense_qr_is_a_placeholder_in_the_preview_and_builds_no_symbol(
     check; the preview draws the hatched placeholder and does not build it. The job still
     prints the real symbol."""
     built: list[str] = []
-    real = print_service.build_qr_preview
+    real = cell_render_build_qr_preview
 
     def counting(payload: str, *args: Any, **kwargs: Any) -> Any:
         built.append(payload)
@@ -1572,7 +1580,7 @@ def test_swatch_preview_draws_no_placeholder(monkeypatch: pytest.MonkeyPatch) ->
 def test_swatch_preview_never_lays_out_at_150_dpi(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     dpis: list[int] = []
-    original = cell_render.render_spool_label
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         dpis.append(args[5])  # render_spool_label(swatch, payload, kind, w, h, dpi, ...)
@@ -1588,7 +1596,7 @@ def test_swatch_preview_never_lays_out_at_150_dpi(monkeypatch: pytest.MonkeyPatc
 def test_swatch_preview_uses_the_jobs_mask(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     masks: list[Any] = []
-    original = cell_render.render_spool_label
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         masks.append(kw.get("qr_mask"))
@@ -1614,7 +1622,7 @@ def test_downscale_target_is_the_box_at_preview_dpi(render_dpi: int) -> None:
 def test_preview_cache_reuses_cells(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     calls: list[int] = []
-    original = cell_render.render_spool_label
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         calls.append(args[5])

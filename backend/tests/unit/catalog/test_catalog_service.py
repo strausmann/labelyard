@@ -18,11 +18,13 @@ import pytest_asyncio
 from app.catalog import loader
 from app.catalog import service as cs
 from app.catalog.upgrade import CATALOG_ACTOR, is_locally_edited, provenance_inputs
+from app.catalog.upgrade import is_locally_edited as upgrade_is_locally_edited
 from app.models.app_setting import AppSetting
 from app.models.backing_design import BackingDesign
 from app.models.rules import IntegrationPrintDefault
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
 from app.repositories import sheet_types as repo
+from app.repositories import sheet_types as repositories_sheet_types
 from app.settings_store.registry import (
     GROCY_LABEL_DEFAULT_SHEET_TYPE_KEY,
     grocy_label_sheet_type_key,
@@ -245,7 +247,7 @@ async def test_suggest_prefix_gives_up_after_its_range(
     async def taken(_session: Any, _prefix: str) -> object:
         return object()
 
-    monkeypatch.setattr(cs.repo, "get_by_prefix", taken)
+    monkeypatch.setattr(repositories_sheet_types, "get_by_prefix", taken)
     assert await cs.suggest_prefix(session, "ABC") is None
 
 
@@ -541,7 +543,7 @@ async def test_a_co_update_that_would_leave_a_sharing_type_edited_is_rolled_back
     moved = _moved_design()
     _offer(monkeypatch, K6121, 2, backing_design=moved)
     _offer(monkeypatch, K3490, 2, backing_design=moved)
-    real = cs.is_locally_edited
+    real = upgrade_is_locally_edited
 
     def edited_after(t: Any, current: Any, design: Any, preset: Any = None) -> bool:
         if t.key == K3490 and t.catalog_revision == 2:

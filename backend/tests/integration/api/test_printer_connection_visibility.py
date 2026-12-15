@@ -28,6 +28,7 @@ from app.services.snmp_secret import default_box, seal_community
 from httpx import ASGITransport, AsyncClient
 from pysnmp.error import PySnmpError
 
+from tests.helpers.modules import rebind
 from tests.integration.api.test_auth_session import _factory, _insert_key
 from tests.integration.api.test_events_v1 import Stream, _connected, _key_header
 
@@ -70,7 +71,7 @@ async def hub(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
     )
     from app.main import create_app
 
-    _session_module.async_session = _engine_module.async_session
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     monkeypatch.setattr("app.services.printer_runtime.query_model_pjl", AsyncMock(return_value=PJL))
@@ -170,7 +171,7 @@ async def _failed_tape_job(hub: Hub, monkeypatch: pytest.MonkeyPatch, exc: Excep
     The key may read and print, so it sees its own failed job on ``/jobs`` and ``/queue``.
     """
     from app.printer_backends.mock_backend import MockPrinterBackend
-    from app.printer_backends.ptouch_backend import _ptouch_errors
+    from app.printer_backends.ptouch_raw import _ptouch_errors
 
     async def print_fails(self: Any, *_a: Any, **_kw: Any) -> None:
         # The ptouch backend wraps the library's errors like this; other errors pass through.

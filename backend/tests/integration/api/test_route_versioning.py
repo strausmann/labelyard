@@ -17,6 +17,7 @@ import pytest
 from app.config import get_settings
 from httpx import AsyncClient
 
+from tests.helpers.narrow import present
 from tests.helpers.routes import iter_routes
 from tests.helpers.spa import INDEX_HTML
 
@@ -41,7 +42,7 @@ def _walk(spa: AsyncClient) -> list[tuple[str, str]]:
     """``(path, methods)`` for every route of the real app, routers flattened."""
     inner = spa.app._app  # type: ignore[attr-defined]
     return [
-        (str(route.path), ",".join(sorted(getattr(route, "methods", None) or [])))
+        (str(getattr(route, "path", "")), ",".join(sorted(getattr(route, "methods", None) or [])))
         for route in iter_routes(inner.routes)
     ]
 
@@ -94,7 +95,7 @@ async def test_bootstrap_session_creates_first_key_on_v1_path(
     resp = await spa.post(
         "/api/v1/admin/api-keys",
         json={"name": "first-admin", "scopes": ["admin"], "expires_at": future},
-        headers={"X-CSRF-Token": spa.cookies.get("lph_csrf")},
+        headers={"X-CSRF-Token": present(spa.cookies.get("lph_csrf"))},
     )
     assert resp.status_code == 201, resp.text
 

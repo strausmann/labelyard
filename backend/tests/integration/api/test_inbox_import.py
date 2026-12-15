@@ -25,7 +25,9 @@ from app.services.errors import (
     LookupTooBroadError,
 )
 from app.services.lookup_service import LookupFailedError
+from sqlmodel import col
 
+from tests.helpers.narrow import present
 from tests.integration.api.inbox_support import FAKE_APP, all_items, count, item, revision
 
 # Reads the frontend app constants (outside backend/), so it runs only in the repo-guard job.
@@ -95,8 +97,10 @@ async def test_failed_lookup_imports_a_name_only_line(inbox_hub, failure: Except
     assert (result["outcome"], result["snapshot_complete"]) == ("parked", False)
     [stored] = await all_items()
     assert stored.snapshot_complete is False
-    assert stored.snapshot["title"] == "Kept name"  # the name only: no code, no listing
+    assert present(stored.snapshot)["title"] == "Kept name"  # the name only: no code, no listing
+    assert stored.snapshot is not None
     assert not stored.snapshot.get("qr_payload")
+    assert stored.snapshot is not None
     assert not stored.snapshot.get("items")
     assert (stored.source_app, stored.item_ref, stored.refreshable) == (FAKE_APP, "17", True)
     assert UPSTREAM_SECRET not in response.text
@@ -284,7 +288,9 @@ async def _key_id(name: str) -> str:
     from sqlalchemy import select
 
     async with engine_module.async_session() as s:
-        return str((await s.execute(select(ApiKey.id).where(ApiKey.name == name))).scalar_one())  # type: ignore[arg-type]
+        return str(
+            (await s.execute(select(col(ApiKey.id)).where(col(ApiKey.name) == name))).scalar_one()
+        )
 
 
 async def test_an_import_cannot_touch_the_add_routes_records(inbox_hub) -> None:

@@ -15,6 +15,8 @@ from app.models.printer_state import PrinterState
 from app.models.printer_status_cache import PrinterStatusCache
 from sqlalchemy import DateTime
 
+from tests.helpers.tables import table_of
+
 
 @pytest.mark.parametrize(
     "model,columns",
@@ -28,7 +30,7 @@ from sqlalchemy import DateTime
 )
 def test_datetime_columns_are_timezone_aware(model, columns):
     for col_name in columns:
-        col = model.__table__.columns[col_name]
+        col = table_of(model).columns[col_name]
         assert isinstance(col.type, DateTime), f"{model.__name__}.{col_name} is not DateTime"
         assert col.type.timezone is True, (
             f"{model.__name__}.{col_name} must be DateTime(timezone=True)"

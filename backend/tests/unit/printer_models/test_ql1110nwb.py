@@ -54,10 +54,10 @@ def test_ql1110nwb_declares_its_metadata() -> None:
     driver = ModelRegistry.find_by_model_id(QL1110)
     assert driver.pjl_signatures == [QL1110]
     assert driver.snmp_model_oid_value_substr == QL1110
-    assert driver.untested is True  # type: ignore[attr-defined]  # no print on hardware yet
-    assert driver.has_cutter is True  # type: ignore[attr-defined]
-    assert driver.two_color is False  # type: ignore[attr-defined]  # brother_ql: two_color=False
-    spec = driver.supported_tapes[-1]  # type: ignore[attr-defined]
+    assert driver.untested is True  # no print on hardware yet
+    assert driver.has_cutter is True
+    assert driver.two_color is False  # brother_ql: two_color=False
+    spec = driver.supported_tapes[-1]
     assert spec.width_mm == 102
     assert spec.media_type is MediaType.CONTINUOUS_LENGTH_TAPE
     assert spec.print_area_pins == spec.print_area_dots == 1164

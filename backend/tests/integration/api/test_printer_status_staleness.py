@@ -24,7 +24,7 @@ from app.services.sse_snapshot import build_snapshot
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FailingTransport, FakeIppPrinter
-from tests.helpers.fake_printer_runtime import FakeRuntime
+from tests.helpers.fake_printer_runtime import FakeRuntime, as_runtime
 
 TAPE_PARSED = {
     "online": True,
@@ -249,7 +249,7 @@ async def test_snapshot_omits_unpolled_status(api) -> None:
     pid = await _printer(factory)
     await _cache_row(factory, pid, age_s=5)
     async with factory() as s:
-        frames = await build_snapshot(s, pid, runtime=FakeRuntime(set()))
+        frames = await build_snapshot(s, pid, runtime=as_runtime(FakeRuntime(set())))
     assert [f["type"] for f in frames] == ["printer.status"]
     assert frames[0]["data"]["online"] is None
 

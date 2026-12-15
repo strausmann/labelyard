@@ -9,6 +9,7 @@ import math
 import os
 import shutil
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict
 from itertools import pairwise
 
@@ -23,8 +24,8 @@ from app.calibration.layout import (
     scale_segments,
 )
 from app.calibration.page import render_calibration_page
-from app.page_render.pdf import PT_PER_MM, _register_font, resolve_font_path
-from app.page_render.transform import Deviation, correction_pdf_matrix
+from app.page_render.pdf import _register_font, resolve_font_path
+from app.page_render.transform import PT_PER_MM, Deviation, correction_pdf_matrix
 from app.services.page_jobs import CalibrationSnapshot, PagePayload
 from app.sheets.errors import CalibrationTypeUnsuitableError
 from app.sheets.geometry import Geometry
@@ -265,7 +266,9 @@ def test_a_corner_is_checked_against_the_ticks_of_its_own_crossing_only(
     sizes: list[int] = []
     real = lay._corner_mark
 
-    def recording(*args: object, ticks: list[tuple[float, float, float, float]] = (), **kw: object):  # type: ignore[no-untyped-def]
+    def recording(
+        *args: object, ticks: Sequence[tuple[float, float, float, float]] = (), **kw: object
+    ):
         sizes.append(len(ticks))
         return real(*args, ticks=ticks, **kw)  # type: ignore[arg-type]
 

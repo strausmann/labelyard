@@ -41,7 +41,7 @@ def test_input_is_not_mutated() -> None:
     redact_secrets(payload)
 
     # Original muss unberührt sein
-    snmp = payload["connection"]  # type: ignore[index]
+    snmp = payload["connection"]
     assert snmp["snmp"]["community"] == original_community  # type: ignore[index]
 
 

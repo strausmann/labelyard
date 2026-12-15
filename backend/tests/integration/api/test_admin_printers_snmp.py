@@ -29,8 +29,10 @@ from app.models.api_key import ApiKey
 from app.models.printer import Printer, PrinterAudit
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.security.secret_box import SecretBox, UndecryptableSecret, secret_box_from_settings
+from app.security.secret_box import secret_box_from_settings as secret_box_secret_box_from_settings
 from app.services.snmp_secret import open_community, seal_community
 from sqlalchemy import select, text
+from sqlmodel import col
 
 from tests.integration.api import test_printer_live_wiring as _live_wiring
 from tests.integration.api.test_printer_live_wiring import Live
@@ -127,7 +129,7 @@ async def _insert_printer(
 
 async def _stored_connection(printer_id: UUID) -> dict[str, Any]:
     async with _factory()() as s:
-        row = (await s.execute(select(Printer).where(Printer.id == printer_id))).scalar_one()
+        row = (await s.execute(select(Printer).where(col(Printer.id) == printer_id))).scalar_one()
         return dict(row.connection or {})
 
 
@@ -302,7 +304,11 @@ async def test_audit_trail_still_redacts(api_client_with_seed) -> None:
     assert resp.status_code == 200, resp.text
     async with _factory()() as s:
         audit = (
-            (await s.execute(select(PrinterAudit).where(PrinterAudit.printer_id == printer.id)))
+            (
+                await s.execute(
+                    select(PrinterAudit).where(col(PrinterAudit.printer_id) == printer.id)
+                )
+            )
             .scalars()
             .all()
         )
@@ -506,7 +512,7 @@ async def _created_then_key_changed(live: Live, slug: str) -> UUID:
     assert resp.status_code == 201, resp.text
     pid = UUID(resp.json()["id"])
     async with _factory()() as s:
-        row = (await s.execute(select(Printer).where(Printer.id == pid))).scalar_one()
+        row = (await s.execute(select(Printer).where(col(Printer.id) == pid))).scalar_one()
         connection = dict(row.connection or {})
         connection["snmp"] = {
             "discover": True,
@@ -567,7 +573,7 @@ async def test_a_printer_list_builds_one_secret_box(api_client_with_seed, monkey
         await _insert_printer()
     headers = await _key(["admin"])
     built: list[int] = []
-    real = snmp_secret_module.secret_box_from_settings
+    real = secret_box_secret_box_from_settings
 
     def counting(settings: Any) -> SecretBox:
         built.append(1)

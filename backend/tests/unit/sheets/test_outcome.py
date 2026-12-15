@@ -19,6 +19,7 @@ from app.sheets import type_service as ts
 from app.sheets.outcome import SheetCellsOutcome, sweep_orphan_reservations
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 from tests.unit.sheets.test_reservation import G48 as GEOMETRY
 from tests.unit.sheets.test_reservation import (
@@ -43,7 +44,7 @@ async def session(async_session_factory: Factory) -> AsyncIterator[AsyncSession]
 async def read_cells(factory: Factory) -> list[SheetCell]:
     async with factory() as s:
         return list(
-            (await s.execute(select(SheetCell).order_by(SheetCell.cell_no))).scalars().all()
+            (await s.execute(select(SheetCell).order_by(col(SheetCell.cell_no)))).scalars().all()
         )
 
 
@@ -94,7 +95,7 @@ async def test_completed_marks_used(session: AsyncSession, async_session_factory
     code = await make_sheet(session, used=17)
     (page,) = await do_reserve(session, [existing(code)], 9)
     bus = FakeBus()
-    handler = SheetCellsOutcome(async_session_factory, bus)  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, bus)
 
     await handler.on_completed(page.job_id)
 
@@ -114,7 +115,7 @@ async def test_clean_failure_frees(session: AsyncSession, async_session_factory:
     code = await make_sheet(session, used=17)
     (page,) = await do_reserve(session, [existing(code)], 9)
     bus = FakeBus()
-    handler = SheetCellsOutcome(async_session_factory, bus)  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, bus)
 
     await handler.on_ended(page.job_id, state="failed", started=False, error_code="ipp_aborted")
 
@@ -142,7 +143,7 @@ async def test_started_failure_unconfirmed(
     code = await make_sheet(session, used=17)
     (page,) = await do_reserve(session, [existing(code)], 9)
     bus = FakeBus()
-    handler = SheetCellsOutcome(async_session_factory, bus)  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, bus)
     last_used = (await read_sheet(async_session_factory)).last_used_at  # the 17 hand marks
 
     await handler.on_ended(page.job_id, state="failed", started=True, error_code="interrupted")
@@ -185,7 +186,7 @@ async def test_on_started_changes_nothing(
     code = await make_sheet(session)
     (page,) = await do_reserve(session, [existing(code)], 4)
     bus = FakeBus()
-    handler = SheetCellsOutcome(async_session_factory, bus)  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, bus)
 
     await handler.on_started(page.job_id)
 
@@ -198,7 +199,7 @@ async def test_idempotent(session: AsyncSession, async_session_factory: Factory,
     code = await make_sheet(session)
     (page,) = await do_reserve(session, [existing(code)], 5)
     bus = FakeBus()
-    handler = SheetCellsOutcome(async_session_factory, bus)  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, bus)
 
     async def fire() -> None:
         if call == "completed":
@@ -256,7 +257,7 @@ async def test_failing_bus_does_not_hide_the_commit(
 
     code = await make_sheet(session)
     (page,) = await do_reserve(session, [existing(code)], 2)
-    handler = SheetCellsOutcome(async_session_factory, BrokenBus())  # type: ignore[arg-type]
+    handler = SheetCellsOutcome(async_session_factory, BrokenBus())
 
     await handler.on_completed(page.job_id)
 
@@ -487,7 +488,7 @@ async def test_sweep_orphan_reservations(
     world = await sweep_world(session, async_session_factory)
     bus = FakeBus()
 
-    report = await sweep_orphan_reservations(async_session_factory, bus=bus)  # type: ignore[arg-type]
+    report = await sweep_orphan_reservations(async_session_factory, bus=bus)
 
     got = states(await read_cells(async_session_factory))
     expected = {
@@ -529,7 +530,7 @@ async def test_sweep_is_idempotent(session: AsyncSession, async_session_factory:
     before = states(await read_cells(async_session_factory))
     bus = FakeBus()
 
-    report = await sweep_orphan_reservations(async_session_factory, bus=bus)  # type: ignore[arg-type]
+    report = await sweep_orphan_reservations(async_session_factory, bus=bus)
 
     assert states(await read_cells(async_session_factory)) == before
     assert (report.used, report.unconfirmed, report.freed) == (0, 0, 0)
@@ -637,7 +638,7 @@ async def test_retention_keeps_a_job_with_reserved_cells(
 
     assert deleted == 1
     async with async_session_factory() as s:
-        ids = set((await s.execute(select(Job.id))).scalars().all())
+        ids = set((await s.execute(select(col(Job.id)))).scalars().all())
     assert ids == {page.job_id}
 
 

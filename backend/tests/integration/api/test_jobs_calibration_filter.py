@@ -44,7 +44,7 @@ SNAP_SECOND = {"method": "manual", "dx_hmm": -41, "dy_hmm": 66, "sx_ppm": 1_000_
 T0 = datetime(2026, 6, 1, 8, 0, tzinfo=UTC)
 
 
-def _factory():  # type: ignore[no-untyped-def]
+def _factory():
     import app.db.engine as _engine_module
 
     return _engine_module.async_session

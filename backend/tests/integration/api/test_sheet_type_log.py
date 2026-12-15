@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -57,7 +58,7 @@ async def _log(c: Any, key: str, headers: dict[str, str], **params: Any) -> list
     return list(r.json())
 
 
-async def _check(c: Any, pid: UUID, run_id: UUID, headers: dict[str, str], tray: str = "auto"):  # type: ignore[no-untyped-def]
+async def _check(c: Any, pid: UUID, run_id: UUID, headers: dict[str, str], tray: str = "auto"):
     return await c.post(
         f"/api/v1/printers/{pid}/calibration/{tray}/check-readings",
         json={"run_id": str(run_id), "readings": _check_readings()},
@@ -567,7 +568,7 @@ async def test_retention_drops_in_insertion_order_when_times_tie(
     first), and listed newest first in that order, not by their random ids."""
     import app.models.sheet_type_log as model
 
-    frozen = model.datetime(2026, 11, 21, 10, 0, tzinfo=model.UTC)
+    frozen = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 
     class _Frozen:
         @staticmethod

@@ -124,7 +124,7 @@ async def test_a_status_that_cannot_be_read_still_counts_as_printed() -> None:
 async def test_a_group_of_five_with_three_confirmed_completes_three_and_fails_two() -> None:
     printer = _Confirming(LabelsNotConfirmedError(printed=3, expected=5))
     store = MemoryJobStore()
-    queue, run_id, ids, store = await _run(printer, 5, store=store)  # type: ignore[arg-type]
+    queue, run_id, ids, store = await _run(printer, 5, store=store)
     try:
         await _until(_stopped(queue, run_id))
         assert await _states(queue, ids) == [JobState.COMPLETED] * 3 + [JobState.FAILED] * 2
@@ -145,7 +145,7 @@ async def test_a_group_of_five_with_three_confirmed_completes_three_and_fails_tw
 
 async def test_a_reprint_after_a_shortfall_prints_only_the_unconfirmed_labels() -> None:
     printer = _Confirming(LabelsNotConfirmedError(printed=3, expected=5))
-    queue, run_id, _ids, _ = await _run(printer, 5)  # type: ignore[arg-type]
+    queue, run_id, _ids, _ = await _run(printer, 5)
     try:
         await _until(_stopped(queue, run_id))
         result = await queue.reprint_from(run_id, 4)
@@ -159,7 +159,7 @@ async def test_a_reprint_after_a_shortfall_prints_only_the_unconfirmed_labels() 
 
 async def test_a_group_with_no_label_confirmed_fails_every_label() -> None:
     printer = _Confirming(LabelsNotConfirmedError(printed=0, expected=4))
-    queue, run_id, ids, _ = await _run(printer, 4)  # type: ignore[arg-type]
+    queue, run_id, ids, _ = await _run(printer, 4)
     try:
         await _until(_stopped(queue, run_id))
         assert await _states(queue, ids) == [JobState.FAILED] * 4

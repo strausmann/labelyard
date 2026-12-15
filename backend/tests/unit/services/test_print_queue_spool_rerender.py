@@ -82,7 +82,7 @@ async def _queue_with_row(
         id=uuid4(), printer_id=_PRINTER, payload=_payload(orientation, tape_mm, content_type)
     )
     await store.save_queued(row)
-    queue = PrintQueue([_QueuePrinter(backend)], store=store, engine=LayoutEngine())  # type: ignore[list-item]
+    queue = PrintQueue([_QueuePrinter(backend)], store=store, engine=LayoutEngine())
     return queue, backend, row
 
 
@@ -105,7 +105,7 @@ async def test_recovered_along_batch_spool_label_is_handed_as_drawn() -> None:
 async def test_retry_of_an_along_batch_spool_label() -> None:
     backend = MockPrinterBackend(loaded_tape_mm=62)
     store = MemoryJobStore()
-    queue = PrintQueue([_QueuePrinter(backend)], store=store, engine=LayoutEngine())  # type: ignore[list-item]
+    queue = PrintQueue([_QueuePrinter(backend)], store=store, engine=LayoutEngine())
     await queue.start()
     try:
         row = DbJob(id=uuid4(), printer_id=_PRINTER, payload=_payload("along"))

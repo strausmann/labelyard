@@ -21,6 +21,7 @@ from app.models.api_key import ApiKey
 from app.models.printer import Printer
 from app.models.ui_session import UiSession
 from sqlalchemy import select
+from sqlmodel import col
 
 FAKE_TRUST_TOKEN = "fake-trust-token-for-tests-0123456789abcdef"
 FAKE_BOOTSTRAP_KEY = "fake-bootstrap-key-for-tests-0123456789ab"
@@ -286,7 +287,9 @@ async def test_revoking_key_revokes_its_sessions(api_client_with_seed):
 
     async with _factory()() as s:
         rows = list(
-            (await s.execute(select(UiSession).where(UiSession.api_key_id == key_id))).scalars()
+            (
+                await s.execute(select(UiSession).where(col(UiSession.api_key_id) == key_id))
+            ).scalars()
         )
     assert rows and all(r.revoked_at is not None for r in rows)
     assert (await api_client_with_seed.get("/api/v1/printers")).status_code == 401
@@ -686,7 +689,7 @@ async def test_sso_session_stores_fingerprint_not_token(api_client_with_seed, mo
     await _mint_sso_session(api_client_with_seed)
     async with _factory()() as s:
         row = (
-            await s.execute(select(UiSession).where(UiSession.source == "pangolin-sso"))
+            await s.execute(select(UiSession).where(col(UiSession.source) == "pangolin-sso"))
         ).scalar_one()
     assert row.sso_trust_fingerprint
     assert FAKE_TRUST_TOKEN not in row.sso_trust_fingerprint

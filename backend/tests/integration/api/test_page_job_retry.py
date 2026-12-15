@@ -28,6 +28,7 @@ from app.services.page_jobs import PagePayload
 from app.sheets import print_service
 from app.sheets import sheet_service as ss
 from sqlalchemy import func, select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_print_api import (
     DE_MARK,
@@ -70,7 +71,7 @@ async def _key_id(rig: Rig) -> UUID:
     """The id of the rig's print key: rows stored by hand belong to it (#294)."""
     prefix = rig.key["X-Label-Hub-Key"][:16]
     async with _factory()() as s:
-        key = (await s.execute(select(ApiKey).where(ApiKey.key_prefix == prefix))).scalar_one()
+        key = (await s.execute(select(ApiKey).where(col(ApiKey.key_prefix) == prefix))).scalar_one()
     return key.id
 
 
@@ -634,7 +635,7 @@ async def _until_pool_back_to(baseline: int, timeout_s: float = 2.0) -> bool:
     pool = engine_module.engine.pool
     async with asyncio.timeout(timeout_s + 1):
         for _ in range(int(timeout_s / 0.02)):
-            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]
+            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]  # QueuePool API, not on Pool
                 return True
             await asyncio.sleep(0.02)
     return False
@@ -660,7 +661,7 @@ async def test_a_retry_holds_no_connection_while_the_service_works(
     import app.db.engine as engine_module
 
     async with running() as rig:
-        baseline = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]
+        baseline = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         code = await _sheet(used=4)
         first_id, _ = await _fail_cleanly(rig, _body(code, 3))
         monkeypatch.setattr(print_service, "retry_sheet_page", slow)

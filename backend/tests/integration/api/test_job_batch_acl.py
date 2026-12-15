@@ -23,6 +23,7 @@ from app.models.job import Job, JobState
 from app.models.print_batch import PrintBatch
 from app.models.printer import Printer
 from sqlalchemy import select
+from sqlmodel import col
 
 
 def _factory():
@@ -146,7 +147,7 @@ async def test_job_detail_and_mutations_of_foreign_job_404(api_client_with_seed,
         from sqlalchemy import func, select
 
         count = await s.scalar(
-            select(func.count()).select_from(Job).where(Job.printer_id == _pb(world))
+            select(func.count()).select_from(Job).where(col(Job.printer_id) == _pb(world))
         )
     assert count == 1
     assert missing.status_code == 404

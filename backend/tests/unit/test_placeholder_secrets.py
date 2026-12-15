@@ -13,9 +13,11 @@ refuses a placeholder webhook key.
 from __future__ import annotations
 
 import pytest
-from app.config import Settings, get_settings, is_placeholder_secret
+from app.config import get_settings, is_placeholder_secret
 from app.security.secret_box import SecretBox
 from app.settings_store import InvalidSettingValueError, SettingsStore
+
+from tests.helpers.settings import make_settings
 
 pytestmark = pytest.mark.repo_guard
 
@@ -46,19 +48,19 @@ def test_real_values_are_not_placeholders(value: str) -> None:
 def test_env_example_webhook_key_refused_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_WEBHOOK_API_KEY", ENV_EXAMPLE_WEBHOOK)
     with pytest.raises(ValueError, match=r"placeholder.*openssl rand -hex 32"):
-        Settings(_env_file=None)
+        make_settings()
 
 
 def test_env_example_sso_trust_token_refused_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_SSO_TRUST_TOKEN", "CHANGE_ME")
     with pytest.raises(ValueError, match=r"LABELYARD_SSO_TRUST_TOKEN.*placeholder"):
-        Settings(_env_file=None)
+        make_settings()
 
 
 def test_placeholder_bootstrap_key_refused_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_BOOTSTRAP_ADMIN_KEY", "CHANGE_ME_" + "x" * 32)
     with pytest.raises(ValueError, match="placeholder"):
-        Settings(_env_file=None)
+        make_settings()
 
 
 @pytest.mark.parametrize(
@@ -84,7 +86,7 @@ def test_startup_names_the_placeholder_without_echoing_it(env: dict[str, str], t
 def test_real_secrets_still_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_WEBHOOK_API_KEY", REAL_KEY)
     monkeypatch.setenv("LABELYARD_SSO_TRUST_TOKEN", REAL_KEY)
-    settings = Settings(_env_file=None)
+    settings = make_settings()
     assert settings.webhook_api_key.get_secret_value() == REAL_KEY
     assert settings.sso_trust_token == REAL_KEY
 

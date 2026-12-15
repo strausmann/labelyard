@@ -16,6 +16,7 @@ import respx
 from app.config import get_settings
 from app.models.api_key import ApiKey
 from sqlalchemy import select
+from sqlmodel import col
 
 FAKE_PASSWORD = "fake-password-value-for-tests"
 FAKE_TOKEN = "fake-token-value-for-tests"
@@ -84,7 +85,7 @@ async def test_secret_stored_encrypted(client, db_session) -> None:
 
     await _put(client, {URL_KEY: GROCY, SECRET_KEY: FAKE_TOKEN})
     row = (
-        await db_session.execute(select(AppSetting).where(AppSetting.key == SECRET_KEY))
+        await db_session.execute(select(AppSetting).where(col(AppSetting.key) == SECRET_KEY))
     ).scalar_one()
     assert FAKE_TOKEN not in (row.secret_token or "")
     assert row.secret_token.startswith("v1.")

@@ -25,7 +25,7 @@ G48 = Geometry("A4", 21000, 29700, 4570, 2120, 4, 12, 4820, 2120, 2130, 985, Non
 KEY = "tvr-test"
 
 
-def _factory():  # type: ignore[no-untyped-def]
+def _factory():
     import app.db.engine as _engine_module
 
     return _engine_module.async_session

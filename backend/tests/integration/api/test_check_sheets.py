@@ -336,7 +336,7 @@ async def _take(printer_id: UUID, version_id: UUID, mode: str) -> CalibrationRun
             return e.error_code
 
 
-async def test_concurrent_next_pass_gives_two_passes_or_one_409(production_engine) -> None:  # type: ignore[no-untyped-def]
+async def test_concurrent_next_pass_gives_two_passes_or_one_409(production_engine) -> None:
     del production_engine
     pid, version = await _sheet_and_printer()
     first = await _take(pid, version, "new")
@@ -456,7 +456,7 @@ async def _discard(run: CalibrationRun) -> None:
 
 async def test_a_sheet_retention_closed_stays_closed_when_a_later_pass_fails(
     production_engine, monkeypatch: pytest.MonkeyPatch
-) -> None:  # type: ignore[no-untyped-def]
+) -> None:
     """Review on #449: passes 2 and 3 are taken, retention drops pass 1 and closes the sheet,
     then pass 3's submit fails. The sheet must stay closed: reopened, `next` would print pass 1
     (the full page) over the earlier ink."""
@@ -475,7 +475,7 @@ async def test_a_sheet_retention_closed_stays_closed_when_a_later_pass_fails(
     assert await _take(pid, version, "next") == "check_sheet_full"
 
 
-async def test_a_failed_first_pass_racing_a_next_never_frees_pass_1(production_engine) -> None:  # type: ignore[no-untyped-def]
+async def test_a_failed_first_pass_racing_a_next_never_frees_pass_1(production_engine) -> None:
     """Review on #449: `next` took pass 2 while pass 1 of the new sheet was still in flight, then
     pass 1's submit failed. Pass 1 must not become free: the paper may carry pass 2 already."""
     del production_engine
@@ -490,7 +490,7 @@ async def test_a_failed_first_pass_racing_a_next_never_frees_pass_1(production_e
 
 async def test_retention_deletes_a_sheet_it_emptied_and_closes_one_it_did_not(
     production_engine, monkeypatch: pytest.MonkeyPatch
-) -> None:  # type: ignore[no-untyped-def]
+) -> None:
     """Review on #449: a sheet whose every pass retention dropped has nothing left to show or to
     print on; its row goes. A sheet that keeps a pass stays, closed."""
     del production_engine

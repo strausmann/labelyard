@@ -19,10 +19,14 @@ from uuid import UUID, uuid4
 import pytest
 from app.models.job import Job
 from app.models.sheet import Sheet, SheetCell
+from app.services.event_bus import EventBus
 from app.services.job_lifecycle import JobState as LiveState
 from app.sheets.outcome import release_job_cells, sweep_orphan_reservations
+from app.sheets.reservation import reserve as reservation_reserve
+from app.sheets.reservation import reserve_exact as reservation_reserve_exact
 from app.sheets.sweep import SheetReservationSweep
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_print_api import _err, _printer, _sheet, _type, running
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
@@ -32,10 +36,11 @@ pytestmark = pytest.mark.asyncio
 ROUNDS = 6
 
 
-class _Bus:
+class _Bus(EventBus):
     """Records ``sheet.updated`` events."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.events: list[Any] = []
         self._n = 0
 
@@ -86,7 +91,7 @@ async def _job(state: str, *, aged: bool = True, **kw: Any) -> UUID:
 
 async def _reserve(code: str, job_id: UUID | None, *cells: int) -> None:
     async with _factory()() as s:
-        sheet = (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
         for cell in cells:
             s.add(
                 SheetCell(
@@ -107,7 +112,7 @@ async def _reserve(code: str, job_id: UUID | None, *cells: int) -> None:
 
 async def _states(code: str) -> dict[int, str]:
     async with _factory()() as s:
-        sheet = (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
         rows = (await s.execute(select(SheetCell).where(SheetCell.sheet_id == sheet.id))).scalars()
         return {r.cell_no: r.state for r in rows}
 
@@ -260,7 +265,11 @@ async def _race_world() -> tuple[str, dict[str, UUID], dict[str, tuple[int, ...]
         "done": await _job("done", result={"started": True}),
         "failed_clean": await _job("failed", result={"started": False}, error="ipp_busy: x"),
     }
-    cells = {"cancelled_started": (1, 2), "done": (3, 4), "failed_clean": (5, 6)}
+    cells: dict[str, tuple[int, ...]] = {
+        "cancelled_started": (1, 2),
+        "done": (3, 4),
+        "failed_clean": (5, 6),
+    }
     for name, job_id in jobs.items():
         await _reserve(code, job_id, *cells[name])
     return code, jobs, cells
@@ -314,7 +323,7 @@ async def test_release_racing_startup_recovery_settles_once(production_engine) -
         results = await asyncio.gather(
             release_job_cells(_factory(), _Queue(), bus, jobs["done"], actor="admin"),
             release_job_cells(_factory(), _Queue(), bus, jobs["failed_clean"], actor="admin"),
-            sweep_orphan_reservations(_factory(), bus=bus),  # type: ignore[arg-type]
+            sweep_orphan_reservations(_factory(), bus=bus),
         )
 
         assert await _states(code) == EXPECTED
@@ -380,8 +389,8 @@ async def test_release_waits_for_a_print_still_being_submitted(
 
         return after_the_reservation
 
-    monkeypatch.setattr(print_service, "reserve", held(print_service.reserve))
-    monkeypatch.setattr(print_service, "reserve_exact", held(print_service.reserve_exact))
+    monkeypatch.setattr(print_service, "reserve", held(reservation_reserve))
+    monkeypatch.setattr(print_service, "reserve_exact", held(reservation_reserve_exact))
     async with running() as rig:
         admin = await _admin()
         before: set[UUID | None] = set()
@@ -406,12 +415,12 @@ async def test_release_waits_for_a_print_still_being_submitted(
             await reserved_now.wait()
         async with _factory()() as s:
             rows = (
-                (await s.execute(select(SheetCell).where(SheetCell.state == "reserved")))
+                (await s.execute(select(SheetCell).where(col(SheetCell.state) == "reserved")))
                 .scalars()
                 .all()
             )
             job_ids = {r.job_id for r in rows} - before
-            code = (await s.get(Sheet, rows[0].sheet_id)).code  # type: ignore[union-attr]
+            code = (await s.get(Sheet, rows[0].sheet_id)).code
             (job_id,) = job_ids
             assert job_id is not None and await s.get(Job, job_id) is None  # the C26 window
         assert rig.app.state.print_queue.held_state(job_id) is None
@@ -497,7 +506,7 @@ async def test_release_waits_until_the_page_is_handed_to_the_queue(
             await handing_over.wait()
         async with _factory()() as s:
             rows = (
-                (await s.execute(select(SheetCell).where(SheetCell.state == "reserved")))
+                (await s.execute(select(SheetCell).where(col(SheetCell.state) == "reserved")))
                 .scalars()
                 .all()
             )

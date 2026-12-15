@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -16,6 +16,7 @@ import pytest
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_inbox
 from app.inbox import idempotency as idem
+from app.inbox.service import add_label_line as service_add_label_line
 from app.models.inbox import InboxIdempotency, InboxItem
 from app.schemas.label_data import LabelData
 from app.services.errors import (
@@ -558,7 +559,7 @@ async def test_a_failing_commit_is_rolled_back_by_the_write_block(inbox_hub_500)
     hub = inbox_hub_500
     headers = await hub.make_key("inbox")
     original_commit, original_rollback = AsyncSession.commit, AsyncSession.rollback
-    original_add = inbox_routes.add_label_line
+    original_add = service_add_label_line
     request_sessions: set[int] = set()
     rollbacks_after_insert: list[int] = []
 
@@ -607,7 +608,7 @@ async def test_a_recorded_outcome_is_looked_up_one_way_for_every_write_path(
         with pytest.raises(HTTPException) as conflict:
             await _recorded(s, 3, "c:k", "other-hash")
         assert conflict.value.status_code == 409
-        assert conflict.value.detail["error_detail"]["index"] == 3  # type: ignore[index]
+        assert cast("dict[str, Any]", conflict.value.detail)["error_detail"]["index"] == 3
 
 
 async def test_caller_names_the_key_the_user_or_the_shared_credential() -> None:

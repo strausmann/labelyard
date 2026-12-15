@@ -37,7 +37,7 @@ from app.services.printer_admin_service import (
 )
 from app.services.snmp_secret import default_box, open_community, seal_community
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, col
 
 # ---------------------------------------------------------------------------
 # Test-Fixtures
@@ -314,7 +314,7 @@ class TestCreatePrinter:
 
         class _FrozenDatetime(datetime):
             @classmethod
-            def now(cls, tz=None):  # type: ignore[override]
+            def now(cls, tz=None):
                 return fixed
 
         monkeypatch.setattr(module, "datetime", _FrozenDatetime)
@@ -395,7 +395,7 @@ class TestUpdatePrinter:
         result = await db_session.execute(
             select(PrinterAudit)
             .where(PrinterAudit.printer_id == printer.id)
-            .order_by(PrinterAudit.created_at)
+            .order_by(col(PrinterAudit.created_at))
         )
         audit_rows = list(result.scalars())
         assert len(audit_rows) == 2
@@ -446,7 +446,7 @@ class TestDisablePrinter:
         result = await db_session.execute(
             select(PrinterAudit)
             .where(PrinterAudit.printer_id == printer.id)
-            .order_by(PrinterAudit.created_at)
+            .order_by(col(PrinterAudit.created_at))
         )
         audit_rows = list(result.scalars())
         disable_audits = [r for r in audit_rows if r.action == "disable"]
@@ -485,7 +485,7 @@ class TestEnablePrinter:
         result = await db_session.execute(
             select(PrinterAudit)
             .where(PrinterAudit.printer_id == printer.id)
-            .order_by(PrinterAudit.created_at)
+            .order_by(col(PrinterAudit.created_at))
         )
         audit_rows = list(result.scalars())
         enable_audits = [r for r in audit_rows if r.action == "enable"]

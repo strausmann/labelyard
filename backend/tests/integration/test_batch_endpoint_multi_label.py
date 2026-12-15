@@ -25,6 +25,8 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin, require_print, require_read
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
+
 # ---------------------------------------------------------------------------
 # Fixtures — follow test_batch_endpoint_happy.py pattern
 # ---------------------------------------------------------------------------
@@ -47,7 +49,7 @@ async def ml_batch_client():
     from app.main import create_app
 
     # Propagate the monkeypatched engine into session.py's name binding
-    _sess.async_session = _eng.async_session
+    rebind(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()

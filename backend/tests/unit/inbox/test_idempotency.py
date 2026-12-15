@@ -263,6 +263,7 @@ def test_modules_have_no_api_import() -> None:
     from app.inbox import settlements
 
     for module in (idem, settlements):
+        assert module.__file__ is not None
         tree = ast.parse(pathlib.Path(module.__file__).read_text())
         mods = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module]
         assert not [m for m in mods if m.startswith("app.api")], module.__name__

@@ -127,7 +127,7 @@ async def test_stop_marks_inflight_jobs_as_failed_in_db() -> None:
     async def _blocking_print(*_args: object, **_kwargs: object) -> None:
         await asyncio.sleep(60)  # blockiert bis CancelledError via stop()
 
-    printer.print_image = _blocking_print  # type: ignore[assignment]
+    printer.print_image = _blocking_print
 
     queue = PrintQueue(printers=[printer], store=store)
     await queue.start()

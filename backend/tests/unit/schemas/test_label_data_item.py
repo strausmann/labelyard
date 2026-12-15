@@ -27,4 +27,4 @@ class TestLabelDataItem:
     def test_frozen(self) -> None:
         item = LabelDataItem(item="A")
         with pytest.raises(ValidationError, match="frozen_instance"):
-            item.item = "B"  # type: ignore[misc]
+            item.item = "B"

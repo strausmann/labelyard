@@ -315,7 +315,7 @@ async def test_create_rule_inserts_at_a_position(inbox_hub) -> None:
 async def test_create_rule_validation_refusals(inbox_hub) -> None:
     headers = await _admin(inbox_hub)
     cond = {"property": "label_type", "op": "is", "value": "chore"}
-    bad_rules = [
+    bad_rules: list[dict[str, Any]] = [
         {"conditions": [{**cond, "property": "colour"}]},  # unknown property
         {"conditions": [{**cond, "op": "contains"}]},  # operator not for an enum
         {"conditions": [{**cond, "value": "nonsense"}]},  # not a choice

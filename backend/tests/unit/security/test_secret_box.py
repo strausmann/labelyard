@@ -8,8 +8,9 @@ from __future__ import annotations
 import base64
 
 import pytest
-from app.config import Settings
 from app.security.secret_box import SecretBox, UndecryptableSecret, secret_box_from_settings
+
+from tests.helpers.settings import make_settings
 
 KEY_A = b"a" * 32
 KEY_B = b"b" * 32
@@ -65,6 +66,6 @@ def test_wrong_key_length_rejected() -> None:
 def test_from_settings_uses_secret_key() -> None:
     raw = b"k" * 32
     key = base64.urlsafe_b64encode(raw).decode()
-    settings = Settings(_env_file=None, secret_key=key, public_url="http://localhost:8000")  # type: ignore[arg-type]
+    settings = make_settings(secret_key=key, public_url="http://localhost:8000")
     box = secret_box_from_settings(settings)
     assert box.open(SecretBox(raw).seal("v", aad=AAD), aad=AAD) == "v"

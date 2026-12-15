@@ -276,6 +276,11 @@ class _Tape:
     async def print_image(self, image: Image.Image, *, tape_mm: int, **options: Any) -> None:
         self.prints += 1
 
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
+
 
 async def test_tape_and_plain_page_jobs_still_print_on_mismatch() -> None:
     tape = _Tape(uuid4())

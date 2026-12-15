@@ -379,7 +379,9 @@ async def test_list_printers_pangolin_bypass_uses_source_as_audit_user(session):
 @pytest.mark.asyncio
 async def test_list_printers_without_auth_returns_401():
     """Endpunkt ohne Auth → 401 (keine dependency_overrides)."""
-    from app.config import Settings, get_settings
+    from app.config import get_settings
+
+    from tests.helpers.settings import make_settings
 
     no_auth_app = FastAPI()
     no_auth_app.include_router(admin_printers_router)
@@ -397,7 +399,7 @@ async def test_list_printers_without_auth_returns_401():
 
     no_auth_app.dependency_overrides[get_session] = _override_session
     # Settings mit deaktiviertem SSO-Trust-Token → Pangolin-SSO-Bypass geschlossen
-    no_auth_app.dependency_overrides[get_settings] = lambda: Settings(
+    no_auth_app.dependency_overrides[get_settings] = lambda: make_settings(
         database_url="sqlite+aiosqlite:///:memory:",
         sso_trust_token="",
     )

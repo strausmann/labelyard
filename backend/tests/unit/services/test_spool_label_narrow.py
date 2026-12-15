@@ -24,6 +24,7 @@ from app.services.ql_layout import render_along
 from app.sheets.cell_render import DEFAULT_CELL_RENDERER
 from PIL import Image
 
+from tests.helpers.pixels import gray_at
 from tests.helpers.spool_label import SAMPLE_URL, decode, ink_bbox, spool
 
 LINE, TWO, BASIC = ContentType.SPOOL_LINE, ContentType.SPOOL_TWO_LINES, ContentType.SPOOL_BASIC
@@ -162,7 +163,7 @@ def test_the_one_line_label_is_one_row_and_the_two_line_label_two() -> None:
         return [
             y
             for y in range(image.height)
-            if any(gray.getpixel((x, y)) < 128 for x in range(x0, image.width))
+            if any(gray_at(gray, (x, y)) < 128 for x in range(x0, image.width))
         ]
 
     def bands(ys: list[int]) -> int:

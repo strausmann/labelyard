@@ -508,7 +508,7 @@ async def test_new_key_outside_as_new_key_mode_is_refused(session: AsyncSession)
     doc = exchange.parse_import(_raw(_changed(await _base_doc(session))))
     for mode in ("strict", "new_version"):
         with pytest.raises(InvalidImportError):
-            await exchange.import_type(session, doc, mode=mode, new_key="x-key", actor="i")  # type: ignore[arg-type]
+            await exchange.import_type(session, doc, mode=mode, new_key="x-key", actor="i")
     assert await _counts(session) == (1, 1)
 
 

@@ -74,9 +74,16 @@ class _Env:
             page_runner=self.runner,
         )
 
-    def _on_change(self, job: Job, f: JobState, t: JobState, queue_depth: int = 0) -> None:
+    def _on_change(
+        self, job: Job, from_state: JobState, to_state: JobState, queue_depth: int = 0
+    ) -> None:
         self.events.append(
-            (job.id, f, t, {"kind": job.kind, "at_printer": job.at_printer, "summary": job.summary})
+            (
+                job.id,
+                from_state,
+                to_state,
+                {"kind": job.kind, "at_printer": job.at_printer, "summary": job.summary},
+            )
         )
 
     def ops(self, name: str) -> list[int]:
@@ -457,7 +464,7 @@ async def test_clear_queue_during_the_row_insert_is_not_undone(handler: Recordin
     fake = FakeIppPrinter(job_script=[9])
     async with _env(fake) as env:
         gated = _GatedStore()
-        env.queue._store = gated  # type: ignore[assignment]
+        env.queue._store = gated
         await env.queue.pause_printer(env.page.id, reason="user", source="user")
         submit = asyncio.create_task(
             env.queue.submit_page_job(env.page.id, payload(), api_key_id=None, source_ip=None)
@@ -485,9 +492,9 @@ async def test_backstop_ends_the_job_completely(handler: RecordingHandler) -> No
     its outcome call and its waiters released, not just a silent in-memory change."""
     async with _env(FakeIppPrinter(job_script=[5, 9])) as env:
         failing = _DoneFails()
-        failing._jobs = env.store._jobs  # type: ignore[attr-defined]
-        env.queue._store = failing  # type: ignore[assignment]
-        env.runner._store = failing  # type: ignore[assignment]
+        failing._jobs = env.store._jobs
+        env.queue._store = failing
+        env.runner._store = failing
         jid = await _submit(env)
         job = await env.wait_terminal(jid)  # a waiter is released
         assert job.state == JobState.FAILED
@@ -520,15 +527,15 @@ class _SavedThenRaises(MemoryJobStore):
         await super().save_queued(job)
         raise self.exc
 
-    async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> None:
+    async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> bool:
         if self.mark_fails:
             raise RuntimeError("database is locked")
-        await super().mark_failed_code(job_id, *a, **k)
+        return await super().mark_failed_code(job_id, *a, **k)
 
 
 async def _submit_into(env: _Env, store: MemoryJobStore, jid: UUID) -> None:
-    env.queue._store = store  # type: ignore[assignment]
-    env.runner._store = store  # type: ignore[assignment]
+    env.queue._store = store
+    env.runner._store = store
     await env.queue.pause_printer(env.page.id, reason="user", source="user")
     await env.queue.submit_page_job(
         env.page.id, payload("sheet_page"), api_key_id=None, source_ip=None, job_id=jid
@@ -582,8 +589,8 @@ async def test_save_queued_failure_with_a_failing_end_write_keeps_the_cells(
         jid = uuid4()
         caplog.set_level(logging.DEBUG)
         with pytest.raises(RuntimeError):
-            env.queue._store = store  # type: ignore[assignment]
-            env.runner._store = store  # type: ignore[assignment]
+            env.queue._store = store
+            env.runner._store = store
             await env.queue.pause_printer(env.page.id, reason="user", source="user")
             await env.queue.submit_page_job(
                 env.page.id,
@@ -639,7 +646,7 @@ async def test_save_queued_failure_after_a_cancel_persists_the_cancel(
 
     async with _env(FakeIppPrinter(job_script=[9])) as env:
         store = _GatedThenRaises()
-        env.queue._store = store  # type: ignore[assignment]
+        env.queue._store = store
         await env.queue.pause_printer(env.page.id, reason="user", source="user")
         jid = uuid4()
         submit = asyncio.create_task(
@@ -660,7 +667,7 @@ async def test_save_queued_failure_after_a_cancel_persists_the_cancel(
 
 
 class _DoneAndFailFail(_DoneFails):
-    async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> None:
+    async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> bool:
         raise RuntimeError("db down")
 
 
@@ -672,9 +679,9 @@ async def test_backstop_end_that_cannot_be_written_is_never_evicted(
     not forget it (Task 7's ``_unpersisted`` rule, applied to page jobs)."""
     async with _env(FakeIppPrinter(job_script=[5, 9])) as env:
         failing = _DoneAndFailFail()
-        failing._jobs = env.store._jobs  # type: ignore[attr-defined]
-        env.queue._store = failing  # type: ignore[assignment]
-        env.runner._store = failing  # type: ignore[assignment]
+        failing._jobs = env.store._jobs
+        env.queue._store = failing
+        env.runner._store = failing
         jid = await _submit(env)
         job = await env.wait_terminal(jid)
         assert job.state == JobState.FAILED
@@ -692,10 +699,10 @@ async def test_a_cancel_whose_write_fails_during_the_end_keeps_the_job_known(
     gate = asyncio.Event()
 
     class _Store(_SavedThenRaises):
-        async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> None:
+        async def mark_failed_code(self, job_id: UUID, *a: Any, **k: Any) -> bool:
             entered.set()
             await gate.wait()
-            await super().mark_failed_code(job_id, *a, **k)
+            return await super().mark_failed_code(job_id, *a, **k)
 
         async def mark_cancelled(self, job_id: UUID, *, allow_printing: bool = False) -> bool:
             raise RuntimeError("database is locked")
@@ -785,7 +792,7 @@ async def test_submit_stored_page_job_cancelled_after_swap_is_not_enqueued(
 ) -> None:
     async with _env(FakeIppPrinter(job_script=[9])) as env:
         gated = _SwapGatedStore()
-        env.queue._store = gated  # type: ignore[assignment]
+        env.queue._store = gated
         jid = await _stored_row(gated, env.page.id)
         worker_queue = env.queue._queues[env.page.id]
         put = worker_queue.put
@@ -823,7 +830,7 @@ async def test_submit_stored_page_job_store_error_drops_the_registration(
 ) -> None:
     async with _env(FakeIppPrinter(job_script=[9])) as env:
         failing = _SwapFails()
-        env.queue._store = failing  # type: ignore[assignment]
+        env.queue._store = failing
         jid = await _stored_row(failing, env.page.id)
         with pytest.raises(RuntimeError, match="db down"):
             await env.queue.submit_stored_page_job(

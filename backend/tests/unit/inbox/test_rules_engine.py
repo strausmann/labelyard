@@ -188,7 +188,7 @@ def test_bad_operator_for_the_type_is_refused() -> None:
         with pytest.raises(RuleValidationError):
             validate_condition(src, _c(prop, op, value))
     # a value of the wrong type or outside the choices
-    for prop, op, value in (
+    for prop, op, wrong_value in (
         ("label_type", "is", "gadget"),
         ("label_type", "is_one_of", ["product", "gadget"]),
         ("label_type", "is_one_of", "product"),
@@ -201,7 +201,7 @@ def test_bad_operator_for_the_type_is_refused() -> None:
         ("entity_id", "lt", None),
     ):
         with pytest.raises(RuleValidationError):
-            validate_condition(src, _c(prop, op, value))
+            validate_condition(src, _c(prop, op, wrong_value))
     # a stored rule whose operator does not fit the type is refused at evaluation, never guessed
     bad = _set([_rule(0, [_c("label_type", "contains", "x")])])
     with pytest.raises(RuleValidationError):
@@ -306,7 +306,7 @@ def test_decision_refuses_unregistered_layout_kind_and_cut() -> None:
     with pytest.raises(ValidationError):
         Decision(target="inbox", copies=11)
     with pytest.raises(ValidationError):
-        Decision(target="somewhere")
+        Decision(target="somewhere")  # type: ignore[arg-type]  # invalid on purpose
     with pytest.raises(ValidationError):
         Decision(target="inbox", surprise=1)  # type: ignore[call-arg]
 
@@ -440,13 +440,14 @@ def test_is_not_set_is_refused_where_it_can_never_match() -> None:
 def test_a_condition_is_bounded_where_it_is_built() -> None:
     _c("name", "is_one_of", ["x"] * MAX_VALUES)
     _c("name", "is", "x" * MAX_TEXT)
-    for value in (
+    too_big: list[Any] = [
         ["x"] * (MAX_VALUES + 1),
         "x" * (MAX_TEXT + 1),
         ["x" * (MAX_TEXT + 1)],
         [[1]],
         {},
-    ):
+    ]
+    for value in too_big:
         with pytest.raises(ValidationError):
             _c("name", "is_one_of", value)
 

@@ -47,7 +47,7 @@ SNAPSHOT = {
 CROSSINGS = [(1, 1), (4, 1), (1, 12), (4, 12), (2, 6), (3, 9)]
 
 
-def _factory():  # type: ignore[no-untyped-def]
+def _factory():
     import app.db.engine as _engine_module
 
     return _engine_module.async_session

@@ -27,7 +27,7 @@ def _session(token: str = FAKE_CSRF) -> SimpleNamespace:
 def test_safe_methods_need_no_token(method: str) -> None:
     from app.auth import csrf
 
-    csrf.verify(_request(method), _session())  # type: ignore[arg-type]
+    csrf.verify(_request(method), _session())
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
@@ -35,7 +35,7 @@ def test_unsafe_method_without_header_rejected(method: str) -> None:
     from app.auth import csrf
 
     with pytest.raises(HTTPException) as exc:
-        csrf.verify(_request(method), _session())  # type: ignore[arg-type]
+        csrf.verify(_request(method), _session())
     assert exc.value.status_code == 403
     assert exc.value.detail["error_code"] == "csrf_failed"  # type: ignore[index]
 
@@ -44,21 +44,21 @@ def test_wrong_token_rejected() -> None:
     from app.auth import csrf
 
     with pytest.raises(HTTPException) as exc:
-        csrf.verify(_request("POST", {"X-CSRF-Token": "other"}), _session())  # type: ignore[arg-type]
+        csrf.verify(_request("POST", {"X-CSRF-Token": "other"}), _session())
     assert exc.value.status_code == 403
 
 
 def test_matching_token_accepted() -> None:
     from app.auth import csrf
 
-    csrf.verify(_request("POST", {"X-CSRF-Token": FAKE_CSRF}), _session())  # type: ignore[arg-type]
+    csrf.verify(_request("POST", {"X-CSRF-Token": FAKE_CSRF}), _session())
 
 
 def test_non_ascii_header_rejected_not_crashing() -> None:
     from app.auth import csrf
 
     with pytest.raises(HTTPException) as exc:
-        csrf.verify(_request("POST", {"X-CSRF-Token": "äbc"}), _session())  # type: ignore[arg-type]
+        csrf.verify(_request("POST", {"X-CSRF-Token": "äbc"}), _session())
     assert exc.value.status_code == 403
 
 

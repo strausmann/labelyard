@@ -37,6 +37,7 @@ from app.services.job_store_sqlite import SQLiteJobStore
 from app.services.layout_engine import LayoutEngine
 from app.services.print_queue import PrintQueue
 from app.services.printer_runtime import PrinterRuntime, wiring_key
+from app.services.producers.ipp_status_producer import IppStatusProducer
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -311,7 +312,7 @@ async def test_ipp_probes_share_one_semaphore(env: Env) -> None:
     await env.runtime.attach(second)
     p1 = env.runtime._wired[first.id].producer
     p2 = env.runtime._wired[second.id].producer
-    assert p1 is not None and p2 is not None
+    assert isinstance(p1, IppStatusProducer) and isinstance(p2, IppStatusProducer)
     assert p1._limiter is not None
     assert p1._limiter is p2._limiter
 
@@ -561,9 +562,9 @@ async def test_kind_change_page_to_tape_settles_printing_page_job(
             await e.runtime.reconcile(page.id)
 
             async with e.factory() as s:
-                row = await s.get(DbJob, jid)
-                assert row is not None
-                assert row.state == DbJobState.FAILED_RESTART.value
+                job_row = await s.get(DbJob, jid)
+                assert job_row is not None
+                assert job_row.state == DbJobState.FAILED_RESTART.value
             assert handler.names(jid)[-1] == "unknown"
             assert e.runtime.print_service_for(page.id) is not None
     finally:

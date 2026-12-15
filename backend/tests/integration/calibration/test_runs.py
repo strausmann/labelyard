@@ -31,6 +31,7 @@ from app.sheets import type_service as ts
 from app.sheets.geometry import Geometry
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 pytestmark = pytest.mark.asyncio
 
@@ -177,8 +178,8 @@ async def test_retention_keeps_1000_runs(async_session_factory: Factory) -> None
         nos = (
             (
                 await s.execute(
-                    select(CalibrationRun.run_no).where(
-                        CalibrationRun.printer_id == pid, CalibrationRun.tray == "tray-1"
+                    select(col(CalibrationRun.run_no)).where(
+                        col(CalibrationRun.printer_id) == pid, col(CalibrationRun.tray) == "tray-1"
                     )
                 )
             )
@@ -232,7 +233,7 @@ async def test_failed_submit_at_the_retention_bound_keeps_the_oldest_run(
                 actor="user:admin", submit=failing, time_zone="UTC",
             )  # fmt: skip
     async with async_session_factory() as s:
-        nos = (await s.execute(select(CalibrationRun.run_no))).scalars().all()
+        nos = (await s.execute(select(col(CalibrationRun.run_no)))).scalars().all()
     assert len(nos) == 1000 and min(nos) == 1 and max(nos) == 1000
 
 
@@ -265,7 +266,7 @@ async def test_retention_leaves_runs_in_flight_alone(async_session_factory: Fact
         await s.delete(row)
         await s.commit()
     async with async_session_factory() as s:
-        nos = (await s.execute(select(CalibrationRun.run_no))).scalars().all()
+        nos = (await s.execute(select(col(CalibrationRun.run_no)))).scalars().all()
     assert len(nos) == 1000 and min(nos) == 2 and max(nos) == 1002
 
 

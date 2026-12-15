@@ -37,7 +37,7 @@ from app.main import app as _app_wrapper
 # Unwrap the _LifespanManager to get the underlying FastAPI instance.
 # _LifespanManager wraps the FastAPI app so tests can import `app` and get
 # the lifespan behaviour — but openapi() lives on the inner FastAPI object.
-_inner_app = _app_wrapper._app  # type: ignore[attr-defined]
+_inner_app = _app_wrapper._app
 
 
 # ---------------------------------------------------------------------------

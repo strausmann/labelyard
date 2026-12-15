@@ -5,8 +5,10 @@
 
 from __future__ import annotations
 
+from typing import cast
 from uuid import UUID
 
+from app.services.printer_runtime import PrinterRuntime
 from app.services.producers.tape_description import TapeDescription
 
 
@@ -28,3 +30,8 @@ class FakeRuntime:
 
     def describe_tape_for(self, printer_id: UUID, width_mm: int) -> TapeDescription:
         return TapeDescription(label=self.labels.get(width_mm, f"{width_mm}mm"))
+
+
+def as_runtime(fake: FakeRuntime) -> PrinterRuntime:
+    """The fake as the ``PrinterRuntime`` an endpoint function takes; it reads only this slice."""
+    return cast("PrinterRuntime", fake)

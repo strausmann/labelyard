@@ -293,7 +293,7 @@ def test_tape_class_map_uses_generic_ptouch_tape_classes() -> None:
     generic flavour so the regression doesn't come back.
     """
     import ptouch
-    from app.printer_backends.ptouch_backend import _PTOUCH_TAPE_CLASSES
+    from app.printer_backends.ptouch_raw import _PTOUCH_TAPE_CLASSES
 
     assert _PTOUCH_TAPE_CLASSES[12] is ptouch.Tape12mm
     assert _PTOUCH_TAPE_CLASSES[24] is ptouch.Tape24mm
@@ -585,7 +585,7 @@ def test_ptouch_print_calls_printer_with_feed_false(monkeypatch: pytest.MonkeyPa
     """
     import app.printer_backends.ptouch_raw as _raw
     import ptouch as _ptouch
-    from app.printer_backends.ptouch_backend import _ptouch_print
+    from app.printer_backends.ptouch_raw import _ptouch_print
 
     captured: dict[str, Any] = {}
 
@@ -641,7 +641,7 @@ def test_ptouch_print_calls_printer_with_feed_true_by_default(
     """
     import app.printer_backends.ptouch_raw as _raw
     import ptouch as _ptouch
-    from app.printer_backends.ptouch_backend import _ptouch_print
+    from app.printer_backends.ptouch_raw import _ptouch_print
 
     captured: dict[str, Any] = {}
 
@@ -782,7 +782,7 @@ async def test_print_images_raises_tape_mismatch_at_batch_start(monkeypatch):
 
 def test_ptouch_print_multi_passes_labels_array(monkeypatch):
     """_ptouch_print_multi constructs Labels[] and calls LabelPrinter.print_multi (no half cut)."""
-    from app.printer_backends.ptouch_backend import _ptouch_print_multi
+    from app.printer_backends.ptouch_raw import _ptouch_print_multi
 
     captured: dict[str, object] = {}
 
@@ -854,7 +854,7 @@ _HOST = "printer.example.invalid"
     ids=["timeout", "resolve", "connect", "not_found", "connection", "write", "permission"],
 )
 def test_ptouch_errors_carry_no_address(exc: Exception, expected: type[Exception]) -> None:
-    from app.printer_backends.ptouch_backend import _ptouch_errors
+    from app.printer_backends.ptouch_raw import _ptouch_errors
 
     with pytest.raises(expected) as caught, _ptouch_errors():
         raise exc

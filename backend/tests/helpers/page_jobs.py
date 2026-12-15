@@ -65,8 +65,8 @@ def registered(handler: RecordingHandler, render: Any = None) -> Iterator[Record
     saved_h = dict(page_jobs._HANDLERS)
     fn = render if render is not None else (lambda _p: PDF)
     for kind in ("sheet_page", "calibration_page"):
-        page_jobs.register_page_renderer(kind, fn)  # type: ignore[arg-type]
-        page_jobs.register_outcome_handler(kind, handler)  # type: ignore[arg-type]
+        page_jobs.register_page_renderer(kind, fn)
+        page_jobs.register_outcome_handler(kind, handler)
     try:
         yield handler
     finally:

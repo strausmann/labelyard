@@ -27,6 +27,8 @@ from app.schemas.label_data import LabelData
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
+from tests.helpers.modules import rebind
+
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
 LIMITS = InboxLimits(max_items=500, expiry_days=30, max_image_bytes=64 * 1024 * 1024)
 FAKE_APP = "fakeapp"
@@ -125,14 +127,14 @@ async def running_hub(*, raise_app_exceptions: bool = True) -> AsyncIterator[Hub
     """The real app and lifespan against the per-test database, with a fake integration."""
     import app.db.engine as engine_module
     import app.db.session as session_module
-    from app.integrations import _discover_plugins  # type: ignore[attr-defined]
+    from app.integrations import _discover_plugins
     from app.main import create_app
 
-    session_module.async_session = engine_module.async_session
+    rebind(session_module, "async_session", engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     plugin = FakePlugin()
-    IntegrationRegistry.register(plugin)  # type: ignore[arg-type]
+    IntegrationRegistry.register(plugin)
     app = create_app()
     try:
         async with AsyncClient(
@@ -142,7 +144,7 @@ async def running_hub(*, raise_app_exceptions: bool = True) -> AsyncIterator[Hub
             await client.get("/healthz")  # runs the lifespan: settings store, event bus
             yield Hub(client, app._app, plugin)
     finally:
-        IntegrationRegistry._plugins.pop(FAKE_APP, None)  # type: ignore[attr-defined]
+        IntegrationRegistry._plugins.pop(FAKE_APP, None)
 
 
 async def seed_line(

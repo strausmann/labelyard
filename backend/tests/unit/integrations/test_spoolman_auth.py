@@ -175,7 +175,7 @@ async def test_plugin_never_overrides_its_own_headers(store, async_session_facto
     plugin = SpoolmanPlugin()
     plugin.bind(store)
     await _set(async_session_factory, store, {URL: HOST})
-    plugin._auth_headers = {"Accept-Encoding": "gzip", "Accept": "text/html"}  # type: ignore[attr-defined]
+    plugin._auth_headers = {"Accept-Encoding": "gzip", "Accept": "text/html"}
     await plugin.lookup("7")
     headers = route.calls.last.request.headers
     assert headers["Accept-Encoding"] == "identity"

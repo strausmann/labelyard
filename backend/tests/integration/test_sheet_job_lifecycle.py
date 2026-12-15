@@ -24,20 +24,15 @@ from app.models.sheet import Sheet, SheetCell
 from app.services import page_jobs
 from app.services.page_jobs import PagePayload
 from app.sheets import type_service as ts
+from app.sheets.outcome import sweep_orphan_reservations as outcome_sweep_orphan_reservations
+from app.sheets.reservation import ItemMeta, reserve
 from httpx import ASGITransport
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
 from tests.helpers.page_jobs import PDF, payload
-from tests.unit.sheets.test_reservation import (
-    G48,
-    MARGIN,
-    ItemMeta,
-    _fields,
-    existing,
-    make_sheet,
-    reserve,
-)
+from tests.unit.sheets.test_reservation import G48, MARGIN, _fields, existing, make_sheet
 
 TIMEOUT_S = 10.0
 
@@ -109,7 +104,9 @@ async def _states() -> list[str]:
     import app.db.engine as eng
 
     async with eng.async_session() as s:
-        rows = (await s.execute(select(SheetCell).where(SheetCell.cell_no > 17))).scalars().all()
+        rows = (
+            (await s.execute(select(SheetCell).where(col(SheetCell.cell_no) > 17))).scalars().all()
+        )
     return sorted(r.state for r in rows)
 
 
@@ -276,7 +273,7 @@ async def test_startup_sweep_runs_before_the_first_retention_eviction(
     from app.services.cleanup_task import CleanupTask
 
     order: list[str] = []
-    real_sweep = main_module.sweep_orphan_reservations
+    real_sweep = outcome_sweep_orphan_reservations
     real_start = CleanupTask.start
 
     async def sweep(*a: Any, **k: Any) -> Any:
@@ -606,7 +603,7 @@ async def _seed_queued_sheet_page(
             first = min(c.cell_no for c in await _held_cells(s, page.job_id))
             await s.execute(
                 update(SheetCell)
-                .where(SheetCell.job_id == page.job_id, SheetCell.cell_no == first)
+                .where(SheetCell.job_id == page.job_id, col(SheetCell.cell_no) == first)
                 .values(job_id=re_own_one)
             )
         await s.commit()
@@ -616,7 +613,9 @@ async def _seed_queued_sheet_page(
 async def _held_cells(s: Any, job_id: UUID) -> list[SheetCell]:
     from sqlalchemy import select
 
-    return list((await s.execute(select(SheetCell).where(SheetCell.job_id == job_id))).scalars())
+    return list(
+        (await s.execute(select(SheetCell).where(col(SheetCell.job_id) == job_id))).scalars()
+    )
 
 
 async def test_restart_prints_a_queued_sheet_page_whose_cells_are_still_its_own() -> None:

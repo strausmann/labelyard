@@ -31,7 +31,7 @@ from httpx import ASGITransport, AsyncClient
 
 
 @pytest_asyncio.fixture
-async def make_client(db_session, monkeypatch):  # type: ignore[no-untyped-def]
+async def make_client(db_session, monkeypatch):
     """Build a client for a PT printer with the given default and backend capability.
 
     ``dispatch_batch`` is replaced by a spy: the test reads the ``half_cut`` the route chose.

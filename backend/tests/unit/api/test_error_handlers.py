@@ -238,7 +238,7 @@ async def test_sheet_validation_envelope_is_linear_in_the_number_of_errors() -> 
     assert elapsed < 1.0
     import json
 
-    named = json.loads(response.body)["detail"]["error_detail"]["errors"]
+    named = json.loads(bytes(response.body))["detail"]["error_detail"]["errors"]
     assert named == [f"placements.0.skip.{n}" for n in range(20)]
 
 
@@ -253,4 +253,4 @@ async def test_sheet_validation_envelope_keeps_first_seen_order_without_repeats(
     response = await _validation_handler(
         _validation_request("/api/v1/print/x/sheet"), RequestValidationError(errors)
     )
-    assert json.loads(response.body)["detail"]["error_detail"]["errors"] == ["b", "a", "c"]
+    assert json.loads(bytes(response.body))["detail"]["error_detail"]["errors"] == ["b", "a", "c"]
