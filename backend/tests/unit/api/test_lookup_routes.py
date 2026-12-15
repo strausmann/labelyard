@@ -118,7 +118,7 @@ async def test_lookup_invalid_app_returns_422() -> None:
 # ---------------------------------------------------------------------------
 
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult  # noqa: E402
-from app.services.errors import IntegrationNotConfiguredError  # noqa: E402
+from app.services.errors import AmbiguousLookupError, IntegrationNotConfiguredError  # noqa: E402
 from app.services.lookup_service import LookupFailedError, UnknownAppError  # noqa: E402
 
 _BATTERY = GrocyBatteryResult(
@@ -179,6 +179,7 @@ def test_all_lookup_routes_map_the_errors_alike(method: str, path: str) -> None:
             "integration_unknown_app",
         ),
         (LookupFailedError(_LEAKY), 502, "integration_lookup_failed"),
+        (AmbiguousLookupError(_LEAKY), 409, "app-lookup-ambiguous"),
     ]
     for error, status, code in cases:
         with patch(

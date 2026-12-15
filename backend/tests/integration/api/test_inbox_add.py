@@ -19,6 +19,7 @@ from app.inbox import idempotency as idem
 from app.models.inbox import InboxIdempotency, InboxItem
 from app.schemas.label_data import LabelData
 from app.services.errors import (
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
@@ -329,6 +330,18 @@ async def test_unknown_item_is_404_with_the_item_index(inbox_hub) -> None:
     detail = _error(response)
     assert detail["error_code"] == "app-lookup-not-found"
     assert detail["error_detail"] == {"item_index": 1}
+    assert await count(InboxItem) == 0
+
+
+async def test_an_ambiguous_reference_is_409_and_never_parks_display_data(inbox_hub) -> None:
+    headers = await inbox_hub.make_key("inbox")
+    inbox_hub.plugin.behaviour = AmbiguousLookupError(UPSTREAM_SECRET)
+    response = await inbox_hub.post([item("SH-1", data={"title": "x"})], headers)
+    assert response.status_code == 409  # not "down": display data must not park a duplicate code
+    detail = _error(response)
+    assert detail["error_code"] == "app-lookup-ambiguous"
+    assert detail["error_detail"] == {"item_index": 0}
+    assert UPSTREAM_SECRET not in response.text
     assert await count(InboxItem) == 0
 
 

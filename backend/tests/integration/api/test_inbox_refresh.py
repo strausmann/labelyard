@@ -173,6 +173,7 @@ async def test_an_ambiguous_reference_is_unavailable_never_deleted(hub: Hub) -> 
     response = await _refresh(hub, headers)
 
     assert _by_id(response)[str(a)]["status"] == "unavailable"
+    assert _by_id(response)[str(a)]["reason"] == "app-lookup-ambiguous"
     summary = response.json()["summary"]
     assert (summary["deleted"], summary["unavailable"]) == (0, 1)
     assert summary["errors"] == 1  # a duplicate reference is the operator's to fix, not an outage
@@ -197,6 +198,7 @@ async def test_unreachable_and_deleted_are_flagged_separately(hub: Hub) -> None:
     found = _by_id(response)
     assert found[str(b)]["status"] == "deleted"
     assert found[str(c)]["status"] == "unavailable"
+    assert found[str(c)]["reason"] is None
     assert found[str(d)]["status"] == "unavailable"  # a network error is unreachable too
     assert found[str(a)]["status"] == "changed"  # the title differs from "Item 1"
     summary = response.json()["summary"]

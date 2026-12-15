@@ -467,6 +467,21 @@ async def test_upstream_not_found_is_unavailable_in_the_preview_and_404_in_the_p
         await _assert_kept_and_free(gone[0])
 
 
+async def test_an_ambiguous_reference_is_409_in_the_print() -> None:
+    from app.services.errors import AmbiguousLookupError
+
+    async with running() as rig:
+        await _set_freshness(rig.hub, "fresh")
+        rig.hub.plugin.behaviour = AmbiguousLookupError("two locations")
+        code = await _sheet()
+        twice = await _park("Drill", source_app=FAKE_APP, ref="17")
+
+        printed = await rig.print([twice], code)
+        assert printed.status_code == 409 and _code(printed) == "app-lookup-ambiguous"
+        assert await rig.jobs() == []
+        await _assert_kept_and_free(twice[0])
+
+
 async def test_read_key_can_preview_but_not_print() -> None:
     import base64
 

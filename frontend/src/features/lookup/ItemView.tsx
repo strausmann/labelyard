@@ -102,6 +102,17 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
         </div>
       );
     }
+    // Two entries carry the same code: a retry cannot help, the data in the integration must change.
+    if (error instanceof ApiError && error.status === 409 && error.code === "app-lookup-ambiguous") {
+      return (
+        <div className="flex flex-col gap-3">
+          <h1 className="text-title font-bold">{t`Several entries match in ${name}`}</h1>
+          <p className="text-ink-2">
+            {t`More than one location in ${name} has this code. Rename one of them there, then scan again:`} <code className="text-ink">{id}</code>
+          </p>
+        </div>
+      );
+    }
     // The cause in words (newcomer walkthrough of 1.8.0-rc.1): the integration, the hub, or neither known.
     const lookupFailed = error instanceof ApiError && error.code === "integration_lookup_failed";
     const cause = lookupFailed

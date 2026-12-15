@@ -43,7 +43,7 @@ def _app_raising(exc: Exception) -> FastAPI:
     return app
 
 
-def test_ambiguous_lookup_returns_409_problem_detail() -> None:
+def test_ambiguous_lookup_returns_409_with_the_fixed_sentence() -> None:
     client = TestClient(
         _app_raising(AmbiguousLookupError("Several locations have the code 'SH-1'")),
         raise_server_exceptions=False,
@@ -52,8 +52,9 @@ def test_ambiguous_lookup_returns_409_problem_detail() -> None:
     assert r.status_code == 409
     body = r.json()
     assert body["type"] == "app-lookup-ambiguous"
-    assert body["status"] == 409
-    assert "Several locations" in body["detail"]
+    # The fixed sentence of the shared table: the exception text can carry upstream data.
+    assert body["title"] == "Several items in the integration have this identifier."
+    assert "SH-1" not in r.text
 
 
 # ---------------------------------------------------------------------------

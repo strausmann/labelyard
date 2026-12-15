@@ -4620,7 +4620,7 @@ export interface components {
              * Reason
              * @description Why a line was refused; null otherwise.
              */
-            reason?: ("inbox_full" | "integration_unknown_app" | "app-lookup-not-found" | "integration_not_configured") | null;
+            reason?: ("inbox_full" | "integration_unknown_app" | "app-lookup-not-found" | "app-lookup-ambiguous" | "integration_not_configured") | null;
             /**
              * Snapshot Complete
              * @description Null for a line that was refused or whose stored line is gone.
@@ -6998,6 +6998,11 @@ export interface components {
              * @description The link (QR code) differs; the values are never shown (ADR 0033).
              */
             link_changed: boolean;
+            /**
+             * Reason
+             * @description Why a line is `unavailable` when the hub can name it: several items in the integration have the line's identifier.
+             */
+            reason?: "app-lookup-ambiguous" | null;
             /**
              * Status
              * @enum {string}
@@ -10885,7 +10890,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12042,7 +12047,7 @@ export interface operations {
                     "application/json": components["schemas"]["PrintJobResponse"];
                 };
             };
-            /** @description `media_kind_mismatch`: the default printer is a page printer (IPP). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description `media_kind_mismatch`: the default printer is a page printer (IPP). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12492,7 +12497,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `media_kind_mismatch`: a page printer (IPP). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `media_kind_mismatch`: a page printer (IPP). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13847,7 +13852,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `printer-disabled`, `printer-paused`, `printer-status-unknown` (page printer the hub does not poll), `printer-offline` (also an SNMP failure of a tape printer), `media-unknown` (page printer) or `printer-unavailable`. `unsupported-tape`: the printer model does not take the loaded tape; it carries the loaded width in `extensions.tape_mm`. Known printer or render errors: `printer-disabled`, `tape-mismatch`, `media-type-mismatch`, `tape-empty`, `no-tape-loaded`, `printer-cover-open`, `printer-error`, `printer-offline`, `unsupported-tape`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            /** @description `printer-disabled`, `printer-paused`, `printer-status-unknown` (page printer the hub does not poll), `printer-offline` (also an SNMP failure of a tape printer), `media-unknown` (page printer) or `printer-unavailable`. `unsupported-tape`: the printer model does not take the loaded tape; it carries the loaded width in `extensions.tape_mm`. Known printer or render errors: `app-lookup-ambiguous`, `printer-disabled`, `tape-mismatch`, `media-type-mismatch`, `tape-empty`, `no-tape-loaded`, `printer-cover-open`, `printer-error`, `printer-offline`, `unsupported-tape`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16302,7 +16307,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16497,7 +16502,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             409: {
                 headers: {
                     [name: string]: unknown;

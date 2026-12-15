@@ -161,6 +161,8 @@ class LookedUp:
     status: RefreshStatus
     candidate: RawLabelData | None = None
     diff: SnapshotDiff | None = None
+    reason: Literal["app-lookup-ambiguous"] | None = None
+    """Why a line is unavailable when the hub can name it (the reference is not unique)."""
     error: bool = False
     """An unavailable line whose lookup failed in the hub itself (not the source)."""
 
@@ -210,7 +212,7 @@ def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
         return LookedUp("deleted")
     if isinstance(result, AmbiguousLookupError):
         # The item still exists, its reference is just not unique any more: never "deleted".
-        return LookedUp("unavailable", error=True)
+        return LookedUp("unavailable", error=True, reason="app-lookup-ambiguous")
     if isinstance(result, Exception):
         return LookedUp("unavailable", error=not is_source_failure(result))
     if result is None:

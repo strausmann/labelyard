@@ -82,6 +82,7 @@ from app.schemas.inbox import (
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
@@ -466,6 +467,13 @@ def _build_line(
         raise _error(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
+    if isinstance(found, AmbiguousLookupError):  # before LookupFailedError: it is the subclass
+        raise _error(
+            409,
+            "app-lookup-ambiguous",
+            "Several items in the integration have this identifier.",
+            detail,
+        )
     if isinstance(found, LookupFailedError | LookupDeadlineError):
         if item.data is None:
             raise _error(
@@ -725,6 +733,7 @@ def _import_prepare(body: InboxImportRequest) -> list[_ImportLine]:
 _IMPORT_REFUSALS: tuple[tuple[type[Exception], str], ...] = (
     (UnknownAppError, "integration_unknown_app"),  # before LookupFailedError: its subclass
     (AppLookupNotFoundError, "app-lookup-not-found"),
+    (AmbiguousLookupError, "app-lookup-ambiguous"),  # before LookupFailedError: its subclass
     (IntegrationNotConfiguredError, "integration_not_configured"),
 )
 

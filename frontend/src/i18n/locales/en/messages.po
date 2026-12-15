@@ -4936,6 +4936,10 @@ msgstr "More in the guide"
 msgid "More on labelyard.app"
 msgstr "More on labelyard.app"
 
+#: src/features/lookup/ItemView.tsx
+msgid "More than one location in {name} has this code. Rename one of them there, then scan again:"
+msgstr "More than one location in {name} has this code. Rename one of them there, then scan again:"
+
 #: src/features/calibration/ReadingStepper.tsx
 msgid "More: {label}"
 msgstr "More: {label}"
@@ -7913,6 +7917,18 @@ msgstr "Settings sections"
 #: src/features/jobs/PageJobInfo.tsx
 msgid "Settle the cells on the sheet"
 msgstr "Settle the cells on the sheet"
+
+#: src/features/sheets/print/errors.ts
+msgid "Several entries in an app have the code of one of these items, so it cannot be printed. Rename one of them in the app and try again."
+msgstr "Several entries in an app have the code of one of these items, so it cannot be printed. Rename one of them in the app and try again."
+
+#: src/features/inbox/errors.ts
+msgid "Several entries in the app have this code. Rename one of them there and add the item again."
+msgstr "Several entries in the app have this code. Rename one of them there and add the item again."
+
+#: src/features/lookup/ItemView.tsx
+msgid "Several entries match in {name}"
+msgstr "Several entries match in {name}"
 
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx

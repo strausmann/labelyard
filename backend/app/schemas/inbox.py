@@ -134,6 +134,7 @@ class InboxImportResult(BaseModel):
             "inbox_full",
             "integration_unknown_app",
             "app-lookup-not-found",
+            "app-lookup-ambiguous",
             "integration_not_configured",
         ]
         | None

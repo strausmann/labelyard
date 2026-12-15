@@ -33,6 +33,7 @@ from app.models.printer import Printer
 from app.printer_backends.exceptions import NoTapeLoadedError, PrinterOfflineError
 from app.schemas.content_type import ContentType
 from app.schemas.print_request import PrintLookupRequest, PrintOptions, PrintRequest
+from app.services.errors import AmbiguousLookupError
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -539,6 +540,7 @@ async def test_webhook_without_a_wired_service_is_503(session, route: str) -> No
         (PrinterOfflineError("x"), 503, "printer_offline"),
         (UnknownAppError("secret-upstream-detail"), 422, "integration_unknown_app"),
         (LookupFailedError("https://example.invalid/leak"), 502, "integration_lookup_failed"),
+        (AmbiguousLookupError("https://example.invalid/leak"), 409, "app-lookup-ambiguous"),
     ],
 )
 async def test_webhook_answers_print_errors_like_the_print_route(

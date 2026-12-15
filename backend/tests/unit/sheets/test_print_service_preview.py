@@ -37,7 +37,11 @@ from app.schemas.sheet_print import (
     SheetPrintRequest,
     SheetRawLabelData,
 )
-from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+)
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.producers.ipp_status_producer import _empty_summary, _offline_record
 from app.sheets import cell_render, print_service
@@ -1064,6 +1068,11 @@ async def test_resolve_items_reports_the_lowest_failing_index() -> None:
             IntegrationNotConfiguredError("secret-host.example.invalid has no url"),
             503,
             "integration_not_configured",
+        ),
+        (
+            AmbiguousLookupError("secret-host.example.invalid has two"),
+            409,
+            "app-lookup-ambiguous",
         ),
     ],
 )

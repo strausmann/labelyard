@@ -127,6 +127,11 @@ describe("failures are words", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in its app/);
   });
 
+  it("app-lookup-ambiguous (a problem document) says the code is not unique, not that the app is down", async () => {
+    await itemView(routes({ preview: respond(409, { type: "app-lookup-ambiguous", title: "Conflict", detail: "two" }) }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Several entries .* have the code/);
+  });
+
   it("a network error on the preview is words, not a blank", async () => {
     await itemView(
       routes({

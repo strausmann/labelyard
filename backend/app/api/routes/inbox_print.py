@@ -67,6 +67,7 @@ from app.schemas.print_request import PrintOptions, PrintRequest
 from app.services.batch_dispatch import BatchItemMeta, dispatch_batch
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
 from app.services.errors import (
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
@@ -130,6 +131,13 @@ def lookup_refusal(exc: Exception, item_id: UUID) -> Exception:
     if isinstance(exc, UnknownAppError):  # before LookupFailedError: it is the subclass
         return _error(
             422, "integration_unknown_app", "The requested integration is not available.", detail
+        )
+    if isinstance(exc, AmbiguousLookupError):  # before LookupFailedError: it is the subclass
+        return _error(
+            409,
+            "app-lookup-ambiguous",
+            "Several items in the integration have this identifier.",
+            detail,
         )
     if isinstance(exc, LookupFailedError | LookupDeadlineError):
         return _error(

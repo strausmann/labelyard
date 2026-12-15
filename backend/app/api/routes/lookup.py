@@ -61,6 +61,7 @@ from app.schemas.lookup import (
     LookupResult,
 )
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
+from app.services.errors import AmbiguousLookupError
 from app.services.lookup_service import (
     AppLookupService,
     LookupFailedError,
@@ -100,6 +101,14 @@ async def answered[T](call: Awaitable[T]) -> T:
             detail={
                 "error_code": "integration_unknown_app",
                 "error_message": "The requested integration is not available.",
+            },
+        ) from exc
+    except AmbiguousLookupError as exc:  # before LookupFailedError: it is the subclass
+        raise HTTPException(
+            409,
+            detail={
+                "error_code": "app-lookup-ambiguous",
+                "error_message": "Several items in the integration have this identifier.",
             },
         ) from exc
     except LookupFailedError as exc:

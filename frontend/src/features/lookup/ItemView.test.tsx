@@ -44,6 +44,17 @@ describe("ItemView", () => {
     expect(screen.getByRole("link", { name: "Open Settings › Integrations" })).toHaveAttribute("href", "/settings/integrations");
   });
 
+  it("409 app-lookup-ambiguous says several entries match the code, with no retry", async () => {
+    const ambiguous = respond(409, { detail: { error_code: "app-lookup-ambiguous", error_message: "Several items in the integration have this identifier." } });
+    mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": ambiguous });
+    await renderApp({ path: "/loc/SH-A01-D03" });
+    expect(await screen.findByRole("heading", { name: "Several entries match in Snipe-IT" })).toBeVisible();
+    expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible();
+    expect(screen.getByText("loc:SH-A01-D03")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByText("The item could not be loaded.")).toBeNull();
+  });
+
   it("an integration that does not answer is named, with where to check (newcomer walkthrough)", async () => {
     const failed = respond(502, { detail: { error_code: "integration_lookup_failed", error_message: "The integration failed or could not be reached." } });
     mockApi({ "GET /api/v1/lookup/grocy/1": failed });

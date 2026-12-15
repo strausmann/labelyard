@@ -195,6 +195,7 @@ def _item_answer(line: InboxItem, outcome: LookedUp) -> RefreshItemRead:
         item_id=line.id,
         item_version=line.version,
         status=outcome.status,
+        reason=outcome.reason,
         changes=[
             RefreshChange(field=c.field, label=c.label, before=c.before, after=c.after)
             for c in (diff.changes if diff is not None else [])

@@ -4936,6 +4936,10 @@ msgstr "Mehr in der Anleitung"
 msgid "More on labelyard.app"
 msgstr "Mehr auf labelyard.app"
 
+#: src/features/lookup/ItemView.tsx
+msgid "More than one location in {name} has this code. Rename one of them there, then scan again:"
+msgstr "Mehr als ein Standort in {name} hat diesen Code. Benenne dort einen davon um und scanne dann erneut:"
+
 #: src/features/calibration/ReadingStepper.tsx
 msgid "More: {label}"
 msgstr "Mehr: {label}"
@@ -7913,6 +7917,18 @@ msgstr "Bereiche der Einstellungen"
 #: src/features/jobs/PageJobInfo.tsx
 msgid "Settle the cells on the sheet"
 msgstr "Zellen auf dem Bogen klären"
+
+#: src/features/sheets/print/errors.ts
+msgid "Several entries in an app have the code of one of these items, so it cannot be printed. Rename one of them in the app and try again."
+msgstr "Mehrere Einträge in einer App haben den Code eines dieser Artikel, daher lässt er sich nicht drucken. Benenne dort einen davon um und versuche es erneut."
+
+#: src/features/inbox/errors.ts
+msgid "Several entries in the app have this code. Rename one of them there and add the item again."
+msgstr "Mehrere Einträge in der App haben diesen Code. Benenne dort einen davon um und füge den Artikel erneut hinzu."
+
+#: src/features/lookup/ItemView.tsx
+msgid "Several entries match in {name}"
+msgstr "Mehrere Einträge passen in {name}"
 
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx

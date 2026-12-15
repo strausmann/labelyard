@@ -35,6 +35,7 @@ from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.errors import (
     LOOKUP_TIMEOUT_CODE,
     LOOKUP_TIMEOUT_MESSAGE,
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
@@ -210,6 +211,12 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
             return (LOOKUP_TIMEOUT_CODE, LOOKUP_TIMEOUT_MESSAGE, None)
         except UnknownAppError:  # before LookupFailedError: it is the subclass
             return ("integration_unknown_app", "The requested integration is not available.", None)
+        except AmbiguousLookupError:  # before LookupFailedError: it is the subclass
+            return (
+                "app-lookup-ambiguous",
+                "Several items in the integration have this identifier.",
+                None,
+            )
         except LookupFailedError:
             return (
                 "integration_lookup_failed",
