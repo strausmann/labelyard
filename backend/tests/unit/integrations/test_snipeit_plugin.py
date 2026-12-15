@@ -902,7 +902,7 @@ def test_candidates_omit_a_name_that_is_empty_once_cleaned_but_the_caller_still_
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_stops_at_twenty_requests_whatever_the_step() -> None:
+async def test_lookup_location_code_refuses_at_once_when_the_step_cannot_reach_the_total() -> None:
     """Snipe-IT clamps the limit to 1 row and announces 150: 150 requests would be an amplifier."""
 
     def one_row(request: httpx.Request) -> httpx.Response:
@@ -912,7 +912,7 @@ async def test_lookup_location_code_stops_at_twenty_requests_whatever_the_step()
     route = respx.get(_SEARCH).mock(side_effect=one_row)
     with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
-    assert route.call_count == 20
+    assert route.call_count == 1  # 20 requests of 1 row cannot read 150
     assert caught.value.code == "app-lookup-too-broad"
 
 
@@ -947,3 +947,19 @@ async def test_lookup_location_code_a_clamp_without_a_total_reads_on_until_a_sho
     data = await bound(SnipeITPlugin).lookup("loc:SH-1")
     assert data.primary_id == "loc:7"
     assert [c.request.url.params["offset"] for c in route.calls] == ["0", "50", "100"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_total_beyond_the_clamped_reach_is_refused_at_once() -> None:
+    """Clamped to 10 rows a page, 20 requests read 200 rows: a total of 300 cannot be completed."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"total": 300, "rows": [_row(i, f"SH-1{i}") for i in range(10)]}
+        )
+
+    route = respx.get(_SEARCH).mock(side_effect=answer)
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 1

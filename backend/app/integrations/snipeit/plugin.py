@@ -279,11 +279,12 @@ class SnipeITPlugin(StoreBoundPlugin):
             if isinstance(total, int) and not isinstance(total, bool):
                 if offset + len(rows) >= total:
                     return hits, base
-                if total > _LOCATION_MAX_ROWS:
-                    # Announced up front: more than the hub reads, so do not read any further.
-                    raise SnipeITLocationSearchTruncatedError(_too_many(code))
                 if offset == 0 and 0 < len(rows) < step:
                     step = len(rows)  # Snipe-IT clamped the limit: its page size is the step
+                if total > min(_LOCATION_MAX_ROWS, _LOCATION_MAX_REQUESTS * step):
+                    # Announced up front: more than the hub can read with this step, so do not
+                    # read any further.
+                    raise SnipeITLocationSearchTruncatedError(_too_many(code))
                 if len(rows) < step:
                     # A short page before the announced total: Snipe-IT cut the answer off.
                     raise ValueError(_incomplete(value))
