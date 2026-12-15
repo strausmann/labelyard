@@ -18,8 +18,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 2. `LOOKUP_APPS` (the entries with `lookup`) is the list of `app` values the lookup routes accept. Paperless is in the table with `asn` only: it is not a lookup app and not a plugin.
 3. The static `Literal` types of the lookup route, the lookup schemas and `/info` stay hand-written (a `Literal` built at import time does not type-check). A guard test compares each of them, `INTEGRATIONS` in `info.py` and in the settings registry, and the keys of `RULE_SOURCES` with the table.
 4. A `search` or `details` flag is true exactly when the registered plugin satisfies `SearchablePlugin` or `DetailsPlugin`; a guard test checks it per plugin.
-5. Optional abilities are separate runtime-checkable protocols (`DetailsPlugin`, `ImagePlugin`, `ImageTargetPlugin`, `RecognisingPlugin`); a plugin implements only what it can do, and the capability flags follow from that.
-6. `/info` reports the four flags per integration, and builds `features` per request, not from a module constant.
 
 ## Context
 
@@ -35,6 +33,8 @@ The same list of app names was kept by hand in six places (route type, two schem
 - Adding an integration is one table row plus its plugin; the guard test names every list that was missed.
 - The `Literal` types still need a manual edit, caught at test time, not at runtime.
 - The web UI can switch on flags instead of on app names.
+- Optional abilities are separate runtime-checkable protocols (`DetailsPlugin`, `ImagePlugin`, `ImageTargetPlugin`, `RecognisingPlugin`); a plugin implements only what it can do, and its flags follow from that.
+- `/info` reports the four flags per integration and builds `features` per request, not from a module constant; `searchable` stays for compatibility and equals `search`.
 
 ## Enforced by
 

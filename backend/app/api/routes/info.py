@@ -21,7 +21,6 @@ from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
 from app.db.session import get_session
-from app.integrations.base import SearchablePlugin
 from app.integrations.capabilities import capabilities_of
 from app.integrations.registry import IntegrationRegistry
 from app.observability.log_buffer import LOG_BUFFER, LOG_BUFFER_CAPACITY
@@ -88,7 +87,7 @@ def _integration_status(request: Request) -> list[InfoIntegration]:
             InfoIntegration(
                 name=name,
                 configured=configured,
-                searchable=plugin is not None and isinstance(plugin, SearchablePlugin),
+                searchable=caps.search,  # kept for API compatibility; same fact as ``search``
                 lookup=caps.lookup,
                 search=caps.search,
                 details=caps.details,

@@ -1,7 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The capability table is the one list of integrations; every other list is checked against it."""
+"""The capability table is the one list of integrations; every other list is checked against it.
+
+The canonical-id and person-key tests at the end pin the protocol contract on a fake plugin
+(its shape, not any real behaviour); each plugin's own task adds the tests of its real
+``canonical_id``/``details``.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +30,7 @@ from app.integrations.spoolman.plugin import SpoolmanPlugin
 from app.schemas.info import InfoIntegration
 from app.schemas.lookup import Fact, ItemDetails, LookupHit, LookupPage, LookupResult
 from app.settings_store import registry as store_registry
+from pydantic import BaseModel, ValidationError
 
 _PLUGINS = {"snipeit": SnipeITPlugin, "grocy": GrocyPlugin, "spoolman": SpoolmanPlugin}
 
@@ -36,6 +42,11 @@ def test_table_is_in_registry_order() -> None:
         capabilities_of("nope")
 
 
+def test_every_lookup_app_has_a_plugin_class_to_check() -> None:
+    """A new lookup app (Kept in Task 18) must be added to ``_PLUGINS`` and so be checked."""
+    assert set(_PLUGINS) == set(LOOKUP_APPS)
+
+
 @pytest.mark.parametrize("name", list(_PLUGINS))
 def test_flags_match_plugin_protocols(name: str) -> None:
     plugin = _PLUGINS[name]()
@@ -44,18 +55,29 @@ def test_flags_match_plugin_protocols(name: str) -> None:
     assert CAPABILITIES[name].lookup is True
 
 
-def _literal_args(model: type, field: str) -> tuple[str, ...]:
-    return get_args(model.model_fields[field].annotation)  # type: ignore[attr-defined]
+def _literal_args(model: type[BaseModel], field: str) -> tuple[str, ...]:
+    return get_args(model.model_fields[field].annotation)
 
 
-def test_hardcoded_app_lists_agree_with_capabilities() -> None:
-    assert get_args(AppLiteral) == LOOKUP_APPS
-    assert _literal_args(LookupResult, "app") == LOOKUP_APPS
-    assert _literal_args(LookupPage, "app") == LOOKUP_APPS
-    assert tuple(CAPABILITIES) == info_module.INTEGRATIONS
-    assert tuple(CAPABILITIES) == store_registry.INTEGRATIONS
-    assert set(RULE_SOURCES) <= set(LOOKUP_APPS)
-    assert _literal_args(InfoIntegration, "name") == tuple(CAPABILITIES)
+@pytest.mark.parametrize(
+    ("label", "actual", "expected"),
+    [
+        ("lookup route AppLiteral", get_args(AppLiteral), LOOKUP_APPS),
+        ("LookupResult.app", _literal_args(LookupResult, "app"), LOOKUP_APPS),
+        ("LookupPage.app", _literal_args(LookupPage, "app"), LOOKUP_APPS),
+        ("info.INTEGRATIONS", info_module.INTEGRATIONS, tuple(CAPABILITIES)),
+        ("settings_store.registry.INTEGRATIONS", store_registry.INTEGRATIONS, tuple(CAPABILITIES)),
+        ("InfoIntegration.name", _literal_args(InfoIntegration, "name"), tuple(CAPABILITIES)),
+    ],
+)
+def test_hardcoded_app_lists_agree_with_capabilities(
+    label: str, actual: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    assert actual == expected, f"{label} drifted from the capability table"
+
+
+def test_rule_sources_are_lookup_apps() -> None:
+    assert set(RULE_SOURCES) <= set(LOOKUP_APPS), "RULE_SOURCES names a non-lookup app"
 
 
 def test_paperless_is_asn_only() -> None:
@@ -80,7 +102,7 @@ def test_fact_and_item_details_shape() -> None:
     assert fact.person is False and fact.currency is None
     details = ItemDetails(title="T", kind="asset", fields=[fact], image=False, restricted=[])
     assert details.fields[0].key == "status"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValidationError):
         Fact(key="k", label="l", value="v", kind="bogus")  # type: ignore[arg-type]
 
 

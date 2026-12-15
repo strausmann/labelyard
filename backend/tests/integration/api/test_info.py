@@ -306,8 +306,6 @@ async def test_first_run_tells_an_anonymous_caller_nothing_more(api_client_with_
 
 # -- capability table in /info (1.9.0 P4) ---------------------------------------------------
 
-# -- /info ---------------------------------------------------------------------------------
-
 
 async def test_info_reports_capabilities_and_paperless_configured_from_settings(
     api_client_with_seed, monkeypatch: pytest.MonkeyPatch
@@ -340,19 +338,23 @@ async def test_info_reports_capabilities_and_paperless_configured_from_settings(
     assert "fake-paperless-token-for-tests" not in str(got)
 
 
-async def test_features_are_computed_per_request(
-    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    answers = iter([False, True])
+async def test_features_are_computed_per_request(api_client_with_seed) -> None:
+    """Each request gets its own, freshly built ``features`` dict (no module-level state).
 
-    async def asn_available(request: object) -> bool:
-        return next(answers)
-
-    monkeypatch.setattr(info_module, "_asn_available", asn_available)
+    No feature depends on a setting yet (``asn`` stays false until Task 28 of the P4 plan);
+    Task 28 adds a test that changes a setting between two requests and sees ``asn`` change.
+    """
     first = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
     second = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
-    assert first["asn"] is False
-    assert second["asn"] is True
-    assert {k: v for k, v in first.items() if k != "asn"} == {
-        k: v for k, v in second.items() if k != "asn"
-    }
+    assert set(first) == set(info_module._STATIC_FEATURES) | {"asn"}
+    assert first == second
+
+    class _Request:  # compute_features reads nothing from the request today
+        pass
+
+    one = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    one["jobs"] = False  # a caller changing its copy must not leak into the next answer
+    two = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    assert one is not two
+    assert two["jobs"] is True
+    assert info_module._STATIC_FEATURES["jobs"] is True
