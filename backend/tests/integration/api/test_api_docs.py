@@ -25,6 +25,7 @@ import pytest_asyncio
 from app.config import get_settings
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
 from tests.helpers.spa import INDEX_HTML
 
 BUNDLE_BODY = "/* fake scalar bundle for tests */ window.__scalar = true;"
@@ -52,7 +53,7 @@ async def _client(dist_dir: Path, monkeypatch: pytest.MonkeyPatch, hub_version: 
     if hub_version is not None:
         monkeypatch.setattr(main_module, "HUB_VERSION", hub_version)
     get_settings.cache_clear()
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     return main_module.create_app()

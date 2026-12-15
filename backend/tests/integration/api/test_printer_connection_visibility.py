@@ -28,6 +28,7 @@ from app.services.snmp_secret import default_box, seal_community
 from httpx import ASGITransport, AsyncClient
 from pysnmp.error import PySnmpError
 
+from tests.helpers.modules import rebind
 from tests.integration.api.test_auth_session import _factory, _insert_key
 from tests.integration.api.test_events_v1 import Stream, _connected, _key_header
 
@@ -70,7 +71,7 @@ async def hub(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
     )
     from app.main import create_app
 
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     monkeypatch.setattr("app.services.printer_runtime.query_model_pjl", AsyncMock(return_value=PJL))

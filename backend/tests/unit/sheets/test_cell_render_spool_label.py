@@ -11,6 +11,7 @@ import pytest
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.services.spool_label.draw import render_spool_label
+from app.services.spool_label.draw import render_spool_label as draw_render_spool_label
 from app.sheets import cell_render, print_service
 from app.sheets.cell_label import summary_of
 from app.sheets.cell_render import (
@@ -141,7 +142,7 @@ def test_summary_of_for_all_three_spool_values() -> None:
 
 def test_spool_cell_passes_the_mask_through(monkeypatch: pytest.MonkeyPatch) -> None:
     masks: list[Any] = []
-    original = getattr(cell_render, "render_spool_label")
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         masks.append(kw.get("qr_mask"))

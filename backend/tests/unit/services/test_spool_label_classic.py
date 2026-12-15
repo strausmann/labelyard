@@ -17,7 +17,7 @@ from app.schemas.label_layout import LabelOrientation
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import describe_print_error
-from app.services.spool_label import draw as draw_module
+from app.services.spool_label import font as spool_label_font
 from app.services.spool_label import tape as tape_module
 from app.services.spool_label.draw import render_spool_label, symbol_edge_px
 from app.services.spool_label.orientation import SPOOL_QL_DOTS, spool_label_for_batch
@@ -73,14 +73,14 @@ class _Calls(list[tuple[str, int, float]]):
 def spy_glyphs() -> Any:
     """Every text run drawn: (text, weight, cap_mm); ``calls.baselines`` has the baselines (hmm)."""
     calls: Any = _Calls()
-    original = getattr(draw_module, "font").draw_glyphs
+    original = spool_label_font.draw_glyphs
 
     def spy(draw: Any, x: float, base: int, text: str, **kw: Any) -> None:
         calls.append((text, kw["weight"], kw["cap_mm"]))
         calls.baselines.append(base)
         original(draw, x, base, text, **kw)
 
-    with patch.object(getattr(draw_module, "font"), "draw_glyphs", spy):
+    with patch.object(spool_label_font, "draw_glyphs", spy):
         yield calls
 
 

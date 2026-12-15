@@ -21,6 +21,7 @@ from app.models.printer import Printer
 from httpx import ASGITransport, AsyncClient
 
 from tests.fixtures import record_printer_responses as contract
+from tests.helpers.modules import rebind
 
 pytestmark = pytest.mark.asyncio
 
@@ -59,7 +60,7 @@ async def _collect() -> dict[str, dict[str, object]]:
     )
     from app.main import create_app
 
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     async with _factory()() as s:

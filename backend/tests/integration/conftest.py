@@ -32,6 +32,8 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
+from tests.helpers.modules import rebind
+
 
 @pytest_asyncio.fixture(autouse=True)  # type: ignore[type-var]  # stubs: no fixture may return None
 async def _temp_db_engine(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:  # type: ignore[misc]
@@ -210,7 +212,7 @@ async def api_client_with_broken_db(tmp_path):
         await conn.run_sync(SQLModel.metadata.create_all)
     sess = async_sessionmaker(bind=eng, expire_on_commit=False)
 
-    setattr(_sess, "async_session", sess)
+    rebind(_sess, "async_session", sess)
 
     from unittest.mock import patch
 

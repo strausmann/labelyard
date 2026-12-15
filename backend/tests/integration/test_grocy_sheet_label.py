@@ -41,6 +41,7 @@ from app.sheets import type_service as ts
 from app.sheets.geometry import Geometry
 from app.sheets.grocy_sheet import GrocySheetLabels
 from app.sheets.reservation import ItemMeta, PlacementRequest
+from app.sheets.reservation import reserve as reservation_reserve
 from httpx import ASGITransport
 from sqlalchemy import func, select
 from sqlmodel import col
@@ -352,7 +353,7 @@ async def test_response_does_not_wait_for_the_reservation(
 ) -> None:
     seeded = await _seed_base()
     code = await _sheet(used=5)
-    original = getattr(sheet_print_service, "reserve")
+    original = reservation_reserve
     delay_s = 3.0
 
     async def slow(*args: Any, **kwargs: Any) -> Any:

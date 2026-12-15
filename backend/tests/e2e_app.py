@@ -46,6 +46,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
+from tests.helpers.modules import rebind
+
 E2E_ADMIN_KEY_NAME = "e2e admin key"
 E2E_FAILED_JOB_TITLE = "Failed cable label"
 E2E_FAILED_JOB_ERROR = "Printer reported: cover open"
@@ -771,7 +773,7 @@ def build_e2e_app() -> ASGIApp:
     async def _already_migrated() -> None:
         return None
 
-    setattr(main_module, "run_migrations", _already_migrated)
+    rebind(main_module, "run_migrations", _already_migrated)
 
     # No printer is reachable: every configured printer gets the in-memory backend. They are
     # kept, so ``/__e2e/tape-printer/state`` can let their tape run out (#277).
@@ -787,9 +789,9 @@ def build_e2e_app() -> ASGIApp:
     from app.services import printer_runtime
     from app.services.producers import status_probe_producer
 
-    setattr(printer_runtime, "query_model_pjl", _fake_model_pjl)
-    setattr(status_probe_producer, "query_preflight", _fake_preflight)
-    setattr(status_probe_producer, "query_identity", _fake_identity)
+    rebind(printer_runtime, "query_model_pjl", _fake_model_pjl)
+    rebind(status_probe_producer, "query_preflight", _fake_preflight)
+    rebind(status_probe_producer, "query_identity", _fake_identity)
     IntegrationRegistry.clear()  # importing app.main discovered the real plugins
     for name, display in (("snipeit", "Snipe-IT"), ("grocy", "Grocy"), ("spoolman", "Spoolman")):
         fake: Any

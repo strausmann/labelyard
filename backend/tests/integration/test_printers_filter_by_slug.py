@@ -15,6 +15,8 @@ from app.models.printer import Printer
 from app.repositories import printers as printers_repo
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
+
 
 @pytest_asyncio.fixture
 async def slug_client():
@@ -33,7 +35,7 @@ async def slug_client():
     from app.main import create_app
 
     # Propagate the monkeypatched engine into session.py's name binding
-    setattr(_sess, "async_session", _eng.async_session)
+    rebind(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()

@@ -17,11 +17,11 @@ from uuid import UUID
 
 import httpx
 import pytest
-from app.api.routes import calibration as calibration_routes
 from app.calibration import page as page_module
 from app.calibration.page import MAX_CALIBRATION_CELLS
 from app.models.sheet import SheetType, SheetTypeVersion
 from app.services import render_slots
+from app.services import render_slots as services_render_slots
 from app.sheets.geometry import Geometry
 from sqlalchemy import select, update
 from sqlmodel import col
@@ -227,7 +227,7 @@ async def test_error_texts_are_fixed_strings(
     def boom(*a: Any, **k: Any) -> Any:
         raise render_slots.RenderUnavailableError("printer 203.0.113.7 said no")
 
-    monkeypatch.setattr(getattr(calibration_routes, "render_slots"), "render_bounded", boom)
+    monkeypatch.setattr(services_render_slots, "render_bounded", boom)
     r = await api_client_with_seed.get(_pdf_url(pid, "fixed-txt"), headers=headers)
     assert r.status_code == 503, r.text
     assert "203.0.113.7" not in r.text

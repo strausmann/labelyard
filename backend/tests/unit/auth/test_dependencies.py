@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pytest
 from app.auth.dependencies import Scope
+from app.repositories import api_keys as repositories_api_keys
 from httpx import ASGITransport, AsyncClient
 
 from tests.helpers.settings import make_settings
@@ -711,7 +712,6 @@ async def test_failed_last_used_update_rolls_the_session_back(monkeypatch: pytes
     """A failing best-effort update must neither fail auth nor leave the session unusable."""
     import bcrypt
     from app import models  # noqa: F401  # registers the tables on the metadata
-    from app.auth import dependencies
     from app.auth.dependencies import require_scope
     from app.db.session import get_session
     from app.models.api_key import ApiKey
@@ -749,7 +749,7 @@ async def test_failed_last_used_update_rolls_the_session_back(monkeypatch: pytes
         rollbacks.append(1)
         await real_rollback(self)
 
-    monkeypatch.setattr(getattr(dependencies, "api_keys_repo"), "update_last_used", boom)
+    monkeypatch.setattr(repositories_api_keys, "update_last_used", boom)
     monkeypatch.setattr(AsyncSession, "rollback", counting_rollback)
 
     app = FastAPI()

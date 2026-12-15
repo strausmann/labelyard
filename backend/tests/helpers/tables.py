@@ -17,4 +17,4 @@ def table_of(model: type[SQLModel]) -> Table:
     SQLModel sets ``__table__`` when the class is created with ``table=True``; the type stubs
     do not declare it, so tests that read columns, indexes or constraints go through here.
     """
-    return cast("Table", model.__table__)  # type: ignore[attr-defined]
+    return cast("Table", model.__table__)  # type: ignore[attr-defined]  # set by SQLModel, not in the stubs

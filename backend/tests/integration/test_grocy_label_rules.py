@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 
 import app.models  # noqa: F401
 import pytest
+from app.inbox.events import inbox_summary as events_inbox_summary
 from app.inbox.idempotency import DuplicateWindow
 from app.models.api_key import ApiKey
 from app.models.inbox import InboxItem
@@ -688,7 +689,7 @@ async def test_an_edit_right_after_the_park_commit_is_not_undone(
     import app.db.engine as eng
     from app.inbox import grocy_execute
 
-    real_summary = getattr(grocy_execute, "inbox_summary")
+    real_summary = events_inbox_summary
     fired: list[bool] = []
 
     async def edit_then_summary(session: Any, **kw: Any) -> Any:

@@ -28,6 +28,7 @@ from app.schemas.label_layout import LabelOrientation
 from app.services.status_block import MediaType
 from app.services.tape_registry import TapeRegistry
 from brother_ql.conversion import convert
+from brother_ql.conversion import convert as conversion_convert
 from brother_ql.raster import BrotherQLRaster
 from PIL import Image
 
@@ -70,7 +71,7 @@ async def test_ql1110nwb_prints_102_mm_through_the_backend(
     """The real ``print_image`` (mock transport): the raster is 1164 dots wide, nothing resized."""
     seen: list[Image.Image] = []
     sent: list[bytes] = []
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
@@ -97,7 +98,7 @@ async def test_ql1110nwb_along_label_is_turned_to_the_1164_dot_band(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[Image.Image] = []
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
@@ -153,7 +154,7 @@ async def test_ql1110nwb_prints_62_mm_through_the_backend(
     """The real conversion on the wide head: 696 dots, nothing resized, the raster goes out."""
     seen: list[Image.Image] = []
     sent: list[bytes] = []
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)

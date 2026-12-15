@@ -26,6 +26,7 @@ from app.services.event_bus import BusEvent, EventBus
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
 
+from tests.helpers.modules import rebind
 from tests.integration.api.test_auth_session import (
     _factory,
     _insert_key,
@@ -55,7 +56,7 @@ async def hub_app():
     )
     from app.main import create_app
 
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     app = create_app()
@@ -674,9 +675,9 @@ async def test_open_streams_do_not_pin_db_connections(hub_app):
         # reaches it and the bound ends the wait.
         pool = _engine_module.engine.pool
         deadline = asyncio.get_running_loop().time() + LOAD_BOUND_S
-        while pool.checkedout() != 0 and asyncio.get_running_loop().time() < deadline:  # type: ignore[attr-defined]
+        while pool.checkedout() != 0 and asyncio.get_running_loop().time() < deadline:  # type: ignore[attr-defined]  # QueuePool API
             await asyncio.sleep(0.05)
-        assert pool.checkedout() == 0  # type: ignore[attr-defined]
+        assert pool.checkedout() == 0  # type: ignore[attr-defined]  # QueuePool API
         # With every stream open, a new request still gets a connection (a pinned pool would
         # hold it until the pool's own timeout).
         resp = await asyncio.wait_for(

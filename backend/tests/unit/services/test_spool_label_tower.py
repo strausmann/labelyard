@@ -15,7 +15,7 @@ from app.schemas.label_data import LabelData
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import describe_print_error
-from app.services.spool_label import draw as draw_module
+from app.services.spool_label import font as spool_label_font
 from app.services.spool_label.orientation import SPOOL_QL_DOTS
 from PIL import Image
 
@@ -204,12 +204,12 @@ def test_tower_ptouch_qr_at_the_start() -> None:
 
 def test_tower_text_never_shrinks_below_min_1_5mm_and_is_cut_instead() -> None:
     calls: list[tuple[str, float]] = []
-    original = getattr(draw_module, "font").draw_glyphs
+    original = spool_label_font.draw_glyphs
 
     def spy(draw: Any, x: float, base: int, text: str, **kw: Any) -> None:
         calls.append((text, kw["cap_mm"]))
         original(draw, x, base, text, **kw)
 
-    with patch.object(getattr(draw_module, "font"), "draw_glyphs", spy):
+    with patch.object(spool_label_font, "draw_glyphs", spy):
         _render(24, spool_indigo())
     assert min(c for _, c in calls) / 0.668 >= 1.5 - 1e-9

@@ -28,6 +28,7 @@ from app.sheets.sheet_page import (
     render_sheet_page,
 )
 from PIL import Image
+from PIL import ImageFont as PIL_ImageFont
 
 from tests.helpers import pdf_inspect as pi
 from tests.helpers.pixels import gray_at
@@ -963,7 +964,7 @@ def test_the_preview_font_is_read_from_disk_once_per_size(monkeypatch: pytest.Mo
         return real(path, size, **kwargs)
 
     sheet_page._preview_font.cache_clear()
-    monkeypatch.setattr(getattr(sheet_page, "ImageFont"), "truetype", counting)
+    monkeypatch.setattr(PIL_ImageFont, "truetype", counting)
     first = sheet_page._preview_font(12.5)
     assert sheet_page._preview_font(12.5) is first
     sheet_page._preview_font(20.0)

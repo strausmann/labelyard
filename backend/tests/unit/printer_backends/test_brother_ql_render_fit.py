@@ -24,6 +24,7 @@ from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation
 from app.services.layout_engine import LayoutEngine
+from brother_ql.conversion import convert as conversion_convert
 from brother_ql.labels import ALL_LABELS
 from PIL import Image
 
@@ -50,7 +51,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
 def convert_inputs(monkeypatch: pytest.MonkeyPatch) -> list[Image.Image]:
     """Record the image handed to the REAL convert()."""
     seen: list[Image.Image] = []
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr: Any, images: list[Image.Image], *args: Any, **kwargs: Any) -> Any:
         seen.extend(images)

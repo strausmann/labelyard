@@ -14,8 +14,9 @@ from typing import Any
 
 import httpx
 import pytest
-from app.api.routes import calibration as calibration_routes
+from app.calibration import page as calibration_page
 from app.calibration import page as page_module
+from app.services import render_slots as services_render_slots
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.integration.api.test_calibration_page_api import _factory, _key, _printer, _type
@@ -30,7 +31,7 @@ async def test_calibration_download_releases_the_db_session_before_render(
     pid = await _printer(_factory())
     seen: dict[str, Any] = {}
     real_build = page_module.build_payload
-    real_render = getattr(calibration_routes, "render_slots").render_bounded
+    real_render = services_render_slots.render_bounded
 
     async def build(session: AsyncSession, *args: Any, **kwargs: Any) -> Any:
         seen["session"] = session
@@ -42,8 +43,8 @@ async def test_calibration_download_releases_the_db_session_before_render(
         seen["in_transaction_at_render"] = seen["session"].in_transaction()
         return await real_render(*args, **kwargs)
 
-    monkeypatch.setattr(getattr(calibration_routes, "page"), "build_payload", build)
-    monkeypatch.setattr(getattr(calibration_routes, "render_slots"), "render_bounded", render)
+    monkeypatch.setattr(calibration_page, "build_payload", build)
+    monkeypatch.setattr(services_render_slots, "render_bounded", render)
     r = await api_client_with_seed.get(
         f"/api/v1/printers/{pid}/calibration/auto/page/pdf?type=dl-session",
         headers=await _key(["read"]),
@@ -65,7 +66,7 @@ async def test_the_page_layout_summary_is_drawn_under_the_render_slots(
     pid = await _printer(_factory())
     seen: dict[str, Any] = {}
     real_build = page_module.build_payload
-    real_render = getattr(calibration_routes, "render_slots").render_bounded
+    real_render = services_render_slots.render_bounded
 
     async def build(session: AsyncSession, *args: Any, **kwargs: Any) -> Any:
         seen["session"] = session
@@ -77,8 +78,8 @@ async def test_the_page_layout_summary_is_drawn_under_the_render_slots(
         seen["in_transaction_at_render"] = seen["session"].in_transaction()
         return await real_render(fn, *args, **kwargs)
 
-    monkeypatch.setattr(getattr(calibration_routes, "page"), "build_payload", build)
-    monkeypatch.setattr(getattr(calibration_routes, "render_slots"), "render_bounded", render)
+    monkeypatch.setattr(calibration_page, "build_payload", build)
+    monkeypatch.setattr(services_render_slots, "render_bounded", render)
     r = await api_client_with_seed.get(
         f"/api/v1/printers/{pid}/calibration/auto/page/layout?type=layout-slot",
         headers=await _key(["read"]),
@@ -98,9 +99,9 @@ async def test_the_page_layout_summary_answers_503_without_a_render_slot(
     pid = await _printer(_factory())
 
     def busy(*args: Any, **kwargs: Any) -> Any:
-        raise getattr(calibration_routes, "render_slots").RenderUnavailableError()
+        raise services_render_slots.RenderUnavailableError()
 
-    monkeypatch.setattr(getattr(calibration_routes, "render_slots"), "render_bounded", busy)
+    monkeypatch.setattr(services_render_slots, "render_bounded", busy)
     r = await api_client_with_seed.get(
         f"/api/v1/printers/{pid}/calibration/auto/page/layout?type=layout-busy",
         headers=await _key(["read"]),

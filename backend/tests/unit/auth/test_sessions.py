@@ -84,7 +84,7 @@ async def test_twenty_first_session_revokes_oldest(async_session_factory) -> Non
         active = await db.scalar(
             select(func.count())
             .select_from(UiSession)
-            .where(col(UiSession.api_key_id) == key_id, UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
+            .where(col(UiSession.api_key_id) == key_id, col(UiSession.revoked_at).is_(None))
         )
         assert active == 20
         await db.refresh(first)
@@ -116,7 +116,7 @@ async def test_session_limit_applies_per_sso_user(async_session_factory) -> None
         active_alice = await db.scalar(
             select(func.count())
             .select_from(UiSession)
-            .where(col(UiSession.user) == "alice", UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
+            .where(col(UiSession.user) == "alice", col(UiSession.revoked_at).is_(None))
         )
         assert active_alice == 20
         assert other.revoked_at is None

@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.inbox import expiry
+from app.inbox import idempotency as inbox_idempotency
 from app.inbox.claims import LineRef, claim_lines
 from app.inbox.events import INBOX_CHANGED, INBOX_CHANNEL, INBOX_EXPIRING
 from app.inbox.expiry import ExpiryResult, expire_once
@@ -368,7 +369,7 @@ async def test_a_failing_step_does_not_stop_the_others(
     async def boom(*_a, **_k) -> int:
         raise RuntimeError("secret-looking detail must not be logged")
 
-    monkeypatch.setattr(getattr(expiry, "idempotency"), "purge", boom)
+    monkeypatch.setattr(inbox_idempotency, "purge", boom)
     with caplog.at_level(logging.INFO):
         out = await expire_once(factory, store=SettingsStore(), bus=EventBus(), now=NOW)
     assert out.removed == 1 and out.refreshes_purged == 1

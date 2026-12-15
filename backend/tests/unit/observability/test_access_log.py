@@ -93,7 +93,7 @@ def _client(
     )
     # uvicorn types the app it wraps with ASGI TypedDicts; starlette's ASGI types are looser.
     outer: Any = (
-        ProxyHeadersMiddleware(asgi, trusted_hosts=trusted)  # type: ignore[arg-type]
+        ProxyHeadersMiddleware(asgi, trusted_hosts=trusted)  # type: ignore[arg-type]  # starlette vs uvicorn ASGI types
         if trusted
         else asgi
     )

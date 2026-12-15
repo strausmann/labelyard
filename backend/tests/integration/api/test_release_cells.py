@@ -22,6 +22,8 @@ from app.models.sheet import Sheet, SheetCell
 from app.services.event_bus import EventBus
 from app.services.job_lifecycle import JobState as LiveState
 from app.sheets.outcome import release_job_cells, sweep_orphan_reservations
+from app.sheets.reservation import reserve as reservation_reserve
+from app.sheets.reservation import reserve_exact as reservation_reserve_exact
 from app.sheets.sweep import SheetReservationSweep
 from sqlalchemy import select
 from sqlmodel import col
@@ -387,10 +389,8 @@ async def test_release_waits_for_a_print_still_being_submitted(
 
         return after_the_reservation
 
-    monkeypatch.setattr(print_service, "reserve", held(getattr(print_service, "reserve")))
-    monkeypatch.setattr(
-        print_service, "reserve_exact", held(getattr(print_service, "reserve_exact"))
-    )
+    monkeypatch.setattr(print_service, "reserve", held(reservation_reserve))
+    monkeypatch.setattr(print_service, "reserve_exact", held(reservation_reserve_exact))
     async with running() as rig:
         admin = await _admin()
         before: set[UUID | None] = set()

@@ -18,6 +18,7 @@ import pytest_asyncio
 from app.config import get_settings
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.modules import rebind
 from tests.helpers.spa import INDEX_HTML
 
 
@@ -36,7 +37,7 @@ async def api_client_with_seed():
     import app.db.session as _session_module
     from app.main import create_app
 
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
 
     from app.integrations import (  # type: ignore[attr-defined]
         IntegrationRegistry,
@@ -74,7 +75,7 @@ async def _client_for(dist_dir: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv("LABELYARD_WEB_DIST_DIR", str(dist_dir))
     get_settings.cache_clear()
-    setattr(_session_module, "async_session", _engine_module.async_session)
+    rebind(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     return create_app()

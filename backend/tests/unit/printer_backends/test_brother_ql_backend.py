@@ -13,6 +13,7 @@ from app.printer_backends.brother_ql_backend import BrotherQLBackend
 from app.schemas.label_layout import LabelOrientation
 from app.services.status_block import MediaType
 from app.services.tape_registry import TapeRegistry
+from brother_ql.conversion import convert as conversion_convert
 from PIL import Image
 
 
@@ -258,7 +259,7 @@ async def test_raster_shorter_than_the_model_minimum_is_padded_not_refused(
     seen: list[Image.Image] = []
     from app.printer_backends import brother_ql_backend
 
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
@@ -287,7 +288,7 @@ async def test_batch_pads_short_labels_too(
     from app.printer_backends import brother_ql_backend
 
     seen: list[Image.Image] = []
-    real = getattr(brother_ql_backend, "convert")
+    real = conversion_convert
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)

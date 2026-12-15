@@ -23,6 +23,7 @@ import app.models  # noqa: F401
 import httpx
 import pytest
 from app.api.routes import inbox_sheet as route_module
+from app.auth.dependencies import charge_lookup_fan_out as dependencies_charge_lookup_fan_out
 from app.inbox.claims import LineRef, claim_lines
 from app.models.inbox import InboxItem
 from app.models.job import Job
@@ -42,6 +43,7 @@ from sqlalchemy import select
 from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
+from tests.helpers.modules import rebind
 from tests.integration.api.inbox_support import (
     FAKE_APP,
     FakePlugin,
@@ -167,7 +169,7 @@ async def running() -> AsyncIterator[Rig]:
     from app.integrations.registry import IntegrationRegistry
     from app.main import create_app
 
-    setattr(session_module, "async_session", engine_module.async_session)
+    rebind(session_module, "async_session", engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     plugin = FakePlugin()
@@ -360,7 +362,7 @@ async def test_a_line_set_aside_before_resolving_is_not_charged_a_lookup(
     async with running() as rig:
         await _set_freshness(rig.hub, "fresh")
         charges: list[int] = []
-        real = getattr(route_module, "charge_lookup_fan_out")
+        real = dependencies_charge_lookup_fan_out
 
         def spy(auth: Any, lookups: int) -> int:
             charges.append(lookups)
@@ -735,7 +737,7 @@ async def test_fresh_mode_lookups_are_charged_to_the_key(monkeypatch: pytest.Mon
     async with running() as rig:
         await _set_freshness(rig.hub, "fresh")
         charges: list[tuple[int, int]] = []
-        real = getattr(route_module, "charge_lookup_fan_out")
+        real = dependencies_charge_lookup_fan_out
 
         def spy(auth: Any, lookups: int) -> int:
             charges.append((lookups, len(rig.hub.plugin.calls)))

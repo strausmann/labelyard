@@ -24,6 +24,7 @@ from app.models.sheet import Sheet, SheetCell
 from app.services import page_jobs
 from app.services.page_jobs import PagePayload
 from app.sheets import type_service as ts
+from app.sheets.outcome import sweep_orphan_reservations as outcome_sweep_orphan_reservations
 from app.sheets.reservation import ItemMeta, reserve
 from httpx import ASGITransport
 from sqlalchemy import select
@@ -272,7 +273,7 @@ async def test_startup_sweep_runs_before_the_first_retention_eviction(
     from app.services.cleanup_task import CleanupTask
 
     order: list[str] = []
-    real_sweep = getattr(main_module, "sweep_orphan_reservations")
+    real_sweep = outcome_sweep_orphan_reservations
     real_start = CleanupTask.start
 
     async def sweep(*a: Any, **k: Any) -> Any:

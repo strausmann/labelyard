@@ -17,7 +17,6 @@ from typing import Any
 
 import httpx
 import pytest
-from app.settings_store import probes
 from app.settings_store.probes import PROBE_MAX_BODY_BYTES, probe_integration
 
 pytestmark = pytest.mark.asyncio
@@ -48,7 +47,7 @@ def _use_transport(monkeypatch: pytest.MonkeyPatch, handler: Callable[..., Any])
         kwargs["transport"] = httpx.MockTransport(handler)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(getattr(probes, "httpx"), "AsyncClient", client)
+    monkeypatch.setattr(httpx, "AsyncClient", client)
 
 
 async def test_probe_reads_at_most_64_kib(monkeypatch: pytest.MonkeyPatch) -> None:

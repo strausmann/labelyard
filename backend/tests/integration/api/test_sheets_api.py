@@ -11,6 +11,7 @@ from uuid import uuid4
 import app.models  # noqa: F401
 import pytest
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter
+from app.sheets.events import publish_sheet_updated as events_publish_sheet_updated
 from sqlalchemy import select
 from sqlmodel import col
 
@@ -503,7 +504,7 @@ async def test_discard_requires_admin(ready, printer, admin, monkeypatch):
     sheet = await _sheet(ready, printer, used_cells=[{"cell": 1}])
     code = sheet["code"]
     seen: list[Any] = []
-    real_publish = getattr(sheet_service, "publish_sheet_updated")
+    real_publish = events_publish_sheet_updated
 
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.append(args)

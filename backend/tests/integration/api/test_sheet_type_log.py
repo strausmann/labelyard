@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -567,7 +568,7 @@ async def test_retention_drops_in_insertion_order_when_times_tie(
     first), and listed newest first in that order, not by their random ids."""
     import app.models.sheet_type_log as model
 
-    frozen = getattr(model, "datetime")(2026, 11, 21, 10, 0, tzinfo=getattr(model, "UTC"))
+    frozen = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 
     class _Frozen:
         @staticmethod

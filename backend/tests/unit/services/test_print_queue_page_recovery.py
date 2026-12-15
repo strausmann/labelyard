@@ -392,7 +392,7 @@ async def test_unknown_outcome_handler_failure_does_not_stop_startup(
     async def boom(_job_id: UUID) -> None:
         raise RuntimeError("handler bug")
 
-    handler.on_unknown = boom  # type: ignore[method-assign, assignment]
+    handler.on_unknown = boom  # type: ignore[method-assign, assignment]  # swapped in to fail
     page_id = uuid4()
     jid = await _seed_printing(store, page_id, {"phase": "uploading", "started": False})
     queued = DbJob(
@@ -671,7 +671,7 @@ async def test_hanging_unknown_handler_does_not_block_startup(
     async def hang(_job_id: UUID) -> None:
         await release.wait()
 
-    handler.on_unknown = hang  # type: ignore[method-assign, assignment]
+    handler.on_unknown = hang  # type: ignore[method-assign, assignment]  # swapped in to hang
     page_id = uuid4()
     jid = await _seed_printing(store, page_id, {"phase": "uploading", "started": False})
     queued = DbJob(

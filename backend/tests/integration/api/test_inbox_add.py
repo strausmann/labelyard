@@ -16,6 +16,7 @@ import pytest
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_inbox
 from app.inbox import idempotency as idem
+from app.inbox.service import add_label_line as service_add_label_line
 from app.models.inbox import InboxIdempotency, InboxItem
 from app.schemas.label_data import LabelData
 from app.services.errors import (
@@ -526,7 +527,7 @@ async def test_a_failing_commit_is_rolled_back_by_the_write_block(inbox_hub_500)
     hub = inbox_hub_500
     headers = await hub.make_key("inbox")
     original_commit, original_rollback = AsyncSession.commit, AsyncSession.rollback
-    original_add = getattr(inbox_routes, "add_label_line")
+    original_add = service_add_label_line
     request_sessions: set[int] = set()
     rollbacks_after_insert: list[int] = []
 

@@ -29,6 +29,7 @@ from app.models.api_key import ApiKey
 from app.models.printer import Printer, PrinterAudit
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.security.secret_box import SecretBox, UndecryptableSecret, secret_box_from_settings
+from app.security.secret_box import secret_box_from_settings as secret_box_secret_box_from_settings
 from app.services.snmp_secret import open_community, seal_community
 from sqlalchemy import select, text
 from sqlmodel import col
@@ -572,7 +573,7 @@ async def test_a_printer_list_builds_one_secret_box(api_client_with_seed, monkey
         await _insert_printer()
     headers = await _key(["admin"])
     built: list[int] = []
-    real = getattr(snmp_secret_module, "secret_box_from_settings")
+    real = secret_box_secret_box_from_settings
 
     def counting(settings: Any) -> SecretBox:
         built.append(1)

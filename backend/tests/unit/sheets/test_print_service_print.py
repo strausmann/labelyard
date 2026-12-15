@@ -26,6 +26,7 @@ from app.models.job import Job as DbJob
 from app.models.print_batch import PrintBatch
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetTypeVersion
 from app.printer_backends.ipp.attributes import Margins
+from app.repositories import print_batches as repositories_print_batches
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.sheet_print import ExpectedPageModel
@@ -43,10 +44,15 @@ from app.sheets.errors import (
     PrinterUnavailableError,
     TrayUnknownError,
 )
+from app.sheets.errors import PrintInterruptedError as errors_PrintInterruptedError
 from app.sheets.geometry import Geometry
 from app.sheets.planner import MARGIN_TEXT_GAP_HMM
+from app.sheets.planner import plan as planner_plan
 from app.sheets.print_service import page_margin_id_payload
+from app.sheets.reservation import reserve as reservation_reserve
 from app.sheets.sheet_page import SheetPageDetail
+from app.sheets.sheet_page import feed_mark_payload as sheet_page_feed_mark_payload
+from app.sheets.sheet_page import render_preview_png as sheet_page_render_preview_png
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -298,7 +304,7 @@ async def test_pages_use_the_one_snapshot_taken_before_the_reservation(
     )
     order: list[str] = []
     original_snapshot = calibration_service.snapshot_with_history
-    original_reserve = getattr(print_service, "reserve")
+    original_reserve = reservation_reserve
 
     async def snapshot(*a: Any, **kw: Any) -> Any:
         order.append("snapshot")
@@ -612,7 +618,7 @@ async def test_a_failed_batch_insert_queues_nothing_and_frees_every_cell(
     async def broken(*a: Any, **kw: Any) -> Any:
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(getattr(print_service, "batches_repo"), "create", broken)
+    monkeypatch.setattr(repositories_print_batches, "create", broken)
     queue = FakeQueue()
 
     with pytest.raises(RuntimeError, match="disk full"):
@@ -703,7 +709,7 @@ async def test_the_margin_qr_of_the_preview_has_the_size_the_job_prints(
     request = req([raw(0)], [on(code)])
     queue = FakeQueue()
     spy_pngs: list[bytes] = []
-    original = getattr(print_service, "render_preview_png")
+    original = sheet_page_render_preview_png
 
     def capture(*a: Any, **kw: Any) -> bytes:
         out = original(*a, **kw)
@@ -769,7 +775,7 @@ async def test_failure_while_building_a_payload_releases_everything_unsubmitted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     printer = await make_printer(session, record())
-    original = getattr(print_service, "feed_mark_payload")
+    original = sheet_page_feed_mark_payload
     calls = 0
 
     def flaky(p: Any) -> Any:
@@ -925,7 +931,7 @@ async def test_a_raw_item_cannot_make_the_payload_unbounded() -> None:
     SheetRawLabelData(
         title="x" * 512,
         secondary=["x" * 512] * 10,  # type: ignore[arg-type]  # JSON-shaped: pydantic builds the tuples
-        items=[{"item": "y"}] * 100,  # type: ignore[arg-type]
+        items=[{"item": "y"}] * 100,  # type: ignore[arg-type]  # JSON-shaped: pydantic builds the tuples
     )
 
 
@@ -992,7 +998,7 @@ async def test_a_cell_qr_has_the_same_size_in_the_preview_and_the_job_pdf(
     code = await make_sheet(session, key=f"acme-{shape}")
     request = req([raw(0)], [on(code)])
     pngs: list[bytes] = []
-    original = getattr(print_service, "render_preview_png")
+    original = sheet_page_render_preview_png
 
     def capture(*a: Any, **kw: Any) -> bytes:
         out = original(*a, **kw)
@@ -1040,7 +1046,7 @@ async def test_the_dry_plan_of_a_print_runs_off_the_event_loop(
 
     loop_thread = threading.get_ident()
     seen: list[int] = []
-    real_plan = getattr(print_service, "plan")
+    real_plan = planner_plan
 
     def recording(*args: Any, **kwargs: Any) -> Any:
         seen.append(threading.get_ident())
@@ -1430,7 +1436,7 @@ async def test_stored_row_lookup_failure_keeps_the_cell(
         raise RuntimeError("queue is down")
 
     queue.on_stored = fail
-    with pytest.raises(getattr(print_service, "PrintInterruptedError")):  # kept: reported as queued
+    with pytest.raises(errors_PrintInterruptedError):  # kept: reported as queued
         await run_stored(failing, printer, req([raw(1)], [on(code)]), queue, job_id)
 
     assert [(r.cell_no, r.job_id) for r in await cell_rows(factory) if r.state == "reserved"] == [

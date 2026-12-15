@@ -40,10 +40,12 @@ from app.schemas.sheet_print import (
 from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
 from app.services.producers.ipp_status_producer import _empty_summary, _offline_record
+from app.services.spool_label.draw import render_spool_label as draw_render_spool_label
 from app.sheets import cell_render, print_service
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
 from app.sheets.cell_render import DEFAULT_CELL_RENDERER, content_box
+from app.sheets.cell_render import build_qr_preview as cell_render_build_qr_preview
 from app.sheets.errors import (
     InsufficientCellsError,
     ItemContentMismatchError,
@@ -55,9 +57,11 @@ from app.sheets.errors import (
     TrayUnknownError,
 )
 from app.sheets.geometry import Geometry
+from app.sheets.planner import plan as planner_plan
 from app.sheets.print_service import ItemHint, resolve_items
 from app.sheets.printer_facts import load_printer_facts
 from app.sheets.sheet_page import FeedMarkPayload, MarginIdPayload
+from app.sheets.sheet_page import render_preview_png as sheet_page_render_preview_png
 from app.sheets.sheet_service import MarkedCell
 from PIL import Image
 from sqlalchemy import func, select, text
@@ -259,7 +263,7 @@ class Spy:
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[dict[str, Any]] = []
-        original = getattr(print_service, "render_preview_png")
+        original = sheet_page_render_preview_png
 
         def wrapper(geometry: Geometry, cells: Any, margin: Any, **kw: Any) -> bytes:
             self.calls.append({"geometry": geometry, "cells": cells, "margin": margin, **kw})
@@ -1391,7 +1395,7 @@ async def test_the_page_bound_is_checked_before_anything_is_read_or_planned(
     """R10-5: a plan has one page per placement, so a refused 50-page request must not cost
     the plan (about a second of CPU) nor a database read."""
     planned: list[int] = []
-    real_plan = getattr(print_service, "plan")
+    real_plan = planner_plan
 
     def counting(*args: Any, **kwargs: Any) -> Any:
         planned.append(1)
@@ -1425,7 +1429,7 @@ async def test_the_plan_runs_off_the_event_loop(
 
     loop_thread = threading.get_ident()
     seen: list[int] = []
-    real_plan = getattr(print_service, "plan")
+    real_plan = planner_plan
 
     def recording(*args: Any, **kwargs: Any) -> Any:
         seen.append(threading.get_ident())
@@ -1449,7 +1453,7 @@ async def test_a_dense_qr_is_a_placeholder_in_the_preview_and_builds_no_symbol(
     check; the preview draws the hatched placeholder and does not build it. The job still
     prints the real symbol."""
     built: list[str] = []
-    real = getattr(print_service, "build_qr_preview")
+    real = cell_render_build_qr_preview
 
     def counting(payload: str, *args: Any, **kwargs: Any) -> Any:
         built.append(payload)
@@ -1548,7 +1552,7 @@ def test_swatch_preview_draws_no_placeholder(monkeypatch: pytest.MonkeyPatch) ->
 def test_swatch_preview_never_lays_out_at_150_dpi(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     dpis: list[int] = []
-    original = getattr(cell_render, "render_spool_label")
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         dpis.append(args[5])  # render_spool_label(swatch, payload, kind, w, h, dpi, ...)
@@ -1564,7 +1568,7 @@ def test_swatch_preview_never_lays_out_at_150_dpi(monkeypatch: pytest.MonkeyPatc
 def test_swatch_preview_uses_the_jobs_mask(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     masks: list[Any] = []
-    original = getattr(cell_render, "render_spool_label")
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         masks.append(kw.get("qr_mask"))
@@ -1590,7 +1594,7 @@ def test_downscale_target_is_the_box_at_preview_dpi(render_dpi: int) -> None:
 def test_preview_cache_reuses_cells(monkeypatch: pytest.MonkeyPatch) -> None:
     print_service.SPOOL_PREVIEW_CACHE.clear()
     calls: list[int] = []
-    original = getattr(cell_render, "render_spool_label")
+    original = draw_render_spool_label
 
     def spy(*args: Any, **kw: Any) -> Any:
         calls.append(args[5])

@@ -10,6 +10,7 @@ from functools import cache
 
 import pytest
 from app.calibration import layout as lay
+from app.calibration.codes import CELL_QR_HMM, QUIET_MODULES
 from app.calibration.fit import crossing_point
 from app.calibration.layout import (
     CORNER_LEG_INNER_HMM,
@@ -480,7 +481,7 @@ def test_the_cell_code_stays_when_only_the_quiet_zones_touch() -> None:
     assert (spot.spot, spot.cell) == ("corner_cell", 1)
     [code] = [c for c in layout.cell_codes if c.cell == 1]
     assert _overlap(_grow(_r(spot.box), quiet), _r(code.box))  # the quiet zones touch ...
-    cell_quiet = getattr(lay, "CELL_QR_HMM") / 100 * getattr(lay, "QUIET_MODULES") / 29
+    cell_quiet = CELL_QR_HMM / 100 * QUIET_MODULES / 29
     assert not _overlap(_grow(_r(spot.box), quiet), _grow(_r(code.box), -cell_quiet))
     assert not _overlap(_r(spot.box), _r(code.box))  # ... no ink meets the other's zone
     assert {c.cell for c in layout.cell_codes} == {1, 2, 3, 4}

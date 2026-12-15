@@ -18,4 +18,4 @@ def make_settings(**fields: Any) -> Settings:
     """
     # pydantic-settings reads ``_env_file`` in ``__init__``, but the dataclass_transform
     # signature mypy sees lists only the model fields.
-    return Settings(_env_file=None, **fields)  # type: ignore[call-arg]
+    return Settings(_env_file=None, **fields)  # type: ignore[call-arg]  # _env_file is read by pydantic-settings, not in the signature

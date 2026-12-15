@@ -27,6 +27,8 @@ from app.schemas.label_data import LabelData
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
+from tests.helpers.modules import rebind
+
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
 LIMITS = InboxLimits(max_items=500, expiry_days=30, max_image_bytes=64 * 1024 * 1024)
 FAKE_APP = "fakeapp"
@@ -128,7 +130,7 @@ async def running_hub(*, raise_app_exceptions: bool = True) -> AsyncIterator[Hub
     from app.integrations import _discover_plugins
     from app.main import create_app
 
-    setattr(session_module, "async_session", engine_module.async_session)
+    rebind(session_module, "async_session", engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     plugin = FakePlugin()

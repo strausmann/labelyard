@@ -26,6 +26,8 @@ import pytest
 from app.models.job import Job as DbJob
 from app.models.printer import Printer
 from app.printer_backends.snmp_helper import PreflightStatus
+from app.repositories import print_batches as repositories_print_batches
+from app.repositories import printers as repositories_printers
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import PrintLookupRequest, PrintOptions, PrintRequest
@@ -44,6 +46,7 @@ from app.services.print_queue import (
     TooManyQueuedRunsError,
 )
 from app.services.print_service import PrintService
+from app.sheets.planner import plan as planner_plan
 from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -518,11 +521,11 @@ async def batch_route_rig(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[dict
 
     printer = Printer(id=uuid4(), name="P", slug="p", model="PT-P750W", backend="ptouch")
     monkeypatch.setattr(
-        getattr(batch_module, "printers_repo"),
+        repositories_printers,
         "resolve_by_slug_or_uuid",
         AsyncMock(return_value=printer),
     )
-    monkeypatch.setattr(getattr(batch_module, "batches_repo"), "create", AsyncMock())
+    monkeypatch.setattr(repositories_print_batches, "create", AsyncMock())
     roll = TapeRoll()
     roll.id = printer.id
     roll.gate = asyncio.Event()
@@ -898,7 +901,7 @@ async def test_reserve_does_not_block_loop(
 
     from tests.unit.sheets.test_reservation import G48, MARGIN, _fields, existing, meta
 
-    real_plan = getattr(reservation, "plan")
+    real_plan = planner_plan
     in_plan = threading.Event()
     release = threading.Event()
 
