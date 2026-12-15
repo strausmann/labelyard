@@ -102,8 +102,11 @@ async def test_cancelled_from_queued(session):
     job = await _queued(session, printer)
 
     cancelled = await jobs.mark_cancelled(session, job.id, states=_CANCELLABLE)
+    assert cancelled is not None
     assert cancelled.state == JobState.CANCELLED.value
+    assert cancelled is not None
     assert cancelled.finished_at is not None
+    assert cancelled is not None
     assert cancelled.started_at is None
 
 
@@ -115,8 +118,11 @@ async def test_cancelled_from_printing(session):
     await jobs.mark_printing(session, job.id)
 
     cancelled = await jobs.mark_cancelled(session, job.id, states=_CANCELLABLE)
+    assert cancelled is not None
     assert cancelled.state == JobState.CANCELLED.value
+    assert cancelled is not None
     assert cancelled.finished_at is not None
+    assert cancelled is not None
     assert cancelled.started_at is not None  # set during mark_printing
 
 

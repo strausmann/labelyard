@@ -48,7 +48,7 @@ def test_invalid_slug_pattern_rejected():
 
 def test_invalid_backend_rejected():
     with pytest.raises(ValidationError):
-        PrinterYAMLConfig(slug="x", name="x", backend="cups", model="x", host="x")
+        PrinterYAMLConfig(slug="x", name="x", backend="cups", model="x", host="x")  # type: ignore[arg-type]  # invalid on purpose
 
 
 def test_extra_field_rejected_strict_mode():
@@ -59,7 +59,7 @@ def test_extra_field_rejected_strict_mode():
             backend="ptouch",
             model="x",
             host="x",
-            unknown_field="boom",
+            unknown_field="boom",  # type: ignore[call-arg]  # unknown on purpose
         )
 
 

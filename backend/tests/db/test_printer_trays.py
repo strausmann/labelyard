@@ -21,6 +21,7 @@ from app.models.printer_calibration import PrinterCalibration
 from app.models.printer_tray import PrinterTray
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import col
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 _ALEMBIC = Path(sys.executable).parent / "alembic"
@@ -112,7 +113,7 @@ async def test_trays_do_not_cascade_delete_with_printer(session: Any) -> None:
     session.add(_tray(p.id))
     await session.commit()
     with pytest.raises(IntegrityError):
-        await session.execute(delete(Printer).where(Printer.id == p.id))
+        await session.execute(delete(Printer).where(col(Printer.id) == p.id))
         await session.commit()
     await session.rollback()
 
