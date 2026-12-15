@@ -137,7 +137,7 @@ def test_along_content_is_centred_across_the_tape(tape_mm: int) -> None:
     assert abs(top - (image.height - bottom)) <= 30
 
 
-def _rect(run) -> tuple[float, float, float, float]:  # type: ignore[no-untyped-def]
+def _rect(run) -> tuple[float, float, float, float]:
     return (
         run.x,
         run.baseline - run.cap_mm * 100,

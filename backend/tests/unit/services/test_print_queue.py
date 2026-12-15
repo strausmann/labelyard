@@ -224,6 +224,11 @@ async def test_worker_pauses_printer_on_recoverable_error() -> None:
         async def print_image(self, image, *, tape_mm, **_options):
             raise TapeEmptyError()
 
+        async def print_images(
+            self, images: list[Image.Image], *, tape_mm: int, **options: Any
+        ) -> None:
+            raise NotImplementedError("this double never prints a batch")
+
     queue = PrintQueue(printers=[_EmptyPrinter()])
     await queue.start()
     try:
@@ -252,6 +257,11 @@ async def test_worker_does_not_pause_on_fatal_error() -> None:
         async def print_image(self, image, *, tape_mm, **_options):
             raise PrintFailedError("bad raster")
 
+        async def print_images(
+            self, images: list[Image.Image], *, tape_mm: int, **options: Any
+        ) -> None:
+            raise NotImplementedError("this double never prints a batch")
+
     queue = PrintQueue(printers=[_FailPrinter()])
     await queue.start()
     try:
@@ -278,6 +288,11 @@ class _MismatchPrinter:
         from app.printer_backends.exceptions import TapeMismatchError
 
         raise TapeMismatchError(expected_mm=tape_mm, loaded_mm=12)
+
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
 
 
 @pytest.mark.asyncio

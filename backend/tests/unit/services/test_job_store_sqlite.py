@@ -16,13 +16,13 @@ from app.services.job_store_sqlite import SQLiteJobStore
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_implements_protocol(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_implements_protocol(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     assert isinstance(store, JobStore)
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_save_and_get_round_trip(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_save_and_get_round_trip(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     printer_id = uuid4()
     job = Job(printer_id=printer_id, template_key="t", payload={"foo": "bar"})
@@ -35,7 +35,7 @@ async def test_sqlite_store_save_and_get_round_trip(async_session_factory) -> No
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_mark_transitions(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_mark_transitions(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     job = Job(printer_id=uuid4(), template_key="t", payload={})
     await store.save_queued(job)
@@ -54,7 +54,7 @@ async def test_sqlite_store_mark_transitions(async_session_factory) -> None:  # 
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_mark_failed(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_mark_failed(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     job = Job(printer_id=uuid4(), template_key="t", payload={})
     await store.save_queued(job)
@@ -69,7 +69,7 @@ async def test_sqlite_store_mark_failed(async_session_factory) -> None:  # type:
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_mark_interrupted_only_printing(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_mark_interrupted_only_printing(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     p1 = uuid4()
     queued = Job(printer_id=p1, template_key="t", payload={})
@@ -91,7 +91,7 @@ async def test_sqlite_store_mark_interrupted_only_printing(async_session_factory
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_list_pending_fifo(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_list_pending_fifo(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     p1 = uuid4()
     j1 = Job(printer_id=p1, template_key="t", payload={"order": 1})
@@ -199,7 +199,7 @@ async def test_sqlite_store_mark_failed_logs_warning_on_terminal_state(
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_evict_terminal_older_than(async_session_factory) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_evict_terminal_older_than(async_session_factory) -> None:
     store = SQLiteJobStore(async_session_factory)
     p1 = uuid4()
     old = Job(printer_id=p1, template_key="t", payload={})
@@ -228,7 +228,7 @@ async def test_sqlite_store_evict_terminal_older_than(async_session_factory) -> 
 
 
 @pytest.mark.asyncio
-async def test_sqlite_store_mark_cancelled_only_from_queued(async_session_factory, caplog) -> None:  # type: ignore[no-untyped-def]
+async def test_sqlite_store_mark_cancelled_only_from_queued(async_session_factory, caplog) -> None:
     store = SQLiteJobStore(async_session_factory)
     queued = Job(printer_id=uuid4(), template_key="t", payload={})
     printing = Job(printer_id=uuid4(), template_key="t", payload={})
@@ -255,7 +255,7 @@ async def test_sqlite_store_mark_cancelled_only_from_queued(async_session_factor
 @pytest.mark.asyncio
 async def test_sqlite_store_mark_printing_reports_whether_it_transitioned(
     async_session_factory,
-) -> None:  # type: ignore[no-untyped-def]
+) -> None:
     store = SQLiteJobStore(async_session_factory)
     queued = Job(printer_id=uuid4(), template_key="t", payload={})
     cancelled = Job(printer_id=uuid4(), template_key="t", payload={})
@@ -273,7 +273,7 @@ async def test_sqlite_store_mark_printing_reports_whether_it_transitioned(
 @pytest.mark.asyncio
 async def test_sqlite_store_mark_printing_vetoes_a_job_whose_row_is_gone(
     async_session_factory, caplog: pytest.LogCaptureFixture
-) -> None:  # type: ignore[no-untyped-def]
+) -> None:
     """A cancelled job whose row was removed meanwhile (retention, cleanup) must not print."""
     store = SQLiteJobStore(async_session_factory)
     gone = uuid4()

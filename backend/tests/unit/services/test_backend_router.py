@@ -11,7 +11,7 @@ but every print fails as "offline". The SNMP query is patched and records its ar
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -56,7 +56,7 @@ async def test_preflight_uses_stored_community(
     )
     printer_backend = BackendRouter([cfg]).get("workshop")
     assert printer_backend is not None
-    await printer_backend.preflight_check()
+    await cast("Any", printer_backend).preflight_check()
     assert seen == [("192.0.2.10", PLANTED)]
 
 
@@ -85,7 +85,7 @@ async def test_preflight_uses_community_of_the_stored_row(
     )
     printer_backend = BackendRouter([tape_config(row)]).get("workshop")
     assert printer_backend is not None
-    await printer_backend.preflight_check()
+    await cast("Any", printer_backend).preflight_check()
     assert seen == [("192.0.2.10", PLANTED)]
 
 
@@ -107,7 +107,7 @@ async def test_preflight_explicit_community_still_wins(
     )
     printer_backend = BackendRouter([cfg]).get("workshop")
     assert printer_backend is not None
-    await printer_backend.preflight_check(community="other")
+    await cast("Any", printer_backend).preflight_check(community="other")
     assert seen == [("192.0.2.10", "other")]
 
 
@@ -136,7 +136,7 @@ async def test_preflight_of_a_stored_empty_community_asks_with_public(
     )
     printer_backend = BackendRouter([tape_config(row)]).get("workshop")
     assert printer_backend is not None
-    await printer_backend.preflight_check()
+    await cast("Any", printer_backend).preflight_check()
     assert seen == [("192.0.2.10", "public")]
 
 

@@ -59,13 +59,13 @@ def _ql820_raster(image: Image.Image, orientation: LabelOrientation) -> bytes:
     sent: list[bytes] = []
     spec = TapeRegistry.lookup_ql("QL-820NWB", 62, MediaType.CONTINUOUS_LENGTH_TAPE)
     backend = BrotherQLBackend(host="192.0.2.1", model_id="QL-820NWB")
-    original = brother_ql_backend._helpers_send
-    brother_ql_backend._helpers_send = lambda data, ident, **k: sent.append(bytes(data))
+    original = getattr(brother_ql_backend, "_helpers_send")
+    setattr(brother_ql_backend, "_helpers_send", lambda data, ident, **k: sent.append(bytes(data)))
     try:
         # media_checked: no SNMP preflight, this compares the conversion only
         asyncio.run(backend.print_image(image, spec, orientation=orientation, media_checked=True))
     finally:
-        brother_ql_backend._helpers_send = original
+        setattr(brother_ql_backend, "_helpers_send", original)
     (raster,) = sent
     return raster
 
@@ -181,7 +181,7 @@ def test_102_along_shows_at_least_the_text_of_62_along(data: LabelData) -> None:
 
 
 def test_102_along_listing_holds_at_least_the_rows_of_62_along() -> None:
-    from app.schemas.label_data import LabelDataItem
+    from app.schemas.label_data_item import LabelDataItem
 
     data = LabelData(
         source_app="manual",

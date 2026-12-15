@@ -124,7 +124,7 @@ def test_idle_buckets_are_evicted(monkeypatch):
     import app.services.rate_limiter as rl
 
     clock = [1000.0]
-    monkeypatch.setattr(rl.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(getattr(rl, "time"), "monotonic", lambda: clock[0])
     limiter = rl.RateLimiter(idle_ttl_seconds=600)
     for i in range(50):
         limiter.check_and_consume(f"k{i}", limit_per_minute=10)
@@ -152,7 +152,7 @@ def test_try_consume_retry_after_covers_the_next_requests_own_token(monkeypatch)
     from app.services import rate_limiter as rl
 
     clock = [1000.0]
-    monkeypatch.setattr(rl.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(getattr(rl, "time"), "monotonic", lambda: clock[0])
     limiter = rl.RateLimiter()
     for _ in range(5):
         assert limiter.check_and_consume("k", limit_per_minute=10)  # 5 left

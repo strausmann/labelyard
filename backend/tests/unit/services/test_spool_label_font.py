@@ -31,7 +31,7 @@ CAP_MM = 1.6
 
 
 def _advance_units(ch: str, weight: int) -> float:
-    return _glyph_units(ch, weight)[0]  # type: ignore[arg-type]
+    return _glyph_units(ch, weight)[0]
 
 
 def _draw(text: str, weight: int, dpi: int, x_hmm: float) -> Image.Image:
@@ -101,7 +101,7 @@ def test_glyphwise_text_stays_within_design_plus_one_px(dpi: int, offset: float)
 def test_swatch_font_is_atkinson_whatever_the_pdf_font(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_PDF_FONT", str(_DEJAVU))
     swatch_font.cache_clear()
-    assert swatch_font(700, 28.29).getname()[0].startswith("Atkinson")
+    assert (swatch_font(700, 28.29).getname()[0] or "").startswith("Atkinson")
     assert swatch_font(400, 28.29).getlength("Nozzle") != swatch_font(700, 28.29).getlength(
         "Nozzle"
     )

@@ -33,6 +33,7 @@ from tests.helpers.fake_ipp_printer import (
     FakeIppPrinter,
     FlakyTransport,
 )
+from tests.helpers.narrow import present
 from tests.helpers.page_jobs import RecordingHandler, payload, registered
 
 TEST_TIMEOUT_S = 10.0
@@ -119,9 +120,9 @@ class _RecordingStore(MemoryJobStore):
         self.calls.append(("set_result", dict(result)))
         await super().set_result(job_id, result)
 
-    async def mark_failed_code(self, job_id: UUID, *args: Any, **kwargs: Any) -> None:
+    async def mark_failed_code(self, job_id: UUID, *args: Any, **kwargs: Any) -> bool:
         self.calls.append(("mark_failed_code", kwargs.get("result")))
-        await super().mark_failed_code(job_id, *args, **kwargs)
+        return await super().mark_failed_code(job_id, *args, **kwargs)
 
 
 async def test_failure_writes_result_and_state_in_one_call(handler: RecordingHandler) -> None:
@@ -140,7 +141,7 @@ async def test_failure_writes_result_and_state_in_one_call(handler: RecordingHan
     ended = calls[-1][1]
     assert ended is not None and ended["phase"] == "ended" and ended["started"] is False
     row = await env.row(pj)
-    assert row.state == DbJobState.FAILED.value and row.result["phase"] == "ended"
+    assert row.state == DbJobState.FAILED.value and present(row.result)["phase"] == "ended"
 
 
 class _FailingStore(MemoryJobStore):
@@ -160,10 +161,10 @@ class _FailingStore(MemoryJobStore):
             raise RuntimeError("db down")
         return await super().mark_cancelled(job_id, allow_printing=allow_printing)
 
-    async def mark_failed_code(self, job_id: UUID, *args: Any, **kwargs: Any) -> None:
+    async def mark_failed_code(self, job_id: UUID, *args: Any, **kwargs: Any) -> bool:
         if self.fail == "failed":
             raise RuntimeError("db down")
-        await super().mark_failed_code(job_id, *args, **kwargs)
+        return await super().mark_failed_code(job_id, *args, **kwargs)
 
 
 @pytest.mark.parametrize(

@@ -63,7 +63,7 @@ def _module(image: Image.Image) -> int:
     return (x1 - x0) // modules
 
 
-class _Calls(list):  # type: ignore[type-arg]
+class _Calls(list[tuple[str, int, float]]):
     def __init__(self) -> None:
         super().__init__()
         self.baselines: list[int] = []
@@ -73,18 +73,18 @@ class _Calls(list):  # type: ignore[type-arg]
 def spy_glyphs() -> Any:
     """Every text run drawn: (text, weight, cap_mm); ``calls.baselines`` has the baselines (hmm)."""
     calls: Any = _Calls()
-    original = draw_module.font.draw_glyphs
+    original = getattr(draw_module, "font").draw_glyphs
 
     def spy(draw: Any, x: float, base: int, text: str, **kw: Any) -> None:
         calls.append((text, kw["weight"], kw["cap_mm"]))
         calls.baselines.append(base)
         original(draw, x, base, text, **kw)
 
-    with patch.object(draw_module.font, "draw_glyphs", spy):
+    with patch.object(getattr(draw_module, "font"), "draw_glyphs", spy):
         yield calls
 
 
-def test_classic_block_one_size_first_three_bold(spy_glyphs: list[tuple[str, int, float]]) -> None:
+def test_classic_block_one_size_first_three_bold(spy_glyphs: _Calls) -> None:
     _render(24)
     assert [t for t, _, _ in spy_glyphs] == [
         "Bambu Lab",
@@ -204,7 +204,7 @@ def _ec_level(image: Image.Image) -> str:
     """The error correction level the reader finds in the symbol's format information."""
     framed = Image.new("L", (image.width + 40, image.height + 40), 255)
     framed.paste(image.convert("L"), (20, 20))
-    found = zxingcpp.read_barcodes(framed, formats=zxingcpp.BarcodeFormat.QRCode)
+    found = zxingcpp.read_barcodes(framed, formats=zxingcpp.barcode_formats_from_str("QRCode"))
     assert found
     return str(found[0].ec_level)
 

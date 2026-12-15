@@ -188,6 +188,7 @@ async def test_seen_at_throttled(async_session_factory) -> None:
     assert await _record(async_session_factory, pid, _obs(SERIAL), later) == "seen"
     refreshed = await _row(async_session_factory, pid)
     assert refreshed is not None and refreshed.hardware_id_seen_at != stamp
+    assert refreshed.hardware_id_seen_at is not None
     assert refreshed.hardware_id_seen_at.replace(tzinfo=UTC) == later
 
 

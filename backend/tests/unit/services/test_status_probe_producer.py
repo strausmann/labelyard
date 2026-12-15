@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.services.event_bus import BusEvent, EventBus
 from app.services.producers.status_probe_producer import StatusProbeProducer
+from app.services.producers.tape_change_producer import TapeChangeProducer
 
 
 def _make_bus() -> MagicMock:
@@ -19,7 +21,9 @@ def _make_bus() -> MagicMock:
     return bus
 
 
-def _status(hr: str = "idle", tape: int | None = 12) -> PreflightStatus:
+def _status(
+    hr: Literal["other", "unknown", "idle", "printing", "warmup"] = "idle", tape: int | None = 12
+) -> PreflightStatus:
     return PreflightStatus(hr_printer_status=hr, loaded_tape_mm=tape, error_flags=[])
 
 
@@ -193,7 +197,9 @@ async def test_tape_only_change_emits_exactly_one_tape_event() -> None:
             printer_id="p1",
             host="198.51.100.1",
             interval_s=0.01,
-            tape_change_producer=_FakeTapeProducer(),
+            tape_change_producer=cast(
+                "TapeChangeProducer", _FakeTapeProducer()
+            ),  # only on_probe_result is used
         )
         await producer.start()
         while probe_idx < 3:

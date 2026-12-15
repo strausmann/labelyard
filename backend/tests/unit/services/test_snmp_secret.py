@@ -21,7 +21,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from app.config import Settings, check_secret_key, load_secret_key
+from app.config import check_secret_key, load_secret_key
 from app.config_legacy import LEGACY_ENV_PREFIX
 from app.models.printer import Printer
 from app.security.secret_box import SecretBox, UndecryptableSecret
@@ -37,6 +37,8 @@ from app.services.snmp_secret import (
     seal_community,
     snmp_community,
 )
+
+from tests.helpers.settings import make_settings
 
 FAKE = "fake-community-412"
 OTHER = "fake-community-other"
@@ -293,7 +295,7 @@ def test_check_secret_key_matches_the_settings_rule(text: str) -> None:
     """Guard: the extracted rule refuses exactly what ``Settings`` refuses, with its message."""
     settings_error: str | None = None
     try:
-        Settings(secret_key=text, public_url="http://localhost:8000", _env_file=None)  # type: ignore[arg-type,call-arg]
+        make_settings(secret_key=text, public_url="http://localhost:8000")
     except ValueError as exc:
         settings_error = str(exc)
     try:

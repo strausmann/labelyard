@@ -105,7 +105,7 @@ class _Printer:
 
 
 def _asgi(fake: FakeIppPrinter) -> httpx.AsyncBaseTransport:
-    return httpx.ASGITransport(app=fake)  # type: ignore[arg-type]
+    return httpx.ASGITransport(app=fake)
 
 
 async def _single(printer: _Printer, **options: Any) -> Any:

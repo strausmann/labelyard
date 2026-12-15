@@ -89,7 +89,7 @@ def test_the_queue_measures_with_the_printer_s_own_backend() -> None:
     backend = PTouchBackend(host="192.0.2.91", model_id="PT-P750W")
     printer = PTP750WDriver(backend=backend).make_queue_printer(TapeRegistry(), printer_id=uuid4())
     queue = PrintQueue([printer])
-    max_mm = TapeRegistry.lookup_pt(12, printer._default_media_type).max_length_mm  # type: ignore[attr-defined]
+    max_mm = TapeRegistry.lookup_pt(12, printer._default_media_type).max_length_mm
     fits = Image.new("1", (round((max_mm - 10) / 25.4 * 180), 76), 1)
     too_long = Image.new("1", (round((max_mm + 10) / 25.4 * 180), 76), 1)
     queue.check_label_lengths(printer.id, [fits], tape_mm=12)

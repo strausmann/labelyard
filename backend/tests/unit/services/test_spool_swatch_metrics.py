@@ -17,7 +17,7 @@ import json
 import math
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 
 import pytest
@@ -45,7 +45,10 @@ FIXTURE = Path(__file__).parents[2] / "fixtures" / "spool_swatch" / "drawn_width
 METRICS = {"sheet": SHEET_METRICS, "tape": TAPE_METRICS}
 MEDIA_DPIS = [(name, dpi) for name, m in METRICS.items() for dpi in m.test_dpis]
 OFFSETS = [n * 50 for n in range(18)]  # 0 to 8.5 hmm in 0.5 hmm steps (here x100: hmm/100)
-COLUMNS = ((1, COLUMN_1_KEYS), (2, COLUMN_2_KEYS))
+COLUMNS: tuple[tuple[Literal[1, 2], tuple[str, ...]], ...] = (
+    (1, COLUMN_1_KEYS),
+    (2, COLUMN_2_KEYS),
+)
 
 
 def _offsets() -> list[float]:
@@ -53,7 +56,7 @@ def _offsets() -> list[float]:
 
 
 def _advance_units(ch: str, weight: int) -> float:
-    return _glyph_units(ch, weight)[0]  # type: ignore[arg-type]
+    return _glyph_units(ch, weight)[0]
 
 
 def _label_lines_of(metrics: SwatchMetrics) -> list[str]:
@@ -159,7 +162,7 @@ def test_column_widths_from_design_units(metrics: SwatchMetrics, widths: tuple[i
 def test_long_labels_wrap_onto_a_second_line(metrics: SwatchMetrics) -> None:
     cap = metrics.row_cap_mm
 
-    def lines(text: str, column: int) -> tuple[str, ...]:
+    def lines(text: str, column: Literal[1, 2]) -> tuple[str, ...]:
         return label_lines(text, label_slot(metrics, column), 700, cap)
 
     assert lines("Flow ratio", 1) == ("Flow", "ratio")
@@ -167,7 +170,13 @@ def test_long_labels_wrap_onto_a_second_line(metrics: SwatchMetrics) -> None:
     assert lines("Empty spool", 2) == ("Empty", "spool")
     assert lines("Trock­nung", 2) == ("Trock-", "nung")
     assert lines("Leer­spule", 2) == ("Leer-", "spule")
-    for text, column in (("Nozzle", 1), ("PA (K)", 1), ("Location", 2), ("Ort", 2)):
+    plain: list[tuple[str, Literal[1, 2]]] = [
+        ("Nozzle", 1),
+        ("PA (K)", 1),
+        ("Location", 2),
+        ("Ort", 2),
+    ]
+    for text, column in plain:
         assert lines(text, column) == (text,)
 
 

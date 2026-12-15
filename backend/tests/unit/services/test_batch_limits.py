@@ -23,7 +23,6 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from app.config import Settings
 from app.models.job import Job as DbJob
 from app.models.printer import Printer
 from app.printer_backends.snmp_helper import PreflightStatus
@@ -48,6 +47,8 @@ from app.services.print_service import PrintService
 from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.helpers.narrow import present
+from tests.helpers.settings import make_settings
 from tests.unit.services.test_print_queue_tape_runs import TapeRoll, _run, _until
 
 pytestmark = pytest.mark.anyio
@@ -97,12 +98,12 @@ def _claim(queue: PrintQueue, printer_id: UUID, key: UUID | None, **limits: int)
 
 
 def test_the_limits_are_settings_with_the_agreed_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    s = Settings()
+    s = make_settings()
     assert s.max_queued_runs_per_printer == 5
     assert s.max_queued_runs_per_key == 20
     monkeypatch.setenv("LABELYARD_MAX_QUEUED_RUNS_PER_PRINTER", "6")
     monkeypatch.setenv("LABELYARD_MAX_QUEUED_RUNS_PER_KEY", "7")
-    s = Settings()
+    s = make_settings()
     assert (s.max_queued_runs_per_printer, s.max_queued_runs_per_key) == (6, 7)
     assert WAITING_RUN_PICTURES_TTL_S == 15 * 60
     assert MAX_BATCH_LOOKUPS == 8
@@ -194,7 +195,7 @@ async def test_a_cancelled_run_frees_the_cap() -> None:
     queue = await _queue(printer)
     queue._worker_states[printer.id] = pq.PrinterWorkerState.PAUSED  # nothing prints
     try:
-        store = queue._store  # type: ignore[assignment]
+        store = queue._store
         slot = _claim(queue, printer.id, None, per_printer=1)
         _run_id, jid = await _one_label_run(queue, printer.id, slot=slot, store=store)  # type: ignore[arg-type]
         queue.release_run_slot(slot)
@@ -222,8 +223,8 @@ async def _held_run(queue: PrintQueue, printer_id: UUID, key: UUID | None) -> UU
     await _until(
         lambda: (
             queue.run_info(run_id) is not None
-            and queue.run_info(run_id).state == "awaiting_confirmation"
-        )  # type: ignore[union-attr]
+            and present(queue.run_info(run_id)).state == "awaiting_confirmation"
+        )
     )
     return run_id
 
@@ -406,9 +407,9 @@ def test_the_printer_cap_must_cover_the_held_runs(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setenv("LABELYARD_MAX_QUEUED_RUNS_PER_PRINTER", str(MAX_HELD_RUNS_PER_PRINTER - 1))
     with pytest.raises(ValidationError, match="LABELYARD_MAX_QUEUED_RUNS_PER_PRINTER"):
-        Settings()
+        make_settings()
     monkeypatch.setenv("LABELYARD_MAX_QUEUED_RUNS_PER_PRINTER", str(MAX_HELD_RUNS_PER_PRINTER))
-    assert Settings().max_queued_runs_per_printer == MAX_HELD_RUNS_PER_PRINTER
+    assert make_settings().max_queued_runs_per_printer == MAX_HELD_RUNS_PER_PRINTER
 
 
 async def test_an_unpersisted_run_counts_until_its_end_is_written() -> None:
@@ -517,9 +518,11 @@ async def batch_route_rig(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[dict
 
     printer = Printer(id=uuid4(), name="P", slug="p", model="PT-P750W", backend="ptouch")
     monkeypatch.setattr(
-        batch_module.printers_repo, "resolve_by_slug_or_uuid", AsyncMock(return_value=printer)
+        getattr(batch_module, "printers_repo"),
+        "resolve_by_slug_or_uuid",
+        AsyncMock(return_value=printer),
     )
-    monkeypatch.setattr(batch_module.batches_repo, "create", AsyncMock())
+    monkeypatch.setattr(getattr(batch_module, "batches_repo"), "create", AsyncMock())
     roll = TapeRoll()
     roll.id = printer.id
     roll.gate = asyncio.Event()
@@ -895,7 +898,7 @@ async def test_reserve_does_not_block_loop(
 
     from tests.unit.sheets.test_reservation import G48, MARGIN, _fields, existing, meta
 
-    real_plan = reservation.plan
+    real_plan = getattr(reservation, "plan")
     in_plan = threading.Event()
     release = threading.Event()
 

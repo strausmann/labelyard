@@ -12,6 +12,8 @@ from app.schemas.spool_swatch import SpoolSwatch
 from app.services.spool_swatch import SWATCH_TEXTS, swatch_font, swatch_text
 from PIL import ImageFont, features
 
+from tests.helpers.narrow import present
+
 _DEJAVU = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 
 
@@ -211,7 +213,7 @@ def test_a_stored_1_7_x_swatch_prints_as_it_did() -> None:
 def test_swatch_font_is_atkinson_whatever_the_pdf_font(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LABELYARD_PDF_FONT", str(_DEJAVU))
     swatch_font.cache_clear()
-    assert swatch_font(700, 28.29).getname()[0].startswith("Atkinson")
+    assert present(swatch_font(700, 28.29).getname()[0]).startswith("Atkinson")
     assert swatch_font(400, 28.29).getlength("Nozzle") != swatch_font(700, 28.29).getlength(
         "Nozzle"
     )

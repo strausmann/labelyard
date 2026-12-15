@@ -11,8 +11,10 @@ from app.services.event_bus import BusEvent, EventBus
 from app.services.job_lifecycle import Job, JobState
 from app.services.producers.print_queue_producer import PrintQueueProducer
 
+_PRINTER_ID = UUID("00000000-0000-4000-8000-000000000001")
 
-def _make_job(printer_id: str = "printer-uuid-1") -> Job:
+
+def _make_job(printer_id: UUID = _PRINTER_ID) -> Job:
     return Job(
         id="job-uuid-1",
         printer_id=printer_id,
@@ -124,7 +126,9 @@ def test_page_job_event_carries_kind_at_printer_and_summary() -> None:
     bus = MagicMock(spec=EventBus)
     bus.next_event_id.return_value = 1
     producer = PrintQueueProducer(bus=bus)
-    job = Job(id="j", printer_id="p", kind="sheet_page", summary={"sheet": "A123", "cells": 4})
+    job = Job(
+        id="j", printer_id=_PRINTER_ID, kind="sheet_page", summary={"sheet": "A123", "cells": 4}
+    )
     job.at_printer = "stopped"
     job.at_printer_reasons = ["media-jam"]
 

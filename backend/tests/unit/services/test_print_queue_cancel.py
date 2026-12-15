@@ -64,6 +64,11 @@ class _RecordingPrinter:
         self.entered.set()
         await self.release.wait()
 
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
+
 
 async def _submit_persisted(
     queue: PrintQueue, store: MemoryJobStore, printer_id: UUID = _PRINTER_ID

@@ -80,7 +80,7 @@ async def test_a_recovered_test_label_keeps_its_drawn_dpi() -> None:
     await store.save_queued(
         DbJob(id=uuid4(), printer_id=_PRINTER, payload=await _test_label_payload())
     )
-    queue = PrintQueue([printer], store=store, engine=LayoutEngine())  # type: ignore[list-item]
+    queue = PrintQueue([printer], store=store, engine=LayoutEngine())
     await queue.start()  # recovery rebuilds the job from its row
     try:
         assert (await _sent(printer))["drawn_dpi"] == 360
@@ -91,7 +91,7 @@ async def test_a_recovered_test_label_keeps_its_drawn_dpi() -> None:
 async def test_a_retried_test_label_keeps_its_drawn_dpi() -> None:
     printer = _Recorder()
     store = MemoryJobStore()
-    queue = PrintQueue([printer], store=store, engine=LayoutEngine())  # type: ignore[list-item]
+    queue = PrintQueue([printer], store=store, engine=LayoutEngine())
     await queue.start()
     try:
         row = DbJob(id=uuid4(), printer_id=_PRINTER, payload=await _test_label_payload())
