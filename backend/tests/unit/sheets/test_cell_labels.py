@@ -313,7 +313,10 @@ def test_retry_of_a_1_7_payload_falls_back_to_the_drawn_type() -> None:
 
 def test_swatch_summary_uses_the_spool_title() -> None:
     """Copilot on #461: the grid line of a swatch is what the swatch draws, not ``primary_id``."""
-    swatch = {"content_type": "spool_swatch", "label_data": {"primary_id": "12", "title": "x"}}
+    swatch: dict[str, Any] = {
+        "content_type": "spool_swatch",
+        "label_data": {"primary_id": "12", "title": "x"},
+    }
     swatch["label_data"]["swatch"] = {"spool_id": 12, "title": "PETG Galaxy"}
     assert cell_label.summary_of(swatch) == ("PETG Galaxy", "spool_swatch")
     swatch["label_data"]["swatch"] = {"spool_id": 12}

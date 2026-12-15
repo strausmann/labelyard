@@ -141,7 +141,7 @@ def test_summary_of_for_all_three_spool_values() -> None:
 
 def test_spool_cell_passes_the_mask_through(monkeypatch: pytest.MonkeyPatch) -> None:
     masks: list[Any] = []
-    original = cell_render.render_spool_label
+    original = getattr(cell_render, "render_spool_label")
 
     def spy(*args: Any, **kw: Any) -> Any:
         masks.append(kw.get("qr_mask"))
@@ -280,7 +280,7 @@ def test_two_requests_with_one_swatch_and_another_title_get_their_own_cell() -> 
     from PIL import ImageDraw
 
     class TitleRenderer:
-        def render(self, *, box_w_mm, box_h_mm, dpi, content_type, data):  # type: ignore[no-untyped-def]
+        def render(self, *, box_w_mm, box_h_mm, dpi, content_type, data):
             image = Image.new("L", (60, 40), 255)
             ImageDraw.Draw(image).text((2, 2), data.title or "", fill=0)
             return CellImage(image, False)

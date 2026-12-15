@@ -11,8 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from app.page_render.pdf import PT_PER_MM
-from app.page_render.transform import IDENTITY, Deviation, correction_pdf_matrix
+from app.page_render.transform import IDENTITY, PT_PER_MM, Deviation, correction_pdf_matrix
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.services.page_jobs import CalibrationSnapshot, PagePayload, snapshot_to_deviation
@@ -31,6 +30,7 @@ from app.sheets.sheet_page import (
 from PIL import Image
 
 from tests.helpers import pdf_inspect as pi
+from tests.helpers.pixels import gray_at
 
 L4736 = Geometry("A4", 21000, 29700, 4570, 2120, 4, 12, 4820, 2120, 2130, 985, None, "rectangle")
 V1_OTHER = Geometry("A4", 21000, 29700, 4570, 2120, 4, 12, 4900, 2200, 2000, 900, None, "rectangle")
@@ -732,9 +732,7 @@ def test_preview_draws_feed_mark() -> None:
 def _black(png: bytes) -> set[tuple[int, int]]:
     im = _ink(png)
     w, h = im.size
-    px = im.load()
-    assert px is not None
-    return {(x, y) for y in range(h) for x in range(w) if px[x, y] > 127}
+    return {(x, y) for y in range(h) for x in range(w) if gray_at(im, (x, y)) > 127}
 
 
 def test_id_strips_never_cover_the_feed_mark_in_the_preview() -> None:
@@ -965,7 +963,7 @@ def test_the_preview_font_is_read_from_disk_once_per_size(monkeypatch: pytest.Mo
         return real(path, size, **kwargs)
 
     sheet_page._preview_font.cache_clear()
-    monkeypatch.setattr(sheet_page.ImageFont, "truetype", counting)
+    monkeypatch.setattr(getattr(sheet_page, "ImageFont"), "truetype", counting)
     first = sheet_page._preview_font(12.5)
     assert sheet_page._preview_font(12.5) is first
     sheet_page._preview_font(20.0)

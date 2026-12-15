@@ -68,7 +68,7 @@ def _render(
     w_mm: float = 42.5,
     h_mm: float = 18.0,
     dpi: int = 600,
-):  # type: ignore[no-untyped-def]
+):
     return DEFAULT_CELL_RENDERER.render(
         box_w_mm=w_mm, box_h_mm=h_mm, dpi=dpi, content_type=ct, data=data
     )
@@ -501,7 +501,7 @@ def test_the_renderer_refuses_an_empty_or_negative_box_instead_of_drawing_one(
 L4731_SEED = _geometry(radius=150, label_w=2540, label_h=1000)  # the seeded L4731REV
 
 
-def _l4731_cell(ct: ContentType, data: LabelData, *, allow_qr: bool = True):  # type: ignore[no-untyped-def]
+def _l4731_cell(ct: ContentType, data: LabelData, *, allow_qr: bool = True):
     """A cell of the seeded 25.4 x 10 mm type at the job's 600 dpi, mapped as the job maps it."""
     box = content_box(L4731_SEED, 1)
     drawn, _ = map_content_type(ct, allow_qr)

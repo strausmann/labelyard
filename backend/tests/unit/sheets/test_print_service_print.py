@@ -13,7 +13,7 @@ import asyncio
 import random
 from collections.abc import AsyncIterator
 from dataclasses import asdict
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import app.models  # noqa: F401
@@ -29,6 +29,7 @@ from app.printer_backends.ipp.attributes import Margins
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.sheet_print import ExpectedPageModel
+from app.services.event_bus import EventBus
 from app.services.lookup_service import LookupFailedError
 from app.services.page_jobs import PagePayload
 from app.sheets import print_service, reservation
@@ -49,6 +50,7 @@ from app.sheets.sheet_page import SheetPageDetail
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.helpers.narrow import present
 from tests.helpers.pdf_inspect import placed_images
 from tests.unit.sheets.test_print_service_preview import (
     G48,
@@ -92,6 +94,7 @@ class FakeQueue:
         api_key_id: UUID | None,
         source_ip: str | None,
         job_id: UUID | None = None,
+        data_source: str | None = None,
     ) -> UUID:
         self.calls += 1
         assert job_id is not None
@@ -125,8 +128,9 @@ class FakeQueue:
         return SheetPageDetail.model_validate(self.payloads[n].detail)
 
 
-class FakeBus:
+class FakeBus(EventBus):
     def __init__(self) -> None:
+        super().__init__()
         self.events: list[Any] = []
         self._n = 0
 
@@ -294,7 +298,7 @@ async def test_pages_use_the_one_snapshot_taken_before_the_reservation(
     )
     order: list[str] = []
     original_snapshot = calibration_service.snapshot_with_history
-    original_reserve = print_service.reserve
+    original_reserve = getattr(print_service, "reserve")
 
     async def snapshot(*a: Any, **kw: Any) -> Any:
         order.append("snapshot")
@@ -608,7 +612,7 @@ async def test_a_failed_batch_insert_queues_nothing_and_frees_every_cell(
     async def broken(*a: Any, **kw: Any) -> Any:
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(print_service.batches_repo, "create", broken)
+    monkeypatch.setattr(getattr(print_service, "batches_repo"), "create", broken)
     queue = FakeQueue()
 
     with pytest.raises(RuntimeError, match="disk full"):
@@ -672,7 +676,7 @@ async def test_no_database_transaction_is_open_while_the_lookups_run(
         tracking,  # type: ignore[arg-type]
         printer=printer,
         request=req([grocy(1)], [on(code)]),
-        lookup=Watching(),  # type: ignore[arg-type]
+        lookup=Watching(),
         queue=FakeQueue(),
         actor="key:test",
         api_key_id=None,
@@ -699,7 +703,7 @@ async def test_the_margin_qr_of_the_preview_has_the_size_the_job_prints(
     request = req([raw(0)], [on(code)])
     queue = FakeQueue()
     spy_pngs: list[bytes] = []
-    original = print_service.render_preview_png
+    original = getattr(print_service, "render_preview_png")
 
     def capture(*a: Any, **kw: Any) -> bytes:
         out = original(*a, **kw)
@@ -751,7 +755,10 @@ async def test_unknown_printer_in_the_queue_answers_unavailable_and_releases(
         await run_print(factory, printer, req([raw(i) for i in range(5)], [on(code)]), queue=queue)
 
     http = exc.value.to_http()
-    assert http.status_code == 409 and http.detail["error_code"] == "printer-unavailable"
+    assert (
+        http.status_code == 409
+        and cast("dict[str, Any]", http.detail)["error_code"] == "printer-unavailable"
+    )
     assert [r for r in await cell_rows(factory) if r.state == "reserved"] == []
     assert len(await cell_rows(factory)) == 17
 
@@ -762,7 +769,7 @@ async def test_failure_while_building_a_payload_releases_everything_unsubmitted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     printer = await make_printer(session, record())
-    original = print_service.feed_mark_payload
+    original = getattr(print_service, "feed_mark_payload")
     calls = 0
 
     def flaky(p: Any) -> Any:
@@ -915,7 +922,11 @@ async def test_a_raw_item_cannot_make_the_payload_unbounded() -> None:
     ):
         with pytest.raises(ValidationError):
             SheetRawLabelData(**bad)
-    SheetRawLabelData(title="x" * 512, secondary=["x" * 512] * 10, items=[{"item": "y"}] * 100)
+    SheetRawLabelData(
+        title="x" * 512,
+        secondary=["x" * 512] * 10,  # type: ignore[arg-type]  # JSON-shaped: pydantic builds the tuples
+        items=[{"item": "y"}] * 100,  # type: ignore[arg-type]
+    )
 
 
 async def test_uuid_job_ids_are_fresh_per_print(
@@ -981,7 +992,7 @@ async def test_a_cell_qr_has_the_same_size_in_the_preview_and_the_job_pdf(
     code = await make_sheet(session, key=f"acme-{shape}")
     request = req([raw(0)], [on(code)])
     pngs: list[bytes] = []
-    original = print_service.render_preview_png
+    original = getattr(print_service, "render_preview_png")
 
     def capture(*a: Any, **kw: Any) -> bytes:
         out = original(*a, **kw)
@@ -1029,7 +1040,7 @@ async def test_the_dry_plan_of_a_print_runs_off_the_event_loop(
 
     loop_thread = threading.get_ident()
     seen: list[int] = []
-    real_plan = print_service.plan
+    real_plan = getattr(print_service, "plan")
 
     def recording(*args: Any, **kwargs: Any) -> Any:
         seen.append(threading.get_ident())
@@ -1090,7 +1101,7 @@ async def test_the_preview_of_a_tiny_label_is_refused_the_same_way(
     with pytest.raises(ItemContentMismatchError) as err:
         await run_preview(session, printer, req([raw(0)], [on(code)]))
 
-    assert err.value.detail["item_index"] == 0
+    assert present(err.value.detail)["item_index"] == 0
 
 
 async def test_a_version_added_during_the_lookups_is_not_printed_on_unchecked_geometry(
@@ -1419,7 +1430,7 @@ async def test_stored_row_lookup_failure_keeps_the_cell(
         raise RuntimeError("queue is down")
 
     queue.on_stored = fail
-    with pytest.raises(print_service.PrintInterruptedError):  # kept: reported as queued
+    with pytest.raises(getattr(print_service, "PrintInterruptedError")):  # kept: reported as queued
         await run_stored(failing, printer, req([raw(1)], [on(code)]), queue, job_id)
 
     assert [(r.cell_no, r.job_id) for r in await cell_rows(factory) if r.state == "reserved"] == [
@@ -1545,7 +1556,7 @@ async def test_a_sheet_print_of_a_spool_without_spool_data_draws_spool_basic(
     assert cell["requested_content_type"] == "spool_basic"
     assert cell["content_type_fallback"] == {"requested": str(ct), "reason": "no_spool_data"}
     rows = [r for r in await cell_rows(factory) if r.label and r.label["layout"]]
-    fallbacks = [r.label["layout"].get("content_type_fallback") for r in rows]
+    fallbacks = [present(r.label)["layout"].get("content_type_fallback") for r in rows]
     assert {"requested": str(ct), "reason": "no_spool_data"} in fallbacks
 
 

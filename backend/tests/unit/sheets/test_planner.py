@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 from app.page_render.transform import Deviation
@@ -21,6 +21,7 @@ from app.sheets.errors import (
 from app.sheets.exchange import geometry_from_doc
 from app.sheets.geometry import Geometry
 from app.sheets.planner import (
+    FeedMarkPlacement,
     MarginContext,
     MarginPlacement,
     PlacementIn,
@@ -34,6 +35,8 @@ from app.sheets.planner import (
     margin_qr_allowed,
     plan,
 )
+
+from tests.helpers.narrow import present
 
 L4736 = Geometry("A4", 21000, 29700, 4570, 2120, 4, 12, 4820, 2120, 2130, 985, None, "rectangle")
 L4731 = Geometry("A4", 21000, 29700, 2540, 1000, 7, 27, 2790, 1000, 1350, 860, 150, "rectangle")
@@ -56,9 +59,9 @@ class MP:
         return f"MP{self.want}"
 
 
-def _mark(g: Geometry, **kw: object) -> object:
+def _mark(g: Geometry, **kw: Any) -> FeedMarkPlacement | None:
     """The placement of ``choose_feed_mark`` without its reason."""
-    return choose_feed_mark(g, **kw)[0]  # type: ignore[arg-type]
+    return choose_feed_mark(g, **kw)[0]
 
 
 def sheet(
@@ -785,16 +788,18 @@ def test_feed_mark_not_printed_below_four_mm() -> None:
 def test_feed_mark_shrinks_then_drops() -> None:
     from app.sheets import planner
 
-    def mark(label_w: int, text: str) -> object:
+    def mark(label_w: int, text: str) -> FeedMarkPlacement | None:
         return _mark(_one_cell_type(label_w), hw=None, dev=Deviation(), text=text)
 
     en = mark(2400, EN_MARK)
+    assert en is not None
     assert en == planner.FeedMarkPlacement(EN_MARK, 1073, en.baseline_y_hmm, 6.0, 2327)
     assert mark(2300, EN_MARK) is None
     de = mark(3200, DE_MARK)
+    assert de is not None
     assert (de.size_pt, de.width_hmm, de.x_hmm) == (6.0, 3006, 1194)
     assert mark(3000, DE_MARK) is None
-    assert mark(3000, EN_MARK) is not None and mark(3000, EN_MARK).size_pt == 7.0
+    assert present(mark(3000, EN_MARK)).size_pt == 7.0
 
 
 def test_id_shares_the_top_band_with_the_mark() -> None:
@@ -834,10 +839,10 @@ def test_feed_mark_for_every_placement() -> None:
         return [p.feed_mark for p in pages]
 
     for placement in ("cell", "margin", "manual"):
-        (m,) = marks(sheet(id_placement=placement))  # type: ignore[arg-type]
+        (m,) = marks(sheet(id_placement=placement))
         assert m is not None, placement
-        assert marks(sheet(id_placement=placement, feed_mark_printed=True)) == [None]  # type: ignore[arg-type]
-        assert marks(sheet(id_placement=placement, feed_mark_in_flight=True)) == [None]  # type: ignore[arg-type]
+        assert marks(sheet(id_placement=placement, feed_mark_printed=True)) == [None]
+        assert marks(sheet(id_placement=placement, feed_mark_in_flight=True)) == [None]
     # the ID is printed already; the mark is still due (its own flag)
     assert marks(sheet(id_placement="margin", id_printed=True))[0] is not None
     first, second = marks(sheet(), 2)
@@ -933,7 +938,7 @@ def test_planning_builds_no_qr_symbol(monkeypatch: pytest.MonkeyPatch) -> None:
     built: list[int] = []
     real = qrcode.QRCode.make
 
-    def counting(self: qrcode.QRCode, fit: bool = True) -> None:  # type: ignore[type-arg]
+    def counting(self: qrcode.QRCode, fit: bool = True) -> None:
         built.append(1)
         real(self, fit)
 
