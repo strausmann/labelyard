@@ -14,10 +14,13 @@ import pytest
 from app.config import Settings
 from app.models.ui_session import UiSession
 from sqlalchemy import func, select
+from sqlmodel import col
+
+from tests.helpers.settings import make_settings
 
 
 def _settings(public_url: str) -> Settings:
-    return Settings(_env_file=None, public_url=public_url)  # type: ignore[arg-type]
+    return make_settings(public_url=public_url)
 
 
 def test_token_hash_is_sha256_hex() -> None:
@@ -81,7 +84,7 @@ async def test_twenty_first_session_revokes_oldest(async_session_factory) -> Non
         active = await db.scalar(
             select(func.count())
             .select_from(UiSession)
-            .where(UiSession.api_key_id == key_id, UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
+            .where(col(UiSession.api_key_id) == key_id, UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
         )
         assert active == 20
         await db.refresh(first)
@@ -113,7 +116,7 @@ async def test_session_limit_applies_per_sso_user(async_session_factory) -> None
         active_alice = await db.scalar(
             select(func.count())
             .select_from(UiSession)
-            .where(UiSession.user == "alice", UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
+            .where(col(UiSession.user) == "alice", UiSession.revoked_at.is_(None))  # type: ignore[union-attr]
         )
         assert active_alice == 20
         assert other.revoked_at is None
@@ -143,7 +146,7 @@ async def test_purge_removes_only_sessions_expired_over_a_day(async_session_fact
     deleted = await sessions.purge_expired(async_session_factory)
     assert deleted == 1
     async with async_session_factory() as db:
-        left = set((await db.execute(select(UiSession.token_hash))).scalars())
+        left = set((await db.execute(select(col(UiSession.token_hash)))).scalars())
     assert left == {"hash-recent", "hash-live"}
 
 
@@ -155,9 +158,8 @@ def test_trust_fingerprint_is_keyed_hmac_not_the_token() -> None:
     assert fp and "fake-trust-token" not in fp
     assert fp == sessions.trust_fingerprint(a, "fake-trust-token")
     assert fp != sessions.trust_fingerprint(a, "fake-other-token")
-    other_key = Settings(
-        _env_file=None,
-        public_url="http://localhost:8000",  # type: ignore[arg-type]
-        secret_key=base64.urlsafe_b64encode(b"other-secret-key-0123456789abcde").decode(),  # type: ignore[arg-type]
+    other_key = make_settings(
+        public_url="http://localhost:8000",
+        secret_key=base64.urlsafe_b64encode(b"other-secret-key-0123456789abcde").decode(),
     )
     assert fp != sessions.trust_fingerprint(other_key, "fake-trust-token")

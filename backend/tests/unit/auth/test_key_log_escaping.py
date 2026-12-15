@@ -27,11 +27,16 @@ async def test_unknown_key_prefix_is_logged_escaped(monkeypatch, caplog):
     async def no_row(_session, _prefix):
         return None
 
-    monkeypatch.setattr(dependencies.api_keys_repo, "get_by_prefix", no_row)
+    monkeypatch.setattr(getattr(dependencies, "api_keys_repo"), "get_by_prefix", no_row)
     caplog.set_level(logging.DEBUG, logger=dependencies._log.name)
 
-    with pytest.raises(dependencies.HTTPException) as exc:
-        await dependencies._validate_api_key(None, _KEY, "read", "192.0.2.1")
+    with pytest.raises(getattr(dependencies, "HTTPException")) as exc:
+        await dependencies._validate_api_key(
+            None,  # type: ignore[arg-type]  # the repo is patched; no session is used
+            _KEY,
+            "read",
+            "192.0.2.1",
+        )
     assert exc.value.status_code == 401
 
     messages = _messages(caplog)
@@ -49,12 +54,17 @@ async def test_bcrypt_mismatch_prefix_is_logged_escaped(monkeypatch, caplog):
     async def mismatch(_key, _hash):
         return False
 
-    monkeypatch.setattr(dependencies.api_keys_repo, "get_by_prefix", a_row)
+    monkeypatch.setattr(getattr(dependencies, "api_keys_repo"), "get_by_prefix", a_row)
     monkeypatch.setattr(dependencies, "verify_api_key_async", mismatch)
     caplog.set_level(logging.DEBUG, logger=dependencies._log.name)
 
-    with pytest.raises(dependencies.HTTPException) as exc:
-        await dependencies._validate_api_key(None, _KEY, "read", "192.0.2.1")
+    with pytest.raises(getattr(dependencies, "HTTPException")) as exc:
+        await dependencies._validate_api_key(
+            None,  # type: ignore[arg-type]  # the repo is patched; no session is used
+            _KEY,
+            "read",
+            "192.0.2.1",
+        )
     assert exc.value.status_code == 401
 
     messages = _messages(caplog)

@@ -37,8 +37,8 @@ def test_the_sheet_types_router_reserves_its_static_routes() -> None:
 
     lead = "/api/v1/sheet-types/"
     static = {
-        r.path[len(lead) :].split("/", 1)[0]
-        for r in router.routes
-        if getattr(r, "path", "").startswith(lead) and not r.path[len(lead) :].startswith("{")
+        path[len(lead) :].split("/", 1)[0]
+        for path in (getattr(r, "path", "") for r in router.routes)
+        if path.startswith(lead) and not path[len(lead) :].startswith("{")
     }
     assert {"facets", "import", "delete-unused"} <= static

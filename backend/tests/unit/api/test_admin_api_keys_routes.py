@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, col
 
 
 def _make_engine():
@@ -131,7 +131,7 @@ async def test_create_api_key_does_not_store_plaintext(session):
     from app.models.api_key import ApiKey as ApiKeyModel
     from sqlalchemy import select
 
-    result = await session.execute(select(ApiKeyModel).where(ApiKeyModel.name == "hash-test"))
+    result = await session.execute(select(ApiKeyModel).where(col(ApiKeyModel.name) == "hash-test"))
     db_key = result.scalar_one_or_none()
     assert db_key is not None
     assert bcrypt.checkpw(plaintext.encode(), db_key.key_hash.encode())

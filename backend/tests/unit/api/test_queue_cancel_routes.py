@@ -58,6 +58,11 @@ class _RecordingPrinter:
     async def print_image(self, image: Image.Image, *, tape_mm: int, **options: Any) -> None:
         self.prints += 1
 
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
+
 
 class _Env:
     """Everything one test needs: app, queue, printer double, session factory."""

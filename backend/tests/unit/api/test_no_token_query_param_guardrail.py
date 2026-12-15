@@ -25,6 +25,7 @@ tests cover those.
 from __future__ import annotations
 
 import typing
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Query
@@ -92,7 +93,7 @@ def _offending_routes(app: FastAPI) -> list[str]:
     for route in iter_api_routes(app.routes):
         params = _token_params(route.dependant)
         if params:
-            offending.append(f"{sorted(route.methods)} {route.path}: {', '.join(params)}")
+            offending.append(f"{sorted(route.methods or [])} {route.path}: {', '.join(params)}")
     return offending
 
 
@@ -195,7 +196,7 @@ def test_guardrail_sees_a_declared_token_parameter() -> None:
     from app.main import create_app
 
     real = create_app()._app
-    throwaway = {
+    throwaway: dict[str, Callable[..., Any]] = {
         "/api/v1/t7-throwaway": direct,
         "/api/v1/t7-throwaway-model": model,
         "/api/v1/t7-throwaway-api-key-query": api_key_query,

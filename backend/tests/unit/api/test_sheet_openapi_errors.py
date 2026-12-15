@@ -29,7 +29,7 @@ def schema(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setenv("LABELYARD_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     from app.main import create_app
 
-    return create_app()._app.openapi()  # type: ignore[no-any-return]
+    return create_app()._app.openapi()
 
 
 def test_sheet_routes_declare_the_envelope_for_422(schema: dict[str, Any]) -> None:

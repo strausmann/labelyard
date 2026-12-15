@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import app.models  # noqa: F401 — registers all SQLModel tables with metadata
@@ -30,13 +30,14 @@ import pytest
 import pytest_asyncio
 from app.api.dependencies.printer_runtime import get_printer_runtime
 from app.api.routes.printers import router
+from app.auth.dependencies import AuthContext
 from app.db.engine import _apply_pragmas
 from app.db.session import get_session
 from app.models.job import Job, JobState
 from app.models.printer import Printer
 from app.models.printer_state import PrinterState
 from app.models.printer_status_cache import PrinterStatusCache
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -45,7 +46,10 @@ from sqlmodel import SQLModel
 # ---------------------------------------------------------------------------
 # In-memory DB fixtures
 # ---------------------------------------------------------------------------
-from tests.helpers.fake_printer_runtime import FakeRuntime
+from tests.helpers.fake_printer_runtime import FakeRuntime, as_runtime
+
+# Routes called directly as functions never read their auth parameter.
+_NO_AUTH = cast("AuthContext", None)
 
 
 def _make_engine():
@@ -700,8 +704,10 @@ async def test_list_printers_returns_printer_with_state(session) -> None:
 
     # Simulate the session dependency by passing the session directly.
 
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))  # no print_queue
-    result = await list_printers(request=request, session=session, _auth=None)  # type: ignore[arg-type]
+    request = cast(
+        "Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    )  # no print_queue
+    result = await list_printers(request=request, session=session, _auth=_NO_AUTH)
 
     assert len(result) == 1
     assert result[0].id == printer.id
@@ -737,7 +743,10 @@ async def test_get_printer_status_direct_reads_cache(session) -> None:
     await session.commit()
 
     result = await get_printer_status(
-        printer_id=printer.id, session=session, _auth=None, runtime=FakeRuntime({printer.id})
+        printer_id=printer.id,
+        session=session,
+        _auth=_NO_AUTH,
+        runtime=as_runtime(FakeRuntime({printer.id})),
     )
 
     assert result.printer_id == printer.id
@@ -768,7 +777,10 @@ async def test_get_printer_tape_direct_with_cache(session) -> None:
     await session.commit()
 
     result = await get_printer_tape(
-        printer_id=printer.id, session=session, _auth=None, runtime=FakeRuntime({printer.id})
+        printer_id=printer.id,
+        session=session,
+        _auth=_NO_AUTH,
+        runtime=as_runtime(FakeRuntime({printer.id})),
     )
 
     assert result.width_mm == 12
@@ -787,8 +799,12 @@ async def test_clear_printer_queue_direct_cancels_queued(session) -> None:
     job_q = await _make_job(session, printer.id, state=JobState.QUEUED.value)
     job_p = await _make_job(session, printer.id, state=JobState.PRINTING.value)
 
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))  # no print_queue
-    await clear_printer_queue(request=request, printer_id=printer.id, session=session, _auth=None)
+    request = cast(
+        "Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    )  # no print_queue
+    await clear_printer_queue(
+        request=request, printer_id=printer.id, session=session, _auth=_NO_AUTH
+    )
 
     queued = await session.get(Job, job_q.id)
     assert queued is not None
@@ -811,7 +827,7 @@ async def test_get_printer_tape_direct_no_cache_raises_404(session) -> None:
     printer = await _make_printer(session)
 
     with pytest.raises(HTTPException) as exc_info:
-        await get_printer_tape(printer_id=printer.id, session=session, _auth=None)
+        await get_printer_tape(printer_id=printer.id, session=session, _auth=_NO_AUTH)
 
     assert exc_info.value.status_code == 404
     assert "no cached status" in exc_info.value.detail
@@ -878,12 +894,12 @@ async def test_get_printer_queue_direct_returns_active_jobs(session) -> None:
     # DONE job must NOT appear
     await _make_job(session, printer.id, state=JobState.DONE.value)
 
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    request = cast("Request", SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())))
     result = await get_printer_queue(
-        request=request,  # type: ignore[arg-type]
+        request=request,
         printer_id=printer.id,
         session=session,
-        _auth=None,
+        _auth=_NO_AUTH,
     )
 
     assert isinstance(result, list)

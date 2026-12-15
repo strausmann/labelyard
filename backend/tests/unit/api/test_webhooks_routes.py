@@ -672,8 +672,7 @@ async def test_a_non_finite_quantity_is_a_422_that_does_not_echo_it(
 
 def test_calibration_values_refuse_non_finite_numbers() -> None:
     import pytest as _pytest
-    from app.api.routes.calibration import ReadingIn
-    from app.calibration.model import CalibrationIn
+    from app.calibration.model import CalibrationIn, ReadingIn
     from pydantic import ValidationError
 
     for bad in (float("nan"), float("inf")):
