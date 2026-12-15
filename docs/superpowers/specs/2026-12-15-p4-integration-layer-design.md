@@ -186,7 +186,7 @@ Each plugin trims and bounds upstream text like a label's text (ADR 0070); the q
 | lost | the hub, person decision, never reused | yes (state of the same table) |
 | free | neither assigned nor printed-not-scanned nor lost: the real gaps and everything above the highest | computed |
 
-**Uniqueness is global by integer** (builder's call, 2026-12-15): Paperless stores only the integer, so the prefix is presentation only. Reservations are keyed by the number alone, the uniqueness constraint is on the number, and a prefix change keeps every reservation.
+**Uniqueness is by integer within one Paperless connection** (builder's call, 2026-12-15; refined by the operator decision of 2026-12-15, section 10.7): Paperless stores only the integer, so the prefix and a series marker are presentation only. Reservations are keyed by (connection, number), the uniqueness constraint is on that pair, and a prefix or marker change keeps every reservation.
 
 **Outcomes** (builder's call, 2026-12-15): only a definite "nothing was printed" frees numbers, that is a job that failed before any page was sent or was cancelled before it started. A job that ends `unconfirmed` or partly printed keeps **all** its numbers in "printed, not yet scanned"; the stale-reservation flow (release or mark lost, 10.3) is the only way back, and a possibly printed number is never reused. The reservation state is driven by the same outcome handler that writes the sheet cells, so the two cannot disagree.
 
@@ -205,7 +205,7 @@ Both actions are audited like other admin actions. Both need a hub role that can
 
 ### 10.4 Data model
 
-New table `asn_reservations`: `number` (int, **globally unique**; the prefix is not stored as a key and not part of uniqueness), `state` (`pending`, `printed`, `seen`, `lost`, `released`), `sheet_id`, `cell_index`, `job_id`, `created_at`, `state_changed_at`, `released_confirmed` (bool, set only with the confirmation). One row per number and prefix; state changes are the history, plus the audit entry. New settings: `integrations.paperless.asn_prefix`, `asn_padding`, `asn_stale_days` (not secrets). No document data is stored. A migration lands in P4's slot of the single Alembic chain.
+New table `asn_reservations`: `connection_id` and `number` (int; **unique together**, the prefix and marker are not part of uniqueness; section 10.7), `series_id`, `state` (`pending`, `printed`, `seen`, `lost`, `released`), `sheet_id`, `cell_index`, `job_id`, `created_at`, `state_changed_at`, `released_confirmed` (bool, set only with the confirmation). One row per (connection, number); state changes are the history, plus the audit entry. New settings: `integrations.paperless.asn_prefix`, `asn_padding`, `asn_stale_days` (not secrets). No document data is stored. A migration lands in P4's slot of the single Alembic chain.
 
 ### 10.5 API and the Paperless client
 
@@ -220,6 +220,25 @@ New read client in `integrations/paperless/` (not a lookup plugin, section 5.1):
 
 The three "check against the running Paperless" questions of #151 are answered in the issue from the Paperless source (D19); the implementation starts with a **read-only spike** against the maintainer's real Paperless to confirm what the plan depends on: (1) the exact ASN barcode parsing and zero-padding with the instance's prefix; (2) that the document list with `fields=archive_serial_number` pages without returning content and how large a page may be; (3) whether the prefix can be read through any API (else the badge falls back as in 10.1); (4) behaviour of `next_asn` with deleted documents. Results become made-up fixtures and a short note in the PR; no real ids, hostnames or document data are committed. The L4731REV 0 mm vertical gap stays an open verification (V2); the calibration sheet decides it.
 
+### 10.7 Connections and series (operator decision 2026-12-15)
+
+The operator asked to separate persons, shared documents and private/business numbering. **Both** mechanisms are supported. Facts from the Paperless source (`src/documents/barcodes.py`, verified by the operator): an instance has exactly **one** barcode prefix (`PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`); Paperless strips that prefix, removes every non-digit from the rest and parses the integer.
+
+**Several Paperless connections.** Each connection is a Paperless instance with its own base address, sealed read-only token (sealed and URL-bound like the others, ADR 0049/0073), probe, instance prefix and its own integer ASN space. Today the settings registry holds one `integrations.paperless.*` set. The existing set stays and becomes the connection `default` (no data moves); further connections live in a new table `paperless_connections` (`id`, `slug`, `name`, `url`, `token` sealed with the same secret box, `timeout`, `prefix`), managed on the Paperless settings page as a list (add, edit, remove, probe each). The probe outcomes are those of D61 per connection. A connection with reservations or series cannot be removed (422 `paperless_connection_in_use`).
+
+**Several series per connection.** A series has: `name`, `marker` (letters only, A-Z, 0-8 characters, shown after the instance prefix), `range_from`, `range_to` (integers, `from <= to`) and `padding` (3-10). The label text and QR are `<instance prefix><marker>-<zero-padded number>` only when a marker exists, for example `ASN-GEM-20107` for prefix `ASN`, marker `GEM`; without a marker `ASN00107` as before. The hyphen is a non-digit and so harmless to Paperless' parser. Rules:
+
+1. The label text starts with the **instance** prefix (Paperless would not recognise it otherwise).
+2. A marker containing a digit is refused (the digits would be parsed as part of the number): 422 `asn_marker_has_digits`.
+3. Ranges of series on the **same connection** must not overlap: 422 `asn_series_overlap`, also on edit. Series of different connections may overlap, they are different integer spaces.
+4. Free numbers are taken **only inside the series' range**. "Fill gaps" uses the gaps of the range; "Continue after the highest" uses the highest ASN **within the range** (assigned, reserved or lost), and starts at `range_from` when the range is empty. A range that is used up ends the job with the fixed message "This series has no free numbers left" before anything is reserved.
+5. The assigned set is read **per connection** (once per request burst); a series filters it to its range. A document whose ASN lies in no series of its connection is still assigned and still blocks that integer for every series.
+6. Every connection has an implicit series `default` (no marker, range 1 to 99,999,999, padding from the existing `asn_padding`) so an installation that configured nothing behaves as section 10.1 describes; it is shown in the list and cannot be deleted while it is the only series.
+
+**API.** `GET /api/v1/asn/connections` (print scope; id, name, prefix, probe state, series count), series CRUD under `/api/v1/asn/connections/{connection}/series` (admin scope), and `connection` and `series` become required in `POST /api/v1/asn/preview`, `/jobs` and in the numbers routes (`GET /api/v1/asn/numbers?connection=&series=`). Mockup frame P4-7d (added after this decision).
+
+**UI.** The ASN job dialog gets a series picker that shows connection, range and the next free number of each series; Settings › Integrations › Paperless gets the connection list and, per connection, the series list with the overlap and marker validation (mockup P4-7d).
+
 ## 11. Data model and API summary
 
 | Change | Where |
@@ -230,7 +249,7 @@ The three "check against the running Paperless" questions of #151 are answered i
 | `GET /api/v1/lookup/{app}/{id}/details` (or details in `LookupResult`; builder's call, one request per item page) | `routes/lookup.py` |
 | `GET /api/v1/lookup/{app}/{id}/image`, `DELETE .../image-cache` | new `routes/lookup_image.py`, `app/images/` |
 | `GET /api/v1/lookup/snipeit/loc/{id}/assets` | `routes/lookup.py`, Snipe-IT plugin |
-| ASN routes (section 10.5), table `asn_reservations` | new `routes/asn.py`, `models/asn.py`, Alembic revision |
+| ASN routes (section 10.5, 10.7), tables `asn_reservations`, `asn_series`, `paperless_connections` | new `routes/asn.py`, `models/asn.py`, Alembic revision |
 | Settings: `integrations.<app>.show_person_names`, `integrations.kept.*`, `integrations.paperless.asn_*`, image-cache budget | `settings_store/registry.py` |
 
 All routes appear in the OpenAPI contract with fixed error codes; `schema.gen.ts` regenerated.
@@ -307,6 +326,7 @@ General: recorded or made-up upstream fixtures only, each mutation (ASN reserve,
 - The printer list holds page printers only; sheet types without `allow_qr` are not offered.
 - Release without the confirmation is refused in UI and API; marking lost removes the number for good; a lost number never appears in a later job.
 - Two jobs started at once never share a number (concurrency test).
+- Series (10.7): overlapping ranges on one connection are refused and on two connections accepted; a marker with a digit is refused; the label text is `<instance prefix><marker>-<number>` and starts with the instance prefix; free numbers and the highest number are taken inside the range only; an exhausted range ends the job before any reservation; the same integer in two connections is reserved independently; a connection with series or reservations cannot be removed.
 - Paperless unreachable: the job cannot start, the page says why; the document list is read with `archive_serial_number` only, ordered by ASN, page size 100 (request assertion: no `content` field).
 - No QR is fetched from an external service (network guard in the test).
 
@@ -318,7 +338,8 @@ General: recorded or made-up upstream fixtures only, each mutation (ASN reserve,
 | Search across integrations | extends 0074 item 1 | the aggregate endpoint, per-integration deadlines, partial results as data, exact match first |
 | Person names hidden by default per integration | settles D10 | the setting, the plugin-projection enforcement point, masked row; only integrations that declare person fields |
 | Kept as a read-only integration | extends D2 | token scope `read`, sealed; nothing written back; the three label kinds |
-| Paperless ASN number sets | settles D19 | the four sets, live read, global uniqueness by integer, outcome rules, ASN-tagged sheets, mark lost versus confirmed release; Paperless as a non-lookup integration with capability flags |
+| Paperless ASN number sets | settles D19 | the four sets, live read, uniqueness by integer within one Paperless connection, outcome rules, ASN-tagged sheets, mark lost versus confirmed release; Paperless as a non-lookup integration with capability flags |
+| Paperless connections and ASN series (operator decision 2026-12-15) | settles D19, refines the uniqueness rule above | several named Paperless connections (own prefix and integer space), several series per connection (name, letters-only marker, non-overlapping range, padding), label text `<instance prefix><marker>-<number>`, free numbers only inside the range; may be written into the same ADR as the number sets |
 
 Draft content of the image-proxy ADR for the owner (template of `docs/decisions/_template.md`, English, one decision): **Decision** – (1) `GET /api/v1/lookup/{app}/{id}/image` serves hub-produced, re-encoded images; (2) a plugin names an image only as a path under the integration's configured base address or generates one; (3) the hub contacts no other host, follows no cross-host redirect and refuses private targets unless the configured address is one; (4) 5 MiB, pixel cap, allowed types with magic check, SVG refused; (5) disk cache bounded by budget and TTL, keyed per base address, purge by admin; (6) the browser never receives an upstream address or token. **Context** – search hits and the item page need a picture; integration images sit behind tokens. **Rejected** – hot-linking the upstream (leaks address and requires its auth in the browser); no pictures (hits are hard to tell apart). **Supersedes** – the image-proxy rejection in 0046. **Enforced by** – the SSRF and cache tests of section 14.
 
@@ -348,4 +369,4 @@ Backend tasks may start before UI tasks; the approved mockups gate UI (D25, done
 
 ## 18. Maintainer approval
 
-Mockups P4-1 to P4-7c approved as drawn on 2026-12-15, including: the person switch in an "Item details" panel on the connection tab, off by default; Kept place and thing labels as drawn (no longer "proposed"); Kept container label 62 mm, QR and three lines, two copies; read-only sealed Kept token, no write-back; the Kept webhook belongs to P5; Paperless ASN labels for numbers not yet assigned exactly as #151; the image proxy needs a new ADR superseding the rejection in ADR 0046.
+Mockups P4-1 to P4-7c approved as drawn on 2026-12-15 (P4-7d, the series picker and series settings, was added after the operator decision of 2026-12-15 and needs its own approval), including: the person switch in an "Item details" panel on the connection tab, off by default; Kept place and thing labels as drawn (no longer "proposed"); Kept container label 62 mm, QR and three lines, two copies; read-only sealed Kept token, no write-back; the Kept webhook belongs to P5; Paperless ASN labels for numbers not yet assigned exactly as #151; the image proxy needs a new ADR superseding the rejection in ADR 0046.

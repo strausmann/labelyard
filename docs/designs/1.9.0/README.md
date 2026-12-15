@@ -160,6 +160,7 @@ Mockups for the integration layer of 1.9.0: free-text search in one integration 
 | [P4-7a Paperless ASN job](./p4-07a-asn-job.html) | `new-partly` (keyboard shot), `new-complete`, `use-up`, `continue`, `down` | Sheet type L4731REV, new or started sheet, fill gaps or continue, number preview, IPP print (#151) |
 | [P4-7b ASN numbers](./p4-07b-asn-numbers.html) | `overview`, `release`, `down` | Assigned, printed-not-scanned and free sets, stale list with Mark lost and Release, release confirmation (#151) |
 | [P4-7c ASN label](./p4-07c-asn-label.html) | `new-sheet`, `started-sheet` | One label at 25.4 × 10 mm proportions, true size, 7 × 27 sheet map with used and free cells (#151) |
+| [P4-7d ASN series and connections](./p4-07d-asn-series.html) | `picker`, `settings`, `editor` | **Added after operator decision 2026-12-15, needs its own approval.** Series picker in the ASN job (connection, range, next free number), Paperless connections with their series, overlap and marker validation (#151) |
 
 Screenshots: `png/p4-*` in the naming of P2 and P3 (`-1280|390-light|dark`, views with a keyboard shot also `-390x500-light`).
 
