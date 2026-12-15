@@ -52,6 +52,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 4. Two ASN jobs at once, and a job that ends `unconfirmed` or half printed: no number is reused and none is printed twice (Task 28 `test_two_concurrent_jobs_never_share_a_number`, `test_unconfirmed_job_keeps_all_numbers`); a marker with a digit or an overlapping range must never reach a printed label (Task 24 `test_marker_with_digit_refused`, `test_overlap_on_same_connection_refused`).
 5. A location code that matches several locations or none, and one with thousands of assets or sub-locations: honest state, bounded walk, visible truncation (Task 10, Task 17).
 
+## Execution order (operator decision 2026-12-15: Kept strand first, for an early release candidate)
+
+Task numbers stay as written below; only the order changes. After Tasks 1-3 (done or in their final fix round) the order is:
+
+**Prerequisites (pulled forward) -> Kept -> the rest in the original order**
+
+1. **8a** (part of Task 8): the shared details builder `backend/app/integrations/details.py` with its unit tests.
+2. **11a** (part of Task 11): the existing e2e and unit assertions made data-driven from `/api/v1/info`, plus the shared helper.
+3. **12a** (part of Task 12): capability-driven app lists in the frontend (`useLookupApps`, `lookupAppsNow`, the consumers, the sidebar, phone menu and `lookupSource` filter).
+4. **Task 18** Kept connection settings and plugin (lookup, search, details method, image).
+5. **Task 19** Kept labels (line rules, three kinds, two copies, defaults).
+6. **Task 20** Kept settings tab, print defaults, scan links, e2e on a Kept fake.
+7. Then the rest in the original order: 4, 5, 6, 7, **8b**, 9, 10, **11b**, **12b**, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34.
+
+**What Tasks 18-20 truly depend on, and why the rest can wait**
+
+| Needed by | Prerequisite | Reason |
+|---|---|---|
+| 18 | Tasks 1-3 (done) | capability table, `ImageTarget`, `canonical_id`, the image service and route |
+| 18 | 8a | the Kept `details()` builds its fields with `build_fields` (a pure function, no route) |
+| 18, 20 | 11a | adding `kept` to `/info` and the frontend lists breaks every test that hard-codes three integrations; they must read `/api/v1/info` first |
+| 18, 20 | 12a | the frontend app lists become data, so `kept` appears (and Paperless does not) without a hard-coded list |
+| 19 | 18 | the label lookup extends the Kept plugin; the print path, content type `qr_three_lines` and the compact preset already exist |
+| 20 | 18, 19, 11a, 12a | settings tab, print defaults from `extra.label_defaults`, Kept fake on the e2e app |
+
+**Splits (each part named, none lost)**
+
+- **Task 8** is split into **8a** (`details.py`: `RawField`, `build_fields`, with `test_details_build_fields.py`; pulled forward) and **8b** (everything else: the `/details` route, the person switch, Snipe-IT details, the canary guard, ADR 0080). Kept has no person fields, so it needs only the builder. **Follow-up for Kept in 8b:** the Kept DTOs are appended to `GUARDED_DTOS`, and `test_every_lookup_dto_is_registered_with_the_guard` covers them; until 8b the Kept plugin has a `details()` method but the route `GET /lookup/{app}/{id}/details` does not exist yet.
+- **Task 11** is split into **11a** (the data-driven existing tests and the `/info` helper: `frontend/e2e/fixtures.ts`, `integrations.spec.ts`, `shell.spec.ts`, `nav-once.spec.ts`, `PhoneMenu.test.tsx`, `IntegrationsOverview.test.tsx`, `lookupSource.test.ts`, `registry.test.ts`; pulled forward) and **11b** (the Snipe-IT, Grocy and Spoolman fakes with search, details, images, person switch and location states, the fake image server, the control routes and `test_e2e_app_fakes.py`; original position). Task 20 adds its Kept fake to `backend/tests/e2e_app.py` on its own; 11b adds the other fakes later (both only add fakes).
+- **Task 12** is split into **12a** (capability-driven lists: `lookupAppsNow`, `useLookupApps`, every `LOOKUP_APPS` consumer, the sidebar, `PhoneMenu` and `lookupSource` capability filter; pulled forward) and **12b** (the search client hooks `useIntegrationSearch`, `useSearchAll`, `useItemDetails`, and `ItemImage`; original position).
+- **Task 18** keeps lookup, per-integration search (the existing `GET /lookup/kept?q=` route), `details()` (method only), image and image target. Deferred out of it: the Kept DTOs in the person guard (8b, above); the search field and picture UI for Kept (Tasks 13-15 pick Kept up through the capability flags); the aggregate search (Task 7 picks Kept up through `canonical_id` and the `search` flag).
+- **Task 20** keeps the Kept fake's image served by Task 2's `loopback_http.py` directly (one invented JPEG), so it does not wait for 11b's fake image server.
+
+---
+
 ---
 
 ### Task 1: Capability table, contract additions, `/info`, guard test and ADR 0077
@@ -228,8 +263,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ### Task 8: Item details endpoint, the person switch and the canary guard (Snipe-IT first)
 
+> **Split for the execution order:** **8a** (pulled forward before Task 18) is only the pure builder `backend/app/integrations/details.py` (`RawField`, `build_fields`) with `backend/tests/unit/integrations/test_details_build_fields.py`: `test_empty_values_are_dropped`, `test_person_row_masked_when_show_person_false` (`value=None`, key in `restricted`), `test_person_row_kept_when_show_person_true`, `test_order_is_preserved`, `test_non_person_rows_never_masked`; counter: mask by label instead of the `person` flag (the person tests fail). Commit `feat(lookup): details field builder (1.9.0 P4, #244)`. **8b** is the rest of this task, in its original place, and also appends the Kept DTOs to `GUARDED_DTOS`.
+
 **Files:**
-- Create: `backend/app/integrations/details.py` (shared builders), `docs/decisions/0080-person-names-are-hidden-by-default.md`
+- Create: `backend/app/integrations/details.py` (shared builders; created by 8a), `docs/decisions/0080-person-names-are-hidden-by-default.md`
 - Modify: `backend/app/integrations/snipeit/plugin.py`, `backend/app/settings_store/registry.py`, `backend/app/api/routes/lookup.py`, `backend/app/schemas/lookup.py`, `backend/app/integrations/capabilities.py`, `docs/decisions/README.md`, `docs/decisions/register.md` (D71), `website/src/content/docs/integrations/snipe-it.md` and `de/…`
 - Test: `backend/tests/unit/integrations/test_snipeit_details.py`, `backend/tests/integration/api/test_person_names_guard.py`
 
@@ -288,6 +325,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ### Task 11: E2E app fakes for search, details, images and the person switch; existing tests made data-driven
 
+> **Split for the execution order:** **11a** (pulled forward before Task 18) is the data-driven half: `frontend/e2e/fixtures.ts` (a helper that reads `/api/v1/info`), `frontend/e2e/integrations.spec.ts` (L52, L60, L72), `shell.spec.ts`, `nav-once.spec.ts`, `frontend/src/shell/PhoneMenu.test.tsx`, `IntegrationsOverview.test.tsx`, `lookupSource.test.ts`, `registry.test.ts`; tests: the changed specs first fail against a hard-coded count when `/info` is extended by one invented integration, then pass reading the list; commit `test(e2e): integration assertions read /api/v1/info (1.9.0 P4)`. **11b** is everything else in this task (the backend fakes, the fake image server, the control routes, `test_e2e_app_fakes.py`), in its original place.
+
 **Files:**
 - Modify: `backend/tests/e2e_app.py` (`build_e2e_app()` clears the registry and registers `_FakeIntegration`, `_FakeGrocy`, `_FakeSpoolman`: they gain `search`, `details`, `image`, `canonical_id`, `image_target` (the fakes of Snipe-IT and Grocy point at the fake image server; Spoolman has none), `person_fact_keys` (`{"assigned_to"}` on the Snipe-IT fake), `location_assets` and a `show_person_names` setting), `frontend/e2e/fixtures.ts`, `frontend/e2e/integrations.spec.ts` (L52, L60 `toHaveCount(3)` lookup options, L72), `frontend/e2e/shell.spec.ts`, `frontend/e2e/nav-once.spec.ts` (sidebar lists), `frontend/src/shell/PhoneMenu.test.tsx` (L45 nav entries), `frontend/src/features/settings/integrations/IntegrationsOverview.test.tsx` (L54), `frontend/src/features/search/lookupSource.test.ts`, `frontend/src/features/search/registry.test.ts`
 - Create: `backend/tests/helpers/fake_image_server.py` (built on Task 2's `loopback_http.py`: serves invented JPEG/PNG/WebP/SVG bodies and a 304 on a matching ETag, so the real fetch path of Tasks 2 and 3 runs in e2e: the base address is loopback, which the proxy allows)
@@ -306,6 +345,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 
 ### Task 12: Frontend foundation: capabilities from `/info`, search client and hooks
+
+> **Split for the execution order:** **12a** (pulled forward before Task 18) is `useLookupApps`, `lookupAppsNow`, `isLookupAppNow`, every `LOOKUP_APPS` / `isLookupApp` consumer listed below, and the capability filter of the sidebar, `PhoneMenu` and `lookupSource`, with the tests `useLookupApps returns the apps with the lookup capability`, `useLookupApps does not contain paperless`, `lookupAppsNow reads the cached info outside React`, `the sidebar lists no item page for an app without the lookup capability` (files `apps.test.ts`, `Sidebar.test.tsx`); commit `feat(frontend): capability-driven app lists (1.9.0 P4)`. **12b** is the rest (`useIntegrationSearch`, `useSearchAll`, `useItemDetails`, `ItemImage` and their tests), in its original place.
 
 **Files:**
 - Modify: `frontend/src/features/lookup/apps.ts` (`LOOKUP_APPS` removed; `useLookupApps()` for components and the plain accessor `lookupAppsNow(queryClient): readonly LookupApp[]` / `isLookupAppNow(queryClient, value)` for non-component helpers, both reading the cached `/info`; `QR_PATH_APP` stays), every other consumer of `LOOKUP_APPS` / `isLookupApp`: `frontend/src/features/inbox/InboxPage.tsx`, `InboxLine.tsx`, `InboxSheetSection.tsx`, `frontend/src/features/sheets/SheetDetail.tsx`, `CellPanel.tsx`, `cellRecord.tsx`, `frontend/src/features/integrations/api.ts`, `IntegrationPage.tsx`, `frontend/src/features/search/lookupSource.ts` (apps without the `lookup` capability, Paperless, are never offered as item pages: `useConfiguredIntegrations`, the sidebar and `PhoneMenu` filter by capability), `frontend/src/features/settings/integrations/apps.ts`, `frontend/src/features/lookup/cart.ts`, `frontend/src/features/lookup/api.ts`
@@ -411,10 +452,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 **Files:**
 - Create: `backend/app/integrations/kept/__init__.py`, `backend/app/integrations/kept/plugin.py`, `backend/app/integrations/kept/codes.py`, `docs/decisions/0081-kept-is-a-read-only-integration.md`
-- Modify: `backend/app/config.py` (`kept_url: str = ""`, `kept_web_url: str = ""`, `kept_token: SecretStr`, `kept_timeout: float = 5.0`; the `_integration()` helper binds each setting to a `Settings` field), `backend/.env.example` and `examples/.env.example` (`test_config_env_fields.py`, `test_env_example_matches_settings.py`), `backend/tests/integration/api/test_person_names_guard.py` (Kept DTOs appended to `GUARDED_DTOS`), `backend/pyproject.toml` (entry point `kept = "app.integrations.kept.plugin:KeptPlugin"`; in a development environment `pip install -e backend` again, entry points are read at install time), `backend/app/settings_store/registry.py` (`kept` with `web=True`, secret `token`), `backend/app/settings_store/probes.py`, `backend/app/integrations/capabilities.py` (`kept`: lookup, search, details; `INTEGRATIONS` in registry/info follow), `frontend/src/features/lookup/apps.ts` (`APP_NAMES`, content types for `kept`), `frontend/src/features/integrations/useKnownBase.ts` (`SAMPLE_PATH: Record<LookupApp, ...>`), `frontend/src/features/lookup/labelUrl.ts` and `labelUrl.test.ts` (the Kept link forms `/l/<code>` and `/t/<id>` from any host open the Kept item; the hub adds **no** landing route for them, because the QR address is Kept's own web address, spec 9), every other `Record<LookupApp, ...>` the typecheck reports, `frontend/src/api/schema.gen.ts`, `backend/app/inbox/sources.py` (lookup source only, no rule source), `docs/decisions/README.md`, `register.md` (D72), `website/src/content/docs/integrations/kept.md` and `de/…`
+- Modify: `backend/app/config.py` (`kept_url: str = ""`, `kept_web_url: str = ""`, `kept_token: SecretStr`, `kept_timeout: float = 5.0`; the `_integration()` helper binds each setting to a `Settings` field), `backend/.env.example` and `examples/.env.example` (`test_config_env_fields.py`, `test_env_example_matches_settings.py`), `backend/pyproject.toml` (entry point `kept = "app.integrations.kept.plugin:KeptPlugin"`; in a development environment `pip install -e backend` again, entry points are read at install time), `backend/app/settings_store/registry.py` (`kept` with `web=True`, secret `token`), `backend/app/settings_store/probes.py`, `backend/app/integrations/capabilities.py` (`kept`: lookup, search, details; `INTEGRATIONS` in registry/info follow), `frontend/src/features/lookup/apps.ts` (`APP_NAMES`, content types for `kept`), `frontend/src/features/integrations/useKnownBase.ts` (`SAMPLE_PATH: Record<LookupApp, ...>`), `frontend/src/features/lookup/labelUrl.ts` and `labelUrl.test.ts` (the Kept link forms `/l/<code>` and `/t/<id>` from any host open the Kept item; the hub adds **no** landing route for them, because the QR address is Kept's own web address, spec 9), every other `Record<LookupApp, ...>` the typecheck reports, `frontend/src/api/schema.gen.ts`, `backend/app/inbox/sources.py` (lookup source only, no rule source), `docs/decisions/README.md`, `register.md` (D72), `website/src/content/docs/integrations/kept.md` and `de/…`
 - Test: `backend/tests/unit/integrations/test_kept_plugin.py`, `backend/tests/unit/integrations/test_kept_codes.py`, `backend/tests/unit/test_kept_settings.py`
 
 **Interfaces:**
+- Consumes (pulled forward, see Execution order): 8a `build_fields` for `details()`, 11a (the `/info`-driven test assertions), 12a (data-driven frontend app lists, so `kept` is added where the lists are now data and in the remaining `Record<LookupApp, ...>`). The Kept DTOs join `GUARDED_DTOS` in 8b; the `GET /lookup/{app}/{id}/details` route arrives in 8b, so until then Kept has the `details()` method only.
 - Produces: `fold_short_code(value: str) -> str | None` (accepts `7KQ-4MZ`, `7kq4mz`, `/l/<code>` link, `/t/<id>` link; returns the 6 characters upper-case without hyphen, or `None`); `KeptPlugin(StoreBoundPlugin)` with `name="kept"`, `lookup`, `search`, `details`, `image`, `recognises`/`canonical_id` (the folded 6-character code for a short code or a `/l/` link, the thing id for a `/t/` link), `image_target() -> ImageTarget` (base address, the Kept token header the plugin sends, `make_base_key`); kinds `place`, `container` (`isContainer: true`), `thing`; settings `integrations.kept.url`, `.web_url`, `.token` (scope `read`, sealed, URL-bound like Spoolman, ADR 0073), `.timeout`; probe via a read call (outcomes `connected`, `not_configured`, `access_denied`, `not_reachable`, `error`). No person facts, so no switch.
 
 - [ ] **Step 1: Spike** (read-only against the maintainer's Kept; nothing real committed): confirm the REST routes for search, thing, place, container contents and the picture, and the short-code form. Record invented fixtures; four-line note in the PR. Spec gap: the exact Kept API is not named in the spec.
@@ -434,6 +476,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - Test: `backend/tests/unit/integrations/test_kept_lines.py`, `backend/tests/unit/integrations/test_kept_label.py`
 
 **Interfaces:**
+- Consumes: Task 18 only (the print path, the `qr_three_lines` content type and the compact preset already exist).
 - Produces: `clean_name_line(name: str) -> str`; `container_lines(name, brand, model, code) -> tuple[str, str, str]` (line 1 name; line 2 brand + model with a leading "Box " and a trailing dimension suffix like `(14 × 18 × 10 cm)` dropped; line 3 `Kept ` + code as 3 + 3 with ASCII hyphen); `place_lines(name, path, code)`; `thing_lines(name, brand_model, place_path, code)`; `line_map(kind: Literal["container","place","thing"]) -> LineMap`; defaults per kind: medium QL 62 mm continuous, `orientation="across"`, `layout_preset="compact"`, content type `qr_three_lines`, copies 2 for containers and 1 otherwise. The defaults are registry settings so there is one rule and no client copy: `integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies` for `container`, `place`, `thing` (built by a `_kept_label()` loop like `_grocy_label()`), and `KeptPlugin.lookup` returns them to the frontend as `LookupResult.extra["label_defaults"]` (`{content_type, layout_preset, orientation, copies, medium}` for the item's kind). QR payload `<web_url>/l/<shortCode>` built server-side from the web address (ADR 0033), never the internal address.
 
 - [ ] **Step 1: Write the failing tests** (table-driven from the examples in #173; the table lives in the test file): `test_container_lines_table` (leading "Box " dropped; `(14 × 18 × 10 cm)` dropped; brand + model; `Kept 7KQ-4MZ`), `test_dimension_suffix_variants` (`x`, `×`, no spaces, mm/cm), `test_name_without_box_prefix_kept`, `test_place_lines`, `test_thing_lines_show_place_path`, `test_qr_payload_uses_web_url_not_internal`, `test_no_web_url_means_no_qr_payload_error_fixed_text`, `test_container_defaults_two_copies_compact_across_qr_three_lines`, `test_place_and_thing_default_one_copy`, `test_lookup_result_carries_label_defaults_for_the_items_kind`, `test_label_defaults_follow_the_registry_settings` (an admin changes the copies, the next lookup answers it), `test_label_text_bounded`, `test_container_label_renders_at_62mm_structurally` (rendered text boxes and QR box compared structurally, not pixel for pixel).
@@ -450,6 +493,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - Test: `frontend/src/features/settings/integrations/kept.test.tsx`, `frontend/src/features/lookup/keptDefaults.test.tsx`, `frontend/e2e/kept.spec.ts`
 
 **Interfaces:**
+- Consumes: Tasks 18 and 19, 11a (the `/info`-driven helper) and 12a (the data-driven app lists). The Kept fake on `backend/tests/e2e_app.py` serves its image through Task 2's `loopback_http.py` directly (one invented JPEG); it does not wait for 11b.
 - Produces: `kept` in `INTEGRATION_APPS` with `INTEGRATION_NAMES.kept = "Kept"`, `SECRET_SUFFIX.kept = "token"`, tabs `[connection]`; the print dialog preselects what the lookup returns in `extra.label_defaults` (Task 19: 62 mm, compact, across, `qr_three_lines`, copies 2 for a container, 1 for a place and a thing), editable; the frontend holds no copy of these rules; a preview with the line sources (mockup P4-6).
 
 - [ ] **Step 1: Load design skills;** open `p4-06-kept-label.html` states `container`, `place`, `thing`.
