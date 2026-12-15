@@ -199,7 +199,14 @@ class KeptPlugin(StoreBoundPlugin):
             self._memo_scope = scope
             self._codes.clear()
 
-    def _remember(self, code: str, kind: str, item_id: str) -> None:
+    def _remember(self, code: str, kind: str, item_id: str, scope: tuple[str, str] | None) -> None:
+        """Remember ``code``, only while the address and token are still those ``scope`` names.
+
+        A request that spans a settings change read the old Kept (or read with the old token):
+        what it learned belongs to that scope and must not enter the new one.
+        """
+        if scope != self._memo_scope:
+            return
         self._codes[code] = (kind, item_id)
         self._codes.move_to_end(code)
         while len(self._codes) > MEMO_MAX:
@@ -261,27 +268,32 @@ class KeptPlugin(StoreBoundPlugin):
         whose ``shortCode`` is the code counts, and for a place only the first place row is
         confirmed from its own page (a place row carries no short code).
         """
+        scope = self._memo_scope
         if (known := self._codes.get(code)) is not None:
+            self._codes.move_to_end(code)  # least recently used goes first
             try:
-                return (
+                item = (
                     await self._thing(known[1])
                     if known[0] == "thing"
                     else await self._place(known[1])
                 )
+                if item.code == code:
+                    return item
             except KeptNotFoundError:
-                self._codes.pop(code, None)  # the item is gone or moved: ask the search
+                pass
+            self._codes.pop(code, None)  # gone, or the code moved to another item: ask the search
         found, _base = await self._read(f"/api/v1/search?q={code}")
         for row in _obj(found.get("things")).get("items") or ():
             thing_id = _uuid(_obj(row).get("id"))
             if thing_id and _obj(row).get("shortCode") == code:
-                self._remember(code, "thing", thing_id)
+                self._remember(code, "thing", thing_id, scope)
                 return await self._thing(thing_id)
         places = found.get("places")
         first = _uuid(_obj(places[0]).get("id")) if isinstance(places, list) and places else None
         if first:
             item = await self._place(first)
             if item.code == code:
-                self._remember(code, "place", first)
+                self._remember(code, "place", first, scope)
                 return item
         raise KeptNotFoundError("Kept has no item with this short ID")
 
@@ -393,9 +405,10 @@ class KeptPlugin(StoreBoundPlugin):
         self._require_configured()
         text = query.strip()[:QUERY_MAX]
         base = self._base_url
+        scope = self._memo_scope  # what the hits below were read with
         places = await self._place_hits(text, base) if text else []
         wanted = max(0, offset + limit - len(places))
-        things, more = await self._thing_hits(text, wanted + 1, base)
+        things, more = await self._thing_hits(text, wanted + 1, base, scope)
         hits = (*places, *things)
         # Nothing beyond the cap was looked at when Kept still had more after it.
         truncated = more and len(things) >= MAX_THINGS
@@ -437,7 +450,9 @@ class KeptPlugin(StoreBoundPlugin):
             )
         return hits
 
-    async def _thing_hits(self, text: str, target: int, base: str) -> tuple[list[LookupHit], bool]:
+    async def _thing_hits(
+        self, text: str, target: int, base: str, scope: tuple[str, str] | None
+    ) -> tuple[list[LookupHit], bool]:
         """Up to ``target`` thing hits (at most :data:`MAX_THINGS`), and whether Kept has more."""
         target = min(target, MAX_THINGS)
         hits: list[LookupHit] = []
@@ -460,7 +475,7 @@ class KeptPlugin(StoreBoundPlugin):
                     continue
                 hits.append(hit)
                 if _SHORT_CODE.fullmatch(hit.id) and (thing_id := _uuid(_obj(row).get("id"))):
-                    self._remember(hit.id, "thing", thing_id)
+                    self._remember(hit.id, "thing", thing_id, scope)
             next_cursor = body.get("next_cursor")
             cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else None
             if cursor is None or not rows:

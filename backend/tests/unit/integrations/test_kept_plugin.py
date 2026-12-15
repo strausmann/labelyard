@@ -557,7 +557,7 @@ async def test_a_code_is_resolved_once_and_remembered(kept: FakeKept) -> None:
 async def test_the_memo_is_bounded() -> None:
     p = plugin()
     for i in range(2000):
-        p._remember(f"{i:06d}", "thing", f"id-{i}")
+        p._remember(f"{i:06d}", "thing", f"id-{i}", p._memo_scope)
     assert len(p._codes) <= 1024
 
 
@@ -590,3 +590,69 @@ async def test_memo_cleared_when_address_changes(
     get_settings.cache_clear()
     await p.reconfigure()
     assert not p._codes  # another token may see other items
+
+
+async def test_a_request_that_spans_a_token_change_leaves_no_entry(
+    kept: FakeKept, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = plugin()
+
+    def change_token(path: str) -> None:
+        if path == "/api/v1/search":
+            monkeypatch.setenv("LABELYARD_KEPT_TOKEN", "kpt_another-token-0123456789")
+            get_settings.cache_clear()
+            p._refresh()
+            kept.token = "kpt_another-token-0123456789"
+            kept.on_request = None
+
+    kept.on_request = change_token
+    await p.lookup(BOX_CODE)
+    assert (
+        not p._codes
+    )  # the answer belongs to the old scope: nothing is remembered for the new one
+
+
+async def test_a_listing_that_spans_a_change_leaves_no_entry(
+    kept: FakeKept, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = plugin()
+
+    def change_url(path: str) -> None:
+        monkeypatch.setenv("LABELYARD_KEPT_TOKEN", "kpt_another-token-0123456789")
+        get_settings.cache_clear()
+        p._refresh()
+        kept.token = "kpt_another-token-0123456789"
+        kept.on_request = None
+
+    kept.on_request = change_url
+    await p.search("box", offset=0, limit=5)
+    assert not p._codes
+
+
+async def test_a_remembered_code_that_now_names_another_item_is_searched_again(
+    kept: FakeKept,
+) -> None:
+    p = plugin()
+    await p.lookup(DRILL_CODE)
+    # The code moved with a merge: the old page stays readable but carries another code.
+    kept.things[DRILL]["shortCode"] = "ZZZZZ2"
+    other = "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a77"
+    kept.things[other] = {
+        **kept.things[DRILL],
+        "id": other,
+        "shortCode": DRILL_CODE,
+        "name": "Merged",
+    }
+    assert (await p.lookup(DRILL_CODE)).title == "Merged"
+
+
+async def test_the_memo_evicts_the_least_recently_used_code(kept: FakeKept) -> None:
+    p = plugin()
+    scope = p._memo_scope
+    p._remember(BOX_CODE, "thing", BOX, scope)  # the oldest entry ...
+    for i in range(1023):
+        p._remember(f"{i:06d}", "thing", f"id-{i}", scope)
+    await p.lookup(BOX_CODE)  # ... is used, so it is the newest now
+    p._remember("AAAAAA", "thing", "id-new", scope)
+    assert BOX_CODE in p._codes
+    assert "000000" not in p._codes  # the least recently used one went

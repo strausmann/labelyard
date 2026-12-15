@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -176,6 +177,9 @@ class FakeKept:
         self.fail: dict[str, int] = {}
         #: ``path-prefix -> exception``: raised instead of answering (a network error).
         self.raise_on: dict[str, Exception] = {}
+        #: Called with the path of each authorised request before it is answered (a test changes the
+        #: settings from inside a request with it).
+        self.on_request: Callable[[str], None] | None = None
         router.route(host="kept.example.invalid").mock(side_effect=self._handle)
 
     # -- helpers for tests --------------------------------------------------------------
@@ -213,6 +217,8 @@ class FakeKept:
                 raise error
         if request.headers.get("authorization") != f"Bearer {self.token}":
             return httpx.Response(401, json={"error": "No.", "code": "unauthenticated"})
+        if self.on_request is not None:  # the request is authorised; the answer is not sent yet
+            self.on_request(path)
         for prefix, status in self.fail.items():
             if path.startswith(prefix):
                 return httpx.Response(status, json={"error": "No.", "code": "x"})
