@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from app.models.sheet import Sheet
-from app.page_render.pdf import PT_PER_MM
+from app.page_render.transform import PT_PER_MM
 from app.printer_backends.ipp.attributes import Margins
 from app.services.page_jobs import PagePayload
 from app.sheets import type_service as ts
@@ -38,7 +38,7 @@ from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
 
-LOGO = {"x": 985, "y": 600, "w": 4000, "h": 1000, "note": "Logo"}
+LOGO: dict[str, Any] = {"x": 985, "y": 600, "w": 4000, "h": 1000, "note": "Logo"}
 
 
 def _rect_hmm(mm: dict[str, Any]) -> dict[str, Any]:

@@ -109,7 +109,7 @@ def _errors(db: Path, ids: dict[str, str]) -> dict[str, str | None]:
     eng = create_engine(f"sqlite:///{db}")
     try:
         with eng.connect() as c:
-            rows = dict(c.execute(text("SELECT id, error FROM jobs")).all())
+            rows = {row[0]: row[1] for row in c.execute(text("SELECT id, error FROM jobs"))}
     finally:
         eng.dispose()
     return {name: rows[job_id] for name, job_id in ids.items()}

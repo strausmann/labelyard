@@ -249,11 +249,11 @@ async def test_put_racing_a_detected_change_never_colours_the_new_roll(api) -> N
         await RollTracker(None, factory).observe(printer_id, 12, "12mm")
         return await real(session, printer_id, **kw)
 
-    roll_repo.set_colour = swapped_first  # type: ignore[assignment]
+    roll_repo.set_colour = swapped_first
     try:
         r = await client.put(f"/api/v1/printers/{pid}/roll", json={"colour": "red", "width_mm": 62})
     finally:
-        roll_repo.set_colour = real  # type: ignore[assignment]
+        roll_repo.set_colour = real
     assert (r.status_code, r.json()["detail"]["type"]) == (409, "roll-changed")
     row = (await client.get(f"/api/v1/printers/{pid}/roll")).json()
     assert (row["width_mm"], row["colour"], row["prompt_pending"]) == (12, None, True)

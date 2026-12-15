@@ -29,6 +29,7 @@ from app.sheets.reservation import NewSheetIn
 from app.sheets.sheet_service import HUB_SOURCE, ID_CELL_PURPOSE
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 from tests.unit.sheets.test_print_service_preview import (
     FakeLookup,
@@ -94,7 +95,7 @@ async def _held_sheet(factory: async_sessionmaker[AsyncSession]) -> tuple[Any, s
 
 async def _no_reserved_cells(factory: async_sessionmaker[AsyncSession]) -> int:
     async with factory() as s:
-        q = select(func.count()).select_from(SheetCell).where(SheetCell.state == "reserved")
+        q = select(func.count()).select_from(SheetCell).where(col(SheetCell.state) == "reserved")
         return int((await s.execute(q)).scalar_one())
 
 

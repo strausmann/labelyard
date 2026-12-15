@@ -42,6 +42,7 @@ from app.sheets.geometry import Geometry
 from app.sheets.sheet_service import MarkedCell
 from httpx import ASGITransport
 from sqlalchemy import func, select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
@@ -392,7 +393,9 @@ async def test_print_margin_id_in_stored_band() -> None:
         async with _factory()() as s:
             await calibration_service.put(
                 s,
-                (await s.execute(select(Printer.id).where(Printer.slug == "page-1"))).scalar_one(),
+                (
+                    await s.execute(select(col(Printer.id)).where(col(Printer.slug) == "page-1"))
+                ).scalar_one(),
                 "auto",
                 CalibrationIn(offset_x_mm=0, offset_y_mm=-0.8),
                 measured_on=None,

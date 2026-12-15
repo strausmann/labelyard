@@ -17,6 +17,7 @@ from uuid import UUID
 
 import pytest
 from app.calibration import page as page_module
+from sqlmodel import col
 
 from tests.integration.api.test_calibration_runs_api import _Env
 from tests.integration.api.test_check_sheets import _open, _printed, _setup, env
@@ -78,7 +79,7 @@ async def test_the_open_sheet_without_pass_1s_job_lays_nothing_out(
     await _setup(env)
     first = await _printed(env, "new")
     async with env.factory() as s:
-        await s.execute(delete(Job).where(Job.id == UUID(first)))
+        await s.execute(delete(Job).where(col(Job.id) == UUID(first)))
         await s.commit()
     seen = _watch_layouts(monkeypatch)
     opened = await _open(env)

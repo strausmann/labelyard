@@ -37,6 +37,7 @@ from app.printer_backends.ipp.codec import (
 from app.services.printer_admin_service import AdminProbeClient
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FakeIppPrinter
 
@@ -238,7 +239,9 @@ def _tape_payload(**over: Any) -> dict[str, Any]:
 
 async def _db_printer(slug: str) -> Printer | None:
     async with _factory()() as s:
-        return (await s.execute(select(Printer).where(Printer.slug == slug))).scalar_one_or_none()
+        return (
+            await s.execute(select(Printer).where(col(Printer.slug) == slug))
+        ).scalar_one_or_none()
 
 
 async def _db_trays(printer_id: UUID) -> list[tuple[str, str, bool, bool]]:
@@ -246,7 +249,7 @@ async def _db_trays(printer_id: UUID) -> list[tuple[str, str, bool, bool]]:
         rows = (
             await s.execute(
                 select(PrinterTray)
-                .where(PrinterTray.printer_id == printer_id)
+                .where(col(PrinterTray.printer_id) == printer_id)
                 .order_by(PrinterTray.tray_key)
             )
         ).scalars()
@@ -565,7 +568,7 @@ async def test_update_new_uri_refused_keeps_the_row(hub: Hub) -> None:
 
 async def _break_stored_connection(slug: str) -> UUID:
     async with _factory()() as s:
-        row = (await s.execute(select(Printer).where(Printer.slug == slug))).scalar_one()
+        row = (await s.execute(select(Printer).where(col(Printer.slug) == slug))).scalar_one()
         row.connection = {"uri": 5}
         await s.commit()
         return row.id
@@ -786,8 +789,8 @@ async def _db_calibration_keys(printer_id: UUID) -> list[str]:
     async with _factory()() as s:
         rows = (
             await s.execute(
-                select(PrinterCalibration.tray_key)
-                .where(PrinterCalibration.printer_id == printer_id)
+                select(col(PrinterCalibration.tray_key))
+                .where(col(PrinterCalibration.printer_id) == printer_id)
                 .order_by(PrinterCalibration.tray_key)
             )
         ).scalars()

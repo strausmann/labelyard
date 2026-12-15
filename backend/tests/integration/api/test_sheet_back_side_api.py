@@ -23,15 +23,8 @@ from sqlalchemy import select
 from sqlmodel import col
 
 from tests.integration.api.test_page_job_retry import REJECTED, _until_job
-from tests.integration.api.test_sheet_print_api import (
-    Rig,
-    _count,
-    _err,
-    _factory,
-    _printer,
-    running,
-)
-from tests.integration.api.test_sheet_types_api import _insert_key
+from tests.integration.api.test_sheet_print_api import Rig, _count, _err, _printer, running
+from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -332,7 +325,12 @@ async def test_confirm_sets_id_printed() -> None:
         events: list[Any] = []
         bus = rig.app.state.event_bus
         original = bus.publish
-        bus.publish = lambda channel, event: (events.append(event), original(channel, event))
+
+        def record_publish(channel: str, event: Any) -> Any:
+            events.append(event)
+            return original(channel, event)
+
+        bus.publish = record_publish
         try:
             first = await _confirm(rig, code)
             second = await _confirm(rig, code)

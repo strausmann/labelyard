@@ -16,6 +16,7 @@ import app.models  # noqa: F401
 import pytest
 from app.models.sheet import Sheet, SheetCell, SheetType, SheetTypeVersion
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_types_api import _body, _factory, _insert_key
 
@@ -42,7 +43,7 @@ async def ready(api_client_with_seed):
 async def _insert(specs: list[dict[str, Any]]) -> None:
     """Sheets straight into the database: ``code``, ``used`` cells and sheet columns."""
     async with _factory()() as s:
-        t = (await s.execute(select(SheetType).where(SheetType.key == "acme-t1"))).scalar_one()
+        t = (await s.execute(select(SheetType).where(col(SheetType.key) == "acme-t1"))).scalar_one()
         v = (
             await s.execute(select(SheetTypeVersion).where(SheetTypeVersion.type_id == t.id))
         ).scalar_one()

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from app.repositories.sheets import PAGE_SHEET_EXPR
+from app.models.job import PAGE_SHEET_EXPR
 from sqlalchemy import create_engine, text
 
 _ALEMBIC_INI = Path(__file__).parents[3] / "alembic.ini"

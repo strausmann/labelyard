@@ -62,6 +62,7 @@ from app.services.print_queue import PrintQueue
 from app.services.print_service import PrintService
 from app.services.producers.ipp_status_producer import IppPrinterState, _empty_summary
 from fastapi import FastAPI
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -175,6 +176,11 @@ class _TapePrinter:
 
     async def print_image(self, image: Any, *, tape_mm: int, **options: Any) -> None:
         self.printed.append((image, tape_mm))
+
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
 
 
 class _Runtime:
@@ -378,7 +384,7 @@ async def test_tape_without_tape_is_409(env: Env) -> None:
     r = await env.post(env.tape_id)
     assert r.status_code == 409
     assert _err(r)["type"] == "no-tape-loaded"
-    assert NoTapeLoadedError  # the existing error the mapping is for
+    assert issubclass(NoTapeLoadedError, Exception)  # the existing error the mapping is for
     assert await env.job_rows() == []
 
 
@@ -749,7 +755,7 @@ async def test_the_route_documents_its_refusals() -> None:
 def app_openapi() -> dict[str, Any]:
     from app.main import create_app
 
-    return create_app()._app.openapi()  # type: ignore[no-any-return]
+    return create_app()._app.openapi()
 
 
 # ---------------------------------------------------------------------------- the full app

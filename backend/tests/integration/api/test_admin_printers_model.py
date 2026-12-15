@@ -20,6 +20,7 @@ from app.models.api_key import ApiKey
 from app.models.printer import Printer
 from app.printer_models.registry import ModelRegistry
 from sqlalchemy import select
+from sqlmodel import col
 
 pytestmark = pytest.mark.asyncio
 
@@ -67,7 +68,7 @@ def _body(model: str | None, backend: str = "brother_ql", **over: Any) -> dict[s
 
 async def _count(slug: str) -> int:
     async with _factory()() as s:
-        return len((await s.execute(select(Printer).where(Printer.slug == slug))).all())
+        return len((await s.execute(select(Printer).where(col(Printer.slug) == slug))).all())
 
 
 async def test_create_unknown_model_is_422(api_client_with_seed) -> None:

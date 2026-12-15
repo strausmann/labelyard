@@ -39,6 +39,7 @@ from app.sheets.geometry import Geometry
 from app.sheets.sheet_service import MarkedCell
 from httpx import ASGITransport
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FAKE_URI, FakeIppPrinter
 from tests.integration.api.inbox_support import (
@@ -162,15 +163,15 @@ async def running() -> AsyncIterator[Rig]:
     """The app with its lifespan, an IPP page printer in front of the fake, a fake integration."""
     import app.db.engine as engine_module
     import app.db.session as session_module
-    from app.integrations import _discover_plugins  # type: ignore[attr-defined]
+    from app.integrations import _discover_plugins
     from app.integrations.registry import IntegrationRegistry
     from app.main import create_app
 
-    session_module.async_session = engine_module.async_session
+    setattr(session_module, "async_session", engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     plugin = FakePlugin()
-    IntegrationRegistry.register(plugin)  # type: ignore[arg-type]
+    IntegrationRegistry.register(plugin)
     fake = FakeIppPrinter(job_script=[3, 5, 9])
     printer_id = await _seed_printers()
     app = create_app()._app
@@ -192,7 +193,7 @@ async def running() -> AsyncIterator[Rig]:
             bus.publish = record
             yield rig
     finally:
-        IntegrationRegistry._plugins.pop(FAKE_APP, None)  # type: ignore[attr-defined]
+        IntegrationRegistry._plugins.pop(FAKE_APP, None)
 
 
 async def _sheet(used: int = 0) -> str:
@@ -359,7 +360,7 @@ async def test_a_line_set_aside_before_resolving_is_not_charged_a_lookup(
     async with running() as rig:
         await _set_freshness(rig.hub, "fresh")
         charges: list[int] = []
-        real = route_module.charge_lookup_fan_out
+        real = getattr(route_module, "charge_lookup_fan_out")
 
         def spy(auth: Any, lookups: int) -> int:
             charges.append(lookups)
@@ -371,7 +372,7 @@ async def test_a_line_set_aside_before_resolving_is_not_charged_a_lookup(
         no_layout = await _park("Odd", source_app=FAKE_APP, ref="18")
         async with _factory()() as s:  # a row no writer would produce: no content type
             await s.execute(
-                update(InboxItem).where(InboxItem.id == no_layout[0]).values(layout=None)
+                update(InboxItem).where(col(InboxItem.id) == no_layout[0]).values(layout=None)
             )
             await s.commit()
 
@@ -734,7 +735,7 @@ async def test_fresh_mode_lookups_are_charged_to_the_key(monkeypatch: pytest.Mon
     async with running() as rig:
         await _set_freshness(rig.hub, "fresh")
         charges: list[tuple[int, int]] = []
-        real = route_module.charge_lookup_fan_out
+        real = getattr(route_module, "charge_lookup_fan_out")
 
         def spy(auth: Any, lookups: int) -> int:
             charges.append((lookups, len(rig.hub.plugin.calls)))
@@ -905,7 +906,9 @@ async def test_a_line_without_a_usable_content_type_is_set_aside_not_a_500(
         good = await _park("Good")
         bad = await _park("Bad")
         async with engine_module.async_session() as s:  # a row no writer would produce
-            await s.execute(update(InboxItem).where(InboxItem.id == bad[0]).values(layout=layout))
+            await s.execute(
+                update(InboxItem).where(col(InboxItem.id) == bad[0]).values(layout=layout)
+            )
             await s.commit()
         expected = [{"inbox_item_id": str(bad[0]), "reason": "content_type_not_supported"}]
 

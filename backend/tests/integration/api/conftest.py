@@ -36,7 +36,7 @@ async def api_client_with_seed():
     import app.db.session as _session_module
     from app.main import create_app
 
-    _session_module.async_session = _engine_module.async_session
+    setattr(_session_module, "async_session", _engine_module.async_session)
 
     from app.integrations import (  # type: ignore[attr-defined]
         IntegrationRegistry,
@@ -74,7 +74,7 @@ async def _client_for(dist_dir: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv("LABELYARD_WEB_DIST_DIR", str(dist_dir))
     get_settings.cache_clear()
-    _session_module.async_session = _engine_module.async_session
+    setattr(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     return create_app()

@@ -19,6 +19,7 @@ from app.repositories import printers as printers_repo
 from app.sheets import type_service as ts
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from tests.unit.sheets.test_reservation import G48, _fields, make_sheet
 
@@ -47,7 +48,7 @@ async def _finished_job_with_cell(
 
 
 async def _sheet(session: AsyncSession, code: str) -> Sheet:
-    return (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    return (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
 
 
 async def _evict(session: AsyncSession) -> int:

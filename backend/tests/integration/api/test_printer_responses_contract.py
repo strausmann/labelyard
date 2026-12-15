@@ -59,7 +59,7 @@ async def _collect() -> dict[str, dict[str, object]]:
     )
     from app.main import create_app
 
-    _session_module.async_session = _engine_module.async_session
+    setattr(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     async with _factory()() as s:

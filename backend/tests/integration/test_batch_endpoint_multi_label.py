@@ -47,7 +47,7 @@ async def ml_batch_client():
     from app.main import create_app
 
     # Propagate the monkeypatched engine into session.py's name binding
-    _sess.async_session = _eng.async_session
+    setattr(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()

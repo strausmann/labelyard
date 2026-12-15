@@ -17,9 +17,10 @@ import pytest
 from app.models.api_key import ApiKey
 from app.models.job import Job
 from sqlalchemy import select
+from sqlmodel import col
 
-from tests.integration.api.test_sheet_print_api import _body, _factory, _sheet, running
-from tests.integration.api.test_sheet_types_api import _insert_key
+from tests.integration.api.test_sheet_print_api import _body, _sheet, running
+from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -27,7 +28,9 @@ pytestmark = pytest.mark.asyncio
 async def _own_the_job_with(key: str, job_id: str) -> None:
     """Make ``key`` the owner of the job, so only the printer filter can refuse it."""
     async with _factory()() as s:
-        row = (await s.execute(select(ApiKey).where(ApiKey.key_prefix == key[:16]))).scalar_one()
+        row = (
+            await s.execute(select(ApiKey).where(col(ApiKey.key_prefix) == key[:16]))
+        ).scalar_one()
         job = await s.get(Job, UUID(job_id))
         assert job is not None
         job.api_key_id = row.id

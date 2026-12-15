@@ -55,7 +55,7 @@ async def hub_app():
     )
     from app.main import create_app
 
-    _session_module.async_session = _engine_module.async_session
+    setattr(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     app = create_app()
@@ -672,11 +672,11 @@ async def test_open_streams_do_not_pin_db_connections(hub_app):
         # Snapshot reads are short-lived; once they are done nothing may stay checked out. The
         # loop waits for that state, not for a time: a stream that pins its connection never
         # reaches it and the bound ends the wait.
-        pool = _engine_module.engine.pool  # type: ignore[attr-defined]
+        pool = _engine_module.engine.pool
         deadline = asyncio.get_running_loop().time() + LOAD_BOUND_S
-        while pool.checkedout() != 0 and asyncio.get_running_loop().time() < deadline:
+        while pool.checkedout() != 0 and asyncio.get_running_loop().time() < deadline:  # type: ignore[attr-defined]
             await asyncio.sleep(0.05)
-        assert pool.checkedout() == 0
+        assert pool.checkedout() == 0  # type: ignore[attr-defined]
         # With every stream open, a new request still gets a connection (a pinned pool would
         # hold it until the pool's own timeout).
         resp = await asyncio.wait_for(

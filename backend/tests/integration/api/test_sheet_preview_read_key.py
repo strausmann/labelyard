@@ -19,7 +19,8 @@ import pytest
 from app.schemas.label_data import LabelData
 
 from tests.helpers.qr_decode import decode_qr
-from tests.integration.api.test_sheet_preview_api import _insert_key, _printer, _sheet, _url
+from tests.integration.api.test_sheet_preview_api import _printer, _sheet, _url
+from tests.integration.api.test_sheet_types_api import _insert_key
 
 pytestmark = pytest.mark.asyncio
 

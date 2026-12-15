@@ -131,7 +131,7 @@ async def _post(client: AsyncClient, app_name: str = "snipeit") -> Any:
 @pytest.mark.asyncio
 async def test_lookup_item_is_resolved_and_queued(batch_env) -> None:
     client, queue, _ = batch_env
-    IntegrationRegistry.register(_Plugin("snipeit", None))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", None))
     response = await _post(client)
     assert response.status_code == 202, response.text
     assert len(response.json()["job_ids"]) == 1
@@ -142,7 +142,7 @@ async def test_lookup_item_is_resolved_and_queued(batch_env) -> None:
 async def test_unknown_item_answers_404_and_queues_nothing(batch_env) -> None:
     client, queue, _ = batch_env
     missing = AppLookupNotFoundError("asset 42 not found")
-    IntegrationRegistry.register(_Plugin("snipeit", missing))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", missing))
     response = await _post(client)
     assert response.status_code == 404
     queue.enqueue_batch.assert_not_awaited()
@@ -152,7 +152,7 @@ async def test_unknown_item_answers_404_and_queues_nothing(batch_env) -> None:
 async def test_unconfigured_integration_answers_503(batch_env) -> None:
     client, queue, _ = batch_env
     unconfigured = IntegrationNotConfiguredError("Snipe-IT is not configured")
-    IntegrationRegistry.register(_Plugin("snipeit", unconfigured))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", unconfigured))
     response = await _post(client)
     assert response.status_code == 503
     assert response.json()["type"] == "integration_not_configured"
@@ -162,7 +162,7 @@ async def test_unconfigured_integration_answers_503(batch_env) -> None:
 @pytest.mark.asyncio
 async def test_failing_integration_answers_502_with_a_fixed_message(batch_env) -> None:
     client, queue, _ = batch_env
-    IntegrationRegistry.register(_Plugin("snipeit", RuntimeError(f"GET {UPSTREAM_SECRET} failed")))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", RuntimeError(f"GET {UPSTREAM_SECRET} failed")))
     response = await _post(client)
     assert response.status_code == 502, response.text
     detail = response.json()["detail"]
@@ -242,7 +242,7 @@ async def test_batch_over_the_rate_budget_is_429_before_any_lookup(batch_env) ->
     plugin = _Plugin("snipeit", None)
     lookup = AsyncMock(wraps=plugin.lookup)
     plugin.lookup = lookup  # type: ignore[method-assign]
-    IntegrationRegistry.register(plugin)  # type: ignore[arg-type]
+    IntegrationRegistry.register(plugin)
     items = [
         {"content_type": "qr_two_lines", "lookup": {"app": "snipeit", "identifier": str(i)}}
         for i in range(10)
@@ -291,7 +291,7 @@ async def test_batch_refused_before_any_lookup_gives_the_tokens_back(batch_env, 
     key_id = _limited_ctx(app)
     assert _rate_limiter.check_and_consume(key_id, limit_per_minute=10)  # the request's token
     before = _rate_limiter._buckets[key_id].tokens
-    IntegrationRegistry.register(_Plugin("snipeit", None))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", None))
     if refusal == "queue_full":
         full = MagicMock()
         full.claim_run_slot.side_effect = TooManyQueuedRunsError("printer", 5)
@@ -317,7 +317,7 @@ async def test_batch_that_ran_lookups_keeps_the_charge(batch_env) -> None:
     key_id = _limited_ctx(app)
     assert _rate_limiter.check_and_consume(key_id, limit_per_minute=10)
     before = _rate_limiter._buckets[key_id].tokens
-    IntegrationRegistry.register(_Plugin("snipeit", RuntimeError("down")))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Plugin("snipeit", RuntimeError("down")))
     try:
         response = await client.post("/api/v1/print/p/batch", json={"items": _lookup_items(6)})
         after = _rate_limiter._buckets[key_id].tokens

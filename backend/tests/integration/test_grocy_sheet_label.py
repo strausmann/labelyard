@@ -43,6 +43,7 @@ from app.sheets.grocy_sheet import GrocySheetLabels
 from app.sheets.reservation import ItemMeta, PlacementRequest
 from httpx import ASGITransport
 from sqlalchemy import func, select
+from sqlmodel import col
 
 from tests.helpers.fake_ipp_printer import FakeIppPrinter
 from tests.integration.api.test_sheet_print_api import _printer, _sheet, _type
@@ -229,9 +230,9 @@ async def _ends(job_id: str, state: str) -> Job:
 async def _cells() -> list[tuple[str, SheetCell]]:
     async with _factory()() as s:
         rows = await s.execute(
-            select(Sheet.code, SheetCell)
-            .join(Sheet, Sheet.id == SheetCell.sheet_id)
-            .order_by(Sheet.code, SheetCell.cell_no)
+            select(col(Sheet.code), SheetCell)
+            .join(Sheet, col(Sheet.id) == SheetCell.sheet_id)
+            .order_by(col(Sheet.code), col(SheetCell.cell_no))
         )
         return [(code, cell) for code, cell in rows.all()]
 
@@ -242,12 +243,12 @@ async def _grocy_cells() -> list[tuple[str, int, str]]:
 
 async def _sheet_codes() -> list[str]:
     async with _factory()() as s:
-        return list((await s.execute(select(Sheet.code).order_by(Sheet.code))).scalars())
+        return list((await s.execute(select(col(Sheet.code)).order_by(Sheet.code))).scalars())
 
 
 async def _sheet_row(code: str) -> Sheet:
     async with _factory()() as s:
-        return (await s.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+        return (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
 
 
 async def _job_count() -> int:
@@ -351,7 +352,7 @@ async def test_response_does_not_wait_for_the_reservation(
 ) -> None:
     seeded = await _seed_base()
     code = await _sheet(used=5)
-    original = sheet_print_service.reserve
+    original = getattr(sheet_print_service, "reserve")
     delay_s = 3.0
 
     async def slow(*args: Any, **kwargs: Any) -> Any:
@@ -861,7 +862,7 @@ async def test_refused_sheet_is_skipped_on_the_re_choice(_tape_backend: MockPrin
 
 
 async def _sheet_row_in(session: Any, code: str) -> Sheet:
-    return (await session.execute(select(Sheet).where(Sheet.code == code))).scalar_one()
+    return (await session.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
 
 
 async def test_two_refused_sheets_are_skipped(_tape_backend: MockPrinterBackend) -> None:

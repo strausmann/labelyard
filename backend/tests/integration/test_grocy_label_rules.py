@@ -27,6 +27,7 @@ from app.models.rules import IntegrationPrintDefault, PrintRule
 from app.schemas.grocy_label import MAX_GROCY_LABEL_BODY
 from sqlalchemy import delete, select
 
+from tests.helpers.narrow import present
 from tests.integration.test_grocy_label_webhook import (
     PRINT_KEY,
     RESTRICTED_KEY,
@@ -132,8 +133,8 @@ async def test_inbox_decision_parks_from_the_payload_without_any_plugin_call(hub
     row = rows[0]
     assert (row.source_app, row.item_ref, row.refreshable) == ("grocy", "grcy:p:12", False)
     assert (row.origin, row.origin_detail) == ("webhook", "grocy")
-    assert row.snapshot["title"] == "Oat milk"
-    assert row.snapshot["qr_payload"] == "grcy:p:12"
+    assert present(row.snapshot)["title"] == "Oat milk"
+    assert present(row.snapshot)["qr_payload"] == "grcy:p:12"
     assert row.layout == QR2
     assert row.origin_rule_id is None  # the default decided
     assert row.intended_printer_id is None
@@ -201,7 +202,7 @@ async def test_stock_entry_parks_its_due_date_line(hub: Hub) -> None:
         await _set_rules(INBOX)
         assert (await _post(client, STOCK_ENTRY)).status_code == 202
         row = (await _inbox_rows())[0]
-    assert row.snapshot["secondary"] == ["DD: 2026-12-01"]
+    assert present(row.snapshot)["secondary"] == ["DD: 2026-12-01"]
     assert row.item_ref == "grcy:p:12"
 
 
@@ -687,7 +688,7 @@ async def test_an_edit_right_after_the_park_commit_is_not_undone(
     import app.db.engine as eng
     from app.inbox import grocy_execute
 
-    real_summary = grocy_execute.inbox_summary
+    real_summary = getattr(grocy_execute, "inbox_summary")
     fired: list[bool] = []
 
     async def edit_then_summary(session: Any, **kw: Any) -> Any:

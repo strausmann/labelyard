@@ -52,7 +52,7 @@ async def _client(dist_dir: Path, monkeypatch: pytest.MonkeyPatch, hub_version: 
     if hub_version is not None:
         monkeypatch.setattr(main_module, "HUB_VERSION", hub_version)
     get_settings.cache_clear()
-    _session_module.async_session = _engine_module.async_session
+    setattr(_session_module, "async_session", _engine_module.async_session)
     if not IntegrationRegistry.names():
         _discover_plugins()
     return main_module.create_app()

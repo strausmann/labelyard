@@ -25,6 +25,8 @@ from app.repositories.write_lock import write_transaction
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.helpers.narrow import present
+
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
 LIMITS = InboxLimits(max_items=500, expiry_days=30, max_image_bytes=64 * 1024 * 1024)
@@ -206,7 +208,9 @@ async def test_partly_printed_line_keeps_its_job_and_later_shows_removed(
     await session.commit()
     row = await _call_row(session, call_id)
     assert row.job_ids == ["job-1"]
-    assert [(n["item_id"], n["state"]) for n in row.settlements] == [(str(item_id), "removed")]
+    assert [(n["item_id"], n["state"]) for n in present(row.settlements)] == [
+        (str(item_id), "removed")
+    ]
 
 
 async def test_a_second_partial_print_with_the_same_job_is_noted_once(

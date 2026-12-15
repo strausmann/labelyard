@@ -19,11 +19,13 @@ async_session_factory kommt aus tests/conftest.py (sichtbar für alle Tests).
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from app.models.job import Job, JobState
+from app.services.job_lifecycle import Job as QueueJob
 from app.services.job_store_sqlite import SQLiteJobStore
 from app.services.layout_engine import LayoutEngine
 from app.services.print_queue import PrintQueue
@@ -63,6 +65,11 @@ class _FakePrinter:
 
     async def print_image(self, image, *, tape_mm, **options):
         pass
+
+    async def print_images(
+        self, images: list[Image.Image], *, tape_mm: int, **options: Any
+    ) -> None:
+        raise NotImplementedError("this double never prints a batch")
 
 
 @pytest.mark.asyncio
@@ -142,6 +149,7 @@ async def test_start_reenqueues_queued_jobs_in_fifo_order(
     while not queue._queues[printer_id].empty():
         item = queue._queues[printer_id].get_nowait()
         if item is not None:  # None ist Worker-Sentinel aus stop()
+            assert isinstance(item, QueueJob)
             recovered_ids.append(item.id)
 
     assert recovered_ids == [str(j1.id), str(j2.id)]

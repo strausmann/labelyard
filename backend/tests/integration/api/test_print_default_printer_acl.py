@@ -24,6 +24,7 @@ from app.models.printer import Printer
 from app.repositories import printers as printers_repo
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
@@ -94,7 +95,7 @@ async def test_print_keys_for_default_printer_or_unrestricted_can_print(
         assert resp.status_code == 202, resp.text
         job_id = UUID(resp.json()["job_id"])
         async with _factory()() as s:
-            row = (await s.execute(select(DbJob).where(DbJob.id == job_id))).scalar_one()
+            row = (await s.execute(select(DbJob).where(col(DbJob.id) == job_id))).scalar_one()
         assert row.printer_id == a_id
 
 

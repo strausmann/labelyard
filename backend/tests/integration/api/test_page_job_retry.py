@@ -28,6 +28,7 @@ from app.services.page_jobs import PagePayload
 from app.sheets import print_service
 from app.sheets import sheet_service as ss
 from sqlalchemy import func, select
+from sqlmodel import col
 
 from tests.integration.api.test_sheet_print_api import (
     DE_MARK,
@@ -70,7 +71,7 @@ async def _key_id(rig: Rig) -> UUID:
     """The id of the rig's print key: rows stored by hand belong to it (#294)."""
     prefix = rig.key["X-Label-Hub-Key"][:16]
     async with _factory()() as s:
-        key = (await s.execute(select(ApiKey).where(ApiKey.key_prefix == prefix))).scalar_one()
+        key = (await s.execute(select(ApiKey).where(col(ApiKey.key_prefix) == prefix))).scalar_one()
     return key.id
 
 

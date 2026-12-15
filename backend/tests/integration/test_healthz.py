@@ -103,7 +103,7 @@ class TestHealthzModel:
             repository="https://github.com/strausmann/labelyard",
         )
         with pytest.raises(ValidationError):
-            instance.status = "tampered"  # type: ignore[misc]
+            instance.status = "tampered"
 
 
 def test_healthz_repository_has_no_credentials(

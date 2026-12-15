@@ -59,7 +59,7 @@ def _lookup_item(identifier: str) -> dict[str, Any]:
 
 async def test_batch_lookup_stops_at_the_deadline(batch_env, deadline: float) -> None:  # noqa: F811
     client, queue, _ = batch_env
-    IntegrationRegistry.register(_Slow("snipeit", None))  # type: ignore[arg-type]
+    IntegrationRegistry.register(_Slow("snipeit", None))
     started = time.monotonic()
     response = await client.post(
         "/api/v1/print/p/batch",
@@ -78,7 +78,7 @@ async def test_batch_lookup_upstream_500_keeps_its_own_code(
 ) -> None:
     client, queue, _ = batch_env
     failing = _Plugin("snipeit", RuntimeError("GET https://snipe.example.invalid/x answered 500"))
-    IntegrationRegistry.register(failing)  # type: ignore[arg-type]
+    IntegrationRegistry.register(failing)
     response = await client.post("/api/v1/print/p/batch", json={"items": [_lookup_item("1")]})
     assert response.status_code == 502, response.text
     assert response.json()["detail"]["error_code"] == "integration_lookup_failed"

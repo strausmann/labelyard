@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -54,7 +55,7 @@ async def hub(dist, monkeypatch):
 def _client(
     app, peer: str, *, proxy_headers: bool = True, trusted: str = TRUSTED
 ) -> httpx.AsyncClient:
-    outer = ProxyHeadersMiddleware(app, trusted_hosts=trusted) if proxy_headers else app
+    outer: Any = ProxyHeadersMiddleware(app, trusted_hosts=trusted) if proxy_headers else app
     transport = httpx.ASGITransport(app=outer, client=(peer, 40000))
     return httpx.AsyncClient(transport=transport, base_url="http://hub.example.invalid")
 

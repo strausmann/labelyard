@@ -25,7 +25,7 @@ async def slug_check_client():
     )
     from app.main import create_app
 
-    _sess.async_session = _eng.async_session
+    setattr(_sess, "async_session", _eng.async_session)
 
     if not IntegrationRegistry.names():
         _discover_plugins()
