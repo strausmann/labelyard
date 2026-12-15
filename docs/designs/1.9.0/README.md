@@ -165,3 +165,23 @@ Mockups for the integration layer of 1.9.0: free-text search in one integration 
 Screenshots: `png/p4-*` in the naming of P2 and P3 (`-1280|390-light|dark`, views with a keyboard shot also `-390x500-light`).
 
 Open points for the builder (also in the notes of each page): whether Kept's “labelPrinted” flag is set by the hub (#173); a bulk “Mark selected lost” for stale ASN numbers (not in #151, not drawn); the 0 mm vertical gap of L4731REV (calibration sheet settles it).
+
+## Part P5a: Kept label webhook (#489)
+
+Mockups for 1.9.0 package P5a, from the design [`2026-12-15-p5a-kept-webhook-design.md`](../../superpowers/specs/2026-12-15-p5a-kept-webhook-design.md) section 14: the Kept settings tab "Label webhook", the secret dialog and the rule editor and tester with the Kept source. Same format as P2 to P4 (static pages, `?theme=dark`, `?view=<name>`, real tokens). "Now" is Tue 15 Dec 2026, 15:12. Everything is demo data: hosts are `*.example.invalid`, the "secret" is built from obviously invented words (the real one comes from `crypto.getRandomValues` in the browser). Mockups are for approval before any UI code is written (D25). Build with `node ../docs/designs/1.9.0/src/build.mjs p5a`, `shoot.mjs p5a` and `quantize.py`; then `leakcheck.sh`.
+
+| Page | Views | What it shows |
+|---|---|---|
+| [P5a-1 Kept settings, Label webhook](./p5a-01-kept-webhook-tab.html) | `none`, `ok`, `rotated`, `german` | Not set up (switch disabled until a secret exists, address with Copy, "Generate and set secret", the setup reminders, examples instead of preset rules); enabled and healthy (last delivery, last test, fingerprint, rules summary, last calls incl. a refused one); secret rotated with the previous secret valid and a 60-minute countdown; German for text length |
+| [P5a-2 Secret dialog](./p5a-02-kept-webhook-secret-dialog.html) | `generate`, `copied`, `copy-failed`, `rotate-confirm`, `rotate-shown`, `error` | Secret shown once after it is saved, Copy, "I copied the secret" gating Done; clipboard refused on plain http; rotate confirmation with the 60-minute overlap; failed save shows no secret |
+| [P5a-3a Rule editor with Kept](./p5a-03a-kept-rule-editor.html) | `editor` (keyboard shot), `properties` | The seven Kept properties, the four layouts, Copies replaced by a read-only "As chosen in Kept" box |
+| [P5a-3b Rule tester with Kept](./p5a-03b-kept-rule-tester.html) | `sample` (keyboard shot), `paste` (keyboard shot), `log` | Kept sample picker, pasted body, recorded test webhooks; result with rules in order and the label the winning decision would print, drawn at true proportions |
+
+Screenshots: `png/p5a-*` in the naming of P2 to P4 (`-1280|390-light|dark`, views with a keyboard shot also `-390x500-light`). The secret dialog and the settings tab have no focused text field, so they have no keyboard shot; on a phone the dialog is a bottom sheet with its footer in view.
+
+Open points for the maintainer (also in the notes of each page):
+
+- Copies: the rule editor and the default block show a read-only "As chosen in Kept" box (spec B2, question Q1). If rules should be able to demand "at least N", the box becomes a field.
+- "Name on the label" in the tester's sample form is not a rule property; it exists only so the preview can be drawn (B16).
+- The spec names the confirm button "I have pasted it into Kept"; the dialog uses the tick "I copied the secret" and "Done", because Labelyard cannot know what was pasted. Close without copying is allowed (the secret is already saved; rotating gives a new one).
+- Not drawn: a confirmation for "Remove secret" (it also switches the webhook off), an "Add this rule" button on the three example rules, a field to paste your own secret.
