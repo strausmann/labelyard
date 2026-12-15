@@ -27,6 +27,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 FIXTURE = Path(__file__).with_name("printer_responses_before_20b.json")
@@ -40,7 +41,7 @@ ADMIN = "/api/v1/admin/printers"
 READ = "/api/v1/printers"
 
 
-def printer_rows() -> list[dict[str, object]]:
+def printer_rows() -> list[dict[str, Any]]:
     """The stored printers the responses are read from (keyword arguments of ``Printer``)."""
     return [
         {
