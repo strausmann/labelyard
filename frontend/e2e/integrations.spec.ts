@@ -68,6 +68,7 @@ test.describe("integrations", () => {
   test("phone: the Overview has an Integrations tile per app and the start page fits", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
+    // One tile per configured integration, the sidebar rule (`useConfiguredIntegrations`); the ones with item pages are those with `lookup`.
     const tiles = page.getByRole("region", { name: "Integrations" });
     await expect(tiles).toBeVisible();
     await expect(tiles.getByRole("link")).toHaveCount((await lookupIntegrations(page)).length);

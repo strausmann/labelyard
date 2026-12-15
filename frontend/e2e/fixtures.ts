@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { INTEGRATION_NAMES, isIntegrationApp } from "../src/features/settings/integrations/apps";
 import { BOOTSTRAP, MAIN } from "./env";
 
 /** The key the test hub wrote for us: plaintext, never logged. */
@@ -20,9 +21,6 @@ export async function signInWith(page: Page, key: string, { expect: outcome = "s
   else await expect(page.getByLabel("API key")).toHaveCount(0);
 }
 
-/** The names the interface shows for the integrations it knows; an unknown one is shown capitalised. */
-const APP_LABELS: Record<string, string> = { snipeit: "Snipe-IT", grocy: "Grocy", spoolman: "Spoolman", paperless: "Paperless" };
-
 /** An integration the hub offers as an item page (set up and able to look an item up). */
 export type LookupIntegration = { name: string; label: string };
 
@@ -35,9 +33,15 @@ export async function lookupIntegrations(page: Page): Promise<LookupIntegration[
   const response = await page.request.get(`${MAIN.url}/api/v1/info`);
   expect(response.ok(), await response.text()).toBe(true);
   const info = (await response.json()) as { integrations: { name: string; configured: boolean; lookup: boolean }[] };
-  return info.integrations
+  const list = info.integrations
     .filter((i) => i.configured && i.lookup)
-    .map(({ name }) => ({ name, label: APP_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1) }));
+    .map(({ name }) => {
+      if (!isIntegrationApp(name)) throw new Error(`/api/v1/info lists the integration "${name}", which settings/integrations/apps.ts does not know`);
+      return { name, label: INTEGRATION_NAMES[name] };
+    });
+  // A floor, not an equality: a fourth integration passes, an empty answer cannot make every assertion vacuous.
+  expect(list.length, "the e2e hub offers lookup integrations").toBeGreaterThanOrEqual(3);
+  return list;
 }
 
 /** What `GET /__e2e/page-printer` answers: the fake's address and what it currently reports. */

@@ -43,6 +43,8 @@ describe("PhoneMenu", () => {
       .flatMap((g) => g.entries)
       .map((e) => e.id)
       .filter((id) => id !== "settings");
+    // Independent of /info: the sidebar's own grouping with every flag on. A dropped entry fails here.
+    expect(expected).toEqual(["overview", "printers", "jobs", "sheets", "sheet-archive", "calibration", "asn", "kept"]);
     const labelOf: Record<string, string> = {
       overview: "Overview", printers: "Printers", jobs: "Jobs", sheets: "Sheets", "sheet-archive": "Sheet archive",
       calibration: "Calibration", asn: "Paperless ASN", kept: "Kept / Hangar / Grocy",
@@ -69,9 +71,9 @@ describe("PhoneMenu", () => {
 
   it("configured integrations are listed, others are not", async () => {
     mockApi({});
-    // Read from the info the page gets: the second app is switched off, a fourth without lookup (Paperless) never gets a page.
+    // Read from the info the page gets: Grocy is switched off, a fourth without lookup (Paperless) never gets a page.
     const integrations = [
-      ...INFO.integrations.map((i, n) => ({ ...i, configured: n !== 1 })),
+      ...INFO.integrations.map((i) => ({ ...i, configured: i.name !== "grocy" })),
       { name: "paperless" as const, configured: true, searchable: false, lookup: false, search: false, details: false, asn: true },
     ];
     await renderApp({ path: "/", info: { integrations } });
