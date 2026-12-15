@@ -98,6 +98,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0075](0075-one-rule-set-decides-what-each-integration-prints.md) | One ordered rule set decides, per integration, whether a delivered label prints now, parks in the inbox or is not printed | Accepted |
 | [0076](0076-the-scope-chain-gains-inbox-below-read.md) | API keys gain the lowest scope `inbox`, which may only add labels to the print inbox | Accepted |
 | [0077](0077-integrations-are-listed-in-one-capability-table.md) | Integrations are listed in one capability table that every hard-coded list of names is checked against | Accepted |
+| [0078](0078-integration-images-go-through-a-hub-proxy.md) | Integration images reach the browser only through a hub proxy that fetches from the configured address, validates and re-encodes | Accepted |
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
 ## How we record decisions

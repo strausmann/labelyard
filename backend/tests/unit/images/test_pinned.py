@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The address policy and the pinned transport (ADR 0078)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import httpx
+import pytest
+from app.images.errors import ImageRefused, ImageRefusedReason, ImageUpstreamFailed
+from app.images.pinned import (
+    PinnedTransport,
+    base_host_is_private,
+    is_forbidden_target,
+    validated_address,
+)
+
+
+class CountingResolver:
+    """Answers the given lists in turn (the last one repeats) and counts the calls."""
+
+    def __init__(self, *answers: Sequence[str]) -> None:
+        self._answers = list(answers)
+        self.calls = 0
+
+    async def __call__(self, host: str) -> Sequence[str]:
+        index = min(self.calls, len(self._answers) - 1)
+        self.calls += 1
+        return self._answers[index]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "127.8.9.10",
+        "::1",
+        "::ffff:127.0.0.1",
+        "::ffff:7f00:1",
+        "169.254.169.254",
+        "::ffff:169.254.169.254",
+        "fe80::1",
+        "fe80::1%eth0",
+        "0.0.0.0",
+        "::",
+        "224.0.0.1",
+        "ff02::1",
+        "::127.0.0.1",
+        "64:ff9b::7f00:1",
+        "not-an-address",
+    ],
+)
+def test_forbidden_targets(address: str) -> None:
+    assert is_forbidden_target(address)
+
+
+@pytest.mark.parametrize(
+    "address", ["203.0.113.5", "10.1.2.3", "172.16.0.9", "192.168.1.20", "2001:db8::5"]
+)
+def test_lan_and_public_targets_are_allowed(address: str) -> None:
+    # The apps live on the LAN: private ranges stay reachable, only loopback-class is refused.
+    assert not is_forbidden_target(address)
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("127.0.0.1", True),
+        ("[::1]", True),
+        ("localhost", True),
+        ("snipe.localhost", True),
+        ("snipe.example.invalid", False),
+        ("10.1.2.3", False),
+        ("203.0.113.5", False),
+    ],
+)
+def test_base_host_is_private(host: str, expected: bool) -> None:
+    assert base_host_is_private(host) is expected
+
+
+async def test_validated_address_returns_the_first_answer_and_resolves_once() -> None:
+    resolver = CountingResolver(["203.0.113.5", "203.0.113.6"])
+    address = await validated_address(
+        "snipe.example.invalid", base_host_is_private=False, resolver=resolver
+    )
+    assert address == "203.0.113.5"
+    assert resolver.calls == 1
+
+
+async def test_one_private_answer_refuses_the_whole_set() -> None:
+    resolver = CountingResolver(["203.0.113.5", "127.0.0.1"])
+    with pytest.raises(ImageRefused) as caught:
+        await validated_address(
+            "snipe.example.invalid", base_host_is_private=False, resolver=resolver
+        )
+    assert caught.value.reason is ImageRefusedReason.PRIVATE_ADDRESS
+
+
+async def test_private_answers_pass_when_the_base_is_private() -> None:
+    resolver = CountingResolver(["127.0.0.1"])
+    assert (
+        await validated_address("snipe.localhost", base_host_is_private=True, resolver=resolver)
+        == "127.0.0.1"
+    )
+
+
+async def test_an_address_literal_needs_no_resolver() -> None:
+    resolver = CountingResolver(["203.0.113.5"])
+    assert await validated_address("[::1]", base_host_is_private=True, resolver=resolver) == "::1"
+    assert resolver.calls == 0
+
+
+async def test_empty_answer_is_an_upstream_failure_not_a_refusal() -> None:
+    with pytest.raises(ImageUpstreamFailed):
+        await validated_address(
+            "snipe.example.invalid", base_host_is_private=False, resolver=CountingResolver([])
+        )
+
+
+class _Recorder(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self.seen: list[httpx.Request] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.seen.append(request)
+        return httpx.Response(200, content=b"ok")
+
+
+async def test_pinned_transport_connects_to_the_address_and_keeps_name_and_sni() -> None:
+    recorder = _Recorder()
+    transport = PinnedTransport("203.0.113.5", host="snipe.example.invalid", inner=recorder)
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.get("https://snipe.example.invalid:8443/uploads/a.jpg")
+    (request,) = recorder.seen
+    assert request.url.host == "203.0.113.5"
+    assert request.url.port == 8443
+    assert request.url.path == "/uploads/a.jpg"
+    assert request.headers["host"] == "snipe.example.invalid:8443"
+    assert request.extensions["sni_hostname"] == "snipe.example.invalid"
+
+
+async def test_pinned_transport_refuses_any_other_host() -> None:
+    recorder = _Recorder()
+    transport = PinnedTransport("203.0.113.5", host="snipe.example.invalid", inner=recorder)
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(ImageUpstreamFailed):
+            await client.get("https://other.example.invalid/x.jpg")
+    assert recorder.seen == []
