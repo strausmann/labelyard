@@ -697,7 +697,7 @@ class _SubmitProbe:
         # test asserts the requests add nothing to it, not that the whole pool is idle (266-15).
         import app.db.engine as engine_module
 
-        self.baseline: int = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]
+        self.baseline: int = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         self.everyone_in = asyncio.Event()
 
     async def __call__(self, *_a: Any, **_k: Any) -> UUID:
@@ -706,7 +706,7 @@ class _SubmitProbe:
         self.inside += 1
         if self.inside >= self.n:
             await asyncio.sleep(0.1)  # let the others' sessions settle
-            self.checked_out = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]
+            self.checked_out = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
             self.everyone_in.set()
         async with asyncio.timeout(10):
             await self.everyone_in.wait()

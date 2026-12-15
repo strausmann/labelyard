@@ -14,5 +14,10 @@ def rebind(module: ModuleType, name: str, value: Any) -> None:
 
     mypy rejects the plain assignment (the name is not re-exported), and ``monkeypatch`` is not
     at hand in module-level fixtures and plain functions.
+
+    Unlike ``monkeypatch.setattr`` this does NOT restore the previous value; the rebinding lasts
+    for the rest of the process. Prefer ``monkeypatch`` (a string target such as
+    ``"pkg.mod.name"``) whenever the test has it, and use ``rebind`` only where the rebinding is
+    meant to stay or where there is no ``monkeypatch`` fixture.
     """
     setattr(module, name, value)

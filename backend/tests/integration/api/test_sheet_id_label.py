@@ -538,7 +538,7 @@ async def test_creating_a_cell_sheet_holds_no_connection_while_the_service_works
     async with running() as rig:
         pool = engine_module.engine.pool
         # What the pool hands out before the requests: the test is about what they add (266-15).
-        baseline = pool.checkedout()  # type: ignore[attr-defined]
+        baseline = pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         monkeypatch.setattr(print_service_module, "create_sheet_with_id_label", slow)
         tasks = [asyncio.create_task(_create(rig, _create_body(QR_KEY))) for _ in range(8)]
         async with asyncio.timeout(10):
@@ -546,7 +546,7 @@ async def test_creating_a_cell_sheet_holds_no_connection_while_the_service_works
                 await asyncio.sleep(0.02)
         idle = False
         for _ in range(100):
-            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]
+            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]  # QueuePool API, not on Pool
                 idle = True
                 break
             await asyncio.sleep(0.02)

@@ -635,7 +635,7 @@ async def _until_pool_back_to(baseline: int, timeout_s: float = 2.0) -> bool:
     pool = engine_module.engine.pool
     async with asyncio.timeout(timeout_s + 1):
         for _ in range(int(timeout_s / 0.02)):
-            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]
+            if pool.checkedout() <= baseline:  # type: ignore[attr-defined]  # QueuePool API, not on Pool
                 return True
             await asyncio.sleep(0.02)
     return False
@@ -661,7 +661,7 @@ async def test_a_retry_holds_no_connection_while_the_service_works(
     import app.db.engine as engine_module
 
     async with running() as rig:
-        baseline = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]
+        baseline = engine_module.engine.pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         code = await _sheet(used=4)
         first_id, _ = await _fail_cleanly(rig, _body(code, 3))
         monkeypatch.setattr(print_service, "retry_sheet_page", slow)

@@ -483,7 +483,7 @@ async def test_no_db_connection_is_held_while_the_lookups_run(
                 break
             await asyncio.sleep(0.05)
         assert slow.started == 48
-        held = pool.checkedout()  # type: ignore[attr-defined]
+        held = pool.checkedout()  # type: ignore[attr-defined]  # QueuePool API, not on Pool
         await asyncio.gather(*tasks)
     finally:
         fastapi_app.dependency_overrides.pop(get_lookup_service, None)
