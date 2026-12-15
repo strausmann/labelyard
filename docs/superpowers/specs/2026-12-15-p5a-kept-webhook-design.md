@@ -100,27 +100,28 @@ Never sent: notes, prices, receipts, files, photos.
 
 Order of checks; nothing is written before step 5 except the call log row (budgeted, P3):
 
-1. **Switch.** `integrations.kept.label_webhook.enabled` is off: `503 kept_label_disabled`.
+1. **Switch.** `webhooks.kept_label.enabled` is off: `503 kept_label_disabled`.
 2. **Media type.** Not `application/json`: `415 json_required`.
 3. **Bounded read.** Body at most **64 KiB** (B1): more is `413 body_too_large`. The raw bytes are kept as read.
 4. **Signature** (section 6.2): any failure is the same `401 invalid_signature`.
 5. **Authenticated.** The route calls `publish_auth(request, "kept-webhook", None)`, so the call log counts the call as authenticated (own row cap, 32 KiB payload cap).
 6. **Delivery id.** `Kept-Delivery` missing or not 1 to 128 printable ASCII characters: `400 delivery_id_invalid`.
-7. **Once only** (section 6.3): a repeat answers `202` with the first result, `duplicate: true`.
-8. **Parse and validate** the JSON against `KeptLabelPayload` (section 8.1): unknown extra fields are ignored; wrong shape, `event` other than `label.print`, unknown `kind`: `422 kept_label_invalid`. `copies` above 10: `422 kept_copies_too_many` (B2). A `short_code` that does not fold to six characters, or a QR address that fails section 8.3: `422 kept_label_invalid`.
+7. **Once only** (section 6.3): a repeat answers `200`, `outcome: duplicate`, with the first result's ids.
+8. **Parse and validate** the JSON against `KeptLabelPayload` (section 8.1): unknown extra fields are ignored; wrong shape, `event` other than `label.print`, unknown `kind`: `422 kept_label_invalid`. `copies` above 10: `422 kept_copies_too_many` (B2). A `short_code` that does not fold to six characters, or a QR address that fails section 8.3: `422 kept_label_invalid` (this check runs before the test branch, so **Test webhook** also proves the address shape).
 9. **Test deliveries** (`test: true`): section 7.
 10. **Rule set.** `extract_properties`, `evaluate`, `resolve` (P3), then the P3 `prepare` checks for every print-now decision before anything is stored: unknown or disabled printer `503 kept_label_printer_unavailable`; page printer without a valid sheet type `503 kept_label_sheet_type_unavailable`.
 11. **Execute** (section 6.4) and remember the delivery (section 6.3).
 
-Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped" | "duplicate", "item_ids": [...], "job_ids": [...]}`. Test: `200 {"outcome": "test"}`. The hub answers within 5 seconds (Kept waits 10): the receiver makes no call to Kept or any other service, and print jobs run after the answer, as on the Grocy route.
+Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids": [...], "job_ids": [...]}`. Test: `200 {"outcome": "test"}`. The hub answers within 5 seconds (Kept waits 10): the receiver makes no call to Kept or any other service, and print jobs run after the answer, as on the Grocy route.
 
 | Status | Code | Meaning |
 |---|---|---|
-| 202 | | accepted: printed, parked, mixed, skipped or duplicate |
+| 202 | | accepted: printed, parked, mixed or skipped |
+| 200 | `outcome: duplicate` | a repeat of an accepted delivery (same delivery id, or the same signed message); the first result's ids; nothing is done again |
 | 200 | `outcome: test` | a valid test delivery; nothing printed or parked |
 | 400 | `delivery_id_invalid` | |
 | 401 | `invalid_signature` | one text for every cause |
-| 409 | `inbox_full` | a decision parks and the inbox is full; the whole delivery is refused; `409 idempotency_conflict` for the same delivery id with another signed body |
+| 409 | `inbox_full` | a decision parks and the inbox is full; the whole delivery is refused |
 | 413 | `body_too_large` | |
 | 415 | `json_required` | |
 | 422 | `kept_label_invalid`, `kept_copies_too_many` | |
@@ -135,7 +136,7 @@ Texts are fixed per code (ADR 0068); no answer repeats the body, a header, the s
 
 Kept's one secret signs every request when a secret is set (`Kept-Signature`). Labelyard accepts a delivery only if:
 
-1. A secret is configured (`integrations.kept.label_webhook.secret`); otherwise `401` with reason `secret_not_set`.
+1. A secret is configured (`webhooks.kept_label.secret`); otherwise `401` with reason `secret_not_set`.
 2. `Kept-Signature` is present, at most 200 bytes, and of the exact form `t=<digits>,v1=<64 lowercase hex>` (a second `v1=` after a comma is read and tried too; other parameters are ignored).
 3. `|now - t| <= 300` seconds (B4). The same window Kept's docs suggest. Both too old and too far in the future fail.
 4. `HMAC-SHA256(secret, b"<t>." + raw_body)` equals a `v1` value, compared with `hmac.compare_digest` on bytes. The HMAC is computed over the **raw request bytes as received**, before any parsing; a re-serialised body never verifies.
@@ -147,33 +148,34 @@ Unauthenticated callers can only cause a bounded read and one HMAC, and one call
 
 ### 6.3 Accepted once
 
-`Kept-Delivery` is not covered by the signature, so on its own it cannot protect against replay: an attacker who captured a signed request could resend it with a **fresh** `Kept-Delivery` within the five-minute window. Two keys are therefore remembered (in `inbox_idempotency`, which already holds `scope_key`, `request_hash`, `outcome`, `item_id`, `job_ids`):
+`Kept-Delivery` is not covered by the signature, so on its own it cannot protect against replay: an attacker who captured a signed request could resend it with a **fresh** `Kept-Delivery` within the five-minute window. And Kept regenerates `sent_at` on every send, so a genuine repeat of one print (the print API replayed with the same `Idempotency-Key`, or Kept's concurrent repeat) carries the **same delivery id with another body**. Two keys are therefore remembered (in `inbox_idempotency`, which holds `scope_key`, `request_hash`, `outcome`, `item_id`, `job_ids`, `settled_at`):
 
 | Key | Scope key | Catches |
 |---|---|---|
-| Kept's delivery id | `kept-webhook:<Kept-Delivery>` | Kept's own repeat (the print API replayed with the same `Idempotency-Key`); request hash is the SHA-256 of the raw body |
+| Kept's delivery id | `kept-webhook:<Kept-Delivery>` | Kept's own repeat; keyed on **the id alone**, the body is not compared (a fixed `request_hash` is stored) |
 | The signed message | `kept-webhook-sig:<SHA-256 of the whole Kept-Signature value>` | a captured message resent with any other `Kept-Delivery` |
 
-A match on either key answers `202`, `outcome: duplicate`, the first result's ids, and changes nothing, **print-now decisions included** (Kept's docs ask receivers to print once per delivery; this differs from the Grocy route, which only de-duplicates parked decisions). Same delivery id but another body hash: `409 idempotency_conflict` (cannot happen for a genuine Kept).
+A match on either key answers `200`, `outcome: duplicate`, the first result's ids, and changes nothing, **print-now decisions included** (Kept's docs ask receivers to drop a delivery they already took; this differs from the Grocy route, which only de-duplicates parked decisions). There is no `409`: a repeat with another body is a repeat.
 
-Rules (B5):
+**Reserve first** (B5). Under a per-delivery lock (one process, ADR 0047) the receiver inserts the reservation rows **before any effect**; the unique `scope_key` arbitrates two racing identical deliveries, so exactly one runs. The delivery is tracked in up to three rows: the delivery row (`kept-webhook:<id>`), the signed-message row, and one **half row** per kind of effect the decisions contain (`kept-webhook:<id>:park`, `kept-webhook:<id>:print`). An effect runs, its half row is finalised with the ids it produced, and when every half is final the delivery row is finalised.
 
-- **Only accepted deliveries are remembered** (2xx, including `skipped` and `test`). A refusal, such as `503 printer unavailable`, leaves no record, so Kept's **Try again** with the same delivery id is processed afresh once the configuration is fixed.
-- The two records are written in the same transaction as the line or job that the delivery produced, so a crash never leaves a record without its effect or an effect without its record. Two identical deliveries racing: the unique `scope_key` makes one lose; the loser answers `202 duplicate` with whatever ids exist.
-- Retention is the existing `inbox.idempotency_days` (7 days), far beyond the 300-second window, so the signed-message key outlives every timestamp that could still verify.
-- Records hold hashes only, never the delivery id in clear in a log (P3 section 13.2).
+- **Known failure** (a refusal or an exception the process sees): the failed half's row, the signed-message row and, when no half is final, the delivery row are released, so Kept's **Try again** with the same delivery id re-runs **only what did not happen**. A mixed delivery whose park half succeeded and whose print-now half failed retries the print-now half only.
+- **Crash** between an effect and its finalisation: the half row stays reserved, so the retry is answered as a duplicate and **nothing prints twice**; the label may be lost, and the call log shows the delivery without a result. A lost label is the lesser harm and is documented.
+- Only accepted deliveries stay remembered; a `503 printer unavailable` leaves no row.
+
+Storage without a migration (the table's `outcome` has a check constraint of `parked`, `merged`, `printed`; the head is `20261213i4`): `outcome` is **mapped**: a delivery that only parked stores `parked` (`merged` when every line merged into an existing one), anything with a print-now decision, `skipped` and test deliveries store `printed`. The answer's outcome (`printed`, `parked`, `mixed`, `skipped`) is not stored: a repeat always answers `duplicate`. All ids a delivery produced (up to four parked lines and their jobs) are stored, tagged, in `job_ids` (`i:<line id>`, `j:<job id>`); `item_id` holds the first line. Every Kept row is written with `settled_at` set, because nothing settles them later; the existing purge therefore removes them after `inbox.idempotency_days` (7 days), far beyond the 300-second window, so the signed-message row outlives every timestamp that could still verify. Rows hold hashes and ids only, never the delivery id in a log (P3 section 13.2).
 
 ### 6.4 Execution
 
-One delivery yields one to four decisions (rule outcome, P3 section 7.1), each `print_now` or `inbox`. Each prints or parks **the same label, with the delivery's copies** (section 8.4). The execute path of P3 lives in `grocy_execute.py` and is Grocy-specific; P5a's first task extracts a **source-neutral executor** (`app/inbox/execute.py`: prepare, park, accept, unpark, the same error codes parameterised by prefix) and makes Grocy and Kept two callers. The Grocy route's observable behaviour, answers and tests stay unchanged (B6; the unchanged Grocy test files are the counter-test).
+One delivery yields one to four decisions (rule outcome, P3 section 7.1), each `print_now` or `inbox`. Each builds its **own** label (decisions may differ in content type) and prints or parks it **with the delivery's copies** (section 8.4): on a roll or tape printer `copies` N means N deferred jobs, on a sheet printer N cells, in an inbox line `copies` N. A failed Kept sheet job cannot be retried from the Jobs page (the retry is Grocycode-bound, `job-not-retryable`); the person prints again from Kept. A failed Kept tape job retries like any deferred job. The execute path of P3 lives in `grocy_execute.py` and is Grocy-specific; P5a's first task extracts a **source-neutral executor** (`app/inbox/execute.py`: prepare, park, accept, unpark, the same error codes parameterised by prefix) and makes Grocy and Kept two callers. The Grocy route's observable behaviour, answers and tests stay unchanged (B6; the unchanged Grocy test files are the counter-test).
 
 The Kept route needs a principal for `check_printer_access` and the job's `origin`. There is no API key, so the route builds a fixed `AuthContext` named `kept-webhook`: scope `print`, no printer restriction, `source = "kept-webhook"`. What it can reach is exactly what the admin-written rules and the default name (ADR 0085).
 
 ### 6.5 Secret lifecycle
 
-- Stored sealed in the settings store (ADR 0017, 0049, 0073): `integrations.kept.label_webhook.secret`, write-only, never returned, logged or placed in an error.
+- Stored sealed in the settings store (ADR 0049, 0073): `webhooks.kept_label.secret`, **outside the `integrations.kept.` prefix** so it is not bound to the Kept URL (a secret under that prefix would be bound to `integrations.kept.url`, unusable without a Kept connection and invalidated when the address changes), write-only, never returned, logged or placed in an error.
 - **The server never generates or returns it.** The UI generates a 64-character hex secret in the browser (`crypto.getRandomValues`), shows it once for copying into Kept, and sends it with `PUT /api/v1/integrations/kept/label-webhook/secret` (admin). The server accepts 32 to 256 printable ASCII characters without spaces (Kept's own field takes printable characters, at most 512) and answers with the fingerprint only (B7). This keeps the milestone anti-goal "no secret in a response" without an exception.
-- **Rotation.** Saving a new secret moves the current one to `..._previous` with `..._previous_until = now + 60 minutes` (B8). While it lasts, both verify, so the operator can change Kept without a failed print in between. The settings page shows "previous secret valid until HH:MM" and **Remove previous now**. After the time, the previous secret is deleted by the cleanup task and also refused at once on read.
+- **Rotation.** Saving a new secret moves the current one to `webhooks.kept_label.secret_previous` with `secret_previous_until = now + 60 minutes` (B8). While it lasts, both verify, so the operator can change Kept without a failed print in between. The settings page shows "previous secret valid until HH:MM" and **Remove previous now**. After the time, the previous secret is deleted by the cleanup task and also refused at once on read.
 - **Fingerprint:** the first 8 hex characters of `SHA-256("labelyard-kept-webhook:" + secret)`, shown next to the switch so the operator can tell a rotation happened. Not a credential.
 - **Enable** needs a secret: switching on without one is `422 secret_required`.
 - Disabling the webhook keeps the secret; removing the secret disables it.
@@ -299,7 +301,7 @@ The issue's three example rules are expressible without code: `kind is place` an
 
 ### 9.1 Settings keys
 
-All under `integrations.kept.label_webhook.` in the settings store (ADR 0049): `enabled` (bool, default false), `secret` (secret, sealed), `secret_previous` (secret, sealed) and `secret_previous_until` (datetime). The Kept default decision is the P3 `integration_print_defaults` row for `kept`; no row means the preset default (park). Inbound cap and skew window are constants, not settings (B3, B4). **If the settings store cannot hold the previous secret and its expiry in two keys**, the plan adds one small table `kept_webhook_secrets`; the spec prefers the settings store.
+All under `webhooks.kept_label.` in the settings store (ADR 0049): `enabled` (bool, default false), `secret` (secret, sealed), `secret_previous` (secret, sealed) and `secret_previous_until` (integer, epoch seconds; the store has no datetime kind). The three secret-bearing keys and the expiry are **managed**: the generic settings API refuses to write them and does not list them. The Kept default decision is the P3 `integration_print_defaults` row for `kept`; no row means the preset default (park). Inbound cap and skew window are constants, not settings (B3, B4). **If the settings store cannot hold the previous secret and its expiry in two keys**, the plan adds one small table `kept_webhook_secrets`; the spec prefers the settings store.
 
 ### 9.2 API (admin scope)
 
@@ -340,7 +342,7 @@ Kept's own side: the operator must enable **Allow private addresses** in Kept (A
 
 ## 11. Data and migrations
 
-- **No new table** if the settings store holds the secrets (section 9.1). The call log route registry gains one entry (`kept/label`, integration `kept`, schema `KeptLabelPayload`, no stored query parameters, headers `Kept-Event` and `Kept-Test` added to the stored allow-list).
+- **No new table** if the settings store holds the secrets (section 9.1). The call log route registry gains one entry (`kept/label`, integration `kept`, schema `KeptLabelPayload`, no stored query parameters, no request headers are stored, as for every route). The stored projection drops `params` (an open map is not projected; the pairs are only counted), so the `params` rule property works on live deliveries but not from the call log or the tester's recorded input.
 - `inbox_idempotency` is reused; the `scope_key` prefixes `kept-webhook:` and `kept-webhook-sig:` are new values, not columns.
 - `RULE_SOURCES["kept"]` and the label-defaults hook are code. Existing installations have no Kept rule rows; the default is the preset (park), and the webhook is off. Nothing migrates and an update changes nothing a user prints.
 - The Grocy executor extraction (6.4) is a refactor, no schema change.
@@ -416,7 +418,7 @@ TDD, each mutation path with happy, refusal and network-error cases, each regres
 | Secret dialog: generate in the browser, show once with a copy button, "I have pasted it into Kept", confirm rotate with the grace period explained | **new** |
 | Rule editor and tester with the Kept source: property list, copies field replaced by a note, sample picker, preview of the winning decision | variant of P3 06 and 07 |
 | Cart and inbox lines from Kept: origin badge "Kept", the line, merge, expiry | reused unchanged |
-| Webhook call log: Kept rows, reasons, outcome `test` | reused unchanged |
+| Webhook call log: Kept rows, reasons, outcome `test` | reused; two small additions: the outcome word `test` and the words for the new reasons (`signature_mismatch` and so on) |
 | Rule list: a Kept group | reused unchanged (the example rows in P3 05 that name Kept events are placeholders and are not what Kept sends) |
 
 **Mockups needed** before the UI tasks (D25), as `docs/designs/1.9.0/p5a-*.html` in the style of the existing ones:
@@ -461,7 +463,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 | B2 | Copies above 10 are refused with `422`, not clamped: the inbox, batch and print limits are 10, and a silent clamp would print fewer labels than asked; Kept shows the status. Copies from the sender win over any rule (decided 2026-12-15) |
 | B3 | 120 accepted deliveries per minute hub-wide, four times Kept's own 30 per location, so one busy household never meets it |
 | B4 | Timestamp window 300 s both ways, fixed |
-| B5 | Only accepted deliveries are remembered; both records in the effect's transaction |
+| B5 | Reserve first under a per-delivery lock; halves tracked separately; a known failure releases, a crash keeps the reservation (never a double print); outcome mapped onto the table's allowed set |
 | B6 | Extract a source-neutral executor from `grocy_execute.py` as the first task; Grocy behaviour unchanged, its tests untouched |
 | B7 | The browser generates the secret; the server accepts 32 to 256 printable ASCII characters, never returns it, answers a fingerprint |
 | B8 | Rotation grace 60 minutes, fixed |
@@ -478,7 +480,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 
 ## 18. Order of work and what it depends on
 
-**Dependency on P4.** The receiver reuses P4's Kept pieces: `fold_short_code`, the three line functions, the per-kind label defaults and the `kept` capability entry (P4 Tasks 18 and 19, which in turn lean on Task 1, the capability table). P4 is one large package (Paperless numbers follow in Tasks 21 to 34), so waiting for all of P4 would delay the release candidate. Decided 2026-12-15: P4 lands **Tasks 1, 18, 19 and 20 first** as their own PR into the milestone branch (or P5a stacks on that point of `feat/1.9.0-p4` and rebases when it lands); the rest of P4 follows independently (decided 2026-12-15).
+**Dependency on P4.** The receiver reuses P4's Kept pieces: `fold_short_code`, the three line functions, the per-kind label defaults and the `kept` capability entry (P4 Tasks 18 and 19, which in turn lean on Tasks 1 to 3 and 8a). P4 is one large package (Paperless numbers follow in Tasks 21 to 34), so waiting for all of P4 would delay the release candidate. Decided 2026-12-15: P4 lands **Tasks 1, 2, 3, 8a, 11a, 12a, 18, 19 and 20 first** (Task 18 needs the image core, cache and route of Tasks 2 and 3, with ADR 0078) as their own PR into the milestone branch (or P5a stacks on that point of `feat/1.9.0-p4` and rebases when it lands); the rest of P4 follows independently (decided 2026-12-15).
 
 1. Extract the source-neutral executor; Grocy tests unchanged.
 2. `KeptLabelPayload`, the Kept rule source, label data from payload (needs P4 Tasks 18 and 19). Counter-tests.
@@ -487,7 +489,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 5. Burst and cap, leak test, e2e with the test sender.
 6. Mockups P5a-1 to P5a-3, approval, then the UI: Kept tab, secret dialog, editor and tester variants.
 7. Docs (website pages `integrations/kept` en and de, the setup reminders), `schema.gen.ts` and the OpenAPI export, README line.
-8. Ship gate: whole-branch review with the four lenses (code-review-lenses), the external bot gate, and the security audit at the ship gate (the route is a public, authenticated-by-signature endpoint, so the audit is mandatory and targeted at section 10).
+8. Ship gate: whole-branch review with the four lenses (code-review-lenses), the external bot gate, and the 6-phase security audit, which runs once at the 1.9.0 release (operator rule; not at release-candidate merges), targeted at section 10. The release candidate the operator tests carries a public, signature-authenticated endpoint before that audit; the recipe says so.
 9. A release candidate containing P5a; the operator runs section 15.
 
 ## 19. Open questions only the operator can answer
@@ -500,4 +502,4 @@ No open operator questions. Decided on 2026-12-15:
 
 ## 20. Maintainer approval
 
-Not yet given. This design needs the maintainer's reading before the plan is written; the three questions above and the mockups P5a-1 to P5a-3 are the gates.
+Given on 2026-12-15 (spec and mockups P5a-1 to P5a-3, PR #544).
