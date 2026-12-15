@@ -6,7 +6,11 @@ from unittest.mock import patch
 import httpx
 import pytest
 import respx
-from app.integrations.snipeit.plugin import SnipeITNotFoundError, SnipeITPlugin
+from app.integrations.snipeit.plugin import (
+    SnipeITAmbiguousLocationError,
+    SnipeITNotFoundError,
+    SnipeITPlugin,
+)
 
 from tests.unit.integrations._bound import bound
 
@@ -273,12 +277,131 @@ async def test_lookup_location_5xx_raises_httpx_error() -> None:
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("bad", ["loc:", "loc:abc", "loc:1/2", "loc:-4"])
-async def test_lookup_location_with_a_malformed_id_is_not_found_without_a_request(bad: str) -> None:
+@pytest.mark.parametrize("bad", ["loc:", "loc:1/2", "loc:a b", "loc:..", "loc:" + "x" * 65])
+async def test_lookup_location_with_an_unusable_value_is_not_found_without_a_request(
+    bad: str,
+) -> None:
     anything = respx.route().mock(return_value=httpx.Response(200, json={"id": 1}))
     with pytest.raises(SnipeITNotFoundError):
         await bound(SnipeITPlugin).lookup(bad)
     assert not anything.called
+
+
+# --- location codes (`loc:SH-A01-D03`): resolved by name, never "not found" unasked (#236) ---
+
+_SEARCH = "https://snipe-it.example/api/v1/locations"
+
+
+def _rows(*rows: tuple[int, str]) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "total": len(rows),
+            "rows": [{"id": i, "name": n, "address": None} for i, n in rows],
+        },
+    )
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_resolves_an_exact_name_match() -> None:
+    route = respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(
+        return_value=_rows((9, "SH-A01-D03-X1"), (7, "SH-A01-D03"))
+    )
+    data = await bound(SnipeITPlugin).lookup("loc:SH-A01-D03")
+
+    assert route.called
+    assert data.title == "SH-A01-D03"
+    assert data.primary_id == "loc:7"
+    assert data.qr_payload == "https://snipe-it.example/locations/7"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_matches_a_name_with_a_title() -> None:
+    respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(
+        return_value=_rows((8, "SH-A01-D03 \u2014 Desk drawer 3"), (9, "SH-A01-D030"))
+    )
+    data = await bound(SnipeITPlugin).lookup("loc:SH-A01-D03")
+    assert data.primary_id == "loc:8"
+    assert data.title == "SH-A01-D03 \u2014 Desk drawer 3"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_never_calls_the_id_endpoint() -> None:
+    respx.get(_SEARCH, params={"search": "SH-1"}).mock(return_value=_rows((1, "SH-1")))
+    by_id = respx.get(url__regex=r"https://snipe-it\.example/api/v1/locations/.+")
+    await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not by_id.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    "response",
+    [
+        _rows(),
+        _rows((9, "SH-A01-D03-X1"), (5, "OTHER-SH-A01-D03"), (6, "sh-a01-d03")),
+        httpx.Response(200, json={"status": "error", "messages": "nope"}),
+    ],
+)
+async def test_lookup_location_code_without_an_exact_match_is_not_found(
+    response: httpx.Response,
+) -> None:
+    respx.get(_SEARCH, params={"search": "SH-A01-D03"}).mock(return_value=response)
+    with pytest.raises(SnipeITNotFoundError, match="SH-A01-D03"):
+        await bound(SnipeITPlugin).lookup("loc:SH-A01-D03")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_with_several_exact_matches_names_the_ids() -> None:
+    respx.get(_SEARCH, params={"search": "SH-1"}).mock(
+        return_value=_rows((4, "SH-1"), (5, "SH-1 \u2014 Second"))
+    )
+    with pytest.raises(SnipeITAmbiguousLocationError, match="4, 5"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("status", [401, 403, 429, 500, 503])
+async def test_lookup_location_code_upstream_error_raises_httpx_error(status: int) -> None:
+    respx.get(_SEARCH, params={"search": "SH-1"}).mock(return_value=httpx.Response(status))
+    with pytest.raises(httpx.HTTPStatusError):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("error", [httpx.ConnectError("down"), httpx.ReadTimeout("slow")])
+async def test_lookup_location_code_network_error_propagates(error: httpx.HTTPError) -> None:
+    respx.get(_SEARCH, params={"search": "SH-1"}).mock(side_effect=error)
+    with pytest.raises(type(error)):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("body", [[], {"rows": "x"}, {"rows": ["x"]}, {}])
+async def test_lookup_location_code_malformed_answer_is_not_a_match(body: object) -> None:
+    respx.get(_SEARCH, params={"search": "SH-1"}).mock(return_value=httpx.Response(200, json=body))
+    with pytest.raises((SnipeITNotFoundError, ValueError)):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_numeric_id_still_uses_the_id_endpoint() -> None:
+    by_id = respx.get("https://snipe-it.example/api/v1/locations/17").mock(
+        return_value=httpx.Response(200, json={"id": 17, "name": "Shelf"})
+    )
+    search = respx.get(_SEARCH, params={"search": "17"})
+    data = await bound(SnipeITPlugin).lookup("loc:17")
+    assert by_id.called
+    assert not search.called
+    assert data.primary_id == "loc:17"
 
 
 @pytest.mark.asyncio
@@ -348,7 +471,7 @@ async def test_lookup_non_numeric_tag_never_tries_the_id_endpoint() -> None:
     [
         "..", ".", "...", "a/b", "../x", "%2e%2e", "a%2Fb", "a?b", "a#b", "a b", " ", "",
         "a\\b", "x" * 65, "é1", "A/1 test",
-        "loc:", "loc:abc", "loc:1/2", "loc:-4", "loc:..", "loc:" + "9" * 21, "loc:1.5",
+        "loc:", "loc:1/2", "loc:..", "loc:a?b", "loc:a#b", "loc:%2e%2e", "loc:é1", "loc:a&limit=1",
     ],
 )  # fmt: skip
 async def test_lookup_rejects_unsafe_identifiers_without_a_request(bad: str) -> None:

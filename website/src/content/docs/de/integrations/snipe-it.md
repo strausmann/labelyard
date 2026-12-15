@@ -17,7 +17,7 @@ Scanne oder tippe auf der Suchseite eines davon:
 
 - eine Inventarnummer, zum Beispiel `AT-0042`,
 - eine numerische Asset-ID, zum Beispiel `42`,
-- einen Standort mit dem Präfix `loc:`, zum Beispiel `loc:17`,
+- einen Standort mit dem Präfix `loc:`: eine numerische ID (`loc:17`) oder einen Standortcode (`loc:SH-A01-D03`). Den Code sucht der Hub im Namen: Der Standort heißt genau wie der Code oder wie der Code, gefolgt von ` — ` und einem Titel,
 - oder einen Etikettenlink, den der Hub früher gedruckt hat (`/asset/…`, `/loc/…`).
 
 Aus einem Skript dieselbe Abfrage in einem Schritt:

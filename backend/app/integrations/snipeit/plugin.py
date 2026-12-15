@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, TypedDict, cast
+from urllib.parse import quote
 
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData
@@ -39,12 +40,20 @@ class SnipeITNotFoundError(AppLookupNotFoundError):
     """Raised when no Snipe-IT asset or location matches the given value."""
 
 
+class SnipeITAmbiguousLocationError(SnipeITNotFoundError):
+    """Several Snipe-IT locations carry the same code, so none can be picked for the scan."""
+
+
 #: ``loc:<id>`` addresses a location; every other value is an asset (tag or numeric id).
 LOCATION_PREFIX = "loc:"
 # Identifiers go into URL paths. quote() leaves dots alone and httpx collapses dot-segments, so
 # ".." would reach another endpoint: allow letters, digits, "-", "_" and "." (never dots only).
 _ASSET_TAG = re.compile(r"(?!\.+$)[A-Za-z0-9._-]{1,64}")
 _DIGITS = re.compile(r"[0-9]{1,20}")
+#: Snipe-IT names a location ``<code>`` or ``<code> — <title>``; the dash is an em dash.
+_TITLE_SEPARATOR = "\u2014"
+#: Page size of the code search: more than any one code can match by name.
+_LOCATION_SEARCH_LIMIT = 100
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
@@ -131,9 +140,47 @@ class SnipeITPlugin(StoreBoundPlugin):
         return self._payload_to_label(payload, asset_id, base)
 
     async def _lookup_location(self, value: str, location_id: str) -> LabelData:
-        # Only digits reach the URL: a malformed id is "not found" without a request.
-        if not _DIGITS.fullmatch(location_id):
+        """Resolve ``loc:<id>`` (digits) by id, any other ``loc:<code>`` by location name."""
+        if _DIGITS.fullmatch(location_id):
+            return await self._lookup_location_by_id(value, location_id)
+        # A code goes into the query string, so it keeps the identifier charset; anything else
+        # (empty, slashes, spaces, dots only) cannot be a code and is "not found" without a request.
+        if not _ASSET_TAG.fullmatch(location_id):
             raise SnipeITNotFoundError(f"Location {value!r} not found")
+        return await self._lookup_location_by_code(value, location_id)
+
+    async def _lookup_location_by_code(self, value: str, code: str) -> LabelData:
+        """Search locations by name; the hit is the one named ``code`` or ``code — <title>``."""
+        response, base = await self._get(
+            f"/api/v1/locations?search={quote(code, safe='')}&limit={_LOCATION_SEARCH_LIMIT}",
+            self._headers,
+        )
+        # 401/403/5xx surface as httpx.HTTPStatusError, like every other Snipe-IT lookup.
+        response.raise_for_status()
+        body = await read_json_bounded(response)
+        if _is_error_payload(body):
+            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
+        rows = _as_object(body, repr(value)).get("rows")
+        if not isinstance(rows, list):
+            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
+        titled = f"{code} {_TITLE_SEPARATOR} "
+        hits = [
+            row
+            for row in rows
+            if isinstance(row, dict)
+            and isinstance(row.get("name"), str)
+            and (row["name"] == code or row["name"].startswith(titled))
+        ]
+        if not hits:
+            raise SnipeITNotFoundError(f"No Snipe-IT location has the code {code!r}")
+        if len(hits) > 1:
+            ids = ", ".join(str(row.get("id")) for row in hits)
+            raise SnipeITAmbiguousLocationError(
+                f"Several Snipe-IT locations have the code {code!r} (ids {ids})"
+            )
+        return self._location_label(hits[0], value, base)
+
+    async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:
         response, base = await self._get(f"/api/v1/locations/{location_id}", self._headers)
         body = await read_json_bounded(response) if response.status_code == 200 else None
         if response.status_code == 404 or _is_error_payload(body):
@@ -142,6 +189,10 @@ class SnipeITPlugin(StoreBoundPlugin):
         payload = _as_object(
             body if body is not None else await read_json_bounded(response), repr(value)
         )
+        return self._location_label(payload, value, base)
+
+    @staticmethod
+    def _location_label(payload: dict[str, Any], value: str, base: str) -> LabelData:
         loc_id = payload.get("id")
         if loc_id is None:
             raise ValueError(f"Snipe-IT response for {value!r} is missing required field 'id'")

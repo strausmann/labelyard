@@ -17,7 +17,7 @@ Scan or type one of these on the lookup page:
 
 - an asset tag, for example `AT-0042`,
 - a numeric asset ID, for example `42`,
-- a location with the `loc:` prefix, for example `loc:17`,
+- a location with the `loc:` prefix: a numeric ID (`loc:17`) or a location code (`loc:SH-A01-D03`). The hub finds a code by name: the location is named exactly like the code, or like the code followed by ` — ` and a title,
 - or a label link the hub printed earlier (`/asset/…`, `/loc/…`).
 
 From a script, the same lookup in one step:
