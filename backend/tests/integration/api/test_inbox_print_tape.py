@@ -38,7 +38,7 @@ from app.printer_backends.exceptions import PrinterOfflineError, SnmpQueryError
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.repositories.write_lock import write_transaction
 from app.schemas.label_data import LabelData
-from app.services.errors import LookupFailedError
+from app.services.errors import AmbiguousLookupError, LookupFailedError, LookupTooBroadError
 from app.services.job_store import MemoryJobStore
 from app.services.layout_engine import LayoutEngine
 from app.services.print_queue import TooManyQueuedRunsError
@@ -417,6 +417,25 @@ async def test_fresh_with_fallback_prints_snapshot_and_flags_it(rig: Rig) -> Non
     assert job.payload["label_data"]["title"] == "Drill"  # the stored snapshot printed
     assert JobRead.model_validate(job).printed_from_snapshot is True
     assert UPSTREAM_SECRET not in response.text
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "code"),
+    [
+        (AmbiguousLookupError(UPSTREAM_SECRET), 409, "app-lookup-ambiguous"),
+        (LookupTooBroadError(UPSTREAM_SECRET), 422, "app-lookup-too-broad"),
+    ],
+)
+async def test_fresh_with_fallback_refuses_an_ambiguous_or_too_broad_reference(
+    rig: Rig, failure: Exception, status: int, code: str
+) -> None:
+    await _set_freshness(rig.hub, "fresh_with_fallback")
+    rig.hub.plugin.behaviour = failure
+    line = await _park("Drill", source_app=FAKE_APP, ref="17")
+    response = await rig.print([line])
+    assert response.status_code == status and _code(response) == code, response.text
+    assert UPSTREAM_SECRET not in response.text
+    assert rig.jobs == []  # nothing printed from the stored snapshot
 
 
 async def test_snapshot_mode_calls_no_integration(rig: Rig) -> None:

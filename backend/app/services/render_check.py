@@ -212,7 +212,7 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
         except UnknownAppError:  # before LookupFailedError: it is the subclass
             return ("integration_unknown_app", "The requested integration is not available.", None)
         except LookupRefusedError as refused:  # before LookupFailedError: it is the subclass
-            return (refused.code, refused.message, None)
+            return (refused.code, refused.message, refused.detail() or None)
         except LookupFailedError:
             return (
                 "integration_lookup_failed",

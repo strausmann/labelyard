@@ -105,9 +105,17 @@ async def test_lookup_not_found_is_per_item():
 
 @pytest.mark.asyncio
 async def test_an_ambiguous_identifier_is_its_own_per_item_error():
-    err = AmbiguousLookupError("Several locations have the code 'X' (ids 1, 2)")
+    err = AmbiguousLookupError(
+        "Several locations have the code 'X' (ids 1, 2)",
+        candidates=[{"id": 1, "name": "X"}, {"id": 2, "name": "X - Box"}],
+        total=2,
+    )
     out = await check_items(_req(_item("DUP"), _item("A1")), _FakeLookups(raises={"DUP": err}))
     assert out.results[0].error_code == "app-lookup-ambiguous"
+    assert out.results[0].error_detail == {
+        "candidates": [{"id": 1, "name": "X"}, {"id": 2, "name": "X - Box"}],
+        "total": 2,
+    }
     assert "ids 1, 2" not in (out.results[0].error_message or "")
     assert out.results[1].ok
 
