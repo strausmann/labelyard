@@ -419,3 +419,74 @@ async def test_a_line_of_another_app_without_a_code_is_unchanged() -> None:
         _line(), freshness="snapshot", lookup=FakeLookup(), deadline=BatchDeadline(30)
     )
     assert resolved.label is not None and resolved.label.qr_payload is None
+
+
+# -- a snapshot stored before the web address was set ---------------------------------------
+
+WEB = "https://kept-public.example.invalid/k"
+
+
+class _Settings:
+    def __init__(self, values: dict[str, Any]) -> None:
+        self._values = values
+
+    def get(self, key: str) -> Any:
+        return self._values.get(key, "")
+
+
+@pytest.fixture
+def web_address() -> Any:
+    from app.integrations import links
+
+    previous = links.bound_settings()
+
+    def bind(web: str) -> None:
+        links.bind_settings(
+            _Settings(
+                {
+                    "integrations.kept.url": "http://kept.internal.example.invalid",
+                    "integrations.kept.web_url": web,
+                }
+            )
+        )
+
+    yield bind
+    links.bind_settings(previous)
+
+
+@pytest.mark.parametrize("freshness", ["snapshot", "fresh_with_fallback"])
+@pytest.mark.parametrize(
+    ("item_ref", "path"),
+    [
+        ("7KQ4MZ", "/l/7KQ4MZ"),
+        ("0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10", "/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10"),
+        ("place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31", "/p/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31"),
+    ],
+)
+async def test_a_snapshot_stored_without_the_address_prints_once_it_is_set(
+    web_address: Any, freshness: str, item_ref: str, path: str
+) -> None:
+    line = _line(source_app="kept", item_ref=item_ref, snapshot=KEPT_SNAPSHOT)
+    lookup = FakeLookup()
+    lookup.behaviour = LookupFailedError("down")  # the stored snapshot is what prints
+    web_address("")
+    with pytest.raises(WebAddressRequiredError):  # the address is still unset
+        await resolve_line(line, freshness="snapshot", lookup=lookup, deadline=BatchDeadline(30))
+    web_address(WEB + "/")  # the operator sets it: the same stored line now prints
+    resolved = await resolve_line(
+        line, freshness=freshness, lookup=lookup, deadline=BatchDeadline(30)
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == WEB + path
+    assert resolved.label.primary_id == "BOX-1"  # the stored lines are untouched
+
+
+async def test_a_line_that_names_no_item_is_still_refused(web_address: Any) -> None:
+    web_address(WEB)
+    with pytest.raises(WebAddressRequiredError):
+        await resolve_line(
+            _line(source_app="kept", item_ref="not a kept id", snapshot=KEPT_SNAPSHOT),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
+        )

@@ -202,6 +202,23 @@ def printed_label(
     return label.model_copy(update={"qr_payload": payload})
 
 
+def stored_code_link(app: str, item_ref: str | None, settings: SettingsLike | None) -> str | None:
+    """The code of a stored line of an app whose code is its web address, from the CURRENT address.
+
+    A snapshot stored while no web address was set has no code. The line keeps the item's
+    reference (a short code, a thing id or ``place:<id>``), so the code is built at print time:
+    the web address as it is now plus the page of the item. ``None`` while no address is set,
+    for an app that is not in :data:`WEB_ADDRESS_ONLY_APPS` and for a reference that names no item.
+    """
+    if app != "kept" or item_ref is None or settings is None:
+        return None
+    from app.integrations.kept.codes import page_path, parse_reference
+
+    web = _web_base(app, settings)
+    ref = parse_reference(item_ref)
+    return None if not web or ref is None else web.rstrip("/") + page_path(ref)
+
+
 def printable_label(
     app: str, item_id: str, label: LabelData, settings: SettingsLike | None
 ) -> LabelData:

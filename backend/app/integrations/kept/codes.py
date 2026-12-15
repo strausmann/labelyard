@@ -102,3 +102,10 @@ def canonical_form(ref: KeptRef) -> str:
 def printed_code(code: str) -> str:
     """A short code as the label shows it: 3 + 3 around an ASCII hyphen (``7KQ-4MZ``)."""
     return f"{code[:3]}-{code[3:]}" if len(code) == 6 else code
+
+
+def page_path(ref: KeptRef) -> str:
+    """The item's page below an address: ``/l/<code>``, ``/t/<id>`` or ``/p/<id>``."""
+    if ref.kind == "code":
+        return f"/l/{ref.value}"
+    return f"/t/{ref.value}" if ref.kind == "thing" else f"/p/{ref.value}"
