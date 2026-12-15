@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 1. `CAPABILITIES` in `integrations/capabilities.py` is the one list of integrations the hub knows, in the order the web UI shows them. Each entry has four flags: `lookup`, `search`, `details`, `asn`.
 2. `LOOKUP_APPS` (the entries with `lookup`) is the list of `app` values the lookup routes accept. Paperless is in the table with `asn` only: it is not a lookup app and not a plugin.
-3. The static `Literal` types of the lookup route, the lookup schemas and `/info` stay hand-written (a `Literal` built at import time does not type-check). A guard test compares each of them, `INTEGRATIONS` in `info.py` and in the settings registry, and the keys of `RULE_SOURCES` with the table.
+3. The static `Literal` types of the lookup route, the lookup schemas and `/info` stay hand-written (a `Literal` built at import time does not type-check). A parametrised guard test compares each of them, and `INTEGRATIONS` in `info.py` and in the settings registry, with the table and names the list that drifted; separate tests check that the keys of `RULE_SOURCES` are lookup apps and that every lookup app has a plugin class whose protocols are checked.
 4. A `search` or `details` flag is true exactly when the registered plugin satisfies `SearchablePlugin` or `DetailsPlugin`; a guard test checks it per plugin.
 
 ## Context
