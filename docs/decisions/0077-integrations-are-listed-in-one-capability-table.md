@@ -38,7 +38,7 @@ The same list of app names was kept by hand in six places (route type, two schem
 
 ## Enforced by
 
-- `backend/tests/unit/integrations/test_capabilities.py::test_hardcoded_app_lists_agree_with_capabilities`, `::test_flags_match_plugin_protocols`, `::test_paperless_is_asn_only`
+- `backend/tests/unit/integrations/test_capabilities.py::test_hardcoded_app_lists_agree_with_capabilities`, `::test_rule_sources_are_lookup_apps`, `::test_every_lookup_app_has_a_plugin_class_to_check`, `::test_flags_match_plugin_protocols`, `::test_paperless_is_asn_only`
 - `backend/tests/integration/api/test_info.py`
 
 ## Revisit when
