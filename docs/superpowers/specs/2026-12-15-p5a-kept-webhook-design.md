@@ -355,15 +355,15 @@ Not in Kept 1.14.13 and therefore not built: `job: {id, index, total}`, the comp
 |---|---|
 | Print-now rule prints a single Kept label on the routed printer; add-to-cart rule parks it with name, short code, QR target and copies | yes |
 | The choice belongs to the user's rules alone | yes |
-| Shelf plus N compartments as one group of N+1 entries, split across printers | **partly**: the labels route to different printers per kind and type; the group needs `job` (Kept) |
+| Shelf plus N compartments as one group of N+1 entries, split across printers | **moved to #543**: in P5a the labels route to different printers per kind and type; the group needs `job` (Kept) |
 | Containers from Kept fill one sheet together from the cart | yes |
 | Same `Kept-Delivery` twice adds one entry | yes (and also prints once) |
 | Wrong or missing secret gets 401, nothing lands in the cart | yes |
-| Rule tester renders a preview with the template each rule picked | **partly**: per delivery (9.3), per job needs Kept |
-| A test job prints nothing; the tester simulates | yes for Test webhook (section 7); "Send as test" jobs need Kept |
+| Rule tester renders a preview with the template each rule picked | per delivery in P5a (9.3); per job entry **moved to #543** |
+| A test job prints nothing; the tester simulates | yes for Test webhook (section 7); "Send as test" jobs **moved to #543** |
 | Tests for nested contents routed per kind; a burst accepted and queued in order | yes (section 13) |
 
-So #489 cannot close with P5a (see section 19).
+Operator decision of 2026-12-15: **split**. #489 closes with P5a (receive, signature, rules, printer per label kind, Test webhook). The rows marked "moved" go to [#543](https://github.com/strausmann/labelyard/issues/543) in milestone 1.10.0, which depends on keptinventory/kept#421.
 
 ## 13. Tests and acceptance
 
@@ -492,11 +492,11 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 
 ## 19. Open questions only the operator can answer
 
-None left. Decided on 2026-12-15 and recorded as builder's calls:
+No open operator questions. Decided on 2026-12-15:
 
 - **Copies (was Q1):** Kept's number wins, the operator's choice in Kept's dialog (B2). No "at least N" field in rule decisions.
 - **Landing order (was Q2):** the P4 Kept part (Tasks 1, 18 to 20) lands as its own PR into `milestone/1.9.0` before P5a (section 18).
-- **#489 (was Q3):** still open for the maintainer: P5a leaves job grouping and per-job previews undone because Kept has not shipped them. Builder's default: move the remainder to a new issue for 1.10.0 and close #489 with P5a, with links both ways.
+- **#489 (was Q3):** split. #489 closes with P5a; job grouping and the compartment move to #543 (1.10.0, needs keptinventory/kept#421).
 
 ## 20. Maintainer approval
 
