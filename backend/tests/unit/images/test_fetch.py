@@ -119,7 +119,7 @@ async def test_dotdot_path_refused(path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["a%00b.jpg", "a%0d%0ab.jpg", "a%250ab.jpg", "a%7fb.jpg", "a%2500b.jpg"]
+    "path", ["a%00b.jpg", "a%0d%0ab.jpg", "a%250ab.jpg", "a%7fb.jpg", "a%2500b.jpg", "a%C2%85b.jpg"]
 )
 async def test_encoded_control_character_path_refused(path: str) -> None:
     exc = await refused(fetch_image(target("http://127.0.0.1:9"), path))
@@ -257,7 +257,9 @@ async def test_redirect_hop_target_is_validated_like_the_first_request(
     assert seen == ["/app/a.jpg"]  # the hop was never requested
 
 
-@pytest.mark.parametrize("location", ["/app/a%00b.jpg", "/app/a%0d%0ab.jpg", "/app/a%7fb.jpg"])
+@pytest.mark.parametrize(
+    "location", ["/app/a%00b.jpg", "/app/a%0d%0ab.jpg", "/app/a%7fb.jpg", "/app/a%C2%85b.jpg"]
+)
 async def test_redirect_hop_with_encoded_control_character_refused(location: str) -> None:
     seen: list[str] = []
     async with LoopbackHTTP(_redirecting({"/app/a.jpg": location}, seen)) as s:

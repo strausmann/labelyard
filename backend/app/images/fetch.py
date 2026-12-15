@@ -50,7 +50,7 @@ _SVG_TYPE = "image/svg+xml"
 _REDIRECT_STATUS = {301, 302, 303, 307, 308}
 _SCHEME_IN_FIRST_SEGMENT = re.compile(r"^[^/?#]*:")
 _UNSAFE_CHARS = re.compile(r"[\x00-\x20\x7f\\#]")
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # Headers the hub sets itself; a plugin's auth callable cannot override them.
 _RESERVED_HEADERS = {"host", "accept", "accept-encoding", "content-length", "connection"}
 
