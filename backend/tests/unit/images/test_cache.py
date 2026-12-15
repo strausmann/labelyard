@@ -11,6 +11,7 @@ fake plugins and a fake ``fetch_image``; the real re-encoding runs on real sampl
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
@@ -23,6 +24,7 @@ from typing import Any
 import httpx
 import pytest
 from app.images import cache as cache_module
+from app.images import encode as encode_module
 from app.images import service as service_module
 from app.images.cache import NEGATIVE_MAX, ImageCache, PurgeResult
 from app.images.errors import (
@@ -31,10 +33,11 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamStalled,
     ImageUpstreamUnreachable,
 )
 from app.images.fetch import FetchedImage, NotModified
-from app.images.service import APP_FAILING_S, REVALIDATE_AFTER_S, ImageService
+from app.images.service import APP_FAILING_S, REVALIDATE_AFTER_S, STALLS_TO_OPEN, ImageService
 from app.images.source import Generated, ImageSource, ImageTarget, UpstreamImage
 from app.integrations.registry import IntegrationNotFoundError
 from app.integrations.snipeit.plugin import SnipeITPlugin
@@ -974,10 +977,15 @@ async def test_waiting_for_the_gate_does_not_open_the_window(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "failure",
-    [ImageUpstreamUnreachable(), httpx.ConnectError("canary"), TimeoutError()],
-    ids=["unreachable", "plugin-connect-error", "timeout"],
+    [
+        ImageUpstreamUnreachable(),
+        httpx.ConnectError("canary"),
+        httpx.ConnectTimeout("canary"),
+        httpx.PoolTimeout("canary"),
+    ],
+    ids=["unreachable", "plugin-connect-error", "plugin-connect-timeout", "plugin-pool-timeout"],
 )
-async def test_an_unreachable_app_opens_the_window(
+async def test_a_connect_error_opens_the_window_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
 ) -> None:
     service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
@@ -988,26 +996,262 @@ async def test_an_unreachable_app_opens_the_window(
     assert not await _second_is_fetched(service, fetch, monkeypatch)
 
 
+class PerIdPlugin(FakeImagePlugin):
+    """Every item has its own picture path; ``stall`` names the step that fails."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.plugin_error: Exception | None = None
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        self.image_calls += 1
+        if self.plugin_error is not None:
+            raise self.plugin_error
+        return UpstreamImage(f"/pic/{identifier}.jpg")
+
+
+def _stall_in(
+    step: str, plugin: PerIdPlugin, fetch: FetchRecorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make every upstream attempt fail in the read phase, in the named step."""
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    if step == "fetch":
+        fetch.result = ImageUpstreamStalled()
+    elif step == "plugin-read-timeout":
+        plugin.plugin_error = httpx.ReadTimeout("canary")
+    elif step == "plugin-remote-protocol":
+        plugin.plugin_error = httpx.RemoteProtocolError("canary")
+    elif step == "plugin-timeout":
+        plugin.plugin_error = TimeoutError()
+    elif step == "deadline-while-asking":
+        monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.1)
+
+        async def hanging(*_a: Any, **_k: Any) -> FetchedImage:
+            fetch.calls.append({})
+            await asyncio.sleep(30)
+            return fetched()
+
+        monkeypatch.setattr(service_module, "fetch_image", hanging)
+    else:  # pragma: no cover
+        raise AssertionError(step)
+
+
+def _heal(plugin: PerIdPlugin, fetch: FetchRecorder, monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin.plugin_error = None
+    fetch.result = fetched()
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 15.0)
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+
+
+async def _fails(service: ImageService, ident: str) -> None:
+    with pytest.raises(ImageUpstreamFailed):
+        await asyncio.wait_for(service.image("fakeapp", ident, "thumb"), timeout=5)
+
+
+async def _asked(service: ImageService, plugin: PerIdPlugin, ident: str) -> bool:
+    """Was the app asked for ``ident`` (the window was shut)?"""
+    before = plugin.image_calls
+    with contextlib.suppress(ImageUpstreamFailed):
+        await asyncio.wait_for(service.image("fakeapp", ident, "thumb"), timeout=5)
+    return plugin.image_calls == before + 1
+
+
+READ_PHASE_STEPS = [
+    "fetch",
+    "plugin-read-timeout",
+    "plugin-remote-protocol",
+    "plugin-timeout",
+    "deadline-while-asking",
+]
+
+
 @pytest.mark.asyncio
-async def test_a_deadline_running_out_during_the_upstream_call_opens_the_window(
+@pytest.mark.parametrize("step", READ_PHASE_STEPS)
+async def test_a_slow_answer_for_one_item_does_not_open_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    plugin = PerIdPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in(step, plugin, fetch, monkeypatch)
+    for _ in range(STALLS_TO_OPEN + 2):  # one caller asking for one slow item, again and again
+        await _fails(service, "1")
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "2")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("step", READ_PHASE_STEPS)
+async def test_read_failures_on_three_distinct_ids_open_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    assert STALLS_TO_OPEN == 3
+    plugin = PerIdPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in(step, plugin, fetch, monkeypatch)
+    await _fails(service, "1")
+    await _fails(service, "2")
+    assert await _asked(service, plugin, "3")  # the third distinct failure: still asked
+    _heal(plugin, fetch, monkeypatch)
+    assert not await _asked(service, plugin, "4")  # ... and now the app is left alone
+
+
+@pytest.mark.asyncio
+async def test_two_distinct_read_failures_keep_the_window_shut(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    plugin = PerIdPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("fetch", plugin, fetch, monkeypatch)
+    await _fails(service, "1")
+    await _fails(service, "2")
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "3")
+
+
+@pytest.mark.asyncio
+async def test_a_success_resets_the_read_failure_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = PerIdPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("fetch", plugin, fetch, monkeypatch)
+    await _fails(service, "1")
+    await _fails(service, "2")
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "3")  # a success
+    _stall_in("fetch", plugin, fetch, monkeypatch)
+    await _fails(service, "4")
+    await _fails(service, "5")
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "6")  # 2 since the success: still shut
+
+
+@pytest.mark.asyncio
+async def test_ids_sharing_one_slow_picture_count_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Different ids (or spellings of one id) that lead to one picture: one slow picture.
+    plugin = FakeImagePlugin()  # every id answers the same path
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder(ImageUpstreamStalled())
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    for ident in ("1", "#1", "01", "x"):
+        with pytest.raises(ImageUpstreamFailed):
+            await service.image("fakeapp", ident, "thumb")
+    assert await _second_is_fetched(service, fetch, monkeypatch)
+
+
+class _CanonicalPlugin(PerIdPlugin):
+    def canonical_id(self, identifier: str) -> str | None:
+        digits = identifier.lstrip("#").lstrip("0")
+        return digits or None
+
+
+@pytest.mark.asyncio
+async def test_spellings_of_one_id_count_once_in_the_plugin_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = _CanonicalPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("plugin-read-timeout", plugin, fetch, monkeypatch)
+    for ident in ("7", "#7", "007"):
+        await _fails(service, ident)
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "8")
+
+
+@pytest.mark.asyncio
+async def test_a_purge_clears_the_read_failure_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = PerIdPlugin()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("fetch", plugin, fetch, monkeypatch)
+    await _fails(service, "1")
+    await _fails(service, "2")
+    await service.purge("fakeapp")  # the operator changed the address: count afresh
+    await _fails(service, "3")
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "4")
+
+
+@pytest.mark.asyncio
+async def test_the_count_starts_afresh_after_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = PerIdPlugin()
+    service, _cache, clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("fetch", plugin, fetch, monkeypatch)
+    for ident in ("1", "2", "3"):
+        await _fails(service, ident)  # the window opens on the third
+    clock.advance(APP_FAILING_S + 1)
+    await _fails(service, "4")  # one stall after the window: not yet a fourth
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "5")
+
+
+class _BrokenRecogniser(PerIdPlugin):
+    def canonical_id(self, identifier: str) -> str | None:
+        raise ValueError("canary")
+
+
+@pytest.mark.asyncio
+async def test_a_failing_recogniser_falls_back_to_the_raw_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = _BrokenRecogniser()
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    _stall_in("plugin-read-timeout", plugin, fetch, monkeypatch)
+    for _ in range(STALLS_TO_OPEN):
+        await _fails(service, "9")  # still answered with a fixed 502, never the ValueError
+    _heal(plugin, fetch, monkeypatch)
+    assert await _asked(service, plugin, "10")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["reencode", "cache-put"])
+async def test_a_slow_encode_does_not_open_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    # The app answered; the hub's own work after the slot and gate are given back (a thread
+    # pool full of re-encodes, the cache lock held by a purge) runs the deadline out.
+    plugin = PerIdPlugin()
+    service, cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
     monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.2)
-    calls = 0
+    release = threading.Event()
+    if where == "reencode":
+        real = encode_module.reencode
 
-    async def hanging(*_a: Any, **_k: Any) -> FetchedImage:
-        nonlocal calls
-        calls += 1
-        await asyncio.sleep(30)
-        return fetched()
+        def slow_encode(data: bytes, size: str) -> Any:
+            release.wait(2)
+            return real(data, size)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(service_module, "fetch_image", hanging)
-    with pytest.raises(ImageUpstreamFailed):
-        await asyncio.wait_for(service.image("fakeapp", "1", "thumb"), timeout=5)
-    with pytest.raises(ImageUpstreamFailed):
-        await service.image("fakeapp", "2", "thumb")
-    assert calls == 1  # the hanging app was not asked again
+        monkeypatch.setattr(service_module, "reencode", slow_encode)
+    else:
+        real_put = cache.put
+
+        def slow_put(*a: Any, **k: Any) -> None:
+            release.wait(2)
+            real_put(*a, **k)
+
+        monkeypatch.setattr(cache, "put", slow_put)
+    try:
+        for ident in ("1", "2", "3", "4"):  # more than STALLS_TO_OPEN distinct ids
+            await _fails(service, ident)
+    finally:
+        release.set()
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 15.0)
+    assert await _asked(service, plugin, "5")
 
 
 @pytest.mark.asyncio

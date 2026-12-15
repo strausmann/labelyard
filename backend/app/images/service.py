@@ -20,8 +20,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final, Literal
 
-import httpx
-
 from app.images.cache import MISSING, CachedImage, ImageCache, PurgeResult
 from app.images.encode import reencode
 from app.images.errors import (
@@ -30,9 +28,16 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamStalled,
     ImageUpstreamUnreachable,
 )
-from app.images.fetch import FetchedImage, NotModified, fetch_image
+from app.images.fetch import (
+    CONNECT_PHASE_ERRORS,
+    READ_PHASE_ERRORS,
+    FetchedImage,
+    NotModified,
+    fetch_image,
+)
 from app.images.source import Generated, UpstreamImage
 from app.integrations.registry import IntegrationNotFoundError, IntegrationRegistry
 from app.services.errors import (
@@ -54,21 +59,39 @@ IMAGE_DEADLINE_S: Final[float] = 15.0
 where the picture is, fetching it (the fetch itself has its own 10 s total)."""
 
 APP_FAILING_S: Final = 60.0
-"""After a failed check or fetch the app is not asked again for this long: stale copies are
+"""Once the app is found unreachable it is not asked again for this long: stale copies are
 served at once and a missing picture answers 502 at once, so a hanging app does not make
-every request wait for the deadline."""
+every request wait for the deadline. Only the app being unreachable opens this window,
+never one item and never the hub's own slowness (see ``_produce``)."""
+
+STALLS_TO_OPEN: Final = 3
+"""Read-phase failures (an answer that did not arrive) on this many different pictures, with
+no success in between, count as an unreachable app. One picture asked for again and again
+counts once, however often it fails."""
 
 REVALIDATE_AFTER_S: Final = 3600.0
 """A cached picture this young is served without asking the app; older ones are revalidated
 with the stored ETag (a 304 keeps the copy)."""
 
 
+_PLUGIN_STALLS: tuple[type[BaseException], ...] = (*READ_PHASE_ERRORS, TimeoutError)
+"""A plugin's own request that connected but got no answer (or its own timeout ran out)."""
+
+
 @dataclass
 class _Run:
-    """Where one picture's upstream work stands: only a deadline that runs out after the slot
-    and the gate were held says anything about the app (waiting in the queue is our own)."""
+    """Where one picture's upstream work stands.
 
-    holding: bool = False
+    ``asking`` is true only while the slot and the gate are held and the app is being asked:
+    a deadline that runs out before (waiting in the queue) or after (re-encoding, writing the
+    cache) is the hub's own time and says nothing about the app. ``key`` is what a read-phase
+    failure is counted against: the item (its canonical id) until the plugin named the
+    picture, then the picture path, so spellings of one id or ids sharing one picture count
+    once.
+    """
+
+    key: str
+    asking: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,6 +104,19 @@ class ServedImage:
     def of(cls, data: bytes, content_type: str) -> ServedImage:
         digest = hashlib.sha256(data).hexdigest()[:24]
         return cls(data, content_type, f'"{digest}"')
+
+
+def _item_key(plugin: object, identifier: str) -> str:
+    """The item as the plugin knows it: spellings of one id (``12``, ``#12``) are one item."""
+    canonical_of = getattr(plugin, "canonical_id", None)
+    if callable(canonical_of):
+        try:
+            canonical = canonical_of(identifier)
+        except Exception:  # a recogniser must never decide a request's fate
+            canonical = None
+        if isinstance(canonical, str) and canonical:
+            return f"id:{canonical}"
+    return f"id:{identifier}"
 
 
 class ImageService:
@@ -97,6 +133,7 @@ class ImageService:
         self._flights: dict[tuple[str, str, str], asyncio.Task[ServedImage]] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._failing: dict[str, float] = {}  # app -> until
+        self._stalls: dict[str, set[str]] = {}  # app -> pictures that stalled since a success
 
     def _slot(self, app: str) -> asyncio.Semaphore:
         slot = self._slots.get(app)
@@ -108,6 +145,7 @@ class ImageService:
         # The negative list belongs to the loop thread: clear it here, then do the disk work.
         self.cache.forget_missing(app)
         self._failing.pop(app, None)  # the operator changed something: ask the app again
+        self._stalls.pop(app, None)
         return await asyncio.to_thread(self.cache.purge, app)
 
     # -- the one entry point -----------------------------------------------------------
@@ -151,18 +189,24 @@ class ImageService:
                 return ServedImage.of(cached.data, cached.content_type)
         if self._failing.get(app, 0.0) > self._clock():
             return self._stale_or_raise(app, cached)  # the app is failing: do not wait for it
-        run = _Run()
+        run = _Run(key=_item_key(plugin, identifier))
+        # Every way the window can open is below: an unreachable app at once (no connection
+        # came about), a stalled answer only by count. Nothing else opens it.
         try:
             served = await BatchDeadline(IMAGE_DEADLINE_S).run(
                 self._upstream(app, identifier, size, plugin, target, base_key, cached, run)
             )
             self._failing.pop(app, None)
+            self._stalls.pop(app, None)  # the app answered: start counting afresh
             return served
         except ImageRefused as exc:
             self.cache.note_refused(app, identifier, exc.reason.value)
             raise
         except ImageUpstreamUnreachable:
             self._open_window(app)
+            return self._stale_or_raise(app, cached)
+        except ImageUpstreamStalled:
+            self._count_stall(app, run.key)
             return self._stale_or_raise(app, cached)
         except ImageUpstreamFailed:
             return self._stale_or_raise(app, cached)  # an answer about this item only
@@ -174,11 +218,14 @@ class ImageService:
             self.cache.note_missing(app, identifier)
             raise ImageNotFound from None
         except LookupDeadlineError:
-            if run.holding:  # it ran out while the app was being asked, not while queueing
-                self._open_window(app)
+            if run.asking:  # ran out while the app was being asked: a stall, counted
+                self._count_stall(app, run.key)
             return self._stale_or_raise(app, cached)
-        except (httpx.TransportError, TimeoutError):
+        except CONNECT_PHASE_ERRORS:  # the plugin's own request found no connection
             self._open_window(app)
+            return self._stale_or_raise(app, cached)
+        except _PLUGIN_STALLS:  # the plugin's answer did not arrive
+            self._count_stall(app, run.key)
             return self._stale_or_raise(app, cached)
         except Exception as exc:
             # The class name only: the text of an upstream error can carry its address.
@@ -186,7 +233,14 @@ class ImageService:
             return self._stale_or_raise(app, cached)
 
     def _open_window(self, app: str) -> None:
+        self._stalls.pop(app, None)
         self._failing[app] = self._clock() + APP_FAILING_S
+
+    def _count_stall(self, app: str, key: str) -> None:
+        stalled = self._stalls.setdefault(app, set())
+        stalled.add(key)  # never more than STALLS_TO_OPEN keys: the window then clears it
+        if len(stalled) >= STALLS_TO_OPEN:
+            self._open_window(app)
 
     @staticmethod
     def _stale_or_raise(app: str, cached: CachedImage | None) -> ServedImage:
@@ -217,7 +271,7 @@ class ImageService:
         run: _Run,
     ) -> ServedImage:
         async with self._slot(app), lookup_gate():
-            run.holding = True
+            run.asking = True
             source = await plugin.image(identifier)  # type: ignore[attr-defined]
             if source is None:
                 self.cache.note_missing(app, identifier)
@@ -227,6 +281,7 @@ class ImageService:
                 return ServedImage.of(source.png, "image/png")
             if not isinstance(source, UpstreamImage) or target is None or base_key is None:
                 raise ImageUpstreamFailed
+            run.key = f"path:{source.path}"
             try:
                 fetched = await fetch_image(
                     target,  # type: ignore[arg-type]
@@ -237,6 +292,10 @@ class ImageService:
             except ImageNotFound:
                 self.cache.note_missing(app, identifier)
                 raise
+            # The app has answered. What follows (re-encoding on the thread pool, waiting for
+            # the cache lock) is the hub's own time: a deadline there must not count. Set on
+            # the normal path only: a deadline that cancels the call above keeps it true.
+            run.asking = False
         if isinstance(fetched, NotModified):
             if cached is None:  # a 304 to a request that sent no ETag: not a picture
                 raise ImageUpstreamFailed

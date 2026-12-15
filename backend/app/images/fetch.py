@@ -28,6 +28,7 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamStalled,
     ImageUpstreamUnreachable,
 )
 from app.images.pinned import (
@@ -54,6 +55,23 @@ _UNSAFE_CHARS = re.compile(r"[\x00-\x20\x7f\\#]")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # Headers the hub sets itself; a plugin's auth callable cannot override them.
 _RESERVED_HEADERS = {"host", "accept", "accept-encoding", "content-length", "connection"}
+
+CONNECT_PHASE_ERRORS: tuple[type[httpx.TransportError], ...] = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+)
+"""The app cannot be reached at all: no connection came about (TLS handshake included)."""
+
+READ_PHASE_ERRORS: tuple[type[httpx.TransportError], ...] = (
+    httpx.ReadTimeout,
+    httpx.WriteTimeout,
+    httpx.ReadError,
+    httpx.WriteError,
+    httpx.RemoteProtocolError,
+    httpx.CloseError,
+)
+"""Connected, but this one answer did not arrive whole: one slow or broken picture can do it."""
 
 
 @dataclass(frozen=True)
@@ -150,7 +168,11 @@ async def fetch_image(
     """Fetch the picture at ``path`` below the target's base address, validated.
 
     Raises ``ImageRefused`` (own ``reason`` per layer), ``ImageNotFound`` or
-    ``ImageUpstreamFailed``; none of them carries an address, path or answer.
+    ``ImageUpstreamFailed``; none of them carries an address, path or answer. Of the latter,
+    ``ImageUpstreamUnreachable`` means no connection came about (name, connect, pool) and
+    ``ImageUpstreamStalled`` that this answer did not arrive (read, protocol, total time).
+    The total time counts as a stall even while the name is resolved: the system resolver
+    waits on the shared thread pool, so a lookup that never returns may be the hub's own queue.
     ``tls_context`` exists for the tests (a private CA); production uses the default httpx
     trust (certifi, or the file named by ``SSL_CERT_FILE``), not the operating system store.
     """
@@ -158,7 +180,7 @@ async def fetch_image(
         async with asyncio.timeout(TOTAL_TIMEOUT):
             return await _fetch(target, path, resolver, etag, last_modified, tls_context)
     except TimeoutError:
-        raise ImageUpstreamUnreachable from None
+        raise ImageUpstreamStalled from None
 
 
 async def _fetch(
@@ -209,8 +231,10 @@ async def _fetch(
                             raise ImageRefused(ImageRefusedReason.TOO_MANY_REDIRECTS)
                         continue
                     return await _accept(response, bool(etag or last_modified))
-            except httpx.TransportError:
+            except CONNECT_PHASE_ERRORS:
                 raise ImageUpstreamUnreachable from None
+            except READ_PHASE_ERRORS:
+                raise ImageUpstreamStalled from None
             except httpx.HTTPError:
                 raise ImageUpstreamFailed from None
 

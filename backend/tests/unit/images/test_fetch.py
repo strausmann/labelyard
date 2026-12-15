@@ -28,6 +28,7 @@ from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
+    ImageUpstreamStalled,
     ImageUpstreamUnreachable,
 )
 from app.images.fetch import (
@@ -777,7 +778,17 @@ async def test_an_error_status_is_a_plain_failure_not_unreachable() -> None:
     assert not isinstance(caught.value, ImageUpstreamUnreachable)
 
 
-async def test_the_total_timeout_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_an_error_status_is_not_a_stall() -> None:
+    async with LoopbackHTTP(lambda _: ServedResponse(status=500)) as s:
+        with pytest.raises(ImageUpstreamFailed) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamStalled)
+
+
+async def test_a_total_timeout_before_the_headers_is_a_stall_not_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Connected, then the app is slow with this one answer: says nothing about the app.
     monkeypatch.setattr(fetch_module, "TOTAL_TIMEOUT", 0.2)
 
     async def slow(_request: ServedRequest) -> ServedResponse:
@@ -785,5 +796,88 @@ async def test_the_total_timeout_is_unreachable(monkeypatch: pytest.MonkeyPatch)
         return ServedResponse()
 
     async with LoopbackHTTP(slow) as s:
-        with pytest.raises(ImageUpstreamUnreachable):
+        with pytest.raises(ImageUpstreamStalled) as caught:
             await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+    assert (caught.value.code, caught.value.message) == (
+        "image_upstream_failed",
+        ImageUpstreamFailed.message,
+    )
+
+
+async def _trickle() -> AsyncIterator[bytes]:
+    yield JPEG[:16]
+    while True:
+        await asyncio.sleep(0.05)
+        yield b"\x00"
+
+
+async def test_a_total_timeout_after_the_headers_is_a_stall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fetch_module, "TOTAL_TIMEOUT", 0.3)
+    handler = lambda _r: ServedResponse(  # noqa: E731
+        headers={"Content-Type": "image/jpeg"}, chunks=_trickle()
+    )
+    async with LoopbackHTTP(handler) as s:
+        with pytest.raises(ImageUpstreamStalled) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+
+
+async def _then_silence() -> AsyncIterator[bytes]:
+    yield JPEG[:16]
+    await asyncio.sleep(30)
+    yield b""
+
+
+async def test_a_read_timeout_in_the_body_is_a_stall(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch_module, "READ_TIMEOUT", 0.2)
+    handler = lambda _r: ServedResponse(  # noqa: E731
+        headers={"Content-Type": "image/jpeg"}, chunks=_then_silence()
+    )
+    async with LoopbackHTTP(handler) as s:
+        with pytest.raises(ImageUpstreamStalled) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+
+
+async def test_a_read_timeout_before_the_headers_is_a_stall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fetch_module, "READ_TIMEOUT", 0.2)
+    handler = lambda _r: ServedResponse(delay=5)  # noqa: E731
+    async with LoopbackHTTP(handler) as s:
+        with pytest.raises(ImageUpstreamStalled) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+
+
+async def _broken_off() -> AsyncIterator[bytes]:
+    yield JPEG[:16]
+
+
+async def test_a_connection_broken_off_in_the_body_is_a_stall() -> None:
+    handler = lambda _r: ServedResponse(  # noqa: E731
+        headers={"Content-Type": "image/jpeg", "Content-Length": "100000"}, chunks=_broken_off()
+    )
+    async with LoopbackHTTP(handler) as s:
+        with pytest.raises(ImageUpstreamStalled) as caught:
+            await fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg")
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)
+
+
+async def test_a_name_lookup_that_hangs_is_a_stall_not_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The system resolver runs on the shared thread pool: a lookup that never returns can be
+    # the hub's own queue as well as the network, so it is counted, never decisive alone.
+    monkeypatch.setattr(fetch_module, "TOTAL_TIMEOUT", 0.2)
+
+    async def hanging(_host: str) -> list[str]:
+        await asyncio.sleep(30)
+        return []
+
+    with pytest.raises(ImageUpstreamStalled) as caught:
+        await fetch_image(target("http://slow.example.invalid"), "a.jpg", resolver=hanging)
+    assert not isinstance(caught.value, ImageUpstreamUnreachable)

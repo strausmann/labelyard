@@ -60,11 +60,22 @@ class ImageUpstreamFailed(ImageError):  # noqa: N818
 
 
 class ImageUpstreamUnreachable(ImageUpstreamFailed):
-    """The app could not be reached at all (connect, DNS, read or total timeout).
+    """The app could not be reached at all: the name did not resolve (or resolved to nothing),
+    the connection was refused or timed out, or no connection slot was free.
 
-    Same code and text as its parent: the response does not change. The service tells the two
+    Same code and text as its parent: the response does not change. The service tells them
     apart because only an unreachable app is left alone for a while; an error answer about one
     item says nothing about the next one.
+    """
+
+
+class ImageUpstreamStalled(ImageUpstreamFailed):
+    """Reached, but this answer did not arrive: a read or write timed out or broke off, the
+    answer was malformed, or the total time ran out.
+
+    That can be one slow or broken picture as well as a hanging app, so the service only
+    counts it: failures on several different pictures in a row leave the app alone for a
+    while, one picture asked for again and again never does. Same code and text as its parent.
     """
 
 
