@@ -20,6 +20,26 @@ export async function signInWith(page: Page, key: string, { expect: outcome = "s
   else await expect(page.getByLabel("API key")).toHaveCount(0);
 }
 
+/** The names the interface shows for the integrations it knows; an unknown one is shown capitalised. */
+const APP_LABELS: Record<string, string> = { snipeit: "Snipe-IT", grocy: "Grocy", spoolman: "Spoolman", paperless: "Paperless" };
+
+/** An integration the hub offers as an item page (set up and able to look an item up). */
+export type LookupIntegration = { name: string; label: string };
+
+/**
+ * The integrations that have an item page, read from `GET /api/v1/info` (configured and with the `lookup`
+ * capability), in the hub's own order. Specs derive sidebar entries, lookup options and tiles from this list instead
+ * of counting to three, so a fourth integration (Kept, later Paperless) breaks none of them.
+ */
+export async function lookupIntegrations(page: Page): Promise<LookupIntegration[]> {
+  const response = await page.request.get(`${MAIN.url}/api/v1/info`);
+  expect(response.ok(), await response.text()).toBe(true);
+  const info = (await response.json()) as { integrations: { name: string; configured: boolean; lookup: boolean }[] };
+  return info.integrations
+    .filter((i) => i.configured && i.lookup)
+    .map(({ name }) => ({ name, label: APP_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1) }));
+}
+
 /** What `GET /__e2e/page-printer` answers: the fake's address and what it currently reports. */
 export type PagePrinterControl = { uri: string; state: Record<string, unknown> };
 

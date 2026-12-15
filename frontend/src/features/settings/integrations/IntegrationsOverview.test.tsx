@@ -5,6 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
+import { INTEGRATION_NAMES, type IntegrationApp } from "./apps";
 import { KEY_ADMIN, KEY_KEPT, mockApi, respond, settingsList } from "../../test-api";
 
 // Only `Date` is frozen (promises, timers and react-query keep running): a minute that rolls over between building
@@ -51,7 +52,10 @@ const tile = (tiles: HTMLElement, name: string) => within(tiles).getByRole("head
 describe("the integrations overview", () => {
   it("shows one tile per integration in registry order", async () => {
     const { tiles } = await open();
-    expect(within(tiles).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Snipe-IT", "Grocy", "Spoolman", "Paperless"]);
+    // One tile per row the status route answers, in its order: the list is not counted here.
+    const expected = mixed().map((r) => INTEGRATION_NAMES[r.name as IntegrationApp]);
+    expect(expected.length).toBeGreaterThanOrEqual(4);
+    expect(within(tiles).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(expected);
   });
 
   it("says each state in words", async () => {

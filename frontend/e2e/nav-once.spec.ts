@@ -3,14 +3,16 @@
 
 import type { Page } from "@playwright/test";
 import { MAIN } from "./env";
-import { expect, mainKey, signInWith, test } from "./fixtures";
+import { expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
 
 // Guards the navigation layout chosen for #341, not the fault itself. On an Android tablet (installed app, landscape)
 // the lower sidebar sections were seen drawn again below the sidebar on the item page of a spool. Headless Chromium
 // never shows that: the DOM always held one sidebar, and the "each entry once" checks below were green before the
 // change too. The layout checks (fixed box, one scroller instead of a nested one, last entry reachable) pin what was
 // changed; whether it ends the repaint on the device is confirmed there, not here.
-const SIDEBAR = ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration", "Snipe-IT", "Grocy", "Spoolman", "Settings"];
+const SIDEBAR_BEFORE = ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration"];
+// The integration entries are read from /api/v1/info in `beforeAll`.
+let SIDEBAR: string[] = [];
 const TABS = ["Overview", "Printers", "Scan", "Jobs", "Sheets"];
 const PAGES = ["/spool/7", "/", "/printers", "/jobs", "/sheets"];
 const SIZES = [
@@ -40,6 +42,7 @@ test.describe.serial("navigation layout: each entry once, one sidebar scroller (
     await page.goto("/");
     await signInWith(page, mainKey());
     await expect(page.getByRole("navigation", { name: /^(Main|Tabs)$/ }).first()).toBeVisible();
+    SIDEBAR = [...SIDEBAR_BEFORE, ...(await lookupIntegrations(page)).map((a) => a.label), "Settings"];
     // The page printer makes the item page long: the sheet preview sits under the label.
     const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
     const id = printers.find((p) => p.name === "Office page printer")!.id;

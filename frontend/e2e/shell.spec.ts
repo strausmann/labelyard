@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { BOOTSTRAP, MAIN } from "./env";
-import { bootstrapKey, expect, mainKey, signInWith, test } from "./fixtures";
+import { bootstrapKey, expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
@@ -15,7 +15,8 @@ test.describe("shell", () => {
     const sidebar = page.getByRole("navigation", { name: "Main" });
     await expect(sidebar).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Tabs" })).toBeHidden();
-    for (const name of ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration", "Snipe-IT", "Grocy", "Spoolman", "Settings"]) {
+    const apps = await lookupIntegrations(page);
+    for (const name of ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration", ...apps.map((a) => a.label), "Settings"]) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible();
     }
     // Each entry leads where its name says, not only somewhere.
@@ -105,9 +106,7 @@ test.describe("shell", () => {
         "/sheets",
         "/sheets/archive",
         "/calibration",
-        "/integrations/snipeit",
-        "/integrations/grocy",
-        "/integrations/spoolman",
+        ...(await lookupIntegrations(page)).map((a) => `/integrations/${a.name}`),
         "/settings",
         "/settings/printers",
         "/settings/integrations",

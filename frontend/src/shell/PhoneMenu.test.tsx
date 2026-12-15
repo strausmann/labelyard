@@ -8,7 +8,8 @@ import type * as Actual from "./pullToRefresh";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { noteServerVersion, resetUpdatesForTest, setVersionCheckForTest } from "../app/updates";
 import { mockApi } from "../features/test-api";
-import { renderApp, SIGNED_IN } from "../test-utils";
+import { INTEGRATION_NAMES } from "../features/settings/integrations/apps";
+import { INFO, renderApp, SIGNED_IN } from "../test-utils";
 import { navGroups } from "./features";
 import { reloadApp } from "./pullToRefresh";
 
@@ -42,12 +43,15 @@ describe("PhoneMenu", () => {
       .flatMap((g) => g.entries)
       .map((e) => e.id)
       .filter((id) => id !== "settings");
-    expect(expected).toEqual(["overview", "printers", "jobs", "sheets", "sheet-archive", "calibration", "asn", "kept"]);
     const labelOf: Record<string, string> = {
       overview: "Overview", printers: "Printers", jobs: "Jobs", sheets: "Sheets", "sheet-archive": "Sheet archive",
       calibration: "Calibration", asn: "Paperless ASN", kept: "Kept / Hangar / Grocy",
     };
-    for (const id of expected) expect(names).toContain(labelOf[id]);
+    // An entry the sidebar gains needs its label here: a missing one fails instead of being skipped.
+    for (const id of expected) {
+      expect(labelOf[id], `no label for the sidebar entry ${id}`).toBeDefined();
+      expect(names).toContain(labelOf[id]);
+    }
     expect(names).toEqual(expect.arrayContaining(["General", "Printers", "Integrations", "Print rules", "Access and keys", "Jobs", "Webhook log", "System"]));
     expect(names.filter((n) => n === "Jobs")).toHaveLength(2);
   });
@@ -65,20 +69,19 @@ describe("PhoneMenu", () => {
 
   it("configured integrations are listed, others are not", async () => {
     mockApi({});
-    await renderApp({
-      path: "/",
-      info: {
-        integrations: [
-          { name: "snipeit", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-          { name: "grocy", configured: false, searchable: false, lookup: true, search: false, details: false, asn: false },
-          { name: "spoolman", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-        ],
-      },
-    });
+    // Read from the info the page gets: the second app is switched off, a fourth without lookup (Paperless) never gets a page.
+    const integrations = [
+      ...INFO.integrations.map((i, n) => ({ ...i, configured: n !== 1 })),
+      { name: "paperless" as const, configured: true, searchable: false, lookup: false, search: false, details: false, asn: true },
+    ];
+    await renderApp({ path: "/", info: { integrations } });
     const menu = await open();
-    expect(within(menu).getByRole("link", { name: "Snipe-IT" })).toHaveAttribute("href", "/integrations/snipeit");
-    expect(within(menu).getByRole("link", { name: "Spoolman" })).toBeInTheDocument();
-    expect(within(menu).queryByRole("link", { name: "Grocy" })).toBeNull();
+    for (const i of integrations) {
+      const link = within(menu).queryByRole("link", { name: INTEGRATION_NAMES[i.name] });
+      if (i.configured && i.lookup) expect(link).toHaveAttribute("href", `/integrations/${i.name}`);
+      else expect(link, i.name).toBeNull();
+    }
+    expect(integrations.filter((i) => i.configured && i.lookup).length).toBeGreaterThanOrEqual(2);
   });
 
   it("choosing an entry navigates and closes the menu", async () => {
