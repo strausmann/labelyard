@@ -37,6 +37,7 @@ from app.images.fetch import (
     read_capped,
 )
 from app.images.source import ImageTarget
+from app.observability.client_log_quiet import install_client_log_quiet
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -223,6 +224,13 @@ async def test_third_redirect_refused() -> None:
         ("/app/a/%2e%2e/secret.jpg", ImageRefusedReason.BAD_PATH),
         ("/app/a%2f%2e%2e%2fsecret.jpg", ImageRefusedReason.BAD_PATH),
         ("/elsewhere/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),  # leaves the base path
+        # Prefix siblings of the base path are other applications behind a path router.
+        ("/application/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/app-other/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/appx", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/%61pp-other/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/%2561pp-other/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/other/../application/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
     ],
 )
 async def test_redirect_hop_target_is_validated_like_the_first_request(
@@ -232,7 +240,16 @@ async def test_redirect_hop_target_is_validated_like_the_first_request(
     async with LoopbackHTTP(_redirecting({"/app/a.jpg": location}, seen)) as s:
         exc = await refused(fetch_image(target(f"http://127.0.0.1:{s.port}/app"), "a.jpg"))
     assert exc.reason is reason
-    assert seen == ["/app/a.jpg"]
+    assert seen == ["/app/a.jpg"]  # the hop was never requested
+
+
+@pytest.mark.parametrize("location", ["/app/sub/x.jpg", "/app", "/app/", "/%61pp/x.jpg"])
+async def test_redirect_inside_the_base_path_is_followed(location: str) -> None:
+    seen: list[str] = []
+    async with LoopbackHTTP(_redirecting({"/app/a.jpg": location}, seen)) as s:
+        result = await fetch_image(target(f"http://127.0.0.1:{s.port}/app"), "a.jpg")
+    assert isinstance(result, FetchedImage)
+    assert len(seen) == 2
 
 
 async def test_redirect_without_location_is_an_upstream_failure() -> None:
@@ -277,13 +294,13 @@ async def test_loopback_allowed_when_base_is_loopback() -> None:
 
 
 async def test_rebinding_second_dns_answer_is_never_used() -> None:
-    """The name resolves to loopback first and to link-local after; only the first is used.
+    """The name resolves to one loopback address first and to another after; only the first is used.
 
-    The base is a ``*.localhost`` name, so both answers pass the policy (loopback-class base);
+    The base is a ``*.localhost`` name and both answers are loopback, so both pass the policy;
     what is proved is the connection target and the single resolution, redirect included.
     """
     seen: list[str] = []
-    resolver = FakeResolver(["127.0.0.1"], ["169.254.169.254"])
+    resolver = FakeResolver(["127.0.0.1"], ["::1"])
     async with LoopbackHTTP(_redirecting({"/a.jpg": "/b.jpg"}, seen)) as s:
         result = await fetch_image(
             target(f"http://snipe.localhost:{s.port}"), "a.jpg", resolver=resolver
@@ -291,6 +308,16 @@ async def test_rebinding_second_dns_answer_is_never_used() -> None:
     assert isinstance(result, FetchedImage)
     assert seen == ["/a.jpg", "/b.jpg"]  # both hops reached the server on the first answer
     assert resolver.calls == 1
+
+
+async def test_name_based_loopback_base_requires_every_answer_to_be_loopback() -> None:
+    async with LoopbackHTTP(only_image) as s:
+        resolver = FakeResolver(["127.0.0.1", "169.254.169.254"])
+        exc = await refused(
+            fetch_image(target(f"http://snipe.localhost:{s.port}"), "a.jpg", resolver=resolver)
+        )
+    assert exc.reason is ImageRefusedReason.PRIVATE_ADDRESS
+    assert s.requests == []
 
 
 def _self_signed(directory: Path, name: str) -> tuple[Path, Path]:
@@ -614,6 +641,7 @@ async def test_validators_of_the_answer_are_returned() -> None:
 async def test_error_text_never_contains_address_path_or_answer(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    install_client_log_quiet()  # what the app does at start; nothing else raises these levels
     path_canary = "canary-path-7f3a.jpg"
     answer_canary = "canary-answer-9c1d"
     caplog.set_level(logging.DEBUG)
@@ -664,4 +692,6 @@ async def test_error_text_never_contains_address_path_or_answer(
         assert exc.__cause__ is None
         if isinstance(exc, ImageRefused):
             assert exc.reason.value not in str(exc)  # the reason stays internal
+            assert exc.reason.value not in repr(exc)
+            assert exc.reason.value not in exc.args.__repr__()
     assert not [bad for bad in forbidden if bad in caplog.text]

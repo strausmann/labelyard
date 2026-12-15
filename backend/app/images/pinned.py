@@ -72,6 +72,18 @@ def is_forbidden_target(text: str) -> bool:
     )
 
 
+def is_loopback_target(text: str) -> bool:
+    """Whether ``text`` is a loopback address (an IPv6 form judged by the IPv4 inside)."""
+    parsed = parse_address(text)
+    if parsed is None:
+        return False
+    if isinstance(parsed, ipaddress.IPv6Address):
+        inner = _embedded_v4(parsed)
+        if inner is not None:
+            parsed = inner
+    return parsed.is_loopback
+
+
 def base_host_is_private(host: str) -> bool:
     """Whether the configured base address itself is a loopback-class target.
 
@@ -96,7 +108,12 @@ async def validated_address(host: str, *, base_host_is_private: bool, resolver: 
         answers = await resolver(host)
     if not answers:
         raise ImageUpstreamFailed
-    if not base_host_is_private and any(is_forbidden_target(a) for a in answers):
+    if not base_host_is_private:
+        if any(is_forbidden_target(a) for a in answers):
+            raise ImageRefused(ImageRefusedReason.PRIVATE_ADDRESS)
+    elif parse_address(host) is None and not all(is_loopback_target(a) for a in answers):
+        # A loopback *name* (``localhost``, ``*.localhost``) is no licence for whatever DNS
+        # answers: only an address literal in the configuration lifts the policy entirely.
         raise ImageRefused(ImageRefusedReason.PRIVATE_ADDRESS)
     return str(answers[0]).split("%", 1)[0]
 

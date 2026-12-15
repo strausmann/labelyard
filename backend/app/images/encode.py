@@ -13,6 +13,7 @@ upright.
 from __future__ import annotations
 
 import io
+import warnings
 from dataclasses import dataclass
 from typing import Literal
 
@@ -38,9 +39,14 @@ def check_dimensions(data: bytes) -> tuple[int, int]:
     its value and raises at twice of it, so the cap is compared here, before ``load()``.
     """
     try:
-        with Image.open(io.BytesIO(data)) as image:
-            width, height = image.size
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        with warnings.catch_warnings():
+            # Pillow warns above its own limit, which is higher than ours; we refuse below.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as image:
+                width, height = image.size
+    except Image.DecompressionBombError:
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS) from None
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
         raise ImageRefused(ImageRefusedReason.DECODE_FAILED) from None
     if width * height > MAX_PIXELS:
         raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)

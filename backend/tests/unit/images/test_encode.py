@@ -88,3 +88,26 @@ def test_truncated_picture_fails_at_decode_not_at_the_header() -> None:
     with pytest.raises(ImageRefused) as caught:
         reencode(broken, "thumb")
     assert caught.value.reason is ImageRefusedReason.DECODE_FAILED
+
+
+def test_decompression_bomb_error_is_the_pixel_cap_layer() -> None:
+    # 200 Mpx is above twice Pillow's own MAX_IMAGE_PIXELS, where Image.open itself raises.
+    bomb = _samples.png((20_000, 10_000), mode="1")
+    with pytest.raises(ImageRefused) as caught:
+        check_dimensions(bomb)
+    assert caught.value.reason is ImageRefusedReason.TOO_MANY_PIXELS
+    with pytest.raises(ImageRefused) as caught:
+        reencode(bomb, "thumb")
+    assert caught.value.reason is ImageRefusedReason.TOO_MANY_PIXELS
+
+
+def test_pillow_warning_between_its_cap_and_ours_is_not_emitted() -> None:
+    import warnings
+
+    big = _samples.png((12_000, 10_000), mode="1")  # 120 Mpx: Pillow would warn, we refuse
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        with pytest.raises(ImageRefused) as caught:
+            check_dimensions(big)
+    assert caught.value.reason is ImageRefusedReason.TOO_MANY_PIXELS
+    assert not [w for w in seen if issubclass(w.category, Image.DecompressionBombWarning)]

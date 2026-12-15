@@ -71,4 +71,4 @@ class ImageRefused(ImageError):  # noqa: N818
         self.reason = reason
 
     def __repr__(self) -> str:
-        return f"ImageRefused({self.reason.value})"
+        return "ImageRefused()"  # the reason is an attribute for tests, not for a log line

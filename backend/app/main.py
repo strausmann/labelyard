@@ -163,6 +163,7 @@ from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
 from app.integrations.registry import IntegrationRegistry
 from app.observability.access_log import install_access_log
+from app.observability.client_log_quiet import install_client_log_quiet
 from app.observability.log_buffer import install_log_buffer
 from app.observability.redact_query import install_query_token_redaction
 from app.page_render.pdf import register_pdf_font
@@ -712,6 +713,8 @@ def create_app() -> _LifespanManager:
     install_log_buffer()
     # #281: a print key may arrive as ?token=… (Grocy's webhook); uvicorn logs the URL.
     install_query_token_redaction()
+    # ADR 0068/0078: no upstream URL from httpx/httpcore in any log line.
+    install_client_log_quiet()
     # aiosqlite logs every statement and bound parameter at DEBUG; with the root logger at
     # DEBUG that would put device serials and key hashes into the log buffer (263-50).
     logging.getLogger("aiosqlite").setLevel(logging.INFO)

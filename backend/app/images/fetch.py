@@ -13,7 +13,7 @@ and the declared pixel size before any decoding.
 from __future__ import annotations
 
 import asyncio
-import logging
+import posixpath
 import re
 import ssl
 from collections.abc import AsyncIterator, Mapping
@@ -37,12 +37,6 @@ from app.images.pinned import (
     validated_address,
 )
 from app.images.source import ImageTarget
-
-# httpx logs ``HTTP Request: GET <full url>`` at INFO and httpcore logs host and port at DEBUG.
-# For an image fetch that is the upstream address and path in a log line (ADR 0068), whatever
-# level the deployment sets on the root logger, so these two loggers are held at WARNING.
-for _noisy in ("httpx", "httpcore"):
-    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 2
@@ -145,7 +139,8 @@ async def fetch_image(
 
     Raises ``ImageRefused`` (own ``reason`` per layer), ``ImageNotFound`` or
     ``ImageUpstreamFailed``; none of them carries an address, path or answer.
-    ``tls_context`` exists for the tests (a private CA); production uses the system trust.
+    ``tls_context`` exists for the tests (a private CA); production uses the default httpx
+    trust (certifi, or the file named by ``SSL_CERT_FILE``), not the operating system store.
     """
     try:
         async with asyncio.timeout(TOTAL_TIMEOUT):
@@ -205,6 +200,16 @@ async def _fetch(
                 raise ImageUpstreamFailed from None
 
 
+def _server_view(path: str) -> str:
+    """``path`` (without query) decoded twice and with dot segments resolved."""
+    decoded = unquote(unquote(path.split("?", 1)[0]))
+    return posixpath.normpath(decoded) if decoded else ""
+
+
+def _inside(path: str, base: str) -> bool:
+    return base in {"", "/"} or path == base or path.startswith(base + "/")
+
+
 def _next_hop(
     response: httpx.Response, current: httpx.URL, origin: tuple[str, str, int], base_path: str
 ) -> httpx.URL:
@@ -218,10 +223,12 @@ def _next_hop(
     if _origin(target) != origin or urlsplit(location).fragment:
         raise ImageRefused(ImageRefusedReason.FOREIGN_REDIRECT)
     raw_path = target.raw_path.decode("ascii", "replace")
-    relative = raw_path[len(base_path) :] if raw_path.startswith(base_path) else None
-    if relative is None:
+    # The base path confines the hop at a segment boundary, on the path as the server will
+    # read it: percent-decoded twice and with dot segments resolved. ``/app`` holds
+    # ``/app`` and ``/app/...``, never ``/application`` or ``/app-other``.
+    if not _inside(_server_view(raw_path), _server_view(base_path)):
         raise ImageRefused(ImageRefusedReason.FOREIGN_REDIRECT)
-    check_path(relative or "/")
+    check_path(raw_path)
     return target
 
 
