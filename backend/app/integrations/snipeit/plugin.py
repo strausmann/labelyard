@@ -66,7 +66,7 @@ _TITLE_SEPARATORS = "-\u2013\u2014"
 #: Page size of the code search and the most pages read for one scan (2000 rows). The search is a
 #: substring search (``SH-1`` also matches ``SH-10``), so a short code can match many rows.
 _LOCATION_PAGE_SIZE = 100
-_LOCATION_MAX_PAGES = 20
+_LOCATION_MAX_ROWS = _LOCATION_PAGE_SIZE * 20
 #: Time the code search may take; below the lookup deadline (15 s), so a slow search answers
 #: "too broad" (422) instead of the service's generic timeout (502).
 _LOCATION_SEARCH_BUDGET_S = 10.0
@@ -215,7 +215,7 @@ class SnipeITPlugin(StoreBoundPlugin):
 
         Reads the search result page by page until Snipe-IT's ``total`` is reached, so an exact
         row behind 100 near-misses is found and a duplicate behind them is not missed. When the
-        result is too large to read (:data:`_LOCATION_MAX_PAGES`) or Snipe-IT's answer is
+        result is too large to read (:data:`_LOCATION_MAX_ROWS` rows) or Snipe-IT's answer is
         inconsistent, it raises instead of guessing.
         """
         progress = _SearchProgress()
@@ -247,12 +247,12 @@ class SnipeITPlugin(StoreBoundPlugin):
         named = re.compile(rf"{re.escape(code)}(?:\s+[{_TITLE_SEPARATORS}]\s+.*)?", re.IGNORECASE)
         hits: list[dict[str, Any]] = []
         base = ""
-        for page in range(_LOCATION_MAX_PAGES):
-            offset = page * _LOCATION_PAGE_SIZE
+        step = _LOCATION_PAGE_SIZE  # rows asked per page; Snipe-IT may clamp it (MAX_RESULTS)
+        offset = 0
+        while offset < _LOCATION_MAX_ROWS:
             # ``code`` is safe in a query string: _ASSET_TAG (the gate) allows no ``& = # ? %``.
             response, base = await self._get(
-                f"/api/v1/locations?search={code}&limit={_LOCATION_PAGE_SIZE}&offset={offset}",
-                self._headers,
+                f"/api/v1/locations?search={code}&limit={step}&offset={offset}", self._headers
             )
             # 401/403/5xx surface as httpx.HTTPStatusError, like every other Snipe-IT lookup.
             response.raise_for_status()
@@ -266,28 +266,33 @@ class SnipeITPlugin(StoreBoundPlugin):
             rows = answer.get("rows")
             if not isinstance(rows, list):
                 raise ValueError(_incomplete(value))
-            hits += [
-                row
-                for row in rows
-                if isinstance(row, dict)
-                and isinstance(row.get("name"), str)
-                and named.fullmatch(row["name"].strip())
-            ]
+            for row in rows:
+                # A location's name is mandatory in Snipe-IT: a row without one is a broken answer,
+                # not a row to skip.
+                if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+                    raise ValueError(_incomplete(value))
+                if named.fullmatch(row["name"].strip()):
+                    hits.append(row)
             total = answer.get("total")
-            if not isinstance(total, int) or isinstance(total, bool):
-                if len(rows) < _LOCATION_PAGE_SIZE:
-                    break
-            elif offset + len(rows) >= total:
-                break
-            elif total > _LOCATION_MAX_PAGES * _LOCATION_PAGE_SIZE:
-                # Announced up front: more than the hub reads, so do not read any further.
-                raise SnipeITLocationSearchTruncatedError(_too_many(code))
-            elif len(rows) < _LOCATION_PAGE_SIZE:
-                # A short page before the announced total: Snipe-IT cut the answer off.
-                raise ValueError(_incomplete(value))
-        else:
-            raise SnipeITLocationSearchTruncatedError(_too_many(code))
-        return hits, base
+            if isinstance(total, int) and not isinstance(total, bool):
+                if offset + len(rows) >= total:
+                    return hits, base
+                if total > _LOCATION_MAX_ROWS:
+                    # Announced up front: more than the hub reads, so do not read any further.
+                    raise SnipeITLocationSearchTruncatedError(_too_many(code))
+                if offset == 0 and 0 < len(rows) < step:
+                    step = len(rows)  # Snipe-IT clamped the limit: its page size is the step
+                if len(rows) < step:
+                    # A short page before the announced total: Snipe-IT cut the answer off.
+                    raise ValueError(_incomplete(value))
+            elif offset == 0 and 0 < len(rows) < step:
+                # No total to tell a clamped limit from the end: read on with the clamped step; an
+                # empty or short page then ends the search.
+                step = len(rows)
+            elif len(rows) < step:
+                return hits, base
+            offset += step
+        raise SnipeITLocationSearchTruncatedError(_too_many(code))
 
     async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:
         response, base = await self._get(f"/api/v1/locations/{location_id}", self._headers)

@@ -613,8 +613,7 @@ async def test_lookup_location_code_ambiguity_carries_validated_candidates_and_t
     rows.insert(
         2, {"id": "<script>", "name": "SH-1"}
     )  # an id that is no integer: counted, not listed
-    rows.insert(3, {"id": 99, "name": 5})  # a name that is no string: never a match
-    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 14, "rows": rows}))
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 13, "rows": rows}))
     with pytest.raises(SnipeITAmbiguousLocationError) as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
 
@@ -689,10 +688,76 @@ async def test_lookup_location_code_a_malformed_first_page_is_an_upstream_failur
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lookup_location_code_rows_that_are_no_objects_are_no_match() -> None:
-    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"rows": ["x"]}))
-    with pytest.raises(SnipeITNotFoundError, match="has the code 'SH-1'"):
+@pytest.mark.parametrize("bad_row", ["x", None, {"id": 3}, {"id": 3, "name": 5}])
+async def test_lookup_location_code_a_row_without_a_string_name_is_an_upstream_failure(
+    bad_row: object,
+) -> None:
+    """A location's name is mandatory in Snipe-IT: a row without one is a broken answer."""
+    rows = [_row(7, "SH-1"), bad_row]
+    respx.get(_SEARCH).mock(return_value=httpx.Response(200, json={"total": 2, "rows": rows}))
+    with pytest.raises(ValueError, match="incomplete") as caught:
         await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert not isinstance(caught.value, SnipeITNotFoundError)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_a_bad_row_on_a_later_page_is_an_upstream_failure() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["offset"] == "0":
+            rows = [_row(1000 + i, f"SH-1{i}") for i in range(100)]
+            return httpx.Response(200, json={"total": 101, "rows": rows})
+        return httpx.Response(200, json={"total": 101, "rows": [{"id": 5}]})
+
+    respx.get(_SEARCH).mock(side_effect=answer)
+    with pytest.raises(ValueError, match="incomplete"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_pages_by_the_size_snipe_it_clamps_the_limit_to() -> None:
+    """MAX_RESULTS clamps ``limit``: the step follows the first page, the match is on page 3."""
+    names = [*_fillers(100), (7, "SH-1"), *_fillers(10)]  # 111 rows
+    seen: list[tuple[str, str]] = []
+
+    def clamped(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        seen.append((request.url.params["offset"], request.url.params["limit"]))
+        page = [_row(i, n) for i, n in names[offset : offset + 50]]  # never more than 50
+        return httpx.Response(200, json={"total": len(names), "rows": page})
+
+    respx.get(_SEARCH).mock(side_effect=clamped)
+    data = await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert data.primary_id == "loc:7"
+    assert seen == [("0", "100"), ("50", "50"), ("100", "50")]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_a_page_shorter_than_the_clamped_step_is_incomplete() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        count = 50 if offset == 0 else 30  # step 50, then a page of 30 before total 150
+        return httpx.Response(
+            200, json={"total": 150, "rows": [_row(offset + i, f"SH-1{i}") for i in range(count)]}
+        )
+
+    respx.get(_SEARCH).mock(side_effect=answer)
+    with pytest.raises(ValueError, match="incomplete"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lookup_location_code_the_row_cap_holds_with_a_clamped_step() -> None:
+    def endless(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"rows": [_row(i, f"SH-1{i}") for i in range(50)]})
+
+    route = respx.get(_SEARCH).mock(side_effect=endless)
+    with pytest.raises(SnipeITLocationSearchTruncatedError, match="too many"):
+        await bound(SnipeITPlugin).lookup("loc:SH-1")
+    assert route.call_count == 40  # 2000 rows in steps of 50
 
 
 @pytest.mark.asyncio
