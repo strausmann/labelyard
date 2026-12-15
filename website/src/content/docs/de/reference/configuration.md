@@ -43,6 +43,12 @@ Einmalschlüssel (mindestens 32 Zeichen), mit dem du dich anmeldest, solange es 
 
 Geheim: wird nie protokolliert oder angezeigt.
 
+### `LABELYARD_IMAGE_CACHE_DIR`
+
+Standard: `/data/image-cache`
+
+Verzeichnis der zwischengespeicherten [Bilder der Integrationen](/de/admin/image-cache/). Es muss für den Benutzer beschreibbar sein, unter dem der Hub läuft; der Standard liegt im Volume `/data`. Ohne Schreibrecht werden Bilder trotzdem gezeigt, nur nicht behalten.
+
 ### `LABELYARD_WEB_DIST_DIR`
 
 Standard: `/opt/app/web`

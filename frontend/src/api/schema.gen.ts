@@ -956,6 +956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/{app}/image-cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Drop an integration's cached pictures
+         * @description Removes every cached picture of one integration (they are fetched again when needed).  Needs admin scope.  Changing the integration's address or token does this on its own; this is for an operator who wants the space or a fresh start.
+         */
+        delete: operations["purge_image_cache_api_v1_lookup__app__image_cache_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup/{app}/{entity_id}": {
         parameters: {
             query?: never;
@@ -968,6 +988,26 @@ export interface paths {
          * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
          */
         get: operations["lookup_api_v1_lookup__app___entity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/{app}/{entity_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of an integration item
+         * @description The item's picture as bytes the hub produced itself (WebP, or PNG when it has transparency or is drawn by the hub), 160 px (`thumb`) or 640 px (`detail`) on the long edge.  The app's address and token never reach the browser.  An item without a picture answers 404 `item_image_not_found` (the UI shows its placeholder); a picture the hub refuses to pass on answers 502 `image_refused`, an app that does not answer 502 `image_upstream_failed`; all with fixed texts.  Needs read scope.
+         */
+        get: operations["item_image_api_v1_lookup__app___entity_id__image_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4461,6 +4501,13 @@ export interface components {
              * @enum {string}
              */
             resolution: "same_device" | "replaced";
+        };
+        /** ImageCachePurge */
+        ImageCachePurge: {
+            /** Failed */
+            failed: number;
+            /** Removed */
+            removed: number;
         };
         /** ImportResponse */
         ImportResponse: {
@@ -11914,6 +11961,42 @@ export interface operations {
             };
         };
     };
+    purge_image_cache_api_v1_lookup__app__image_cache_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageCachePurge"];
+                };
+            };
+            /** @description Unknown integration. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of the cache could not be removed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lookup_api_v1_lookup__app___entity_id__get: {
         parameters: {
             query?: never;
@@ -11943,6 +12026,54 @@ export interface operations {
                 content?: never;
             };
             /** @description The integration failed or its upstream could not be reached. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    item_image_api_v1_lookup__app___entity_id__image_get: {
+        parameters: {
+            query?: {
+                /** @description Long edge: 160 or 640 px */
+                size?: "thumb" | "detail";
+            };
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman";
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                    "image/webp": unknown;
+                };
+            };
+            /** @description The item has no picture (`item_image_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown integration or size. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The picture was refused or could not be fetched. */
             502: {
                 headers: {
                     [name: string]: unknown;

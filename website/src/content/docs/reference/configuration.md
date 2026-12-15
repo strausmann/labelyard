@@ -43,6 +43,12 @@ One-time key (32 characters or more) that signs you in while no admin key exists
 
 Secret: never logged or shown.
 
+### `LABELYARD_IMAGE_CACHE_DIR`
+
+Default: `/data/image-cache`
+
+Directory of the cached [integration pictures](/admin/image-cache/). It must be writable by the user the hub runs as; the default lies in the `/data` volume. Without write access pictures are still shown, only not kept.
+
 ### `LABELYARD_WEB_DIST_DIR`
 
 Default: `/opt/app/web`

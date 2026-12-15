@@ -42,7 +42,7 @@ Search hits and the item page need a picture to tell similar items apart. The pi
 
 - `backend/tests/unit/images/test_fetch.py` (path, redirect, address, pinned connection, environment proxy, size, type, magic, SVG, pixel cap, fixed texts), run against a real loopback server
 - `backend/tests/unit/images/test_pinned.py`, `backend/tests/unit/images/test_encode.py`
-- The cache and route tests of Task 3 of the P4 plan (the cache, the headers, the scope)
+- `backend/tests/unit/images/test_cache.py` (the cache: hashed names, base-key binding, budget, share, TTL, negative answer, single flight, parallel bound, gate slot and deadline, purge on a changed address or token) and `backend/tests/integration/api/test_lookup_image.py` (scope, headers, fixed texts, work bounds, one request per image)
 
 ## Revisit when
 

@@ -4060,6 +4060,24 @@
         "title": "IdentityResolve",
         "type": "object"
       },
+      "ImageCachePurge": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed",
+          "failed"
+        ],
+        "title": "ImageCachePurge",
+        "type": "object"
+      },
       "ImportResponse": {
         "properties": {
           "key": {
@@ -19412,6 +19430,55 @@
         ]
       }
     },
+    "/api/v1/lookup/{app}/image-cache": {
+      "delete": {
+        "description": "Removes every cached picture of one integration (they are fetched again when needed).  Needs admin scope.  Changing the integration's address or token does this on its own; this is for an operator who wants the space or a fresh start.",
+        "operationId": "purge_image_cache_api_v1_lookup__app__image_cache_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageCachePurge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Unknown integration."
+          },
+          "500": {
+            "description": "Part of the cache could not be removed."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Drop an integration's cached pictures",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
     "/api/v1/lookup/{app}/{entity_id}": {
       "get": {
         "description": "Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.",
@@ -19466,6 +19533,81 @@
           }
         ],
         "summary": "Resolve an integration entity",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/{app}/{entity_id}/image": {
+      "get": {
+        "description": "The item's picture as bytes the hub produced itself (WebP, or PNG when it has transparency or is drawn by the hub), 160 px (`thumb`) or 640 px (`detail`) on the long edge.  The app's address and token never reach the browser.  An item without a picture answers 404 `item_image_not_found` (the UI shows its placeholder); a picture the hub refuses to pass on answers 502 `image_refused`, an app that does not answer 502 `image_upstream_failed`; all with fixed texts.  Needs read scope.",
+        "operationId": "item_image_api_v1_lookup__app___entity_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Long edge: 160 or 640 px",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": "thumb",
+              "description": "Long edge: 160 or 640 px",
+              "enum": [
+                "thumb",
+                "detail"
+              ],
+              "title": "Size",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/webp": {}
+            },
+            "description": "The picture."
+          },
+          "404": {
+            "description": "The item has no picture (`item_image_not_found`)."
+          },
+          "422": {
+            "description": "Unknown integration or size."
+          },
+          "502": {
+            "description": "The picture was refused or could not be fetched."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "The picture of an integration item",
         "tags": [
           "lookup"
         ]

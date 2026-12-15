@@ -1,0 +1,525 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The image cache and the image service around it (ADR 0078, spec 7).
+
+The cache is exercised on a real temporary directory with an injected clock, so the time
+to live and the ten-minute negative answer need no sleeping. The service is exercised with
+fake plugins and a fake ``fetch_image``; the real re-encoding runs on real sample pictures.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import re
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from app.images import service as service_module
+from app.images.cache import ImageCache, PurgeResult
+from app.images.errors import ImageNotFound, ImageUpstreamFailed
+from app.images.fetch import FetchedImage, NotModified
+from app.images.service import REVALIDATE_AFTER_S, ImageService
+from app.images.source import Generated, ImageSource, ImageTarget, UpstreamImage
+from app.integrations.snipeit.plugin import SnipeITPlugin
+from app.services import lookup_gate
+
+from tests.unit.images import _samples
+from tests.unit.integrations._bound import bound
+
+JPEG = _samples.jpeg()
+DAY = 86_400.0
+CANARY_ADDRESS = "https://canary-app.example.invalid"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def make_cache(
+    root: Path,
+    clock: Clock,
+    *,
+    budget: int = 1_000_000,
+    ttl: float = 7 * DAY,
+    share: int = 100,
+) -> ImageCache:
+    return ImageCache(root, budget_bytes=budget, ttl=ttl, share_percent=share, clock=clock)
+
+
+def put(cache: ImageCache, app: str, ident: str, *, size: int = 1000, key: str = "k1") -> None:
+    cache.put(app, ident, "thumb", b"x" * size, "image/webp", None, key)
+
+
+# --- the cache itself ---------------------------------------------------------------
+
+
+def test_id_is_hashed_in_file_name(tmp_path: Path) -> None:
+    root = tmp_path / "cache"
+    cache = make_cache(root, Clock())
+    put(cache, "snipeit", "../../etc/x")
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    assert files, "nothing was stored"
+    pattern = re.compile(r"^[0-9a-f]{32}-thumb\.(webp|json)$")
+    assert all(pattern.match(p.name) for p in files), [p.name for p in files]
+    expected = hashlib.sha256(b"../../etc/x").hexdigest()[:32]
+    assert all(p.name.startswith(expected) for p in files)
+    # nothing was formed outside the cache root
+    assert {p.name for p in tmp_path.iterdir()} == {"cache"}
+    assert all(root in p.parents for p in files)
+
+
+def test_entry_stored_under_another_base_key_is_not_served_before_the_purge_runs(
+    tmp_path: Path,
+) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "1", key="address-a")
+    assert cache.get("snipeit", "1", "thumb", "address-a") is not None
+    assert cache.get("snipeit", "1", "thumb", "address-b") is None
+    # the file is still there: only the scheduled purge reclaims the space
+    assert any((tmp_path / "c" / "snipeit").iterdir())
+
+
+def test_budget_eviction_is_lru(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock, budget=2_600)
+    put(cache, "snipeit", "a")
+    clock.advance(1)
+    put(cache, "snipeit", "b")
+    clock.advance(1)
+    assert cache.get("snipeit", "a", "thumb", "k1") is not None  # a is now the newest use
+    clock.advance(1)
+    put(cache, "snipeit", "c")  # three do not fit: the least recently used one (b) goes
+    assert cache.get("snipeit", "a", "thumb", "k1") is not None
+    assert cache.get("snipeit", "b", "thumb", "k1") is None
+    assert cache.get("snipeit", "c", "thumb", "k1") is not None
+
+
+def test_per_integration_share_caps_one_integration(tmp_path: Path) -> None:
+    clock = Clock()
+    # budget 100 kB, share 10 %: one integration may hold about 10 kB
+    cache = make_cache(tmp_path / "c", clock, budget=100_000, share=10)
+    for n in range(3):
+        put(cache, "grocy", f"g{n}")
+        clock.advance(1)
+    for n in range(20):
+        put(cache, "snipeit", f"s{n}")
+        clock.advance(1)
+    snipeit = list((tmp_path / "c" / "snipeit").glob("*.webp"))
+    assert 0 < len(snipeit) < 20
+    assert sum(p.stat().st_size for p in snipeit) <= 10_000
+    assert all(cache.get("grocy", f"g{n}", "thumb", "k1") is not None for n in range(3))
+    # the whole budget was never the limit here
+    total = sum(p.stat().st_size for p in (tmp_path / "c").rglob("*.webp"))
+    assert total < 100_000
+
+
+def test_ttl_expires_untouched_entry(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock, ttl=7 * DAY)
+    put(cache, "snipeit", "1")
+    clock.advance(7 * DAY - 10)
+    assert cache.get("snipeit", "1", "thumb", "k1") is not None  # touched: the clock restarts
+    clock.advance(7 * DAY - 10)
+    assert cache.get("snipeit", "1", "thumb", "k1") is not None
+    clock.advance(7 * DAY + 10)  # untouched for longer than the ttl
+    assert cache.get("snipeit", "1", "thumb", "k1") is None
+    assert not list((tmp_path / "c" / "snipeit").glob("*.webp"))
+
+
+def test_negative_answer_is_remembered_for_ten_minutes(tmp_path: Path) -> None:
+    clock = Clock()
+    cache = make_cache(tmp_path / "c", clock)
+    assert not cache.is_missing("snipeit", "1")
+    cache.note_missing("snipeit", "1")
+    clock.advance(599)
+    assert cache.is_missing("snipeit", "1")
+    clock.advance(2)
+    assert not cache.is_missing("snipeit", "1")
+
+
+def test_cache_dir_is_created_and_writable_by_the_service_user(tmp_path: Path) -> None:
+    root = tmp_path / "data" / "image-cache"
+    cache = make_cache(root, Clock())
+    cache.ensure_root()
+    assert root.is_dir()
+    assert (root.stat().st_mode & 0o777) == 0o700
+    assert os.access(root, os.W_OK)
+    put(cache, "snipeit", "1")
+    assert cache.get("snipeit", "1", "thumb", "k1") is not None
+
+
+def test_purge_removes_one_integration_only(tmp_path: Path) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "1")
+    put(cache, "grocy", "1")
+    result = cache.purge("snipeit")
+    assert result == PurgeResult(removed=2, failed=0)  # data file and its metadata
+    assert cache.get("snipeit", "1", "thumb", "k1") is None
+    assert cache.get("grocy", "1", "thumb", "k1") is not None
+
+
+def test_purge_disk_error_is_reported_and_leaves_other_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "stubborn")
+    put(cache, "snipeit", "gone")
+    put(cache, "grocy", "other")
+    stubborn = hashlib.sha256(b"stubborn").hexdigest()[:32]
+    real_unlink = Path.unlink
+
+    def failing_unlink(self: Path, *args: Any, **kwargs: Any) -> None:
+        if self.name.startswith(stubborn) and self.suffix == ".webp":
+            raise OSError("disk is gone: /secret/path")
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", failing_unlink)
+    with caplog.at_level(logging.DEBUG):
+        result = cache.purge("snipeit")
+    assert result.failed == 1
+    assert result.removed == 3
+    assert (tmp_path / "c" / "snipeit" / f"{stubborn}-thumb.webp").exists()
+    assert cache.get("grocy", "other", "thumb", "k1") is not None
+    assert "/secret/path" not in caplog.text and "disk is gone" not in caplog.text
+
+
+# --- the service --------------------------------------------------------------------
+
+
+class FakeImagePlugin:
+    """A plugin with a picture on an upstream path and a fetch target."""
+
+    name = "fakeapp"
+    display_name = "Fake App"
+
+    def __init__(self, source: ImageSource | None = None, *, base_key: str = "k1") -> None:
+        self.source = UpstreamImage("/pic/1.jpg") if source is None else source
+        self.base_key = base_key
+        self.image_calls = 0
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        self.image_calls += 1
+        return self.source
+
+    def image_target(self) -> ImageTarget:
+        return ImageTarget(CANARY_ADDRESS, self.base_key, lambda: {"X-Token": "canary-token"})
+
+
+class GeneratedPlugin:
+    """Like Spoolman: it draws its picture and has no fetch target."""
+
+    name = "drawn"
+    display_name = "Drawn"
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        return Generated(b"\x89PNG\r\n\x1a\n-generated")
+
+
+class NoImagePlugin:
+    name = "plain"
+    display_name = "Plain"
+
+
+def fetched(etag: str | None = "u1") -> FetchedImage:
+    return FetchedImage(data=JPEG, content_type="image/jpeg", etag=etag, last_modified=None)
+
+
+def make_service(
+    tmp_path: Path, plugin: Any, clock: Clock | None = None
+) -> tuple[ImageService, ImageCache, Clock]:
+    clock = clock or Clock()
+    cache = make_cache(tmp_path / "c", clock)
+    service = ImageService(cache, get_plugin=lambda _name: plugin)
+    return service, cache, clock
+
+
+class FetchRecorder:
+    def __init__(self, result: Any = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.result = fetched() if result is None else result
+
+    async def __call__(self, target: ImageTarget, path: str, **kwargs: Any) -> Any:
+        self.calls.append({"path": path, **kwargs})
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+@pytest.mark.asyncio
+async def test_second_request_served_from_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    first = await service.image("fakeapp", "1", "thumb")
+    second = await service.image("fakeapp", "1", "thumb")
+    assert len(fetch.calls) == 1
+    assert first.data == second.data
+    assert first.content_type == "image/webp"  # the hub's own bytes, not the upstream's type
+    assert first.etag == second.etag
+
+
+@pytest.mark.asyncio
+async def test_etag_revalidation_304_keeps_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, clock = make_service(tmp_path, FakeImagePlugin())
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    first = await service.image("fakeapp", "1", "thumb")
+    clock.advance(REVALIDATE_AFTER_S + 1)
+    fetch.result = NotModified()
+    second = await service.image("fakeapp", "1", "thumb")
+    assert [c.get("etag") for c in fetch.calls] == [None, "u1"]
+    assert second.data == first.data
+    await service.image("fakeapp", "1", "thumb")
+    assert len(fetch.calls) == 2  # the 304 made the copy fresh again
+
+
+@pytest.mark.asyncio
+async def test_none_target_never_triggers_a_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def must_not_fetch(*_a: Any, **_k: Any) -> Any:
+        pytest.fail("a plugin without a fetch target must never cause a fetch")
+
+    monkeypatch.setattr(service_module, "fetch_image", must_not_fetch)
+    service, _cache, _clock = make_service(tmp_path, GeneratedPlugin())
+    served = await service.image("drawn", "7", "detail")
+    assert served.content_type == "image/png"
+    assert served.data == b"\x89PNG\r\n\x1a\n-generated"  # served as drawn, not re-encoded
+
+
+@pytest.mark.asyncio
+async def test_plugin_without_image_is_404(tmp_path: Path) -> None:
+    service, _cache, _clock = make_service(tmp_path, NoImagePlugin())
+    with pytest.raises(ImageNotFound):
+        await service.image("plain", "1", "thumb")
+
+
+@pytest.mark.asyncio
+async def test_negative_answer_cached_ten_minutes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = FakeImagePlugin()
+    plugin.image = _none_image(plugin)  # type: ignore[method-assign,assignment]
+    service, _cache, clock = make_service(tmp_path, plugin)
+    monkeypatch.setattr(service_module, "fetch_image", FetchRecorder())
+    for _ in range(2):
+        with pytest.raises(ImageNotFound):
+            await service.image("fakeapp", "1", "thumb")
+    assert plugin.image_calls == 1
+    clock.advance(601)
+    with pytest.raises(ImageNotFound):
+        await service.image("fakeapp", "1", "thumb")
+    assert plugin.image_calls == 2
+
+
+def _none_image(plugin: FakeImagePlugin) -> Callable[[str], Awaitable[None]]:
+    async def image(identifier: str) -> None:
+        plugin.image_calls += 1
+
+    return image
+
+
+@pytest.mark.asyncio
+async def test_single_flight_one_upstream_call_for_ten_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    release = asyncio.Event()
+    calls = 0
+
+    async def slow_fetch(*_a: Any, **_k: Any) -> FetchedImage:
+        nonlocal calls
+        calls += 1
+        await release.wait()
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", slow_fetch)
+    tasks = [asyncio.create_task(service.image("fakeapp", "1", "thumb")) for _ in range(10)]
+    await asyncio.sleep(0.05)
+    release.set()
+    results = await asyncio.gather(*tasks)
+    assert calls == 1
+    assert len({r.data for r in results}) == 1
+
+
+@pytest.mark.asyncio
+async def test_parallel_upstream_fetches_bounded_to_four_per_integration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    release = asyncio.Event()
+    running = peak = 0
+
+    async def slow_fetch(*_a: Any, **_k: Any) -> FetchedImage:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await release.wait()
+        running -= 1
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", slow_fetch)
+    tasks = [asyncio.create_task(service.image("fakeapp", str(n), "thumb")) for n in range(8)]
+    await asyncio.sleep(0.1)
+    assert peak == 4
+    release.set()
+    await asyncio.gather(*tasks)
+    assert peak == 4
+
+
+@pytest.mark.asyncio
+async def test_each_upstream_fetch_takes_a_gate_slot_and_one_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    gate = lookup_gate.lookup_gate()
+    seen_free: list[int] = []
+
+    async def watching_fetch(*_a: Any, **_k: Any) -> FetchedImage:
+        seen_free.append(gate._value)
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", watching_fetch)
+    before = gate._value
+    await service.image("fakeapp", "1", "thumb")
+    assert seen_free == [before - 1], "the fetch ran without holding a lookup_gate slot"
+    assert gate._value == before  # and the slot was given back
+
+    # one deadline: a fetch that never returns ends as a fixed upstream failure
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.2)
+
+    async def hanging_fetch(*_a: Any, **_k: Any) -> FetchedImage:
+        await asyncio.sleep(30)
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", hanging_fetch)
+    with pytest.raises(ImageUpstreamFailed):
+        await asyncio.wait_for(service.image("fakeapp", "2", "thumb"), timeout=5)
+    assert gate._value == before
+
+
+@pytest.mark.asyncio
+async def test_cache_write_failure_still_serves_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    service, cache, _clock = make_service(tmp_path, FakeImagePlugin())
+    monkeypatch.setattr(service_module, "fetch_image", FetchRecorder())
+
+    def disk_full(*_a: Any, **_k: Any) -> None:
+        raise OSError(28, "No space left on device: /canary/path")
+
+    monkeypatch.setattr(cache, "put", disk_full)
+    with caplog.at_level(logging.DEBUG):
+        served = await service.image("fakeapp", "1", "thumb")
+    assert served.content_type == "image/webp"
+    assert served.data
+    assert "/canary/path" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_changed_address_makes_the_old_entry_unreachable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = FakeImagePlugin(base_key="address-a")
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    await service.image("fakeapp", "1", "thumb")
+    plugin.base_key = "address-b"
+    await service.image("fakeapp", "1", "thumb")
+    assert len(fetch.calls) == 2
+
+
+# --- the settings hook ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_settings_hook_schedules_purge_without_blocking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.integrations import live_config
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    purged: list[str] = []
+
+    async def purge(app: str) -> None:
+        started.set()
+        await release.wait()
+        purged.append(app)
+
+    previous = live_config.bind_image_purge(purge)
+    try:
+        plugin = bound(SnipeITPlugin)
+        plugin._on_settings_changed({"integrations.snipeit.url"})  # sync: must return at once
+        assert purged == []  # not awaited inline
+        await asyncio.wait_for(started.wait(), timeout=2)
+        release.set()
+        await asyncio.gather(*list(plugin._closing))
+    finally:
+        live_config.bind_image_purge(previous)
+    assert purged == ["snipeit"]
+
+
+async def _changed(tmp_path: Path, changed: str) -> tuple[ImageCache, int]:
+    """Change ``changed`` on a bound Snipe-IT plugin; how many purges were scheduled."""
+    from app.integrations import live_config
+
+    cache = make_cache(tmp_path / "c", Clock())
+    put(cache, "snipeit", "1")
+    put(cache, "grocy", "1")
+    scheduled = 0
+
+    async def purge(app: str) -> None:
+        nonlocal scheduled
+        scheduled += 1
+        await asyncio.to_thread(cache.purge, app)
+
+    previous = live_config.bind_image_purge(purge)
+    try:
+        plugin = bound(SnipeITPlugin)
+        plugin._on_settings_changed({changed})
+        await asyncio.gather(*list(plugin._closing))
+    finally:
+        live_config.bind_image_purge(previous)
+    return cache, scheduled
+
+
+@pytest.mark.asyncio
+async def test_cache_cleared_when_base_address_changes(tmp_path: Path) -> None:
+    cache, scheduled = await _changed(tmp_path, "integrations.snipeit.url")
+    assert scheduled == 1
+    assert not list((tmp_path / "c" / "snipeit").glob("*"))
+    assert cache.get("grocy", "1", "thumb", "k1") is not None  # another integration is untouched
+
+
+@pytest.mark.asyncio
+async def test_cache_cleared_when_token_changes(tmp_path: Path) -> None:
+    cache, scheduled = await _changed(tmp_path, "integrations.snipeit.api_key")
+    assert scheduled == 1
+    assert not list((tmp_path / "c" / "snipeit").glob("*"))
+    assert cache.get("grocy", "1", "thumb", "k1") is not None
+
+
+@pytest.mark.asyncio
+async def test_an_unrelated_setting_keeps_the_cache(tmp_path: Path) -> None:
+    cache, scheduled = await _changed(tmp_path, "integrations.snipeit.timeout")
+    assert scheduled == 0
+    assert cache.get("snipeit", "1", "thumb", "k1") is not None

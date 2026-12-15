@@ -221,6 +221,10 @@ class Settings(BaseSettings):
     together (#405); an item not looked up by then fails with ``lookup-timeout``. At most 300
     (the settings store's bound for numbers); ``inf`` and ``nan`` are refused."""
 
+    image_cache_dir: str = "/data/image-cache"
+    """Directory of the cached integration pictures (ADR 0078). It must be writable by the
+    service user; without it pictures are still served, only not kept."""
+
     # Server
     server_port: int = 8000
     log_level: LogLevel = "INFO"

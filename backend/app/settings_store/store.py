@@ -33,6 +33,7 @@ from app.schemas.settings_api import SettingView
 from app.security.secret_box import SecretBox, UndecryptableSecret, secret_box_from_settings
 from app.settings_store.registry import (
     ALWAYS_LOCKED,
+    IMAGE_INT_RANGES,
     INBOX_EXPIRY_KEY,
     INBOX_INT_RANGES,
     INBOX_WARNING_KEY,
@@ -134,8 +135,8 @@ def _validate(d: SettingDef, value: Any) -> Any:
             )
         if d.key in _SHEET_CAP_KEYS and not 1 <= value <= MAX_ACTIVE_LIMIT:
             raise bad(f"must be between 1 and {MAX_ACTIVE_LIMIT}")
-        if d.key in INBOX_INT_RANGES:
-            low, high = INBOX_INT_RANGES[d.key]
+        if d.key in INBOX_INT_RANGES or d.key in IMAGE_INT_RANGES:
+            low, high = (INBOX_INT_RANGES | IMAGE_INT_RANGES)[d.key]
             if not low <= value <= high:
                 raise bad(f"must be between {low} and {high}")
         return value

@@ -1,0 +1,33 @@
+---
+title: Picture cache
+description: Which pictures the hub keeps from your apps, how much space they take and how to clear them.
+sidebar:
+  label: Picture cache
+---
+
+Search results and item pages show a picture of the item when the app has one. The browser never talks to the app for it: the hub fetches the picture with the app's own address and token, turns it into a small picture of its own (WebP, or PNG when it has transparency; 160 px for lists, 640 px for the item page) and keeps that copy on disk. The copy is what the browser receives. The app's address and token never reach the browser.
+
+## What is cached
+
+- One small file per item, size and integration, below `LABELYARD_IMAGE_CACHE_DIR` (default `/data/image-cache`, inside the data volume). The item's ID is hashed in the file name.
+- Spoolman pictures are drawn by the hub and are not cached.
+- "This item has no picture" is remembered for 10 minutes, so a long list does not ask the app again and again.
+- A copy younger than one hour is served as it is; an older one is checked with the app first (the app's `ETag`, when it sends one), and kept when the app says it did not change.
+
+## Limits
+
+Set them in the settings (or ask the API for `images.*`):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `images.cache_budget_mib` | 200 | The most the cache may hold in total. The least recently used pictures go first. |
+| `images.cache_share_percent` | 50 | The most one integration may hold of that budget (10 to 100). |
+| `images.cache_ttl_days` | 7 | A picture nobody asked for in this time is removed. |
+
+## Clearing it
+
+Changing an integration's address or token clears its pictures on its own: pictures fetched with the old address or token are never shown again, and their space is reclaimed in the background. To clear one integration by hand, send `DELETE /api/v1/lookup/<app>/image-cache` with an admin key. The answer says how many files were removed; if some could not be, it is a `500` with the fixed code `image_cache_purge_failed` and the rest stay.
+
+## The directory must be writable
+
+The cache directory must be writable by the user the hub runs as. In the container that is the data volume the examples already mount at `/data`. If the directory cannot be written, pictures are still shown, only not kept: every request then asks the app again, within the same limits (at most four parallel fetches per integration).

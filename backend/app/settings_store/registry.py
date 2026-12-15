@@ -211,6 +211,11 @@ INBOX_INT_RANGES: dict[str, tuple[int, int]] = {
     "inbox.idempotency_days": (1, 90),
     "inbox.max_image_mib": (1, 1024),
 }
+IMAGE_INT_RANGES: dict[str, tuple[int, int]] = {
+    "images.cache_budget_mib": (1, 102_400),
+    "images.cache_ttl_days": (1, 365),
+    "images.cache_share_percent": (10, 100),
+}
 INBOX_EXPIRY_KEY = "inbox.expiry_days"
 INBOX_WARNING_KEY = "inbox.expiry_warning_days"
 
@@ -228,6 +233,16 @@ def _inbox() -> list[SettingDef]:
         SettingDef("inbox.freshness", "enum", "fresh_with_fallback", None, INBOX_FRESHNESS_CHOICES)
     )
     return defs
+
+
+def _images() -> list[SettingDef]:
+    """ADR 0078: the picture cache's budget, time to live and per-integration share."""
+    defaults = {
+        "images.cache_budget_mib": 200,
+        "images.cache_ttl_days": 7,
+        "images.cache_share_percent": 50,
+    }
+    return [SettingDef(key, "int", default, None) for key, default in defaults.items()]
 
 
 _DEFS: list[SettingDef] = [
@@ -265,6 +280,7 @@ _DEFS: list[SettingDef] = [
     SettingDef("sheets.max_active_per_type", "int", DEFAULT_MAX_ACTIVE_PER_TYPE, None),
     # 1.9.0 P3 (spec 6.4): the server-side print inbox. No environment variables.
     *_inbox(),
+    *_images(),
 ]
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}

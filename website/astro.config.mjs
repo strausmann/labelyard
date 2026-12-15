@@ -82,6 +82,7 @@ export default defineConfig({
           { slug: "admin/api-keys" },
           { slug: "admin/users-and-sso" },
           { slug: "admin/backups" },
+          { slug: "admin/image-cache" },
           group("Upgrades", [{ autogenerate: { directory: "admin/upgrades" } }]),
           { slug: "admin/security" },
           { slug: "admin/troubleshooting" },
