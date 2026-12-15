@@ -55,7 +55,7 @@ Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Beh�
 
 Ohne Öffentliche Webadresse druckt Labelyard kein Kept-Etikett und antwortet mit `web_address_required` (422), das Etikett nennt die Einstellung.
 
-Format und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.content_type`, `.layout_preset`, `.orientation`, `.copies`); der Druckdialog startet damit, die Kopien änderst du dort.
+Format und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.content_type`, `.layout_preset`, `.orientation`, `.copies`); der Druckdialog startet damit: Layout, Anordnung und Anzahl der Kopien sind für die Art des Eintrags vorgewählt (zwei Kopien für eine Kiste, eine für einen Ort oder ein Ding), und du kannst jeden Wert für diesen Druck ändern. Unter der Vorschau zeigt der Dialog, woher jede Zeile des Etiketts kommt, sodass du ein Etikett prüfen kannst, ohne Kept zu öffnen. Fehlt die öffentliche Webadresse, sagt der Dialog das, bevor du Drucken drückst: Er nennt die Einstellung, verlinkt sie und bietet keinen Druck an, bis die Adresse gesetzt ist.
 
 Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken" an.
 

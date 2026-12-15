@@ -3,7 +3,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
@@ -23,12 +23,13 @@ import {
   useContentTypeLabel,
   useLookupAppGate,
 } from "./apps";
-import { swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
+import { labelBlockedOf, labelDefaultsOf, secondaryOf, swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
 import { MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
 import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
 import { LabelPreview } from "./LabelPreview";
+import { LabelSources } from "./LabelSources";
 import { lookupIdFromQrPath } from "./labelUrl";
 import { GateNotice } from "./GateNotice";
 import { recordRecent } from "./recent";
@@ -176,7 +177,23 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const status = usePrinterStatus(selected?.id ?? "", !!selected);
   // The user's own pick stays; until there is one, the start layout follows the printer and tape (#346).
   const [chosen, setContentType] = useState<ContentType | null>(null);
-  const [copies, setCopies] = useState(1);
+  // What the integration wants the item printed with (Kept: two copies for a box, one for a place or a thing). The
+  // server holds that rule; the dialog only starts from it, and every value stays editable.
+  const defaults = labelDefaultsOf(item);
+  // An integration that cannot print the item yet (Kept without a public web address) says why instead of failing a print.
+  const blocked = labelBlockedOf(item) !== null;
+  const [copies, setCopies] = useState(defaults?.copies ?? 1);
+  // What is typed in the field while it is being edited: an emptied field stays empty until it loses focus, so the
+  // digit typed next replaces the old number instead of being appended to a "1" put back at once.
+  const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
+  // the number is changed and the button is out of reach; the browser only brings the field itself into view.
+  const keepActionsInSight = (field: HTMLElement) =>
+    requestAnimationFrame(() => {
+      const bottom = actionsRef.current?.getBoundingClientRect().bottom;
+      if (bottom !== undefined && bottom > (window.visualViewport?.height ?? window.innerHeight)) field.scrollIntoView({ block: "center" });
+    });
   const print = usePrintNow();
   // A page printer prints onto sheets (the sheet section); only tape printers get the tape preview.
   const pagePrinter = selected?.backend === "ipp";
@@ -184,20 +201,22 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const rollBlocked = !pagePrinter && unsupportedRoll(selected ? status.data : undefined) !== null;
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
   const medium = { backend: selected?.backend, tapeMm, hasSwatch: swatchOf(item) !== undefined };
-  const startType = defaultContentTypeFor(item.app, medium);
+  const startType = defaults?.contentType ?? defaultContentTypeFor(item.app, medium);
   // A pick the printer's tape does not carry (Tower on 12 mm tape) falls back to the start layout, and the picker says so (#493).
   const pickWasDropped = chosen !== null && !contentTypesFor(item.app, medium).includes(chosen);
   const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
-  const layout = useLabelLayout(selected, tapeMm);
+  const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
   // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
   const swatch = isSpoolLabel(contentType);
   const layoutOptions = swatch ? undefined : layout.options;
-  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !(selected && status.isPending), layoutOptions);
+  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !blocked && !(selected && status.isPending), layoutOptions);
 
   const appName = appNames(item.app);
   const printerName = selected?.name ?? "";
   const href = safeHref(item.url);
   const title = item.name ?? item.id;
+  // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
+  const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
   const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies };
 
   return (
@@ -224,12 +243,28 @@ function ItemDetail({ item }: { item: LookupResult }) {
         {!pagePrinter && (
         <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3`}>
           <h2 id="preview-h" className="text-section font-bold">{t`Preview`}</h2>
-          <LabelPreview preview={preview} layout={layoutOptions} />
+          {blocked ? (
+            <p className="grid min-h-32 place-items-center rounded-r2 bg-sunken p-4 text-ink-2">{t`The label cannot be drawn until its QR code has an address.`}</p>
+          ) : (
+            <LabelPreview preview={preview} layout={layoutOptions} />
+          )}
         </section>
         )}
 
         <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4`}>
           <h2 id="print-h" className="text-section font-bold">{t`Print`}</h2>
+          {blocked && (
+            <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn bg-warn-soft p-3">
+              <p id="blocked-h" className="m-0 font-bold">{t`${appName} has no public web address yet`}</p>
+              <p className="m-0 text-small">
+                {t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › ${appName}, in the field`}{" "}
+                <Link to="/settings/integrations/$app/$tab" params={{ app: item.app, tab: "connection" }} className="text-link underline underline-offset-2">
+                  {t`Public web address`}
+                </Link>
+                .
+              </p>
+            </div>
+          )}
           <PrinterPicker
             printers={usable}
             value={selected?.id ?? null}
@@ -257,24 +292,36 @@ function ItemDetail({ item }: { item: LookupResult }) {
               widthMm={tapeMm}
             />
           )}
-          <label className="flex flex-col gap-1.5">
-            <span className="font-bold">{t`Copies`}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_COPIES}
-              value={copies}
-              className={`${FIELD} code`}
-              onChange={(e) => setCopies(Math.min(MAX_COPIES, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-1.5">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-bold">{t`Copies`}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_COPIES}
+                value={copiesDraft ?? copies}
+                className={`${FIELD} code`}
+                onFocus={(e) => keepActionsInSight(e.currentTarget)}
+                aria-describedby={copiesHint ? "copies-hint" : undefined}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  const n = Math.round(Number(text));
+                  if (text.trim() === "" || !Number.isFinite(n) || n < 1) return setCopiesDraft(text); // wait for the next digit
+                  setCopies(Math.min(MAX_COPIES, n));
+                  setCopiesDraft(n > MAX_COPIES ? null : text);
+                }}
+                onBlur={() => setCopiesDraft(null)}
+              />
+            </label>
+            {copiesHint && <span id="copies-hint" className={HINT}>{copiesHint}</span>}
+          </div>
+          <div ref={actionsRef} className="flex flex-wrap gap-2">
             {/* A page printer prints through the sheet section; "Print now" is the tape printers' one-label batch. */}
             {!pagePrinter && (
               <Button
                 className={PRIMARY_BUTTON}
-                isDisabled={!selected || print.isPending || readOnly || rollBlocked}
+                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked}
                 onPress={() =>
                   selected &&
                   print.mutate(
@@ -288,8 +335,9 @@ function ItemDetail({ item }: { item: LookupResult }) {
               </Button>
             )}
             <Button
-              className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
+              className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
+              isDisabled={blocked}
               onPress={() => {
                 setAddOutcome(null);
                 cart.add(asItem).then(
@@ -319,7 +367,11 @@ function ItemDetail({ item }: { item: LookupResult }) {
           )}
         </section>
 
-        {pagePrinter && selected && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
+        {pagePrinter && selected && !blocked && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
+
+        {defaults?.kind && !blocked && (
+          <LabelSources kind={defaults.kind} appName={appName} name={title} address={href} code={secondaryOf(item)[0] ?? null} />
+        )}
       </div>
     </div>
   );

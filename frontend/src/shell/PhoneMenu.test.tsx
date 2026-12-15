@@ -15,6 +15,7 @@ import { reloadApp } from "./pullToRefresh";
 
 vi.mock("./pullToRefresh", async (importActual) => ({ ...(await importActual<typeof Actual>()), reloadApp: vi.fn() }));
 
+// `kept` is in the list on purpose: the hub still reports the flag, and it must not add a second Kept entry.
 const FEATURES = { sheets: true, calibration: true, asn: true, kept: true };
 // With the sheet open the page behind it is hidden from assistive technology, the trigger included.
 const trigger = () => screen.getByRole("button", { name: "Menu", hidden: true });
@@ -44,10 +45,10 @@ describe("PhoneMenu", () => {
       .map((e) => e.id)
       .filter((id) => id !== "settings");
     // Independent of /info: the sidebar's own grouping with every flag on. A dropped entry fails here.
-    expect(expected).toEqual(["overview", "printers", "jobs", "sheets", "sheet-archive", "calibration", "asn", "kept"]);
+    expect(expected).toEqual(["overview", "printers", "jobs", "sheets", "sheet-archive", "calibration", "asn"]);
     const labelOf: Record<string, string> = {
       overview: "Overview", printers: "Printers", jobs: "Jobs", sheets: "Sheets", "sheet-archive": "Sheet archive",
-      calibration: "Calibration", asn: "Paperless ASN", kept: "Kept / Hangar / Grocy",
+      calibration: "Calibration", asn: "Paperless ASN",
     };
     // An entry the sidebar gains needs its label here: a missing one fails instead of being skipped.
     for (const id of expected) {
@@ -84,6 +85,18 @@ describe("PhoneMenu", () => {
       else expect(link, i.name).toBeNull();
     }
     expect(integrations.filter((i) => i.configured && i.lookup).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("kept appears in the sidebar and phone menu exactly once", async () => {
+    mockApi({});
+    const kept = { name: "kept" as const, configured: true, searchable: true, lookup: true, search: true, details: true, asn: false };
+    await renderApp({ path: "/", info: { features: FEATURES, integrations: [...INFO.integrations.filter((i) => i.name !== "kept"), kept] } });
+    const sidebar = screen.getByRole("navigation", { name: "Main" });
+    expect(within(sidebar).getAllByRole("link", { name: /Kept/ })).toHaveLength(1);
+    const menu = await open();
+    const entries = within(menu).getAllByRole("link", { name: /Kept/ });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toHaveAttribute("href", "/integrations/kept");
   });
 
   it("choosing an entry navigates and closes the menu", async () => {

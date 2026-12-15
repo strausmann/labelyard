@@ -34,7 +34,7 @@ describe("Sidebar", () => {
   it("hides entries whose feature is off", async () => {
     await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false, kept: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless ASN", "Kept / Hangar / Grocy"]) {
+    for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless ASN"]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }
     // A group whose entries are all hidden shows no heading either.

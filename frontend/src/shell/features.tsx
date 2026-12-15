@@ -7,7 +7,6 @@ import {
   CalibrationIcon,
   DocumentIcon,
   JobsIcon,
-  LinkIcon,
   OverviewIcon,
   PrintersIcon,
   SettingsIcon,
@@ -24,7 +23,6 @@ export type NavPath =
   | "/sheets/archive"
   | "/calibration"
   | "/asn"
-  | "/kept"
   | "/settings";
 
 export interface NavEntry {
@@ -64,7 +62,6 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "integrations",
     entries: [
       { id: "asn", to: "/asn", icon: <DocumentIcon />, feature: "asn" },
-      { id: "kept", to: "/kept", icon: <LinkIcon />, feature: "kept" },
     ],
   },
   {

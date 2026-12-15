@@ -5,9 +5,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
-import { useDebounced, type LayoutOptions } from "../layout/ql";
-import { isSpoolLabel } from "./apps";
-import { submitBatch, type CartItem, type ContentType, type LookupApp } from "./cart";
+import { PRESETS, useDebounced, type LayoutOptions, type Orientation, type Preset } from "../layout/ql";
+import { isSpoolLabel, LOOKUP_CONTENT_TYPES } from "./apps";
+import { MAX_COPIES, submitBatch, type CartItem, type ContentType, type LookupApp } from "./cart";
 
 export type LookupResult = components["schemas"]["LookupResult"];
 
@@ -36,7 +36,42 @@ export const swatchOf = (item: LookupResult): unknown | undefined => {
   return swatch && typeof swatch === "object" ? swatch : undefined;
 };
 
-const secondaryOf = (item: LookupResult): string[] => {
+/** The kinds of item an integration's label rules tell apart (Kept: a box, a place, a thing). */
+export type LabelKind = "container" | "place" | "thing";
+const LABEL_KINDS: readonly string[] = ["container", "place", "thing"];
+
+/** How the integration wants the item printed to start with (`extra.label_defaults`, the server's one rule). */
+export interface LabelDefaults {
+  contentType: ContentType;
+  preset: Preset;
+  orientation: Orientation;
+  copies: number;
+  /** Which of the integration's label rules the item follows; `null` when the answer names none this build knows. */
+  kind: LabelKind | null;
+}
+
+/**
+ * The print defaults a lookup answered, or `null` when it gave none or something this build cannot use: a value that
+ * is out of range makes the whole set unusable, so the dialog starts as it does for any item instead of half-applying.
+ */
+export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
+  const raw = item.extra?.label_defaults;
+  if (raw === null || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.content_type);
+  const preset = PRESETS.find((p) => p === d.layout_preset);
+  const orientation = d.orientation === "across" || d.orientation === "along" ? d.orientation : undefined;
+  const copies = d.copies;
+  if (!contentType || !preset || !orientation) return null;
+  if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;
+  const kind = LABEL_KINDS.find((k) => k === d.kind);
+  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null };
+}
+
+/** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
+export const labelBlockedOf = (item: LookupResult): "web_address_required" | null => (item.extra?.label_blocked === "web_address_required" ? "web_address_required" : null);
+
+export const secondaryOf = (item: LookupResult): string[] => {
   const s = item.extra?.secondary;
   return Array.isArray(s) ? s.filter((x): x is string => typeof x === "string") : [];
 };
@@ -52,8 +87,9 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
   const settled = useDebounced(wanted, PREVIEW_DEBOUNCE_MS);
   const asked = JSON.parse(settled) as LayoutOptions | null;
   const swatch = swatchOf(item);
+  const ownLines = labelDefaultsOf(item) !== null;
   const query = useQuery({
-    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null)],
+    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null), ownLines],
     queryFn: () =>
       apiFetch<Blob>("/api/v1/render/preview", {
         method: "POST",
@@ -62,12 +98,16 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
           content_type: contentType,
           tape_mm: tapeMm,
           ...asked,
-          data: {
-            title: item.name,
-            primary_id: item.id,
-            secondary: secondaryOf(item),
-            ...(isSpoolLabel(contentType) && swatch !== undefined ? { swatch } : {}),
-          },
+          // An item that brings its own label (Kept: name, brand and model, code) is drawn from the hub's lookup: the
+          // name and id this page holds would put the id first, which is not the label a print draws.
+          data: ownLines
+            ? {}
+            : {
+                title: item.name,
+                primary_id: item.id,
+                secondary: secondaryOf(item),
+                ...(isSpoolLabel(contentType) && swatch !== undefined ? { swatch } : {}),
+              },
           // #247: the hub looks the item up and draws the code a print of it carries; `item.url`
           // is only the public link and is null without a web address.
           item: { app: item.app, id: item.id },

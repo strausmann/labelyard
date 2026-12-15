@@ -70,13 +70,14 @@ export interface LabelLayout {
 
 /**
  * The layout of the label for the printer and tape the dialog is about. Preselected from the printer's stored
- * default for the loaded width; a person's pick holds until the printer or the tape width changes.
+ * default for the loaded width, or from `preferred` when the item brings its own (a Kept label's agreed format); a
+ * person's pick holds until the printer or the tape width changes.
  */
-export function useLabelLayout(printer: Printer | null | undefined, widthMm: number): LabelLayout {
+export function useLabelLayout(printer: Printer | null | undefined, widthMm: number, preferred?: LayoutChoice): LabelLayout {
   const active = hasLayoutChoice(printer, widthMm);
   const scope = `${printer?.id ?? ""}:${widthMm}`;
   const [picked, setPicked] = useState<{ scope: string; value: Partial<LayoutChoice> }>({ scope, value: {} });
-  const stored = layoutDefaultFor(printer?.layout_defaults, widthMm);
+  const stored = preferred ?? layoutDefaultFor(printer?.layout_defaults, widthMm);
   const mine = picked.scope === scope ? picked.value : {};
   const choice: LayoutChoice = { ...stored, ...mine };
   return {

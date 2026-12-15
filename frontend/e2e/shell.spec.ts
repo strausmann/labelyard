@@ -31,7 +31,7 @@ test.describe("shell", () => {
     ] as const) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
-    // Entries of modules that have not shipped stay hidden (features from /api/v1/info): ASN and Kept.
+    // Entries of modules that have not shipped stay hidden (features from /api/v1/info): ASN. Kept is an integration entry (read from /api/v1/info below), not a module.
     await expect(sidebar.getByRole("link", { name: "Paperless ASN" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Scan" }).first()).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
@@ -98,7 +98,7 @@ test.describe("shell", () => {
 
     test("an admin reaches every sidebar destination", async ({ signedInPage: page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      // The e2e hub ships these; ASN and Kept are off there (as in the desktop sidebar test).
+      // The e2e hub ships these; ASN is off there (as in the desktop sidebar test); Kept is one of the integrations.
       const expected = [
         "/",
         "/printers",
@@ -228,9 +228,7 @@ test.describe("shell", () => {
       "Sheets",
       "Sheet archive",
       "Calibration",
-      "Snipe-IT",
-      "Grocy",
-      "Spoolman",
+      ...(await lookupIntegrations(page)).map((a) => a.label),
       "Settings",
     ]);
 

@@ -53,9 +53,9 @@ All three kinds print on the QL 62 mm continuous roll with the `compact` layout 
 
 A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because where it is is what people look for; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
 
-Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting.
+Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting. The print dialog says so before you press Print: it names the setting, links to it and offers no print until the address is set.
 
-Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`); the print dialog starts from them and you can change the copies there.
+Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`). The print dialog starts from them: the layout, the arrangement and the number of copies are preselected for the kind of item (two copies for a box, one for a place or a thing), and you can change every one of them for this print. Under the preview the dialog lists where each line of the label comes from, so you can check a label without opening Kept.
 
 Labelyard never marks a label as printed in Kept, so Kept still offers the item under "print unprinted".
 

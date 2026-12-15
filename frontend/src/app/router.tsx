@@ -21,7 +21,6 @@ import { apiFetch } from "../api/client";
 import type { components } from "../api/schema.gen";
 import {
   AsnPage,
-  KeptPage,
   NotFoundPage,
 } from "../pages/placeholders";
 import { CalibrationPage } from "../features/calibration/CalibrationPage";
@@ -302,7 +301,6 @@ const routeTree = rootRoute.addChildren([
   page("/sheet/$code", SheetDetail),
   calibrationRoute,
   page("/asn", AsnPage),
-  page("/kept", KeptPage),
   signInRoute,
 ]);
 

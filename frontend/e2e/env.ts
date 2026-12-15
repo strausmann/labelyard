@@ -37,6 +37,11 @@ export const FAKE_CAMERA = {
   sheet: resolve(import.meta.dirname, ".tmp", "camera-sheet.y4m"),
   grocycode: resolve(import.meta.dirname, ".tmp", "camera-grocycode.y4m"),
   grocyBattery: resolve(import.meta.dirname, ".tmp", "camera-grocy-battery.y4m"),
+  /** A Kept container label (`/l/<short code>`) and a Kept thing page link (`/t/<id>`), as the e2e hub's fake Kept knows them. */
+  keptLabel: resolve(import.meta.dirname, ".tmp", "camera-kept-label.y4m"),
+  keptThing: resolve(import.meta.dirname, ".tmp", "camera-kept-thing.y4m"),
+  keptLabelText: "https://kept.example.invalid/l/7KQ4MZ",
+  keptThingText: "https://kept.example.invalid/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a20",
   /** The item label for 60 frames, then the sheet code (`qrText`, `sheetText`), looping. */
   itemThenSheet: resolve(import.meta.dirname, ".tmp", "camera-item-then-sheet.y4m"),
   qrText: "https://hub.example.invalid/asset/42",
