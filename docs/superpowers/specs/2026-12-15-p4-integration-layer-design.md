@@ -34,7 +34,7 @@ P4 makes the hub a place where you **find** things in the connected apps, **reco
 - The Kept webhook (P5, #489). P4 only adds the Kept API read access.
 - Fix of the backend `loc:<code>` resolve of #236: it is done in its own PR (#541). This design only specifies what #541 leaves open (section 8).
 - A central search index or cache of integration data.
-- Reading Paperless document content, titles or correspondents for the ASN job; document search in Paperless (the cross-integration search shows Paperless hits only if its plugin implements `search`, section 5.3).
+- Reading Paperless document content, titles or correspondents; Paperless as a lookup plugin: no `lookup`, no item page, no details and no search in P4 (builder's call, 2026-12-15).
 - A bulk "Mark selected lost" for stale ASN numbers (not in #151, not drawn; builder may add it as a follow-up issue).
 - Layout catalogue entries beyond the Kept container label (P6 owns the catalogue; Kept place and thing labels use content types that exist today).
 
@@ -53,7 +53,7 @@ Public repository: English prose, no real hostnames, addresses or personal data 
 ## 4. What exists today (milestone branch, after P2 and P3)
 
 - `SearchablePlugin.search(query, *, offset, limit) -> SearchHits` is implemented by Spoolman only; route `GET /api/v1/lookup/{app}?q=&page=&page_size=` answers a `LookupPage` of `LookupHit` (`id`, `name`, `url`, `detail`, `location`, `remaining_g`, `colors`) or 404 `integration_search_unsupported`; `/info` reports `searchable` per integration.
-- Hard-coded lists of the three apps: `AppLiteral` (`routes/lookup.py`), the `Literal` in `schemas/lookup.py` (`LookupResult.app`, `LookupPage.app`), `INTEGRATIONS` (`routes/info.py`), `LOOKUP_APPS` (`frontend/src/features/lookup/apps.ts`). The settings registry already knows `paperless` (`INTEGRATIONS` in `settings_store/registry.py`, probe `/api/documents/?page_size=1`), and `INTEGRATION_TABS` (frontend settings) lists it with a connection tab only.
+- Hard-coded lists of the three apps: `AppLiteral` (`routes/lookup.py`), the `Literal` in `schemas/lookup.py` (`LookupResult.app`, `LookupPage.app`), `INTEGRATIONS` (`routes/info.py`), `LOOKUP_APPS` (`frontend/src/features/lookup/apps.ts`). The settings registry already knows `paperless` (`INTEGRATIONS` in `settings_store/registry.py`, probe `/api/documents/?page_size=1`), and `INTEGRATION_TABS` (frontend settings) lists it with a connection tab only; there is no capability model yet.
 - `lookup(identifier) -> LabelData` is the one read path; `LookupResult.extra` carries free-form extras; links are rebased to the web address (`integrations/links.py`, ADR 0033).
 - Sheets: sheet types (`allow_qr` per type), numbered physical sheets, archive and cells (`models/sheet.py`, ADR 0053/0054), page printing over IPP, calibration. `FEATURES["asn"] = False` in `routes/info.py`.
 - P3 gives the inbox and `RULE_SOURCES` (`app/inbox/sources.py`); P4 registers no rule source (Kept and Snipe-IT rule sources are P5), but inbox lines for Kept use the Kept plugin as their lookup source.
@@ -73,10 +73,10 @@ Public repository: English prose, no real hostnames, addresses or personal data 
 
 ### 5.1 Contract changes (`integrations/base.py`)
 
-- `SearchablePlugin.search` keeps its signature and meaning. Snipe-IT, Grocy, Kept and Paperless implement it; "newest first" becomes "best match first, then newest" for plugins whose upstream ranks.
-- `LookupHit` gains optional, typed **facts**: `kind` (`asset`, `location`, `product`, `spool`, `document`, `place`, `container`, `thing`), `facts: list[Fact]` where `Fact = {key, label, value, kind}` (`kind` one of `text`, `badge`, `date`, `money`, `quantity`), and `image: bool` (an image exists for `/{id}/image`). The old fields stay (spool rows keep working). A plugin declares which fact keys are decision facts; the UI shows at most four per hit.
+- `SearchablePlugin.search` keeps its signature and meaning. Snipe-IT, Grocy and Kept implement it (Paperless does not, section 5.1); "newest first" becomes "best match first, then newest" for plugins whose upstream ranks.
+- `LookupHit` gains optional, typed **facts**: `kind` (`asset`, `location`, `product`, `spool`, `place`, `container`, `thing`), `facts: list[Fact]` where `Fact = {key, label, value, kind}` (`kind` one of `text`, `badge`, `date`, `money`, `quantity`), and `image: bool` (an image exists for `/{id}/image`). The old fields stay (spool rows keep working). A plugin declares which fact keys are decision facts; the UI shows at most four per hit.
 - `IntegrationPlugin` gains optional `details(identifier) -> ItemDetails` (section 6.1) and optional `image(identifier) -> ImageSource | None` (section 7). Plugins without them keep working: details are omitted, the placeholder is shown.
-- The plugin registry is the single source for the app list. `AppLiteral`, the schema `Literal`s, `INTEGRATIONS` in `info.py` and `LOOKUP_APPS` are derived from it (`/info` already reports the set; the frontend reads it instead of a constant). New integrations: `kept`, `paperless`. A guard test fails if any hard-coded list differs from the registry.
+- The integration registry is the single source for the app lists, and each integration declares **capability flags**: `lookup`, `search`, `details`, `asn` (builder's call, 2026-12-15). `AppLiteral`, the schema `Literal`s (`LookupResult.app`, `LookupPage.app`), the inbox rule sources and `TemplateSchema.app` are derived from the integrations with `lookup`; `INTEGRATIONS` in `info.py` and the settings pages from all registered integrations; `/info` reports the flags and the frontend reads them instead of constants (`LOOKUP_APPS`). New integrations: `kept` (`lookup`, `search`, `details`) and `paperless` (`asn` only: it appears in settings, `/info` and the ASN page, but not in the lookup app list, the inbox sources or `TemplateSchema.app`). A guard test enumerates by capability and fails if any hard-coded list differs from what the registry derives.
 
 ### 5.2 Per-integration search
 
@@ -86,7 +86,7 @@ Public repository: English prose, no real hostnames, addresses or personal data 
 | Grocy | products by name and barcode (Grocy's `objects/products` with a name filter, plus the barcode table) | product: name, location, stock |
 | Spoolman | existing scan and match (ADR 0046 items 3–5) | spool: material, colour, vendor, grams left |
 | Kept | Kept's `search_things`-equivalent read API with the read token | container, thing: name, brand/model, place path; place: name, path |
-| Paperless | `GET /api/documents/?query=…` only if the spike shows the token stays read-only and the response can be reduced to fields the hub may show; otherwise Paperless offers no search in P4 | document: id, correspondent, date (never content) |
+| Paperless | none: Paperless is not a lookup plugin and has no search in P4 (builder's call, 2026-12-15) | (the aggregate has no Paperless group) |
 
 Each plugin trims and bounds upstream text like a label's text (ADR 0070); the query is never echoed (CWE-209 style fixed messages, as ADR 0046 item 2).
 
@@ -113,16 +113,16 @@ Each plugin trims and bounds upstream text like a label's text (ADR 0070); the q
 | Snipe-IT location | name, code, parent, address, number of assets |
 | Grocy product | name, product group, location, stock (with unit), best-before default, barcode(s); battery and chore keep their existing small pages |
 | Spoolman spool | vendor, filament, material, colour, remaining weight, location, lot number (not the comment) |
-| Kept | thing: name, brand, model, place path, tags, lifecycle state; container: the same plus contents count; place: name, path. **No** owner, borrower or lender names (D10 default for Kept) |
-| Paperless | the ASN job has no item page; a document item page, if search is offered, shows ASN, date and correspondent name only when the person switch is on, never content |
+| Kept | thing: name, brand, model, place path, tags, lifecycle state; container: the same plus contents count; place: name, path. **No** person fields at all (nothing to switch) |
+| Paperless | none: no item page, no details (builder's call, 2026-12-15) (the ASN job reads `archive_serial_number` only) |
 
 ### 6.2 The person switch (D10)
 
-- A person field is declared in the plugin by a fact flag `person: true`. Today: Snipe-IT "assigned to"; Kept borrower/lender (not exposed at all in 1.9.0, flagged for the future); Paperless correspondent where used.
+- A person field is declared in the plugin by a fact flag `person: true`. Today only Snipe-IT "assigned to" declares one. Kept exposes no person fields in 1.9.0 (no owner, borrower or lender), so Kept gets **no** D10 panel; Paperless has no details at all (builder's call, 2026-12-15). A panel and a switch appear only for an integration that declares a person field.
 - Setting `integrations.<app>.show_person_names`, boolean, **default false**, admin-only like the rest of Settings › Integrations. Shown in an "Item details" panel on the connection tab of the integration, only for integrations that declare a person field (mockup P4-4). It is a normal setting (ADR 0049), saved with the page.
 - **Enforcement point is the plugin projection, server-side.** With the switch off the plugin never copies the person value into any DTO: the details endpoint returns the row with `value: null` and `restricted: ["assigned_to"]`, so the UI can show a masked row and the one-sentence hint (mockup P4-3). Search hits, group facts, inbox snapshots, the rule properties that P3/P5 extract, log lines, the webhook call log and error messages never contain it. The status (for example "Deployed") is not personal data and stays.
 - Switching it on is not retroactive for stored data: inbox snapshots created while it was off do not contain names and are not rewritten. Switching it off does not need a purge for the same reason: nothing is stored.
-- A guard test enumerates every DTO built from a Snipe-IT asset with a canary name in the fixture and fails if the canary appears anywhere in a response, log capture or exception text with the switch off.
+- A guard test enumerates exactly the integrations that declare person fields (today Snipe-IT), builds every DTO from a fixture carrying a canary name and fails if the canary appears anywhere in a response, log capture or exception text with the switch off (builder's call, 2026-12-15). A second guard fails if a plugin returns a `person: true` fact while no switch exists for it.
 
 ## 7. The image proxy (#28)
 
@@ -163,31 +163,36 @@ Each plugin trims and bounds upstream text like a label's text (ADR 0070); the q
 - **Layout selection:** until the catalogue of P6 exists, these three are the `qr_three_lines` content type with per-kind line mappings registered by the plugin (`line_map(kind)`), so P6 can wrap them as catalogue layouts without a data migration (D12).
 - **Rate limit:** bulk Kept printing paces itself; P4 does not change the print path, but the plugin documents the per-key limit of 60 prints per minute in its README and the inbox print splits as P3/#383 define.
 - **Inbox:** Kept lines in the inbox are refreshed with `lookup`; the snapshot never stores owner or borrower names.
-- **Search facts:** kind badge, name, brand/model, place path; the place path is a location, not a person.
+- **Search facts:** kind badge, name, brand/model, place path; the place path is a location, not a person. Kept declares no person field (builder's call, 2026-12-15).
 
 ## 10. Paperless ASN labels (#151, D19)
 
 ### 10.1 Behaviour (exactly the maintainer's decisions of 2026-11-14)
 
 - **Sheets only.** The ASN job offers page printers only (no tape, no QL). The job names a **sheet type per job**, chosen from types whose labels can carry a QR code (`allow_qr`, #330).
-- **Two ways, per job:** *use up a started sheet* (pick a partly used numbered sheet; the job fills exactly its free cells with consecutive free numbers, then the sheet is full) or *prepare a new sheet* (a fresh sheet of the chosen type, printed **complete** or **partly** with a count; the rest of the sheet stays free for later).
+- **Two ways, per job:** *use up a started sheet* (pick a partly used numbered **ASN-tagged** sheet of the chosen type; the job fills exactly its free cells with consecutive free numbers, then the sheet is full) or *prepare a new sheet* (a fresh sheet of the chosen type, printed **complete** or **partly** with a count; the rest of the sheet stays free for later).
 - **Numbers.** Printing only takes from the **free** set. Per job the person chooses *fill gaps* or *continue after the highest number*. The preview names the numbers (for example "ASN00107, 00112, 00118–00121, then from 00461"), their count and where the job ends.
 - **Barcode and text.** QR code carrying `<prefix><number>` with the number zero-padded to the configured width, the same text beside it, sized to the text length. QR rendered locally, never fetched from a service. Prefix (default `ASN`) and padding are Labelyard settings on the Paperless connection tab; the job shows them read-only with a link to Settings. Digits only after the prefix as Paperless parses it (D19).
 - **Prefix check.** A badge compares the configured prefix with what Paperless expects. The check is a read call, see 10.5; if the Paperless version exposes no way to read the prefix, the badge says "cannot be checked" and the first-print dialog asks the person to confirm it matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`.
+- **ASN-tagged sheets** (builder's call, 2026-12-15): a sheet printed by the ASN job is tagged ASN (a new flag or column on the sheet). "Use up a started sheet" offers only ASN-tagged sheets of the chosen type, and the Grocy and other fillers exclude ASN-tagged sheets, so a sheet with ASN labels never receives other labels. Cells are written with source `paperless-asn` and ref = the number.
 - **Print** over IPP, no browser dialog, calibration of the printer/tray applied, parts and cancel as the page jobs already do.
 
 ### 10.2 The number sets
 
 | Set | Source | Stored in the hub |
 |---|---|---|
-| assigned | Paperless, read **live on every free-number calculation**: documents with an ASN, field `archive_serial_number` only, paged, never document content | no (a short in-process cache of at most 30 s per request burst) |
+| assigned | Paperless, read **live on every free-number calculation** (10.5): documents with an ASN, field `archive_serial_number` only, never document content | no (a short in-process cache of at most 30 s per request burst) |
 | printed, not yet scanned | the hub, per sheet and cell, recorded when a job completes | yes (`asn_reservations`) |
 | lost | the hub, person decision, never reused | yes (state of the same table) |
 | free | neither assigned nor printed-not-scanned nor lost: the real gaps and everything above the highest | computed |
 
-Rules: a failed or cancelled job leaves its numbers free; a completed job records each number with sheet and cell; a printed number that later appears in Paperless counts as assigned (its reservation row is closed as `seen`); the highest number is the highest across assigned, reserved and lost, so "continue" never reuses a lost or unscanned number. A document with an existing ASN is not consumed by Paperless (also not when the other document is in the trash, D19), which is why the live read is the guard and the hub's records are the second.
+**Uniqueness is global by integer** (builder's call, 2026-12-15): Paperless stores only the integer, so the prefix is presentation only. Reservations are keyed by the number alone, the uniqueness constraint is on the number, and a prefix change keeps every reservation.
 
-**Concurrency:** two jobs at once must not take the same numbers. The free-number allocation and the reservation insert run in one transaction under the same write lock the sheet archive uses (`SheetWriteLock`); numbers are reserved as `pending` when the job is accepted and promoted to `printed` on completion or deleted on failure/cancel. A pending reservation older than the job timeout is released by the cleanup task. The preview is advisory; the numbers are fixed when the job is created, and a changed set between preview and print produces a fresh preview, not a silent renumbering.
+**Outcomes** (builder's call, 2026-12-15): only a definite "nothing was printed" frees numbers, that is a job that failed before any page was sent or was cancelled before it started. A job that ends `unconfirmed` or partly printed keeps **all** its numbers in "printed, not yet scanned"; the stale-reservation flow (release or mark lost, 10.3) is the only way back, and a possibly printed number is never reused. The reservation state is driven by the same outcome handler that writes the sheet cells, so the two cannot disagree.
+
+Rules: a completed job records each number with sheet and cell; a printed number that later appears in Paperless counts as assigned (its reservation row is closed as `seen`); the highest number is the highest across assigned, reserved and lost, so "continue" never reuses a lost or unscanned number. A document with an existing ASN is not consumed by Paperless (also not when the other document is in the trash, D19), which is why the live read is the guard and the hub's records are the second.
+
+**Concurrency:** two jobs at once must not take the same numbers. The free-number allocation and the reservation insert run in one transaction under the same write lock the sheet archive uses (`SheetWriteLock`); numbers are reserved as `pending` when the job is accepted and promoted to `printed` on completion or deleted on failure/cancel. A pending reservation of a job with a definite "nothing printed" outcome is deleted; one whose outcome is unknown at the job timeout becomes `printed` (kept), never free. The preview is advisory; the numbers are fixed when the job is created, and a changed set between preview and print produces a fresh preview, not a silent renumbering.
 
 ### 10.3 Stale reservations (maintainer decision 2026-11-14)
 
@@ -200,11 +205,11 @@ Both actions are audited like other admin actions. Both need a hub role that can
 
 ### 10.4 Data model
 
-New table `asn_reservations`: `number` (int, unique per prefix), `prefix` (string, so a changed prefix does not collide), `state` (`pending`, `printed`, `seen`, `lost`, `released`), `sheet_id`, `cell_index`, `job_id`, `created_at`, `state_changed_at`, `released_confirmed` (bool, set only with the confirmation). One row per number and prefix; state changes are the history, plus the audit entry. New settings: `integrations.paperless.asn_prefix`, `asn_padding`, `asn_stale_days` (not secrets). No document data is stored. A migration lands in P4's slot of the single Alembic chain.
+New table `asn_reservations`: `number` (int, **globally unique**; the prefix is not stored as a key and not part of uniqueness), `state` (`pending`, `printed`, `seen`, `lost`, `released`), `sheet_id`, `cell_index`, `job_id`, `created_at`, `state_changed_at`, `released_confirmed` (bool, set only with the confirmation). One row per number and prefix; state changes are the history, plus the audit entry. New settings: `integrations.paperless.asn_prefix`, `asn_padding`, `asn_stale_days` (not secrets). No document data is stored. A migration lands in P4's slot of the single Alembic chain.
 
 ### 10.5 API and the Paperless client
 
-New read client in `integrations/paperless/`: token read-only is enough and is documented as such; only `archive_serial_number` is requested (`fields=archive_serial_number` on the document list, paged, with `archive_serial_number__isnull=false`), never `content`, titles or correspondents. Calls: assigned ASNs, `GET /api/documents/next_asn/` as a cross-check for the highest number (it knows no gaps, D19), and the prefix check.
+New read client in `integrations/paperless/` (not a lookup plugin, section 5.1): token read-only is enough and is documented as such. The document list is filtered to documents with an ASN (`archive_serial_number__isnull=false`), only `archive_serial_number` is requested (`fields=`), ordered by ASN, page size 100, never `content`, titles or correspondents (builder's call, 2026-12-15). A hard cap of 100,000 ASNs per read ends in an explicit "too many documents" error instead of a partial set. **"Continue after the highest"** needs only the highest ASN (one row of the ordered list, descending) plus the hub's own reservations, so it works at any archive size; **"fill gaps"** uses the full read within the cap. Calls: assigned ASNs, `GET /api/documents/next_asn/` as a cross-check for the highest number (it knows no gaps, D19), and the prefix check.
 
 - `GET /api/v1/asn/numbers` (print scope): counts of the four sets, the free list in compressed ranges for a given mode, the stale list; 502 `integration_lookup_failed` with a fixed text when Paperless does not answer (the job page shows "Paperless did not answer", mockup `down`, and the job cannot start because the assigned set cannot be read live).
 - `POST /api/v1/asn/preview` and `POST /api/v1/asn/jobs` (print scope; body: sheet type, printer, mode `new|use_up`, `sheet_id` for use-up, `count` or `complete`, `number_mode` `fill_gaps|continue`); the job runs through the page-job machinery of 1.8.0 and writes the sheet cells.
@@ -219,7 +224,7 @@ The three "check against the running Paperless" questions of #151 are answered i
 
 | Change | Where |
 |---|---|
-| Plugin registry is the one source of the app list (adds `kept`, `paperless`) | `integrations/registry.py`, `routes/info.py`, `schemas/lookup.py`, `routes/lookup.py`, `frontend/.../apps.ts` |
+| Integration registry with capability flags is the one source of the app lists (adds `kept`; `paperless` with `asn` only) | `integrations/registry.py`, `routes/info.py`, `schemas/lookup.py`, `routes/lookup.py`, `frontend/.../apps.ts` |
 | `LookupHit` gains `kind`, `facts`, `image`; new `ItemDetails`, `Fact` | `schemas/lookup.py` |
 | `GET /api/v1/lookup/search` (aggregate) | `routes/lookup.py` |
 | `GET /api/v1/lookup/{app}/{id}/details` (or details in `LookupResult`; builder's call, one request per item page) | `routes/lookup.py` |
@@ -247,7 +252,7 @@ All routes appear in the OpenAPI contract with fixed error codes; `schema.gen.ts
 - **Names (D10):** section 6.2; the canary test covers search, details, inbox lines, rule properties, call log, logs and errors.
 - **Secrets:** Kept and Paperless tokens sealed and URL-bound (changing the address requires re-entering the token, as ADR 0073); never in a response, log, error or the image cache path. Paperless token: read scope documented; the client requests `archive_serial_number` only.
 - **Query text:** never echoed in an error body; aggregate statuses are fixed strings; logs hold query length, not the query.
-- **Work bounds (ADR 0069):** per-request deadline for the fan-out, per-key slots, bounded fetches for images, bounded location walks, bounded Paperless pages (a hard cap on pages per free-number calculation, with an explicit "too many documents" error rather than a partial set that would produce duplicates).
+- **Work bounds (ADR 0069):** per-request deadline for the fan-out, per-key slots, bounded fetches for images, bounded location walks, bounded Paperless reads (the 100,000-ASN cap of 10.5 with an explicit "too many documents" error rather than a partial set that would produce duplicates).
 - **Scope:** search, details, images, location assets are `read`; ASN preview/jobs/lost/release need print scope; image-cache purge needs admin. An `inbox` key sees none of the new routes (ADR 0076).
 - **Injection:** upstream text reaches the UI as text only, links are the rebased web links of ADR 0033, the Kept QR address is built from the web address.
 
@@ -286,7 +291,7 @@ General: recorded or made-up upstream fixtures only, each mutation (ASN reserve,
 - Regression test for the old behaviour (non-numeric code answered "not found" before any request) is the one #541 adds; P4's tests start from its state.
 
 **#173 Kept**
-- Plugin tests with recorded responses: short code folding, `/l/` link, container/place/thing classification, search, details without person names.
+- Plugin tests with recorded responses: short code folding, `/l/` link, container/place/thing classification, search, details with no person fields.
 - Container label: table-driven tests of the line rules from the examples (leading "Box " dropped, dimension suffix dropped, brand plus model, `Kept 7KQ-4MZ` with an ASCII hyphen), QR is `<web_url>/l/<shortCode>`, two copies by default, content type `qr_three_lines`, preset `compact`, orientation `across`; rendered at 62 mm and compared structurally (not pixel-for-pixel).
 - Place and thing label lines as in section 9.
 - Nothing is written to Kept (a fake Kept that fails on any non-GET request).
@@ -294,12 +299,15 @@ General: recorded or made-up upstream fixtures only, each mutation (ASN reserve,
 
 **#151 Paperless ASN**
 - With ASNs 1–100 in Paperless except 7 and 12, and 101–140 printed but not scanned, "fill gaps" prints 7, 12, then 141 onwards; "continue" prints from 141.
-- A failing job leaves its numbers free; a completed job records them with sheet and cell; a number later found in Paperless counts as assigned.
+- A job that failed before any page was sent, or was cancelled before start, leaves its numbers free; a completed job records them with sheet and cell; an `unconfirmed` or partly printed job keeps all its numbers as printed-not-scanned (never reused, only release or mark lost); a number later found in Paperless counts as assigned.
+- Uniqueness is on the integer: a prefix change keeps all reservations and no number is printed twice across prefixes.
+- "Continue after the highest" works with only the highest ASN read; "fill gaps" over the cap fails with "too many documents".
+- "Use up a started sheet" offers only ASN-tagged sheets of the chosen type; other fillers skip ASN-tagged sheets; cells carry source `paperless-asn` and the number.
 - "Use up" on a sheet with 40 free cells prints exactly 40 consecutive free numbers and marks the sheet full; "new sheet, partly, 50" prints 50 into a new sheet, 50 used and 139 free (L4731REV); "new sheet, complete" prints 189.
 - The printer list holds page printers only; sheet types without `allow_qr` are not offered.
 - Release without the confirmation is refused in UI and API; marking lost removes the number for good; a lost number never appears in a later job.
 - Two jobs started at once never share a number (concurrency test).
-- Paperless unreachable: the job cannot start, the page says why; the document list is read with `archive_serial_number` only (request assertion: no `content` field).
+- Paperless unreachable: the job cannot start, the page says why; the document list is read with `archive_serial_number` only, ordered by ASN, page size 100 (request assertion: no `content` field).
 - No QR is fetched from an external service (network guard in the test).
 
 ## 15. Deliverables and ADRs (the owner writes them, before the matching merge)
@@ -308,9 +316,9 @@ General: recorded or made-up upstream fixtures only, each mutation (ASN reserve,
 |---|---|---|
 | **Image proxy and cache** | **supersedes the image-proxy rejection in ADR 0046** (rejected alternative "tile grid with pictures and an image proxy", carried into ADR 0074 only for the inbox part) | the proxy exists; sources are plugin-given paths under the configured base address; the limits and cache of section 7; no third-party image service |
 | Search across integrations | extends 0074 item 1 | the aggregate endpoint, per-integration deadlines, partial results as data, exact match first |
-| Person names hidden by default per integration | settles D10 | the setting, the plugin-projection enforcement point, masked row |
+| Person names hidden by default per integration | settles D10 | the setting, the plugin-projection enforcement point, masked row; only integrations that declare person fields |
 | Kept as a read-only integration | extends D2 | token scope `read`, sealed; nothing written back; the three label kinds |
-| Paperless ASN number sets | settles D19 | the four sets, live read, reservations, mark lost versus confirmed release |
+| Paperless ASN number sets | settles D19 | the four sets, live read, global uniqueness by integer, outcome rules, ASN-tagged sheets, mark lost versus confirmed release; Paperless as a non-lookup integration with capability flags |
 
 Draft content of the image-proxy ADR for the owner (template of `docs/decisions/_template.md`, English, one decision): **Decision** – (1) `GET /api/v1/lookup/{app}/{id}/image` serves hub-produced, re-encoded images; (2) a plugin names an image only as a path under the integration's configured base address or generates one; (3) the hub contacts no other host, follows no cross-host redirect and refuses private targets unless the configured address is one; (4) 5 MiB, pixel cap, allowed types with magic check, SVG refused; (5) disk cache bounded by budget and TTL, keyed per base address, purge by admin; (6) the browser never receives an upstream address or token. **Context** – search hits and the item page need a picture; integration images sit behind tokens. **Rejected** – hot-linking the upstream (leaks address and requires its auth in the browser); no pictures (hits are hard to tell apart). **Supersedes** – the image-proxy rejection in 0046. **Enforced by** – the SSRF and cache tests of section 14.
 
