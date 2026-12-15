@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { i18n } from "@lingui/core";
+import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
@@ -11,7 +11,8 @@ import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
-import { defaultContentTypeFor, useAppName, useIsLookupApp } from "../lookup/apps";
+import { defaultContentTypeFor, useAppName, useLookupAppGate } from "../lookup/apps";
+import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { resolveInput } from "../lookup/labelUrl";
@@ -26,8 +27,9 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
-  const isLookupApp = useIsLookupApp();
-  return isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
+  const gate = useLookupAppGate();
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  return gate.isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
 }
 
 const FIND_HEADING = {
@@ -60,9 +62,14 @@ function ago(at: number, now: number): string {
   return rtf.format(-Math.floor(seconds / 86400), "day");
 }
 
+/** The words the build has for `app`; an app it does not know yet (only `/info` names it) gets generic ones. */
+const wordsOf = (table: Partial<Record<string, MessageDescriptor>>, app: string): string | undefined => {
+  const found = table[app];
+  return found ? i18n._(found) : undefined;
+};
+
 function Start({ app }: { app: LookupApp }) {
   const { t } = useMacroLingui();
-  const { _ } = useLingui();
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const state = useIntegrationStates().find((i) => i.app === app);
@@ -92,7 +99,7 @@ function Start({ app }: { app: LookupApp }) {
       {configured ? (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Finder app={app} heading={_(FIND_HEADING[app])} hint={_(HINT[app])} scan={_(SCAN_LABEL[app])} />
+            <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
             <Recent app={app} />
           </div>
           {state?.searchable ? <ItemList key={app} app={app} /> : null}

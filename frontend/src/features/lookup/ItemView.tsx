@@ -21,6 +21,7 @@ import {
   safeHref,
   useAppName,
   useContentTypeLabel,
+  useLookupAppGate,
 } from "./apps";
 import { swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
@@ -29,6 +30,7 @@ import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
 import { LabelPreview } from "./LabelPreview";
 import { lookupIdFromQrPath } from "./labelUrl";
+import { GateNotice } from "./GateNotice";
 import { recordRecent } from "./recent";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
@@ -58,9 +60,9 @@ export const ProductPage = () => <ItemRoute app={QR_PATH_APP.product} id={produc
 
 function ItemRoute({ app, id }: { app: string; id: string }) {
   const { t } = useLingui();
-  if (app !== "snipeit" && app !== "grocy" && app !== "spoolman") {
-    return <NotFound heading={t`Not found`} id={id} />;
-  }
+  const gate = useLookupAppGate();
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} id={id} />;
   return <Item app={app} id={id} />;
 }
 

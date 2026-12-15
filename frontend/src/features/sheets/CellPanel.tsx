@@ -11,7 +11,7 @@ import { useSession } from "../../app/session";
 import type { components } from "../../api/schema.gen";
 import { CloseIcon, ExternalIcon, PrintersIcon } from "../../shell/icons";
 import { Badge } from "../archive/fields";
-import { isSpoolLabel, safeHref, useIsLookupApp, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { isSpoolLabel, safeHref, useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import type { ContentType } from "../lookup/cart";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { usePrinters, usePrinterStatuses } from "../printers/api";

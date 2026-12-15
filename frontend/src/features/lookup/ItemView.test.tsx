@@ -4,7 +4,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderApp } from "../../test-utils";
+import { INFO, renderApp } from "../../test-utils";
 import { job, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 
 beforeEach(() => {
@@ -33,6 +33,36 @@ function routes(app = "snipeit", id = "42", extra: Record<string, unknown> = {})
     ...extra,
   };
 }
+
+describe("ItemView: which apps have item pages (1.9.0 P4)", () => {
+  const KEPT = { name: "kept", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false } as never;
+
+  it("opens an item of a lookup app the build does not know, as /info lists it", async () => {
+    mockApi(routes("kept", "9"));
+    await renderApp({ path: "/lookup/kept/9", info: { integrations: [...INFO.integrations, KEPT] } });
+    expect(await screen.findByRole("heading", { level: 1, name: "Cordless drill" })).toBeVisible();
+  });
+
+  it("an app /info lists without lookup is not found", async () => {
+    mockApi({});
+    await renderApp({ path: "/lookup/paperless/9", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true }] } });
+    expect(await screen.findByRole("heading", { name: "Not found" })).toBeVisible();
+  });
+
+  it("shows Loading, not Not found, while /info is pending", async () => {
+    mockApi({ "GET /api/v1/info": () => new Promise<never>(() => {}) });
+    await renderApp({ path: "/asset/42", info: null });
+    expect(screen.getByRole("main")).toHaveTextContent("Loading…");
+    expect(screen.queryByText("Not found")).toBeNull();
+  });
+
+  it("shows a calm error with Try again when /info fails", async () => {
+    mockApi({ "GET /api/v1/info": () => respond(404, { detail: "gone" }) });
+    await renderApp({ path: "/asset/42", info: null });
+    expect(await within(screen.getByRole("main")).findByRole("alert")).toHaveTextContent("This page could not be loaded.");
+    expect(screen.queryByText("Not found")).toBeNull();
+  });
+});
 
 describe("ItemView", () => {
   it("503 integration_not_configured links to settings", async () => {

@@ -65,7 +65,8 @@ export function widenAppWaits(): void {
 
 export interface RenderOptions {
   path?: string;
-  info?: Partial<InfoData> & { features?: Record<string, boolean> };
+  /** `null` leaves `/info` unseeded: the page reads it from the (mocked) network, like a cold start. */
+  info?: (Partial<InfoData> & { features?: Record<string, boolean> }) | null;
   session?: SessionData | null;
   /** UI language; the default is English, like a fresh install. */
   language?: "en" | "de";
@@ -78,7 +79,7 @@ export async function renderApp(options: RenderOptions = {}) {
   await initI18n(options.language ?? "en");
   const queryClient: QueryClient = createQueryClient();
   options.seed?.(queryClient);
-  queryClient.setQueryData(INFO_KEY, { ...INFO, ...options.info, features: { ...INFO.features, ...options.info?.features } });
+  if (options.info !== null) queryClient.setQueryData(INFO_KEY, { ...INFO, ...options.info, features: { ...INFO.features, ...options.info?.features } });
   if (options.session !== null) queryClient.setQueryData(SESSION_KEY, options.session ?? SIGNED_IN);
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [options.path ?? "/"] }) });
   const utils = render(<App queryClient={queryClient} router={router} />);

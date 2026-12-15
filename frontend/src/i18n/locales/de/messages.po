@@ -3494,6 +3494,10 @@ msgstr "Spule suchen"
 msgid "Find an asset or location"
 msgstr "Gerät oder Standort suchen"
 
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Find in {appName}"
+msgstr "In {appName} suchen"
+
 #: src/features/sheets/SheetsPage.tsx
 msgid "First 500 shown. Narrow the filter to find the others."
 msgstr "Die ersten 500 werden gezeigt. Grenze den Filter ein, um die anderen zu finden."
@@ -3845,6 +3849,10 @@ msgstr "HTTP {0}"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Hub default"
 msgstr "Standard des Hubs"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "ID"
+msgstr "ID"
 
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
@@ -4699,6 +4707,7 @@ msgstr "Hersteller werden geladen …"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
+#: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/PrinterPicker.tsx
 #: src/features/printers/PrinterDetail.tsx
@@ -10582,6 +10591,10 @@ msgstr "Diese Zeile ist nicht mehr im Druck-Eingang."
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
 msgstr "Dieses Protokoll nennt deine Drucker und Fächer. Es ist nie Teil eines Exports, des Katalogs oder eines vorausgefüllten Feedback-Issues. Andere Werkzeuge lesen es über die API: {LOG_API}."
 
+#: src/features/lookup/GateNotice.tsx
+msgid "This page could not be loaded."
+msgstr "Diese Seite konnte nicht geladen werden."
+
 #: src/pages/placeholders.tsx
 msgid "This page is not available yet."
 msgstr "Diese Seite ist noch nicht verfügbar."
@@ -10934,6 +10947,7 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
+#: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/scan/GrocycodePage.tsx

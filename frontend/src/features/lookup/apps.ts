@@ -7,7 +7,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
 import type { QueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { INFO_KEY, useInfo, type InfoData } from "../../app/session";
 import { INTEGRATION_NAMES, isIntegrationApp } from "../settings/integrations/apps";
 import type { ContentType, LookupApp } from "./cart";
@@ -33,7 +33,21 @@ export const isLookupAppNow = (queryClient: QueryClient, value: string): value i
 /** For components: whether `value` names an integration with item pages. */
 export function useIsLookupApp(): (value: string) => value is LookupApp {
   const apps = useLookupApps();
-  return (value): value is LookupApp => apps.includes(value as LookupApp);
+  // The same function until `/info` changes, so it can sit in a dependency list.
+  return useCallback((value: string): value is LookupApp => apps.includes(value as LookupApp), [apps]);
+}
+
+/**
+ * Where a page that turns an app name into a page stands: `/info` not answered yet (`pending`), failed with nothing
+ * cached (`error`: the page must say so, not "not found"), or known (`ready`, with the guard).
+ */
+export function useLookupAppGate(): { status: "pending" | "error" | "ready"; isLookupApp: (value: string) => value is LookupApp; retry: () => void } {
+  const info = useInfo();
+  const isLookupApp = useIsLookupApp();
+  const { refetch } = info;
+  const retry = useCallback(() => void refetch(), [refetch]);
+  const status = info.data ? "ready" : info.isError ? "error" : "pending";
+  return { status, isLookupApp, retry };
 }
 
 /** The same mapping as the QR landing paths in `backend/app/api/routes/qr.py`. */

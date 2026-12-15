@@ -483,7 +483,7 @@ export function InboxPage() {
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrow keys of the rows' own boxes bubble here */}
                 <ul ref={listRef} aria-label={t`Print inbox`} className="m-0 flex list-none flex-col gap-2 p-0" onKeyDown={onListKey}>
                   {lines.map((line) => {
-                    const cartItem = lineToCartItem(line);
+                    const cartItem = lineToCartItem(line, isLookupApp);
                     const flag = check.flags.get(line.id);
                     return (
                       <InboxLineView

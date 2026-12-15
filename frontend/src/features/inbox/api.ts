@@ -11,7 +11,7 @@ import { watchBatch, watchPrint } from "../jobs/printWatch";
 import { statusKey } from "../printers/api";
 import { SHEET_PREVIEW_KEY } from "../sheets/keys";
 import { previewRetry, previewRetryDelay, sheetsListKey, typesListKey } from "../sheets/api";
-import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
+import { defaultContentTypeFor, spoolLineContentType, useIsLookupApp } from "../lookup/apps";
 import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
@@ -27,8 +27,6 @@ export const INBOX_KEY = ["inbox"] as const;
 /** The counts without the lines. A child of `INBOX_KEY`, so the same events (and every mutation) refresh it. */
 export const INBOX_SUMMARY_KEY = [...INBOX_KEY, "summary"] as const;
 
-const APPS = new Set<string>(["snipeit", "grocy", "spoolman"]);
-
 /** The tagged layout reference the server stores for a content type. */
 export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", content_type: contentType });
 
@@ -37,9 +35,9 @@ export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", c
  * source app), so the hub can look it up again. Manual and image lines have no such identity (printing them is a
  * later task).
  */
-export function lineToCartItem(line: InboxLine): CartItem | null {
-  if (line.kind !== "label" || line.item_ref === null || !APPS.has(line.source_app)) return null;
-  const app = line.source_app as LookupApp;
+export function lineToCartItem(line: InboxLine, isLookupApp: (value: string) => value is LookupApp): CartItem | null {
+  if (line.kind !== "label" || line.item_ref === null || !isLookupApp(line.source_app)) return null;
+  const app = line.source_app;
   const stored = line.layout?.kind === "content_type" ? (line.layout.content_type as ContentType) : defaultContentTypeFor(app);
   return {
     app,
@@ -62,13 +60,14 @@ export function useInboxSummary() {
 /** The lines the cart-shaped UI shows, with the server line each belongs to (for its `version`). */
 export function useCartLines(): { item: CartItem; line: InboxLine }[] {
   const { data } = useInbox();
+  const isLookupApp = useIsLookupApp();
   return useMemo(
     () =>
       (data?.items ?? []).flatMap((line) => {
-        const item = lineToCartItem(line);
+        const item = lineToCartItem(line, isLookupApp);
         return item === null ? [] : [{ item, line }];
       }),
-    [data],
+    [data, isLookupApp],
   );
 }
 

@@ -6,14 +6,20 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
+import { INFO_KEY } from "../../app/session";
+import { INFO } from "../../test-utils";
 import { inboxLine, inboxRead, mockApi, respond } from "../test-api";
 import { BatchStatusError, TakeOutError, useCart, type CartItem } from "./cart";
 
 const BATCH_ID = "cccccccc-0000-4000-8000-000000000001";
 const PRINTER = "11111111-1111-4111-8111-111111111111";
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
-);
+/** A query client that already knows `/info`: which apps have item pages is data, and the cart lines need it. */
+const clientWithInfo = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(INFO_KEY, INFO);
+  return client;
+};
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={clientWithInfo()}>{children}</QueryClientProvider>;
 
 const asset: CartItem = { app: "snipeit", id: "42", name: "Drill", content_type: "qr_two_lines", copies: 1 };
 const addAnswer = { results: [{ index: 0, item_id: null, outcome: "parked", duplicate: false }], revision: 2 };
@@ -117,7 +123,7 @@ describe("useCart on the print inbox", () => {
         "POST /api/v1/inbox/remove": { removed: [first.id, second.id], revision: 4 },
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = clientWithInfo();
     const withClient = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const { result } = renderHook(() => useCart(), { wrapper: withClient });
     await waitFor(() => expect(result.current.items).toHaveLength(1));
