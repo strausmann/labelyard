@@ -21,6 +21,7 @@ from app.integrations.kept.plugin import KeptPlugin
 from app.schemas.content_type import ContentType, has_qr
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.schemas.sheet_print import SheetItem
 from app.security.secret_box import SecretBox
 from app.services.errors import WebAddressRequiredError
 from app.services.layout_engine import LayoutEngine
@@ -459,3 +460,33 @@ async def test_a_text_layout_prints_without_the_web_address(
         links.printable_label(
             "kept", BOX_CODE, label, settings, needs_qr=has_qr(ContentType.QR_TWO_LINES)
         )
+
+
+async def test_the_sheet_refusal_names_the_first_item_that_draws_a_code(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    """Text at index 0 and a QR layout at index 1 name the same lookup: index 1 is refused."""
+    from app.schemas.print_request import PrintLookupRequest
+    from app.sheets.errors import ItemLookupFailedError
+    from app.sheets.print_service import resolve_items
+
+    class _Lookup:
+        async def lookup(self, app: str, identifier: str) -> LabelData:
+            return await plugin(store).lookup(identifier)
+
+    lookup = PrintLookupRequest(app="kept", identifier=BOX_CODE)
+    items = [
+        SheetItem(content_type=ContentType.TEXT_TWO_LINES, lookup=lookup),
+        SheetItem(content_type=ContentType.QR_THREE_LINES, lookup=lookup),
+    ]
+    previous = links.bound_settings()
+    try:
+        links.bind_settings(_Settings({"integrations.kept.url": BASE}))
+        with pytest.raises(ItemLookupFailedError) as caught:
+            await resolve_items(items, _Lookup())  # type: ignore[arg-type]
+        text_only = await resolve_items(items[:1], _Lookup())  # type: ignore[arg-type]
+    finally:
+        links.bind_settings(previous)
+    assert caught.value.error_code == "web_address_required"
+    assert caught.value.detail["item_index"] == 1  # type: ignore[index]
+    assert text_only[0].label.qr_payload is None

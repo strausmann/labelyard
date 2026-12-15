@@ -45,6 +45,7 @@ from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
 from app.integrations.links import (
+    WEB_ADDRESS_ONLY_APPS,
     bound_settings,
     preview_qr_for,
     printable_label,
@@ -91,6 +92,7 @@ from app.services.errors import (
     IntegrationNotConfiguredError,
     LookupDeadlineError,
     LookupRefusedError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -488,15 +490,8 @@ async def resolve_items(
             request.app, request.identifier, found, bound_settings(), needs_qr=needs_qr
         )
 
-    # A lookup shared by several items needs the code when any of them draws a QR code.
-    qr_wanted: dict[tuple[str, str], bool] = {}
-    for item in items:
-        if item.lookup is not None:
-            key = (item.lookup.app, item.lookup.identifier)
-            qr_wanted[key] = qr_wanted.get(key, False) or has_qr(item.content_type)
-
     async def fetch(request: PrintLookupRequest) -> LabelData:
-        return await deadline.run(gated(request, qr_wanted[(request.app, request.identifier)]))
+        return await deadline.run(gated(request, False))
 
     # One lookup per distinct (app, identifier); the answer fans out to every item that asked.
     wanted: dict[tuple[str, str], PrintLookupRequest] = {}
@@ -536,6 +531,17 @@ async def resolve_items(
                 if mapped is not None:
                     raise mapped from None
             raise result
+        if (
+            item.lookup is not None
+            and item.lookup.app in WEB_ADDRESS_ONLY_APPS
+            and result.qr_payload is None
+            and has_qr(item.content_type)
+        ):
+            # The lookup is shared by every item that names it; the refusal is the first item
+            # that draws a code (a text item of the same lookup prints without the address).
+            mapped = _lookup_error(WebAddressRequiredError("web address required"), index)
+            assert mapped is not None
+            raise mapped
         ref: str | None
         if item.lookup is not None:
             source = item.lookup.app
