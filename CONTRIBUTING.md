@@ -281,6 +281,7 @@ Before opening a PR, run from `backend/`:
 ruff check .                  # linting (blocking in CI)
 ruff format --check .         # formatting (blocking in CI)
 mypy app/                     # type checking (blocking in CI — strict mode)
+mypy tests/                   # type checking of the tests (blocking in CI — strict minus annotation-only checks)
 pytest                        # tests (blocking in CI)
 ```
 

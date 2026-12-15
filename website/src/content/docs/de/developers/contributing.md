@@ -14,7 +14,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Vor einem Pull Request führst du in `backend/` aus: `ruff check .`, `ruff format --check .`, `mypy app/` (strikt) und `pytest`. Die CI macht dasselbe, und alle vier sind harte Schranken.
+Vor einem Pull Request führst du in `backend/` aus: `ruff check .`, `ruff format --check .`, `mypy app/` (strikt), `mypy tests/` (strikt ohne die reinen Annotationsprüfungen) und `pytest`. Die CI macht dasselbe, und alle fünf sind harte Schranken.
 
 ## Wie Änderungen entstehen
 
