@@ -16,6 +16,7 @@ import logging
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -88,8 +89,9 @@ def _client(
     asgi = AccessLogMiddleware(
         _app(), include_probes=include_probes, write=lines.append, clock=lambda: FIXED
     )
-    outer = ProxyHeadersMiddleware(asgi, trusted_hosts=trusted) if trusted else asgi
-    transport = httpx.ASGITransport(app=outer, client=(peer, 40000))
+    # The middlewares are typed against different ASGI aliases (uvicorn's, httpx's, ours).
+    outer = ProxyHeadersMiddleware(cast(Any, asgi), trusted_hosts=trusted) if trusted else asgi
+    transport = httpx.ASGITransport(app=cast(Any, outer), client=(peer, 40000))
     return httpx.AsyncClient(transport=transport, base_url="http://hub.example.com")
 
 
@@ -591,7 +593,7 @@ def _settings(**kw: object) -> Settings:
 
 
 def _has_access_log(app: FastAPI) -> bool:
-    return any(m.cls is AccessLogMiddleware for m in app.user_middleware)
+    return any(cast(Any, m.cls) is AccessLogMiddleware for m in app.user_middleware)
 
 
 def test_enabled_by_default_and_probes_excluded() -> None:
@@ -642,4 +644,4 @@ def test_create_app_installs_the_access_log() -> None:
     inner = app._app  # the FastAPI app inside the lifespan wrapper
     assert _has_access_log(inner)
     # Outermost of the hub's own middlewares, so it sees the final status of every response.
-    assert inner.user_middleware[0].cls is AccessLogMiddleware
+    assert cast(Any, inner.user_middleware[0].cls) is AccessLogMiddleware

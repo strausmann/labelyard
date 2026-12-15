@@ -50,6 +50,7 @@ _SVG_TYPE = "image/svg+xml"
 _REDIRECT_STATUS = {301, 302, 303, 307, 308}
 _SCHEME_IN_FIRST_SEGMENT = re.compile(r"^[^/?#]*:")
 _UNSAFE_CHARS = re.compile(r"[\x00-\x20\x7f\\#]")
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 # Headers the hub sets itself; a plugin's auth callable cannot override them.
 _RESERVED_HEADERS = {"host", "accept", "accept-encoding", "content-length", "connection"}
 
@@ -79,7 +80,12 @@ def check_path(path: str) -> str:
     path_part = path.split("?", 1)[0]
     for segment in path_part.split("/"):
         decoded = unquote(unquote(segment))
-        if decoded in {".", ".."} or "/" in decoded or "\\" in decoded:
+        if (
+            decoded in {".", ".."}
+            or "/" in decoded
+            or "\\" in decoded
+            or _CONTROL_CHARS.search(decoded)
+        ):
             raise _refuse_path()
     return path
 
