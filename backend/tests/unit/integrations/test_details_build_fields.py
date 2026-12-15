@@ -57,3 +57,32 @@ def test_non_person_rows_never_masked() -> None:
     facts, restricted = build_fields(rows, show_person=False)
     assert facts[0].value == "Rack 4"
     assert restricted == []
+
+
+def test_empty_person_row_is_dropped_and_not_restricted() -> None:
+    rows = [
+        RawField(key="p1", label="Owner", value=None, kind="text", person=True),
+        RawField(key="p2", label="Owner", value="  ", kind="text", person=True),
+    ]
+    facts, restricted = build_fields(rows, show_person=False)
+    assert facts == []
+    assert restricted == []
+
+
+def test_masked_person_row_clears_currency() -> None:
+    rows = [
+        RawField(key="p", label="Owner", value="12.00", kind="money", currency="EUR", person=True)
+    ]
+    facts, _ = build_fields(rows, show_person=False)
+    assert facts[0].value is None
+    assert facts[0].currency is None
+
+
+def test_two_person_rows_are_both_restricted_in_input_order() -> None:
+    rows = [
+        RawField(key="b", label="B", value="x", kind="text", person=True),
+        RawField(key="n", label="N", value="y", kind="text"),
+        RawField(key="a", label="A", value="z", kind="text", person=True),
+    ]
+    _, restricted = build_fields(rows, show_person=False)
+    assert restricted == ["b", "a"]

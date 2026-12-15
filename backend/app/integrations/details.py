@@ -33,7 +33,12 @@ def _is_empty(value: str | None) -> bool:
 
 
 def build_fields(rows: Sequence[RawField], *, show_person: bool) -> tuple[list[Fact], list[str]]:
-    """Return the facts in input order and the keys of person facts that were masked."""
+    """Return the facts in input order and the keys of person facts that were masked.
+
+    A row with an empty value is dropped, a person row included: with nothing to hide it is not
+    listed in ``restricted``. A masked person row keeps its key and label but loses its value and
+    its currency, so nothing about the person remains.
+    """
     facts: list[Fact] = []
     restricted: list[str] = []
     for row in rows:
