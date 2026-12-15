@@ -258,7 +258,7 @@ async def test_raster_shorter_than_the_model_minimum_is_padded_not_refused(
     seen: list[Image.Image] = []
     from app.printer_backends import brother_ql_backend
 
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
@@ -287,7 +287,7 @@ async def test_batch_pads_short_labels_too(
     from app.printer_backends import brother_ql_backend
 
     seen: list[Image.Image] = []
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
     def spy(qlr, images, *args, **kwargs):
         seen.extend(images)

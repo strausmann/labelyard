@@ -39,7 +39,7 @@ def _discovered() -> None:
     ModelRegistry.ensure_discovered()
 
 
-def _spec_102():  # type: ignore[no-untyped-def]
+def _spec_102():
     return TapeRegistry.lookup_ql(QL1110, 102, MediaType.CONTINUOUS_LENGTH_TAPE)
 
 
@@ -70,9 +70,9 @@ async def test_ql1110nwb_prints_102_mm_through_the_backend(
     """The real ``print_image`` (mock transport): the raster is 1164 dots wide, nothing resized."""
     seen: list[Image.Image] = []
     sent: list[bytes] = []
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
-    def spy(qlr, images, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
         return real(qlr, images, *args, **kwargs)
 
@@ -97,9 +97,9 @@ async def test_ql1110nwb_along_label_is_turned_to_the_1164_dot_band(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[Image.Image] = []
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
-    def spy(qlr, images, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
         return real(qlr, images, *args, **kwargs)
 
@@ -137,7 +137,7 @@ async def test_ql820nwb_print_of_a_102_mm_spec_sends_nothing(
     assert sent == []
 
 
-def _spec_62():  # type: ignore[no-untyped-def]
+def _spec_62():
     return TapeRegistry.lookup_ql(QL1110, 62, MediaType.CONTINUOUS_LENGTH_TAPE)
 
 
@@ -153,9 +153,9 @@ async def test_ql1110nwb_prints_62_mm_through_the_backend(
     """The real conversion on the wide head: 696 dots, nothing resized, the raster goes out."""
     seen: list[Image.Image] = []
     sent: list[bytes] = []
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
-    def spy(qlr, images, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def spy(qlr, images, *args, **kwargs):
         seen.extend(images)
         return real(qlr, images, *args, **kwargs)
 

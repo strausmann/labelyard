@@ -36,9 +36,9 @@ def test_registry_tells_the_d600_and_the_p750w_apart() -> None:
     ModelRegistry.register(cast("type[PrinterModel]", PTD600Driver))
     d600 = "MFG:Brother;CMD:PT-CBP;MDL:PT-D600;CLS:PRINTER;"
     p750w = "MFG:Brother;CMD:PJL;MDL:PT-P750W;CLS:PRINTER;"
-    assert ModelRegistry.find_by_pjl(d600) is PTD600Driver
-    assert ModelRegistry.find_by_pjl(p750w) is PTP750WDriver
-    assert ModelRegistry.find_by_model_id("PT-D600") is PTD600Driver
+    assert cast("object", ModelRegistry.find_by_pjl(d600)) is PTD600Driver
+    assert cast("object", ModelRegistry.find_by_pjl(p750w)) is PTP750WDriver
+    assert cast("object", ModelRegistry.find_by_model_id("PT-D600")) is PTD600Driver
 
 
 def test_only_the_d600_has_a_full_cutter_only() -> None:

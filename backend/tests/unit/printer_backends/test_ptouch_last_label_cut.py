@@ -17,10 +17,10 @@ A page ends with ``0c`` (print) or, on the last page, ``1a`` (print and feed).
 from __future__ import annotations
 
 import re
+from typing import Any, cast
 
 import pytest
-from app.printer_backends.ptouch_backend import _ptouch_render
-from app.printer_backends.ptouch_raw import _CaptureConnection
+from app.printer_backends.ptouch_raw import _CaptureConnection, _ptouch_render
 from app.printer_models.registry import ModelRegistry
 from PIL import Image
 
@@ -103,7 +103,7 @@ def test_without_half_cut_the_bytes_are_the_librarys_own() -> None:
     import ptouch
 
     ModelRegistry.ensure_discovered()
-    printer_cls = ModelRegistry.find_by_model_id(_MODEL).ptouch_class  # type: ignore[union-attr]
+    printer_cls = cast("Any", ModelRegistry.find_by_model_id(_MODEL)).ptouch_class
     capture = _CaptureConnection()
     printer = printer_cls(connection=capture, high_resolution=False)
     labels = [ptouch.Label(image=img, tape=ptouch.Tape12mm) for img in _images(3)]
@@ -137,7 +137,7 @@ def _library_stream(count: int, *, high_resolution: bool) -> tuple[bytes, bytes]
     import ptouch
 
     ModelRegistry.ensure_discovered()
-    printer_cls = ModelRegistry.find_by_model_id(_MODEL).ptouch_class  # type: ignore[union-attr]
+    printer_cls = cast("Any", ModelRegistry.find_by_model_id(_MODEL)).ptouch_class
     capture = _CaptureConnection()
     printer = printer_cls(connection=capture, high_resolution=high_resolution)
     labels = [ptouch.Label(image=img, tape=ptouch.Tape12mm) for img in _images(count)]

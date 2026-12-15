@@ -24,6 +24,7 @@ from app.printer_backends.exceptions import (
 from app.printer_backends.post_send import check_after_send
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.printer_backends.tape_confirmation import (
+    CancelOutcome,
     IppOutcome,
     TapeIppTransport,
     TapeSendState,
@@ -70,12 +71,12 @@ class _Ipp(TapeIppTransport):
         self.outcome = outcome
         self.cancelled: list[int] = []
 
-    async def wait(self, jobs, *, timeout_s, poll_s=1.0, **_):  # type: ignore[no-untyped-def,override]
+    async def wait(self, jobs, *, timeout_s, poll_s=1.0, **_):
         return self.outcome
 
-    async def cancel(self, job_id: int) -> bool:
+    async def cancel(self, job_id: int, *, poll_s: float | None = None) -> CancelOutcome:
         self.cancelled.append(job_id)
-        return True
+        return CancelOutcome("cancelled")
 
 
 class _IppBackend(_Backend):

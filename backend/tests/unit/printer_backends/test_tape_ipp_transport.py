@@ -257,7 +257,7 @@ async def test_a_job_that_never_finishes_fails_at_the_timeout(
 
 
 def _cancel_fails(fake: FakeIppPrinter) -> httpx.AsyncBaseTransport:
-    return FailingTransport(httpx.ASGITransport(app=fake), "Cancel-Job", httpx.ReadError)  # type: ignore[arg-type]
+    return FailingTransport(httpx.ASGITransport(app=fake), "Cancel-Job", httpx.ReadError)
 
 
 async def test_a_failed_cancel_with_every_label_counted_is_printed(

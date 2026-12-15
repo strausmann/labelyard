@@ -52,7 +52,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
 @pytest.fixture
 def convert_inputs(monkeypatch: pytest.MonkeyPatch) -> list[Image.Image]:
     seen: list[Image.Image] = []
-    real = brother_ql_backend.convert
+    real = getattr(brother_ql_backend, "convert")
 
     def spy(qlr: Any, images: list[Image.Image], *args: Any, **kwargs: Any) -> Any:
         seen.extend(images)

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 import pytest
 from app.printer_backends import post_send
@@ -39,7 +39,9 @@ class _Backend:
     """A backend that sent *labels* labels after a read with counter *before*; each status read
     returns the next of *reads* (the last one sticks)."""
 
-    def __init__(self, before: int | None, labels: int, reads: list[PreflightStatus | Exception]):
+    def __init__(
+        self, before: int | None, labels: int, reads: Sequence[PreflightStatus | Exception]
+    ):
         self.last_send_status = _status(before)
         self.labels_sent = labels
         self.reads = reads

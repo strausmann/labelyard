@@ -117,7 +117,7 @@ async def test_a_printer_that_prints_for_ever_still_ends_at_the_hard_bound(
 
 async def test_the_ipp_wait_keeps_waiting_while_the_job_is_processing() -> None:
     fake = FakeIppPrinter(formats=["application/octet-stream"], job_script=[5] * 40 + [9])
-    ipp = TapeIppTransport("192.0.2.81", transport=httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    ipp = TapeIppTransport("192.0.2.81", transport=httpx.ASGITransport(app=fake))
     job = await ipp.submit(b"x", 1)
     outcome = await ipp.wait([(job, 1)], timeout_s=0.0, hard_timeout_s=5.0, poll_s=0.0)
     assert outcome.completed
@@ -125,7 +125,7 @@ async def test_the_ipp_wait_keeps_waiting_while_the_job_is_processing() -> None:
 
 async def test_the_ipp_wait_stops_at_the_hard_bound() -> None:
     fake = FakeIppPrinter(formats=["application/octet-stream"], job_script=[5])
-    ipp = TapeIppTransport("192.0.2.82", transport=httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    ipp = TapeIppTransport("192.0.2.82", transport=httpx.ASGITransport(app=fake))
     job = await ipp.submit(b"x", 1)
     outcome = await ipp.wait([(job, 1)], timeout_s=0.0, hard_timeout_s=0.05, poll_s=0.0)
     assert not outcome.completed and outcome.pending == job
@@ -220,10 +220,12 @@ async def test_a_ql_label_longer_than_the_tape_allows_is_refused_before_sending(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sent: list[object] = []
-    monkeypatch.setattr(
-        "app.printer_backends.brother_ql_backend._helpers_send",
-        lambda *a, **k: sent.append(a) or {"outcome": "sent"},
-    )
+
+    def fake_send(*a: object, **k: object) -> dict[str, str]:
+        sent.append(a)
+        return {"outcome": "sent"}
+
+    monkeypatch.setattr("app.printer_backends.brother_ql_backend._helpers_send", fake_send)
     spec = dataclasses.replace(
         TapeRegistry.lookup_ql("QL-820NWB", 29, MediaType.CONTINUOUS_LENGTH_TAPE), max_length_mm=50
     )
@@ -255,7 +257,7 @@ async def test_a_negative_impression_count_is_clamped_at_the_source() -> None:
     fake = FakeIppPrinter(
         formats=["application/octet-stream"], job_script=[8], impressions_script=[-5]
     )
-    ipp = TapeIppTransport("192.0.2.88", transport=httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    ipp = TapeIppTransport("192.0.2.88", transport=httpx.ASGITransport(app=fake))
     job = await ipp.submit(b"x", 1)
     outcome = await ipp.wait([(job, 1)], timeout_s=1.0, poll_s=0.0)
     assert (outcome.completed, outcome.printed) == (False, 0)
@@ -265,7 +267,7 @@ async def test_a_negative_impression_count_after_a_cancel_is_clamped_too() -> No
     fake = FakeIppPrinter(
         formats=["application/octet-stream"], job_script=[5], impressions_after_cancel=-3
     )
-    ipp = TapeIppTransport("192.0.2.89", transport=httpx.ASGITransport(app=fake))  # type: ignore[arg-type]
+    ipp = TapeIppTransport("192.0.2.89", transport=httpx.ASGITransport(app=fake))
     job = await ipp.submit(b"x", 1)
     outcome = await ipp.cancel(job, poll_s=0.0)
     assert (outcome.result, outcome.impressions) == ("cancelled", 0)
