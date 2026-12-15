@@ -15,6 +15,7 @@ import asyncio
 import sys
 
 from app.auth.scopes import SCOPE_ORDER
+from app.observability.client_log_quiet import install_client_log_quiet
 
 # Read from app.auth.scopes, not app.auth.dependencies: that module loads the settings, and
 # ``--help`` and argument errors must work without LABELYARD_SECRET_KEY / LABELYARD_PUBLIC_URL
@@ -58,6 +59,7 @@ async def _create_key(scope: str, name: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    install_client_log_quiet()  # ADR 0068/0078: every entry point, not only the web app
     try:
         args = _parser().parse_args(argv)
     except SystemExit as exc:  # argparse reports usage errors (2) and --help (0)

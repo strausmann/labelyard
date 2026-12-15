@@ -231,6 +231,12 @@ async def test_third_redirect_refused() -> None:
         ("/%61pp-other/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
         ("/%2561pp-other/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
         ("/other/../application/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        # A server or router that decodes once reads these outside /app: refused in the raw
+        # view and by the rule against an encoded percent sign.
+        ("/%61pp/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/%2561pp/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/%2561pp", ImageRefusedReason.FOREIGN_REDIRECT),
+        ("/app/%2561/x.jpg", ImageRefusedReason.FOREIGN_REDIRECT),
     ],
 )
 async def test_redirect_hop_target_is_validated_like_the_first_request(
@@ -243,7 +249,7 @@ async def test_redirect_hop_target_is_validated_like_the_first_request(
     assert seen == ["/app/a.jpg"]  # the hop was never requested
 
 
-@pytest.mark.parametrize("location", ["/app/sub/x.jpg", "/app", "/app/", "/%61pp/x.jpg"])
+@pytest.mark.parametrize("location", ["/app/sub/x.jpg", "/app", "/app/", "/app/a%20b.jpg"])
 async def test_redirect_inside_the_base_path_is_followed(location: str) -> None:
     seen: list[str] = []
     async with LoopbackHTTP(_redirecting({"/app/a.jpg": location}, seen)) as s:
@@ -639,7 +645,7 @@ async def test_validators_of_the_answer_are_returned() -> None:
 
 
 async def test_error_text_never_contains_address_path_or_answer(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, restore_client_log_levels: None
 ) -> None:
     install_client_log_quiet()  # what the app does at start; nothing else raises these levels
     path_canary = "canary-path-7f3a.jpg"

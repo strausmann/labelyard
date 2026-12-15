@@ -200,10 +200,11 @@ async def _fetch(
                 raise ImageUpstreamFailed from None
 
 
-def _server_view(path: str) -> str:
-    """``path`` (without query) decoded twice and with dot segments resolved."""
-    decoded = unquote(unquote(path.split("?", 1)[0]))
-    return posixpath.normpath(decoded) if decoded else ""
+def _views(path: str) -> tuple[str, str]:
+    """``path`` (without query) as a server may read it: raw and decoded once, dots resolved."""
+    bare = path.split("?", 1)[0]
+    raw, once = bare, unquote(bare)
+    return (posixpath.normpath(raw) if raw else "", posixpath.normpath(once) if once else "")
 
 
 def _inside(path: str, base: str) -> bool:
@@ -223,10 +224,16 @@ def _next_hop(
     if _origin(target) != origin or urlsplit(location).fragment:
         raise ImageRefused(ImageRefusedReason.FOREIGN_REDIRECT)
     raw_path = target.raw_path.decode("ascii", "replace")
-    # The base path confines the hop at a segment boundary, on the path as the server will
-    # read it: percent-decoded twice and with dot segments resolved. ``/app`` holds
-    # ``/app`` and ``/app/...``, never ``/application`` or ``/app-other``.
-    if not _inside(_server_view(raw_path), _server_view(base_path)):
+    # The base path confines the hop at a segment boundary, in every view a server or path
+    # router may take of it: raw and decoded once, dot segments resolved. ``/app`` holds
+    # ``/app`` and ``/app/...``, never ``/application``, ``/app-other`` or ``/%61pp/x``.
+    # An encoded percent sign (``%25``) is refused outright: decoding twice then disagrees
+    # with a server that decodes once, and no app needs it in its own redirect.
+    if "%25" in raw_path.split("?", 1)[0].lower():
+        raise ImageRefused(ImageRefusedReason.FOREIGN_REDIRECT)
+    if not all(
+        _inside(hop, base) for hop, base in zip(_views(raw_path), _views(base_path), strict=True)
+    ):
         raise ImageRefused(ImageRefusedReason.FOREIGN_REDIRECT)
     check_path(raw_path)
     return target
