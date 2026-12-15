@@ -214,6 +214,20 @@ Rejected: printing the sample (Kept's docs warn this is what a naive receiver do
 
 Not declared, so never stored, never used: `id`, `url`, `own_codes`, `quantity`, `serial`, `lifecycle`, `condition`, `purchase`, `children`, `things`, `contents`, `sent_at`. (`sent_at` is untrusted text from the sender and is not used for the window; the signed `t` is.)
 
+**A real test delivery, checked field by field (2026-12-15, operator's Kept; host replaced by an invented one).** Every field of the body below matches the names, types and nesting in this section and in the Kept docs; no mismatch was found. It is the fixture shape for the tests (`test: true`, `kind: thing`):
+
+```json
+{"event":"label.print","kind":"thing","id":"0190f3a2-5b7c-7d10-9e21-3c4d5e6f7a8b","short_code":"K7D2QX","label_url":"https://kept.example.invalid/l/K7D2QX","url":"https://kept.example.invalid/t/K7D2QX","own_codes":["G-03"],"name":"Cordless drill","path":["Home","Garage","Shelf 2"],"location":{"id":"0190f3a2-0000-7000-8000-000000000001","name":"Home"},"quantity":1,"copies":1,"details":{"type":"Power tool","brand":"ExampleBrand","model":"X200","serial":"SN-0000-EXAMPLE","lifecycle":"in_use","condition":"good","container":false,"tags":["tools"],"purchase":{"purchased_on":"2026-01-15"}},"params":{},"sent_at":"2026-11-26T12:00:00.000Z","test":true}
+```
+
+What the mapping does with the fields that are easy to misread:
+
+- **`kind` versus `details.container`:** `kind` alone decides (`thing`, `container`, `place`); `details.container` is not read. A container arrives as `kind: "container"` with `details.container: true`, a thing as `kind: "thing"` with `false`; a disagreement is not an error, `kind` wins.
+- **`own_codes`** (here `["G-03"]`): not declared, not stored, not printed or used by rules. The printed code is the short code.
+- **`path`** (`["Home","Garage","Shelf 2"]`): the first element is the location's name and is dropped for the place line (B12); the rest is the place path of a thing label and line 2 of a place label.
+- **`params`** (`{}` here): flattened to the `params` rule property as `name=value` joined with `; `; empty gives an empty text, so `is_not_set` matches and `contains` does not.
+- **`sent_at`:** the sample carries a fixed past date (2026-11-26), which confirms it must never drive freshness; only the signed `t` does.
+
 ### 8.2 Label data from the payload alone
 
 Like the Grocy label webhook, the receiver builds the label from the payload and calls nothing:
@@ -248,7 +262,7 @@ So the webhook works before the Kept connection is set up, and a hostile or bugg
 
 Identity (P3 section 6.2): the same box delivered twice (different delivery ids, same snapshot) **merges** into one line with the copies added, clamped to 10; a changed name is a separate line.
 
-**Copies come from Kept** (B2, operator question Q1): the person chose the number in Kept's print dialog a moment ago, so it wins. A rule's decision `copies` does not multiply or replace it for the Kept source; the rule editor hides the field for Kept and says "number of copies as chosen in Kept". The agreed "two copies per box" default (P4) applies to prints started in Labelyard, not to deliveries.
+**Copies come from Kept** (B2, decided 2026-12-15): the person chose the number in Kept's print dialog a moment ago, so it wins. A rule's decision `copies` does not multiply or replace it for the Kept source; the rule editor hides the field for Kept and says "number of copies as chosen in Kept". The agreed "two copies per box" default (P4) applies to prints started in Labelyard, not to deliveries.
 
 ### 8.5 The Kept rule source
 
@@ -349,7 +363,7 @@ Not in Kept 1.14.13 and therefore not built: `job: {id, index, total}`, the comp
 | A test job prints nothing; the tester simulates | yes for Test webhook (section 7); "Send as test" jobs need Kept |
 | Tests for nested contents routed per kind; a burst accepted and queued in order | yes (section 13) |
 
-So #489 cannot close with P5a (operator question Q3).
+So #489 cannot close with P5a (see section 19).
 
 ## 13. Tests and acceptance
 
@@ -444,7 +458,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 | # | Call |
 |---|---|
 | B1 | Body cap 64 KiB (a real label is under 4 KiB; 20 params, 20 tags, 20 path elements fit with room) |
-| B2 | Copies above 10 are refused with `422`, not clamped: the inbox, batch and print limits are 10, and a silent clamp would print fewer labels than asked; Kept shows the status. Copies from the sender win over any rule (Q1) |
+| B2 | Copies above 10 are refused with `422`, not clamped: the inbox, batch and print limits are 10, and a silent clamp would print fewer labels than asked; Kept shows the status. Copies from the sender win over any rule (decided 2026-12-15) |
 | B3 | 120 accepted deliveries per minute hub-wide, four times Kept's own 30 per location, so one busy household never meets it |
 | B4 | Timestamp window 300 s both ways, fixed |
 | B5 | Only accepted deliveries are remembered; both records in the effect's transaction |
@@ -464,7 +478,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 
 ## 18. Order of work and what it depends on
 
-**Dependency on P4.** The receiver reuses P4's Kept pieces: `fold_short_code`, the three line functions, the per-kind label defaults and the `kept` capability entry (P4 Tasks 18 and 19, which in turn lean on Task 1, the capability table). P4 is one large package (Paperless numbers follow in Tasks 21 to 34), so waiting for all of P4 would delay the release candidate. Builder's recommendation: P4 lands **Tasks 1, 18, 19 and 20 first** as their own PR into the milestone branch (or P5a stacks on that point of `feat/1.9.0-p4` and rebases when it lands); the rest of P4 follows independently (operator question Q2).
+**Dependency on P4.** The receiver reuses P4's Kept pieces: `fold_short_code`, the three line functions, the per-kind label defaults and the `kept` capability entry (P4 Tasks 18 and 19, which in turn lean on Task 1, the capability table). P4 is one large package (Paperless numbers follow in Tasks 21 to 34), so waiting for all of P4 would delay the release candidate. Decided 2026-12-15: P4 lands **Tasks 1, 18, 19 and 20 first** as their own PR into the milestone branch (or P5a stacks on that point of `feat/1.9.0-p4` and rebases when it lands); the rest of P4 follows independently (decided 2026-12-15).
 
 1. Extract the source-neutral executor; Grocy tests unchanged.
 2. `KeptLabelPayload`, the Kept rule source, label data from payload (needs P4 Tasks 18 and 19). Counter-tests.
@@ -478,11 +492,11 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 
 ## 19. Open questions only the operator can answer
 
-- **Q1, copies.** When Kept sends `copies: 1` for a container, should Labelyard print one label (builder's default: **Kept's number wins**, B2), or should a rule be able to demand "at least two per box" (the agreed P4 default for prints started in Labelyard)? Builder's default needs no schema change; "at least" would add a field to rule decisions.
-- **Q2, order with P4.** May P4's Kept tasks (1, 18 to 20) land as their own PR ahead of the Paperless tasks, so P5a and the release candidate do not wait for all of P4?
-- **Q3, #489.** P5a leaves job grouping and per-job previews undone because Kept has not shipped them. Keep #489 open in 1.9.0 for them (and so hold the release until Kept ships `job`), or move the remainder into a new issue for 1.10.0 and close #489 with P5a? Builder's default: split, with links both ways.
+None left. Decided on 2026-12-15 and recorded as builder's calls:
 
-Everything else in this document is decided as a builder's call (section 17).
+- **Copies (was Q1):** Kept's number wins, the operator's choice in Kept's dialog (B2). No "at least N" field in rule decisions.
+- **Landing order (was Q2):** the P4 Kept part (Tasks 1, 18 to 20) lands as its own PR into `milestone/1.9.0` before P5a (section 18).
+- **#489 (was Q3):** still open for the maintainer: P5a leaves job grouping and per-job previews undone because Kept has not shipped them. Builder's default: move the remainder to a new issue for 1.10.0 and close #489 with P5a, with links both ways.
 
 ## 20. Maintainer approval
 
