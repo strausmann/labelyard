@@ -30,7 +30,7 @@ from app.inbox.snapshot import snapshot_hash, to_snapshot
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
-from app.services.errors import AppLookupNotFoundError
+from app.services.errors import AmbiguousLookupError, AppLookupNotFoundError, LookupTooBroadError
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
 
@@ -161,6 +161,8 @@ class LookedUp:
     status: RefreshStatus
     candidate: RawLabelData | None = None
     diff: SnapshotDiff | None = None
+    reason: Literal["app-lookup-ambiguous", "app-lookup-too-broad"] | None = None
+    """Why a line is unavailable when the hub can name it (the reference is not unique)."""
     error: bool = False
     """An unavailable line whose lookup failed in the hub itself (not the source)."""
 
@@ -202,11 +204,18 @@ def is_source_failure(exc: BaseException) -> bool:
 
 def classify(line: InboxItem, result: LabelData | Exception | None) -> LookedUp:
     """``no_source`` for a line without a source, ``deleted`` for the plugin's not-found,
-    ``unavailable`` for any other failure, else changed or unchanged by the stored hash."""
+    ``unavailable`` for any other failure (an ambiguous or too broad reference carries its
+    ``reason`` and is no hub error), else changed or unchanged by the stored hash."""
     if not line.refreshable or line.item_ref is None or line.kind != "label":
         return LookedUp("no_source")
     if isinstance(result, AppLookupNotFoundError):
         return LookedUp("deleted")
+    if isinstance(result, AmbiguousLookupError | LookupTooBroadError):
+        # The item still exists, its reference is just not unique (or too short) any more: never
+        # "deleted".
+        if isinstance(result, AmbiguousLookupError):
+            return LookedUp("unavailable", reason="app-lookup-ambiguous")
+        return LookedUp("unavailable", reason="app-lookup-too-broad")
     if isinstance(result, Exception):
         return LookedUp("unavailable", error=not is_source_failure(result))
     if result is None:

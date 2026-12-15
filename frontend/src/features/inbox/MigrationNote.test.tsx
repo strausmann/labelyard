@@ -69,6 +69,13 @@ describe("moving the local cart", () => {
     expect(screen.getAllByText("The hub did not take this item.")).toHaveLength(2);
   });
 
+  it("an ambiguous code is named as such, not as a missing item", async () => {
+    mockApi({ "POST /api/v1/inbox/import": () => ({ revision: 3, results: [ok(0), no(1, "app-lookup-ambiguous")] }) });
+    await renderApp({ path: "/inbox" });
+    expect(await screen.findByText(/Several entries in the app have this code/)).toBeVisible();
+    expect(screen.queryByText("The app has no such item any more.")).toBeNull();
+  });
+
   it("a failed request says so and keeps every line", async () => {
     mockApi({ "POST /api/v1/inbox/import": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) });
     await renderApp({ path: "/inbox" });

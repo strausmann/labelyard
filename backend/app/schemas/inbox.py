@@ -134,6 +134,8 @@ class InboxImportResult(BaseModel):
             "inbox_full",
             "integration_unknown_app",
             "app-lookup-not-found",
+            "app-lookup-ambiguous",
+            "app-lookup-too-broad",
             "integration_not_configured",
         ]
         | None
@@ -507,10 +509,15 @@ class InboxCheckResponse(BaseModel):
 # ---------------------------------------------------------------- sheet preview and print (Task 11)
 
 NotPrintableReason = Literal[
-    "content_type_not_supported", "unavailable", "image_print_not_available"
+    "content_type_not_supported",
+    "unavailable",
+    "image_print_not_available",
+    "app-lookup-ambiguous",
+    "app-lookup-too-broad",
 ]
 """Why a line is left out of a sheet run: the sheet type cannot show it, its lookup failed under
-``fresh``, or it is an image line (printing images arrives with P5; no size is checked in P3)."""
+``fresh``, its reference is ambiguous or too broad (the print answers the same code), or it is an
+image line (printing images arrives with P5; no size is checked in P3)."""
 
 
 class InboxSheetRequest(BaseModel):
@@ -552,6 +559,11 @@ class InboxSheetNext(BaseModel):
 class InboxNotPrintable(BaseModel):
     inbox_item_id: UUID
     reason: NotPrintableReason
+    detail: dict[str, object] | None = Field(
+        default=None,
+        description="The structured values of the refusal: for `app-lookup-ambiguous` the "
+        "`candidates` (`id`, `name`) and the `total`; null otherwise.",
+    )
 
 
 class InboxSheetPreview(SheetPreview):

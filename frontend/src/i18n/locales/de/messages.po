@@ -193,6 +193,11 @@ msgstr "{0, plural, one {# unbestätigtes Feld} other {# unbestätigte Felder}}"
 msgid "{0, plural, one {# was already in it.} other {# were already in it.}}"
 msgstr "{0, plural, one {# war schon drin.} other {# waren schon drin.}}"
 
+#. placeholder {0}: summary.refused
+#: src/features/inbox/refresh/RefreshBar.tsx
+msgid "{0, plural, one {# with a code to fix} other {# with a code to fix}}"
+msgstr "{0, plural, one {# mit einem Code zu korrigieren} other {# mit Codes zu korrigieren}}"
+
 #. placeholder {0}: type.sheets_total
 #: src/features/archive/TypeDetail.tsx
 msgid "{0, plural, one {Delete is only possible while no sheet uses the type. This type has # sheet: archive it instead, or discard and purge it first.} other {Delete is only possible while no sheet uses the type. This type has # sheets: archive it instead, or discard and purge them first.}}"
@@ -1567,6 +1572,10 @@ msgstr "Ein Eintrag"
 msgid "An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again."
 msgstr "Ein Eintrag ist in seiner App nicht mehr vorhanden und lässt sich nicht drucken. Nimm ihn aus dem Druck-Eingang und versuche es noch einmal."
 
+#: src/features/lookup/CandidateList.tsx
+msgid "and {more} more"
+msgstr "und {more} weitere"
+
 #: src/features/sheets/PurgeDialog.tsx
 msgid "and {rest} more"
 msgstr "und {rest} weitere"
@@ -2492,6 +2501,10 @@ msgstr "Nur Code, ohne QR-Code"
 #: src/features/archive/TypeForm.tsx
 msgid "Code prefix"
 msgstr "Code-Präfix"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Code too short"
+msgstr "Code zu kurz"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Colour modes"
@@ -4935,6 +4948,14 @@ msgstr "Mehr in der Anleitung"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "More on labelyard.app"
 msgstr "Mehr auf labelyard.app"
+
+#: src/features/lookup/ItemView.tsx
+msgid "More than one item in {name} has this ID. Fix it there, then try again:"
+msgstr "Mehr als ein Eintrag in {name} hat diese ID. Korrigiere das dort und versuche es erneut:"
+
+#: src/features/lookup/ItemView.tsx
+msgid "More than one location in {name} has this code. Rename one of them there, then scan again:"
+msgstr "Mehr als ein Standort in {name} hat diesen Code. Benenne dort einen davon um und scanne dann erneut:"
 
 #: src/features/calibration/ReadingStepper.tsx
 msgid "More: {label}"
@@ -7914,6 +7935,26 @@ msgstr "Bereiche der Einstellungen"
 msgid "Settle the cells on the sheet"
 msgstr "Zellen auf dem Bogen klären"
 
+#: src/features/sheets/print/errors.ts
+msgid "Several entries in an app have the code of one of these items, so it cannot be printed. Rename one of them in the app and try again."
+msgstr "Mehrere Einträge in einer App haben den Code eines dieser Artikel, daher lässt er sich nicht drucken. Benenne dort einen davon um und versuche es erneut."
+
+#: src/features/inbox/errors.ts
+msgid "Several entries in the app have this code. Rename one of them there and add the item again."
+msgstr "Mehrere Einträge in der App haben diesen Code. Benenne dort einen davon um und füge den Artikel erneut hinzu."
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "Several entries in the app have this code. Rename one of them there."
+msgstr "Mehrere Einträge in der App haben diesen Code. Benenne dort einen davon um."
+
+#: src/features/lookup/ItemView.tsx
+msgid "Several entries match in {name}"
+msgstr "Mehrere Einträge passen in {name}"
+
+#: src/features/inbox/InboxLine.tsx
+msgid "Several matches"
+msgstr "Mehrere Treffer"
+
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/sheets/print/SheetPicker.tsx
@@ -8930,6 +8971,22 @@ msgstr "Die Kontrollmesswerte konnten nicht protokolliert werden."
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "The code is the same."
 msgstr "Der Code ist derselbe."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The code is too short for {name}"
+msgstr "Der Code ist zu kurz für {name}"
+
+#: src/features/inbox/InboxSheetSection.tsx
+msgid "The code is too short for the app to tell its entries apart."
+msgstr "Der Code ist zu kurz, damit die App ihre Einträge unterscheiden kann."
+
+#: src/features/sheets/print/errors.ts
+msgid "The code of one of these items matches too many entries in its app. Use a longer code and try again."
+msgstr "Der Code eines dieser Artikel passt auf zu viele Einträge in seiner App. Nimm einen längeren Code und versuche es erneut."
+
+#: src/features/inbox/errors.ts
+msgid "The code of this item is too short for the app to tell its entries apart."
+msgstr "Der Code dieses Artikels ist zu kurz, damit die App ihre Einträge unterscheiden kann."
 
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "The code on the label changes too."
@@ -10382,6 +10439,10 @@ msgstr "Dieser Kontrolldruck wurde ohne Korrektur gemacht, er zeigt also den Dru
 #: src/features/scan/ScanScreen.tsx
 msgid "This code is not one the hub knows. Its text:"
 msgstr "Diesen Code kennt der Hub nicht. Sein Text:"
+
+#: src/features/lookup/ItemView.tsx
+msgid "This code matches too many entries in {name} to tell them apart. Scan the label again or use a longer code:"
+msgstr "Dieser Code passt auf zu viele Einträge in {name}, um sie zu unterscheiden. Scanne das Etikett erneut oder nimm einen längeren Code:"
 
 #: src/shell/SignIn.tsx
 msgid "This hub has no admin key. Create the first one on the machine that runs the hub:"

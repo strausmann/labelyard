@@ -116,7 +116,12 @@ def _summary(outcomes: list[LookedUp]) -> RefreshSummaryRead:
     count = dict.fromkeys(("changed", "unchanged", "unavailable", "deleted", "no_source"), 0)
     for outcome in outcomes:
         count[outcome.status] += 1
-    return RefreshSummaryRead(total=len(outcomes), errors=sum(o.error for o in outcomes), **count)
+    return RefreshSummaryRead(
+        total=len(outcomes),
+        errors=sum(o.error for o in outcomes),
+        refused=sum(o.reason is not None for o in outcomes),
+        **count,
+    )
 
 
 @router.post(
@@ -195,6 +200,7 @@ def _item_answer(line: InboxItem, outcome: LookedUp) -> RefreshItemRead:
         item_id=line.id,
         item_version=line.version,
         status=outcome.status,
+        reason=outcome.reason,
         changes=[
             RefreshChange(field=c.field, label=c.label, before=c.before, after=c.after)
             for c in (diff.changes if diff is not None else [])

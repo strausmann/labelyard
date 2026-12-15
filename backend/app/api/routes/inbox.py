@@ -82,9 +82,12 @@ from app.schemas.inbox import (
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
+    AmbiguousLookupError,
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
+    LookupRefusedError,
+    LookupTooBroadError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -466,6 +469,8 @@ def _build_line(
         raise _error(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
+    if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
+        raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
         if item.data is None:
             raise _error(
@@ -725,6 +730,8 @@ def _import_prepare(body: InboxImportRequest) -> list[_ImportLine]:
 _IMPORT_REFUSALS: tuple[tuple[type[Exception], str], ...] = (
     (UnknownAppError, "integration_unknown_app"),  # before LookupFailedError: its subclass
     (AppLookupNotFoundError, "app-lookup-not-found"),
+    (AmbiguousLookupError, "app-lookup-ambiguous"),  # before LookupFailedError: its subclass
+    (LookupTooBroadError, "app-lookup-too-broad"),
     (IntegrationNotConfiguredError, "integration_not_configured"),
 )
 

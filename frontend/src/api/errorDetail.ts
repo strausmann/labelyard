@@ -141,6 +141,29 @@ export function trayUnknown(error: unknown): { trays: string[] } | null {
   return d && isStrings(d.trays) ? { trays: d.trays } : null;
 }
 
+export interface LookupCandidate {
+  id: number;
+  name: string;
+}
+/**
+ * `409 app-lookup-ambiguous`: the entries of the app that share the identifier (the first few, validated by the hub)
+ * and how many there are in all. Entries of the wrong shape are dropped, so a newer hub never breaks the screen.
+ */
+export function ambiguousLookup(error: unknown): { candidates: LookupCandidate[]; total: number } | null {
+  if (!(error instanceof ApiError) || error.code !== "app-lookup-ambiguous") return null;
+  return candidatesOf(error.errorDetail);
+}
+
+/** The same fields read from a bare detail object (the sheet preview's `not_printable[].detail`); never throws. */
+export function candidatesOf(d: Record<string, unknown> | null | undefined): { candidates: LookupCandidate[]; total: number } {
+  const raw = d && Array.isArray(d.candidates) ? d.candidates : [];
+  const candidates = raw.filter(
+    (c): c is LookupCandidate => typeof c === "object" && c !== null && typeof (c as LookupCandidate).id === "number" && typeof (c as LookupCandidate).name === "string",
+  );
+  const total = d && typeof d.total === "number" && d.total >= candidates.length ? d.total : candidates.length;
+  return { candidates, total };
+}
+
 /** The index of the item a failure belongs to (`content_type_data_mismatch`, `integration_*`), whatever the code. */
 export function itemIndexOf(error: unknown): number | null {
   const d = error instanceof ApiError ? error.errorDetail : null;

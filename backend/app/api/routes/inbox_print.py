@@ -70,6 +70,7 @@ from app.services.errors import (
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
+    LookupRefusedError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -131,6 +132,8 @@ def lookup_refusal(exc: Exception, item_id: UUID) -> Exception:
         return _error(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
+    if isinstance(exc, LookupRefusedError):  # before LookupFailedError: it is the subclass
+        return _error(exc.status, exc.code, exc.message, {**detail, **exc.detail()})
     if isinstance(exc, LookupFailedError | LookupDeadlineError):
         return _error(
             503,

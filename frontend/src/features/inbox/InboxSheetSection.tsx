@@ -28,6 +28,8 @@ import { useDebounced } from "../sheets/print/useDebounced";
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { NO_SHEET_REQUEST, useInboxSheetPreview, usePrintInboxSheet, type InboxLine, type InboxSheetPrintResponse, type InboxSheetRequest } from "./api";
 import { useIsWide } from "./useIsWide";
+import { candidatesOf } from "../../api/errorDetail";
+import { CandidateList } from "../lookup/CandidateList";
 
 /** A worst-case preview takes seconds to render on the server, so it is asked for only once the choices have settled. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -245,6 +247,8 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
       return layout ? t`The layout “${layout}” is not available on sheet type ${typeName}.` : t`This layout is not available on sheet type ${typeName}.`;
     }
     if (reason === "unavailable") return t`The app did not answer, so the current data could not be read.`;
+    if (reason === "app-lookup-ambiguous") return t`Several entries in the app have this code. Rename one of them there.`;
+    if (reason === "app-lookup-too-broad") return t`The code is too short for the app to tell its entries apart.`;
     if (reason === "image_print_not_available") return t`Images cannot be printed onto sheets yet.`;
     return t`This label cannot be printed here.`;
   };
@@ -340,11 +344,16 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
                 const line = byId.get(n.inbox_item_id);
                 return (
                   <li key={n.inbox_item_id} className="flex min-w-0 items-baseline justify-between gap-3">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <b>{nameOf(line)}</b>
                       <br />
                       <span className="text-small text-ink-2">{reasonText(n.inbox_item_id, n.reason)}</span>
-                    </span>
+                      {n.reason === "app-lookup-ambiguous" && (
+                        <div className="mt-1 flex flex-col gap-1 text-small">
+                          <CandidateList {...candidatesOf(n.detail)} />
+                        </div>
+                      )}
+                    </div>
                     <span className="shrink-0 rounded-r2 border border-warn px-1.5 text-small tabular-nums">{plural(line?.copies ?? 1, { one: "# label", other: "# labels" })}</span>
                   </li>
                 );

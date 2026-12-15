@@ -4491,6 +4491,8 @@
                   "inbox_full",
                   "integration_unknown_app",
                   "app-lookup-not-found",
+                  "app-lookup-ambiguous",
+                  "app-lookup-too-broad",
                   "integration_not_configured"
                 ],
                 "type": "string"
@@ -4768,6 +4770,19 @@
       },
       "InboxNotPrintable": {
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The structured values of the refusal: for `app-lookup-ambiguous` the `candidates` (`id`, `name`) and the `total`; null otherwise.",
+            "title": "Detail"
+          },
           "inbox_item_id": {
             "format": "uuid",
             "title": "Inbox Item Id",
@@ -4777,7 +4792,9 @@
             "enum": [
               "content_type_not_supported",
               "unavailable",
-              "image_print_not_available"
+              "image_print_not_available",
+              "app-lookup-ambiguous",
+              "app-lookup-too-broad"
             ],
             "title": "Reason",
             "type": "string"
@@ -9724,6 +9741,22 @@
             "title": "Link Changed",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "app-lookup-ambiguous",
+                  "app-lookup-too-broad"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a line is `unavailable` when the hub can name it: several items in the integration have the line's identifier.",
+            "title": "Reason"
+          },
           "status": {
             "enum": [
               "changed",
@@ -9765,6 +9798,11 @@
             "title": "No Source",
             "type": "integer"
           },
+          "refused": {
+            "description": "Lines counted as `unavailable` whose reference is ambiguous or too broad (`reason`): the source answered, the code needs fixing there. Not an `errors` line.",
+            "title": "Refused",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -9785,6 +9823,7 @@
           "unavailable",
           "deleted",
           "no_source",
+          "refused",
           "errors"
         ],
         "title": "RefreshSummaryRead",
@@ -17862,7 +17901,7 @@
                 }
               }
             },
-            "description": "`inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`inbox_item_changed`, `inbox_item_printing` or `media_kind_mismatch` (a page printer). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "413": {
             "content": {
@@ -17882,7 +17921,7 @@
                 }
               }
             },
-            "description": "`selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "429": {
             "content": {
@@ -19551,7 +19590,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "`media_kind_mismatch`: the default printer is a page printer (IPP). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "`media_kind_mismatch`: the default printer is a page printer (IPP). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "422": {
             "content": {
@@ -19561,7 +19600,7 @@
                 }
               }
             },
-            "description": "Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "502": {
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -20182,7 +20221,7 @@
             "description": "`printer_not_found`."
           },
           "409": {
-            "description": "`media_kind_mismatch`: a page printer (IPP). Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`media_kind_mismatch`: a page printer (IPP). Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "422": {
             "content": {
@@ -20192,7 +20231,7 @@
                 }
               }
             },
-            "description": "`conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "429": {
             "description": "`too-many-queued-runs` or `rate_limit_exceeded`, with Retry-After."
@@ -22332,7 +22371,7 @@
             "description": "Unknown printer (`printer-not-found`)."
           },
           "409": {
-            "description": "`printer-disabled`, `printer-paused`, `printer-status-unknown` (page printer the hub does not poll), `printer-offline` (also an SNMP failure of a tape printer), `media-unknown` (page printer) or `printer-unavailable`. `unsupported-tape`: the printer model does not take the loaded tape; it carries the loaded width in `extensions.tape_mm`. Known printer or render errors: `printer-disabled`, `tape-mismatch`, `media-type-mismatch`, `tape-empty`, `no-tape-loaded`, `printer-cover-open`, `printer-error`, `printer-offline`, `unsupported-tape`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
+            "description": "`printer-disabled`, `printer-paused`, `printer-status-unknown` (page printer the hub does not poll), `printer-offline` (also an SNMP failure of a tape printer), `media-unknown` (page printer) or `printer-unavailable`. `unsupported-tape`: the printer model does not take the loaded tape; it carries the loaded width in `extensions.tape_mm`. Known printer or render errors: `app-lookup-ambiguous`, `printer-disabled`, `tape-mismatch`, `media-type-mismatch`, `tape-empty`, `no-tape-loaded`, `printer-cover-open`, `printer-error`, `printer-offline`, `unsupported-tape`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           },
           "422": {
             "content": {
@@ -22342,7 +22381,7 @@
                 }
               }
             },
-            "description": "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
+            "description": "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           },
           "502": {
             "description": "Known printer or render errors: `integration-lookup-failed`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
@@ -26513,7 +26552,7 @@
             "description": "`app-lookup-not-found` (problem body): unknown spool or product."
           },
           "409": {
-            "description": "Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "422": {
             "content": {
@@ -26523,7 +26562,7 @@
                 }
               }
             },
-            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "429": {
             "description": "Above the per-key rate limit, with Retry-After."
@@ -26741,7 +26780,7 @@
             "description": "`app-lookup-not-found` (problem body): unknown spool or product."
           },
           "409": {
-            "description": "Known printer or render errors: `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Known printer or render errors: `app-lookup-ambiguous`, `printer_disabled`, `tape_mismatch`, `media_type_mismatch`, `tape_empty`, `no_tape_loaded`, `printer_cover_open`, `printer_error`, `unsupported_tape`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "422": {
             "content": {
@@ -26751,7 +26790,7 @@
                 }
               }
             },
-            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "429": {
             "description": "Above the per-key rate limit, with Retry-After."

@@ -118,7 +118,11 @@ async def test_lookup_invalid_app_returns_422() -> None:
 # ---------------------------------------------------------------------------
 
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult  # noqa: E402
-from app.services.errors import IntegrationNotConfiguredError  # noqa: E402
+from app.services.errors import (  # noqa: E402
+    AmbiguousLookupError,
+    IntegrationNotConfiguredError,
+    LookupTooBroadError,
+)
 from app.services.lookup_service import LookupFailedError, UnknownAppError  # noqa: E402
 
 _BATTERY = GrocyBatteryResult(
@@ -179,6 +183,8 @@ def test_all_lookup_routes_map_the_errors_alike(method: str, path: str) -> None:
             "integration_unknown_app",
         ),
         (LookupFailedError(_LEAKY), 502, "integration_lookup_failed"),
+        (AmbiguousLookupError(_LEAKY), 409, "app-lookup-ambiguous"),
+        (LookupTooBroadError(_LEAKY), 422, "app-lookup-too-broad"),
     ]
     for error, status, code in cases:
         with patch(
@@ -191,6 +197,36 @@ def test_all_lookup_routes_map_the_errors_alike(method: str, path: str) -> None:
             # A fixed message: the exception text carries an address and a key.
             assert "grocy.internal" not in r.text
             assert "hunter2" not in r.text
+
+
+def test_ambiguous_and_too_broad_lookups_answer_with_fields_not_text() -> None:
+    ambiguous = AmbiguousLookupError(
+        _LEAKY, candidates=[{"id": 4, "name": "SH-1"}, {"id": 5, "name": "SH-1 - Box"}], total=2
+    )
+    cases: list[tuple[Exception, int, str, dict[str, object] | None]] = [
+        (
+            ambiguous,
+            409,
+            "app-lookup-ambiguous",
+            {
+                "candidates": [{"id": 4, "name": "SH-1"}, {"id": 5, "name": "SH-1 - Box"}],
+                "total": 2,
+            },
+        ),
+        (LookupTooBroadError(_LEAKY), 422, "app-lookup-too-broad", None),
+    ]
+    for error, status, code, fields in cases:
+        with patch(
+            "app.api.routes.lookup._lookup_service.lookup", new=AsyncMock(side_effect=error)
+        ):
+            r = TestClient(_build_app(), raise_server_exceptions=False).get(
+                "/api/v1/lookup/grocy/4"
+            )
+        assert r.status_code == status
+        detail = r.json()["detail"]
+        assert detail["error_code"] == code
+        assert detail.get("error_detail") == fields
+        assert "grocy.internal" not in r.text and "hunter2" not in r.text
 
 
 @pytest.mark.parametrize("bad", ["abc", "4x", "-1", "1" * 19])

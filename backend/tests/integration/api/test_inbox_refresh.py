@@ -20,7 +20,12 @@ import app.models  # noqa: F401
 import pytest
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.schemas.label_data import LabelData
-from app.services.errors import AppLookupNotFoundError, LookupFailedError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    LookupFailedError,
+    LookupTooBroadError,
+)
 from PIL import Image
 from sqlalchemy import select
 
@@ -132,6 +137,7 @@ async def test_diff_lists_only_changed_fields(hub: Hub) -> None:
         "unavailable": 0,
         "deleted": 0,
         "no_source": 0,
+        "refused": 0,
         "errors": 0,
     }
     assert datetime.fromisoformat(body["expires_at"]) > datetime.now(UTC)
@@ -162,6 +168,40 @@ async def test_no_source_lines_are_counted_apart_and_not_as_changed(hub: Hub) ->
     assert hub.plugin.calls.count("1") == 2  # parked + refreshed; the manual line never looked up
 
 
+async def test_an_ambiguous_reference_is_unavailable_never_deleted(hub: Hub) -> None:
+    headers = await hub.make_key("print")
+    (a,) = await _park(hub, headers, "1")
+
+    def behave(_ident: str) -> LabelData:
+        raise AmbiguousLookupError("Several locations have the code 'SH-1'")
+
+    hub.plugin.behaviour = behave
+    response = await _refresh(hub, headers)
+
+    assert _by_id(response)[str(a)]["status"] == "unavailable"
+    assert _by_id(response)[str(a)]["reason"] == "app-lookup-ambiguous"
+    summary = response.json()["summary"]
+    assert (summary["deleted"], summary["unavailable"]) == (0, 1)
+    # A duplicate reference is the operator's to fix: counted on its own, not as a hub failure.
+    assert (summary["errors"], summary["refused"]) == (0, 1)
+
+
+async def test_a_too_broad_reference_is_unavailable_with_its_reason(hub: Hub) -> None:
+    headers = await hub.make_key("print")
+    (a,) = await _park(hub, headers, "1")
+
+    def behave(_ident: str) -> LabelData:
+        raise LookupTooBroadError("matches 3000 rows")
+
+    hub.plugin.behaviour = behave
+    response = await _refresh(hub, headers)
+
+    assert _by_id(response)[str(a)]["status"] == "unavailable"
+    assert _by_id(response)[str(a)]["reason"] == "app-lookup-too-broad"
+    assert (response.json()["summary"]["errors"], response.json()["summary"]["refused"]) == (0, 1)
+    assert "3000" not in response.text
+
+
 async def test_unreachable_and_deleted_are_flagged_separately(hub: Hub) -> None:
     headers = await hub.make_key("print")
     a, b, c, d = await _park(hub, headers, "1", "2", "3", "4")
@@ -181,6 +221,7 @@ async def test_unreachable_and_deleted_are_flagged_separately(hub: Hub) -> None:
     found = _by_id(response)
     assert found[str(b)]["status"] == "deleted"
     assert found[str(c)]["status"] == "unavailable"
+    assert found[str(c)]["reason"] is None
     assert found[str(d)]["status"] == "unavailable"  # a network error is unreachable too
     assert found[str(a)]["status"] == "changed"  # the title differs from "Item 1"
     summary = response.json()["summary"]

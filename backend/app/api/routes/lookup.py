@@ -45,7 +45,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Awaitable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
@@ -61,6 +61,7 @@ from app.schemas.lookup import (
     LookupResult,
 )
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
+from app.services.errors import LookupRefusedError
 from app.services.lookup_service import (
     AppLookupService,
     LookupFailedError,
@@ -102,6 +103,11 @@ async def answered[T](call: Awaitable[T]) -> T:
                 "error_message": "The requested integration is not available.",
             },
         ) from exc
+    except LookupRefusedError as exc:  # before LookupFailedError: it is the subclass
+        detail: dict[str, Any] = {"error_code": exc.code, "error_message": exc.message}
+        if fields := exc.detail():
+            detail["error_detail"] = fields
+        raise HTTPException(exc.status, detail=detail) from exc
     except LookupFailedError as exc:
         raise HTTPException(
             502,

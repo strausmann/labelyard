@@ -38,6 +38,7 @@ from app.services.errors import (
     AppLookupNotFoundError,
     IntegrationNotConfiguredError,
     LookupDeadlineError,
+    LookupRefusedError,
 )
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_gate import BatchDeadline, lookup_gate
@@ -210,6 +211,8 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
             return (LOOKUP_TIMEOUT_CODE, LOOKUP_TIMEOUT_MESSAGE, None)
         except UnknownAppError:  # before LookupFailedError: it is the subclass
             return ("integration_unknown_app", "The requested integration is not available.", None)
+        except LookupRefusedError as refused:  # before LookupFailedError: it is the subclass
+            return (refused.code, refused.message, refused.detail() or None)
         except LookupFailedError:
             return (
                 "integration_lookup_failed",

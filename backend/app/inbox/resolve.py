@@ -26,6 +26,7 @@ from app.services.errors import (
     IntegrationNotConfiguredError,
     LookupDeadlineError,
     LookupFailedError,
+    LookupRefusedError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -139,7 +140,8 @@ async def resolve_line(
     """The data ``line`` prints with under the ``inbox.freshness`` setting.
 
     Raises the integration's own error under ``fresh``; ``fresh_with_fallback`` answers
-    ``FALLBACK_ERRORS`` with the stored snapshot flagged ``snapshot_fallback``.
+    ``FALLBACK_ERRORS`` with the stored snapshot flagged ``snapshot_fallback``, except an
+    ambiguous or too broad reference (``LookupRefusedError``), which is raised in every mode.
     """
     if freshness not in INBOX_FRESHNESS_CHOICES:  # first: a bad setting is never silent
         raise ValueError(f"unknown freshness setting: {freshness!r}")
@@ -155,6 +157,10 @@ async def resolve_line(
         )
     try:
         label = await _fetch(line, lookup=lookup, deadline=deadline, cache=cache)
+    except LookupRefusedError:
+        # Not transient: the reference itself is ambiguous or too broad, so the stored snapshot
+        # would print a label the person has not picked. They must fix the code.
+        raise
     except FALLBACK_ERRORS:
         return ResolvedLine(line, _stored(line), "snapshot_fallback")
     return ResolvedLine(line, label, "fresh")

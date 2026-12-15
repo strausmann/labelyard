@@ -37,7 +37,12 @@ from app.schemas.sheet_print import (
     SheetPrintRequest,
     SheetRawLabelData,
 )
-from app.services.errors import AppLookupNotFoundError, IntegrationNotConfiguredError
+from app.services.errors import (
+    AmbiguousLookupError,
+    AppLookupNotFoundError,
+    IntegrationNotConfiguredError,
+    LookupTooBroadError,
+)
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.producers.ipp_status_producer import _empty_summary, _offline_record
 from app.sheets import cell_render, print_service
@@ -1042,6 +1047,20 @@ async def test_resolve_items_reports_the_lowest_failing_index() -> None:
     assert err.value.detail == {"item_index": 3}
 
 
+async def test_resolve_items_hands_the_candidates_of_an_ambiguous_item_to_the_client() -> None:
+    error = AmbiguousLookupError(
+        "secret-host.example.invalid", candidates=[{"id": 4, "name": "SH-1"}], total=3
+    )
+    with pytest.raises(ItemLookupFailedError) as err:
+        await resolve_items([grocy(5)], FakeLookup(fail={"5": error}))  # type: ignore[arg-type]
+    assert err.value.status == 409
+    assert err.value.detail == {
+        "item_index": 0,
+        "candidates": [{"id": 4, "name": "SH-1"}],
+        "total": 3,
+    }
+
+
 @pytest.mark.parametrize(
     ("exc", "status", "code"),
     [
@@ -1065,6 +1084,12 @@ async def test_resolve_items_reports_the_lowest_failing_index() -> None:
             503,
             "integration_not_configured",
         ),
+        (
+            AmbiguousLookupError("secret-host.example.invalid has two"),
+            409,
+            "app-lookup-ambiguous",
+        ),
+        (LookupTooBroadError("secret-host.example.invalid"), 422, "app-lookup-too-broad"),
     ],
 )
 async def test_resolve_items_carries_status_and_code_of_the_underlying_error(
@@ -1076,7 +1101,7 @@ async def test_resolve_items_carries_status_and_code_of_the_underlying_error(
         await resolve_items([grocy(i) for i in range(8)], lookup)  # type: ignore[arg-type]
 
     assert (err.value.status, err.value.error_code) == (status, code)
-    assert err.value.detail == {"item_index": 5}
+    assert err.value.detail["item_index"] == 5  # a refused lookup adds its own fields beside it
     assert "secret-host" not in err.value.message  # fixed text, never the upstream's
 
 

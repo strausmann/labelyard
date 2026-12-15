@@ -56,7 +56,7 @@ export interface RefreshFlow {
   /** The changed lines nobody has decided yet (not accepted, not kept). */
   pending: readonly RefreshItem[];
   /** What each line of the inbox shows as its badge, by line id. */
-  badges: ReadonlyMap<string, "changed" | "unavailable" | "deleted">;
+  badges: ReadonlyMap<string, "changed" | "unavailable" | "ambiguous" | "too_broad" | "deleted">;
   busy: boolean;
   failure: RefreshFailure | null;
   refresh(): Promise<void>;
@@ -80,10 +80,13 @@ export function useRefreshFlow(): RefreshFlow {
 
   const pending = useMemo(() => (result?.items ?? []).filter((i) => i.status === "changed" && !decided.has(i.item_id)), [result, decided]);
   const badges = useMemo(() => {
-    const map = new Map<string, "changed" | "unavailable" | "deleted">();
+    const map = new Map<string, "changed" | "unavailable" | "ambiguous" | "too_broad" | "deleted">();
     for (const i of result?.items ?? []) {
       if (i.status === "changed" && !decided.has(i.item_id)) map.set(i.item_id, "changed");
-      else if (i.status === "unavailable" || i.status === "deleted") map.set(i.item_id, i.status);
+      else if (i.status === "unavailable") {
+        // The source answered but the code needs fixing there: its own badge, not "unreachable".
+        map.set(i.item_id, i.reason === "app-lookup-ambiguous" ? "ambiguous" : i.reason === "app-lookup-too-broad" ? "too_broad" : "unavailable");
+      } else if (i.status === "deleted") map.set(i.item_id, i.status);
     }
     return map;
   }, [result, decided]);
