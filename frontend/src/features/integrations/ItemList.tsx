@@ -30,7 +30,7 @@ const FILTER_HINT = {
   snipeit: msg`Every word must match.`,
   grocy: msg`Every word must match.`,
   spoolman: msg`Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs.`,
-  kept: msg`Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item.`,
+  kept: msg`Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item.`,
 };
 
 const CHECKBOX = "size-5 shrink-0 accent-accent";

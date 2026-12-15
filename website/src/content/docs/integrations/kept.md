@@ -29,7 +29,7 @@ To find an item, type or scan any of these:
 - a label link, `/l/<code>` on any host (the host does not matter);
 - the address of a thing (`/t/<id>`) or of a place (`/p/<id>`) in Kept.
 
-Items are also found by name, brand, model, tag or place. Places come first, then things.
+Items are also found by name, brand, serial number, place or alias; Kept does the matching, and every word must match. Places come first, then things.
 
 ## What a lookup shows
 

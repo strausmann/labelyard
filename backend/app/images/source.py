@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 def make_base_key(base_url: str, credential_identity: str) -> str:
     """A one-way key for the cache: the base address plus who is asking, never the credential.
 
-    credential_identity is a stable, non-secret handle of the credential in use (for
-    example the settings key it is stored under plus a version counter), so a changed
-    credential or address starts a fresh cache namespace. The result is a SHA-256 digest and
-    cannot be turned back into either input.
+    credential_identity is a stable handle of the credential in use that is not the credential
+    itself: the settings key it is stored under plus a version counter, or a one-way digest of
+    the credential (Kept). A changed credential or address starts a fresh cache namespace. The
+    result is a SHA-256 digest and cannot be turned back into either input.
     """
     digest = hashlib.sha256()
     digest.update(base_url.encode())

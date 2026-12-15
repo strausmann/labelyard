@@ -50,7 +50,11 @@ export function useLookupAppGate(): { status: "pending" | "error" | "ready"; isL
   return { status, isLookupApp, retry };
 }
 
-/** The same mapping as the QR landing paths in `backend/app/api/routes/qr.py`. */
+/**
+ * The path word of a printed label to its app. `loc`, `asset`, `spool` and `product` are the QR landing paths of
+ * `backend/app/api/routes/qr.py`. `l`, `t` and `p` are Kept's own link forms: the hub only reads them (the QR code of a
+ * Kept label is Kept's web address) and serves no page under them.
+ */
 export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy", l: "kept", t: "kept", p: "kept" } as const satisfies Record<string, LookupApp>;
 
 /** Layouts a looked-up item can be printed with (a label needs a title, a code and a link). */

@@ -29,7 +29,7 @@ Um einen Eintrag zu finden, tipp oder scanne eines davon:
 - einen Etikettenlink, `/l/<Code>` auf einem beliebigen Host (der Host spielt keine Rolle);
 - die Adresse eines Dings (`/t/<ID>`) oder eines Orts (`/p/<ID>`) in Kept.
 
-Einträge findest du auch über Name, Marke, Modell, Schlagwort oder Ort. Orte kommen zuerst, dann die Dinge.
+Einträge findest du auch über Name, Marke, Seriennummer, Ort oder Alias; die Suche macht Kept, und jedes Wort muss passen. Orte kommen zuerst, dann die Dinge.
 
 ## Was eine Abfrage zeigt
 

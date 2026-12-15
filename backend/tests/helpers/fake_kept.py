@@ -187,6 +187,14 @@ class FakeKept:
     def paths(self) -> list[str]:
         return [p for _, p in self.requests]
 
+    def add_places_named(self, text: str, count: int) -> None:
+        """``count`` places whose name contains ``text`` (they match a search for it by name)."""
+        for i in range(count):
+            place_id = f"0199b0a2-6c1e-7a4b-9f00-{i + 5000:012d}"
+            place = copy.deepcopy(PLACES[PLACE_GARAGE])
+            place.update({"id": place_id, "name": f"{text} spare {i}", "shortCode": f"{i:06d}"})
+            self.places[place_id] = place
+
     def add_things(self, count: int) -> None:
         """``count`` more things named ``Bulk NNN`` (newest first in the list answer)."""
         for i in range(count):
@@ -256,10 +264,13 @@ class FakeKept:
             if text.casefold() in p["name"].casefold()
             or text.casefold() == p["shortCode"].casefold()
         ]
+        # An exact code ranks first, as Kept does (a place code hit scores highest).
+        places.sort(key=lambda r: self.places[r["id"]]["shortCode"].casefold() != text.casefold())
         body: dict[str, Any] = {
             "things": self._page(things, params) if kind in (None, "things") else _empty_page(),
             "places": places[: int(params.get("limit", 5))] if kind in (None, "places") else [],
-            "people": [],
+            # Kept answers people (display names) to a search without a kind: never read.
+            "people": [] if kind else [{"id": "p1", "displayName": OWNER, "ownerAccountId": "a1"}],
             "vendors": [],
             "documents": {"items": []},
             "didYouMean": [],

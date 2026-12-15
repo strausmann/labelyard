@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -72,6 +73,9 @@ PAGE_SIZE: Final = 200
 #: Pages one search reads, and so the most things (``PAGE_SIZE`` x ``MAX_PAGES``) it looks at.
 MAX_PAGES: Final = 6
 MAX_THINGS: Final = 1000
+#: Short codes remembered between requests (code to kind and id). A code is permanent and never
+#: reissued by Kept, so an entry stays right until the item is deleted.
+MEMO_MAX: Final = 1024
 #: The longest text sent to Kept as a search.
 QUERY_MAX: Final = 200
 
@@ -183,6 +187,23 @@ class KeptPlugin(StoreBoundPlugin):
 
     def __init__(self) -> None:
         self._init_live()
+        #: code -> (kind, id), least recently used first; see :meth:`_remember`.
+        self._codes: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        self._memo_scope: tuple[str, str] | None = None
+
+    def _refresh(self) -> None:
+        """Take the settings; the memo of codes belongs to one address and one token."""
+        super()._refresh()
+        scope = (self._base_url, self._api_key)
+        if scope != self._memo_scope:
+            self._memo_scope = scope
+            self._codes.clear()
+
+    def _remember(self, code: str, kind: str, item_id: str) -> None:
+        self._codes[code] = (kind, item_id)
+        self._codes.move_to_end(code)
+        while len(self._codes) > MEMO_MAX:
+            self._codes.popitem(last=False)
 
     @staticmethod
     def _headers(key: str) -> dict[str, str]:
@@ -191,7 +212,13 @@ class KeptPlugin(StoreBoundPlugin):
     # -- identifiers --------------------------------------------------------------------
 
     def canonical_id(self, identifier: str) -> str | None:
-        """The form a hit's ``id`` takes (no network): code, thing id or ``place:<id>``."""
+        """The form a hit's ``id`` takes (no network): code, thing id or ``place:<id>``.
+
+        Two properties callers rely on. Any six characters of the code alphabet are recognised,
+        a word such as ``garage`` included (Kept's own scanner does the same): only a lookup says
+        whether an item has the code. And a ``/t/<uuid>`` link canonicalises to the uuid, while
+        the search hit of that thing carries its short code, so the two ids differ.
+        """
         ref = parse_reference(identifier)
         return canonical_form(ref) if ref is not None else None
 
@@ -229,22 +256,33 @@ class KeptPlugin(StoreBoundPlugin):
     async def _by_code(self, code: str) -> _Item:
         """The thing or place whose short ID is ``code``.
 
-        Kept's search ranks an exact code first, but also finds legacy codes, names and notes, so
-        only a row whose ``shortCode`` is the code counts. A place row carries no short code: its
-        own page is read to confirm it.
+        A code seen before is read from its page directly (one read). Otherwise Kept's search
+        ranks an exact code first, but also finds legacy codes, names and notes, so only a row
+        whose ``shortCode`` is the code counts, and for a place only the first place row is
+        confirmed from its own page (a place row carries no short code).
         """
+        if (known := self._codes.get(code)) is not None:
+            try:
+                return (
+                    await self._thing(known[1])
+                    if known[0] == "thing"
+                    else await self._place(known[1])
+                )
+            except KeptNotFoundError:
+                self._codes.pop(code, None)  # the item is gone or moved: ask the search
         found, _base = await self._read(f"/api/v1/search?q={code}")
         for row in _obj(found.get("things")).get("items") or ():
             thing_id = _uuid(_obj(row).get("id"))
             if thing_id and _obj(row).get("shortCode") == code:
+                self._remember(code, "thing", thing_id)
                 return await self._thing(thing_id)
         places = found.get("places")
-        for row in (places if isinstance(places, list) else [])[:PLACE_CAP]:
-            place_id = _uuid(_obj(row).get("id"))
-            if place_id:
-                item = await self._place(place_id)
-                if item.code == code:
-                    return item
+        first = _uuid(_obj(places[0]).get("id")) if isinstance(places, list) and places else None
+        if first:
+            item = await self._place(first)
+            if item.code == code:
+                self._remember(code, "place", first)
+                return item
         raise KeptNotFoundError("Kept has no item with this short ID")
 
     async def _item(self, identifier: str) -> _Item:
@@ -417,9 +455,12 @@ class KeptPlugin(StoreBoundPlugin):
             found, _ = await self._read(path)
             body = _obj(found.get("things")) if text else found
             rows = body.get("items")
-            hits.extend(
-                h for r in (rows if isinstance(rows, list) else []) if (h := _thing_hit(r, base))
-            )
+            for row in rows if isinstance(rows, list) else []:
+                if (hit := _thing_hit(row, base)) is None:
+                    continue
+                hits.append(hit)
+                if _SHORT_CODE.fullmatch(hit.id) and (thing_id := _uuid(_obj(row).get("id"))):
+                    self._remember(hit.id, "thing", thing_id)
             next_cursor = body.get("next_cursor")
             cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else None
             if cursor is None or not rows:

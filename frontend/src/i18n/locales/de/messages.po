@@ -3354,8 +3354,8 @@ msgid "Every tray needs a label."
 msgstr "Jedes Fach braucht eine Bezeichnung."
 
 #: src/features/integrations/ItemList.tsx
-msgid "Every word must match: name, model, tag or place. A short ID such as 7KQ-4MZ finds that item."
-msgstr "Jedes Wort muss passen: Name, Modell, Schlagwort oder Ort. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
+msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Jedes Wort muss passen: Name, Marke, Seriennummer, Ort oder Alias. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
 
 #: src/features/integrations/ItemList.tsx
 msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."

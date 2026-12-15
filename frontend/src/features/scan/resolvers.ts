@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { parseGrocycode } from "./grocycode";
-import { parseLabelPath } from "../lookup/labelUrl";
+import { parseLabelPath, parseLabelUrl } from "../lookup/labelUrl";
 import { sheetResolver } from "../sheets/resolver";
 import type { ScanHit } from "./decoder";
 
@@ -48,6 +48,11 @@ registerScanResolver({
   match: (hit) => parseLabelPath(hit.text) !== null,
   resolve: (hit) => {
     const label = parseLabelPath(hit.text)!;
+    // Kept's link forms have no landing page in the hub: they open the lookup page of the item.
+    if (label.kind === "l" || label.kind === "t" || label.kind === "p") {
+      const target = parseLabelUrl(hit.text)!;
+      return `/lookup/${target.app}/${encodeURIComponent(target.id)}`;
+    }
     return `/${label.kind}/${encodeURIComponent(label.id)}`;
   },
 });

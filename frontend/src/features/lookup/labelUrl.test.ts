@@ -23,7 +23,7 @@ describe("parseLabelUrl", () => {
     expect(parseLabelUrl(raw)).toEqual(want);
   });
 
-  it.each(["", "42", "HH-0042", "loc:17", "asset/42", "https://hub.example.invalid/", "https://hub.example.invalid/asset/", "https://hub.example.invalid/assets/42", "https://hub.example.invalid/asset/42/extra", "javascript:alert(1)//asset/1", "ftp://hub.example.invalid/asset/42", "https://hub.example.invalid/asset/%E0%A4%A", "https://kept.example.invalid/l/", "https://kept.example.invalid/l/a/b", "https://kept.example.invalid/x/7KQ4MZ", "7KQ-4MZ"])(
+  it.each(["", "42", "HH-0042", "loc:17", "asset/42", "https://hub.example.invalid/", "https://hub.example.invalid/asset/", "https://hub.example.invalid/assets/42", "https://hub.example.invalid/asset/42/extra", "javascript:alert(1)//asset/1", "ftp://hub.example.invalid/asset/42", "https://hub.example.invalid/asset/%E0%A4%A", "https://kept.example.invalid/l/", "https://kept.example.invalid/l/a/b", "https://kept.example.invalid/x/7KQ4MZ", "7KQ-4MZ", "https://www.instagram.example.invalid/p/AbC123/", "https://kept.example.invalid/l/7KQ4MU", "https://kept.example.invalid/l/7KQ4M", "https://kept.example.invalid/t/42", "https://kept.example.invalid/t/not-a-uuid", "https://kept.example.invalid/p/7KQ4MZ"])(
     "%j is not a label link",
     (raw) => {
       expect(parseLabelUrl(raw)).toBeNull();

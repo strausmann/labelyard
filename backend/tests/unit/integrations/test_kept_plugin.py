@@ -183,6 +183,19 @@ def test_canonical_id_for_short_code_links_and_thing_id() -> None:
     assert p.canonical_id("007123") == "007123"  # a code keeps its leading zeros
     assert p.recognises("7kq-4mz") is True
     assert p.recognises("hello world") is False
+    # Known property 1: any six characters of the code alphabet are recognised, a word included
+    # (as Kept's own scanner does); only a lookup says whether an item has the code.
+    assert p.recognises("garage") is True
+    assert p.canonical_id("garage") == "GARAGE"
+
+
+async def test_a_thing_link_and_its_search_hit_name_the_item_differently(kept: FakeKept) -> None:
+    """Known property 2: ``/t/<uuid>`` canonicalises to the uuid, the hit carries the short code."""
+    p = plugin()
+    hit = (await p.search("box", offset=0, limit=5)).hits[0]
+    assert p.canonical_id(f"{WEB}/t/{BOX}") == BOX
+    assert hit.id == BOX_CODE != BOX
+    assert (await p.lookup(hit.id)) == (await p.lookup(f"{WEB}/t/{BOX}"))
 
 
 # -- search -------------------------------------------------------------------------------
@@ -265,6 +278,8 @@ async def test_details_have_no_person_fields(kept: FakeKept) -> None:
         everything.append(details.model_dump_json())
     everything.append((await p.lookup(DRILL_CODE)).model_dump_json())
     everything.append((await p.search("", offset=0, limit=50)).hits.__repr__())
+    # Kept's search without a kind also answers ``people`` (display names): never read.
+    assert (await p._read(f"/api/v1/search?q={BOX_CODE}"))[0]["people"][0]["displayName"] == OWNER
     assert OWNER not in " ".join(everything)
     assert "Canary" not in " ".join(everything)
 
@@ -494,3 +509,84 @@ async def test_inbox_refresh_uses_the_kept_lookup_and_snapshot_has_no_owner_name
     assert kept.methods == {"GET"}
     # The garage code only appears in the search ranking, not in the snapshot.
     assert GARAGE_CODE not in dumped
+
+
+# -- reads per item (the token allows 120 reads a minute) -------------------------------------
+
+
+def _gets(kept: FakeKept, prefix: str) -> int:
+    return sum(1 for path in kept.paths() if path.startswith(prefix))
+
+
+async def test_code_lookup_reads_at_most_one_place_page(kept: FakeKept) -> None:
+    kept.add_places_named(SHELF_CODE, 4)  # five place rows match the text; the exact code is first
+    await plugin().lookup(SHELF_CODE)
+    assert _gets(kept, "/api/v1/places/") == 1
+    kept.requests.clear()
+    with pytest.raises(KeptNotFoundError):
+        await plugin().lookup("ZZZZZ2")  # no item has this code, but places are named like it
+    assert _gets(kept, "/api/v1/places/") <= 1
+
+
+async def test_a_code_that_only_names_places_is_not_found_with_one_page_read(
+    kept: FakeKept,
+) -> None:
+    kept.add_places_named("ZZZZZ2", 4)
+    with pytest.raises(KeptNotFoundError):
+        await plugin().lookup("ZZZZZ2")
+    assert _gets(kept, "/api/v1/places/") == 1
+
+
+async def test_image_of_a_listed_hit_reads_one_kept_page(kept: FakeKept) -> None:
+    p = plugin()
+    hit = (await p.search("box", offset=0, limit=5)).hits[0]
+    kept.requests.clear()
+    assert await p.image(hit.id) == UpstreamImage("/f/signed-box-thumb")
+    assert len(kept.requests) == 1
+    assert kept.requests[0][1].startswith(f"/api/v1/things/{BOX}")
+
+
+async def test_a_code_is_resolved_once_and_remembered(kept: FakeKept) -> None:
+    p = plugin()
+    await p.lookup(SHELF_CODE)
+    kept.requests.clear()
+    await p.details(SHELF_CODE)
+    assert [path.split("?")[0] for path in kept.paths()] == [f"/api/v1/places/{PLACE_SHELF}"]
+
+
+async def test_the_memo_is_bounded() -> None:
+    p = plugin()
+    for i in range(2000):
+        p._remember(f"{i:06d}", "thing", f"id-{i}")
+    assert len(p._codes) <= 1024
+
+
+async def test_a_remembered_item_that_is_gone_falls_back_to_the_search(kept: FakeKept) -> None:
+    p = plugin()
+    await p.lookup(DRILL_CODE)
+    # The thing moved to a new id (a copy): the remembered page is gone, the search finds the item.
+    moved = kept.things.pop(DRILL)
+    new_id = "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a99"
+    kept.things[new_id] = {**moved, "id": new_id}
+    assert (await p.lookup(DRILL_CODE)).title == "Cordless Drill"
+
+
+async def test_memo_cleared_when_address_changes(
+    kept: FakeKept, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = plugin()
+    await p.lookup(BOX_CODE)
+    assert p._codes
+    monkeypatch.setenv("LABELYARD_KEPT_URL", "https://kept2.example.invalid")
+    get_settings.cache_clear()
+    await p.reconfigure()
+    assert not p._codes
+    monkeypatch.setenv("LABELYARD_KEPT_URL", BASE)
+    get_settings.cache_clear()
+    await p.reconfigure()
+    await p.lookup(BOX_CODE)
+    assert p._codes
+    monkeypatch.setenv("LABELYARD_KEPT_TOKEN", "kpt_another-token-0123456789")
+    get_settings.cache_clear()
+    await p.reconfigure()
+    assert not p._codes  # another token may see other items
