@@ -121,6 +121,13 @@ jobs:
         working-directory: ${{ steps.pyproject.outputs.path }}
         run: mypy app/
 
+      # Tests use the same strict config minus the annotation-only checks (see the
+      # [[tool.mypy.overrides]] for tests.* in pyproject.toml). Hard gate, no `|| true`.
+      - name: Mypy tests (relaxed profile, blocking)
+        if: steps.pyproject.outputs.exists == 'true'
+        working-directory: ${{ steps.pyproject.outputs.path }}
+        run: mypy tests/
+
       - name: Derive fake test secret key
         if: steps.pyproject.outputs.exists == 'true'
         # Built from readable text at runtime, so no high-entropy literal is checked in.

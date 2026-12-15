@@ -127,6 +127,8 @@ ignore = []
 "tests/**/*.py" = [
     "ARG",   # pytest fixtures use unused args for dependency injection
     "B008",  # Depends(require_scope(...)) in test route definitions is the FastAPI test pattern
+    "B009",  # getattr(module, "name"): tests read/patch names a module only imports (mypy: not re-exported)
+    "B010",  # setattr(module, "name", ...): same, for assigning a replacement onto the module
 ]
 "alembic/versions/*.py" = [
     "T201",  # print() in migrations is intentional — bootstrap key must go to stdout
@@ -143,6 +145,19 @@ disallow_untyped_decorators = false   # FastAPI/pytest decorators
 [[tool.mypy.overrides]]
 module = ["brother_ql.*", "ptouch.*", "pysnmp.*", "pyasn1.*", "qrcode.*", "reportlab.*"]
 ignore_missing_imports = true
+
+# Tests are type-checked with the strict profile minus the checks that only demand annotations
+# (#P4, 2026-12-15). Everything that finds a real type conflict (arg-type, attr-defined,
+# union-attr, call-arg, index, ...) stays on, and so do check_untyped_defs (bodies of
+# unannotated tests are still checked) and warn_unused_ignores. Unannotated test functions,
+# fixtures and bare generics add noise but no safety.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+warn_return_any = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
