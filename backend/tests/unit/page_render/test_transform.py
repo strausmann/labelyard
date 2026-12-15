@@ -101,7 +101,7 @@ def test_offset_is_added_after_the_rotation() -> None:
 def test_non_positive_scale_is_rejected() -> None:
     for kw in ({"scale_x_ppm": 0}, {"scale_y_ppm": 0}, {"scale_x_ppm": -1}, {"scale_y_ppm": -1}):
         with pytest.raises(ValueError, match="positive"):
-            Deviation(**kw)  # type: ignore[arg-type]
+            Deviation(**kw)
 
 
 def test_hand_built_singular_affine_is_rejected() -> None:

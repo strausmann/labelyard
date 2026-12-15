@@ -14,6 +14,8 @@ from alembic.config import Config
 from app.config import Settings
 from app.db.lifespan import verify_alembic_at_head
 
+from tests.helpers.settings import make_settings
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -29,9 +31,8 @@ def _alembic_cfg(db_url_async: str) -> Config:
 
 def _settings(db_url_async: str) -> Settings:
     # Phase 1i CA-1: printer_backend entfernt aus Settings.
-    return Settings(
+    return make_settings(
         database_url=db_url_async,
-        _env_file=None,  # type: ignore[call-arg]
     )
 
 

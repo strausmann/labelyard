@@ -73,7 +73,7 @@ def test_door_open_sets_and_reset_clears_the_flag() -> None:
         assert asyncio.run(e2e._fake_preflight("192.0.2.12")).error_flags == ["doorOpen"]
 
         e2e._reset_tape_state()
-        assert backend._cover_open is False
+        assert getattr(backend, "_cover_open") is False
         assert asyncio.run(e2e._fake_preflight("192.0.2.12")).error_flags == []
     finally:
         e2e._TAPE_BACKENDS.remove(backend)

@@ -12,6 +12,7 @@ the size text. These tests pin that the placement planner puts it there.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from app.catalog import loader
@@ -52,7 +53,7 @@ def _zone(preset: PreprintPresetDoc, note: str) -> Rect:
     )
 
 
-def _place(key: str, dev: Deviation, *, beside_mark: bool = False):  # type: ignore[no-untyped-def]
+def _place(key: str, dev: Deviation, *, beside_mark: bool = False):
     doc = loader.load_entry(key)
     t = doc.type
     assert t.preprint_preset is not None
@@ -61,7 +62,7 @@ def _place(key: str, dev: Deviation, *, beside_mark: bool = False):  # type: ign
         for z in pps.zones_from_mm(t.preprint_preset.zones, field="zones")
     ]
     code = f"{t.prefix}-0001"
-    common = {
+    common: dict[str, Any] = {
         "hw": None,  # the printer reports no margins: the assumed 5 mm
         "dev": dev,
         "payload": f"https://hub.example.invalid/sheet/{code}",
@@ -144,10 +145,10 @@ def test_each_measured_type_ships_its_own_preset(key: str) -> None:
 
 def test_preset_files_belong_to_a_measured_type() -> None:
     shipped = {
-        p.stem
+        p.name.removesuffix(".json")
         for p in loader.CATALOG_ROOT.joinpath("presets").iterdir()
         if p.name.endswith(".json")
-    }  # type: ignore[attr-defined]
+    }
     assert shipped == set(MEASURED)
 
 

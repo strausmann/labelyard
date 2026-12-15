@@ -35,7 +35,7 @@ def _publish(bus: EventBus | None, **extra: object) -> None:
         lines=2,
         labels=3,
         waiting=1,
-        **extra,  # type: ignore[arg-type]
+        **extra,
     )
 
 
@@ -106,7 +106,7 @@ def test_publish_without_a_bus_is_a_no_op() -> None:
 
 
 class _BrokenBus(EventBus):
-    def publish(self, channel: str, event: object) -> None:  # type: ignore[override]
+    def publish(self, channel: str, event: object) -> None:
         raise RuntimeError("subscriber exploded")
 
 

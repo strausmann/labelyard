@@ -20,8 +20,8 @@ from app.calibration.page import (
     render_calibration_page,
 )
 from app.catalog import loader
-from app.page_render.pdf import PT_PER_MM, text_width_mm
-from app.page_render.transform import IDENTITY, Deviation
+from app.page_render.pdf import text_width_mm
+from app.page_render.transform import IDENTITY, PT_PER_MM, Deviation
 from app.printer_backends.ipp.attributes import Margins
 from app.services.page_jobs import CalibrationSnapshot, PagePayload
 from app.sheets.errors import CalibrationQrTooLargeError

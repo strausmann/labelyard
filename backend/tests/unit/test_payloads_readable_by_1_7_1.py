@@ -42,7 +42,7 @@ from app.sheets.planner import FeedMarkPlacement, MarginPlacement
 from app.sheets.reservation import CellAssignment, ItemMeta, ReservedPage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, col
 
 from tests.fixtures import models_1_7_1 as v171
 
@@ -376,11 +376,11 @@ async def test_payload_fixture_matches_1_7_1_sheet_back_page(
     printer = await _ipp_printer(factory)
     await _sheet_type(factory, "acme-48")
     async with factory() as s:
-        t = (await s.execute(select(SheetType).where(SheetType.key == "acme-48"))).scalar_one()
+        t = (await s.execute(select(SheetType).where(col(SheetType.key) == "acme-48"))).scalar_one()
         v = (
-            await s.execute(select(SheetTypeVersion).where(SheetTypeVersion.type_id == t.id))
+            await s.execute(select(SheetTypeVersion).where(col(SheetTypeVersion.type_id) == t.id))
         ).scalar_one()
-        sheet = Sheet(
+        sheet = Sheet(  # type: ignore[call-arg]  # id_placement has a default mypy cannot see
             id=uuid4(),
             code="ACME48-0001",
             type_id=t.id,
@@ -448,11 +448,8 @@ async def test_the_fixture_imports_nothing_from_app() -> None:
 
     tree = ast.parse(Path(v171.__file__).read_text(encoding="utf-8"))
     imported = [
-        n.module if isinstance(n, ast.ImportFrom) else a.name
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Import | ast.ImportFrom)
-        for a in (n.names if isinstance(n, ast.Import) else [n])
-    ]
+        alias.name for n in ast.walk(tree) if isinstance(n, ast.Import) for alias in n.names
+    ] + [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
     assert [m for m in imported if m and (m == "app" or m.startswith("app."))] == []
 
 
@@ -499,11 +496,11 @@ async def test_non_probe_payloads_validate_with_the_1_7_1_models(
             )
             for corrected in (False, True)
         ]
-        t = (await s.execute(select(SheetType).where(SheetType.key == "acme-48"))).scalar_one()
+        t = (await s.execute(select(SheetType).where(col(SheetType.key) == "acme-48"))).scalar_one()
         v = (
-            await s.execute(select(SheetTypeVersion).where(SheetTypeVersion.type_id == t.id))
+            await s.execute(select(SheetTypeVersion).where(col(SheetTypeVersion.type_id) == t.id))
         ).scalar_one()
-        sheet = Sheet(
+        sheet = Sheet(  # type: ignore[call-arg]  # id_placement has a default mypy cannot see
             id=uuid4(), code="ACME48-0001", type_id=t.id, type_version_id=v.id,
             created_at=datetime(2026, 11, 21, tzinfo=UTC),
         )  # fmt: skip

@@ -32,7 +32,7 @@ CHANGE_NOTE = (
 )
 
 
-def _geometry(seed_docs: list, key: str = KEY) -> Geometry:  # type: ignore[type-arg]
+def _geometry(seed_docs: list, key: str = KEY) -> Geometry:
     doc = next(d for d in seed_docs if d.type.key == key)
     return geometry_from_doc(doc.version.geometry)
 

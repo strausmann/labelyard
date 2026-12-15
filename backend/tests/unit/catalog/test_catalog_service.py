@@ -245,7 +245,7 @@ async def test_suggest_prefix_gives_up_after_its_range(
     async def taken(_session: Any, _prefix: str) -> object:
         return object()
 
-    monkeypatch.setattr(cs.repo, "get_by_prefix", taken)
+    monkeypatch.setattr(getattr(cs, "repo"), "get_by_prefix", taken)
     assert await cs.suggest_prefix(session, "ABC") is None
 
 
@@ -541,7 +541,7 @@ async def test_a_co_update_that_would_leave_a_sharing_type_edited_is_rolled_back
     moved = _moved_design()
     _offer(monkeypatch, K6121, 2, backing_design=moved)
     _offer(monkeypatch, K3490, 2, backing_design=moved)
-    real = cs.is_locally_edited
+    real = getattr(cs, "is_locally_edited")
 
     def edited_after(t: Any, current: Any, design: Any, preset: Any = None) -> bool:
         if t.key == K3490 and t.catalog_revision == 2:

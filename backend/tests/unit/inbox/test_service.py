@@ -29,6 +29,7 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
@@ -79,7 +80,9 @@ async def session(async_session_factory: async_sessionmaker[AsyncSession]):
 
 
 async def _items(session: AsyncSession) -> list[InboxItem]:
-    return list((await session.execute(select(InboxItem).order_by(InboxItem.created_at))).scalars())
+    return list(
+        (await session.execute(select(InboxItem).order_by(col(InboxItem.created_at)))).scalars()
+    )
 
 
 async def _revision(session: AsyncSession) -> int:

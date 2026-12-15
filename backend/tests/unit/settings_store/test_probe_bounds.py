@@ -48,7 +48,7 @@ def _use_transport(monkeypatch: pytest.MonkeyPatch, handler: Callable[..., Any])
         kwargs["transport"] = httpx.MockTransport(handler)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(probes.httpx, "AsyncClient", client)
+    monkeypatch.setattr(getattr(probes, "httpx"), "AsyncClient", client)
 
 
 async def test_probe_reads_at_most_64_kib(monkeypatch: pytest.MonkeyPatch) -> None:

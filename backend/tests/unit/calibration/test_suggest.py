@@ -42,7 +42,7 @@ def _readings(
     return out
 
 
-def _suggest(readings: list[Reading]):  # type: ignore[no-untyped-def]
+def _suggest(readings: list[Reading]):
     return suggest_geometry(
         G,
         readings,
@@ -123,7 +123,7 @@ def test_a_pitch_below_the_label_size_is_not_offered() -> None:
 EDGE = Geometry("A4", 21000, 29700, 4900, 2120, 4, 13, 5000, 2120, 1080, 1100, None, "rectangle")
 
 
-def _suggest_on(g: Geometry, true: Geometry):  # type: ignore[no-untyped-def]
+def _suggest_on(g: Geometry, true: Geometry):
     readings = []
     for col_gap, row_gap in [(1, 1), (3, 1), (1, 12), (3, 12), (2, 6)]:
         drawn = crossing_point(g, col_gap, row_gap)

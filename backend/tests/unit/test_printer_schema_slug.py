@@ -4,6 +4,7 @@
 """PrinterRead exposiert slug-Feld."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from app.schemas.printer import PrinterRead
@@ -11,7 +12,7 @@ from app.schemas.printer import PrinterRead
 
 def test_printer_read_has_slug_field():
     now = datetime.now(UTC)
-    payload = {
+    payload: dict[str, Any] = {
         "id": str(uuid4()),
         "slug": "brother-p750w",
         "name": "Brother PT-P750W",

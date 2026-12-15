@@ -194,7 +194,8 @@ async def test_in_flight_lookup_survives_client_swap(store, async_session_factor
     )
     assert plugin._client is not old
     await asyncio.sleep(0)
-    assert old.is_closed is False  # still serving the in-flight request
+    still_open = not old.is_closed
+    assert still_open  # still serving the in-flight request
 
     gate.set()
     data = await task
