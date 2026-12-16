@@ -56,13 +56,21 @@ INBOX = {"target": "inbox", "layout": L3}
 SHEET_TYPE = "acme-t1"
 NAME_MAX = 512  # spec 8.1: ``name`` is 1 to 512 characters
 CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-CLOCK = {"n": 0}
+CLOCK: set[int] = set()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_clock() -> None:
+    CLOCK.clear()
 
 
 def fresh_t() -> int:
-    """A distinct signed time per call (so each body differs), well inside the window."""
-    CLOCK["n"] += 1
-    return int(time.time()) - CLOCK["n"]
+    """A signed time never handed out before (so each body differs), the nearest to now."""
+    t = int(time.time())
+    while t in CLOCK:
+        t -= 1
+    CLOCK.add(t)
+    return t
 
 
 def body(kind: str = "thing", **over: Any) -> bytes:

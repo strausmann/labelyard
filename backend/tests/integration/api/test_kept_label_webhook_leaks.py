@@ -60,10 +60,8 @@ CALLS_URL = "/api/v1/admin/webhook-calls"
 @pytest.fixture(autouse=True)
 def _fresh_cap() -> Iterator[None]:
     kept_execute.cap_limiter.clear()
-    saved = CARRIER["label"]
-    CARRIER["label"] = 0
+    CARRIER.clear()  # signed times stay within minutes of now however many tests ran before
     yield
-    CARRIER["label"] = saved
     kept_execute.cap_limiter.clear()
 
 

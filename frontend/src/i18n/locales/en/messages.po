@@ -5869,10 +5869,6 @@ msgid "Not confirmed — the label counter does not answer; a test print checks 
 msgstr "Not confirmed — the label counter does not answer; a test print checks again"
 
 #: src/features/settings/webhooklog/words.ts
-#~ msgid "Not every line of this label could be handled. Send it again from Kept."
-#~ msgstr "Not every line of this label could be handled. Send it again from Kept."
-
-#: src/features/settings/webhooklog/words.ts
 msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
 msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
 
@@ -6522,10 +6518,6 @@ msgstr "Open the catalog"
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Open the first call"
 msgstr "Open the first call"
-
-#: src/features/settings/integrations/KeptWebhookTab.tsx
-#~ msgid "Open the general settings"
-#~ msgstr "Open the general settings"
 
 #: src/features/printers/TestPrintButton.tsx
 #: src/shell/PrintToasts.tsx
@@ -8415,10 +8407,6 @@ msgstr "Set colour"
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Set for this tray in the printer settings."
 msgstr "Set for this tray in the printer settings."
-
-#: src/features/settings/integrations/KeptWebhookTab.tsx
-#~ msgid "Set the public URL first"
-#~ msgstr "Set the public URL first"
 
 #: src/features/settings/feedback.tsx
 msgid "Set the URL first; a secret belongs to its URL."

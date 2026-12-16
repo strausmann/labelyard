@@ -64,10 +64,8 @@ def code_n(n: int) -> str:
 def _fresh_cap() -> Iterator[None]:
     """Every test starts with a full cap bucket and leaves none behind."""
     kept_execute.cap_limiter.clear()
-    saved = CARRIER["label"]
-    CARRIER["label"] = 0  # signed times stay within minutes of now however many tests ran before
+    CARRIER.clear()  # signed times stay within minutes of now however many tests ran before
     yield
-    CARRIER["label"] = saved
     kept_execute.cap_limiter.clear()
 
 

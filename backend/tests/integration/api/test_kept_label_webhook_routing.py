@@ -53,12 +53,28 @@ L2 = {"kind": "content_type", "content_type": "qr_two_lines"}
 L1 = {"kind": "content_type", "content_type": "qr_one_line"}
 SHEET_TYPE = "acme-t1"
 INBOX = {"target": "inbox", "layout": L3}
-CARRIER = {"label": 0}  # a mutable counter: every body gets its own ``t`` and so its own digest
+CARRIER: set[int] = set()  # the signed times handed out: every body gets its own ``t`` and digest
+
+
+@pytest.fixture(autouse=True)
+def _fresh_clock() -> None:
+    """Each test has its own database, so its signed times need not differ from an earlier test's:
+    clearing keeps them within minutes of now however many sends ran before."""
+    CARRIER.clear()
 
 
 def now_t() -> int:
-    CARRIER["label"] += 1
-    return int(time.time()) - CARRIER["label"]
+    """A signed time never handed out before, the nearest to now (inside the 300 s window).
+
+    ``now - counter`` repeated a value whenever the clock ticked once between two calls (the
+    counter rose by one as the clock did), and two sends of identical bytes with one ``t`` are
+    one signed message, a repeat of the same delivery.
+    """
+    t = int(time.time())
+    while t in CARRIER:
+        t -= 1
+    CARRIER.add(t)
+    return t
 
 
 def print_now(printer: str | None, **over: Any) -> dict[str, Any]:
@@ -344,6 +360,19 @@ async def test_a_long_tag_list_picks_the_same_rule_in_the_receiver_and_the_rule_
             )
     assert logged.rule_id == rule_ids[0]
     assert tested.winner.kind == "rule" and tested.winner.rule_id == rule_ids[0]
+
+
+async def test_now_t_never_repeats_even_when_the_clock_ticks_between_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pins the flake behind a 409 kept_rules_changed in CI: identical bytes signed with one ``t``
+    are one delivery, so two sends of a test body need two different ``t``."""
+    ticks = iter(range(2_000_000_000, 2_000_000_100))
+    monkeypatch.setattr(time, "time", lambda: float(next(ticks)))  # +1 s per call
+    got = [now_t() for _ in range(20)]
+    monkeypatch.setattr(time, "time", lambda: 2_100_000_000.0)  # a stopped clock
+    got += [now_t() for _ in range(20)]
+    assert len(set(got)) == 40
 
 
 async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> None:
