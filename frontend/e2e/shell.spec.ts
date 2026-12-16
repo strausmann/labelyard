@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { BOOTSTRAP, MAIN } from "./env";
-import { bootstrapKey, expect, mainKey, signInWith, test } from "./fixtures";
+import { bootstrapKey, expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
@@ -15,7 +15,8 @@ test.describe("shell", () => {
     const sidebar = page.getByRole("navigation", { name: "Main" });
     await expect(sidebar).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Tabs" })).toBeHidden();
-    for (const name of ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration", "Snipe-IT", "Grocy", "Spoolman", "Settings"]) {
+    const apps = await lookupIntegrations(page);
+    for (const name of ["Overview", "Printers", "Jobs", "Sheets", "Sheet archive", "Calibration", ...apps.map((a) => a.label), "Settings"]) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible();
     }
     // Each entry leads where its name says, not only somewhere.
@@ -30,7 +31,7 @@ test.describe("shell", () => {
     ] as const) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
-    // Entries of modules that have not shipped stay hidden (features from /api/v1/info): ASN and Kept.
+    // Entries of modules that have not shipped stay hidden (features from /api/v1/info): ASN. Kept is an integration entry (read from /api/v1/info below), not a module.
     await expect(sidebar.getByRole("link", { name: "Paperless ASN" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Scan" }).first()).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
@@ -97,7 +98,7 @@ test.describe("shell", () => {
 
     test("an admin reaches every sidebar destination", async ({ signedInPage: page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      // The e2e hub ships these; ASN and Kept are off there (as in the desktop sidebar test).
+      // The e2e hub ships these; ASN is off there (as in the desktop sidebar test); Kept is one of the integrations.
       const expected = [
         "/",
         "/printers",
@@ -105,9 +106,7 @@ test.describe("shell", () => {
         "/sheets",
         "/sheets/archive",
         "/calibration",
-        "/integrations/snipeit",
-        "/integrations/grocy",
-        "/integrations/spoolman",
+        ...(await lookupIntegrations(page)).map((a) => `/integrations/${a.name}`),
         "/settings",
         "/settings/printers",
         "/settings/integrations",
@@ -229,9 +228,7 @@ test.describe("shell", () => {
       "Sheets",
       "Sheet archive",
       "Calibration",
-      "Snipe-IT",
-      "Grocy",
-      "Spoolman",
+      ...(await lookupIntegrations(page)).map((a) => a.label),
       "Settings",
     ]);
 

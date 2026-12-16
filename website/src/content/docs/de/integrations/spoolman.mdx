@@ -43,6 +43,10 @@ Eine Suche liest höchstens die 2 000 neuesten Spulen. Hast du mehr, steht in de
 
 Aus einem Skript liefert `GET /api/v1/lookup/spoolman?q=<wörter>&page=1&page_size=50` dieselbe Liste (Scope `read`).
 
+### Das Spulenbild
+
+Das Bild einer Spule, das der Hub zeigt (`GET /api/v1/lookup/spoolman/<id>/image`), ist ein Farbfeld, das der Hub selbst aus der Farbe des Filaments zeichnet (bei mehrfarbigem Filament die erste Farbe). Dafür wird nichts bei Spoolman geholt, und es liegt nicht im [Bild-Cache](/de/admin/image-cache/). Eine Spule, deren Filament keine Farbe hat, hat kein Bild.
+
 ## Spulenetikett
 
 Eine Spoolman-Spule bietet die Spulenetiketten **Spulenetikett, QR-Code links** (Classic), **Spulenetikett, QR-Code oben** (Tower) und **Spulenetikett, Farbmuster** (Swatch). Auf P-touch-Band unter 12 mm bietet sie stattdessen **Spulenetikett, eine Zeile** und auf 9 mm auch **Spulenetikett, zwei Zeilen** (siehe [Schmales P-touch-Band](#schmales-p-touch-band)); eine Spule ohne Spulendaten bietet nur **Spulenetikett, ID und Name** (siehe [Eine Spule ohne Spulendaten](#eine-spule-ohne-spulendaten)). Die allgemeinen Layouts (nur QR-Code, QR-Code mit ein bis drei Zeilen, nur Text, QR-Code mit Liste) werden für eine Spoolman-Spule nicht angeboten; andere Apps behalten sie. Welches der drei ein Medium trägt, steht in der Tabelle unter [Wo es passt](#wo-es-passt).

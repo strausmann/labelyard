@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
 import { CandidateList } from "./CandidateList";
 import { useSession } from "../../app/session";
+import { useIsAdmin } from "../integrations/api";
 import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { HINT } from "../settings/controls";
@@ -16,19 +18,23 @@ import { PANEL } from "../ui";
 import {
   contentTypesFor,
   defaultContentTypeFor,
+  hasQr,
   isSpoolLabel,
   QR_PATH_APP,
   safeHref,
   useAppName,
   useContentTypeLabel,
+  useLookupAppGate,
 } from "./apps";
-import { swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
+import { labelBlockedOf, labelDefaultsOf, swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
-import { MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
+import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
 import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
 import { LabelPreview } from "./LabelPreview";
+import { LabelSources } from "./LabelSources";
 import { lookupIdFromQrPath } from "./labelUrl";
+import { GateNotice } from "./GateNotice";
 import { recordRecent } from "./recent";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
@@ -38,6 +44,7 @@ import { unsupportedRoll } from "../printers/roll";
 import { linkHost } from "../archive/search";
 
 const lookupRoute = getRouteApi("/lookup/$app/$id");
+const STEP = "press grid size-11 shrink-0 place-items-center rounded-r2 border border-line-strong bg-surface text-ink transition-colors duration-150 hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 
 /** `/lookup/$app/$id` for any app; an app this build does not know reads as not found. */
 export function LookupPage() {
@@ -58,9 +65,9 @@ export const ProductPage = () => <ItemRoute app={QR_PATH_APP.product} id={produc
 
 function ItemRoute({ app, id }: { app: string; id: string }) {
   const { t } = useLingui();
-  if (app !== "snipeit" && app !== "grocy" && app !== "spoolman") {
-    return <NotFound heading={t`Not found`} id={id} />;
-  }
+  const gate = useLookupAppGate();
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} id={id} />;
   return <Item app={app} id={id} />;
 }
 
@@ -174,7 +181,27 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const status = usePrinterStatus(selected?.id ?? "", !!selected);
   // The user's own pick stays; until there is one, the start layout follows the printer and tape (#346).
   const [chosen, setContentType] = useState<ContentType | null>(null);
-  const [copies, setCopies] = useState(1);
+  // What the integration wants the item printed with (Kept: two copies for a box, one for a place or a thing). The
+  // server holds that rule; the dialog only starts from it, and every value stays editable.
+  const defaults = labelDefaultsOf(item);
+  // An integration that cannot print the item as a QR label yet (Kept without a public web address) says why instead of
+  // failing a print. Text layouts carry no QR code, so they stay available (`blocked` is set below, once the layout is known).
+  const noAddress = labelBlockedOf(item) !== null;
+  const [copies, setCopies] = useState(defaults?.copies ?? 1);
+  // What is typed in the field while it is being edited. Only a whole number from 1 to 10 becomes the number of copies;
+  // anything else ("", "0", "-1", "1.5") stays a draft that is shown, marks the field invalid and holds Print back, so
+  // what is shown is never different from what prints. Leaving the field shows the number that counts again.
+  const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
+  const copiesInvalid = copiesDraft !== null && !(/^\d+$/.test(copiesDraft.trim()) && Number(copiesDraft) >= 1);
+  const admin = useIsAdmin();
+  const actionsRef = useRef<HTMLDivElement>(null);
+  // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
+  // the number is changed and the button is out of reach; the browser only brings the field itself into view.
+  const keepActionsInSight = (field: HTMLElement) =>
+    requestAnimationFrame(() => {
+      const bottom = actionsRef.current?.getBoundingClientRect().bottom;
+      if (bottom !== undefined && bottom > (window.visualViewport?.height ?? window.innerHeight)) field.scrollIntoView({ block: "center" });
+    });
   const print = usePrintNow();
   // A page printer prints onto sheets (the sheet section); only tape printers get the tape preview.
   const pagePrinter = selected?.backend === "ipp";
@@ -182,27 +209,39 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const rollBlocked = !pagePrinter && unsupportedRoll(selected ? status.data : undefined) !== null;
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
   const medium = { backend: selected?.backend, tapeMm, hasSwatch: swatchOf(item) !== undefined };
-  const startType = defaultContentTypeFor(item.app, medium);
+  const startType = defaults?.contentType ?? defaultContentTypeFor(item.app, medium);
   // A pick the printer's tape does not carry (Tower on 12 mm tape) falls back to the start layout, and the picker says so (#493).
   const pickWasDropped = chosen !== null && !contentTypesFor(item.app, medium).includes(chosen);
   const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
-  const layout = useLabelLayout(selected, tapeMm);
+  // Only a direct tape print is blocked: a sheet print lets the chosen sheet type decide (a type without QR draws the
+  // layout as text; one with QR is refused by the hub, and the sheet section shows that answer).
+  const blocked = noAddress && hasQr(contentType) && !pagePrinter;
+  const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
   // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
   const swatch = isSpoolLabel(contentType);
   const layoutOptions = swatch ? undefined : layout.options;
-  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !(selected && status.isPending), layoutOptions);
+  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !blocked && !(selected && status.isPending), layoutOptions);
 
   const appName = appNames(item.app);
   const printerName = selected?.name ?? "";
   const href = safeHref(item.url);
   const title = item.name ?? item.id;
+  // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
+  const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
   const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies };
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="break-words text-title font-bold">{title}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="break-words text-title font-bold">{title}</h1>
+            {defaults?.kind && (
+              <span className="inline-flex min-h-6 items-center rounded-full border border-line-strong px-2.5 text-small font-bold text-ink-2">
+                {defaults.kind === "container" ? t`Container` : defaults.kind === "place" ? t`Place` : t`Thing`}
+              </span>
+            )}
+          </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
             <span>{appName}</span>
             <code className="text-ink">{item.id}</code>
@@ -222,12 +261,37 @@ function ItemDetail({ item }: { item: LookupResult }) {
         {!pagePrinter && (
         <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3`}>
           <h2 id="preview-h" className="text-section font-bold">{t`Preview`}</h2>
-          <LabelPreview preview={preview} layout={layoutOptions} />
+          {blocked ? (
+            <p className="grid min-h-32 place-items-center rounded-r2 bg-sunken p-4 text-ink-2">{t`The label cannot be drawn until its QR code has an address.`}</p>
+          ) : (
+            <LabelPreview preview={preview} layout={layoutOptions} />
+          )}
         </section>
         )}
 
         <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4`}>
           <h2 id="print-h" className="text-section font-bold">{t`Print`}</h2>
+          {blocked && (
+            <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn bg-warn-soft p-3">
+              <p id="blocked-h" className="m-0 font-bold">{t`${appName} has no public web address yet`}</p>
+              {admin ? (
+                <p className="m-0 text-small">
+                  {t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › ${appName}, in the field`}{" "}
+                  <Link to="/settings/integrations/$app/$tab" params={{ app: item.app, tab: "connection" }} className="text-link underline underline-offset-2">
+                    {t`Public web address`}
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <p className="m-0 text-small">{t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of ${appName}.`}</p>
+              )}
+            </div>
+          )}
+          {noAddress && hasQr(contentType) && pagePrinter && (
+            <p role="status" className={`${HINT} m-0`}>
+              {t`${appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first.`}
+            </p>
+          )}
           <PrinterPicker
             printers={usable}
             value={selected?.id ?? null}
@@ -255,24 +319,47 @@ function ItemDetail({ item }: { item: LookupResult }) {
               widthMm={tapeMm}
             />
           )}
-          <label className="flex flex-col gap-1.5">
-            <span className="font-bold">{t`Copies`}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_COPIES}
-              value={copies}
-              className={`${FIELD} code`}
-              onChange={(e) => setCopies(Math.min(MAX_COPIES, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-1.5">
+            <span id="copies-l" className="font-bold">{t`Copies`}</span>
+            <div className="flex items-center gap-1.5">
+              <Button className={STEP} aria-label={t`Fewer copies`} isDisabled={copies <= 1} onPress={() => { setCopiesDraft(null); setCopies(clampCopies(copies - 1)); }}>
+                <span aria-hidden="true">−</span>
+              </Button>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_COPIES}
+                value={copiesDraft ?? copies}
+                aria-labelledby="copies-l"
+                className="h-11 w-20 rounded-r2 border border-line-strong bg-sunken px-2 text-center text-ink code placeholder:text-ink-3 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
+                onFocus={(e) => keepActionsInSight(e.currentTarget)}
+                aria-invalid={copiesInvalid || undefined}
+                aria-describedby={copiesInvalid || copiesHint ? "copies-hint" : undefined}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  if (!/^\d+$/.test(text.trim()) || Number(text) < 1) return setCopiesDraft(text); // not a number of copies: a draft
+                  setCopies(clampCopies(Number(text)));
+                  setCopiesDraft(Number(text) > MAX_COPIES ? null : text); // above the most: the most is shown
+                }}
+                onBlur={() => setCopiesDraft(null)}
+              />
+              <Button className={STEP} aria-label={t`More copies`} isDisabled={copies >= MAX_COPIES} onPress={() => { setCopiesDraft(null); setCopies(clampCopies(copies + 1)); }}>
+                <span aria-hidden="true">+</span>
+              </Button>
+            </div>
+            {copiesInvalid ? (
+              <span id="copies-hint" role="alert" className="text-small font-bold text-bad">{t`Enter a whole number from 1 to ${MAX_COPIES}.`}</span>
+            ) : (
+              copiesHint && <span id="copies-hint" className={HINT}>{copiesHint}</span>
+            )}
+          </div>
+          <div ref={actionsRef} className="flex flex-wrap gap-2">
             {/* A page printer prints through the sheet section; "Print now" is the tape printers' one-label batch. */}
             {!pagePrinter && (
               <Button
                 className={PRIMARY_BUTTON}
-                isDisabled={!selected || print.isPending || readOnly || rollBlocked}
+                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked || copiesInvalid}
                 onPress={() =>
                   selected &&
                   print.mutate(
@@ -282,12 +369,13 @@ function ItemDetail({ item }: { item: LookupResult }) {
                   )
                 }
               >
-                {t`Print now`}
+                {defaults ? plural(copies, { one: "Print # label", other: "Print # labels" }) : t`Print now`}
               </Button>
             )}
             <Button
-              className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
+              className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
+              isDisabled={blocked || copiesInvalid}
               onPress={() => {
                 setAddOutcome(null);
                 cart.add(asItem).then(
@@ -318,6 +406,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
         </section>
 
         {pagePrinter && selected && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
+
+        {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
       </div>
     </div>
   );

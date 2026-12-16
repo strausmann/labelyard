@@ -235,6 +235,40 @@ What the black bar of the spool label shows: `material` (default) or the filamen
 
 Also set in the web UI; a value set here wins and locks the field there.
 
+### `LABELYARD_KEPT_URL`
+
+Default: empty
+
+Kept base address, for example `https://kept.example.com`. Labelyard only reads Kept; it writes nothing to it.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_KEPT_WEB_URL`
+
+Default: empty
+
+Public address of Kept that people open, for example `https://kept.example.com`. Links in the web UI and the QR codes printed for Kept items use it (`<address>/l/<code>`); empty: no link, and no Kept label is printed, because its QR code is this address (the hub never prints the base address, which is often internal and does not open on a phone). http or https, no user name or password, no query or fragment.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_KEPT_TOKEN`
+
+Default: empty
+
+A Kept personal token with scope `read`. A secret bound to the Kept address it was saved with: enter it again when the address changes.
+
+Secret: never logged or shown.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
+### `LABELYARD_KEPT_TIMEOUT`
+
+Default: `5.0`
+
+Seconds to wait for Kept.
+
+Also set in the web UI; a value set here wins and locks the field there.
+
 ### `LABELYARD_LOOKUP_BATCH_DEADLINE_S`
 
 Default: `30.0`
@@ -242,6 +276,12 @@ Default: `30.0`
 Seconds the integration lookups of one batch print, sheet print or render check may take together, at most `300` (default `30`). Waiting for the shared lookup bound counts. An item not looked up by then fails with `lookup-timeout` (`504` for a print, a per-item verdict for a render check); an integration error before it keeps its own code.
 
 Also set through the settings API or a settings import (no field in the web UI yet); a value set here wins and locks it there.
+
+### `LABELYARD_IMAGE_CACHE_DIR`
+
+Default: `/data/image-cache`
+
+Directory of the cached integration pictures (see [image cache](/admin/image-cache/)). It must be writable by the user the hub runs as; without it pictures are still shown, only not kept.
 
 ### `LABELYARD_SERVER_PORT`
 

@@ -13,7 +13,9 @@ from uuid import uuid4
 import app.models  # noqa: F401
 import bcrypt
 import pytest
+from app.api.routes import info as info_module
 from app.config import get_settings
+from app.integrations.capabilities import CAPABILITIES
 from app.models.api_key import ApiKey
 from sqlalchemy import select
 
@@ -23,7 +25,7 @@ FAKE_SECRET_KEY = base64.urlsafe_b64encode(b"k" * 32).decode()  # valid 32-byte 
 FAKE_WEBHOOK = "fake-webhook-key-for-tests-0123456789abcdef"
 FAKE_PAPERLESS = "fake-paperless-token-for-tests-xyz"
 
-FEATURE_KEYS = {"jobs", "lookup", "scan", "parts", "sheets", "calibration", "asn", "kept"}
+FEATURE_KEYS = {"jobs", "lookup", "scan", "parts", "sheets", "calibration", "asn"}
 
 
 def _factory():
@@ -172,12 +174,24 @@ async def test_info_integrations_follow_is_configured(
 
     # Nothing is bound in this app (no lifespan), so every integration reads as not set up.
     body = (await api_client_with_seed.get("/api/v1/info")).json()
-    assert body["integrations"] == [
-        {"name": "snipeit", "configured": False, "searchable": False},
-        {"name": "grocy", "configured": False, "searchable": False},
+    assert [(i["name"], i["configured"], i["searchable"]) for i in body["integrations"]] == [
+        ("snipeit", False, False),
+        ("grocy", False, False),
         # #242/#383: Spoolman lists and searches its spools.
-        {"name": "spoolman", "configured": False, "searchable": True},
+        ("spoolman", False, True),
+        # Kept lists and searches its things and places (1.9.0 P4).
+        ("kept", False, True),
+        ("paperless", False, False),
     ]
+    # The four flags come from the capability table, not from the plugin objects.
+    for entry in body["integrations"]:
+        caps = CAPABILITIES[entry["name"]]
+        assert (entry["lookup"], entry["search"], entry["details"], entry["asn"]) == (
+            caps.lookup,
+            caps.search,
+            caps.details,
+            caps.asn,
+        )
 
     monkeypatch.setattr(IntegrationRegistry.get("grocy"), "is_configured", lambda: True)
     body = (await api_client_with_seed.get("/api/v1/info")).json()
@@ -185,7 +199,18 @@ async def test_info_integrations_follow_is_configured(
         "snipeit": False,
         "grocy": True,
         "spoolman": False,
+        "kept": False,
+        "paperless": False,
     }
+
+
+async def test_info_flags_reflect_what_the_api_serves(api_client_with_seed) -> None:
+    """``details`` is false for every app until ``GET /lookup/{app}/{id}/details`` exists (P4 8b
+    flips it for Kept); ``label_defaults`` is true exactly for the apps with hub-side defaults."""
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    by_name = {i["name"]: i for i in body["integrations"]}
+    assert not any(i["details"] for i in by_name.values())
+    assert {n for n, i in by_name.items() if i["label_defaults"]} == {"kept"}
 
 
 async def test_info_integrations_leak_no_url_or_key(
@@ -201,7 +226,20 @@ async def test_info_integrations_leak_no_url_or_key(
     resp = await api_client_with_seed.get("/api/v1/info")
     assert {i["name"]: i["configured"] for i in resp.json()["integrations"]}["snipeit"] is True
     assert url not in resp.text and "snipe-it.example" not in resp.text and key not in resp.text
-    assert all(set(i) == {"name", "configured", "searchable"} for i in resp.json()["integrations"])
+    assert all(
+        set(i)
+        == {
+            "name",
+            "configured",
+            "searchable",
+            "lookup",
+            "search",
+            "details",
+            "asn",
+            "label_defaults",
+        }
+        for i in resp.json()["integrations"]
+    )
 
 
 async def test_info_license_and_source(
@@ -286,3 +324,59 @@ async def test_first_run_tells_an_anonymous_caller_nothing_more(api_client_with_
     text = str(second)
     assert all(name not in text for name in names)
     assert "lh_pat_" not in text
+
+
+# -- capability table in /info (1.9.0 P4) ---------------------------------------------------
+
+
+async def test_info_reports_capabilities_and_paperless_configured_from_settings(
+    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def entries() -> dict[str, dict[str, object]]:
+        body = (await api_client_with_seed.get("/api/v1/info")).json()
+        return {i["name"]: i for i in body["integrations"]}
+
+    got = await entries()
+    assert list(got) == list(CAPABILITIES)
+    for name, caps in CAPABILITIES.items():
+        assert {k: got[name][k] for k in ("lookup", "search", "details", "asn")} == {
+            "lookup": caps.lookup,
+            "search": caps.search,
+            "details": caps.details,
+            "asn": caps.asn,
+        }
+    assert got["spoolman"]["searchable"] is True
+    assert got["paperless"]["searchable"] is False
+    assert got["paperless"]["configured"] is False
+
+    monkeypatch.setenv("LABELYARD_PAPERLESS_URL", "https://paperless.example.invalid")
+    get_settings.cache_clear()
+    assert (await entries())["paperless"]["configured"] is False  # address without a token
+
+    monkeypatch.setenv("LABELYARD_PAPERLESS_TOKEN", "fake-paperless-token-for-tests")
+    get_settings.cache_clear()
+    got = await entries()
+    assert got["paperless"]["configured"] is True
+    assert "fake-paperless-token-for-tests" not in str(got)
+
+
+async def test_features_are_computed_per_request(api_client_with_seed) -> None:
+    """Each request gets its own, freshly built ``features`` dict (no module-level state).
+
+    No feature depends on a setting yet (``asn`` stays false until Task 28 of the P4 plan);
+    Task 28 adds a test that changes a setting between two requests and sees ``asn`` change.
+    """
+    first = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
+    second = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
+    assert set(first) == set(info_module._STATIC_FEATURES) | {"asn"}
+    assert first == second
+
+    class _Request:  # compute_features reads nothing from the request today
+        pass
+
+    one = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    one["jobs"] = False  # a caller changing its copy must not leak into the next answer
+    two = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    assert one is not two
+    assert two["jobs"] is True
+    assert info_module._STATIC_FEATURES["jobs"] is True

@@ -26,11 +26,12 @@ import copy
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 from urllib.parse import unquote, urlsplit
 
 from app.integrations.urls import STRIP_API, base_url
 from app.schemas.grocy_label import is_grocycode
+from app.services.errors import WebAddressRequiredError
 from app.settings_store.registry import INTEGRATIONS, SETTINGS
 from app.sheets.text import check_http_url
 
@@ -64,6 +65,13 @@ def bind_settings(settings: SettingsLike | None) -> SettingsLike | None:
 def bound_settings() -> SettingsLike | None:
     """The settings bound at startup, or ``None``: no web address, payloads stay as they are."""
     return _bound
+
+
+#: Apps whose printed code is the item's page under the web address and nothing else. Without a
+#: web address there is no code to print (the label is refused as lacking its QR payload), where
+#: the other apps keep printing the address the hub reaches them on. Kept's address is its own
+#: label link, and Kept's scanner opens it on a phone, where an internal address does not work.
+WEB_ADDRESS_ONLY_APPS: Final = frozenset({"kept"})
 
 
 def web_url_key(name: str) -> str:
@@ -179,6 +187,8 @@ def qr_payload_for(
     if payload is None:
         return None
     rebased = web_link_for(app, payload, settings)
+    if rebased is None and app in WEB_ADDRESS_ONLY_APPS:
+        return None
     return payload if rebased is None else rebased
 
 
@@ -190,6 +200,45 @@ def printed_label(
     if payload == label.qr_payload:
         return label
     return label.model_copy(update={"qr_payload": payload})
+
+
+def stored_code_link(app: str, item_ref: str | None, settings: SettingsLike | None) -> str | None:
+    """The code of a stored line of an app whose code is its web address, from the CURRENT address.
+
+    A snapshot stored while no web address was set has no code. The line keeps the item's
+    reference (a short code, a thing id or ``place:<id>``), so the code is built at print time:
+    the web address as it is now plus the page of the item. ``None`` while no address is set,
+    for an app that is not in :data:`WEB_ADDRESS_ONLY_APPS` and for a reference that names no item.
+    """
+    if app != "kept" or item_ref is None or settings is None:
+        return None
+    from app.integrations.kept.codes import page_path, parse_reference
+
+    web = _web_base(app, settings)
+    ref = parse_reference(item_ref)
+    return None if not web or ref is None else web.rstrip("/") + page_path(ref)
+
+
+def printable_label(
+    app: str,
+    item_id: str,
+    label: LabelData,
+    settings: SettingsLike | None,
+    *,
+    needs_qr: bool = True,
+) -> LabelData:
+    """:func:`printed_label` for a label that is about to be printed or drawn.
+
+    An app whose code is its web address (:data:`WEB_ADDRESS_ONLY_APPS`) with no web address
+    set has nothing to print: it raises :class:`~app.services.errors.WebAddressRequiredError`
+    (422 ``web_address_required``) instead of a label the renderer would refuse as lacking
+    its code. ``needs_qr`` is whether the layout draws a QR code (:func:`has_qr`): a text layout
+    prints without the address. Reads and the inbox snapshot keep :func:`printed_label`.
+    """
+    printed = printed_label(app, item_id, label, settings)
+    if needs_qr and printed.qr_payload is None and app in WEB_ADDRESS_ONLY_APPS:
+        raise WebAddressRequiredError("web address required")
+    return printed
 
 
 def _host_forms(host: str) -> set[str]:

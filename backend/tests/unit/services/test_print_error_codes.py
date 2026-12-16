@@ -23,7 +23,12 @@ from app.printer_backends.exceptions import (
     TapeMismatchError,
     UnsupportedTapeError,
 )
-from app.services.errors import AmbiguousLookupError, LookupDeadlineError, LookupTooBroadError
+from app.services.errors import (
+    AmbiguousLookupError,
+    LookupDeadlineError,
+    LookupTooBroadError,
+    WebAddressRequiredError,
+)
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.print_error_codes import (
     KNOWN_PRINT_ERROR_TYPES,
@@ -56,6 +61,7 @@ SAMPLES: dict[type[Exception], Exception] = {
         total=2,
     ),
     LookupTooBroadError: LookupTooBroadError("matches 3000 rows"),
+    WebAddressRequiredError: WebAddressRequiredError(),
 }
 
 

@@ -4,7 +4,7 @@
 import { msg } from "@lingui/core/macro";
 import { i18n } from "@lingui/core";
 import { INFO_KEY, type InfoData } from "../../app/session";
-import { appNameOf, LOOKUP_APPS } from "../lookup/apps";
+import { appNameOf, lookupAppsNow } from "../lookup/apps";
 import { parseLabelUrl } from "../lookup/labelUrl";
 import type { SearchResult, SearchSource } from "./registry";
 
@@ -29,7 +29,7 @@ export const lookupSource: SearchSource = {
       return [{ id: `open-${label.app}`, group, title: i18n._(msg`Open ${label.id} in ${name}`), code: label.id, href: lookupHref(label.app, label.id) }];
     }
 
-    return LOOKUP_APPS.filter((app) => configured.has(app)).map((app): SearchResult => {
+    return lookupAppsNow(queryClient).filter((app) => configured.has(app)).map((app): SearchResult => {
       const name = appNameOf(app);
       return { id: `lookup-${app}`, group, title: i18n._(msg`Look up ${query} in ${name}`), code: query, href: lookupHref(app, query) };
     });

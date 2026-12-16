@@ -208,3 +208,19 @@ describe("the code on the back and the tray loading test (#350)", () => {
     }
   });
 });
+
+describe("the title of a Kept job", () => {
+  const withLabel = (label: Record<string, unknown>) => job("t", P, "done", { payload: { tape_mm: 62, label_data: label } });
+
+  it("is the item's name, which a Kept label draws large as its primary id", () => {
+    const s = summarizePayload(withLabel({ source_app: "kept", primary_id: "BOX-022-001", title: "IKEA SAMLA 22 l" }) as never);
+    expect(s.title).toBe("BOX-022-001");
+    expect(s.code).toBeNull();
+  });
+
+  it("stays the title and the code for the other apps", () => {
+    const s = summarizePayload(withLabel({ source_app: "grocy", primary_id: "7", title: "Oat Flakes" }) as never);
+    expect(s.title).toBe("Oat Flakes");
+    expect(s.code).toBe("7");
+  });
+});

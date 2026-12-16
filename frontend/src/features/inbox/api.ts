@@ -11,8 +11,8 @@ import { watchBatch, watchPrint } from "../jobs/printWatch";
 import { statusKey } from "../printers/api";
 import { SHEET_PREVIEW_KEY } from "../sheets/keys";
 import { previewRetry, previewRetryDelay, sheetsListKey, typesListKey } from "../sheets/api";
-import { defaultContentTypeFor, spoolLineContentType } from "../lookup/apps";
-import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
+import { defaultContentTypeFor, spoolLineContentType, useIsLookupApp } from "../lookup/apps";
+import type { AddItem, CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
 export type InboxLine = components["schemas"]["InboxItemRead"];
@@ -27,8 +27,6 @@ export const INBOX_KEY = ["inbox"] as const;
 /** The counts without the lines. A child of `INBOX_KEY`, so the same events (and every mutation) refresh it. */
 export const INBOX_SUMMARY_KEY = [...INBOX_KEY, "summary"] as const;
 
-const APPS = new Set<string>(["snipeit", "grocy", "spoolman"]);
-
 /** The tagged layout reference the server stores for a content type. */
 export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", content_type: contentType });
 
@@ -37,9 +35,9 @@ export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", c
  * source app), so the hub can look it up again. Manual and image lines have no such identity (printing them is a
  * later task).
  */
-export function lineToCartItem(line: InboxLine): CartItem | null {
-  if (line.kind !== "label" || line.item_ref === null || !APPS.has(line.source_app)) return null;
-  const app = line.source_app as LookupApp;
+export function lineToCartItem(line: InboxLine, isLookupApp: (value: string) => value is LookupApp): CartItem | null {
+  if (line.kind !== "label" || line.item_ref === null || !isLookupApp(line.source_app)) return null;
+  const app = line.source_app;
   const stored = line.layout?.kind === "content_type" ? (line.layout.content_type as ContentType) : defaultContentTypeFor(app);
   return {
     app,
@@ -62,13 +60,14 @@ export function useInboxSummary() {
 /** The lines the cart-shaped UI shows, with the server line each belongs to (for its `version`). */
 export function useCartLines(): { item: CartItem; line: InboxLine }[] {
   const { data } = useInbox();
+  const isLookupApp = useIsLookupApp();
   return useMemo(
     () =>
       (data?.items ?? []).flatMap((line) => {
-        const item = lineToCartItem(line);
+        const item = lineToCartItem(line, isLookupApp);
         return item === null ? [] : [{ item, line }];
       }),
-    [data],
+    [data, isLookupApp],
   );
 }
 
@@ -81,7 +80,7 @@ const clamp = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.
 const newKey = randomUuid;
 
 export interface InboxMutations {
-  add(item: CartItem): Promise<void>;
+  add(item: AddItem): Promise<void>;
   setCopies(target: { id: string; version: number } | { app: string; id: string }, copies: number): Promise<void>;
   setLayout(target: { id: string; version: number } | { app: string; id: string }, contentType: ContentType): Promise<void>;
   remove(target: { id: string; version: number } | { app: string; id: string }): Promise<void>;
@@ -136,8 +135,9 @@ export function useInboxMutations(): InboxMutations {
             items: [
               {
                 lookup: { app: item.app, identifier: item.id },
-                copies: clamp(item.copies),
-                layout: layoutOf(item.content_type),
+                // Left out, the hub applies the integration's default for the item (Kept: the format of its kind).
+                ...(item.copies !== undefined ? { copies: clamp(item.copies) } : {}),
+                ...(item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
                 // Display data for the case the source cannot be reached: the line is then parked with this name.
                 data: { title: item.name, primary_id: item.id },
                 idempotency_key: newKey(),

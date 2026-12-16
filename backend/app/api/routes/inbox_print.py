@@ -151,12 +151,20 @@ def lookups_needed(lines: list[ClaimedLine], freshness: str) -> int:
     return sum(1 for line in lines if line.kind == "label" and line.refreshable and line.item_ref)
 
 
-async def resolve_all(lines: list[ClaimedLine], freshness: str) -> list[ResolvedLine]:
+async def resolve_all(
+    lines: list[ClaimedLine], freshness: str, *, refuse_without_address: bool = True
+) -> list[ResolvedLine]:
     """Each line's data, looked up under one deadline; the first failure (in line order) wins."""
     deadline = BatchDeadline()
     outcomes = await asyncio.gather(
         *(
-            resolve_line(line, freshness=freshness, lookup=lookup_service, deadline=deadline)
+            resolve_line(
+                line,
+                freshness=freshness,
+                lookup=lookup_service,
+                deadline=deadline,
+                refuse_without_address=refuse_without_address,
+            )
             for line in lines
         ),
         return_exceptions=True,

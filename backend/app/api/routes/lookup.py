@@ -51,7 +51,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
-from app.integrations.links import web_link_for
+from app.integrations.links import WEB_ADDRESS_ONLY_APPS, web_link_for
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import (
@@ -127,8 +127,9 @@ def _public_link(app: str, internal_url: str | None, request: Request) -> str | 
     return web_link_for(app, internal_url, getattr(request.app.state, "settings_store", None))
 
 
-# Shared type alias for the app path parameter
-AppLiteral = Literal["snipeit", "grocy", "spoolman"]
+# Shared type alias for the app path parameter; kept in step with LOOKUP_APPS by
+# tests/unit/integrations/test_capabilities.py (a Literal cannot be built from a tuple).
+AppLiteral = Literal["snipeit", "grocy", "spoolman", "kept"]
 
 
 def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> LookupResult:
@@ -143,10 +144,13 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
     if data.swatch is not None:
         # #346: the swatch label's data; the client sends it back as ``data.swatch``.
         extra["swatch"] = data.swatch.model_dump(mode="json")
+    if data.label_defaults is not None:
+        # The print format the integration wants for this item (Kept): one rule on the server.
+        extra["label_defaults"] = data.label_defaults.model_dump(mode="json")
     return LookupResult(
         app=app,
         id=entity_id,
-        name=data.title,
+        name=data.item_name or data.title,
         url=None,  # set by the route from the web address (``_public_link``)
         extra=extra,
     )
@@ -212,7 +216,7 @@ async def search(
     summary="Resolve an integration entity",
     description=(
         "Looks up an entity from the given integration app by its identifier.  "
-        "``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an "
+        "``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an "
         "unsupported value returns 422.  "
         "Returns 404 ProblemDetail when the entity does not exist in the "
         "integration's backend.  "
@@ -231,7 +235,17 @@ async def lookup(
     # AppLookupNotFoundError propagates to the global handler → 404 ProblemDetail.
     data = await answered(_lookup_service.lookup(app, entity_id))
     result = _label_data_to_result(app, entity_id, data)
-    return result.model_copy(update={"url": _public_link(app, data.qr_payload, request)})
+    url = _public_link(app, data.qr_payload, request)
+    if url is None and app in WEB_ADDRESS_ONLY_APPS:
+        # Task 20 explains it before the operator presses Print; the print itself answers 422.
+        result.extra["label_blocked"] = "web_address_required"
+    defaults = result.extra.get("label_defaults")
+    if isinstance(defaults, dict):
+        # The QR row of the sources shows the address a print carries: the public one.
+        for source in defaults.get("sources", ()):
+            if source.get("line") == "qr":
+                source["value"] = url
+    return result.model_copy(update={"url": url})
 
 
 @router.get(

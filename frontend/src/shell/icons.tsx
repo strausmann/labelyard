@@ -174,6 +174,13 @@ export const SpoolIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const BoxIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4v-9Z" />
+    <path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9" />
+  </Icon>
+);
+
 export const InfoIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="8.5" />

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { RelativeTime } from "../../shell/RelativeTime";
 import { useDebounced } from "../layout/ql";
-import { isLookupApp, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import { MAX_COPIES, type ContentType } from "../lookup/cart";
 import { SECONDARY_BUTTON } from "../ui";
 import type { InboxLine } from "./api";
@@ -104,6 +104,7 @@ function Copies({ line, name, onCopies, onError }: { line: InboxLine; name: stri
 export function InboxLineView({ line, selected, readOnly, tabbable, flag, layouts, claimed, refreshed = null, onOpenChanges, onToggle, onFocusRow, onCopies, onLayout, onRemove, onError }: InboxLineViewProps) {
   const { t } = useLingui();
   const appName = useAppName();
+  const isLookupApp = useIsLookupApp();
   const contentLabel = useContentTypeLabel();
   const isImage = line.kind === "image";
   const name = line.title ?? line.snapshot?.title ?? line.item_ref ?? t`Untitled`;

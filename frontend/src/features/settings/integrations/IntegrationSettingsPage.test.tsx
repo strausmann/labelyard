@@ -27,6 +27,7 @@ describe("the tab registry", () => {
       snipeit: ["connection"],
       grocy: ["connection", "labels"],
       spoolman: ["connection", "labels"],
+      kept: ["connection"],
       paperless: ["connection"],
     });
     expect(firstTab("grocy")).toBe("connection");
@@ -130,6 +131,16 @@ describe("the connection form", () => {
     const field = within(card).getByRole("textbox", { name: "Public web address" });
     const help = document.getElementById(field.getAttribute("aria-describedby")!.split(" ")[0]!)!;
     expect(help.textContent).toContain("It never changes the address the hub itself uses.");
+  });
+
+  it("Kept's web address help says that no label is printed without it", async () => {
+    await open("/settings/integrations/kept/connection");
+    const card = await screen.findByRole("group", { name: "Kept" });
+    const field = within(card).getByRole("textbox", { name: "Public web address" });
+    const help = document.getElementById(field.getAttribute("aria-describedby")!.split(" ")[0]!)!;
+    expect(help.textContent).toContain("no Kept label is printed");
+    expect(help.textContent).not.toContain("printed codes keep working as they do now");
+    expect(help.textContent).toContain("this setting never changes it.");
   });
 
   it("an edit made while a save is in flight survives the save", async () => {

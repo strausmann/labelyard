@@ -41,6 +41,9 @@ _PROBES: dict[str, tuple[str, str | None]] = {
     "snipeit": ("/api/v1/hardware?limit=1", "Authorization: Bearer {s}"),
     "grocy": ("/api/system/info", "GROCY-API-KEY: {s}"),
     "spoolman": ("/api/v1/info", None),
+    # Kept answers its locations to a valid read token and 401 to anything else; the probe
+    # reads, it never writes (ADR 0081).
+    "kept": ("/api/v1/locations", "Authorization: Bearer {s}"),
     # Not "/api/": Paperless-ngx answers that with a 302 to the schema view for any caller.
     # The documents list answers 200 for a valid token and 401 otherwise.
     "paperless": ("/api/documents/?page_size=1", "Authorization: Token {s}"),

@@ -11,6 +11,14 @@ afterEach(() => {
 });
 
 describe("resolvers", () => {
+  it.each([
+    ["https://kept.example.invalid/l/7KQ-4MZ", "/lookup/kept/7KQ-4MZ"],
+    ["https://kept.example.invalid/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10", "/lookup/kept/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10"],
+    ["https://kept.example.invalid/p/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31", "/lookup/kept/place%3A0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31"],
+  ])("a Kept link %s opens the lookup page (the hub has no landing route for it)", (text, route) => {
+    expect(resolveScan(qr(text))?.route).toBe(route);
+  });
+
   it("printed asset URL from any host resolves to /asset/<id>", () => {
     expect(resolveScan(qr("https://hub.example.invalid/asset/42"))?.route).toBe("/asset/42");
     expect(resolveScan(qr("http://192.0.2.7:8000/asset/42/"))?.route).toBe("/asset/42");

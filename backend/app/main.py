@@ -28,6 +28,7 @@ import sys
 from collections.abc import AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any
 
 # ---------------------------------------------------------------------------
@@ -112,6 +113,7 @@ from app.api.routes import grocy_label as grocy_label_routes
 from app.api.routes import info as info_routes
 from app.api.routes import jobs as jobs_routes
 from app.api.routes import lookup as lookup_routes
+from app.api.routes import lookup_image as lookup_image_routes
 from app.api.routes import notices as notices_routes
 from app.api.routes import printer_models as printer_models_routes
 from app.api.routes import printer_roll as printer_roll_routes
@@ -158,11 +160,15 @@ from app.db.lifespan import (
     verify_alembic_at_head,
 )
 from app.db.session import get_session
+from app.images.cache import ImageCache
+from app.images.service import ImageService
 from app.inbox import events as inbox_events
 from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
+from app.integrations import live_config
 from app.integrations.registry import IntegrationRegistry
 from app.observability.access_log import install_access_log
+from app.observability.client_log_quiet import install_client_log_quiet
 from app.observability.log_buffer import install_log_buffer
 from app.observability.redact_query import install_query_token_redaction
 from app.page_render.pdf import register_pdf_font
@@ -387,6 +393,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _bind = getattr(_plugin, "bind", None)
         if callable(_bind):
             _bind(settings_store)
+    # ADR 0078: the picture cache follows the settings; a changed address or token purges it.
+    image_cache = ImageCache(
+        Path(get_settings().image_cache_dir),
+        budget_bytes=lambda: int(settings_store.get("images.cache_budget_mib")) * 1024 * 1024,
+        ttl=lambda: int(settings_store.get("images.cache_ttl_days")) * 86_400,
+        share_percent=lambda: int(settings_store.get("images.cache_share_percent")),
+    )
+    try:
+        image_cache.ensure_root()
+    except OSError:
+        _log.warning("The image cache directory is not writable; pictures are served uncached")
+    app.state.image_service = ImageService(image_cache)
+    _previous_image_purge = live_config.bind_image_purge(app.state.image_service.purge)
     # #247, ADR 0033: the print paths read the integrations' web addresses from the store.
     _previous_link_settings = integration_links.bind_settings(settings_store)
     # #405: the deadline over the lookups of one fan-out request follows the setting live.
@@ -519,6 +538,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # plugin instances rather than reusing stale ones whose httpx pools have
         # already been closed.
         IntegrationRegistry.clear()
+        live_config.bind_image_purge(_previous_image_purge)
         integration_links.bind_settings(_previous_link_settings)
         inbox_events.bind_warning_days(_previous_warning_days)
         sheet_limits.bind_caps(_previous_sheet_caps)
@@ -712,6 +732,8 @@ def create_app() -> _LifespanManager:
     install_log_buffer()
     # #281: a print key may arrive as ?token=… (Grocy's webhook); uvicorn logs the URL.
     install_query_token_redaction()
+    # ADR 0068/0078: no upstream URL from httpx/httpcore in any log line.
+    install_client_log_quiet()
     # aiosqlite logs every statement and bound parameter at DEBUG; with the root logger at
     # DEBUG that would put device serials and key hashes into the log buffer (263-50).
     logging.getLogger("aiosqlite").setLevel(logging.INFO)
@@ -808,6 +830,7 @@ def create_app() -> _LifespanManager:
         printer_roll_routes.router,
         jobs_routes.router,
         lookup_routes.router,
+        lookup_image_routes.router,
         webhooks_routes.router,
         grocy_label_routes.router,
         qr_routes.router,

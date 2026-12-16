@@ -17,6 +17,7 @@ live values.
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import logging
 import math
@@ -24,6 +25,7 @@ import zoneinfo
 from collections.abc import Callable, Mapping
 from typing import Any, Final, Literal, NamedTuple
 
+from PIL import Image
 from pydantic import ValidationError
 
 from app.schemas.spool_swatch import SWATCH_HEXES_MAX, SWATCH_TEXT_MAX, SpoolSwatch
@@ -125,6 +127,14 @@ def color_hexes(filament: Mapping[str, Any]) -> tuple[str, ...]:
         if len(code) == 6 and all(c in "0123456789ABCDEF" for c in code):
             codes.append(code)
     return tuple(codes[:SWATCH_HEXES_MAX])
+
+
+def swatch_png(code: str, edge: int) -> bytes:
+    """A solid ``edge`` x ``edge`` PNG in the colour ``code`` (``RRGGBB``, as :func:`color_hexes`
+    gives it). The hub's own pictures are as large as it serves them: 160 px or 640 px."""
+    out = io.BytesIO()
+    Image.new("RGB", (edge, edge), f"#{code}").save(out, format="PNG")
+    return out.getvalue()
 
 
 def _opened(value: object, time_zone: str) -> str | None:

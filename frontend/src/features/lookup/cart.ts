@@ -24,6 +24,12 @@ export interface CartItem {
   copies: number;
 }
 
+/**
+ * An item to put into the print inbox. Without `content_type` and `copies` the hub applies the integration's own
+ * default for the item (Kept: the format and copies of its kind); the client sends them only when a person chose.
+ */
+export type AddItem = Omit<CartItem, "content_type" | "copies"> & { content_type?: ContentType; copies?: number };
+
 /** Which entry of the cart: the same id can exist in two apps (Snipe-IT asset 7, Spoolman spool 7). */
 export type CartKey = Pick<CartItem, "app" | "id">;
 
@@ -77,7 +83,7 @@ export class BatchStatusError extends Error {
 export interface Cart {
   items: CartItem[];
   /** Puts one more of the item into the print inbox (a fresh idempotency key per call: two clicks are two copies). */
-  add(item: CartItem): Promise<void>;
+  add(item: AddItem): Promise<void>;
   remove(key: CartKey): Promise<void>;
   /** Takes out the lines a print took; lines added meanwhile stay. */
   removeItems(list: readonly SubmittedLine[]): Promise<void>;

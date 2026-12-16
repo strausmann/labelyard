@@ -19,6 +19,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupFailedError,
     LookupTooBroadError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -378,4 +379,160 @@ async def test_fetch_without_an_item_reference_is_a_value_error_not_an_assert() 
             lookup=FakeLookup(),
             deadline=BatchDeadline(30),
             cache=None,
+        )
+
+
+# -- Kept: the code is the web address (1.9.0 P4) ---------------------------------------------
+
+KEPT_SNAPSHOT = {"primary_id": "BOX-1", "title": "Acme Stackbox", "secondary": ["Kept 7KQ-4MZ"]}
+
+
+@pytest.mark.parametrize("freshness", ["snapshot", "fresh", "fresh_with_fallback"])
+async def test_a_kept_line_without_a_code_answers_web_address_required(freshness: str) -> None:
+    """Whether the snapshot is printed or a fresh lookup ran (no web address bound here), the
+    line has no QR payload: the fixed refusal, not a renderer's missing-field error."""
+    lookup = FakeLookup()
+    with pytest.raises(WebAddressRequiredError) as caught:
+        await resolve_line(
+            _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT),
+            freshness=freshness,
+            lookup=lookup,
+            deadline=BatchDeadline(30),
+        )
+    assert (caught.value.status, caught.value.code) == (422, "web_address_required")
+
+
+async def test_a_kept_line_with_its_code_is_resolved() -> None:
+    snapshot = {**KEPT_SNAPSHOT, "qr_payload": "https://kept.example.invalid/l/7KQ4MZ"}
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref="7KQ4MZ", snapshot=snapshot),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == "https://kept.example.invalid/l/7KQ4MZ"
+
+
+async def test_a_line_of_another_app_without_a_code_is_unchanged() -> None:
+    resolved = await resolve_line(
+        _line(), freshness="snapshot", lookup=FakeLookup(), deadline=BatchDeadline(30)
+    )
+    assert resolved.label is not None and resolved.label.qr_payload is None
+
+
+# -- a snapshot stored before the web address was set ---------------------------------------
+
+WEB = "https://kept-public.example.invalid/k"
+
+
+class _Settings:
+    def __init__(self, values: dict[str, Any]) -> None:
+        self._values = values
+
+    def get(self, key: str) -> Any:
+        return self._values.get(key, "")
+
+
+@pytest.fixture
+def web_address() -> Any:
+    from app.integrations import links
+
+    previous = links.bound_settings()
+
+    def bind(web: str) -> None:
+        links.bind_settings(
+            _Settings(
+                {
+                    "integrations.kept.url": "http://kept.internal.example.invalid",
+                    "integrations.kept.web_url": web,
+                }
+            )
+        )
+
+    yield bind
+    links.bind_settings(previous)
+
+
+@pytest.mark.parametrize("freshness", ["snapshot", "fresh_with_fallback"])
+@pytest.mark.parametrize(
+    ("item_ref", "path"),
+    [
+        ("7KQ4MZ", "/l/7KQ4MZ"),
+        ("0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10", "/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10"),
+        ("place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31", "/p/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31"),
+    ],
+)
+async def test_a_snapshot_stored_without_the_address_prints_once_it_is_set(
+    web_address: Any, freshness: str, item_ref: str, path: str
+) -> None:
+    line = _line(source_app="kept", item_ref=item_ref, snapshot=KEPT_SNAPSHOT)
+    lookup = FakeLookup()
+    lookup.behaviour = LookupFailedError("down")  # the stored snapshot is what prints
+    web_address("")
+    with pytest.raises(WebAddressRequiredError):  # the address is still unset
+        await resolve_line(line, freshness="snapshot", lookup=lookup, deadline=BatchDeadline(30))
+    web_address(WEB + "/")  # the operator sets it: the same stored line now prints
+    resolved = await resolve_line(
+        line, freshness=freshness, lookup=lookup, deadline=BatchDeadline(30)
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == WEB + path
+    assert resolved.label.primary_id == "BOX-1"  # the stored lines are untouched
+
+
+async def test_a_line_that_names_no_item_is_still_refused(web_address: Any) -> None:
+    web_address(WEB)
+    with pytest.raises(WebAddressRequiredError):
+        await resolve_line(
+            _line(source_app="kept", item_ref="not a kept id", snapshot=KEPT_SNAPSHOT),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
+        )
+
+
+@pytest.mark.parametrize(
+    ("item_ref", "path"),
+    [
+        ("https://evil.example.invalid/l/7KQ4MZ", "/l/7KQ4MZ"),
+        (
+            "http://evil.example.invalid/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10",
+            "/t/0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a10",
+        ),
+        ("https://evil.example.invalid/prefix/l/7KQ4MZ/?x=1#y", "/l/7KQ4MZ"),
+        ("/l/7KQ4MZ?next=https://evil.example.invalid#frag", "/l/7KQ4MZ"),
+    ],
+)
+async def test_the_stored_reference_never_brings_a_host_query_or_fragment(
+    web_address: Any, item_ref: str, path: str
+) -> None:
+    web_address(WEB)
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref=item_ref, snapshot=KEPT_SNAPSHOT),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None
+    assert resolved.label.qr_payload == WEB + path
+    assert "evil" not in resolved.label.qr_payload
+
+
+async def test_a_text_layout_line_prints_without_the_web_address(web_address: Any) -> None:
+    web_address("")
+    text = {"kind": "content_type", "content_type": "text_two_lines"}
+    resolved = await resolve_line(
+        _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT, layout=text),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+    )
+    assert resolved.label is not None and resolved.label.qr_payload is None
+    with pytest.raises(WebAddressRequiredError):  # a QR layout of the same line is refused
+        await resolve_line(
+            _line(source_app="kept", item_ref="7KQ4MZ", snapshot=KEPT_SNAPSHOT),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
         )

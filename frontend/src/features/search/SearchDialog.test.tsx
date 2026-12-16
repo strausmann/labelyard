@@ -27,9 +27,9 @@ afterEach(() => {
 });
 
 const set = (snipeit: boolean, grocy: boolean, spoolman: boolean) => [
-  { name: "snipeit" as const, configured: snipeit, searchable: false },
-  { name: "grocy" as const, configured: grocy, searchable: false },
-  { name: "spoolman" as const, configured: spoolman, searchable: false },
+  { name: "snipeit" as const, configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy" as const, configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 const magnifier = () => screen.getByRole("button", { name: "Search" });
 const field = () => screen.getByRole("combobox", { name: "Search" });

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { LookupApp } from "./cart";
 
-export type RecentKind = "asset" | "location" | "product" | "spool";
+export type RecentKind = "asset" | "location" | "product" | "spool" | "item";
 
 /** Nothing here is a secret: an id, the name the lookup showed, what it is, when. */
 export interface RecentItem {
@@ -17,11 +17,12 @@ export interface RecentItem {
 export const RECENT_LIMIT = 10;
 export const recentKey = (app: LookupApp) => `lph.recent.${app}`;
 
-const KINDS: readonly RecentKind[] = ["asset", "location", "product", "spool"];
+const KINDS: readonly RecentKind[] = ["asset", "location", "product", "spool", "item"];
 
 export function kindOf(app: LookupApp, id: string): RecentKind {
   if (app === "grocy") return "product";
   if (app === "spoolman") return "spool";
+  if (app === "kept") return "item"; // a box, a place or a thing: the lookup answer does not say which
   return id.startsWith("loc:") ? "location" : "asset";
 }
 

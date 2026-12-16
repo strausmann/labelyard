@@ -2,16 +2,60 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { i18n } from "@lingui/core";
+import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
+import type { QueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { INFO_KEY, useInfo, type InfoData } from "../../app/session";
+import { INTEGRATION_NAMES, isIntegrationApp } from "../settings/integrations/apps";
 import type { ContentType, LookupApp } from "./cart";
 
-export const LOOKUP_APPS: readonly LookupApp[] = ["snipeit", "grocy", "spoolman"];
-export const isLookupApp = (value: string): value is LookupApp => (LOOKUP_APPS as readonly string[]).includes(value);
+/**
+ * The integrations that have item pages: the ones `/api/v1/info` flags with `lookup`, in the hub's order. Paperless has
+ * none (`lookup` false), so it is never in the list. Until `/info` has answered the list is empty.
+ */
+export const lookupAppsOf = (info: InfoData | undefined): readonly LookupApp[] =>
+  (info?.integrations ?? []).filter((i) => i.lookup).map((i) => i.name as LookupApp);
 
-/** The same mapping as the QR landing paths in `backend/app/api/routes/qr.py`. */
-export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy" } as const satisfies Record<string, LookupApp>;
+/** For components: the lookup integrations as `/info` says. The array is the same one until `/info` changes. */
+export function useLookupApps(): readonly LookupApp[] {
+  const info = useInfo().data;
+  return useMemo(() => lookupAppsOf(info), [info]);
+}
+
+/** For code outside React (search sources): the same list, read from the cached `/info`. */
+export const lookupAppsNow = (queryClient: QueryClient): readonly LookupApp[] => lookupAppsOf(queryClient.getQueryData<InfoData>(INFO_KEY));
+
+export const isLookupAppNow = (queryClient: QueryClient, value: string): value is LookupApp => lookupAppsNow(queryClient).includes(value as LookupApp);
+
+/** For components: whether `value` names an integration with item pages. */
+export function useIsLookupApp(): (value: string) => value is LookupApp {
+  const apps = useLookupApps();
+  // The same function until `/info` changes, so it can sit in a dependency list.
+  return useCallback((value: string): value is LookupApp => apps.includes(value as LookupApp), [apps]);
+}
+
+/**
+ * Where a page that turns an app name into a page stands: `/info` not answered yet (`pending`), failed with nothing
+ * cached (`error`: the page must say so, not "not found"), or known (`ready`, with the guard).
+ */
+export function useLookupAppGate(): { status: "pending" | "error" | "ready"; isLookupApp: (value: string) => value is LookupApp; retry: () => void } {
+  const info = useInfo();
+  const isLookupApp = useIsLookupApp();
+  const { refetch } = info;
+  const retry = useCallback(() => void refetch(), [refetch]);
+  const status = info.data ? "ready" : info.isError ? "error" : "pending";
+  return { status, isLookupApp, retry };
+}
+
+/**
+ * The path word of a printed label to its app. `loc`, `asset`, `spool` and `product` are the QR landing paths of
+ * `backend/app/api/routes/qr.py`. `l`, `t` and `p` are Kept's own link forms: the hub only reads them (the QR code of a
+ * Kept label is Kept's web address) and serves no page under them.
+ */
+export const QR_PATH_APP = { loc: "snipeit", asset: "snipeit", spool: "spoolman", product: "grocy", l: "kept", t: "kept", p: "kept" } as const satisfies Record<string, LookupApp>;
 
 /** Layouts a looked-up item can be printed with (a label needs a title, a code and a link). */
 export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
@@ -23,6 +67,19 @@ export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
   "text_one_line",
 ];
 export const DEFAULT_CONTENT_TYPE: ContentType = "qr_two_lines";
+/**
+ * Whether the hub decides how the items of `app` are printed (Kept: the format of the item's kind). A line added to the
+ * print inbox without a layout or copies gets the integration's own default on the server, so the client holds no copy of
+ * it. The answer is `/info`'s `label_defaults` flag of the integration (`backend/app/integrations/capabilities.py`), so the
+ * server's table is the only place that names the apps.
+ */
+export const usesServerDefaults = (info: InfoData | undefined, app: LookupApp): boolean => (info?.integrations ?? []).some((i) => i.name === app && i.label_defaults === true);
+
+/** For components: `usesServerDefaults` over the cached `/info`; the same function until `/info` changes. */
+export function useUsesServerDefaults(): (app: LookupApp) => boolean {
+  const info = useInfo().data;
+  return useCallback((app: LookupApp) => usesServerDefaults(info, app), [info]);
+}
 
 /**
  * The spool labels: Classic (QR code left, #493), Tower (QR code on top, #493), Swatch (the colour swatch of #346, #503),
@@ -39,6 +96,9 @@ const SPOOL_LABELS: readonly string[] = [SPOOL_CLASSIC, SPOOL_TOWER, SPOOL_SWATC
 
 /** Whether `type` is one of the spool label values. */
 export const isSpoolLabel = (type: string): boolean => SPOOL_LABELS.includes(type);
+
+/** Whether `type` draws a QR code (every `qr_*` layout and the spool labels; `backend/app/schemas/content_type.py` `has_qr`). */
+export const hasQr = (type: string): boolean => type.startsWith("qr_") || isSpoolLabel(type);
 
 /** What the spool label offer depends on: the chosen printer and the tape in it. */
 export interface MediumContext {
@@ -111,14 +171,18 @@ export const defaultContentTypeFor = (app: LookupApp, ctx?: MediumContext): Cont
 /** A cart line as stored: a Spoolman spool with a generic template (stored before #503) is a Classic line. */
 export const spoolLineContentType = (app: LookupApp, type: ContentType): ContentType => (app === "spoolman" && !isSpoolLabel(type) ? SPOOL_CLASSIC : type);
 
-const APP_NAMES = { snipeit: msg`Snipe-IT`, grocy: msg`Grocy`, spoolman: msg`Spoolman` };
+const APP_NAMES = { snipeit: msg`Snipe-IT`, grocy: msg`Grocy`, spoolman: msg`Spoolman`, kept: msg`Kept` };
 
 /** For code outside React (search sources); components use `useAppName`. */
-export const appNameOf = (app: LookupApp): string => i18n._(APP_NAMES[app]);
+export const appNameOf = (app: LookupApp): string => {
+  const known = (APP_NAMES as Partial<Record<string, MessageDescriptor>>)[app];
+  // An integration the build has no translated name for still gets its product name (they are not translated).
+  return known ? i18n._(known) : isIntegrationApp(app) ? INTEGRATION_NAMES[app] : app;
+};
 
 export function useAppName(): (app: LookupApp) => string {
-  const { _ } = useLingui();
-  return (app) => _(APP_NAMES[app]);
+  useLingui(); // renders again when the language changes
+  return appNameOf;
 }
 
 export function useContentTypeLabel(): (type: ContentType) => string {

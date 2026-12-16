@@ -214,12 +214,22 @@ class Settings(BaseSettings):
     the other one). The Classic and Tower labels do not follow it: they always show the filament
     name on line 2 and the material on line 3."""
 
+    # Kept integration (1.9.0 P4, #173): read-only, the token needs scope ``read`` (ADR 0081)
+    kept_url: str = ""
+    kept_web_url: str = ""
+    kept_token: SecretStr = SecretStr("")
+    kept_timeout: float = 5.0
+
     lookup_batch_deadline_s: float = Field(
         default=DEFAULT_LOOKUP_BATCH_DEADLINE_S, gt=0, le=300, allow_inf_nan=False
     )
     """Seconds the integration lookups of one batch print, sheet print or render check may take
     together (#405); an item not looked up by then fails with ``lookup-timeout``. At most 300
     (the settings store's bound for numbers); ``inf`` and ``nan`` are refused."""
+
+    image_cache_dir: str = "/data/image-cache"
+    """Directory of the cached integration pictures (ADR 0078). It must be writable by the
+    service user; without it pictures are still served, only not kept."""
 
     # Server
     server_port: int = 8000

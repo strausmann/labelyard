@@ -1,0 +1,35 @@
+---
+title: Bild-Cache
+description: Welche Bilder der Hub aus deinen Apps behält, wie viel Platz sie brauchen und wie du sie löschst.
+sidebar:
+  label: Bild-Cache
+---
+
+Suchergebnisse und Artikelseiten zeigen ein Bild des Artikels, wenn die App eins hat. Der Browser spricht dafür nie mit der App: Der Hub holt das Bild mit der Adresse und dem Token der App, macht daraus ein kleines eigenes Bild (WebP, bei Transparenz PNG; 160 px für Listen, 640 px für die Artikelseite) und behält diese Kopie auf der Platte. Der Browser bekommt die Kopie. Adresse und Token der App erreichen den Browser nie.
+
+## Was gespeichert wird
+
+- Eine kleine Datei je Artikel, Größe und Integration unter `LABELYARD_IMAGE_CACHE_DIR` (Standard `/data/image-cache`, im Daten-Volume). Die ID des Artikels steht nur als Hash im Dateinamen.
+- Bilder von Spoolman zeichnet der Hub selbst; sie werden nicht gespeichert.
+- „Dieser Artikel hat kein Bild“ und „der Hub hat dieses Bild abgelehnt“ (falscher Typ, zu groß, kein Bild) merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt.
+- Eine Kopie, die jünger als eine Stunde ist, kommt unverändert; bei einer älteren fragt der Hub zuerst die App (mit `ETag` oder `Last-Modified` der App, was sie sendet) und behält die Kopie, wenn sich nichts geändert hat. Antwortet die App bei dieser Prüfung nicht, zeigt der Hub die Kopie, die er schon hat. Ist die App gar nicht erreichbar (ihr Name lässt sich nicht auflösen, oder es kommt keine Verbindung zustande), fragt der Hub sie eine Minute lang nicht erneut; Bilder ohne Kopie schlagen in dieser Minute sofort fehl. Ein Bild, das zu langsam kommt oder unterwegs abbricht, startet diese Pause nicht allein: Erst wenn drei verschiedene Bilder nacheinander so scheitern, ohne dass dazwischen ein Bild ankommt, gilt die App als nicht erreichbar. Eine Fehlerantwort zu einem einzelnen Bild und die eigene Arbeit des Hubs (Bild verkleinern, Cache schreiben) starten sie nie.
+
+## Grenzen
+
+Du stellst sie in den Einstellungen ein (oder über die API unter `images.*`):
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `images.cache_budget_mib` | 200 | Das meiste, was der Cache insgesamt halten darf. Die am längsten nicht benutzten Bilder gehen zuerst. |
+| `images.cache_share_percent` | 50 | Das meiste, was eine Integration davon halten darf (10 bis 100). |
+| `images.cache_ttl_days` | 7 | Ein Bild, nach dem in dieser Zeit niemand gefragt hat, wird entfernt. |
+
+## Löschen
+
+Ändert sich Adresse oder Token einer Integration, löscht sich deren Cache von selbst: Bilder, die mit der alten Adresse oder dem alten Token geholt wurden, erscheinen nie wieder, und ihr Platz wird im Hintergrund frei. Eine Integration löschst du von Hand mit `DELETE /api/v1/lookup/<app>/image-cache` und einem Admin-Schlüssel. Die Antwort nennt, wie viele Dateien entfernt wurden; konnten manche nicht entfernt werden, ist es ein `500` mit dem festen Code `image_cache_purge_failed`, und der Rest bleibt stehen.
+
+Ein Token aus der Umgebung (zum Beispiel `LABELYARD_KEPT_TOKEN`) hat keine gespeicherte Kennung. Jeder Neustart des Hubs beginnt deshalb einen frischen Bilder-Cache für diese Integration: Bilder, die vor dem Neustart geholt wurden, erscheinen nicht wieder und laufen über das Platzbudget und die Zeitgrenze oben aus. Ein Token, das du in der Web-App speicherst, behält seinen Cache über Neustarts.
+
+## Das Verzeichnis muss beschreibbar sein
+
+Das Cache-Verzeichnis muss für den Benutzer beschreibbar sein, unter dem der Hub läuft. Im Container ist das das Daten-Volume, das die Beispiele schon unter `/data` einbinden. Lässt sich das Verzeichnis nicht beschreiben, werden Bilder trotzdem gezeigt, nur nicht behalten: Jede Anfrage fragt dann die App erneut, in denselben Grenzen (höchstens vier parallele Abrufe je Integration).

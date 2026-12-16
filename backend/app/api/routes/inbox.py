@@ -55,6 +55,7 @@ from app.inbox.service import (
     update_item,
 )
 from app.inbox.snapshot import to_snapshot
+from app.integrations.capabilities import LABEL_DEFAULTS_APPS
 from app.models.inbox import InboxImage, InboxItem, InboxState
 from app.repositories import api_keys as api_keys_repo
 from app.repositories.write_lock import write_transaction
@@ -79,7 +80,7 @@ from app.schemas.inbox import (
     item_read,
     summary_read,
 )
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, stored_display
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
     AmbiguousLookupError,
@@ -259,7 +260,8 @@ async def get_inbox_image(
 class _Prepared:
     index: int
     item: InboxItemIn
-    layout: dict[str, Any]
+    layout: dict[str, Any] | None
+    """The layout the caller sent, validated; ``None``: the integration's default."""
     body_hash: str
     scope: str | None
 
@@ -326,7 +328,7 @@ def _prepare(body: InboxAddRequest, keys: list[str | None], caller: str) -> list
     prepared: list[_Prepared] = []
     for index, (item, key) in enumerate(zip(body.items, keys, strict=True)):
         try:
-            layout = validate_layout(item.layout)
+            layout = validate_layout(item.layout) if item.layout is not None else None
         except InboxApiError as exc:
             exc.detail = {"index": index}
             raise
@@ -422,6 +424,30 @@ def _snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelDa
         raise _error(422, "invalid_request", "The looked-up item cannot be stored.") from None
 
 
+def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], int]:
+    """The layout and copies of a line: what the caller sent, else the integration's defaults.
+
+    Only the integration knows how its item is printed (Kept: two copies for a box, one for a place
+    or a thing, in the format of the kind), so a caller that sends neither gets those; without
+    them and without defaults the line is refused rather than given a guessed layout.
+    """
+    defaults = found.label_defaults if found is not None else None
+    layout = p.layout
+    if layout is None:
+        if defaults is None:
+            raise _error(
+                422,
+                "invalid_request",
+                "The item needs a layout: the integration has no default for it.",
+                {"item_index": p.index},
+            )
+        layout = validate_layout({"kind": "content_type", "content_type": defaults.content_type})
+    copies = p.item.copies
+    if copies is None:
+        copies = defaults.copies if defaults is not None else 1
+    return layout, copies
+
+
 def _build_line(
     p: _Prepared,
     found: LabelData | Exception | None,
@@ -432,24 +458,26 @@ def _build_line(
     item = p.item
     if item.lookup is None:
         assert item.data is not None
+        layout, copies = _effective(p, None)
         return NewLabelLine(
             source_app="manual",
             item_ref=None,
-            layout=p.layout,
+            layout=layout,
             snapshot=_snapshot(item.data),
-            copies=item.copies,
+            copies=copies,
             refreshable=False,
             origin=origin,
             origin_detail=origin_detail,
         )
     detail = {"item_index": p.index}
     if isinstance(found, LabelData):
+        layout, copies = _effective(p, found)
         return NewLabelLine(
             source_app=item.lookup.app,
             item_ref=item.lookup.identifier,
-            layout=p.layout,
+            layout=layout,
             snapshot=_snapshot(found),
-            copies=item.copies,
+            copies=copies,
             refreshable=True,
             origin=origin,
             origin_detail=origin_detail,
@@ -472,7 +500,13 @@ def _build_line(
     if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
         raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
-        if item.data is None:
+        defaults_app = item.lookup.app in LABEL_DEFAULTS_APPS
+        if p.layout is None and not defaults_app:
+            _effective(p, None)  # no default will ever come: the caller's error, answered at once
+        # An integration with defaults needs its answer for what the caller left out (the layout,
+        # the copies of the kind): down is a transient 503, not a client error and not a guess.
+        missing = p.layout is None or p.item.copies is None
+        if item.data is None or (defaults_app and missing):
             raise _error(
                 503,
                 "integration_unavailable",
@@ -481,20 +515,20 @@ def _build_line(
                 headers={"Retry-After": str(RETRY_AFTER_S)},
             )
         # The source is down and the caller sent display data: park from it, incomplete.
+        layout, copies = _effective(p, None)
         return NewLabelLine(
             source_app=item.lookup.app,
             item_ref=item.lookup.identifier,
-            layout=p.layout,
+            layout=layout,
             # Display fields only: a client-supplied QR payload or listing is never stored
             # under an integration's name (spec 13.2); a refresh fetches the real data.
             snapshot=_snapshot(
                 {
-                    "title": item.data.title,
-                    "primary_id": item.data.primary_id,
+                    **stored_display(item.lookup.app, item.data.title, item.data.primary_id),
                     "secondary": item.data.secondary,
                 }
             ),
-            copies=item.copies,
+            copies=copies,
             refreshable=True,
             origin=origin,
             origin_detail=origin_detail,
@@ -761,7 +795,9 @@ def _import_line(
         source_app=p.app,
         item_ref=p.identifier,
         layout=p.layout,
-        snapshot=_snapshot(found if isinstance(found, LabelData) else {"title": p.name}),
+        snapshot=_snapshot(
+            found if isinstance(found, LabelData) else stored_display(p.app, p.name, None)
+        ),
         copies=p.copies,
         refreshable=True,
         origin=origin,

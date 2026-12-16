@@ -4,7 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, lookupIntegrations, test } from "./fixtures";
 import { clearInbox } from "./inbox-seed";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
@@ -47,29 +47,31 @@ test.describe("integrations", () => {
 
   test("the global search offers a lookup per integration and Enter opens the first", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    const apps = await lookupIntegrations(page);
     await page.getByRole("combobox", { name: "Search" }).fill("HH-AK0042");
     const options = page.getByRole("option");
-    await expect(options).toHaveCount(3);
-    await expect(options.first()).toHaveText("Look up HH-AK0042 in Snipe-IT");
+    await expect(options).toHaveCount(apps.length);
+    await expect(options.first()).toHaveText(`Look up HH-AK0042 in ${apps[0]!.label}`);
     await shot(page, "eint-search-desktop.png");
 
     // On a phone the search is a magnifier that opens a dialog (#320).
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("header").getByRole("button", { name: "Search", exact: true }).click();
     await page.getByRole("dialog", { name: "Search" }).getByRole("combobox", { name: "Search" }).fill("HH-AK0042");
-    await expect(options).toHaveCount(3);
+    await expect(options).toHaveCount(apps.length);
     await shot(page, "eint-search-phone.png");
     expect(await noSideScroll(page)).toBe(true);
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/lookup\/snipeit\/HH-AK0042$/);
+    await expect(page).toHaveURL(new RegExp(`/lookup/${apps[0]!.name}/HH-AK0042$`));
   });
 
   test("phone: the Overview has an Integrations tile per app and the start page fits", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
+    // One tile per configured integration, the sidebar rule (`useConfiguredIntegrations`); the ones with item pages are those with `lookup`.
     const tiles = page.getByRole("region", { name: "Integrations" });
     await expect(tiles).toBeVisible();
-    await expect(tiles.getByRole("link")).toHaveCount(3);
+    await expect(tiles.getByRole("link")).toHaveCount((await lookupIntegrations(page)).length);
     await tiles.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot(page, "eint-overview-phone.png");
     expect(await noSideScroll(page)).toBe(true);

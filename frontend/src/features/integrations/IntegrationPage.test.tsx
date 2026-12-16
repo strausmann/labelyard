@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderApp, SIGNED_IN } from "../../test-utils";
+import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
 import { recordRecent, reloadRecent } from "../lookup/recent";
 import { mockApi, respond, seedCart, storedCart } from "../test-api";
 
@@ -20,9 +20,9 @@ const READ = { ...SIGNED_IN, scope: "read" as const };
 /** The page itself: the sidebar and top bar carry their own "Scan" and "Not set up". */
 const page = () => within(screen.getByRole("main"));
 const NOT_SET_UP = [
-  { name: "snipeit" as const, configured: false, searchable: false },
-  { name: "grocy" as const, configured: true, searchable: false },
-  { name: "spoolman" as const, configured: true, searchable: false },
+  { name: "snipeit" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 
 describe("integration start page", () => {
@@ -80,6 +80,7 @@ describe("integration start page", () => {
     ["https://hub.example.invalid/loc/17", "/lookup/snipeit/loc%3A17"],
     ["https://hub.example.invalid/spool/5", "/lookup/spoolman/5"],
     ["https://hub.example.invalid/product/9", "/lookup/grocy/9"],
+    ["https://kept.example.invalid/l/7KQ-4MZ", "/lookup/kept/7KQ-4MZ"],
   ])("a pasted label link %s is routed to %s", async (url, target) => {
     mockApi({ "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/integrations/snipeit" });
@@ -93,6 +94,41 @@ describe("integration start page", () => {
     mockApi({});
     await renderApp({ path: "/integrations/nope" });
     expect(await screen.findByText(/not found/i)).toBeVisible();
+  });
+});
+
+const WIKI = { name: "wiki", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false } as never;
+const NEVER = () => new Promise<never>(() => {});
+
+describe("integration start page: unknown apps and /info (1.9.0 P4)", () => {
+  it("renders a lookup app the build has no text for, with generic words", async () => {
+    mockApi({});
+    await renderApp({ path: "/integrations/wiki", info: { integrations: [...INFO.integrations, WIKI] } });
+    expect(screen.getByRole("heading", { level: 1, name: "wiki" })).toBeVisible();
+    const field = screen.getByRole("textbox", { name: "Find in wiki" });
+    expect(field).toHaveAccessibleDescription("ID");
+    expect(page().getByRole("link", { name: "Scan" })).toBeVisible();
+  });
+
+  it("an app /info does not list as lookup is not found", async () => {
+    mockApi({});
+    await renderApp({ path: "/integrations/paperless", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false }] } });
+    expect(await screen.findByText(/not found/i)).toBeVisible();
+  });
+
+  it("shows a loading state, not Not found, while /info is pending", async () => {
+    mockApi({ "GET /api/v1/info": NEVER });
+    await renderApp({ path: "/integrations/snipeit", info: null });
+    expect(page().getByRole("status")).toHaveTextContent("Loading…");
+    expect(screen.queryByText(/not found/i)).toBeNull();
+  });
+
+  it("shows a calm error with Try again when /info fails, never Not found", async () => {
+    mockApi({ "GET /api/v1/info": () => respond(404, { detail: "gone" }) });
+    await renderApp({ path: "/integrations/snipeit", info: null });
+    expect(await page().findByRole("alert")).toHaveTextContent("This page could not be loaded.");
+    expect(page().getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByText(/not found/i)).toBeNull();
   });
 });
 

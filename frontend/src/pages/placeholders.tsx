@@ -23,10 +23,6 @@ export function AsnPage() {
   const { t } = useLingui();
   return <PagePlaceholder title={t`Paperless ASN`} />;
 }
-export function KeptPage() {
-  const { t } = useLingui();
-  return <PagePlaceholder title={t`Kept / Hangar / Grocy`} />;
-}
 
 export function NotFoundPage() {
   const { t } = useLingui();

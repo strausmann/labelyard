@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { i18n } from "@lingui/core";
+import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
@@ -11,7 +11,8 @@ import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
-import { defaultContentTypeFor, isLookupApp, useAppName } from "../lookup/apps";
+import { defaultContentTypeFor, useAppName, useLookupAppGate, useUsesServerDefaults } from "../lookup/apps";
+import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { resolveInput } from "../lookup/labelUrl";
@@ -26,25 +27,30 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
-  return isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
+  const gate = useLookupAppGate();
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  return gate.isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
 }
 
 const FIND_HEADING = {
   snipeit: msg`Find an asset or location`,
   grocy: msg`Find a product`,
   spoolman: msg`Find a spool`,
+  kept: msg`Find a box, place or thing`,
 };
 const HINT = {
   snipeit: msg`Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17.`,
   grocy: msg`Product ID or barcode.`,
   spoolman: msg`Spool ID.`,
+  kept: msg`Short ID (for example 7KQ-4MZ), a label link or a thing ID.`,
 };
-const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan` };
+const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan`, kept: msg`Scan` };
 const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
   asset: msg`Asset`,
   location: msg`Location`,
   product: msg`Product`,
   spool: msg`Spool`,
+  item: msg`Item`,
 };
 
 /** A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens. */
@@ -59,9 +65,14 @@ function ago(at: number, now: number): string {
   return rtf.format(-Math.floor(seconds / 86400), "day");
 }
 
+/** The words the build has for `app`; an app it does not know yet (only `/info` names it) gets generic ones. */
+const wordsOf = (table: Partial<Record<string, MessageDescriptor>>, app: string): string | undefined => {
+  const found = table[app];
+  return found ? i18n._(found) : undefined;
+};
+
 function Start({ app }: { app: LookupApp }) {
   const { t } = useMacroLingui();
-  const { _ } = useLingui();
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const state = useIntegrationStates().find((i) => i.app === app);
@@ -91,7 +102,7 @@ function Start({ app }: { app: LookupApp }) {
       {configured ? (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Finder app={app} heading={_(FIND_HEADING[app])} hint={_(HINT[app])} scan={_(SCAN_LABEL[app])} />
+            <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
             <Recent app={app} />
           </div>
           {state?.searchable ? <ItemList key={app} app={app} /> : null}
@@ -165,6 +176,7 @@ function Recent({ app }: { app: LookupApp }) {
   const { _ } = useLingui();
   const items = useRecent(app);
   const cart = useCart();
+  const serverDefaults = useUsesServerDefaults();
   const [now] = useState(() => Date.now());
   const [added, setAdded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -187,7 +199,7 @@ function Recent({ app }: { app: LookupApp }) {
               onPrint={() => {
                 setError(null);
                 setAdded(null);
-                cart.add({ app, id: item.id, name: item.name, content_type: defaultContentTypeFor(app), copies: 1 }).then(
+                cart.add({ app, id: item.id, name: item.name, ...(serverDefaults(app) ? {} : { content_type: defaultContentTypeFor(app), copies: 1 }) }).then(
                   () => setAdded(item.name),
                   (failure: unknown) => setError(errorText(failure)),
                 );

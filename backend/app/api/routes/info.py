@@ -21,7 +21,7 @@ from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
 from app.db.session import get_session
-from app.integrations.base import SearchablePlugin
+from app.integrations.capabilities import capabilities_of
 from app.integrations.registry import IntegrationRegistry
 from app.observability.log_buffer import LOG_BUFFER, LOG_BUFFER_CAPACITY
 from app.schemas.info import Info, InfoAuth, InfoIntegration, LogEntry
@@ -31,33 +31,71 @@ router = APIRouter(tags=["info"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AdminDep = Annotated[AuthContext, Depends(require_admin)]
 
-# Later modules flip their flag when they ship.
-FEATURES: dict[str, bool] = {
+# Modules that always ship. The rest is computed per request in ``compute_features``.
+_STATIC_FEATURES: dict[str, bool] = {
     "jobs": True,
     "lookup": True,
     "scan": True,
     "parts": False,
     "sheets": True,
     "calibration": True,
-    "asn": False,
-    "kept": False,
 }
 
 
-#: The integrations the web UI knows, in the order its navigation lists them.
-INTEGRATIONS: tuple[Literal["snipeit", "grocy", "spoolman"], ...] = ("snipeit", "grocy", "spoolman")
+async def _asn_available(request: Request) -> bool:  # noqa: ARG001 (Task 28 reads it)
+    """Whether ASN labels can be printed. Filled in with the ASN job (false until then)."""
+    return False
 
 
-def _integration_status() -> list[InfoIntegration]:
+async def compute_features(request: Request) -> dict[str, bool]:
+    """The feature flags for this request; nothing is cached across requests."""
+    return {**_STATIC_FEATURES, "asn": await _asn_available(request)}
+
+
+#: The integrations the web UI knows, in the order its navigation lists them. Kept in step
+#: with ``CAPABILITIES`` by tests/unit/integrations/test_capabilities.py.
+INTEGRATIONS: tuple[Literal["snipeit", "grocy", "spoolman", "kept", "paperless"], ...] = (
+    "snipeit",
+    "grocy",
+    "spoolman",
+    "kept",
+    "paperless",
+)
+
+
+def _paperless_configured(request: Request) -> bool:
+    """Paperless is not a plugin: it is set up when its address and token are in the store."""
+    store = request.app.state.settings_store
+    return bool(
+        str(store.get("integrations.paperless.url")).strip()
+        and str(store.get("integrations.paperless.token")).strip()
+    )
+
+
+def _integration_status(request: Request) -> list[InfoIntegration]:
     plugins = IntegrationRegistry.all()
-    return [
-        InfoIntegration(
-            name=name,
-            configured=bool(name in plugins and plugins[name].is_configured()),
-            searchable=name in plugins and isinstance(plugins[name], SearchablePlugin),
+    out: list[InfoIntegration] = []
+    for name in INTEGRATIONS:
+        caps = capabilities_of(name)
+        plugin = plugins.get(name)
+        configured = (
+            _paperless_configured(request)
+            if plugin is None and name == "paperless"
+            else bool(plugin is not None and plugin.is_configured())
         )
-        for name in INTEGRATIONS
-    ]
+        out.append(
+            InfoIntegration(
+                name=name,
+                configured=configured,
+                searchable=caps.search,  # kept for API compatibility; same fact as ``search``
+                lookup=caps.lookup,
+                search=caps.search,
+                details=caps.details,
+                asn=caps.asn,
+                label_defaults=caps.label_defaults,
+            )
+        )
+    return out
 
 
 @router.get("/api/v1/info", response_model=Info)
@@ -84,8 +122,8 @@ async def get_info(request: Request, db: SessionDep) -> Info:
             bootstrap_open=bootstrap_open,
             first_run=first_run,
         ),
-        features=dict(FEATURES),
-        integrations=_integration_status(),
+        features=await compute_features(request),
+        integrations=_integration_status(request),
     )
 
 

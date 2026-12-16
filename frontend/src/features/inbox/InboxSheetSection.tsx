@@ -10,7 +10,7 @@ import { ApiError } from "../../api/client";
 import { cellsTaken, planChanged, queuedJobs } from "../../api/errorDetail";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
-import { isLookupApp, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import type { ContentType } from "../lookup/cart";
 import type { Printer } from "../printers/api";
 import { usePrinterWaiting } from "../printers/flags";
@@ -129,6 +129,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
 
   // --- words ---
   const appName = useAppName();
+  const isLookupApp = useIsLookupApp();
   const layoutName = useContentTypeLabel();
   const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
   const capped = lines.length - sentLines.length;

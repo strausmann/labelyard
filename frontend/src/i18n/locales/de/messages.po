@@ -362,9 +362,21 @@ msgstr "{ahead, plural, one {# Auftrag von einem anderen Rechner davor} other {#
 msgid "{all}: yes."
 msgstr "{all}: ja."
 
+#: src/features/lookup/ItemView.tsx
+msgid "{appName} has no public web address yet"
+msgstr "{appName} hat noch keine öffentliche Webadresse"
+
+#: src/features/lookup/ItemView.tsx
+msgid "{appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first."
+msgstr "{appName} hat noch keine öffentliche Webadresse. Ein Bogentyp ohne QR-Codes druckt dieses Etikett als Text; ein Bogentyp mit QR-Codes braucht zuerst die Adresse."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "{appName} is not set up yet, so there is nothing to look up."
 msgstr "{appName} ist noch nicht eingerichtet, deshalb gibt es nichts nachzuschlagen."
+
+#: src/features/lookup/LabelSources.tsx
+msgid "{appName} is read-only."
+msgstr "{appName} wird nur gelesen."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "{areas, plural, one {# area} other {# areas}}"
@@ -437,6 +449,10 @@ msgstr "{code} als geprüft markiert"
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "{complete} readings"
 msgstr "{complete} Messwerte"
+
+#: src/features/lookup/ItemView.tsx
+msgid "{copies, plural, one {Print # label} other {Print # labels}}"
+msgstr "{copies, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
 
 #: src/features/jobs/JobDetail.tsx
 msgid "{copyNo} of {copyTotal}"
@@ -1724,6 +1740,10 @@ msgstr "Die Bereiche der Vorgabe und deine eigenen bleiben alle frei. Eine Kopie
 msgid "Arrangement"
 msgstr "Anordnung"
 
+#: src/features/integrations/ItemList.tsx
+msgid "As {appName} prints it"
+msgstr "Wie {appName} es druckt"
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Ask an admin to set it up."
 msgstr "Bitte einen Admin darum, es einzurichten."
@@ -1927,6 +1947,14 @@ msgstr "Unterer Rand"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "Unterkante des Drucks zuerst"
+
+#: src/features/lookup/LabelSources.tsx
+msgid "Boxes move. The QR code always opens the current place in {appName}."
+msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
+
+#: src/features/lookup/LabelSources.tsx
+msgid "Brand and model"
+msgstr "Marke und Modell"
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/rules/parts.tsx
@@ -2583,6 +2611,10 @@ msgstr "Verbindung"
 msgid "Connection failed"
 msgstr "Verbindung fehlgeschlagen"
 
+#: src/features/lookup/ItemView.tsx
+msgid "Container"
+msgstr "Behälter"
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "contains"
 msgstr "enthält"
@@ -2833,6 +2865,7 @@ msgstr "Abstand um 0,5 mm verkleinern"
 msgid "default"
 msgstr "Standard"
 
+#: src/features/integrations/ItemList.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Default"
@@ -3259,6 +3292,10 @@ msgstr "Gib eine gültige Zahl ein."
 msgid "Enter a value. An empty text would fit every label."
 msgstr "Gib einen Wert ein. Ein leerer Text würde auf jedes Etikett passen."
 
+#: src/features/lookup/ItemView.tsx
+msgid "Enter a whole number from 1 to {MAX_COPIES}."
+msgstr "Gib eine ganze Zahl von 1 bis {MAX_COPIES} ein."
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Enter at least one number, one per line."
 msgstr "Gib mindestens eine Zahl ein, eine pro Zeile."
@@ -3354,6 +3391,10 @@ msgid "Every tray needs a label."
 msgstr "Jedes Fach braucht eine Bezeichnung."
 
 #: src/features/integrations/ItemList.tsx
+msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Jedes Wort muss passen: Name, Marke, Seriennummer, Ort oder Alias. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
+
+#: src/features/integrations/ItemList.tsx
 msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
 msgstr "Jedes Wort muss passen: Hersteller, Filament, Material, Ort oder Charge. Eine Zahl ist eine Spulen-ID, 41-50 ein Bereich von IDs."
 
@@ -3414,6 +3455,7 @@ msgstr "Einzugsmarke: kein freier Platz auf diesem Bogen"
 msgid "Feed variance"
 msgstr "Einzugsschwankung"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Fewer copies"
@@ -3483,6 +3525,10 @@ msgid "Filters ({activeFilters} active)"
 msgstr "Filter ({activeFilters} aktiv)"
 
 #: src/features/integrations/IntegrationPage.tsx
+msgid "Find a box, place or thing"
+msgstr "Kiste, Ort oder Ding finden"
+
+#: src/features/integrations/IntegrationPage.tsx
 msgid "Find a product"
 msgstr "Produkt suchen"
 
@@ -3493,6 +3539,10 @@ msgstr "Spule suchen"
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Find an asset or location"
 msgstr "Gerät oder Standort suchen"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Find in {appName}"
+msgstr "In {appName} suchen"
 
 #: src/features/sheets/SheetsPage.tsx
 msgid "First 500 shown. Narrow the filter to find the others."
@@ -3846,6 +3896,10 @@ msgstr "HTTP {0}"
 msgid "Hub default"
 msgstr "Standard des Hubs"
 
+#: src/features/integrations/IntegrationPage.tsx
+msgid "ID"
+msgstr "ID"
+
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
 msgid "ID"
@@ -4132,6 +4186,7 @@ msgstr "Er ragt über die Seite hinaus. Lass ihn innerhalb des Bogens."
 msgid "It will probably become <0>{hintCode}</0>."
 msgstr "Er bekommt voraussichtlich die Nummer <0>{hintCode}</0>."
 
+#: src/features/integrations/IntegrationPage.tsx
 #: src/features/sheets/CellPanel.tsx
 msgid "Item"
 msgstr "Artikel"
@@ -4203,10 +4258,9 @@ msgstr "Gespeicherte Daten behalten"
 msgid "Keep them"
 msgstr "Behalten"
 
-#: src/pages/placeholders.tsx
-#: src/shell/labels.ts
-msgid "Kept / Hangar / Grocy"
-msgstr "Kept / Hangar / Grocy"
+#: src/features/lookup/apps.ts
+msgid "Kept"
+msgstr "Kept"
 
 #: src/features/calibration/RestoreDialog.tsx
 msgid "Kept in the history with who restored it."
@@ -4603,6 +4657,18 @@ msgstr "Helles Design"
 msgid "Like turning a page: the top edge stays on top. You now see the liner."
 msgstr "Wie beim Umblättern: Die obere Kante bleibt oben. Du siehst jetzt das Trägerpapier."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Line 1 (large)"
+msgstr "Zeile 1 (groß)"
+
+#: src/features/lookup/LabelSources.tsx
+msgid "Line 2 (medium)"
+msgstr "Zeile 2 (mittel)"
+
+#: src/features/lookup/LabelSources.tsx
+msgid "Line 3 (small)"
+msgstr "Zeile 3 (klein)"
+
 #: src/features/sheets/backSide/LoadingPicture.tsx
 msgid "Liner side down"
 msgstr "Trägerseite nach unten"
@@ -4699,6 +4765,7 @@ msgstr "Hersteller werden geladen …"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
+#: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/PrinterPicker.tsx
 #: src/features/printers/PrinterDetail.tsx
@@ -4932,6 +4999,7 @@ msgstr "fehlt"
 msgid "Model"
 msgstr "Modell"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "More copies"
@@ -4977,6 +5045,7 @@ msgstr "Nach oben"
 msgid "name"
 msgstr "Name"
 
+#: src/features/lookup/LabelSources.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Name"
@@ -6351,6 +6420,10 @@ msgstr "Nutzlast einfügen"
 msgid "Paste the export file or choose it."
 msgstr "Füge die Exportdatei ein oder wähle sie aus."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Path of the place"
+msgstr "Pfad des Orts"
+
 #: src/features/printers/PauseResumeButton.tsx
 msgid "Pause"
 msgstr "Pausieren"
@@ -6394,6 +6467,7 @@ msgid "Pitch down"
 msgstr "Rastermaß abwärts"
 
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/lookup/ItemView.tsx
 msgid "Place"
 msgstr "Stelle"
 
@@ -6932,6 +7006,7 @@ msgstr "Eigenschaft"
 msgid "Public URL"
 msgstr "Öffentliche URL"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "Public web address"
@@ -6986,6 +7061,10 @@ msgstr "QR + Code"
 #: src/features/archive/MarginPlacement.tsx
 msgid "QR + code + type text"
 msgstr "QR + Code + Typtext"
+
+#: src/features/lookup/LabelSources.tsx
+msgid "QR code"
+msgstr "QR-Code"
 
 #: src/features/lookup/apps.ts
 msgid "QR code and a list"
@@ -8134,6 +8213,14 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Short ID"
+msgstr "Kurz-ID"
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
+msgstr "Kurz-ID (zum Beispiel 7KQ-4MZ), ein Etikettenlink oder eine ID eines Dings."
+
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx
 msgctxt "action"
@@ -8815,6 +8902,10 @@ msgid "The address people reach {name} on. The hub builds the links in the app f
 msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher. Die Adresse, die der Hub selbst verwendet, bleibt davon unberührt."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+msgid "The address people reach {name} on. The hub builds the links in the app from it, and the QR code of every {name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no {name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it."
+msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut die Links in der App daraus, und der QR-Code jedes {name}-Etiketts ist diese Adresse, gefolgt von /l/ und dem Code des Eintrags. Leer: kein Link, und es wird kein {name}-Etikett gedruckt. Die Adresse, die der Hub selbst nutzt, ist oft intern und geht auf dem Telefon nicht auf, deshalb wird sie nie gedruckt, und diese Einstellung ändert sie nie."
+
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."
 msgstr "Die Adresse wird weitergeleitet, meist auf eine Anmeldeseite vor der App. Verwende eine Adresse, die die API der App direkt erreicht."
 
@@ -9217,6 +9308,10 @@ msgstr "der Hub ist mit diesem Drucker nicht verbunden"
 msgid "The hub picked this place from the usable margin. You can change it."
 msgstr "Der Hub hat diese Stelle nach dem nutzbaren Rand gewählt. Du kannst sie ändern."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "The hub reads {appName}'s data and prints the label. It changes nothing in {appName}."
+msgstr "Der Hub liest die Daten von {appName} und druckt das Etikett. In {appName} ändert er nichts."
+
 #: src/features/jobs/jobErrorText.ts
 msgid "The hub restarted while this label waited for the next part. Print it again."
 msgstr "Der Hub wurde neu gestartet, während dieses Etikett auf den nächsten Teil wartete. Drucke es noch einmal."
@@ -9354,6 +9449,10 @@ msgstr "Die Schlüssel konnten nicht geladen werden."
 msgid "The label as it was stored: {name}."
 msgstr "Das Etikett, wie es gespeichert wurde: {name}."
 
+#: src/features/lookup/ItemView.tsx
+msgid "The label cannot be drawn until its QR code has an address."
+msgstr "Das Etikett lässt sich erst zeichnen, wenn sein QR-Code eine Adresse hat."
+
 #: src/features/inbox/InboxPage.tsx
 msgid "The label could not be drawn for this tape."
 msgstr "Das Etikett ließ sich für dieses Band nicht zeichnen."
@@ -9448,6 +9547,10 @@ msgstr "Die Lizenzliste des Servers ist in diesem Build nicht enthalten."
 #: src/features/about/DependencyLicences.tsx
 msgid "The licence list of the web app is not included in this build."
 msgstr "Die Lizenzliste der Web-App ist in diesem Build nicht enthalten."
+
+#: src/features/lookup/LabelSources.tsx
+msgid "The link {appName} opens"
+msgstr "Der Link, den {appName} öffnet"
 
 #: src/features/lookup/LabelPreview.tsx
 #: src/features/printers/printErrorText.ts
@@ -9630,6 +9733,10 @@ msgstr "Das Papierformat"
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The PDF could not be made."
 msgstr "Das PDF konnte nicht erstellt werden."
+
+#: src/features/lookup/LabelSources.tsx
+msgid "The place is left off on purpose."
+msgstr "Der Ort fehlt mit Absicht."
 
 #: src/features/settings/PrinterForm.tsx
 msgid "The port must be between 1 and 65535."
@@ -9911,6 +10018,14 @@ msgstr "Der QR-Code passt nicht auf dieses Band: {length} von höchstens {max} B
 #: src/features/inbox/InboxPage.tsx
 msgid "The QR code does not fit this tape."
 msgstr "Der QR-Code passt nicht auf dieses Band."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The QR code of a {appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of {appName}."
+msgstr "Der QR-Code eines {appName}-Etiketts ist diese Adresse, deshalb lässt sich vorher kein Etikett drucken. Bitte einen Admin, die öffentliche Webadresse von {appName} zu setzen."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The QR code of a {appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › {appName}, in the field"
+msgstr "Der QR-Code eines {appName}-Etiketts ist diese Adresse, deshalb lässt sich vorher kein Etikett drucken. Setze sie unter Einstellungen › Integrationen › {appName}, im Feld"
 
 #: src/features/printers/PrinterDetail.tsx
 msgid "The queue could not be loaded."
@@ -10374,6 +10489,10 @@ msgstr "Diese bleiben im Druck-Eingang und bleiben ausgewählt. Der nächste Bog
 msgid "These types have sheets now: {keys}. Nothing was removed."
 msgstr "Diese Typen haben inzwischen Bögen: {keys}. Nichts wurde entfernt."
 
+#: src/features/lookup/ItemView.tsx
+msgid "Thing"
+msgstr "Ding"
+
 #: src/features/about/DependencyLicences.tsx
 msgctxt "heading"
 msgid "Third-party software"
@@ -10492,6 +10611,10 @@ msgstr "Dieser Eintrag hat sich seit dem Aktualisieren geändert. Aktualisiere e
 msgid "This item has no data for this layout."
 msgstr "Dieser Eintrag hat keine Daten für dieses Layout."
 
+#: src/features/sheets/print/errors.ts
+msgid "This item has no public web address yet, so its QR code cannot be printed on a sheet with QR codes. Choose a sheet type without QR codes, or set the web address under Settings › Integrations."
+msgstr "Dieser Eintrag hat noch keine öffentliche Webadresse, deshalb lässt sich sein QR-Code nicht auf einen Bogen mit QR-Codes drucken. Wähle einen Bogentyp ohne QR-Codes oder lege die Webadresse unter Einstellungen › Integrationen fest."
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "This job and its cells are gone already."
 msgstr "Dieser Auftrag und seine Zellen sind schon weg."
@@ -10581,6 +10704,10 @@ msgstr "Diese Zeile ist nicht mehr im Druck-Eingang."
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
 msgstr "Dieses Protokoll nennt deine Drucker und Fächer. Es ist nie Teil eines Exports, des Katalogs oder eines vorausgefüllten Feedback-Issues. Andere Werkzeuge lesen es über die API: {LOG_API}."
+
+#: src/features/lookup/GateNotice.tsx
+msgid "This page could not be loaded."
+msgstr "Diese Seite konnte nicht geladen werden."
 
 #: src/pages/placeholders.tsx
 msgid "This page is not available yet."
@@ -10934,6 +11061,7 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
+#: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/scan/GrocycodePage.tsx
@@ -10967,6 +11095,10 @@ msgstr "Bogen an der langen Kante umdrehen, dann mit der oberen Kante zuerst ein
 #: src/features/sheets/backSide/LoadingPicture.tsx
 msgid "Turn the sheet over along the long edge, then load it top edge first, {sideWord}"
 msgstr "Bogen an der langen Kante umdrehen, dann mit der oberen Kante zuerst einlegen, {sideWord}"
+
+#: src/features/lookup/ItemView.tsx
+msgid "Two labels: one for each side of the box."
+msgstr "Zwei Etiketten: eines für jede Seite der Kiste."
 
 #: src/features/sheets/SheetsPage.tsx
 msgid "Type"
@@ -11475,9 +11607,17 @@ msgstr "Wenn du einen neuen Bogen aktivierst, bittet dich der Hub, ihn umzudrehe
 msgid "Where a label corner would touch the scale, its corner mark is left out; the gap lines and the scale show the cut."
 msgstr "Wo eine Etikettenecke die Skala berühren würde, entfällt ihre Eckmarke; die Lückenlinien und die Skala zeigen den Schnitt."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Where each line comes from"
+msgstr "Woher jede Zeile kommt"
+
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
 msgstr "Wo sich die Lückenlinien {s} und {z} kreuzen, lies die kleinen Skalen gegen die Mitte der echten Lücke ab, in Millimetern."
+
+#: src/features/lookup/LabelSources.tsx
+msgid "Where it is"
+msgstr "Wo es liegt"
 
 #: src/features/archive/TypeForm.tsx
 msgid "Where the margin sheet code is printed. Checked against every page printer on the type page."

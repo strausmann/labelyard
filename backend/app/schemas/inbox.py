@@ -22,6 +22,7 @@ from app.inbox.events import InboxSummary
 from app.inbox.service import MAX_COPIES
 from app.models.inbox import InboxItem
 from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.label_data import name_and_other
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_batch import BatchResponse
 from app.schemas.print_request import PrintLookupRequest, RawLabelData
@@ -49,14 +50,22 @@ class InboxItemIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    layout: dict[str, Any] = Field(
+    layout: dict[str, Any] | None = Field(
+        default=None,
         max_length=8,
         description=(
             'A tagged layout reference, e.g. {"kind": "content_type", '
-            '"content_type": "qr_two_lines"}.'
+            '"content_type": "qr_two_lines"}. Left out, the integration\'s own default for the '
+            "item applies (Kept: the format of its kind); an integration without one refuses the "
+            "line with 422."
         ),
     )
-    copies: int = Field(default=1, ge=1, le=MAX_COPIES)
+    copies: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_COPIES,
+        description="Left out: the integration's default for the item, else 1.",
+    )
     lookup: PrintLookupRequest | None = None
     data: RawLabelData | None = None
     idempotency_key: str | None = Field(
@@ -69,6 +78,8 @@ class InboxItemIn(BaseModel):
     def _needs_content(self) -> Self:
         if self.lookup is None and self.data is None:
             raise ValueError("an item needs a lookup, data, or both")
+        if self.layout is None and self.lookup is None:
+            raise ValueError("an item without a layout needs a lookup to take the default from")
         return self
 
 
@@ -202,8 +213,14 @@ class InboxRemoveResponse(BaseModel):
 class InboxSnapshotRead(BaseModel):
     """What the list shows of a label snapshot: title and primary id, never the QR payload."""
 
-    title: str | None = None
-    primary_id: str | None = None
+    title: str | None = Field(default=None, description="The item's name as a person reads it.")
+    primary_id: str | None = Field(
+        default=None,
+        description=(
+            "The label's other identifying line. For Kept it is the label's second line (its "
+            "name is `title`); for the other integrations it is the item's id."
+        ),
+    )
 
 
 class InboxImageRead(BaseModel):
@@ -287,7 +304,16 @@ def item_read(
 ) -> InboxItemRead:
     """The one serialiser of a stored line."""
     snapshot = item.snapshot if isinstance(item.snapshot, dict) else None
-    title = _text(snapshot.get("title")) if snapshot is not None else None
+    # What a person reads is the item's name; for Kept the label's line 2 is stored in ``title``.
+    title, other = (
+        name_and_other(
+            item.source_app,
+            _text(snapshot.get("title")),
+            _text(snapshot.get("primary_id")),
+        )
+        if snapshot is not None
+        else (None, None)
+    )
     remaining = _aware(item.expires_at) - (now or datetime.now(UTC))
     return InboxItemRead(
         id=item.id,
@@ -298,9 +324,7 @@ def item_read(
         copies=item.copies,
         title=title,
         snapshot=(
-            InboxSnapshotRead(title=title, primary_id=_text(snapshot.get("primary_id")))
-            if snapshot is not None
-            else None
+            InboxSnapshotRead(title=title, primary_id=other) if snapshot is not None else None
         ),
         image=image,
         snapshot_at=item.snapshot_at,

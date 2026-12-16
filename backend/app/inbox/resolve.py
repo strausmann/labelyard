@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.inbox.claims import ClaimedLine
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
+from app.integrations.links import WEB_ADDRESS_ONLY_APPS, bound_settings, stored_code_link
+from app.schemas.content_type import ContentType, has_qr
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
@@ -27,6 +29,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupFailedError,
     LookupRefusedError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
@@ -130,6 +133,44 @@ async def _fetch(
 
 
 async def resolve_line(
+    line: ClaimedLine,
+    *,
+    freshness: str,
+    lookup: AppLookupService,
+    deadline: BatchDeadline,
+    cache: LinePreviewCache | None = None,
+    refuse_without_address: bool = True,
+) -> ResolvedLine:
+    """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
+
+    A label of an app whose code is its web address (Kept) that has no QR payload, fresh or
+    from the stored snapshot, would reach the renderer and be refused as a missing field. It
+    answers ``web_address_required`` here, the same fixed text a print of the item gives.
+
+    ``refuse_without_address=False``: the caller decides later, once it knows what the
+    destination draws. The sheet routes pass it, because a sheet type without QR draws a QR layout
+    as text; the sheet print then refuses (``resolve_items``) the lines whose sheet draws a code.
+    """
+    resolved = await _resolve_line(
+        line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
+    )
+    label = resolved.label
+    if label is not None and label.qr_payload is None and line.source_app in WEB_ADDRESS_ONLY_APPS:
+        # A snapshot stored before the address was set has no code: build it from the address
+        # as it is now and the item the line names; refuse only when that is not possible.
+        link = stored_code_link(line.source_app, line.item_ref, bound_settings())
+        if link is not None:
+            return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
+        # A text layout draws no code and prints without the address.
+        layout = line.layout or {}
+        if refuse_without_address and has_qr(
+            ContentType(layout.get("content_type", ContentType.QR_ONLY))
+        ):
+            raise WebAddressRequiredError("web address required")
+    return resolved
+
+
+async def _resolve_line(
     line: ClaimedLine,
     *,
     freshness: str,

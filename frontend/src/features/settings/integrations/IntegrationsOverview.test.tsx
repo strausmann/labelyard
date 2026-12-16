@@ -5,6 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
+import { INTEGRATION_APPS, INTEGRATION_NAMES } from "./apps";
 import { KEY_ADMIN, KEY_KEPT, mockApi, respond, settingsList } from "../../test-api";
 
 // Only `Date` is frozen (promises, timers and react-query keep running): a minute that rolls over between building
@@ -28,12 +29,16 @@ type Row = { name: string; configured: boolean; state: string; http_status?: num
 const row = (name: string, over: Partial<Row> = {}): Row => ({ name, configured: true, state: "connected", http_status: 200, checked_at: minutesAgo(2), web_url_set: false, ...over });
 
 // A function, not a constant: the times are built under the frozen clock of the test, not at import.
-const mixed = (): Row[] => [
-  row("snipeit", { web_url_set: true }),
-  row("grocy", { state: "access_denied", http_status: 401, checked_at: minutesAgo(120), web_url_set: true }),
-  row("spoolman", { state: "not_reachable", http_status: null }),
-  row("paperless", { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }),
-];
+const mixed = (): Row[] => {
+  const special: Record<string, Partial<Row>> = {
+    snipeit: { web_url_set: true },
+    grocy: { state: "access_denied", http_status: 401, checked_at: minutesAgo(120), web_url_set: true },
+    spoolman: { state: "not_reachable", http_status: null },
+    kept: { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: false },
+    paperless: { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null },
+  };
+  return INTEGRATION_APPS.map((app) => row(app, special[app] ?? {}));
+};
 
 const open = async (status: Row[] | (() => Row[]) = mixed(), settings: Parameters<typeof settingsList>[0] = {}) => {
   const api = mockApi({
@@ -51,7 +56,10 @@ const tile = (tiles: HTMLElement, name: string) => within(tiles).getByRole("head
 describe("the integrations overview", () => {
   it("shows one tile per integration in registry order", async () => {
     const { tiles } = await open();
-    expect(within(tiles).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Snipe-IT", "Grocy", "Spoolman", "Paperless"]);
+    // The registry the page renders, not a list of four: a new app gets its tile and fails here until it has a row.
+    const expected = INTEGRATION_APPS.map((a) => INTEGRATION_NAMES[a]);
+    expect(expected.length).toBeGreaterThanOrEqual(4);
+    expect(within(tiles).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(expected);
   });
 
   it("says each state in words", async () => {
@@ -168,7 +176,7 @@ describe("the integrations overview", () => {
   });
 
   it("says Nothing connected yet in an info banner, only while every integration is not set up", async () => {
-    const unset = ["snipeit", "grocy", "spoolman", "paperless"].map((name) => row(name, { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }));
+    const unset = ["snipeit", "grocy", "spoolman", "kept", "paperless"].map((name) => row(name, { configured: false, state: "not_configured", http_status: null, checked_at: null, web_url_set: null }));
     await open(unset);
     const note = await screen.findByRole("note");
     expect(within(note).getByText("Nothing connected yet")).toBeVisible();
@@ -178,7 +186,7 @@ describe("the integrations overview", () => {
 
   it("shows no Nothing connected note once one integration works", async () => {
     await open();
-    await screen.findByText("Not set up");
+    await screen.findAllByText("Not set up");
     expect(screen.queryByText("Nothing connected yet")).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();
   });

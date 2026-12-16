@@ -114,11 +114,15 @@ export function summarizePayload(job: Job): PayloadSummary {
   const label = obj(p.label_data);
   const options = obj(p.options);
   const tape = p.tape_mm ?? p.rendered_tape_mm;
+  const source = text(label.source_app);
+  // A Kept label draws the item's name large (`primary_id`) and brand and model below it
+  // (`title`); the job's title is the name.
+  const nameFirst = source === "kept";
   return {
     page: pageInfoOf(job),
-    title: text(label.title),
-    code: text(label.primary_id),
-    source: text(label.source_app),
+    title: text(nameFirst ? label.primary_id : label.title),
+    code: nameFirst ? null : text(label.primary_id),
+    source,
     contentType: text(p.content_type),
     tapeMm: num(tape),
     copies: num(options.copies),

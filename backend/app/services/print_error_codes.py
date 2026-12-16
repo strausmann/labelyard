@@ -36,6 +36,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupRefusedError,
     LookupTooBroadError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 
@@ -44,6 +45,7 @@ SYNC_ERROR_MAP: dict[type[Exception], tuple[int, str]] = {
     LookupFailedError: (502, "integration_lookup_failed"),
     AmbiguousLookupError: (409, "app-lookup-ambiguous"),
     LookupTooBroadError: (422, "app-lookup-too-broad"),
+    WebAddressRequiredError: (422, "web_address_required"),
     LookupDeadlineError: (504, LOOKUP_TIMEOUT_CODE),
     PrinterDisabledError: (409, "printer_disabled"),
     TapeMismatchError: (409, "tape_mismatch"),

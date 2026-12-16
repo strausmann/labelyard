@@ -87,3 +87,56 @@ async def test_render_check_checks_the_printed_payload(bound: Any) -> None:
     bound(WEB + "/" + "p" * 600)
     verdict = (await check_items(request, _Lookup())).results[0]
     assert (verdict.ok, verdict.error_code) == (False, "qr_payload_too_long")
+
+
+class _NoAddressLookup:
+    """Kept without a web address: the label has no code to print."""
+
+    async def lookup(self, app: str, identifier: str) -> LabelData:
+        return LabelData(source_app=app, title="Box", primary_id=identifier, qr_payload=None)
+
+
+def _kept_item(content_type: ContentType) -> SheetItem:
+    return SheetItem(
+        content_type=content_type, lookup=PrintLookupRequest(app="kept", identifier="7KQ4MZ")
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_text_only_sheet_prints_a_qr_layout_without_the_web_address() -> None:
+    """Codex on #545: the layout that counts is the one drawn on the destination sheet (spec 12.5):
+    a sheet type without QR maps a QR layout to text, which needs no address."""
+    (resolved,) = await resolve_items(
+        [_kept_item(ContentType.QR_TWO_LINES)],
+        _NoAddressLookup(),  # type: ignore[arg-type]
+        allow_qr_for=[False],
+    )
+    assert resolved.label.qr_payload is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("allow_qr_for", [[True], None])
+async def test_a_qr_sheet_still_refuses_a_qr_layout_without_the_web_address(
+    allow_qr_for: list[bool] | None,
+) -> None:
+    from app.sheets.errors import ItemLookupFailedError
+
+    with pytest.raises(ItemLookupFailedError) as refused:
+        await resolve_items(
+            [_kept_item(ContentType.QR_TWO_LINES)],
+            _NoAddressLookup(),  # type: ignore[arg-type]
+            allow_qr_for=allow_qr_for,
+        )
+    assert refused.value.error_code == "web_address_required"
+
+
+def test_the_qr_permission_of_each_item_follows_its_page() -> None:
+    from types import SimpleNamespace
+
+    from app.sheets.print_service import _allow_qr_per_item
+
+    pages = [
+        SimpleNamespace(sheet=SimpleNamespace(allow_qr=True), item_cells=[1, 2]),
+        SimpleNamespace(sheet=SimpleNamespace(allow_qr=False), item_cells=[1]),
+    ]
+    assert _allow_qr_per_item(pages) == [True, True, False]  # type: ignore[arg-type]

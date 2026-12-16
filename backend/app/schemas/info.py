@@ -35,10 +35,18 @@ class InfoIntegration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    name: Literal["snipeit", "grocy", "spoolman"]
+    name: Literal["snipeit", "grocy", "spoolman", "kept", "paperless"]  # same names as CAPABILITIES
     configured: bool
     #: The integration lists and searches its items (``GET /api/v1/lookup/{app}``, #242).
     searchable: bool = False
+    #: The capability flags of ``app.integrations.capabilities`` (ADR 0077).
+    lookup: bool = False
+    search: bool = False
+    details: bool = False
+    asn: bool = False
+    #: The hub decides how this integration's items are printed (layout and copies); the web UI
+    #: leaves both to it (``Capabilities.label_defaults``).
+    label_defaults: bool = False
 
 
 class Info(BaseModel):

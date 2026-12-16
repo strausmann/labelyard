@@ -78,7 +78,7 @@ from app.schemas.inbox import (
     InboxSheetRequest,
     NotPrintableReason,
 )
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.sheet_print import SheetPreview, SheetPrintRequest, SheetPrintResponse
 from app.services import render_slots
 from app.services.errors import AmbiguousLookupError, LookupTooBroadError
@@ -236,7 +236,13 @@ def _item_map(expansion: Expansion, placed: int) -> list[InboxSheetMapEntry]:
                 inbox_item_id=entry.line.id,
                 copy=owner.copy,  # the wire name (alias of ``copy_no``)
                 source_app=entry.line.source_app,
-                title=None if item.data is None else item.data.title,
+                title=(
+                    None
+                    if item.data is None
+                    else name_and_other(
+                        entry.line.source_app, item.data.title, item.data.primary_id
+                    )[0]
+                ),
             )
         )
     return out
@@ -275,7 +281,12 @@ async def _resolve_for_preview(
     outcomes = await asyncio.gather(
         *(
             resolve_line(
-                line, freshness=freshness, lookup=lookup_service, deadline=deadline, cache=cache
+                line,
+                freshness=freshness,
+                lookup=lookup_service,
+                deadline=deadline,
+                cache=cache,
+                refuse_without_address=False,  # the sheet decides: its type may draw no code
             )
             for line in labels
         ),
@@ -599,7 +610,7 @@ async def print_inbox_sheet(
         if wanted:
             charge_lookup_fan_out(auth, wanted)
         # Under ``fresh`` a failing lookup refuses the print (the first failure, in line order).
-        resolved_lines = await resolve_all(labels, freshness)
+        resolved_lines = await resolve_all(labels, freshness, refuse_without_address=False)
         resolved = _Resolved(lines, list(resolved_lines), list(resolved_lines), excluded)
 
         async def call(expansion: Expansion) -> SheetPrintResponse:

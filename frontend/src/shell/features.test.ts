@@ -6,7 +6,7 @@ import type { IntegrationState } from "../features/integrations/api";
 import { NAV_GROUPS, navGroups, SETTINGS_SECTIONS, visibleGroups } from "./features";
 
 describe("navigation entries", () => {
-  const all = { sheets: true, calibration: true, asn: true, kept: true };
+  const all = { sheets: true, calibration: true, asn: true };
 
   it("lists every entry when all features are on", () => {
     const names = visibleGroups((f) => all[f as keyof typeof all] ?? true, { admin: true }).flatMap((g) => g.entries.map((e) => e.id));

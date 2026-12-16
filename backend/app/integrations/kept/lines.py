@@ -1,0 +1,201 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The lines of a Kept label: pure rules, no network (1.9.0 P4, #173, ADR 0081).
+
+The agreed container label (QL 62 mm, ``qr_three_lines``) shows three lines: the thing's name
+large, its brand and model, and ``Kept <code>``. A place prints its name, its path and the code;
+a thing prints its name, brand and model, and where it is. The QR code is no line: it is the
+item's ``/l/<code>`` address, built from the web address.
+
+``qr_three_lines`` draws ``primary_id`` large, ``title`` medium and ``secondary[0]`` small, so
+the three lines go to those fields in that order (:class:`LineMap`). The rules live here only:
+the webhook (P5a) and the lookup both call these functions, and the frontend holds no copy.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Final, Literal
+
+from app.integrations.kept.codes import printed_code
+
+Kind = Literal["container", "place", "thing"]
+
+#: Characters of one printed line. A label shows far less; this keeps a hostile or huge name
+#: from reaching the renderer and the stored snapshot whole.
+LINE_MAX: Final = 60
+#: A joined path is cut here (the plugin read the same bound).
+TEXT_MAX: Final = 200
+
+#: A leading "Box " (one word, then more text).
+_LEADING_BOX: Final = re.compile(r"^box\s+(?=\S)", re.IGNORECASE)
+#: A trailing size in brackets: two or three numbers joined by x or the multiplication sign,
+#: with an optional unit.
+_NUM: Final = r"\d+(?:[.,]\d+)?"
+_DIMENSION_SUFFIX: Final = re.compile(
+    rf"\s*\(\s*{_NUM}(?:\s*[x\xd7]\s*{_NUM}){{1,2}}\s*(?:mm|cm|m)?\s*\)\s*$",
+    re.IGNORECASE,
+)
+
+
+#: The separator of a place path as a person reads it, and the steps a path shows (a thing sits
+#: a few levels deep, never hundreds). One place for the lookup and the webhook (P5a).
+PATH_SEPARATOR: Final = " \u203a "
+PATH_MAX: Final = 12
+ELLIPSIS: Final = "\u2026"
+
+
+def _bounded(text: str | None) -> str:
+    """``text`` with white space collapsed, cut to :data:`LINE_MAX` characters ending in an
+    ellipsis when it was longer."""
+    clean = " ".join((text or "").split())
+    return clean if len(clean) <= LINE_MAX else clean[: LINE_MAX - 1].rstrip() + ELLIPSIS
+
+
+def join_path(steps: Sequence[str]) -> str:
+    """The names of the place steps joined for reading; empty names are left out."""
+    names = [name for step in steps[:PATH_MAX] if (name := " ".join(step.split()))]
+    return PATH_SEPARATOR.join(names)[:TEXT_MAX]
+
+
+def _steps(path: str | Sequence[str] | None) -> list[str]:
+    if path is None:
+        return []
+    if isinstance(path, str):
+        return [part for part in path.split(PATH_SEPARATOR) if part]
+    return [part for part in path if part]
+
+
+def _joined(path: str | Sequence[str] | None) -> str:
+    if isinstance(path, str):
+        return path
+    return join_path(path or ())
+
+
+def clean_name_line(name: str) -> str:
+    """``name`` without a leading "Box " and without a trailing size such as ``(14 x 18 cm)``.
+
+    A rule never empties the line: "Box" alone and a name that is only a size stay as written
+    (a leading "Box " still goes when a size follows it).
+    """
+    text = " ".join(name.split())
+    without_size = _DIMENSION_SUFFIX.sub("", text)
+    if without_size:
+        text = without_size
+    without_box = _LEADING_BOX.sub("", text)
+    return without_box or text
+
+
+def _code_line(code: str | None) -> str:
+    return f"Kept {printed_code(code)}" if code else ""
+
+
+def container_lines(
+    name: str, brand: str | None, model: str | None, code: str | None
+) -> tuple[str, str, str]:
+    """Name, ``brand model`` cleaned, ``Kept 7KQ-4MZ``. The place is left off on purpose.
+
+    Only a container is cleaned (a leading "Box " and a size in brackets are the habit of how
+    boxes are named); a place or thing name is printed as written.
+    """
+    # The rules apply to the model on its own (a leading "Box " starts the model, not the
+    # brand) and to the joined text (a container without a brand starts with the model).
+    cleaned_model = clean_name_line(model) if model else ""
+    brand_model = clean_name_line(" ".join(part for part in (brand, cleaned_model) if part))
+    return _bounded(name), _bounded(brand_model), _code_line(code)
+
+
+def place_lines(
+    name: str, path: str | Sequence[str] | None, code: str | None
+) -> tuple[str, str, str]:
+    """Name, the path of the place (a joined text or its steps), ``Kept <code>``."""
+    return _bounded(name), _bounded(_joined(path)), _code_line(code)
+
+
+def thing_lines(
+    name: str,
+    brand_model: str | None,
+    place_path: str | Sequence[str] | None,
+    code: str | None,
+) -> tuple[str, str, str]:
+    """Name, ``In <where it is>``, ``Kept <code>`` (the approved mockup p4-06).
+
+    Where it is names the container or place the thing sits in: the last step of
+    ``place_path``. ``brand_model`` is accepted for symmetry with the container and is not
+    printed: a thing's label says where it is, which is what people look for.
+    """
+    del brand_model
+    steps = _steps(place_path)
+    where = f"In {steps[-1]}" if steps else ""
+    return _bounded(name), _bounded(where), _code_line(code)
+
+
+def _present(lines: tuple[str, str, str]) -> list[str]:
+    return [line for line in lines if line]
+
+
+def content_type_for(lines: tuple[str, str, str]) -> str:
+    """The content type that draws the lines that exist: three, two or one."""
+    count = len(_present(lines))
+    return {3: "qr_three_lines", 2: "qr_two_lines"}.get(count, "qr_one_line")
+
+
+@dataclass(frozen=True)
+class LineMap:
+    """Which label field each of the three lines goes to, for one kind of item."""
+
+    kind: Kind
+    content_type: str = "qr_three_lines"
+    line_1: str = "primary_id"
+    line_2: str = "title"
+    line_3: str = "secondary"
+
+    def apply(self, lines: tuple[str, str, str]) -> dict[str, Any]:
+        """The label fields of ``lines``, empty lines collapsed upward.
+
+        The name stays first and the next line takes an empty one's place, so a label with fewer
+        lines is drawn by a content type with fewer lines (:func:`content_type_for`).
+        """
+        present = _present(lines)
+        fields: dict[str, Any] = {
+            self.line_1: present[0] if present else None,
+            self.line_2: present[1] if len(present) > 1 else None,
+            self.line_3: (present[2],) if len(present) > 2 else (),
+        }
+        return fields
+
+
+def line_map(kind: Kind) -> LineMap:
+    """The line mapping of ``kind``: all three kinds use ``qr_three_lines`` today.
+
+    Registered per kind so the layout catalogue (P6) can wrap each as a layout without a data
+    migration (decision D12).
+    """
+    return LineMap(kind=kind)
+
+
+#: Where line 2 of each kind comes from (line 1 is always the name, line 3 the code).
+_SECOND_LINE_SOURCE: Final = {
+    "container": "brand_model",
+    "place": "place_path",
+    "thing": "in_place",
+}
+
+
+def line_sources(kind: Kind, lines: tuple[str, str, str]) -> list[tuple[str, str, str | None]]:
+    """``(line, source, value)`` of the QR code and the three lines, for the print dialog.
+
+    The QR address is not known here (the lookup route sets it from the public web address), so
+    its value is ``None``. An empty line has the value ``None``; the label itself collapses it
+    upward (:meth:`LineMap.apply`), the dialog names what each position holds.
+    """
+    first, second, third = lines
+    return [
+        ("qr", "address", None),
+        ("line_1", "name", first or None),
+        ("line_2", _SECOND_LINE_SOURCE[kind], second or None),
+        ("line_3", "code", third or None),
+    ]

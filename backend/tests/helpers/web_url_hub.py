@@ -30,6 +30,10 @@ from app.services.backend_router import BackendRouter
 from app.services.rate_limiter import _rate_limiter
 from httpx import ASGITransport, AsyncClient
 
+from tests.helpers.fake_kept import BASE as KEPT
+from tests.helpers.fake_kept import TOKEN as KEPT_TOKEN
+from tests.helpers.fake_kept import FakeKept
+
 SNIPE = "http://snipe.internal.example.invalid"
 GROCY = "http://grocy.internal.example.invalid:9283"
 SPOOL = "http://spool.internal.example.invalid:7912"
@@ -38,6 +42,7 @@ WEB = {
     "snipeit": "https://inventory.example.invalid/snipe",
     "grocy": "https://pantry.example.invalid",
     "spoolman": "https://spools.example.invalid/sm/",
+    "kept": "https://kept-public.example.invalid/k/",
 }
 ITEM = {"snipeit": "A-1", "grocy": "7", "spoolman": "3"}
 PATH = {"snipeit": "/hardware/42", "grocy": "/product/7", "spoolman": "/spool/show/3"}
@@ -85,6 +90,8 @@ class Hub:
     monkeypatch: pytest.MonkeyPatch
     backend: MockPrinterBackend
     printer_id: UUID
+    #: The fake Kept of the running hub (set by ``running``); it records every request.
+    kept: FakeKept | None = None
 
     def web(self, *apps: str) -> None:
         for name in apps:
@@ -106,6 +113,7 @@ class Hub:
         keys = await _keys()
         with respx.mock(assert_all_called=False) as router:
             _upstream(router)
+            self.kept = FakeKept(router)
             async with (
                 inner.router.lifespan_context(inner),
                 AsyncClient(transport=ASGITransport(app=inner), base_url="http://t") as client,
@@ -153,6 +161,8 @@ async def hub(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
     monkeypatch.setenv("LABELYARD_GROCY_URL", GROCY)
     monkeypatch.setenv("LABELYARD_GROCY_API_KEY", "grocy-fake-key")
     monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", SPOOL)
+    monkeypatch.setenv("LABELYARD_KEPT_URL", KEPT)
+    monkeypatch.setenv("LABELYARD_KEPT_TOKEN", KEPT_TOKEN)
     get_settings.cache_clear()
     _rate_limiter.clear()
     backend = MockPrinterBackend()

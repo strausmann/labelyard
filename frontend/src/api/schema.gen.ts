@@ -956,6 +956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/{app}/image-cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Drop an integration's cached pictures
+         * @description Removes every cached picture of one integration (they are fetched again when needed).  Needs admin scope.  Changing the integration's address or token does this on its own; this is for an operator who wants the space or a fresh start.
+         */
+        delete: operations["purge_image_cache_api_v1_lookup__app__image_cache_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup/{app}/{entity_id}": {
         parameters: {
             query?: never;
@@ -965,9 +985,29 @@ export interface paths {
         };
         /**
          * Resolve an integration entity
-         * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
+         * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
          */
         get: operations["lookup_api_v1_lookup__app___entity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/{app}/{entity_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of an integration item
+         * @description The item's picture as bytes the hub produced itself (WebP, or PNG when it has transparency or is drawn by the hub), 160 px (`thumb`) or 640 px (`detail`) on the long edge.  The app's address and token never reach the browser.  An item without a picture answers 404 `item_image_not_found` (the UI shows its placeholder); a picture the hub refuses to pass on answers 502 `image_refused`, an app that does not answer 502 `image_upstream_failed`; all with fixed texts.  Needs read scope.
+         */
+        get: operations["item_image_api_v1_lookup__app___entity_id__image_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4007,6 +4047,47 @@ export interface components {
             /** Value */
             value: string;
         };
+        /**
+         * Fact
+         * @description One labelled fact about an item (an asset's status, a product's stock, a spool's weight).
+         *
+         *     ``value`` is ``None`` when the app has none. ``person`` marks a value that names a person;
+         *     it is dropped before it leaves the hub unless the person-names switch is on.
+         */
+        Fact: {
+            /**
+             * Currency
+             * @description ISO 4217 code, for kind money
+             */
+            currency?: string | null;
+            /**
+             * Key
+             * @description Stable key of the fact (not translated)
+             */
+            key: string;
+            /**
+             * Kind
+             * @description How the value is shown
+             * @enum {string}
+             */
+            kind: "text" | "badge" | "date" | "money" | "quantity";
+            /**
+             * Label
+             * @description The fact's name as the app calls it
+             */
+            label: string;
+            /**
+             * Person
+             * @description The value names a person
+             * @default false
+             */
+            person: boolean;
+            /**
+             * Value
+             * @description The fact's value; null when unknown
+             */
+            value?: string | null;
+        };
         /** FailingConditionRead */
         FailingConditionRead: {
             /** Index */
@@ -4421,6 +4502,13 @@ export interface components {
              */
             resolution: "same_device" | "replaced";
         };
+        /** ImageCachePurge */
+        ImageCachePurge: {
+            /** Failed */
+            failed: number;
+            /** Removed */
+            removed: number;
+        };
         /** ImportResponse */
         ImportResponse: {
             /** Key */
@@ -4636,9 +4724,10 @@ export interface components {
         InboxItemIn: {
             /**
              * Copies
-             * @default 1
+             * @description Left out: the integration's default for the item, else 1.
+             * @default null
              */
-            copies: number;
+            copies: number | null;
             /** @default null */
             data: components["schemas"]["RawLabelData"] | null;
             /**
@@ -4649,11 +4738,12 @@ export interface components {
             idempotency_key: string | null;
             /**
              * Layout
-             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}.
+             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}. Left out, the integration's own default for the item applies (Kept: the format of its kind); an integration without one refuses the line with 422.
+             * @default null
              */
             layout: {
                 [key: string]: unknown;
-            };
+            } | null;
             /** @default null */
             lookup: components["schemas"]["PrintLookupRequest"] | null;
         };
@@ -5087,9 +5177,15 @@ export interface components {
          * @description What the list shows of a label snapshot: title and primary id, never the QR payload.
          */
         InboxSnapshotRead: {
-            /** Primary Id */
+            /**
+             * Primary Id
+             * @description The label's other identifying line. For Kept it is the label's second line (its name is `title`); for the other integrations it is the item's id.
+             */
             primary_id?: string | null;
-            /** Title */
+            /**
+             * Title
+             * @description The item's name as a person reads it.
+             */
             title?: string | null;
         };
         /** InboxSummaryRead */
@@ -5161,13 +5257,38 @@ export interface components {
          * @description Whether an integration is set up. Never carries a URL or a key.
          */
         InfoIntegration: {
+            /**
+             * Asn
+             * @default false
+             */
+            asn: boolean;
             /** Configured */
             configured: boolean;
+            /**
+             * Details
+             * @default false
+             */
+            details: boolean;
+            /**
+             * Label Defaults
+             * @default false
+             */
+            label_defaults: boolean;
+            /**
+             * Lookup
+             * @default false
+             */
+            lookup: boolean;
             /**
              * Name
              * @enum {string}
              */
-            name: "snipeit" | "grocy" | "spoolman";
+            name: "snipeit" | "grocy" | "spoolman" | "kept" | "paperless";
+            /**
+             * Search
+             * @default false
+             */
+            search: boolean;
             /**
              * Searchable
              * @default false
@@ -5476,10 +5597,26 @@ export interface components {
              */
             detail?: string | null;
             /**
+             * Facts
+             * @description Facts that help to recognise the item before printing
+             */
+            facts?: components["schemas"]["Fact"][];
+            /**
              * Id
              * @description The identifier the item lookup and the batch print take
              */
             id: string;
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             * @default false
+             */
+            image: boolean;
+            /**
+             * Kind
+             * @description What the item is (asset, location, product, ...), if the app has kinds
+             */
+            kind?: string | null;
             /**
              * Location
              * @description Where the item is, if the app knows
@@ -5510,7 +5647,7 @@ export interface components {
              * App
              * @enum {string}
              */
-            app: "snipeit" | "grocy" | "spoolman";
+            app: "snipeit" | "grocy" | "spoolman" | "kept";
             /** Items */
             items: components["schemas"]["LookupHit"][];
             /**
@@ -5542,7 +5679,7 @@ export interface components {
              * @description Integration app that resolved this entity
              * @enum {string}
              */
-            app: "snipeit" | "grocy" | "spoolman";
+            app: "snipeit" | "grocy" | "spoolman" | "kept";
             /**
              * Extra
              * @description Integration-specific extras not covered by the core fields. Contents vary by app — see each integration's plugin docs.
@@ -10920,7 +11057,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11799,7 +11936,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
             };
             cookie?: never;
         };
@@ -11837,12 +11974,48 @@ export interface operations {
             };
         };
     };
+    purge_image_cache_api_v1_lookup__app__image_cache_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageCachePurge"];
+                };
+            };
+            /** @description Unknown integration. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of the cache could not be removed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lookup_api_v1_lookup__app___entity_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                app: "snipeit" | "grocy" | "spoolman";
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
                 entity_id: string;
             };
             cookie?: never;
@@ -11867,6 +12040,68 @@ export interface operations {
             };
             /** @description The integration failed or its upstream could not be reached. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    item_image_api_v1_lookup__app___entity_id__image_get: {
+        parameters: {
+            query?: {
+                /** @description Long edge: 160 or 640 px */
+                size?: "thumb" | "detail";
+            };
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                    "image/webp": unknown;
+                };
+            };
+            /** @description The caller's `If-None-Match` is still current. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The item has no picture (`item_image_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown integration or size. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The picture was refused or could not be fetched. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration is not set up (`integration_not_configured`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12066,7 +12301,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12516,7 +12751,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13871,7 +14106,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16326,7 +16561,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16521,7 +16756,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;

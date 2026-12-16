@@ -343,10 +343,13 @@ async def test_margin_check_and_id_placement_match_the_probe_beside_the_mark() -
             headers=rig.reader,
         )
         rows = await _rows(rig, "avery-narrow")
+        # The mark text follows the hub's language (the check reads it from the store), so the
+        # probe is built in that same language, whatever an earlier test left in the store.
+        language = str(rig.app.state.settings_store.get("general.language"))
         async with _factory()() as s:
             payload = await probe.build_probe_payload(
                 s, rig.printer_id, "auto", type_key="avery-narrow", version=None, grid=False,
-                time_zone="UTC", language="en",
+                time_zone="UTC", language=language,
             )  # fmt: skip
 
         assert check.status_code == 200, check.text

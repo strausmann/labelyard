@@ -15,7 +15,6 @@ export function useNavLabels() {
     "sheet-archive": t`Sheet archive`,
     calibration: t`Calibration`,
     asn: t`Paperless ASN`,
-    kept: t`Kept / Hangar / Grocy`,
     settings: t`Settings`,
     scan: t`Scan`,
   };

@@ -203,7 +203,11 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
               label={t`Public web address`}
               value={draft.valueOf(webUrlKey)}
               onChange={change(webUrlKey)}
-              description={t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`}
+              description={
+                app === "kept"
+                  ? t`The address people reach ${name} on. The hub builds the links in the app from it, and the QR code of every ${name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no ${name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it.`
+                  : t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`
+              }
               error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
               envName={envName("WEB_URL")}
             />

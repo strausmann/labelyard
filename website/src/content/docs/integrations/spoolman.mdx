@@ -43,6 +43,10 @@ A search reads at most the 2 000 newest spools. With more spools than that, the 
 
 From a script, `GET /api/v1/lookup/spoolman?q=<words>&page=1&page_size=50` answers the same list (read scope).
 
+### The spool picture
+
+The spool picture the hub shows (`GET /api/v1/lookup/spoolman/<id>/image`) is a colour swatch the hub draws itself from the filament's colour (the first colour of a multi-colour filament). Nothing is fetched from Spoolman for it and it is not stored in the [image cache](/admin/image-cache/). A spool whose filament has no colour has no picture.
+
 ## Spool label
 
 A Spoolman spool offers the spool labels **Spool label, QR code left** (Classic), **Spool label, QR code on top** (Tower) and **Spool label, swatch** (Swatch). On P-touch tape below 12 mm it offers **Spool label, one line** and, on 9 mm, **Spool label, two lines** instead (see [Narrow P-touch tape](#narrow-p-touch-tape)); a spool without spool data offers **Spool label, ID and name** only (see [A spool without spool data](#a-spool-without-spool-data)). The generic layouts (QR code only, QR code with one to three lines, text only, QR code with a list) are not offered for a Spoolman spool; other apps keep them. Which of the three a medium carries is in the table [Where it fits](#where-it-fits).

@@ -45,9 +45,10 @@ from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
 from app.integrations.links import (
+    WEB_ADDRESS_ONLY_APPS,
     bound_settings,
     preview_qr_for,
-    printed_label,
+    printable_label,
     rebased_job_payload,
 )
 from app.models.job import Job
@@ -62,7 +63,7 @@ from app.repositories import sheet_types as types_repo
 from app.repositories import sheets as repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_label, spool_kind
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.print_request import PrintLookupRequest
 from app.schemas.sheet_print import (
     QR_PAYLOAD_MAX,
@@ -91,6 +92,7 @@ from app.services.errors import (
     IntegrationNotConfiguredError,
     LookupDeadlineError,
     LookupRefusedError,
+    WebAddressRequiredError,
 )
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService, LookupFailedError, UnknownAppError
@@ -409,7 +411,7 @@ def _purpose(item: SheetItem, label: LabelData) -> str:
         cleaned = sanitise_text(item.purpose, max_len=PURPOSE_MAX)
         if cleaned:
             return cleaned
-    return default_purpose(label.title, label.primary_id)
+    return default_purpose(*name_and_other(label.source_app, label.title, label.primary_id))
 
 
 def _capped_lookup_label(label: LabelData, index: int) -> LabelData:
@@ -458,14 +460,42 @@ def _lookup_error(exc: Exception, index: int) -> ItemLookupFailedError | None:
     return None
 
 
+def _drawn_content_type(
+    content_type: ContentType, allow_qr_for: Sequence[bool] | None, index: int
+) -> ContentType:
+    """The layout item ``index`` is drawn with on its sheet (the per-sheet mapping, spec 12.5)."""
+    if allow_qr_for is None or index >= len(allow_qr_for):
+        return content_type
+    return map_content_type(content_type, allow_qr_for[index])[0]
+
+
+def _web_address_app(item: SheetItem, hints: Sequence[ItemHint] | None, index: int) -> str | None:
+    """The app of an item whose code is its web address: the lookup's, or the one a print inbox
+    line comes from (a raw item with a hint)."""
+    if item.lookup is not None:
+        return item.lookup.app
+    return hints[index].source_app if hints is not None and index < len(hints) else None
+
+
+def _allow_qr_per_item(plan_pages: Sequence[PagePlan]) -> list[bool]:
+    """``allow_qr`` of the sheet of every item, in the order the plan hands items to cells."""
+    return [page.sheet.allow_qr for page in plan_pages for _ in page.item_cells]
+
+
 async def resolve_items(
     items: Sequence[SheetItem],
     lookup: AppLookupService,
     *,
     source_app: str = "manual",
     item_hints: Sequence[ItemHint] | None = None,
+    allow_qr_for: Sequence[bool] | None = None,
 ) -> list[ResolvedItem]:
     """Label data and record keeping per item, in request order.
+
+    ``allow_qr_for`` is whether the sheet each item lands on can draw a QR code (``allow_qr`` of
+    its sheet type, in item order); a type without one draws a QR layout as text
+    (``map_content_type``), which needs no web address. Without it every item counts as on a
+    sheet that draws codes.
 
     ``source_app`` is the ``label_data.source_app`` of raw items (``"grocy"`` for a Grocy
     label, R-281-15); a lookup's label keeps the integration's own.
@@ -480,14 +510,16 @@ async def resolve_items(
     gate = asyncio.Semaphore(LOOKUP_CONCURRENCY)
     deadline = BatchDeadline()
 
-    async def gated(request: PrintLookupRequest) -> LabelData:
+    async def gated(request: PrintLookupRequest, needs_qr: bool) -> LabelData:
         async with gate:
             found = await lookup.lookup(request.app, request.identifier)
         # ADR 0033: the printed code follows the integration's web address once it is set.
-        return printed_label(request.app, request.identifier, found, bound_settings())
+        return printable_label(
+            request.app, request.identifier, found, bound_settings(), needs_qr=needs_qr
+        )
 
     async def fetch(request: PrintLookupRequest) -> LabelData:
-        return await deadline.run(gated(request))
+        return await deadline.run(gated(request, False))
 
     # One lookup per distinct (app, identifier); the answer fans out to every item that asked.
     wanted: dict[tuple[str, str], PrintLookupRequest] = {}
@@ -527,6 +559,16 @@ async def resolve_items(
                 if mapped is not None:
                     raise mapped from None
             raise result
+        if (
+            _web_address_app(item, item_hints, index) in WEB_ADDRESS_ONLY_APPS
+            and result.qr_payload is None
+            and has_qr(_drawn_content_type(item.content_type, allow_qr_for, index))
+        ):
+            # The lookup is shared by every item that names it; the refusal is the first item
+            # that draws a code (a text item of the same lookup prints without the address).
+            mapped = _lookup_error(WebAddressRequiredError("web address required"), index)
+            assert mapped is not None
+            raise mapped
         ref: str | None
         if item.lookup is not None:
             source = item.lookup.app
@@ -1313,7 +1355,10 @@ async def preview(
                     for row in await repo.cells_of(session, sheet_id)
                 }
     items = await resolve_items(
-        request.items, lookup, item_hints=None if item_hints is None else list(item_hints[:placed])
+        request.items,
+        lookup,
+        item_hints=None if item_hints is None else list(item_hints[:placed]),
+        allow_qr_for=_allow_qr_per_item(result.pages),
     )
     withheld: set[int] = set()
     if viewer is not None:
@@ -2067,6 +2112,7 @@ async def print_sheets(
             lookup,
             source_app=source_app,
             item_hints=None if item_hints is None else list(item_hints[:placed]),
+            allow_qr_for=_allow_qr_per_item(dry.pages),
         )
         await asyncio.to_thread(_check_plan_items, dry.pages, items, facts.render_dpi, scan)
 
@@ -2924,7 +2970,10 @@ def _retry_meta(cell: SheetCellPayload) -> ItemMeta:
     """The record keeping of a cell of the failed job, from its payload. A payload stored before
     the record was kept falls back to what the label says (no ``ref``)."""
     label = cell.label_data
-    title, primary_id = label.get("title"), label.get("primary_id")
+    app = label.get("source_app")
+    title, primary_id = name_and_other(
+        app if isinstance(app, str) else None, label.get("title"), label.get("primary_id")
+    )
     return ItemMeta(
         source=cell.source or str(label.get("source_app") or _DEFAULT_SOURCE),
         purpose=cell.purpose

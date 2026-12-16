@@ -1,9 +1,72 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { i18n } from "@lingui/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
+import { INFO_KEY, type InfoData } from "../../app/session";
+import { INFO } from "../../test-utils";
 import * as apps from "./apps";
-import { cartContentTypesFor, contentTypesFor, defaultContentTypeFor, isSpoolLabel, LOOKUP_CONTENT_TYPES, spoolLabelOffered } from "./apps";
+import {
+  cartContentTypesFor,
+  contentTypesFor,
+  defaultContentTypeFor,
+  isLookupAppNow,
+  isSpoolLabel,
+  LOOKUP_CONTENT_TYPES,
+  lookupAppsNow,
+  spoolLabelOffered,
+  useIsLookupApp,
+  useLookupApps,
+} from "./apps";
+
+const PAPERLESS: InfoData["integrations"][number] = { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false };
+/** An integration the build does not know yet: only `/info` names it. */
+const FOURTH = { name: "wiki", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false, label_defaults: false } as unknown as InfoData["integrations"][number];
+
+const clientWith = (integrations: InfoData["integrations"]) => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(INFO_KEY, { ...INFO, integrations });
+  return queryClient;
+};
+const hook = <T,>(queryClient: QueryClient, use: () => T) =>
+  renderHook(use, { wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children) }).result.current;
+
+describe("the lookup apps come from /info (1.9.0 P4)", () => {
+  it("useLookupApps returns the apps with the lookup capability", () => {
+    const apps = hook(clientWith([...INFO.integrations, FOURTH]), useLookupApps);
+    expect(apps).toEqual(["snipeit", "grocy", "spoolman", "wiki"]);
+  });
+
+  it("useLookupApps does not contain paperless", () => {
+    const apps = hook(clientWith([...INFO.integrations, PAPERLESS]), useLookupApps);
+    expect(apps).toEqual(["snipeit", "grocy", "spoolman"]);
+    expect(hook(clientWith([PAPERLESS]), useIsLookupApp)("paperless")).toBe(false);
+  });
+
+  it("useIsLookupApp follows the same list", () => {
+    const is = hook(clientWith([...INFO.integrations, FOURTH]), useIsLookupApp);
+    expect(is("wiki")).toBe(true);
+    expect(is("grocy")).toBe(true);
+    expect(is("nothing")).toBe(false);
+  });
+
+  it("lookupAppsNow reads the cached info outside React", () => {
+    const client = clientWith([...INFO.integrations, PAPERLESS, FOURTH]);
+    expect(lookupAppsNow(client)).toEqual(["snipeit", "grocy", "spoolman", "wiki"]);
+    expect(isLookupAppNow(client, "wiki")).toBe(true);
+    expect(isLookupAppNow(client, "paperless")).toBe(false);
+    expect(lookupAppsNow(new QueryClient())).toEqual([]); // /info has not answered yet
+  });
+
+  it("an app without a translated name shows its product name", () => {
+    expect(apps.appNameOf("wiki" as never)).toBe("wiki");
+    i18n.loadAndActivate({ locale: "en", messages: {} });
+    expect(apps.appNameOf("kept")).toBe("Kept"); // a known integration has its product name
+  });
+});
 
 describe("content types per app (#346, #493, #503)", () => {
   it("offers exactly Classic, Tower and Swatch for spoolman, and no generic template", () => {
@@ -93,6 +156,17 @@ describe("content types per app (#346, #493, #503)", () => {
     expect(["spool_swatch", "spool_classic", "spool_tower", "spool_line", "spool_two_lines", "spool_basic"].every(isSpoolLabel)).toBe(true);
     expect(isSpoolLabel("qr_two_lines")).toBe(false);
     expect(apps).not.toHaveProperty("canonicalContentType");
+  });
+
+  it("the client holds no start layout for Kept: the hub's per-kind defaults apply, the constant is gone", () => {
+    expect(apps).not.toHaveProperty("KEPT_CONTENT_TYPE");
+    expect(defaultContentTypeFor("kept")).toBe(defaultContentTypeFor("snipeit"));
+    expect(contentTypesFor("kept")).toEqual(LOOKUP_CONTENT_TYPES);
+    // Whether the hub decides the layout is read from /info (`label_defaults`), not from an app name.
+    const info = { integrations: [{ ...FOURTH, name: "kept", label_defaults: true }, { ...FOURTH, name: "grocy", label_defaults: false }] } as unknown as InfoData;
+    expect(apps.usesServerDefaults(info, "kept")).toBe(true);
+    expect(apps.usesServerDefaults(info, "grocy")).toBe(false);
+    expect(apps.usesServerDefaults(undefined, "kept")).toBe(false);
   });
 
   it("other apps do not offer the spool label", () => {

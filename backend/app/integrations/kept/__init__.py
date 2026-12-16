@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The Kept integration: a read-only plugin (ADR 0081)."""

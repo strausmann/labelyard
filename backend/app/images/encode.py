@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Turn a fetched picture into bytes the hub produced itself (ADR 0078).
+
+The rule, stated once: the output is WebP (quality 80), or PNG when the source has an alpha
+channel; the long edge is 160 px (``thumb``) or 640 px (``detail``); the content type is the
+one the hub produced, never the source's. Metadata (EXIF, ICC, text chunks) is not carried
+over; the EXIF orientation is applied to the pixels first, so the picture still stands
+upright.
+"""
+
+from __future__ import annotations
+
+import io
+import warnings
+from dataclasses import dataclass
+from typing import Literal
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from app.images.errors import ImageRefused, ImageRefusedReason
+
+MAX_PIXELS = 40_000_000
+SIZES: dict[str, int] = {"thumb": 160, "detail": 640}
+WEBP_QUALITY = 80
+
+
+@dataclass(frozen=True)
+class EncodedImage:
+    data: bytes
+    content_type: str
+
+
+def check_dimensions(data: bytes) -> tuple[int, int]:
+    """The declared size of ``data``, refused above the pixel cap, without decoding it.
+
+    ``Image.open`` reads the header only. Pillow's own ``MAX_IMAGE_PIXELS`` merely warns at
+    its value and raises at twice of it, so the cap is compared here, before ``load()``.
+    """
+    try:
+        with warnings.catch_warnings():
+            # Pillow warns above its own limit, which is higher than ours; we refuse below.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as image:
+                width, height = image.size
+    except Image.DecompressionBombError:
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS) from None
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        raise ImageRefused(ImageRefusedReason.DECODE_FAILED) from None
+    if width * height > MAX_PIXELS:
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
+    return width, height
+
+
+def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
+    """Decode ``data`` and produce the hub's own bounded picture (see the module text)."""
+    check_dimensions(data)
+    edge = SIZES[size]
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            upright = ImageOps.exif_transpose(source)
+            has_alpha = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
+            work = upright.convert("RGBA" if has_alpha else "RGB")
+        work.info = {}  # no ICC profile, EXIF or text chunk survives into the output
+        work.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        if has_alpha:
+            work.save(out, format="PNG", optimize=True)
+            content_type = "image/png"
+        else:
+            work.save(out, format="WEBP", quality=WEBP_QUALITY)
+            content_type = "image/webp"
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise ImageRefused(ImageRefusedReason.DECODE_FAILED) from None
+    return EncodedImage(out.getvalue(), content_type)

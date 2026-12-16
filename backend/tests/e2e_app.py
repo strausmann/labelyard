@@ -24,6 +24,10 @@ Environment:
 The Grocy URL is set through the environment, so the settings UI has a locked field to test; so are
 the Snipe-IT URL and its public web address (#247).
 
+Kept is the real plugin against ``tests.helpers.fake_kept.FakeKept`` served over HTTP on a loopback
+port (``start_fake_kept``): a container, a place and a thing, searchable, with one invented JPEG as
+every picture. Its address, token and public web address come from the environment too.
+
 The module builds the app on import (like ``app.main``), because that is how uvicorn
 loads it. Importing it therefore needs the same settings ``app.main`` needs; they are
 filled with throw-away values below, never read from the real environment.
@@ -34,9 +38,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import dataclasses
+import io
 import os
 import secrets
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -245,6 +251,64 @@ class _FakeSpoolman(_FakeIntegration):
         )
 
 
+#: The token the e2e hub holds for the fake Kept (made up; the fake accepts exactly this one).
+E2E_KEPT_TOKEN = "kpt_e2e-canary-token-0123456789abcdef"
+#: The address people open Kept on; it is only ever printed in a QR code, never fetched.
+E2E_KEPT_WEB_URL = "https://kept.example.invalid"
+
+
+def _invented_jpeg() -> bytes:
+    """One picture for every thumbnail the fake Kept serves: a made-up gradient, no real photo."""
+    from PIL import Image
+
+    image = Image.new("RGB", (96, 72))
+    image.putdata([(40 + x * 2, 90 + y * 2, 160) for y in range(72) for x in range(96)])
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=80)
+    return out.getvalue()
+
+
+def start_fake_kept(token: str = E2E_KEPT_TOKEN) -> tuple[str, Any]:
+    """Serve the fake Kept on a loopback port from a daemon thread; returns (address, FakeKept).
+
+    The thread has its own event loop: the hub's settings are read at import time, before the
+    server's loop exists, and the address must be known then. Pictures (``/f/...``) are the one
+    invented JPEG for any request that carries the token; everything else is the fake's own answer.
+    """
+    from tests.helpers.fake_kept import FakeKept
+    from tests.helpers.loopback_http import LoopbackHTTP, ServedRequest, ServedResponse
+
+    fake = FakeKept(token=token)
+    jpeg = _invented_jpeg()
+
+    def handle(request: ServedRequest) -> ServedResponse:
+        if request.method == "GET" and request.target.startswith("/f/"):
+            if request.headers.get("authorization") != f"Bearer {token}":
+                return ServedResponse(401)
+            return ServedResponse(200, {"Content-Type": "image/jpeg"}, jpeg)
+        status, headers, body = fake.answer(request.method, request.target, request.headers)
+        return ServedResponse(
+            status, {"Content-Type": headers.get("content-type", "application/json")}, body
+        )
+
+    ready = threading.Event()
+    box: dict[str, int] = {}
+
+    def serve() -> None:
+        async def run() -> None:
+            async with LoopbackHTTP(handle) as server:
+                box["port"] = server.port
+                ready.set()
+                await asyncio.Event().wait()  # until the process ends (daemon thread)
+
+        asyncio.run(run())
+
+    threading.Thread(target=serve, name="e2e-fake-kept", daemon=True).start()
+    if not ready.wait(10):
+        raise RuntimeError("the fake Kept did not start")
+    return f"http://127.0.0.1:{box['port']}", fake
+
+
 def _prepare_environment(workdir: Path) -> tuple[bool, Path | None]:
     """Fill the settings ``app.main`` reads at import time. Returns (bootstrap, key_file)."""
     bootstrap = os.environ.get("E2E_BOOTSTRAP") == "1"
@@ -265,6 +329,10 @@ def _prepare_environment(workdir: Path) -> tuple[bool, Path | None]:
     # they rebase onto the public address. Spoolman has none: its field is editable and empty.
     os.environ["LABELYARD_SNIPEIT_URL"] = "https://example.invalid"
     os.environ["LABELYARD_SNIPEIT_WEB_URL"] = "https://assets.example.invalid"
+    kept_url, _kept = start_fake_kept()
+    os.environ["LABELYARD_KEPT_URL"] = kept_url
+    os.environ["LABELYARD_KEPT_TOKEN"] = E2E_KEPT_TOKEN
+    os.environ["LABELYARD_KEPT_WEB_URL"] = E2E_KEPT_WEB_URL
     if bootstrap:
         # A throw-away bootstrap key: at least 32 characters.
         os.environ["LABELYARD_BOOTSTRAP_ADMIN_KEY"] = "e2e-bootstrap-" + secrets.token_urlsafe(24)
@@ -802,6 +870,10 @@ def build_e2e_app() -> ASGIApp:
         else:
             fake = _FakeIntegration(name, display)
         IntegrationRegistry.register(fake)
+    # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
+    from app.integrations.kept.plugin import KeptPlugin
+
+    IntegrationRegistry.register(KeptPlugin())
 
     if key_file is not None:
         key = os.environ["LABELYARD_BOOTSTRAP_ADMIN_KEY"] if bootstrap else admin_key

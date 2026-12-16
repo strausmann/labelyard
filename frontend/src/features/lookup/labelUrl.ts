@@ -11,12 +11,28 @@ export interface LookupTarget {
 
 type QrPath = keyof typeof QR_PATH_APP;
 
-/** The last two path segments: `/asset/42`, also behind a sub-path or with a trailing slash. */
-const LABEL_PATH = /(?:^|\/)(asset|loc|spool|product)\/([^/]+)\/?$/;
+/**
+ * The last two path segments: `/asset/42`, also behind a sub-path or with a trailing slash. `/l/<code>` (a Kept label),
+ * `/t/<id>` (a Kept thing page) and `/p/<id>` (a Kept place page) open the item in Kept from any host: the QR code of a
+ * Kept label is Kept's own web address, so the hub has no landing route for these paths (it only reads them).
+ */
+const LABEL_PATH = /(?:^|\/)(asset|loc|spool|product|l|t|p)\/([^/]+)\/?$/;
 const MAX_ID_LENGTH = 200;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHORT_CODE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
+
+/** Whether `id` is a Kept short code as `backend/app/integrations/kept/codes.py` folds it (case, hyphens, O/I/L). */
+const isKeptCode = (id: string): boolean => SHORT_CODE.test(id.toUpperCase().replace(/[\s\u2010-\u2015-]+/g, "").replace(/O/g, "0").replace(/[IL]/g, "1"));
+
+/**
+ * The Kept link forms carry no marker of their own, so they are taken only when the id has Kept's shape (like the
+ * backend): `/l/` a short code, `/t/` and `/p/` a UUID. Any other site's `/p/<id>` is not a Kept link.
+ */
+const isKeptId = (kind: QrPath, id: string): boolean => (kind === "l" ? isKeptCode(id) : kind === "t" || kind === "p" ? UUID.test(id) : true);
+
 /** The `/loc` path is the one label whose id the lookup API only understands with a prefix. */
-export const lookupIdFromQrPath = (kind: QrPath, id: string): string => (kind === "loc" ? `loc:${id}` : id);
+export const lookupIdFromQrPath = (kind: QrPath, id: string): string => (kind === "loc" ? `loc:${id}` : kind === "p" ? `place:${id}` : id);
 
 export interface LabelPath {
   kind: QrPath;
@@ -52,7 +68,8 @@ export function parseLabelPath(raw: string): LabelPath | null {
     return null;
   }
   if (id === "" || id.length > MAX_ID_LENGTH) return null;
-  return { kind: match[1] as QrPath, id };
+  const kind = match[1] as QrPath;
+  return isKeptId(kind, id) ? { kind, id } : null;
 }
 
 /** A printed label link read as "which item in which app" (the lookup API's ids). */

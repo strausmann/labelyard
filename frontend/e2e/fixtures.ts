@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { INTEGRATION_NAMES, isIntegrationApp } from "../src/features/settings/integrations/apps";
 import { BOOTSTRAP, MAIN } from "./env";
 
 /** The key the test hub wrote for us: plaintext, never logged. */
@@ -18,6 +19,29 @@ export async function signInWith(page: Page, key: string, { expect: outcome = "s
   await page.getByRole("button", { name: "Sign in" }).click();
   if (outcome === "refused") await expect(page.getByRole("alert")).toBeVisible();
   else await expect(page.getByLabel("API key")).toHaveCount(0);
+}
+
+/** An integration the hub offers as an item page (set up and able to look an item up). */
+export type LookupIntegration = { name: string; label: string };
+
+/**
+ * The integrations that have an item page, read from `GET /api/v1/info` (configured and with the `lookup`
+ * capability), in the hub's own order. Specs derive sidebar entries, lookup options and tiles from this list instead
+ * of counting to three, so a fourth integration (Kept, later Paperless) breaks none of them.
+ */
+export async function lookupIntegrations(page: Page): Promise<LookupIntegration[]> {
+  const response = await page.request.get(`${MAIN.url}/api/v1/info`);
+  expect(response.ok(), await response.text()).toBe(true);
+  const info = (await response.json()) as { integrations: { name: string; configured: boolean; lookup: boolean }[] };
+  const list = info.integrations
+    .filter((i) => i.configured && i.lookup)
+    .map(({ name }) => {
+      if (!isIntegrationApp(name)) throw new Error(`/api/v1/info lists the integration "${name}", which settings/integrations/apps.ts does not know`);
+      return { name, label: INTEGRATION_NAMES[name] };
+    });
+  // A floor, not an equality: a fourth integration passes, an empty answer cannot make every assertion vacuous.
+  expect(list.length, "the e2e hub offers lookup integrations").toBeGreaterThanOrEqual(3);
+  return list;
 }
 
 /** What `GET /__e2e/page-printer` answers: the fake's address and what it currently reports. */

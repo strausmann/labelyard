@@ -13,12 +13,14 @@ export const knownBaseKey = (app: LookupApp) => `lph.knownBase.${app}`;
 function checkedBase(app: LookupApp, value: string | null | undefined): string | null {
   const href = safeHref(value);
   if (!href) return null;
-  const base = baseUrlOf(app, `${href.replace(/\/+$/, "")}${SAMPLE_PATH[app]}`);
+  const sample = (SAMPLE_PATH as Partial<Record<string, string>>)[app];
+  if (sample === undefined) return null; // an app the build does not know has no deep link shape
+  const base = baseUrlOf(app, `${href.replace(/\/+$/, "")}${sample}`);
   return base && safeHref(base) ? base : null;
 }
 
 /** A deep link of each app, so a stored base can be run through the same reader as a lookup's link. */
-const SAMPLE_PATH: Record<LookupApp, string> = { snipeit: "/hardware/1", grocy: "/product/1", spoolman: "/spool/show/1" };
+const SAMPLE_PATH: Record<LookupApp, string> = { snipeit: "/hardware/1", grocy: "/product/1", spoolman: "/spool/show/1", kept: "/l/1" };
 
 function readStored(app: LookupApp): string | null {
   try {

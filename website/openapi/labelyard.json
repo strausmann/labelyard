@@ -3005,6 +3005,70 @@
         "title": "FacetCount",
         "type": "object"
       },
+      "Fact": {
+        "description": "One labelled fact about an item (an asset's status, a product's stock, a spool's weight).\n\n``value`` is ``None`` when the app has none. ``person`` marks a value that names a person;\nit is dropped before it leaves the hub unless the person-names switch is on.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code, for kind money",
+            "title": "Currency"
+          },
+          "key": {
+            "description": "Stable key of the fact (not translated)",
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "How the value is shown",
+            "enum": [
+              "text",
+              "badge",
+              "date",
+              "money",
+              "quantity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "The fact's name as the app calls it",
+            "title": "Label",
+            "type": "string"
+          },
+          "person": {
+            "default": false,
+            "description": "The value names a person",
+            "title": "Person",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fact's value; null when unknown",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
       "FailingConditionRead": {
         "properties": {
           "index": {
@@ -3996,6 +4060,24 @@
         "title": "IdentityResolve",
         "type": "object"
       },
+      "ImageCachePurge": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed",
+          "failed"
+        ],
+        "title": "ImageCachePurge",
+        "type": "object"
+      },
       "ImportResponse": {
         "properties": {
           "key": {
@@ -4532,11 +4614,19 @@
         "description": "One line to add: a ``lookup``, ``data`` or both (display data when the source is down).\n\nNo ``image`` field in P3 (spec 6.3): an unknown field is refused 422.",
         "properties": {
           "copies": {
-            "default": 1,
-            "maximum": 10,
-            "minimum": 1,
-            "title": "Copies",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Left out: the integration's default for the item, else 1.",
+            "title": "Copies"
           },
           "data": {
             "anyOf": [
@@ -4564,11 +4654,19 @@
             "title": "Idempotency Key"
           },
           "layout": {
-            "additionalProperties": true,
-            "description": "A tagged layout reference, e.g. {\"kind\": \"content_type\", \"content_type\": \"qr_two_lines\"}.",
-            "maxProperties": 8,
-            "title": "Layout",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 8,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A tagged layout reference, e.g. {\"kind\": \"content_type\", \"content_type\": \"qr_two_lines\"}. Left out, the integration's own default for the item applies (Kept: the format of its kind); an integration without one refuses the line with 422.",
+            "title": "Layout"
           },
           "lookup": {
             "anyOf": [
@@ -4582,9 +4680,6 @@
             "default": null
           }
         },
-        "required": [
-          "layout"
-        ],
         "title": "InboxItemIn",
         "type": "object"
       },
@@ -5557,6 +5652,7 @@
                 "type": "null"
               }
             ],
+            "description": "The label's other identifying line. For Kept it is the label's second line (its name is `title`); for the other integrations it is the item's id.",
             "title": "Primary Id"
           },
           "title": {
@@ -5568,6 +5664,7 @@
                 "type": "null"
               }
             ],
+            "description": "The item's name as a person reads it.",
             "title": "Title"
           }
         },
@@ -5723,18 +5820,45 @@
       "InfoIntegration": {
         "description": "Whether an integration is set up. Never carries a URL or a key.",
         "properties": {
+          "asn": {
+            "default": false,
+            "title": "Asn",
+            "type": "boolean"
+          },
           "configured": {
             "title": "Configured",
+            "type": "boolean"
+          },
+          "details": {
+            "default": false,
+            "title": "Details",
+            "type": "boolean"
+          },
+          "label_defaults": {
+            "default": false,
+            "title": "Label Defaults",
+            "type": "boolean"
+          },
+          "lookup": {
+            "default": false,
+            "title": "Lookup",
             "type": "boolean"
           },
           "name": {
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "kept",
+              "paperless"
             ],
             "title": "Name",
             "type": "string"
+          },
+          "search": {
+            "default": false,
+            "title": "Search",
+            "type": "boolean"
           },
           "searchable": {
             "default": false,
@@ -6423,10 +6547,36 @@
             "description": "One line of context from the integration (for a spool: its material)",
             "title": "Detail"
           },
+          "facts": {
+            "description": "Facts that help to recognise the item before printing",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "id": {
             "description": "The identifier the item lookup and the batch print take",
             "title": "Id",
             "type": "string"
+          },
+          "image": {
+            "default": false,
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item is (asset, location, product, ...), if the app has kinds",
+            "title": "Kind"
           },
           "location": {
             "anyOf": [
@@ -6484,7 +6634,8 @@
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "kept"
             ],
             "title": "App",
             "type": "string"
@@ -6539,7 +6690,8 @@
             "enum": [
               "snipeit",
               "grocy",
-              "spoolman"
+              "spoolman",
+              "kept"
             ],
             "title": "App",
             "type": "string"
@@ -17921,7 +18073,7 @@
                 }
               }
             },
-            "description": "`selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "429": {
             "content": {
@@ -19225,7 +19377,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"
@@ -19301,9 +19454,59 @@
         ]
       }
     },
+    "/api/v1/lookup/{app}/image-cache": {
+      "delete": {
+        "description": "Removes every cached picture of one integration (they are fetched again when needed).  Needs admin scope.  Changing the integration's address or token does this on its own; this is for an operator who wants the space or a fresh start.",
+        "operationId": "purge_image_cache_api_v1_lookup__app__image_cache_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman",
+                "kept"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageCachePurge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Unknown integration."
+          },
+          "500": {
+            "description": "Part of the cache could not be removed."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Drop an integration's cached pictures",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
     "/api/v1/lookup/{app}/{entity_id}": {
       "get": {
-        "description": "Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, or ``spoolman`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.",
+        "description": "Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.",
         "operationId": "lookup_api_v1_lookup__app___entity_id__get",
         "parameters": [
           {
@@ -19314,7 +19517,8 @@
               "enum": [
                 "snipeit",
                 "grocy",
-                "spoolman"
+                "spoolman",
+                "kept"
               ],
               "title": "App",
               "type": "string"
@@ -19355,6 +19559,88 @@
           }
         ],
         "summary": "Resolve an integration entity",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/{app}/{entity_id}/image": {
+      "get": {
+        "description": "The item's picture as bytes the hub produced itself (WebP, or PNG when it has transparency or is drawn by the hub), 160 px (`thumb`) or 640 px (`detail`) on the long edge.  The app's address and token never reach the browser.  An item without a picture answers 404 `item_image_not_found` (the UI shows its placeholder); a picture the hub refuses to pass on answers 502 `image_refused`, an app that does not answer 502 `image_upstream_failed`; all with fixed texts.  Needs read scope.",
+        "operationId": "item_image_api_v1_lookup__app___entity_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman",
+                "kept"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Long edge: 160 or 640 px",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": "thumb",
+              "description": "Long edge: 160 or 640 px",
+              "enum": [
+                "thumb",
+                "detail"
+              ],
+              "title": "Size",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/webp": {}
+            },
+            "description": "The picture."
+          },
+          "304": {
+            "description": "The caller's `If-None-Match` is still current."
+          },
+          "404": {
+            "description": "The item has no picture (`item_image_not_found`)."
+          },
+          "422": {
+            "description": "Unknown integration or size."
+          },
+          "502": {
+            "description": "The picture was refused or could not be fetched."
+          },
+          "503": {
+            "description": "The integration is not set up (`integration_not_configured`)."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "The picture of an integration item",
         "tags": [
           "lookup"
         ]
@@ -19600,7 +19886,7 @@
                 }
               }
             },
-            "description": "Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "502": {
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -20231,7 +20517,7 @@
                 }
               }
             },
-            "description": "`conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "429": {
             "description": "`too-many-queued-runs` or `rate_limit_exceeded`, with Retry-After."
@@ -22381,7 +22667,7 @@
                 }
               }
             },
-            "description": "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
+            "description": "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           },
           "502": {
             "description": "Known printer or render errors: `integration-lookup-failed`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
@@ -26562,7 +26848,7 @@
                 }
               }
             },
-            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "429": {
             "description": "Above the per-key rate limit, with Retry-After."
@@ -26790,7 +27076,7 @@
                 }
               }
             },
-            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "429": {
             "description": "Above the per-key rate limit, with Retry-After."

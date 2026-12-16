@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Final
 
 import httpx
@@ -89,6 +89,20 @@ async def read_json_bounded(response: httpx.Response) -> Any:
     that is not JSON (the lookup service maps both to ``integration_lookup_failed``).
     """
     return json.loads(await _read_bounded(response))
+
+
+ImagePurge = Callable[[str], Awaitable[object]]
+_image_purge: ImagePurge | None = None
+
+
+def bind_image_purge(purge: ImagePurge | None) -> ImagePurge | None:
+    """Call ``purge(integration_name)`` when an integration's address or token changed.
+
+    Bound at startup to the image cache (ADR 0078); returns the one it replaces.
+    """
+    global _image_purge
+    previous, _image_purge = _image_purge, purge
+    return previous
 
 
 class _ClientSlot:
@@ -215,6 +229,33 @@ class StoreBoundPlugin:
         prefix = f"integrations.{self.name}."
         if any(k.startswith(prefix) for k in keys):
             self._refresh()
+            self._schedule_image_purge(keys)
+
+    def _schedule_image_purge(self, keys: set[str]) -> None:
+        """A changed address or token: drop this integration's cached pictures, off this call.
+
+        The settings callback is synchronous, so the purge is scheduled on the running loop
+        and not awaited here. Entries stored under the old address or credential are already
+        unreachable (the cache is keyed to both); this only reclaims their space.
+        """
+        credential = {self._key("url")}
+        if self.secret_suffix:
+            credential.add(self._key(self.secret_suffix))
+        purge = _image_purge
+        if purge is None or not credential & keys:
+            return
+        try:
+            task = asyncio.get_running_loop().create_task(self._purge_images(purge))
+        except RuntimeError:  # no running loop (a sync caller): the unreachable entries wait
+            return
+        self._closing.add(task)
+        task.add_done_callback(self._closing.discard)
+
+    async def _purge_images(self, purge: ImagePurge) -> None:
+        try:
+            await purge(self.name)
+        except Exception:
+            _log.warning("%s: the image cache could not be purged", self.name)
 
     async def reconfigure(self) -> None:
         """Re-read the store and recreate the HTTP client from the current values."""

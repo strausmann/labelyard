@@ -3,7 +3,7 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, pagePrinterControl, signInWith, test } from "./fixtures";
 
@@ -66,18 +66,51 @@ async function writeGrocyDefault(page: Page, before: { decision: unknown }): Pro
 /** The radio of a segmented control is visually hidden: a person presses its segment (the label around it). */
 const printNow = (scope: Locator) => scope.locator("label", { has: scope.page().getByRole("radio", { name: "Print now", exact: true }) }).click();
 
+/**
+ * Puts the shared hub state this file changes back, through the API only (never through the page): a test that
+ * runs into its timeout cannot run its own `finally` (the page is gone), and what it left behind (the Grocy label
+ * webhook on, its default decision, the display name, printers it created) would reach every later spec. Runs from
+ * `afterAll`, so it also runs after a timeout; each step is checked, a restore that fails fails the file.
+ */
+async function restoreSharedState(request: APIRequestContext, initial: { grocyDefault: unknown; displayName: unknown }): Promise<void> {
+  const session = (await (await request.get("/api/v1/auth/session")).json()) as { csrf_token: string };
+  const headers = { "X-CSRF-Token": session.csrf_token };
+  const put = async (path: string, data: unknown) => {
+    const response = await request.put(path, { headers, data });
+    expect(response.status(), `restoring ${path}`).toBe(200);
+  };
+  await put("/api/v1/settings", { values: { ...GROCY_LABEL_DEFAULTS, "general.display_name": initial.displayName } });
+  const rules = (await (await request.get("/api/v1/print-rules")).json()) as { integrations: { integration: string; version: number }[] };
+  const version = rules.integrations.find((i) => i.integration === "grocy")!.version;
+  await put("/api/v1/print-rules/grocy/default", { version, decision: initial.grocyDefault });
+  // Printers a test created are switched off again (409: already off; there is no delete route).
+  const printers = (await (await request.get("/api/v1/admin/printers")).json()) as { slug: string }[];
+  for (const { slug } of printers.filter((p) => /^(second-page|snmp-pt)-/.test(p.slug))) {
+    const response = await request.post(`/api/v1/admin/printers/${slug}/disable`, { headers });
+    expect([200, 404, 409], `switching ${slug} off`).toContain(response.status());
+  }
+}
+
 // One sign-in for the whole file: the hub limits sign-ins per minute, and every
 // test of every file that signs in counts against the same limit.
 test.describe.serial("settings", () => {
   let page: Page;
+  let initial: { grocyDefault: unknown; displayName: unknown } | undefined;
   test.beforeAll(async ({ browser }) => {
     page = await (await browser.newContext({ baseURL: MAIN.url })).newPage();
     await page.goto("/");
     await signInWith(page, mainKey());
     await expect(page.getByRole("navigation", { name: /^(Main|Tabs)$/ }).first()).toBeVisible();
+    const settings = (await (await page.request.get("/api/v1/settings")).json()) as { key: string; value: unknown }[];
+    initial = { grocyDefault: (await readGrocyDefault(page)).decision, displayName: settings.find((x) => x.key === "general.display_name")!.value };
   });
   test.afterAll(async () => {
-    await page.context().close();
+    try {
+      // `initial` is unset when beforeAll failed before it read the state: nothing was changed, nothing to restore.
+      if (initial !== undefined) await restoreSharedState(page.context().request, initial);
+    } finally {
+      await page.context().close();
+    }
   });
 
   test("locked env value cannot be edited", async () => {

@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import { inboxLine, inboxRead, mockApi, respond } from "../test-api";
-import { INBOX_KEY, useInbox, useInboxMutations } from "./api";
+import type { LookupApp } from "../lookup/cart";
+import { INBOX_KEY, lineToCartItem, useInbox, useInboxMutations } from "./api";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
@@ -118,5 +119,18 @@ describe("idempotency keys outside a secure context", () => {
     const keys = calls.filter((c) => c.method === "POST").map((c) => (JSON.parse(c.body ?? "{}") as { items: { idempotency_key: string }[] }).items[0]?.idempotency_key);
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(keys[0]).not.toBe(keys[1]);
+  });
+});
+
+describe("lineToCartItem", () => {
+  const isApp = (value: string): value is LookupApp => value === "grocy" || (value as string) === "kept";
+
+  it("takes the apps the guard names, as /info lists them", () => {
+    expect(lineToCartItem(inboxLine("7", { source_app: "grocy" }), isApp)?.app).toBe("grocy");
+    expect(lineToCartItem(inboxLine("8", { source_app: "kept" }), isApp)?.app).toBe("kept");
+  });
+
+  it("drops a line of an app the guard does not name", () => {
+    expect(lineToCartItem(inboxLine("9", { source_app: "paperless" }), isApp)).toBeNull();
   });
 });

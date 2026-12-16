@@ -108,6 +108,65 @@ def _grocy_label() -> list[SettingDef]:
     return defs
 
 
+KEPT_LABEL_KINDS: tuple[str, ...] = ("container", "place", "thing")
+KEPT_LABEL_COPIES_RANGE: tuple[int, int] = (1, 10)
+"""The copies of one Kept print: the print options' own bounds (``PrintOptions.copies``)."""
+KEPT_LABEL_MEDIUM = "QL 62 mm continuous"
+"""The roll the Kept label formats were agreed and tested on (#173)."""
+KEPT_LABEL_CONTENT_TYPES: tuple[str, ...] = (
+    "qr_only",
+    "qr_one_line",
+    "qr_two_lines",
+    "qr_three_lines",
+)
+"""The content types a Kept label may use: its own list, so a change to the Grocy one (a
+different set of types) never changes Kept's choices."""
+KEPT_LABEL_PRESETS: tuple[str, ...] = ("compact", "small_qr", "standard")
+KEPT_LABEL_ORIENTATIONS: tuple[str, ...] = ("across", "along")
+
+
+def kept_label_key(kind: str, field: str) -> str:
+    return f"integrations.kept.label.{kind}.{field}"
+
+
+def _kept_label() -> list[SettingDef]:
+    """1.9.0 P4 (#173): the default print format of each kind of Kept item.
+
+    One rule on the server, no copy in the client: the lookup answers it as
+    ``extra["label_defaults"]``. A container prints two copies (one for each side of the box),
+    a place and a thing one.
+    """
+    defs: list[SettingDef] = []
+    for kind in KEPT_LABEL_KINDS:
+        defs += [
+            SettingDef(
+                kept_label_key(kind, "content_type"),
+                "enum",
+                "qr_three_lines",
+                None,
+                choices=KEPT_LABEL_CONTENT_TYPES,
+            ),
+            SettingDef(
+                kept_label_key(kind, "layout_preset"),
+                "enum",
+                "compact",
+                None,
+                choices=KEPT_LABEL_PRESETS,
+            ),
+            SettingDef(
+                kept_label_key(kind, "orientation"),
+                "enum",
+                "across",
+                None,
+                choices=KEPT_LABEL_ORIENTATIONS,
+            ),
+            SettingDef(
+                kept_label_key(kind, "copies"), "int", 2 if kind == "container" else 1, None
+            ),
+        ]
+    return defs
+
+
 SPOOLMAN_LABEL_KEY_SETTINGS: tuple[tuple[str, str], ...] = (
     ("integrations.spoolman.label.nozzle_field", "nozzle_temperature"),
     ("integrations.spoolman.label.pressure_advance_field", "flowdynamics"),
@@ -211,6 +270,11 @@ INBOX_INT_RANGES: dict[str, tuple[int, int]] = {
     "inbox.idempotency_days": (1, 90),
     "inbox.max_image_mib": (1, 1024),
 }
+IMAGE_INT_RANGES: dict[str, tuple[int, int]] = {
+    "images.cache_budget_mib": (1, 102_400),
+    "images.cache_ttl_days": (1, 365),
+    "images.cache_share_percent": (10, 100),
+}
 INBOX_EXPIRY_KEY = "inbox.expiry_days"
 INBOX_WARNING_KEY = "inbox.expiry_warning_days"
 
@@ -230,6 +294,16 @@ def _inbox() -> list[SettingDef]:
     return defs
 
 
+def _images() -> list[SettingDef]:
+    """ADR 0078: the picture cache's budget, time to live and per-integration share."""
+    defaults = {
+        "images.cache_budget_mib": 200,
+        "images.cache_ttl_days": 7,
+        "images.cache_share_percent": 50,
+    }
+    return [SettingDef(key, "int", default, None) for key, default in defaults.items()]
+
+
 _DEFS: list[SettingDef] = [
     SettingDef("general.display_name", "str", "Labelyard", None),
     SettingDef("general.language", "enum", "en", None, choices=("en", "de")),
@@ -246,6 +320,8 @@ _DEFS: list[SettingDef] = [
     ),
     *_spoolman_auth(),
     *_spoolman_label(),
+    *_integration("kept", secrets=(("token", "kept_token"),), web=True),
+    *_kept_label(),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(
@@ -265,6 +341,7 @@ _DEFS: list[SettingDef] = [
     SettingDef("sheets.max_active_per_type", "int", DEFAULT_MAX_ACTIVE_PER_TYPE, None),
     # 1.9.0 P3 (spec 6.4): the server-side print inbox. No environment variables.
     *_inbox(),
+    *_images(),
 ]
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}
@@ -272,7 +349,7 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}
 # Settings that are always locked, whatever the environment says (the field is required).
 ALWAYS_LOCKED: frozenset[str] = frozenset({"general.public_url"})
 
-INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "paperless")
+INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "kept", "paperless")
 
 
 def integration_url_key(name: str) -> str:

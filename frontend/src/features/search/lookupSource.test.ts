@@ -14,12 +14,25 @@ const withIntegrations = (integrations: InfoData["integrations"]) => {
   return { queryClient };
 };
 const all = (snipeit: boolean, grocy: boolean, spoolman: boolean): InfoData["integrations"] => [
-  { name: "snipeit", configured: snipeit, searchable: false },
-  { name: "grocy", configured: grocy, searchable: false },
-  { name: "spoolman", configured: spoolman, searchable: false },
+  { name: "snipeit", configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy", configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman", configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 
 describe("lookup search source", () => {
+  it("offers one lookup per configured integration that can look an item up, as /info says", async () => {
+    await initI18n("en");
+    // Paperless is set up but has no item pages (`lookup` false): it is never offered.
+    const integrations: InfoData["integrations"] = [
+      ...INFO.integrations,
+      { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false },
+    ];
+    const results = await lookupSource.search("HH-1", withIntegrations(integrations));
+    const expected = integrations.filter((i) => i.configured && i.lookup).map((i) => i.name);
+    expect(expected.length).toBeGreaterThanOrEqual(3);
+    expect(results.map((r) => r.href)).toEqual(expected.map((name) => `/lookup/${name}/HH-1`));
+  });
+
   it("offers a lookup in each configured integration, in navigation order", async () => {
     await initI18n("en");
     const results = await lookupSource.search("HH-AK0042", withIntegrations(all(true, true, false)));

@@ -3,8 +3,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { LayoutOptions } from "../layout/ql";
-import { isSpoolLabel, useContentTypeLabel } from "./apps";
-import { useLookup, usePreviewImage, type LookupResult } from "./api";
+import { DEFAULT_CONTENT_TYPE, isSpoolLabel, useContentTypeLabel } from "./apps";
+import { labelDefaultsOf, useLookup, usePreviewImage, type LookupResult } from "./api";
 import type { CartItem, ContentType } from "./cart";
 import { LabelPreview } from "./LabelPreview";
 
@@ -12,20 +12,22 @@ import { LabelPreview } from "./LabelPreview";
  * One label as the layout will print it, drawn by the hub from a fresh lookup (the cart, the spool list). The print looks
  * the item up again, so this is a close picture.
  */
-export function ItemPreview({ item, tapeMm, layout }: { item: Pick<CartItem, "app" | "id" | "name" | "content_type">; tapeMm: number; layout: LayoutOptions | undefined }) {
+export function ItemPreview({ item, tapeMm, layout }: { item: Pick<CartItem, "app" | "id" | "name"> & { content_type?: ContentType }; tapeMm: number; layout: LayoutOptions | undefined }) {
   const { t } = useLingui();
   const contentTypeLabel = useContentTypeLabel();
   const lookup = useLookup(item.app, item.id);
   const name = item.name;
-  const kind = contentTypeLabel(item.content_type);
+  // No layout given: the one the hub's lookup names for the item (Kept), else the generic start.
+  const contentType: ContentType = item.content_type ?? (lookup.data ? labelDefaultsOf(lookup.data)?.contentType : undefined) ?? DEFAULT_CONTENT_TYPE;
+  const kind = contentTypeLabel(contentType);
   return (
     <section aria-label={t`Preview of ${name}`} className="flex flex-col gap-2">
       {lookup.data ? (
         <PreviewImage
           item={lookup.data}
-          contentType={item.content_type}
+          contentType={contentType}
           tapeMm={tapeMm}
-          layout={isSpoolLabel(item.content_type) ? undefined : layout}
+          layout={isSpoolLabel(contentType) ? undefined : layout}
         />
       ) : (
         <p role={lookup.isError ? undefined : "status"} className="text-ink-2">

@@ -8,7 +8,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { INFO_KEY } from "../../app/session";
 import { initI18n } from "../../i18n";
+import { INFO } from "../../test-utils";
 import { inboxLine } from "../test-api";
 import { InboxLineView, type InboxLineViewProps } from "./InboxLine";
 
@@ -34,6 +36,7 @@ async function renderLine(over: Partial<InboxLineViewProps> = {}, line = inboxLi
   const item = createRoute({ getParentRoute: () => root, path: "/lookup/$app/$id", component: () => null });
   const router = createRouter({ routeTree: root.addChildren([item]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient();
+  client.setQueryData(INFO_KEY, INFO); // the app names come from the lookup capabilities of /info
   render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>

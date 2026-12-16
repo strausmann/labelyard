@@ -25,6 +25,8 @@ from typing import Any
 
 import httpx
 
+from app.images.encode import SIZES
+from app.images.source import Generated, ImageSource
 from app.integrations.base import SearchHits
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.integrations.spoolman.auth import spoolman_auth_from_store
@@ -33,6 +35,7 @@ from app.integrations.spoolman.swatch import (
     SwatchKeys,
     build_swatch,
     color_hexes,
+    swatch_png,
 )
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import LookupHit
@@ -236,8 +239,8 @@ class SpoolmanPlugin(StoreBoundPlugin):
 
         return await super()._get(path, merged)
 
-    async def lookup(self, spool_id: str) -> LabelData:
-        """Return LabelData for `spool_id`, or raise SpoolmanNotFoundError."""
+    async def _read_spool(self, spool_id: str) -> tuple[dict[str, Any], str]:
+        """The spool's payload and the base address the request used; not found raises."""
         self._require_configured()
         if not _SPOOL_ID.fullmatch(spool_id):
             raise SpoolmanNotFoundError(f"Spool {spool_id!r} not found")
@@ -255,7 +258,27 @@ class SpoolmanPlugin(StoreBoundPlugin):
         payload = await read_json_bounded(response)
         if not isinstance(payload, dict):
             raise ValueError(f"Spoolman response for {spool_id!r} is not an object")
+        return payload, base
+
+    async def lookup(self, spool_id: str) -> LabelData:
+        """Return LabelData for `spool_id`, or raise SpoolmanNotFoundError."""
+        payload, base = await self._read_spool(spool_id)
         return self._payload_to_label(payload, spool_id, base)
+
+    async def image(self, spool_id: str) -> ImageSource | None:
+        """The spool's picture: a swatch the hub draws from the filament's (first) colour.
+
+        There is nothing to fetch (no ``image_target``), so the image service serves it as
+        drawn. A spool whose filament has no usable colour has no picture.
+        """
+        payload, _base = await self._read_spool(spool_id)
+        filament = payload.get("filament")
+        codes = color_hexes(filament) if isinstance(filament, Mapping) else ()
+        if not codes:
+            return None
+        return Generated(
+            swatch_png(codes[0], SIZES["thumb"]), detail_png=swatch_png(codes[0], SIZES["detail"])
+        )
 
     def _payload_to_label(
         self, payload: dict[str, Any], spool_id: str, base: str | None = None
