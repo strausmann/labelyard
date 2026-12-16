@@ -27,7 +27,21 @@ function TextBox({ text, label }: { text: string; label: string }) {
   );
 }
 
-const payloadText = (payload: unknown): string => (typeof payload === "string" ? payload : (JSON.stringify(payload, null, 2) ?? ""));
+/**
+ * Control, bidirectional and invisible characters of a stored payload, which the log keeps as the sender wrote it. `JSON.stringify`
+ * escapes the C0 controls but not the C1 controls, the bidi marks (U+202A to U+202E, U+2066 to U+2069), zero-width and formatting
+ * characters, the byte order mark or the tag characters: one of them could reorder what the operator reads.
+ */
+// eslint-disable-next-line no-control-regex -- the characters to find are the point
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+
+/** Each hidden character as its `\uXXXX` escape (a character above the BMP as its surrogate pair), so the box shows text only. */
+export const visible = (text: string): string =>
+  text.replace(HIDDEN, (ch) =>
+    Array.from({ length: ch.length }, (_, i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
+  );
+
+export const payloadText = (payload: unknown): string => visible(typeof payload === "string" ? payload : (JSON.stringify(payload, null, 2) ?? ""));
 
 /** The hub's answer is stored as the text it sent; JSON is laid out, anything else shown as it is. */
 function answerText(body: string): string {

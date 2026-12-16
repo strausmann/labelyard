@@ -18,7 +18,7 @@ const NAME_MAX = 512;
 
 /** Markup and a script call, repeated up to the longest name the schema accepts (512 characters). */
 const hostileName = (() => {
-  const unit = `<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>{{7*7}} `;
+  const unit = `<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>{{7*7}}\u202e\u0007 `;
   return unit.repeat(10).slice(0, NAME_MAX);
 })();
 
@@ -29,7 +29,7 @@ test.describe("Kept label webhook, signed by the Node sender (#489)", () => {
     await clearInbox(request);
   });
 
-  test("a hostile name shows as text in the cart and in the call log", async ({ signedInPage: page, request }) => {
+  test("a hostile name shows as text in the cart and in the call log", async ({ signedInPage: page, request }, testInfo) => {
     const set = await request.put(`${MAIN.url}${BASE}/secret`, { headers: keyHeader(), data: { secret: SECRET } });
     expect(set.ok(), await set.text()).toBe(true);
     const on = await request.put(`${MAIN.url}${BASE}`, { headers: keyHeader(), data: { enabled: true } });
@@ -37,7 +37,7 @@ test.describe("Kept label webhook, signed by the Node sender (#489)", () => {
     await clearInbox(request);
 
     const payload = { event: "label.print", kind: "place", short_code: "P2D2QX", name: hostileName, path: ["Home", "Shelf"], copies: 1, test: false };
-    const sent = await postDelivery(HOOK, bodyOf(payload), SECRET, { delivery: "pw-hostile-1" });
+    const sent = await postDelivery(HOOK, bodyOf(payload), SECRET, { delivery: `pw-hostile-${testInfo.retry}-${Date.now()}` });
     expect(sent.status, await sent.text()).toBe(202);
 
     const dialogs: string[] = [];
@@ -45,23 +45,33 @@ test.describe("Kept label webhook, signed by the Node sender (#489)", () => {
       dialogs.push(d.message());
       void d.dismiss();
     });
-    for (const [path, list] of [
-      ["/inbox", null],
-      ["/settings/integrations/kept/webhook", "Last calls"],
-    ] as const) {
-      await page.goto(path);
-      if (list) await expect(page.getByRole("list", { name: list }).getByRole("listitem").first()).toBeVisible();
-      else {
-        // The cart shows the name cut short, and the markup in it as plain text that can be found by its characters.
-        const shown = page.getByRole("link", { name: /^<img src=x onerror=/ });
-        await expect(shown).toBeVisible();
-        expect((await shown.innerText()).length).toBeLessThan(100);
-      }
-      // Nothing was made from it: no image element with that source, no script element in the page body, no call, no dialog.
+    const inert = async () => {
+      // Nothing was made from the name: no image element with that source, no script element in the page body, no call, no dialog.
       await expect(page.locator("img[src='x']")).toHaveCount(0);
       expect(await page.evaluate(() => document.body.querySelectorAll("script").length)).toBe(0);
       expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
       expect(dialogs).toEqual([]);
-    }
+    };
+
+    // The cart shows the name cut short, and the markup in it as plain text that can be found by its characters.
+    await page.goto("/inbox");
+    const shown = page.getByRole("link", { name: /^<img src=x onerror=/ });
+    await expect(shown).toBeVisible();
+    expect((await shown.innerText()).length).toBeLessThan(100);
+    await inert();
+
+    // The call log shows the payload as the sender wrote it: the markup as text, the bidi and control characters as \uXXXX text.
+    const listed = await request.get(`${MAIN.url}/api/v1/admin/webhook-calls?integration=kept&outcome=parked`, { headers: keyHeader() });
+    expect(listed.ok(), await listed.text()).toBe(true);
+    const call = ((await listed.json()) as { id: string }[])[0];
+    expect(call).toBeDefined();
+    await page.goto(`/settings/webhook-log/${call!.id}`);
+    const box = page.getByLabel("Payload");
+    await expect(box).toBeVisible();
+    const text = (await box.textContent()) ?? "";
+    expect(text).toContain('<img src=x onerror=\\"window.__pwned=1\\">');
+    expect(text).toContain("\\u202e\\u0007");
+    expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
+    await inert();
   });
 });

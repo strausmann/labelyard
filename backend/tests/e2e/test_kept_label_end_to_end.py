@@ -12,6 +12,7 @@ as a child process). Every name, code and secret is invented.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shutil
 import subprocess
@@ -34,6 +35,7 @@ from tests.helpers.kept_rig import (
     KEPT_SECRET,
     KEPT_URL,
     KeptRig,
+    _cells,
     _page_polls_at_once,
     _tape_backend,
     kept_rig,
@@ -46,6 +48,7 @@ pytestmark = pytest.mark.asyncio
 
 __all__ = ["_page_polls_at_once", "_tape_backend"]
 
+NODE_MIN = (22, 18)  # type stripping is on by default from here
 NODE_SENDER = Path(__file__).resolve().parents[3] / "frontend" / "e2e" / "helpers" / "keptSender.ts"
 WEB = {"integrations.kept.web_url": "https://kept.example.invalid"}
 L3 = {"kind": "content_type", "content_type": "qr_three_lines"}
@@ -118,6 +121,25 @@ async def lines() -> list[InboxItem]:
         return list(rows.scalars())
 
 
+def require_node() -> None:
+    """Node 22.18 or newer runs the TypeScript sender unbuilt. Locally a missing or old Node skips
+    the test; under CI (``CI`` is set, where the job installs Node from ``frontend/.nvmrc``) it
+    fails, so the agreement gate cannot go quiet."""
+    problem = ""
+    found = shutil.which("node")
+    if found is None:
+        problem = "node is not installed"
+    else:
+        out = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=30)
+        match = re.match(r"v(\d+)\.(\d+)", out.stdout)
+        if match is None or (int(match[1]), int(match[2])) < NODE_MIN:
+            problem = f"node {out.stdout.strip()!r} is older than {NODE_MIN[0]}.{NODE_MIN[1]}"
+    if problem:
+        if os.environ.get("CI"):
+            pytest.fail(problem)
+        pytest.skip(problem)
+
+
 def node_sign(raw: bytes, secret: str, t: int) -> str:
     """The header value the Node sender computes for the exact ``raw`` bytes."""
     done = subprocess.run(
@@ -135,8 +157,9 @@ async def admin_headers() -> dict[str, str]:
 
 
 async def second_device(rig: KeptRig) -> httpx.AsyncClient:
-    """A second client of the same hub: its own connection, nothing shared with ``rig.client``."""
-    return httpx.AsyncClient(transport=ASGITransport(app=rig.page.clock), base_url="http://other")
+    """A second client of the same app: its own connection; app, database and key are shared."""
+    transport = ASGITransport(app=rig.app)
+    return httpx.AsyncClient(transport=transport, base_url="http://other")
 
 
 # --- the happy paths --------------------------------------------------------------------------
@@ -194,10 +217,15 @@ async def test_three_container_deliveries_then_one_sheet_run_from_the_cart(_tape
         )
         assert printed.status_code == 202, printed.text
 
-        async def done() -> bool:
-            return len(await jobs()) >= 1 and all(j.state == "done" for j in await jobs())
+        async def settled() -> bool:
+            used = [c for _code, c in await _cells() if c.state == "used"]
+            emptied = (await rig.client.get("/api/v1/inbox", headers=headers)).json()["items"]
+            return len(used) == 3 and emptied == []
 
-        await until(done)
+        await until(settled)
+        cells = [c for _code, c in await _cells() if c.state == "used"]
+        assert sorted(c.purpose or "" for c in cells) == sorted(names)
+        assert len(await jobs()) == 1  # one sheet run, one job, three cells
         assert rig.page.print_jobs() == 1  # one page for the three cells
 
 
@@ -213,7 +241,9 @@ async def test_rotation_keeps_the_old_secret_valid_for_an_hour_then_refuses_it(
         secrets = rig.app.state.kept_webhook_secrets
         start = time.time()
         clock = {"now": start}
-        secrets._clock = lambda: clock["now"]  # the injectable clock: no sleeping an hour
+        # ``_clock`` is the private seam of ``KeptWebhookSecrets(store, clock=time.time)``: main.py
+        # builds the object without a parameter, so the test replaces the attribute (no sleeping).
+        secrets._clock = lambda: clock["now"]
         async with _factory()() as s:
             await secrets.rotate(s, new_secret)
         before = await rig.send(body(), t=fresh_t(), delivery="d-old-1", secret=KEPT_SECRET)
@@ -305,8 +335,8 @@ def only_bounded_text(
 
 async def test_hostile_text_is_inert(_tape_backend) -> None:
     # Spec 8.1 bounds ``name`` to 512: 10 000 characters are REFUSED (422 kept_label_invalid) and
-    # nothing is stored.
-    # The "reaches every surface" half therefore uses the longest name the schema allows.
+    # nothing is stored. The "reaches every surface" half therefore uses the longest name the
+    # schema allows.
     longest = (HOSTILE * 20)[:NAME_MAX]
     assert len(longest) == NAME_MAX
     async with kept_rig(_tape_backend, settings=WEB) as rig:
@@ -324,41 +354,50 @@ async def test_hostile_text_is_inert(_tape_backend) -> None:
         assert (parked.status_code, printed.status_code) == (202, 202), (parked.text, printed.text)
         headers = await admin_headers()
 
-        # the cart
+        # the cart: markup stays text, controls are gone, the name is bounded
         cart = (await rig.client.get("/api/v1/inbox", headers=headers)).json()
         only_bounded_text(cart)
-        assert "\x00" not in str(cart) and "<script>" in str(
-            cart
-        )  # markup stays text, controls are gone
+        assert "<script>" in str(cart)
         # the label that went to the printer
         (job,) = await jobs()
         only_bounded_text(job.payload["label_data"])
-        # the call log view, list and detail
+        assert "<script>" in str(job.payload["label_data"])
+
+        # the call log: the list, the details; exactly one refused call, which kept no payload
         listed = await rig.client.get(
             "/api/v1/admin/webhook-calls", params={"integration": "kept"}, headers=headers
         )
         only_bounded_text(listed.json())
+        details = {}
         for call in listed.json():
-            detail = await rig.client.get(
-                f"/api/v1/admin/webhook-calls/{call['id']}", headers=headers
-            )
-            if call["outcome"] == "rejected":
-                assert (
-                    detail.json()["payload"] is None
-                )  # the refused 10 000 character name is not kept
-            # The log keeps the sender's projected text as it came (bounded, not sanitised).
-            only_bounded_text(detail.json(), where="call-log", limit=NAME_MAX, controls=False)
-        # the call log row of the refused huge delivery holds no 10 000 character text
-        assert all(len(str(call)) < 5_000 for call in listed.json())
-        # the tester
-        for sample in (detail.json()["payload"],):
-            tested = await rig.client.post(
-                "/api/v1/print-rules/test",
-                json={"integration": "kept", "payload": sample},
-                headers=headers,
-            )
-            assert tested.status_code == 200, tested.text
-            only_bounded_text(tested.json())
+            got = await rig.client.get(f"/api/v1/admin/webhook-calls/{call['id']}", headers=headers)
+            assert got.status_code == 200, got.text
+            details[call["id"]] = (call, got.json())
+        rejected = [d for c, d in details.values() if c["outcome"] == "rejected"]
+        assert len(rejected) == 1
+        assert rejected[0]["payload"] is None  # the refused 10 000 character name is not kept
+        # The log keeps the sender's projected text as it came, so its bound is the raw one
+        # (4 x the cleaned limit, spec 8.1), not 512; the viewer escapes what it holds.
+        for _call, got in details.values():
+            only_bounded_text(got, limit=4 * NAME_MAX, where="call-log", controls=False)
+
+        # the tester, run on the sample the call log holds of the parked delivery
+        sample = next(
+            d["payload"]
+            for c, d in details.values()
+            if c["outcome"] == "parked" and d["payload"] is not None
+        )
+        assert sample["name"] and "<script>" in sample["name"]
+        tested = await rig.client.post(
+            "/api/v1/print-rules/test",
+            json={"integration": "kept", "payload": sample},
+            headers=headers,
+        )
+        assert tested.status_code == 200, tested.text
+        only_bounded_text(tested.json())
+        assert tested.json()["label"] is not None
+        assert "<script>" in str(tested.json()["label"])
+        # an unreadable (10 000 character) sample gives no label and no echo
         tested = await rig.client.post(
             "/api/v1/print-rules/test",
             json={
@@ -373,15 +412,46 @@ async def test_hostile_text_is_inert(_tape_backend) -> None:
             headers=headers,
         )
         assert tested.status_code == 200, tested.text
-        assert tested.json()["label"] is None  # unreadable: no label, no echo of the long text
+        assert tested.json()["label"] is None
         assert "A" * 600 not in tested.text
+
+
+async def test_the_call_log_keeps_the_raw_name_up_to_four_times_the_limit(_tape_backend) -> None:
+    """2048 characters (4 x 512) that clean to ``ok`` are accepted, 2049 are refused (spec 8.1)."""
+    async with kept_rig(_tape_backend, settings=WEB) as rig:
+        await set_rules(INBOX)
+        fits = "\x00\x07\x1b\u202e" * 511 + "\x00\x07" + "ok"
+        assert len(fits) == 4 * NAME_MAX
+        over = fits + "\x00"
+        ok = await rig.send(
+            body("place", name=fits, short_code="P2D2QX"), t=fresh_t(), delivery="d-fits"
+        )
+        refused = await rig.send(
+            body("place", name=over, short_code="P3D2QX"), t=fresh_t(), delivery="d-over"
+        )
+        headers = await admin_headers()
+        cart = (await rig.client.get("/api/v1/inbox", headers=headers)).json()["items"]
+        listed = (
+            await rig.client.get(
+                "/api/v1/admin/webhook-calls", params={"outcome": "parked"}, headers=headers
+            )
+        ).json()
+        got = await rig.client.get(
+            f"/api/v1/admin/webhook-calls/{listed[0]['id']}", headers=headers
+        )
+    assert (ok.status_code, refused.status_code) == (202, 422), (ok.text, refused.text)
+    assert refused.json()["detail"]["error_code"] == "kept_label_invalid"
+    assert [line["title"] for line in cart] == ["ok"]  # the cart holds the cleaned name
+    stored = got.json()["payload"]["name"]
+    assert len(stored) == 4 * NAME_MAX  # the log holds it as sent, at the raw bound
+    assert CONTROLS.search(stored) is not None
 
 
 # --- the two senders agree --------------------------------------------------------------------
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 async def test_the_node_and_python_senders_agree(_tape_backend) -> None:
+    require_node()
     secret = KEPT_SECRET
     t = 1_765_000_000
     # Spacing and an escaped non-ASCII character: a signer that re-serialises signs other bytes.
