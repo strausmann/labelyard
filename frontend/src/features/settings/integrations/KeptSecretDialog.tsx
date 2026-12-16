@@ -22,7 +22,8 @@ type Phase =
   | { kind: "error" }
   | { kind: "closed" };
 
-const FOOTER = "sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface px-6 py-3";
+// -bottom-6 puts the stuck footer flush with the dialog edge (a sticky offset of 0 stops at the padding line, 24 px above it); pb-9 keeps its buttons where they were.
+const FOOTER = "sticky -bottom-6 z-10 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface px-6 pt-3 pb-9";
 const LINK_BUTTON =
   "press inline-flex min-h-11 items-center justify-center rounded-r2 px-3 text-small font-bold text-link underline underline-offset-2 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 

@@ -156,6 +156,16 @@ test.describe("Kept label webhook tab (#489)", () => {
     // Scrolled to the end of the dialog, the buttons are still in sight.
     await dialog.getByRole("button", { name: "Close without copying" }).scrollIntoViewIfNeeded();
     expect(await inside(done)).toBe(true);
+    // The footer sits flush with the bottom edge of the dialog: no strip below it where the scrolled content shows through.
+    const gap = async () => {
+      const footer = (await done.locator("xpath=..").boundingBox())!;
+      const modal = (await dialog.locator("xpath=..").boundingBox())!;
+      return modal.y + modal.height - (footer.y + footer.height);
+    };
+    for (const top of [0, 80, 100000]) {
+      await dialog.locator("xpath=..").evaluate((el, y) => (el.scrollTop = y), top);
+      expect(Math.abs((await gap()) - 1), `scrolled to ${top}`).toBeLessThanOrEqual(1);
+    }
     await shoot(page, "dialog-keyboard", [[390, 500]]);
     await dialog.getByRole("button", { name: "Close without copying" }).click();
     await expect(dialog).toHaveCount(0);
