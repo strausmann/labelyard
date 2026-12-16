@@ -247,9 +247,10 @@ Like the Grocy label webhook, the receiver builds the label from the payload and
 
 ADR 0033: printed QR payloads are computed by the server, and Kept is an app whose code **is** its web address (`WEB_ADDRESS_ONLY_APPS`). The code is `<integrations.kept.web_url>/l/<short_code>`, built by `stored_code_link("kept", <short code>, settings)` (the function the inbox uses for stored lines); **the payload's `label_url` is never read.** Without a web address:
 
-- a **parked** line is stored without a code (a snapshot never holds one) and the code is built at print time from the address as it is then, as for every stored Kept line;
+- a **parked** line is stored **without a code whether or not an address is set**: the webhook strips `qr_payload` from the snapshot, and the code is built at print time from the address as it is then (`stored_code_link`), as for every stored Kept line, so a stale link cannot survive an address change;
 - a **print-now on a roll or tape printer** with a QR content type answers `422 web_address_required` (the fixed text of a print of the item), as `printable_label(..., needs_qr=has_qr(content_type))` does;
 - a **print-now on a page printer** is accepted and the sheet print applies the **same deferred check** as the sheet routes: the item carries the hint `ItemHint(source_app="kept")`, `resolve_items` refuses it with `web_address_required` only when the sheet it lands on draws a QR code (`allow_qr`), and a sheet type without QR prints the label as text; a refusal fails the deferred job with that code;
+- the check runs in the executor's **prepare stage, before the delivery is reserved**, so a refused fresh delivery stores nothing, and the route maps the refusal through the same fixed `422 web_address_required` the lookup and print routes answer (no unmapped error, no 500);
 - **Test webhook** is unaffected (it prints and parks nothing).
 
 Rejected: using the payload's `label_url` as a fallback (`qr_payload_for` would drop it as not under the web address anyway, and a sender-chosen address must never reach a printed QR).
