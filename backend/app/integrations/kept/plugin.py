@@ -124,14 +124,22 @@ def _code(value: object) -> str | None:
     return value if isinstance(value, str) and _SHORT_CODE.fullmatch(value) else None
 
 
-def _path_names(steps: object, *, own_id: str | None = None) -> list[str]:
-    """The names of the path steps; the item's own step is left out."""
+def _path_names(
+    steps: object, *, own_id: str | None = None, drop_unplaced: bool = False
+) -> list[str]:
+    """The names of the path steps; the item's own step is left out.
+
+    With ``drop_unplaced`` a step Kept marks ``isUnplaced`` goes too (the location's Unplaced
+    area, whatever its name is called): an item outside any place has no "In ..." line. The
+    webhook gets no flag and drops the literal step instead (``place_path_of``).
+    """
     if not isinstance(steps, list):
         return []
     return [
         name
         for step in steps[:PATH_MAX]
         if (step_obj := _obj(step)).get("id") != own_id
+        if not (drop_unplaced and step_obj.get("isUnplaced") is True)
         if (name := _text(step_obj.get("name")))
     ]
 
@@ -327,7 +335,7 @@ class KeptPlugin(StoreBoundPlugin):
         item = await self._item(identifier)
         page = item.page
         kind = _label_kind(item.kind)
-        steps = _path_names(page.get("path"), own_id=item.id)
+        steps = _path_names(page.get("path"), own_id=item.id, drop_unplaced=True)
         brand = _text(_obj(page.get("brand")).get("name")) if kind != "place" else None
         model = _text(page.get("model")) if kind != "place" else None
         lines = kept_lines(

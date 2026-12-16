@@ -33,7 +33,9 @@ from app.settings_store import SettingsStore
 
 from tests.helpers.fake_kept import (
     BASE,
+    BOX,
     BOX_CODE,
+    DRILL,
     DRILL_CODE,
     SHELF_CODE,
     TOKEN,
@@ -341,3 +343,71 @@ async def test_a_long_kept_address_does_not_make_the_lookup_raise(
     label = await plugin(store).lookup(DRILL_CODE)
     assert label.qr_payload is None
     assert label.primary_id == "Cordless Drill"
+
+
+# -- lookup and webhook print the same label for a loose item -----------------------------
+
+UNPLACED_STEP = {
+    "id": "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a99",
+    "name": "Unplaced",
+    "kind": "place",
+    "isUnplaced": True,
+    "shortCode": None,
+}
+
+
+@pytest.mark.parametrize(
+    ("thing_id", "code", "kind", "name", "details", "content_type"),
+    [
+        (
+            DRILL,
+            DRILL_CODE,
+            "thing",
+            "Cordless Drill",
+            {"brand": "Acme", "model": "DR-18"},
+            "qr_two_lines",
+        ),
+        (
+            BOX,
+            BOX_CODE,
+            "container",
+            BOX_NAME,
+            {"brand": "Acme", "model": "Stackbox 14"},
+            "qr_three_lines",  # a box label never shows its place
+        ),
+    ],
+    ids=["thing", "container"],
+)
+async def test_a_loose_item_looks_up_and_prints_the_same_as_the_webhook(
+    kept: FakeKept,
+    store: SettingsStore,
+    thing_id: str,
+    code: str,
+    kind: str,
+    name: str,
+    details: dict[str, str],
+    content_type: str,
+) -> None:
+    """Kept's thing page ends the path of a loose item in the Unplaced area (``isUnplaced``)."""
+    kept.things[thing_id]["path"] = [UNPLACED_STEP]
+    looked_up = await plugin(store).lookup(code)
+    payload = payload_of(
+        kind=kind, short_code=code, name=name, path=["Home", "Unplaced"], details=details
+    )
+    raw, lines = label_from_payload(payload, store=store)
+    for field in ("title", "primary_id", "secondary"):
+        assert getattr(raw, field) == getattr(looked_up, field)
+    assert looked_up.label_defaults is not None
+    assert looked_up.label_defaults.content_type == content_type
+    assert label_defaults_for(store, payload.kind, lines).content_type == content_type
+    assert "Unplaced" not in repr(looked_up)
+
+
+async def test_the_unplaced_area_is_dropped_by_its_flag_not_its_name(
+    kept: FakeKept, store: SettingsStore
+) -> None:
+    kept.things[DRILL]["path"] = [{**UNPLACED_STEP, "name": "Nicht zugeordnet"}]
+    label = await plugin(store).lookup(DRILL_CODE)
+    assert label.title == f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}"  # no "In ..." line
+    assert label.secondary == ()
+    assert "Nicht" not in repr(label)
