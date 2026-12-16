@@ -34,10 +34,11 @@ import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -87,8 +88,19 @@ def delivery_hash(delivery_id: str) -> str:
     return hashlib.sha256(delivery_id.encode("utf-8")).hexdigest()
 
 
-def delivery_scope(delivery_id: str) -> str:
-    return f"{DELIVERY_PREFIX}{delivery_hash(delivery_id)}"
+def delivery_binding(location_id: str, kind: str, target_id: str) -> str:
+    """What a delivery id is bound to: the location and the target Kept derives the id from.
+
+    The id is unsigned. Bound to the target, an id seen on the network cannot make a captured
+    signed message of another print look like a repeat. Copies are not part of it (Kept's default
+    can change between two sends), nor is any field that changes with a rename or a move.
+    """
+    return hashlib.sha256(f"{location_id}|{kind}|{target_id}".encode()).hexdigest()
+
+
+def delivery_scope(delivery_id: str, binding: str) -> str:
+    key = hashlib.sha256(f"{delivery_id}\n{binding}".encode()).hexdigest()
+    return f"{DELIVERY_PREFIX}{key}"
 
 
 def unit_scope(d0: str, unit: str) -> str:
@@ -272,33 +284,39 @@ async def _alias_rows(session: AsyncSession, d0: str) -> list[InboxIdempotency]:
     return list(rows)
 
 
-async def _resolve(session: AsyncSession, delivery_id: str, digest: str) -> tuple[str, str] | None:
+async def _resolve(
+    session: AsyncSession, delivery_id: str, binding: str, digest: str
+) -> tuple[str, str] | None:
     """``(d0, "sig" | "id")``: the signed-message alias first, because it is authenticated."""
     row = await idem.fetch(session, signature_scope(digest))
     if row is not None:
         return row.request_hash, "sig"
-    row = await idem.fetch(session, delivery_scope(delivery_id))
+    row = await idem.fetch(session, delivery_scope(delivery_id, binding))
     if row is not None:
         return row.request_hash, "id"
     return None
 
 
-async def resolve(session: AsyncSession, *, delivery_id: str, digest: str) -> str | None:
+async def resolve(
+    session: AsyncSession, *, delivery_id: str, binding: str, digest: str
+) -> str | None:
     """``d0`` of the delivery this request belongs to, or ``None``. Read-only.
 
     An alias whose state row is gone still resolves; the caller treats it as none after it holds
     the ``d0`` lock.
     """
-    found = await _resolve(session, delivery_id, digest)
+    found = await _resolve(session, delivery_id, binding, digest)
     return None if found is None else found[0]
 
 
-async def resolved_by_delivery_id(session: AsyncSession, *, delivery_id: str, digest: str) -> bool:
+async def resolved_by_delivery_id(
+    session: AsyncSession, *, delivery_id: str, binding: str, digest: str
+) -> bool:
     """True when the request found its delivery through the unsigned id alone (no signed alias).
 
     Only then may ``attach_digest`` record the delivery-id alias.
     """
-    found = await _resolve(session, delivery_id, digest)
+    found = await _resolve(session, delivery_id, binding, digest)
     return found is not None and found[1] == "id"
 
 
@@ -384,6 +402,7 @@ async def reserve(
     session: AsyncSession,
     *,
     delivery_id: str,
+    binding: str,
     digest: str,
     rules_version: str,
     expected: ExpectedUnits,
@@ -396,7 +415,7 @@ async def reserve(
     """
     plan = expected.encode(rules_version)
     async with write_transaction(session):
-        found = await _resolve(session, delivery_id, digest)
+        found = await _resolve(session, delivery_id, binding, digest)
         if found is not None:
             if await idem.fetch(session, state_scope(found[0])) is not None:
                 await session.commit()
@@ -408,28 +427,59 @@ async def reserve(
                 created = (
                     await _insert(session, state_scope(digest), plan),
                     await _insert(session, signature_scope(digest), digest),
-                    await _insert(session, delivery_scope(delivery_id), digest),
+                    await _insert(session, delivery_scope(delivery_id, binding), digest),
                 )
                 if not all(created):
                     raise _Lost
         except _Lost:
-            lost = await _resolve(session, delivery_id, digest)
+            lost = await _resolve(session, delivery_id, binding, digest)
             await session.commit()
             return Existing(lost[0] if lost is not None else digest)
         await session.commit()
         return Created(digest)
 
 
+async def _touch(session: AsyncSession, d0: str) -> None:
+    """Age the whole delivery from its last write: state row and every alias, ``settled_at`` now.
+
+    Each row is purged from its own ``settled_at``. Without this the state row (the oldest)
+    could be purged while an alias or unit row written later still lives, or in the middle of a
+    run that spans the retention boundary.
+    """
+    now = datetime.now(UTC)
+    await session.execute(
+        update(InboxIdempotency)
+        .where(
+            or_(
+                col(InboxIdempotency.scope_key) == state_scope(d0),
+                (col(InboxIdempotency.request_hash) == d0)
+                & or_(
+                    col(InboxIdempotency.scope_key).startswith(SIGNATURE_PREFIX, autoescape=True),
+                    col(InboxIdempotency.scope_key).startswith(DELIVERY_PREFIX, autoescape=True),
+                ),
+            )
+        )
+        .values(settled_at=now)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def attach_digest(
-    session: AsyncSession, *, d0: str, digest: str, delivery_id: str | None = None
+    session: AsyncSession,
+    *,
+    d0: str,
+    digest: str,
+    delivery_id: str | None = None,
+    binding: str | None = None,
 ) -> None:
     """Record the request's signed-message alias against ``d0`` when it is not yet an alias.
 
     Runs on every path that meets an existing delivery, the duplicate answer included. The
     delivery-id alias is recorded only when ``delivery_id`` is given, and the caller gives it only
     when the request resolved by that id (``resolved_by_delivery_id``): an id that arrives with
-    already-known signed bytes is attacker-chosen and unsigned. Nothing is written when the
-    delivery has no state row.
+    already-known signed bytes is attacker-chosen and unsigned. ``binding`` (the target the id is
+    bound to) is required with ``delivery_id``. Nothing is written when the delivery has no state
+    row; every write touches ``settled_at`` of the whole delivery so it ages together.
     """
     async with write_transaction(session):
         state = await idem.fetch(session, state_scope(d0))
@@ -443,9 +493,11 @@ async def attach_digest(
                 await _insert(session, signature_scope(digest), d0, **fields)  # type: ignore[arg-type]
             if (
                 delivery_id is not None
-                and await idem.fetch(session, delivery_scope(delivery_id)) is None
+                and binding is not None
+                and await idem.fetch(session, delivery_scope(delivery_id, binding)) is None
             ):
-                await _insert(session, delivery_scope(delivery_id), d0, **fields)  # type: ignore[arg-type]
+                await _insert(session, delivery_scope(delivery_id, binding), d0, **fields)  # type: ignore[arg-type]
+            await _touch(session, d0)
         await session.commit()
 
 
@@ -474,9 +526,12 @@ async def settle_open(
         if not _reserved(state):
             await session.commit()
             return _duplicate_of(state)
+        await _touch(session, d0)
         stored_version, stored = ExpectedUnits.decode(state.request_hash)
         if await is_complete(session, d0):
-            await _finalize(session, d0, _derived_outcome(stored), False)
+            park = await idem.fetch(session, unit_scope(d0, "park"))
+            merged = park is not None and park.outcome == "merged"
+            await _finalize(session, d0, _derived_outcome(stored), merged)
             await session.commit()
             return await _duplicate_after_finalize(session, d0)
         if not await _unit_rows(session, d0):
@@ -515,6 +570,7 @@ async def claim_unit(
     scope = unit_scope(d0, unit)
     async with write_transaction(session):
         if await _insert(session, scope, d0):
+            await _touch(session, d0)
             await session.commit()
             return Claimed()
         row = await idem.fetch(session, scope)
@@ -532,18 +588,24 @@ async def finalize_unit(
     unit: str,
     item_ids: Sequence[UUID],
     job_ids: Sequence[UUID],
+    all_merged: bool = False,
 ) -> None:
-    """Replace a reserved unit row's placeholder with the ids the effect produced."""
+    """Replace a reserved unit row's placeholder with the ids the effect produced.
+
+    ``all_merged`` marks a park unit whose every line merged into an existing one; a later run
+    that finalises the delivery reads it back (``settle_open``).
+    """
     async with write_transaction(session):
         done = await idem.finalize(
             session,
             unit_scope(d0, unit),
             item_id=item_ids[0] if item_ids else None,
-            outcome="parked" if unit == "park" else "printed",
+            outcome=("merged" if all_merged else "parked") if unit == "park" else "printed",
             job_ids=encode_ids(item_ids, job_ids),
         )
         if not done:
             raise DeliveryStateError("the unit is not reserved")
+        await _touch(session, d0)
         await session.commit()
 
 
@@ -595,6 +657,7 @@ async def _finalize(
         row.job_ids = list(tagged)
         session.add(row)
     await session.flush()
+    await _touch(session, d0)
     return True
 
 
@@ -765,6 +828,7 @@ __all__ = [
     "attach_digest",
     "claim_unit",
     "decode_ids",
+    "delivery_binding",
     "delivery_id_valid",
     "delivery_scope",
     "duplicate_of",

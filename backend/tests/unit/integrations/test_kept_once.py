@@ -18,6 +18,7 @@ from app.integrations.kept.once import (
     DeliveryLocks,
     ExpectedUnits,
     decode_ids,
+    delivery_binding,
     delivery_id_valid,
     delivery_scope,
     encode_ids,
@@ -31,6 +32,7 @@ from app.integrations.kept.once import (
 # The check constraint of inbox_idempotency.outcome.
 CONSTRAINT = {"parked", "merged", "printed"}
 DIGEST = "a" * 64
+BINDING = delivery_binding("loc", "thing", "t1")
 
 
 def decision(
@@ -74,10 +76,13 @@ def test_delivery_id_validity_table() -> None:
 
 
 def test_delivery_ids_with_colons_cannot_collide() -> None:
-    scopes = {delivery_scope(value) for value in ("x", "x:park", "x:print:0:0")}
+    scopes = {delivery_scope(value, BINDING) for value in ("x", "x:park", "x:print:0:0")}
     assert len(scopes) == 3
-    assert delivery_scope("x") == "kept-webhook:" + hashlib.sha256(b"x").hexdigest()
-    assert "x" not in delivery_scope("x")  # the id never appears in clear
+    assert delivery_scope("x", BINDING) == (
+        "kept-webhook:" + hashlib.sha256(f"x\n{BINDING}".encode()).hexdigest()
+    )
+    assert delivery_scope("x", BINDING) != delivery_scope("x", delivery_binding("l", "thing", "t2"))
+    assert "x" not in delivery_scope("x", BINDING)  # the id never appears in clear
 
 
 def test_scopes_have_distinct_namespaces() -> None:

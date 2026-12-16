@@ -37,6 +37,7 @@ from app.integrations.kept.once import (
     attach_digest,
     claim_unit,
     decode_ids,
+    delivery_binding,
     delivery_scope,
     duplicate_of,
     encode_ids,
@@ -74,6 +75,8 @@ def signed(n: int) -> str:
 
 
 S0, S1, S2 = signed(0), signed(1), signed(2)
+BIND = delivery_binding("loc-1", "thing", "thing-1")
+OTHER = delivery_binding("loc-1", "thing", "thing-2")
 
 Factory = async_sessionmaker[AsyncSession]
 
@@ -110,7 +113,12 @@ async def make(
     session: AsyncSession, delivery_id: str = "A", digest: str = S0, expected: ExpectedUnits = PARK
 ) -> str:
     made = await reserve(
-        session, delivery_id=delivery_id, digest=digest, rules_version="r1", expected=expected
+        session,
+        delivery_id=delivery_id,
+        binding=BIND,
+        digest=digest,
+        rules_version="r1",
+        expected=expected,
     )
     assert isinstance(made, Created)
     return made.d0
@@ -156,7 +164,7 @@ async def test_a_reserved_row_has_null_ids_and_the_placeholder_outcome(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
-    for scope in (state_scope(d0), signature_scope(S0), delivery_scope("A")):
+    for scope in (state_scope(d0), signature_scope(S0), delivery_scope("A", BIND)):
         [row] = await rows(factory, scope)  # a fresh session, not the writer's identity map
         assert row.job_ids is None
         assert row.outcome == "parked"
@@ -218,7 +226,7 @@ async def test_finalize_delivery_copies_the_ids_to_both_aliases(
     d0 = await make(session)
     items, jobs = await run_unit(session, d0, "park")
     assert await finalize_delivery(session, d0=d0, outcome="parked")
-    for scope in (signature_scope(S0), delivery_scope("A")):
+    for scope in (signature_scope(S0), delivery_scope("A", BIND)):
         [alias] = await rows(factory, scope)
         assert decode_ids(alias.job_ids) == (items, jobs)
     # A replay under a fresh delivery id answers the first result's ids.
@@ -232,9 +240,9 @@ async def test_same_delivery_id_with_another_body_is_a_duplicate_not_a_conflict(
     items, jobs = await run_unit(session, d0, "park")
     await finalize_delivery(session, d0=d0, outcome="parked")
     # Kept's repeat: the same id, a new signed message (sent_at differs).
-    assert await resolve(session, delivery_id="A", digest=S1) == d0
-    assert await resolved_by_delivery_id(session, delivery_id="A", digest=S1)
-    await attach_digest(session, d0=d0, digest=S1, delivery_id="A")
+    assert await resolve(session, delivery_id="A", binding=BIND, digest=S1) == d0
+    assert await resolved_by_delivery_id(session, delivery_id="A", binding=BIND, digest=S1)
+    await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)
     assert await peek_duplicate(session, delivery_id="A", digest=S1) == Duplicate(items, jobs)
 
 
@@ -263,8 +271,8 @@ async def test_peek_duplicate_is_read_only_and_ignores_an_open_delivery(
     monkeypatch.setattr(once, "write_transaction", forbidden)
     assert await peek_duplicate(session, delivery_id="A", digest=S0) is None
     assert await peek_duplicate(session, delivery_id="A", digest=S2) is None
-    assert await resolve(session, delivery_id="A", digest=S2) == d0  # by the id alias
-    assert await resolve(session, delivery_id="Z", digest=S2) is None
+    assert await resolve(session, delivery_id="A", binding=BIND, digest=S2) == d0  # by the id alias
+    assert await resolve(session, delivery_id="Z", binding=BIND, digest=S2) is None
     assert await count_all(factory) == before
 
 
@@ -275,7 +283,12 @@ async def test_two_concurrent_reserves_one_fresh_one_duplicate(factory: Factory)
     async def one(delivery_id: str):
         async with factory() as s:
             return await reserve(
-                s, delivery_id=delivery_id, digest=S0, rules_version="r1", expected=PARK
+                s,
+                delivery_id=delivery_id,
+                binding=BIND,
+                digest=S0,
+                rules_version="r1",
+                expected=PARK,
             )
 
     results = await asyncio.wait_for(asyncio.gather(one("A"), one("A")), TIMEOUT)
@@ -298,7 +311,12 @@ async def test_a_lost_creation_race_leaves_the_loser_no_row(
     async def one(delivery_id: str):
         async with factory() as s:
             return await reserve(
-                s, delivery_id=delivery_id, digest=S0, rules_version="r1", expected=PARK
+                s,
+                delivery_id=delivery_id,
+                binding=BIND,
+                digest=S0,
+                rules_version="r1",
+                expected=PARK,
             )
 
     results = await asyncio.wait_for(asyncio.gather(one("A"), one("B")), TIMEOUT)
@@ -315,11 +333,13 @@ async def test_a_request_meeting_an_existing_open_delivery_keeps_its_new_alias(
 ) -> None:
     d0 = await make(session)
     assert isinstance(
-        await reserve(session, delivery_id="A", digest=S1, rules_version="r1", expected=PARK),
+        await reserve(
+            session, delivery_id="A", binding=BIND, digest=S1, rules_version="r1", expected=PARK
+        ),
         Existing,
     )
-    await attach_digest(session, d0=d0, digest=S1, delivery_id="A")
-    assert await resolve(session, delivery_id="other", digest=S1) == d0
+    await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)
+    assert await resolve(session, delivery_id="other", binding=BIND, digest=S1) == d0
     assert len(await rows(factory, once.SIGNATURE_PREFIX)) == 2  # S0 and S1, both kept
     assert await count_state(factory) == 1
 
@@ -328,23 +348,25 @@ async def test_a_request_that_matches_an_existing_signed_message_resumes_that_de
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
-    assert await resolve(session, delivery_id="B", digest=S0) == d0
-    assert not await resolved_by_delivery_id(session, delivery_id="B", digest=S0)
+    assert await resolve(session, delivery_id="B", binding=BIND, digest=S0) == d0
+    assert not await resolved_by_delivery_id(session, delivery_id="B", binding=BIND, digest=S0)
     await attach_digest(session, d0=d0, digest=S0, delivery_id=None)
     # Spec 6.3: an id that arrives with already-known signed bytes is unsigned and attacker
     # chosen; it is not recorded, so Kept's genuine later delivery with that id is not dropped.
-    assert await rows(factory, delivery_scope("B")) == []
-    assert await resolve(session, delivery_id="B", digest=S2) is None
+    assert await rows(factory, delivery_scope("B", BIND)) == []
+    assert await resolve(session, delivery_id="B", binding=BIND, digest=S2) is None
 
 
 async def test_a_new_signed_message_with_the_same_delivery_id_resumes_the_same_delivery(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
-    assert await resolve(session, delivery_id="A", digest=S1) == d0  # Kept's Try again
-    assert await resolved_by_delivery_id(session, delivery_id="A", digest=S1)
-    await attach_digest(session, d0=d0, digest=S1, delivery_id="A")
-    assert await resolve(session, delivery_id="other", digest=S1) == d0
+    assert (
+        await resolve(session, delivery_id="A", binding=BIND, digest=S1) == d0
+    )  # Kept's Try again
+    assert await resolved_by_delivery_id(session, delivery_id="A", binding=BIND, digest=S1)
+    await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)
+    assert await resolve(session, delivery_id="other", binding=BIND, digest=S1) == d0
     assert await count_state(factory) == 1
 
 
@@ -352,8 +374,8 @@ async def test_units_are_scoped_to_the_canonical_digest_not_the_delivery_id(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session, expected=THREE)
-    via_signature = await resolve(session, delivery_id="B", digest=S0)
-    via_id = await resolve(session, delivery_id="A", digest=S1)
+    via_signature = await resolve(session, delivery_id="B", binding=BIND, digest=S0)
+    via_id = await resolve(session, delivery_id="A", binding=BIND, digest=S1)
     assert via_signature == via_id == d0
     assert unit_scope(via_signature, "print:0:0") == unit_scope(via_id, "print:0:0")
     assert isinstance(await claim_unit(session, d0=via_signature, unit="print:0:0"), Claimed)
@@ -370,7 +392,9 @@ async def test_delivery_alias_without_a_state_row_is_none_for_reserve(
             text("DELETE FROM inbox_idempotency WHERE scope_key = :k"), {"k": state_scope(d0)}
         )
         await other.commit()
-    again = await reserve(session, delivery_id="A", digest=S0, rules_version="r1", expected=PARK)
+    again = await reserve(
+        session, delivery_id="A", binding=BIND, digest=S0, rules_version="r1", expected=PARK
+    )
     assert isinstance(again, Created)  # the stale aliases were replaced, not trusted
     assert await count_state(factory) == 1
 
@@ -469,15 +493,19 @@ async def test_release_failed_removes_nothing_once_any_unit_row_exists(
     await run_unit(session, d0, "print:0:1")  # a final unit as well
     assert not await release_failed(session, d0=d0, delivery_id="A", digest=S0)
     assert await count_all(factory) == before + 1  # only the second unit row was added
-    assert await resolve(session, delivery_id="A", digest=S0) == d0  # the aliases stay
+    assert (
+        await resolve(session, delivery_id="A", binding=BIND, digest=S0) == d0
+    )  # the aliases stay
 
 
 async def test_release_failed_removes_the_state_row_and_aliases_when_no_unit_exists(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
-    await attach_digest(session, d0=d0, digest=S1, delivery_id="A")  # another request's alias
-    await attach_digest(session, d0=d0, digest=S2, delivery_id="B")
+    await attach_digest(
+        session, d0=d0, digest=S1, delivery_id="A", binding=BIND
+    )  # another request's alias
+    await attach_digest(session, d0=d0, digest=S2, delivery_id="B", binding=BIND)
     assert await release_failed(session, d0=d0, delivery_id="B", digest=S2)
     assert await count_all(factory) == 0  # the state row and every alias, whoever created it
 
@@ -538,7 +566,7 @@ async def test_all_kept_rows_are_purged_after_the_retention(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
-    await attach_digest(session, d0=d0, digest=S1, delivery_id="A")
+    await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)
     await run_unit(session, d0, "park")
     await finalize_delivery(session, d0=d0, outcome="parked")
     total = await count_all(factory)
@@ -594,6 +622,7 @@ async def deliver(
     digest: str,
     *,
     expected: ExpectedUnits = PARK,
+    binding: str = BIND,
     after_resolve: Callable[[str | None], Awaitable[None]] | None = None,
     after_d0_lock: Callable[[str | None], Awaitable[None]] | None = None,
     before_reserve: Callable[[], Awaitable[None]] | None = None,
@@ -605,14 +634,16 @@ async def deliver(
     ):
         if before_reserve is not None:
             await before_reserve()  # stands for prepare
-        d0 = await resolve(session, delivery_id=delivery_id, digest=digest)
+        d0 = await resolve(session, delivery_id=delivery_id, binding=binding, digest=digest)
         if after_resolve is not None:
             await after_resolve(d0)
         if d0 is not None:
             await held.lock_d0(d0)
             if after_d0_lock is not None:
                 await after_d0_lock(d0)
-            d0 = await resolve(session, delivery_id=delivery_id, digest=digest)  # re-resolve
+            d0 = await resolve(
+                session, delivery_id=delivery_id, binding=binding, digest=digest
+            )  # re-resolve
             if d0 is not None and await idem.fetch(session, state_scope(d0)) is None:
                 d0 = None  # an alias without a state row is none
         created = False
@@ -621,6 +652,7 @@ async def deliver(
             made = await reserve(
                 session,
                 delivery_id=delivery_id,
+                binding=binding,
                 digest=digest,
                 rules_version="r1",
                 expected=expected,
@@ -629,7 +661,9 @@ async def deliver(
             if not created:
                 await held.lock_d0(d0)
         if not created:
-            by_id = await resolved_by_delivery_id(session, delivery_id=delivery_id, digest=digest)
+            by_id = await resolved_by_delivery_id(
+                session, delivery_id=delivery_id, binding=binding, digest=digest
+            )
             await attach_digest(
                 session, d0=d0, digest=digest, delivery_id=delivery_id if by_id else None
             )
@@ -695,7 +729,6 @@ async def test_a_replay_of_the_try_again_bytes_racing_the_genuine_try_again_make
     async with factory() as s:
         await make(s, "A", S0, expected=PARK)  # the original (A, S0) reserved, then crashed
     rig = rig_for(factory, DeliveryLocks() if locked else NoLocks())
-    both_resolved = asyncio.Barrier(2) if False else None  # noqa: F841 - see gates below
     b_done = asyncio.Event()
 
     async def genuine_waits(d0: str | None) -> None:
@@ -829,27 +862,109 @@ async def test_a_try_again_and_an_original_bytes_replay_with_disjoint_locks_seri
         assert state.job_ids is None
 
 
-async def test_an_exception_after_finalize_delivery_is_logged_and_swallowed_never_released(
-    factory: Factory, session: AsyncSession, caplog: pytest.LogCaptureFixture
+async def test_release_failed_after_finalisation_raises_and_keeps_the_result(
+    factory: Factory, session: AsyncSession
 ) -> None:
+    # (That an exception after finalize_delivery is logged and swallowed is a property of the
+    # route, tested with the real publish in Task 8.)
     d0 = await make(session)
     items, jobs = await run_unit(session, d0, "park")
     assert await finalize_delivery(session, d0=d0, outcome="parked")
-    released: list[str] = []
-
-    async def publish() -> None:
-        raise RuntimeError("the event bus is down")
-
-    try:
-        await publish()
-    except Exception:
-        caplog.set_level("ERROR")
-    # A release after finalisation is refused, so even a mistaken call cannot undo the delivery.
     with pytest.raises(ReleaseAfterFinalError):
         await release_failed(session, d0=d0, delivery_id="A", digest=S0)
-    assert released == []
     assert await duplicate_of(session, d0) == Duplicate(items, jobs)
     assert await count_state(factory) == 1
+
+
+async def test_an_id_with_another_target_is_not_a_repeat(factory: Factory) -> None:
+    """A captured fresh message of print C sent under the id of print A must not drop C."""
+    rig = rig_for(factory)
+    assert await deliver(rig, "A", S0, binding=BIND) == "created"
+    # (A, S2) of another target: matches nothing, creates its own delivery, prints once.
+    assert await deliver(rig, "A", S2, binding=OTHER) == "created"
+    # Kept's genuine (C, S2) for that target: the signed message is a known alias, a duplicate.
+    assert await deliver(rig, "C", S2, binding=OTHER) == "duplicate"
+    assert rig.printed == [f"{S0}/park", f"{S2}/park"]
+    assert await count_state(factory) == 2
+
+
+async def test_the_id_alias_of_an_unbound_key_would_drop_the_other_print(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Counter-run: with the old id-only key, C is never printed (answered as a duplicate of A).
+    monkeypatch.setattr(
+        once,
+        "delivery_scope",
+        lambda delivery_id, _binding: once.DELIVERY_PREFIX + once.delivery_hash(delivery_id),
+    )
+    rig = rig_for(factory)
+    assert await deliver(rig, "A", S0, binding=BIND) == "created"
+    assert await deliver(rig, "A", S2, binding=OTHER) == "duplicate"
+    assert await deliver(rig, "C", S2, binding=OTHER) == "duplicate"
+    assert rig.printed == [f"{S0}/park"]  # C never printed
+
+
+async def test_a_genuine_repeat_after_a_rename_still_resolves_by_id(
+    session: AsyncSession,
+) -> None:
+    d0 = await make(session)
+    # Same location, kind and target id; the name, path and sent_at changed: another signed body.
+    same = delivery_binding("loc-1", "thing", "thing-1")
+    assert same == BIND
+    assert await resolve(session, delivery_id="A", binding=same, digest=S1) == d0
+    assert await resolved_by_delivery_id(session, delivery_id="A", binding=same, digest=S1)
+    other = delivery_binding("loc-1", "place", "thing-1")
+    assert await resolve(session, delivery_id="A", binding=other, digest=S1) is None
+
+
+async def backdate(factory: Factory, days: float) -> None:
+    async with factory() as s:
+        for row in (await s.execute(select(InboxIdempotency))).scalars():
+            row.settled_at = datetime.now(UTC) - timedelta(days=days)
+            s.add(row)
+        await s.commit()
+
+
+async def test_purge_never_leaves_an_alias_without_its_state_row(
+    factory: Factory, session: AsyncSession
+) -> None:
+    d0 = await make(session)
+    await backdate(factory, 6)  # the delivery was created six days ago
+    await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)  # on "day 6"
+    await idem.purge(session, now=datetime.now(UTC) + timedelta(days=2), days=7)
+    await session.commit()
+    states = len(await rows(factory, once.STATE_PREFIX))
+    aliases = len(await rows(factory, once.SIGNATURE_PREFIX))
+    assert (states, aliases) in ((1, 2), (0, 0))  # all of the delivery or none of it
+    assert states == 1  # the write kept the whole group young
+
+
+async def test_purge_during_an_open_run_does_not_remove_its_state_row(
+    factory: Factory, session: AsyncSession
+) -> None:
+    d0 = await make(session, expected=THREE)
+    await backdate(factory, 6)
+    assert isinstance(await claim_unit(session, d0=d0, unit="print:0:0"), Claimed)
+    await idem.purge(session, now=datetime.now(UTC) + timedelta(days=2), days=7)
+    await session.commit()
+    await finalize_unit(session, d0=d0, unit="print:0:0", item_ids=[], job_ids=[uuid4()])
+    for copy in (1, 2):
+        await run_unit(session, d0, f"print:0:{copy}")
+    assert await finalize_delivery(session, d0=d0, outcome="printed")  # no DeliveryStateError
+
+
+async def test_a_later_run_finalising_an_all_merged_park_stores_merged(
+    factory: Factory, session: AsyncSession
+) -> None:
+    d0 = await make(session)
+    assert isinstance(await claim_unit(session, d0=d0, unit="park"), Claimed)
+    await finalize_unit(
+        session, d0=d0, unit="park", item_ids=[uuid4()], job_ids=[], all_merged=True
+    )  # the run crashed before finalize_delivery
+    answer = await settle_open(session, d0=d0, rules_version="r1", fingerprint=FP, expected=PARK)
+    assert isinstance(answer, Duplicate)
+    [state] = await rows(factory, state_scope(d0))
+    assert state.outcome == "merged"
 
 
 async def test_a_replay_arriving_while_the_original_is_held_before_reserve_commits_waits_and_makes_exactly_one_state_row(  # noqa: E501
@@ -898,9 +1013,14 @@ async def test_every_write_call_runs_inside_write_transaction(
 
     await step(
         "reserve",
-        lambda: reserve(session, delivery_id="A", digest=S0, rules_version="r1", expected=THREE),
+        lambda: reserve(
+            session, delivery_id="A", binding=BIND, digest=S0, rules_version="r1", expected=THREE
+        ),
     )
-    await step("attach_digest", lambda: attach_digest(session, d0=d0, digest=S1, delivery_id="A"))
+    await step(
+        "attach_digest",
+        lambda: attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND),
+    )
     await step(
         "settle_open",
         lambda: settle_open(session, d0=d0, rules_version="r1", fingerprint=FP, expected=THREE),
@@ -924,7 +1044,12 @@ async def test_a_burst_of_reserves_does_not_hit_database_is_locked_with_a_read_t
             await s.execute(select(func.count()).select_from(InboxIdempotency))  # left open
             assert s.in_transaction()
             return await reserve(
-                s, delivery_id=f"id-{n}", digest=signed(100 + n), rules_version="r1", expected=PARK
+                s,
+                delivery_id=f"id-{n}",
+                binding=BIND,
+                digest=signed(100 + n),
+                rules_version="r1",
+                expected=PARK,
             )
 
     results = await asyncio.wait_for(asyncio.gather(*(one(n) for n in range(12))), TIMEOUT)
