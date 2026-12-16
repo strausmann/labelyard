@@ -177,4 +177,35 @@ test.describe("Kept rules (#489)", () => {
       await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
     }
   });
+
+  // Artifact, not a gate: the answer of a hub without a web address. The e2e hub has one, so the tester's answer is
+  // changed on its way to the page (the label carries no code and the hub says a web address is needed).
+  test("the web address notice (artifact)", async ({ signedInPage: page }) => {
+    test.skip(!process.env.KEPT_RULES_SHOTS, "screenshots are an artifact, taken only with KEPT_RULES_SHOTS");
+    await page.route("**/api/v1/print-rules/test", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { label?: { qr_payload?: string | null }; label_blocked?: string | null; decisions: Array<{ target: string; printer: string | null }> };
+      if (body.label) body.label.qr_payload = null;
+      body.label_blocked = "web_address_required";
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      for (const [lang, test_, integration] of [["en", "Run test", "Kept"], ["de", "Test ausführen", "Kept"]] as const) {
+        await page.evaluate((l) => localStorage.setItem("lph.lang", l), lang);
+        await page.setViewportSize({ width: 390, height: HEIGHT });
+        await page.goto("/settings/rules/test");
+        await page.getByRole("button", { name: /Integration$/ }).click();
+        await page.getByRole("option", { name: integration, exact: true }).click();
+        await page.getByRole("button", { name: test_ }).click();
+        const note = page.getByRole("note").filter({ hasText: /Kept/ }).first();
+        await expect(note).toBeVisible();
+        await expect(page.getByRole("img", { name: /^(Label preview|Etikettenvorschau)$/ })).toBeVisible();
+        await note.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await shoot(page, `t13-blocked-${lang}`, [[390, HEIGHT], [1280, 900]]);
+      }
+    } finally {
+      await page.unroute("**/api/v1/print-rules/test");
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    }
+  });
 });

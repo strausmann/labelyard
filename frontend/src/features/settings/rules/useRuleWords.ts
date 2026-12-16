@@ -30,13 +30,15 @@ export function useChoiceName(): (value: string, capital?: boolean) => string {
 }
 
 /** The property's name for a field ("Label type") and inside a sentence ("label type"); unknown ones keep the API's label. */
-export function usePropertyName(): (name: string, fallback: string, inSentence?: boolean) => string {
+export function usePropertyName(): (name: string, fallback: string, inSentence?: boolean, integration?: string) => string {
   const { t } = useLingui();
-  return (name, fallback, inSentence = false) => {
+  return (name, fallback, inSentence = false, integration) => {
     if (name === "label_type") return inSentence ? t`label type` : t`Label type`;
     if (name === "name") return inSentence ? t`name` : t`Name`;
     if (name === "entity_id") return t`Grocy ID`;
-    // The Kept properties: what its delivery says, read as short words ("kind", "place kind").
+    // The Kept properties: what its delivery says, read as short words ("kind", "place kind"). Only for Kept: another
+    // source may have a property of the same name that means something else.
+    if (integration !== "kept") return fallback;
     switch (name) {
       case "kind":
         return inSentence ? t`kind` : t`Kind`;
@@ -58,9 +60,10 @@ export function usePropertyName(): (name: string, fallback: string, inSentence?:
 }
 
 /** A short hint under a property in the list of properties (Kept's: what it holds, with an example); `null` for the others. */
-export function usePropertyHint(): (name: string) => string | null {
+export function usePropertyHint(): (name: string, integration: string) => string | null {
   const { t } = useLingui();
-  return (name) => {
+  return (name, integration) => {
+    if (integration !== "kept") return null;
     switch (name) {
       case "kind":
         return t`Thing, container or place`;
@@ -140,7 +143,7 @@ export function useRuleWords(): Words {
     skip: t`Do not print`,
     yes: t`yes`,
     no: t`no`,
-    property: (name, fallback) => property(name, fallback, true),
+    property: (name, fallback, integration) => property(name, fallback, true, integration),
     op: operator,
     choice: (value) => choice(value),
     layout: (type) => contentType(type as ContentType),

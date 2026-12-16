@@ -2757,10 +2757,6 @@ msgstr "Kopien"
 msgid "Copies"
 msgstr "Kopien"
 
-#: src/features/settings/rules/RuleEditor.tsx
-msgid "Copies are not part of a {sourceName} decision."
-msgstr "Kopien sind nicht Teil einer Entscheidung von {sourceName}."
-
 #: src/features/settings/rules/useRuleWords.ts
 msgid "copies as chosen in {source}"
 msgstr "Kopien wie in {source} gewählt"
@@ -3284,8 +3280,8 @@ msgid "Drawing the sheet…"
 msgstr "Der Bogen wird gezeichnet …"
 
 #: src/features/settings/rules/RuleTester.tsx
-msgid "Drawn for {tapeMm} mm tape, as the {layout} layout. The same picture as the print dialog."
-msgstr "Gezeichnet für {tapeMm}-mm-Band im Layout „{layout}“. Dasselbe Bild wie im Druckdialog."
+msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
+msgstr "Gezeichnet für das {tapeMm}-mm-Band, das der Drucker meldet. Layout: {layout}."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawn now from what was stored when the cell was reserved. No image is kept."
@@ -5999,6 +5995,10 @@ msgstr "Noch nicht benutzt"
 msgid "Not used: a rule fits."
 msgstr "Nicht verwendet: Eine Regel passt."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line."
+msgstr "Das druckt eine Lieferung so nicht: Sie würde abgelehnt, bis eine Webadresse eingetragen ist. Ein Textlayout hat keinen QR-Code und keine dritte Zeile."
+
 #: src/features/printers/model.ts
 #: src/features/printers/wiring.tsx
 msgid "Not wired"
@@ -6333,6 +6333,10 @@ msgstr "An: Labelyard nimmt Labels von Kept an, die eine gültige Signatur trage
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "One decision per label to make: two decisions make two labels. Up to 4."
 msgstr "Eine Entscheidung je Etikett: Zwei Entscheidungen ergeben zwei Etiketten. Bis zu 4."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "One decision per label to make: two decisions make two labels. Up to 4. Copies are not part of a {sourceName} decision."
+msgstr "Eine Entscheidung je Etikett: Zwei Entscheidungen ergeben zwei Etiketten. Bis zu 4. Kopien sind nicht Teil einer Entscheidung von {sourceName}."
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "One extra pass: turn the sheet over and the hub prints the code on the back. No label is used."
@@ -8780,6 +8784,10 @@ msgstr "Die neuesten {0} Einträge. Die neuesten {LOG_KEPT} je Bogentyp bleiben 
 msgid "Shown as text. Fields named token, key, secret, signature or password are replaced before anything is stored."
 msgstr "Wird als Text angezeigt. Felder namens token, key, secret, signature oder password werden ersetzt, bevor etwas gespeichert wird."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: {layout}."
+msgstr "Als Anhaltspunkt auf einer {tapeMm}-mm-Rolle gezeigt; die wirkliche Größe bestimmt der Bogen oder das Band. Layout: {layout}."
+
 #: src/shell/SignIn.tsx
 msgid "Sign in"
 msgstr "Anmelden"
@@ -9972,6 +9980,10 @@ msgstr "Dem Etikett fehlen Angaben, die dieses Layout braucht."
 msgid "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
 msgstr "Das Etikett wird weder gespeichert noch gedruckt; der Hub antwortet „übersprungen“. Der Aufruf steht trotzdem im Webhook-Protokoll."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The label of decision {number}"
+msgstr "Das Etikett von Entscheidung {number}"
+
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
 msgstr "Das Etikett auf Zelle {cell}"
@@ -10100,6 +10112,10 @@ msgstr "Das eingelegte Band passt nicht zu diesem Etikett."
 #: src/features/settings/System.tsx
 msgid "The log could not be loaded."
 msgstr "Das Protokoll konnte nicht geladen werden."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The log keeps no parameters of a call, so a rule on Parameters cannot be tested from it. Use sample values or paste the body."
+msgstr "Das Protokoll speichert keine Parameter eines Aufrufs, deshalb lässt sich eine Regel auf Parameter daraus nicht testen. Nimm Beispielwerte oder füge den Inhalt ein."
 
 #: src/features/sheets/SheetCodePanel.tsx
 msgid "The margin code could not be printed."
@@ -10401,6 +10417,10 @@ msgstr "Der Drucker hat nicht geantwortet. Prüfe, ob er an ist und ob der Hub s
 #: src/features/printers/printErrorText.ts
 msgid "The printer did not confirm every label. Reprint the rest."
 msgstr "Der Drucker hat nicht jedes Etikett bestätigt. Druck den Rest neu."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The printer did not report its tape, so {tapeMm} mm is assumed. Layout: {layout}."
+msgstr "Der Drucker hat sein Band nicht gemeldet, deshalb wird von {tapeMm} mm ausgegangen. Layout: {layout}."
 
 #: src/features/jobs/PageJobInfo.tsx
 msgid "The printer did not say whether these labels came out. Look at the sheet and settle each cell."

@@ -11,11 +11,11 @@ import { HINT, LABEL } from "../../controls";
 export function CopiesFromSource({ id, value, hint }: { id: string; value: string; hint: string }) {
   const { t } = useLingui();
   return (
-    <div className="flex flex-col gap-1.5">
+    <div role="group" aria-labelledby={`${id}-copies-label`} aria-describedby={`${id}-copies-hint`} className="flex flex-col gap-1.5">
       <span id={`${id}-copies-label`} className={LABEL}>
         {t`Copies`}
       </span>
-      <span aria-labelledby={`${id}-copies-label`} aria-describedby={`${id}-copies-hint`} className="flex min-h-11 items-center rounded-r2 border border-line bg-sunken px-3 text-ink-2">
+      <span className="flex min-h-11 items-center rounded-r2 border border-line bg-sunken px-3 text-ink-2">
         {value}
       </span>
       <p id={`${id}-copies-hint`} className={HINT}>

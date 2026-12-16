@@ -238,9 +238,9 @@ function ConditionRow({
 
   return (
     <div role="group" aria-label={t`Condition ${index + 1}`} className="grid gap-3 rounded-r2 border border-line p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-start">
-      <SelectField label={t`Property`} wideList={source.properties.some((p) => propertyHint(p.name) !== null)} value={condition.property} options={source.properties.map((p) => {
-          const hint = propertyHint(p.name);
-          return hint === null ? { id: p.name, label: propertyName(p.name, p.label) } : { id: p.name, label: propertyName(p.name, p.label), description: hint, badge: typeName(p.type) };
+      <SelectField label={t`Property`} wideList={source.properties.some((p) => propertyHint(p.name, source.integration) !== null)} value={condition.property} options={source.properties.map((p) => {
+          const hint = propertyHint(p.name, source.integration);
+          return hint === null ? { id: p.name, label: propertyName(p.name, p.label, false, source.integration) } : { id: p.name, label: propertyName(p.name, p.label, false, source.integration), description: hint, badge: typeName(p.type) };
         })} onChange={setProperty} />
       <SelectField label={t`Operator`} value={condition.op} options={(property?.operators ?? []).map((o) => ({ id: o.name, label: operatorName(o.name) }))} onChange={setOp} />
       <div className="min-w-0">{valueControl}</div>
@@ -369,7 +369,6 @@ function DecisionCard({
             </div>
             {serverText("copies") ? <span className="text-small font-bold text-bad">{serverText("copies")}</span> : null}
           </div>
-
         )}
       </div>
       {unplaced.map((field) => (
@@ -525,8 +524,9 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
                 {t`Then`}
               </h3>
               <p className="text-small text-ink-2">
-                {t`One decision per label to make: two decisions make two labels. Up to 4.`}
-                {source.copies_from_source ? ` ${t`Copies are not part of a ${sourceName} decision.`}` : ""}
+                {source.copies_from_source
+                  ? t`One decision per label to make: two decisions make two labels. Up to 4. Copies are not part of a ${sourceName} decision.`
+                  : t`One decision per label to make: two decisions make two labels. Up to 4.`}
               </p>
             </div>
             <ul className="flex flex-col gap-3">

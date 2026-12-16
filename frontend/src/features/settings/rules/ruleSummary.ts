@@ -49,7 +49,7 @@ export interface Words {
   yes: string;
   no: string;
   /** The property as it reads inside a sentence ("label type"). */
-  property(name: string, fallback: string): string;
+  property(name: string, fallback: string, integration?: string): string;
   op(op: string): string;
   choice(value: string): string;
   layout(contentType: string): string;
@@ -89,7 +89,7 @@ function valueText(source: IntegrationRules, c: Condition, words: Words): string
 
 export function conditionText(source: IntegrationRules, c: Condition, words: Words): string {
   const label = source.properties.find((p) => p.name === c.property)?.label ?? c.property;
-  return words.condition(words.property(c.property, label), words.op(c.op), valueText(source, c, words));
+  return words.condition(words.property(c.property, label, source.integration), words.op(c.op), valueText(source, c, words));
 }
 
 /** `copiesFrom` is the name of a source that chooses the copies itself (Kept): the sentence says so instead of naming a number. */

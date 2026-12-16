@@ -66,11 +66,11 @@ function samplePropertiesOf(properties: readonly PropertyRead[], values: Record<
   return out;
 }
 
-function SampleField({ property, value, onChange, placeholder }: { property: PropertyRead; value: string; onChange: (value: string) => void; placeholder?: string }) {
+function SampleField({ integration, property, value, onChange, placeholder }: { integration: string; property: PropertyRead; value: string; onChange: (value: string) => void; placeholder?: string }) {
   const { t } = useLingui();
   const propertyName = usePropertyName();
   const choice = useChoiceName();
-  const label = propertyName(property.name, property.label);
+  const label = propertyName(property.name, property.label, false, integration);
   if (property.type === "enum" || property.type === "bool") {
     const options =
       property.type === "bool"
@@ -86,7 +86,7 @@ function SampleFields({ source, values, onChange }: { source: IntegrationRules; 
   return (
     <div role="group" aria-label={t`Sample values`} className="grid gap-4 md:grid-cols-2">
       {source.properties.map((property) => (
-        <SampleField key={property.name} property={property} value={values[property.name] ?? ""} onChange={(v) => onChange(property.name, v)} />
+        <SampleField key={property.name} integration={source.integration} property={property} value={values[property.name] ?? ""} onChange={(v) => onChange(property.name, v)} />
       ))}
     </div>
   );
@@ -109,7 +109,7 @@ function KeptSampleFields({ source, active, onPick, form, onChange }: { source: 
         {source.properties
           .filter((p) => (KEPT_TEXT_FIELDS as readonly string[]).includes(p.name))
           .map((property) => (
-            <SampleField key={property.name} property={property} value={form.values[property.name] ?? ""} placeholder={places[property.name]} onChange={(v) => onChange({ ...form, values: { ...form.values, [property.name]: v } })} />
+            <SampleField key={property.name} integration={source.integration} property={property} value={form.values[property.name] ?? ""} placeholder={places[property.name]} onChange={(v) => onChange({ ...form, values: { ...form.values, [property.name]: v } })} />
           ))}
         <div role="group" aria-label={t`Copies as sent by ${name}`} className="flex flex-col gap-1.5">
           <span className={LABEL} aria-hidden="true">
@@ -183,6 +183,7 @@ function CallPicker({ integration, selected, onSelect, grouped }: { integration:
         </RadioGroup>
       )}
       <p className={HINT}>{t`Recorded calls come from the webhook log. A rejected call has no readable payload and is not listed.`}</p>
+      {grouped ? <p className={HINT}>{t`The log keeps no parameters of a call, so a rule on Parameters cannot be tested from it. Use sample values or paste the body.`}</p> : null}
     </div>
   );
 }
@@ -310,10 +311,14 @@ function useWarningText(result: TesterResult, rules: RuleRead[] | undefined) {
 
 const TEXT_LAYOUT: Record<string, string> = { qr_one_line: "text_one_line", qr_two_lines: "text_two_lines", qr_three_lines: "text_two_lines" };
 
+/** What a sheet decision (an inbox line or a page printer) is drawn on: the roll the QL labels are drawn for by default. */
+const REFERENCE_TAPE_MM = 62;
+
 /**
- * The label the winning decision would print, drawn by the hub's own preview. On a tape the label is drawn for the tape
- * that is loaded (a roll of 62 mm for a Brother QL when the printer cannot say); without a web address the QR code
- * cannot be printed, so the text layout of the same lines is drawn instead and the notice says why.
+ * The label the first decision would print, drawn by the hub's own preview. A tape decision is drawn for the tape the
+ * printer reports (or, when it cannot say, a stated guess); a decision that prints on sheets or waits in the inbox is
+ * drawn on a 62 mm reference roll, with no printer asked. Without a web address the QR code cannot be printed: a text
+ * layout of the same lines is drawn and the captions say what is and is not shown.
  */
 function LabelBlock({ result, source }: { result: TesterResult; source: IntegrationRules }) {
   const { t } = useLingui();
@@ -321,21 +326,29 @@ function LabelBlock({ result, source }: { result: TesterResult; source: Integrat
   const printers = useAdminPrinters();
   const blocked = result.label_blocked === "web_address_required";
   const label: TesterLabel | null = result.label ?? null;
-  const decided = result.decisions.find((d) => d.target === "print_now" && d.printer !== null)?.printer ?? null;
-  const tape = (printers.data ?? []).filter((p) => p.backend !== "ipp");
-  const printer = tape.find((p) => p.slug === decided) ?? tape.find((p) => p.enabled) ?? null;
+  // The decision the label is drawn for: the first print now (the hub fits `label_content_type` to it), else the first.
+  const drawnIndex = Math.max(0, result.decisions.findIndex((d) => d.target === "print_now"));
+  const decision = result.decisions[drawnIndex];
+  const tapeList = (printers.data ?? []).filter((p) => p.backend !== "ipp");
+  // A tape decision names a tape printer, or none (the first enabled tape printer prints it).
+  const named = decision?.target === "print_now" && decision.printer !== null ? (printers.data ?? []).find((p) => p.slug === decision.printer) : undefined;
+  const onTape = decision?.target === "print_now" && (decision.printer === null || named?.backend !== "ipp");
+  const printer = !onTape ? null : (named ?? tapeList.find((p) => p.enabled) ?? null);
   const status = usePrinterStatus(printer?.id ?? "", printer !== null, { retry: false });
-  const settled = printers.isPending ? false : printer === null || !status.isPending;
-  const tapeMm = status.data ? tapeMmOfStatus(status.data) : printer?.backend === "brother_ql" ? 62 : printer ? 12 : 62;
+  const settled = printers.isPending ? false : !onTape || printer === null || !status.isPending;
+  const known = onTape && status.data !== undefined;
+  const guess = printer?.backend === "brother_ql" ? REFERENCE_TAPE_MM : printer ? 12 : REFERENCE_TAPE_MM;
+  const tapeMm = !onTape ? REFERENCE_TAPE_MM : known ? tapeMmOfStatus(status.data) : guess;
   const ct = result.label_content_type ?? null;
   const drawn = ct !== null && blocked ? (TEXT_LAYOUT[ct] ?? null) : ct;
   const picture = useLabelDataPreview(label === null ? null : blocked ? { ...label, qr_payload: null } : label, drawn, tapeMm, settled);
   if (label === null || ct === null) return null;
   const name = source.display_name;
-  const layout = contentType(ct as ContentType);
+  const layout = drawn === null ? "" : contentType(drawn as ContentType);
+  const number = drawnIndex + 1;
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="font-bold">{t`The label this decision would print`}</h4>
+      <h4 className="font-bold">{result.decisions.length > 1 ? t`The label of decision ${number}` : t`The label this decision would print`}</h4>
       {blocked ? (
         <div role="note" aria-label={t`A web address is needed`} className="flex flex-col items-start gap-2 rounded-r2 border border-warn bg-sunken p-3">
           <p>{t`${name} has no web address yet, so the QR code of this label cannot be printed: a print now on a tape printer would be refused. The picture shows the label without the code.`}</p>
@@ -347,7 +360,16 @@ function LabelBlock({ result, source }: { result: TesterResult; source: Integrat
         </div>
       ) : null}
       {drawn === null ? null : <LabelPreview preview={picture} />}
-      {drawn === null ? null : <p className="text-small text-ink-2">{t`Drawn for ${tapeMm} mm tape, as the ${layout} layout. The same picture as the print dialog.`}</p>}
+      {drawn === null ? null : (
+        <p className="text-small text-ink-2">
+          {!onTape
+            ? t`Shown on a ${tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: ${layout}.`
+            : known
+              ? t`Drawn for the ${tapeMm} mm tape the printer reports. Layout: ${layout}.`
+              : t`The printer did not report its tape, so ${tapeMm} mm is assumed. Layout: ${layout}.`}
+        </p>
+      )}
+      {drawn !== null && blocked ? <p className="text-small text-ink-2">{t`Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line.`}</p> : null}
     </div>
   );
 }
@@ -385,7 +407,7 @@ function ResultPanel({ result, source, fromTestWebhook }: { result: TesterResult
               return (
                 <div key={property.name} className="contents">
                   <dt className="text-ink-2" title={property.name}>
-                    {propertyName(property.name, property.label)}
+                    {propertyName(property.name, property.label, false, source.integration)}
                   </dt>
                   <dd className="break-words font-bold">{shown}</dd>
                 </div>

@@ -70,6 +70,8 @@ describe("the rule editor with the Kept source", () => {
     await openKept();
     const card = decisionCard(1);
     expect(within(card).getByText("As chosen in Kept")).toBeVisible();
+    // The note is one group named Copies, described by its reason.
+    expect(within(card).getByRole("group", { name: "Copies" })).toHaveAccessibleDescription("Kept's print dialog sets the number. A rule cannot change it.");
     expect(within(card).getByText("Kept's print dialog sets the number. A rule cannot change it.")).toBeVisible();
     expect(within(card).queryByRole("button", { name: "More copies" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Fewer copies" })).toBeNull();

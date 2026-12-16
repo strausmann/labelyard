@@ -2757,10 +2757,6 @@ msgstr "copies"
 msgid "Copies"
 msgstr "Copies"
 
-#: src/features/settings/rules/RuleEditor.tsx
-msgid "Copies are not part of a {sourceName} decision."
-msgstr "Copies are not part of a {sourceName} decision."
-
 #: src/features/settings/rules/useRuleWords.ts
 msgid "copies as chosen in {source}"
 msgstr "copies as chosen in {source}"
@@ -3284,8 +3280,8 @@ msgid "Drawing the sheet…"
 msgstr "Drawing the sheet…"
 
 #: src/features/settings/rules/RuleTester.tsx
-msgid "Drawn for {tapeMm} mm tape, as the {layout} layout. The same picture as the print dialog."
-msgstr "Drawn for {tapeMm} mm tape, as the {layout} layout. The same picture as the print dialog."
+msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
+msgstr "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawn now from what was stored when the cell was reserved. No image is kept."
@@ -5999,6 +5995,10 @@ msgstr "Not used yet"
 msgid "Not used: a rule fits."
 msgstr "Not used: a rule fits."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line."
+msgstr "Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line."
+
 #: src/features/printers/model.ts
 #: src/features/printers/wiring.tsx
 msgid "Not wired"
@@ -6333,6 +6333,10 @@ msgstr "On: Labelyard accepts labels from Kept that carry a valid signature."
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "One decision per label to make: two decisions make two labels. Up to 4."
 msgstr "One decision per label to make: two decisions make two labels. Up to 4."
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "One decision per label to make: two decisions make two labels. Up to 4. Copies are not part of a {sourceName} decision."
+msgstr "One decision per label to make: two decisions make two labels. Up to 4. Copies are not part of a {sourceName} decision."
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "One extra pass: turn the sheet over and the hub prints the code on the back. No label is used."
@@ -8780,6 +8784,10 @@ msgstr "Showing the newest {0} entries. The newest {LOG_KEPT} per type are kept.
 msgid "Shown as text. Fields named token, key, secret, signature or password are replaced before anything is stored."
 msgstr "Shown as text. Fields named token, key, secret, signature or password are replaced before anything is stored."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: {layout}."
+msgstr "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: {layout}."
+
 #: src/shell/SignIn.tsx
 msgid "Sign in"
 msgstr "Sign in"
@@ -9972,6 +9980,10 @@ msgstr "The label is missing data this layout needs."
 msgid "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
 msgstr "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The label of decision {number}"
+msgstr "The label of decision {number}"
+
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
 msgstr "The label on cell {cell}"
@@ -10100,6 +10112,10 @@ msgstr "The loaded tape does not match this label."
 #: src/features/settings/System.tsx
 msgid "The log could not be loaded."
 msgstr "The log could not be loaded."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The log keeps no parameters of a call, so a rule on Parameters cannot be tested from it. Use sample values or paste the body."
+msgstr "The log keeps no parameters of a call, so a rule on Parameters cannot be tested from it. Use sample values or paste the body."
 
 #: src/features/sheets/SheetCodePanel.tsx
 msgid "The margin code could not be printed."
@@ -10401,6 +10417,10 @@ msgstr "The printer did not answer. Check that it is on and that the hub can rea
 #: src/features/printers/printErrorText.ts
 msgid "The printer did not confirm every label. Reprint the rest."
 msgstr "The printer did not confirm every label. Reprint the rest."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The printer did not report its tape, so {tapeMm} mm is assumed. Layout: {layout}."
+msgstr "The printer did not report its tape, so {tapeMm} mm is assumed. Layout: {layout}."
 
 #: src/features/jobs/PageJobInfo.tsx
 msgid "The printer did not say whether these labels came out. Look at the sheet and settle each cell."

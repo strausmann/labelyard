@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { mockApi, pngResponse } from "../../test-api";
-import { fakeKeptRules, KEPT_CALL_IDS, KEPT_SAMPLES, KEPT_TEST_PAYLOAD, keptTesterResult, webhookCall } from "./testkit";
+import { fakeKeptRules, KEPT_CALL_IDS, TAPE_PRINTER, KEPT_SAMPLES, KEPT_TEST_PAYLOAD, keptTesterResult, webhookCall } from "./testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 20_000 });
@@ -109,6 +109,57 @@ describe("the rule tester with the Kept source", () => {
     expect(within(panel).getByText("Nothing was printed or stored")).toBeVisible();
   });
 
+  it("an inbox decision is drawn on the 62 mm reference and asks no printer", async () => {
+    const { calls } = await open();
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByText(/Shown on a 62 mm roll as a reference; the sheet or the tape decides the real size\./)).toBeVisible();
+    expect(previews(calls)[0]!.tape_mm).toBe(62);
+    expect(calls.some((c) => /\/printers\/.+\/status$/.test(c.path))).toBe(false);
+  });
+
+  it("a page printer decision is drawn on the reference too", async () => {
+    const decisions = [{ ...keptTesterResult().decisions[0]!, target: "print_now" as const, printer: "office-laser", printer_name: "Office laser", sheet_type: "x" }];
+    const { calls } = await open({ "POST /api/v1/print-rules/test": keptTesterResult({ decisions }) });
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByText(/as a reference/)).toBeVisible();
+    expect(previews(calls)[0]!.tape_mm).toBe(62);
+    expect(calls.some((c) => /\/printers\/.+\/status$/.test(c.path))).toBe(false);
+  });
+
+  const tapeDecision = () => [{ ...keptTesterResult().decisions[0]!, target: "print_now" as const, printer: TAPE_PRINTER.slug, printer_name: TAPE_PRINTER.name }];
+
+  it("a tape decision is drawn for the tape its printer reports", async () => {
+    const { calls } = await open({
+      "POST /api/v1/print-rules/test": keptTesterResult({ decisions: tapeDecision() }),
+      [`GET /api/v1/printers/${TAPE_PRINTER.id}/status`]: { tape_loaded: "24mm", tape_width_mm: 24 },
+    });
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByText(/Drawn for the 24 mm tape the printer reports\./)).toBeVisible();
+    await waitFor(() => expect(previews(calls)).toHaveLength(1));
+    expect(previews(calls)[0]!.tape_mm).toBe(24);
+  });
+
+  it("a tape decision whose printer does not report its tape says the width is assumed", async () => {
+    const { calls } = await open({ "POST /api/v1/print-rules/test": keptTesterResult({ decisions: tapeDecision() }) });
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByText(/The printer did not report its tape, so 12 mm is assumed\./)).toBeVisible();
+    await waitFor(() => expect(previews(calls)).toHaveLength(1));
+    expect(previews(calls)[0]!.tape_mm).toBe(12);
+  });
+
+  it("with several decisions the heading names the one that is drawn", async () => {
+    const [first] = keptTesterResult().decisions;
+    await open({ "POST /api/v1/print-rules/test": keptTesterResult({ decisions: [first!, { ...first!, target: "print_now", printer: TAPE_PRINTER.slug }] }) });
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByRole("heading", { name: "The label of decision 2" })).toBeVisible();
+    expect(within(panel).queryByRole("heading", { name: "The label this decision would print" })).toBeNull();
+  });
+
   it("a skip draws no label", async () => {
     const { calls } = await open({ "POST /api/v1/print-rules/test": keptTesterResult({ outcome: "skip", decisions: [], label: null, label_content_type: null }) });
     await run();
@@ -134,6 +185,8 @@ describe("the rule tester with the Kept source", () => {
     const rows = within(list).getAllByRole("radio");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.closest("label")).toHaveTextContent("Test");
+    // The log keeps no parameters: the tester says so.
+    expect(screen.getByText(/The log keeps no parameters of a call/)).toBeVisible();
     await userEvent.click(rows[0]!);
     await run();
     await result();
@@ -184,6 +237,10 @@ describe("the rule tester with the Kept source", () => {
     expect(previews(calls)[0]!.content_type).toBe("text_two_lines");
     expect(previews(calls)[0]!.data.qr_payload ?? null).toBeNull();
     expect(await within(panel).findByRole("img", { name: "Label preview" })).toBeVisible();
+    // The captions name the layout that is drawn, not the one a delivery would print, and say it is not what is printed.
+    expect(within(panel).getByText(/Layout: Code and title, no QR code\./)).toBeVisible();
+    expect(within(panel).queryByText(/Layout: QR code, code, title and detail/)).toBeNull();
+    expect(within(panel).getByText(/Not what a delivery prints: it would be refused until a web address is set\./)).toBeVisible();
   });
 
   it("the tester shows no notice when the label has its code", async () => {
@@ -193,6 +250,7 @@ describe("the rule tester with the Kept source", () => {
     await within(panel).findByRole("img", { name: "Label preview" });
     expect(within(panel).queryByRole("note", { name: "A web address is needed" })).toBeNull();
     expect(within(panel).queryByText(/no web address yet/)).toBeNull();
+    expect(within(panel).queryByText(/Not what a delivery prints/)).toBeNull();
   });
 
   it("paste mode says what the field takes", async () => {
