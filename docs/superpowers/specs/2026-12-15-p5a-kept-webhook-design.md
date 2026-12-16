@@ -107,7 +107,7 @@ Order of checks; nothing is written before step 5 except the call log row (budge
 5. **Authenticated.** The route calls `publish_auth(request, "kept-webhook", None)`, so the call log counts the call as authenticated (own row cap, 32 KiB payload cap).
 6. **Delivery id.** `Kept-Delivery` missing or not 1 to 128 printable ASCII characters: `400 delivery_id_invalid`.
 7. **Once only** (section 6.3): a repeat answers `200`, `outcome: duplicate`, with the first result's ids.
-8. **Parse and validate** the JSON against `KeptLabelPayload` (section 8.1): unknown extra fields are ignored; wrong shape, `event` other than `label.print`, unknown `kind`: `422 kept_label_invalid`. `copies` above 10: `422 kept_copies_too_many` (B2). A `short_code` that does not fold to six characters, or a QR address that fails section 8.3: `422 kept_label_invalid` (this check runs before the test branch, so **Test webhook** also proves the address shape).
+8. **Parse and validate** the JSON against `KeptLabelPayload` (section 8.1): unknown extra fields are ignored; wrong shape, `event` other than `label.print`, unknown `kind`: `422 kept_label_invalid`. `copies` above 10: `422 kept_copies_too_many` (B2). A `short_code` that does not fold to six characters: `422 kept_label_invalid`. The payload's `label_url` is **not read** (section 8.3).
 9. **Test deliveries** (`test: true`): section 7.
 10. **Rule set.** `extract_properties`, `evaluate`, `resolve` (P3), then the P3 `prepare` checks for every print-now decision before anything is stored: unknown or disabled printer `503 kept_label_printer_unavailable`; page printer without a valid sheet type `503 kept_label_sheet_type_unavailable`.
 11. **Execute** (section 6.4) and remember the delivery (section 6.3).
@@ -127,6 +127,7 @@ Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids"
 | 413 | `body_too_large` | |
 | 415 | `json_required` | |
 | 422 | `kept_label_invalid`, `kept_copies_too_many` | |
+| 422 | `web_address_required` | a print now on a roll or tape printer with a QR layout while no Kept web address is set (section 8.3) |
 | 429 | `rate_limit_exceeded` | more than 120 accepted deliveries per minute for the hub (B3), with `Retry-After` |
 | 503 | `kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable` | |
 
@@ -208,7 +209,6 @@ Rejected: printing the sample (Kept's docs warn this is what a naive receiver do
 | `event` | literal `label.print` |
 | `kind` | `thing`, `container`, `place` |
 | `short_code` | folded with P4's `fold_short_code` to six characters, else invalid |
-| `label_url` | text, at most 500 characters (section 8.3) |
 | `name` | text 1 to 512 characters, controls removed (ADR 0070) |
 | `path` | up to 20 strings of at most 200 characters |
 | `location.name` | text, at most 200 |
@@ -238,18 +238,21 @@ What the mapping does with the fields that are easy to misread:
 
 Like the Grocy label webhook, the receiver builds the label from the payload and calls nothing:
 
-- **Lines and QR** come from the **same pure functions P4 writes for the Kept plugin** (`container_lines`, `place_lines`, `thing_lines`, `line_map(kind)`, the per-kind label defaults P4 registers: QL 62 mm continuous, `orientation: across`, `layout_preset: compact`, content type `qr_three_lines`), fed from payload fields instead of API fields. The plan's first read step confirms the final P4 signatures; if P4 names them differently, the mapping below keeps its meaning. One implementation, two feeders, so a Kept label is identical whether printed from a Kept delivery, the print dialog or the cart (B11).
-- `name` is line 1. For containers line 2 is brand plus model with P4's cleaning (leading "Box " and trailing dimension suffix dropped); for places line 2 is the path; for things line 2 is brand plus model and line 3 the place path. The place path is `path` without its first element (the location's name, which is the same on every label of an installation; B12). Line 3 of a container and place is `Kept <code>` (3 + 3, ASCII hyphen).
-- Fewer lines for other content types: `qr_two_lines` keeps lines 1 and 2, `qr_one_line` line 1, `qr_only` none. The Kept rule source offers these four (B13).
+- **Lines and QR** come from the **same pure functions the merged P4 Kept plugin uses** (`app/integrations/kept/lines.py`): `container_lines(name, brand, model, code)`, `place_lines(name, path, code)` and `thing_lines(name, brand_model, place_path, code)` (each returns three lines, an empty one where the item has nothing), `line_map(kind)` and `LineMap.apply(lines)` (line 1 to `primary_id`, line 2 to `title`, line 3 to `secondary`, **empty lines collapsed upward**), `content_type_for(lines)`, `join_path` with `PATH_SEPARATOR` and `PATH_MAX`, and the per-kind label defaults of the settings `integrations.kept.label.<kind>.{content_type,layout_preset,orientation,copies}` (container: two copies, QL 62 mm, `across`, `compact`, `qr_three_lines`). A new shared helper `label_defaults_for(store, kind, lines) -> LabelDefaults` and `fit_content_type(wanted, lines) -> str` are extracted from the plugin (which then calls them), so one rule serves the lookup, the print dialog and the webhook (B11).
+- `name` is line 1 (`primary_id`, the large one). For a container line 2 is brand plus model with P4's cleaning (leading "Box " and trailing size dropped); for a place line 2 is the path; for a **thing line 2 is `In <the last step of its place path>`** (brand and model are not printed on a thing label). Line 3 is `Kept <code>` for every kind (3 + 3, ASCII hyphen). The place path is `path` without its first element (the location's name; B12), passed as a list of steps.
+- **Fewer lines:** the content type is `fit_content_type(wanted, lines)`: the type that draws the lines the item has (`content_type_for`: three, two or one), and a wanted type that asks for fewer lines is kept. A container without brand and model, or a thing outside any place, therefore prints with `qr_two_lines`. The Kept rule source offers the four types of `KEPT_LABEL_CONTENT_TYPES` (B13).
+- **Name in the inbox:** the snapshot is the `LineMap.apply` result, so the item's name is in `primary_id` and line 2 in `title`; the inbox reads it through `name_and_other("kept", title, primary_id)` (cart rows, sheet cell purposes, job titles). The webhook never sets `item_name` (it is excluded from every dump) and never uses `stored_display` (that is for display data a client sent).
 
 ### 8.3 The QR address
 
-ADR 0033: printed QR payloads are computed by the server. In order:
+ADR 0033: printed QR payloads are computed by the server, and Kept is an app whose code **is** its web address (`WEB_ADDRESS_ONLY_APPS`). The code is `<integrations.kept.web_url>/l/<short_code>`, built by `stored_code_link("kept", <short code>, settings)` (the function the inbox uses for stored lines); **the payload's `label_url` is never read.** Without a web address:
 
-1. **P4's Kept web address configured** (`integrations.kept.web_url`): the QR is `<web_url>/l/<short_code>`, built by the server; `label_url` is ignored.
-2. **Not configured:** `label_url` is accepted only if it parses as `http` or `https`, has a host, no user info, no query, no fragment, and its path is exactly `/l/<short_code>` with the folded code. Anything else: `422 kept_label_invalid`.
+- a **parked** line is stored without a code (a snapshot never holds one) and the code is built at print time from the address as it is then, as for every stored Kept line;
+- a **print-now on a roll or tape printer** with a QR content type answers `422 web_address_required` (the fixed text of a print of the item), as `printable_label(..., needs_qr=has_qr(content_type))` does;
+- a **print-now on a page printer** is accepted and the sheet print applies the **same deferred check** as the sheet routes: the item carries the hint `ItemHint(source_app="kept")`, `resolve_items` refuses it with `web_address_required` only when the sheet it lands on draws a QR code (`allow_qr`), and a sheet type without QR prints the label as text; a refusal fails the deferred job with that code;
+- **Test webhook** is unaffected (it prints and parks nothing).
 
-So the webhook works before the Kept connection is set up, and a hostile or buggy sender can never put an arbitrary address into a printed QR (B14).
+Rejected: using the payload's `label_url` as a fallback (`qr_payload_for` would drop it as not under the web address anyway, and a sender-chosen address must never reach a printed QR).
 
 ### 8.4 Fields of the inbox line
 
@@ -399,7 +402,7 @@ TDD, each mutation path with happy, refusal and network-error cases, each regres
 **Mapping and routing**
 - the label of a container, place and thing equals the P4 plugin's label for the same data (shared pure functions; a table test from the examples of #173, including the dropped location name)
 - copies 1, 2, 10 accepted as sent; 11 and 99 `422`; merge of identical deliveries clamps at 10
-- `label_url`: with `web_url` set the payload address is ignored; without it only `/l/<code>` of the same code on http(s) without user info, query or fragment passes (table of hostile addresses)
+- the QR is `<web_url>/l/<code>` from the web address whatever `label_url` says (a hostile `label_url` never reaches a label); without a web address: a parked line has no code, a QL/PT print with a QR layout is `422 web_address_required`, a sheet that draws a QR fails its job with `web_address_required` and a sheet without QR prints as text
 - per-kind routing end to end with fake printers: thing to a QL roll, place to a PT tape, container to a sheet printer; mixed outcome (one parks, one prints); `skip`; no matching rule falls to the default (park)
 - nested contents: a place, a container in it and a thing in the container, delivered as three single deliveries, route to three printers by `kind`
 - three container deliveries parked, then one sheet run from the cart fills one sheet
@@ -457,7 +460,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 | **0085 / D76** | The Kept label webhook authenticates by the `Kept-Signature` HMAC alone: raw bytes, 300 s window, constant-time compare; the secret is chosen in the browser, sealed, never returned, rotated with a 60-minute grace period; the receiver acts as a fixed `kept-webhook` principal bounded by admin rules | Related: 0017, 0049, 0059, 0073, 0076; settles milestone decision D2 |
 | **0086 / D77** | A signed delivery is accepted once: remember the delivery id and the signed message, in one transaction with the effect, only for accepted deliveries; print-now decisions included | Related: 0074, 0075, 0085 |
 | **0087 / D78** | Kept deliveries are routed by a Kept rule source with the properties of section 8.5; label data comes from the payload through the same pure functions as the plugin; copies come from the sender; test deliveries never print; errors are statuses, reasons live in the call log | Related: 0075, 0081 (P4), 0085 |
-| **0088 / D79** | The printed QR address is computed from the configured Kept web address; without it the payload's `label_url` is used only when it is exactly `/l/<short_code>` on an http(s) host | Related: 0033, 0081 |
+| **0088 / D79** | The printed QR address of a Kept delivery is `<Kept web address>/l/<short_code>`, built by the server; the payload's `label_url` is never read; without a web address a QR layout cannot print (`web_address_required`, deferred for sheets) | Related: 0033, 0081 |
 
 ## 17. Builder's calls
 
@@ -476,7 +479,7 @@ Numbers: P3 took 0074 to 0076, P4 takes 0077 to 0084 (decision labels D68 to D75
 | B11 | One set of pure label functions shared by the plugin and the receiver |
 | B12 | The place path on a thing label drops the location name (first element of `path`) |
 | B13 | The Kept source offers `qr_three_lines`, `qr_two_lines`, `qr_one_line`, `qr_only` |
-| B14 | QR address rule of section 8.3 |
+| B14 | QR address rule of section 8.3 (web address only, no `label_url` fallback; the P4 `printable_label`/`stored_code_link` rules) |
 | B15 | No preset rules; the default is the preset default (park); examples are in the setup text |
 | B16 | The tester answers label data for the winning decision and the UI renders it with the existing preview route |
 | B17 | Settings tab id `webhook`, label "Label webhook" |
