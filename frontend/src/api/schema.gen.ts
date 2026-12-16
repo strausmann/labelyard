@@ -4724,9 +4724,10 @@ export interface components {
         InboxItemIn: {
             /**
              * Copies
-             * @default 1
+             * @description Left out: the integration's default for the item, else 1.
+             * @default null
              */
-            copies: number;
+            copies: number | null;
             /** @default null */
             data: components["schemas"]["RawLabelData"] | null;
             /**
@@ -4737,11 +4738,12 @@ export interface components {
             idempotency_key: string | null;
             /**
              * Layout
-             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}.
+             * @description A tagged layout reference, e.g. {"kind": "content_type", "content_type": "qr_two_lines"}. Left out, the integration's own default for the item applies (Kept: the format of its kind); an integration without one refuses the line with 422.
+             * @default null
              */
             layout: {
                 [key: string]: unknown;
-            };
+            } | null;
             /** @default null */
             lookup: components["schemas"]["PrintLookupRequest"] | null;
         };

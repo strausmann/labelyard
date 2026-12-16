@@ -45,6 +45,21 @@ def name_and_other(
     return title, primary_id
 
 
+class LabelSource(BaseModel):
+    """Where one part of a label comes from, with what it holds for this item.
+
+    ``line`` is ``qr`` or ``line_1`` to ``line_3``; ``source`` names the origin (``address``,
+    ``name``, ``brand_model``, ``place_path``, ``in_place``, ``code``). The client renders a
+    translated name for the origin and the value, and holds no rule of its own.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    line: str
+    source: str
+    value: str | None = None
+
+
 class LabelDefaults(BaseModel):
     """How an integration wants one of its items printed (Kept, 1.9.0 P4, #173).
 
@@ -59,6 +74,9 @@ class LabelDefaults(BaseModel):
     orientation: str
     copies: int
     medium: str
+    sources: tuple[LabelSource, ...] = ()
+    """Where each part of the label comes from, in print order (the QR code, then the three lines);
+    the lookup route fills the QR address with the public link."""
     kind: str
     """``container``, ``place`` or ``thing``: the label rules the item follows, so the print dialog
     can say where each line comes from without holding the rules itself."""

@@ -54,11 +54,12 @@ from app.integrations.kept.lines import (
     content_type_for,
     join_path,
     line_map,
+    line_sources,
     place_lines,
     thing_lines,
 )
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
-from app.schemas.label_data import LabelData, LabelDefaults
+from app.schemas.label_data import LabelData, LabelDefaults, LabelSource
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
@@ -383,6 +384,9 @@ class KeptPlugin(StoreBoundPlugin):
             orientation=str(setting("orientation")),
             copies=int(setting("copies")),
             medium=KEPT_LABEL_MEDIUM,
+            sources=tuple(
+                LabelSource(line=n, source=o, value=v) for n, o, v in line_sources(kind, lines)
+            ),
             kind=kind,
         )
 

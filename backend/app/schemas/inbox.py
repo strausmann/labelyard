@@ -49,14 +49,22 @@ class InboxItemIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    layout: dict[str, Any] = Field(
+    layout: dict[str, Any] | None = Field(
+        default=None,
         max_length=8,
         description=(
             'A tagged layout reference, e.g. {"kind": "content_type", '
-            '"content_type": "qr_two_lines"}.'
+            '"content_type": "qr_two_lines"}. Left out, the integration\'s own default for the '
+            "item applies (Kept: the format of its kind); an integration without one refuses the "
+            "line with 422."
         ),
     )
-    copies: int = Field(default=1, ge=1, le=MAX_COPIES)
+    copies: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_COPIES,
+        description="Left out: the integration's default for the item, else 1.",
+    )
     lookup: PrintLookupRequest | None = None
     data: RawLabelData | None = None
     idempotency_key: str | None = Field(
@@ -69,6 +77,8 @@ class InboxItemIn(BaseModel):
     def _needs_content(self) -> Self:
         if self.lookup is None and self.data is None:
             raise ValueError("an item needs a lookup, data, or both")
+        if self.layout is None and self.lookup is None:
+            raise ValueError("an item without a layout needs a lookup to take the default from")
         return self
 
 

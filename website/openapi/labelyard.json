@@ -4614,11 +4614,19 @@
         "description": "One line to add: a ``lookup``, ``data`` or both (display data when the source is down).\n\nNo ``image`` field in P3 (spec 6.3): an unknown field is refused 422.",
         "properties": {
           "copies": {
-            "default": 1,
-            "maximum": 10,
-            "minimum": 1,
-            "title": "Copies",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Left out: the integration's default for the item, else 1.",
+            "title": "Copies"
           },
           "data": {
             "anyOf": [
@@ -4646,11 +4654,19 @@
             "title": "Idempotency Key"
           },
           "layout": {
-            "additionalProperties": true,
-            "description": "A tagged layout reference, e.g. {\"kind\": \"content_type\", \"content_type\": \"qr_two_lines\"}.",
-            "maxProperties": 8,
-            "title": "Layout",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 8,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A tagged layout reference, e.g. {\"kind\": \"content_type\", \"content_type\": \"qr_two_lines\"}. Left out, the integration's own default for the item applies (Kept: the format of its kind); an integration without one refuses the line with 422.",
+            "title": "Layout"
           },
           "lookup": {
             "anyOf": [
@@ -4664,9 +4680,6 @@
             "default": null
           }
         },
-        "required": [
-          "layout"
-        ],
         "title": "InboxItemIn",
         "type": "object"
       },

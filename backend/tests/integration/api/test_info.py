@@ -25,7 +25,7 @@ FAKE_SECRET_KEY = base64.urlsafe_b64encode(b"k" * 32).decode()  # valid 32-byte 
 FAKE_WEBHOOK = "fake-webhook-key-for-tests-0123456789abcdef"
 FAKE_PAPERLESS = "fake-paperless-token-for-tests-xyz"
 
-FEATURE_KEYS = {"jobs", "lookup", "scan", "parts", "sheets", "calibration", "asn", "kept"}
+FEATURE_KEYS = {"jobs", "lookup", "scan", "parts", "sheets", "calibration", "asn"}
 
 
 def _factory():

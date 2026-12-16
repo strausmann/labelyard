@@ -175,3 +175,27 @@ def line_map(kind: Kind) -> LineMap:
     migration (decision D12).
     """
     return LineMap(kind=kind)
+
+
+#: Where line 2 of each kind comes from (line 1 is always the name, line 3 the code).
+_SECOND_LINE_SOURCE: Final = {
+    "container": "brand_model",
+    "place": "place_path",
+    "thing": "in_place",
+}
+
+
+def line_sources(kind: Kind, lines: tuple[str, str, str]) -> list[tuple[str, str, str | None]]:
+    """``(line, source, value)`` of the QR code and the three lines, for the print dialog.
+
+    The QR address is not known here (the lookup route sets it from the public web address), so
+    its value is ``None``. An empty line has the value ``None``; the label itself collapses it
+    upward (:meth:`LineMap.apply`), the dialog names what each position holds.
+    """
+    first, second, third = lines
+    return [
+        ("qr", "address", None),
+        ("line_1", "name", first or None),
+        ("line_2", _SECOND_LINE_SOURCE[kind], second or None),
+        ("line_3", "code", third or None),
+    ]

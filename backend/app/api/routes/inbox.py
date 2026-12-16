@@ -259,7 +259,8 @@ async def get_inbox_image(
 class _Prepared:
     index: int
     item: InboxItemIn
-    layout: dict[str, Any]
+    layout: dict[str, Any] | None
+    """The layout the caller sent, validated; ``None``: the integration's default."""
     body_hash: str
     scope: str | None
 
@@ -326,7 +327,7 @@ def _prepare(body: InboxAddRequest, keys: list[str | None], caller: str) -> list
     prepared: list[_Prepared] = []
     for index, (item, key) in enumerate(zip(body.items, keys, strict=True)):
         try:
-            layout = validate_layout(item.layout)
+            layout = validate_layout(item.layout) if item.layout is not None else None
         except InboxApiError as exc:
             exc.detail = {"index": index}
             raise
@@ -422,6 +423,30 @@ def _snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelDa
         raise _error(422, "invalid_request", "The looked-up item cannot be stored.") from None
 
 
+def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], int]:
+    """The layout and copies of a line: what the caller sent, else the integration's defaults.
+
+    Only the integration knows how its item is printed (Kept: two copies for a box, one for a place
+    or a thing, in the format of the kind), so a caller that sends neither gets those; without
+    them and without defaults the line is refused rather than given a guessed layout.
+    """
+    defaults = found.label_defaults if found is not None else None
+    layout = p.layout
+    if layout is None:
+        if defaults is None:
+            raise _error(
+                422,
+                "invalid_request",
+                "The item needs a layout: the integration has no default for it.",
+                {"item_index": p.index},
+            )
+        layout = validate_layout({"kind": "content_type", "content_type": defaults.content_type})
+    copies = p.item.copies
+    if copies is None:
+        copies = defaults.copies if defaults is not None else 1
+    return layout, copies
+
+
 def _build_line(
     p: _Prepared,
     found: LabelData | Exception | None,
@@ -432,24 +457,26 @@ def _build_line(
     item = p.item
     if item.lookup is None:
         assert item.data is not None
+        layout, copies = _effective(p, None)
         return NewLabelLine(
             source_app="manual",
             item_ref=None,
-            layout=p.layout,
+            layout=layout,
             snapshot=_snapshot(item.data),
-            copies=item.copies,
+            copies=copies,
             refreshable=False,
             origin=origin,
             origin_detail=origin_detail,
         )
     detail = {"item_index": p.index}
     if isinstance(found, LabelData):
+        layout, copies = _effective(p, found)
         return NewLabelLine(
             source_app=item.lookup.app,
             item_ref=item.lookup.identifier,
-            layout=p.layout,
+            layout=layout,
             snapshot=_snapshot(found),
-            copies=item.copies,
+            copies=copies,
             refreshable=True,
             origin=origin,
             origin_detail=origin_detail,
@@ -481,10 +508,11 @@ def _build_line(
                 headers={"Retry-After": str(RETRY_AFTER_S)},
             )
         # The source is down and the caller sent display data: park from it, incomplete.
+        layout, copies = _effective(p, None)
         return NewLabelLine(
             source_app=item.lookup.app,
             item_ref=item.lookup.identifier,
-            layout=p.layout,
+            layout=layout,
             # Display fields only: a client-supplied QR payload or listing is never stored
             # under an integration's name (spec 13.2); a refresh fetches the real data.
             snapshot=_snapshot(
@@ -494,7 +522,7 @@ def _build_line(
                     "secondary": item.data.secondary,
                 }
             ),
-            copies=item.copies,
+            copies=copies,
             refreshable=True,
             origin=origin,
             origin_detail=origin_detail,

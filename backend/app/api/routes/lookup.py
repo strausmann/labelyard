@@ -239,6 +239,12 @@ async def lookup(
     if url is None and app in WEB_ADDRESS_ONLY_APPS:
         # Task 20 explains it before the operator presses Print; the print itself answers 422.
         result.extra["label_blocked"] = "web_address_required"
+    defaults = result.extra.get("label_defaults")
+    if isinstance(defaults, dict):
+        # The QR row of the sources shows the address a print carries: the public one.
+        for source in defaults.get("sources", ()):
+            if source.get("line") == "qr":
+                source["value"] = url
     return result.model_copy(update={"url": url})
 
 

@@ -39,7 +39,6 @@ _STATIC_FEATURES: dict[str, bool] = {
     "parts": False,
     "sheets": True,
     "calibration": True,
-    "kept": False,
 }
 
 

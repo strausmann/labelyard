@@ -38,11 +38,9 @@ async def test_lookup_result_carries_label_defaults_for_the_items_kind(
     async with hub.running() as (client, keys):
         r = await client.get(f"/api/v1/lookup/kept/{code}", headers=h(keys.read))
     assert r.status_code == 200, r.text
-    assert r.json()["extra"]["label_defaults"] == {
-        **DEFAULTS,
-        "kind": kind,
-        "copies": copies,
-    }
+    defaults = r.json()["extra"]["label_defaults"]
+    assert defaults.pop("sources")  # what each line holds: its own test below
+    assert defaults == {**DEFAULTS, "kind": kind, "copies": copies}
 
 
 async def test_the_result_names_the_item_not_its_second_line(hub: Hub) -> None:
@@ -238,3 +236,111 @@ async def test_a_text_layout_prints_without_a_web_address_and_a_qr_layout_does_n
     assert text.status_code == 202, text.text
     assert qr.status_code == 422
     assert qr.json()["error_code"] == "web_address_required"
+
+
+# -- the sources of each line; an item added without a layout or copies (Task 20 review) --
+
+
+async def test_the_defaults_name_where_each_line_comes_from(hub: Hub) -> None:
+    from tests.helpers.fake_kept import SHELF_CODE
+
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        box = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
+        shelf = await client.get(f"/api/v1/lookup/kept/{SHELF_CODE}", headers=h(keys.read))
+        drill = await client.get(f"/api/v1/lookup/kept/{DRILL_CODE}", headers=h(keys.read))
+    web = WEB["kept"].rstrip("/")
+
+    def rows(r) -> list[tuple[str, str, str | None]]:
+        return [
+            (row["line"], row["source"], row["value"])
+            for row in r.json()["extra"]["label_defaults"]["sources"]
+        ]
+
+    assert rows(box) == [
+        ("qr", "address", f"{web}/l/{BOX_CODE}"),
+        ("line_1", "name", "Box Cables (14 \u00d7 18 \u00d7 10 cm)"),
+        ("line_2", "brand_model", "Acme Stackbox 14"),
+        ("line_3", "code", "Kept 7KQ-4MZ"),
+    ]
+    assert rows(shelf) == [
+        ("qr", "address", f"{web}/l/{SHELF_CODE}"),
+        ("line_1", "name", "Shelf 2"),
+        ("line_2", "place_path", "Garage"),
+        ("line_3", "code", "Kept 6TV-3WX"),
+    ]
+    assert rows(drill) == [
+        ("qr", "address", f"{web}/l/{DRILL_CODE}"),
+        ("line_1", "name", "Cordless Drill"),
+        ("line_2", "in_place", "In Shelf 2"),
+        ("line_3", "code", "Kept 3FH-T9Z"),
+    ]
+
+
+@pytest.mark.parametrize(("code", "copies"), [(BOX_CODE, 2), (SHELF_CODE, 1), (DRILL_CODE, 1)])
+async def test_an_item_added_without_layout_or_copies_takes_the_defaults_of_its_kind(
+    hub: Hub, code: str, copies: int
+) -> None:
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        added = await client.post(
+            "/api/v1/inbox/items",
+            json={"items": [{"lookup": {"app": "kept", "identifier": code}}]},
+            headers=h(keys.admin),
+        )
+        assert added.status_code == 200, added.text
+        inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
+    line = inbox.json()["items"][0]
+    assert line["layout"] == {"kind": "content_type", "content_type": "qr_three_lines"}
+    assert line["copies"] == copies
+
+
+async def test_the_settings_of_the_kind_decide_the_copies_of_an_added_item(hub: Hub) -> None:
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        saved = await client.put(
+            "/api/v1/settings",
+            json={"values": {"integrations.kept.label.container.copies": 5}},
+            headers=h(keys.admin),
+        )
+        assert saved.status_code == 200, saved.text
+        await client.post(
+            "/api/v1/inbox/items",
+            json={"items": [{"lookup": {"app": "kept", "identifier": BOX_CODE}}]},
+            headers=h(keys.admin),
+        )
+        inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
+    assert inbox.json()["items"][0]["copies"] == 5
+
+
+async def test_what_the_caller_sends_wins_over_the_defaults(hub: Hub) -> None:
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        await client.post(
+            "/api/v1/inbox/items",
+            json={
+                "items": [
+                    {
+                        "lookup": {"app": "kept", "identifier": BOX_CODE},
+                        "copies": 3,
+                        "layout": {"kind": "content_type", "content_type": "qr_one_line"},
+                    }
+                ]
+            },
+            headers=h(keys.admin),
+        )
+        inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
+    line = inbox.json()["items"][0]
+    assert (line["copies"], line["layout"]["content_type"]) == (3, "qr_one_line")
+
+
+async def test_an_item_without_layout_and_without_defaults_is_refused(hub: Hub) -> None:
+    """No layout and no lookup to take one from: refused, naming the item (no silent guess)."""
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        refused = await client.post(
+            "/api/v1/inbox/items",
+            json={"items": [{"data": {"title": "x", "primary_id": "y"}}]},
+            headers=h(keys.admin),
+        )
+    assert refused.status_code == 422, refused.text
