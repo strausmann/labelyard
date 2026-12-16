@@ -174,7 +174,7 @@ def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
         the 1.8.x and 1.9.0 routes between these lines are not itemised here -> 161
       Total = 161
 
-    The upper bound leaves room for 10 more operations, so a new route does not
+    The upper bound leaves room for 9 more operations, so a new route does not
     have to touch this test; add it to the breakdown above all the same.  The
     range still catches the app collapsing to a few routers (count below 28) or
     a rogue batch of undocumented endpoints (count above 170).

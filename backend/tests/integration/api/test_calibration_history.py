@@ -702,17 +702,16 @@ async def test_a_history_page_is_one_query(api_client_with_seed: Any) -> None:
     def capture(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
         seen.append(statement)
 
-    engine = _factory()().bind
-    event.listen(engine.sync_engine, "before_cursor_execute", capture)
-    try:
-        async with _factory()() as s:
+    # Listen on the session's own connection, not the shared engine: a background sweep (the inbox
+    # expiry of the lifespan) sends statements on other connections while the test runs.
+    async with _factory()() as s:
+        conn = await s.connection()
+        event.listen(conn.sync_connection, "before_cursor_execute", capture)
+        try:
             entries, more = await history.list_entries(s, pid, "auto", limit=2, offset=1)
-    finally:
-        event.remove(engine.sync_engine, "before_cursor_execute", capture)
-    # The engine is shared: a background sweep (the inbox image cleaner) may run a statement of its
-    # own meanwhile. Only the statements that read the history count.
-    mine = [statement for statement in seen if "calibration_history" in statement]
-    assert len(mine) == 1, seen
+        finally:
+            event.remove(conn.sync_connection, "before_cursor_execute", capture)
+    assert len(seen) == 1, seen
     assert [e.seq for e in entries] == [2, 1] and more is False
 
 

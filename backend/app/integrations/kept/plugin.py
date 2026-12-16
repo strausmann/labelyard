@@ -30,6 +30,7 @@ where there is one, so a scanned label and a search hit name the item the same w
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import re
@@ -457,10 +458,10 @@ class KeptPlugin(StoreBoundPlugin):
         base, token = self._base_url, self._api_key
         # A keyed MAC under the hub secret: the identity cannot be recomputed from the token
         # alone, and a plain digest of the credential is never written to the cache.
+        text = get_settings().secret_key.get_secret_value()
+        key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))  # the raw key, as sessions.py
         mac = hmac.new(
-            get_settings().secret_key.get_secret_value().encode(),
-            b"integrations.kept.token\0" + token.encode(),
-            hashlib.sha256,
+            key, b"integrations.kept.token\0" + token.encode(), hashlib.sha256
         ).hexdigest()
         identity = f"integrations.kept.token#{mac}"
         return ImageTarget(
