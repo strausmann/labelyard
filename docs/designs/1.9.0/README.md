@@ -185,3 +185,7 @@ Open points for the maintainer (also in the notes of each page):
 - "Name on the label" in the tester's sample form is not a rule property; it exists only so the preview can be drawn (B16).
 - The spec names the confirm button "I have pasted it into Kept"; the dialog uses the tick "I copied the secret" and "Done", because Labelyard cannot know what was pasted. Close without copying is allowed (the secret is already saved; rotating gives a new one).
 - Not drawn: a confirmation for "Remove secret" (it also switches the webhook off), an "Add this rule" button on the three example rules, a field to paste your own secret.
+
+## Part P5b: Kept label layouts (#489, #173)
+
+[Mockup page](./p5b-01-kept-label-layouts.html) (views `overview`, `ql62`, `ql29`, `tape`, `sheets`): Kept labels for QL 62 and 29 mm rolls, P-touch tape from 24 to 6 mm and sheet cells, in two directions: (a) Kept's own arrangement (QR left, code bold, name, small path) and (b) own designs (headline, name first, tower, kind bar). Every variant draws a thing, a container and a place to scale (4 px per mm; tapes 8 px per mm), says what needs building (a new line map only, a new layout, a new medium) and checks the QR module size and the smallest text against `docs/learnings/print-feasibility.md`. Impossible combinations (full-address QR on 6 and 3.5 mm tape) are listed with the reason. Light page only; screenshots are taken at 2x (`png/p5b-*`). Build with `node ../docs/designs/1.9.0/src/build.mjs p5b`, `shoot.mjs p5b` and `quantize.py`; then `leakcheck.sh`.

@@ -32,7 +32,7 @@ for (const f of files) {
     const themes = page.paper ? ["light"] : ["light", "dark"];
     for (const [w, h] of sizes) {
       for (const theme of themes) {
-        const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: w === 390 ? 2 : 1 });
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: page.dsf ?? (w === 390 ? 2 : 1) });
         const p = await ctx.newPage();
         await p.goto(url(theme));
         await p.evaluate(() => document.fonts.ready);
