@@ -13,7 +13,13 @@ const BASE = "/api/v1/integrations/kept/label-webhook";
 export const keptWebhookKey = ["settings", "integrations", "kept", "label-webhook"] as const;
 
 /** The state of the Kept label webhook. The hub answers with a fingerprint of the secret, never the secret itself. */
-export const useKeptWebhook = () => useQuery({ queryKey: keptWebhookKey, queryFn: () => apiFetch<KeptWebhook>(BASE) });
+export const useKeptWebhook = () =>
+  useQuery({
+    queryKey: keptWebhookKey,
+    queryFn: () => apiFetch<KeptWebhook>(BASE),
+    // While a previous secret still works its end is near: re-read every minute, so the box goes when the hub stops accepting it.
+    refetchInterval: (query) => (query.state.data?.previous_valid_until ? 60_000 : false),
+  });
 
 /** Switches the webhook on or off; the answer is the new state. */
 export function useSetKeptWebhookEnabled() {

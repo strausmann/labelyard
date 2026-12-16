@@ -59,6 +59,10 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
     expect(JSON.stringify(result.current)).not.toContain(secret);
     expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state))).not.toContain(secret);
     expect(calls.every((c) => !c.path.includes(secret) && !c.search.includes(secret))).toBe(true);
+    // The dialog forgets the answer on close: clear() takes it back to nothing.
+    act(() => result.current.clear());
+    expect(result.current.result).toBeNull();
+    expect(result.current.error).toBeNull();
   });
 
   it("a failed secret save does not keep the secret either, and still reports the error", async () => {
@@ -96,9 +100,8 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
   it("/settings/integrations/kept/webhook resolves", async () => {
     mockApi({ "GET /api/v1/settings": settingsList({}), "GET /api/v1/admin/api-keys": [KEY_ADMIN] });
     const { router, container } = await renderApp({ path: "/settings/integrations/kept/webhook" });
-    // The tab link also reads "Label webhook"; the stub carries its own test id.
+    // The tab link also reads "Label webhook"; the tab carries its own test id.
     await waitFor(() => expect(container.querySelector('[data-testid="kept-webhook-tab"]')).not.toBeNull());
-    expect(container.querySelector('[data-testid="kept-webhook-tab"]')).toHaveTextContent("Label webhook");
     expect(router.state.location.pathname).toBe("/settings/integrations/kept/webhook");
   });
 });

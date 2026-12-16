@@ -478,7 +478,7 @@ msgstr "{count, plural, one {# Etikett läuft in {when} oder früher ab} other {
 msgid "{count, plural, one {# label waits in the print inbox} other {# labels wait in the print inbox}}"
 msgstr "{count, plural, one {# Etikett wartet im Druck-Eingang} other {# Etiketten warten im Druck-Eingang}}"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 msgid "{count, plural, one {# rule, checked in this order. The first one that fits a label decides.} other {# rules, checked in this order. The first one that fits a label decides.}}"
 msgstr "{count, plural, one {# Regel, in dieser Reihenfolge geprüft. Die erste, die zu einem Etikett passt, entscheidet.} other {# Regeln, in dieser Reihenfolge geprüft. Die erste, die zu einem Etikett passt, entscheidet.}}"
 
@@ -675,6 +675,10 @@ msgstr "{left, plural, one {# Etikett wurde nicht eingereiht. Die Vorschau unten
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{left, plural, one {# label} other {# labels}}"
 msgstr "{left, plural, one {# Etikett} other {# Etiketten}}"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "{left} min left"
+msgstr "noch {left} Min."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{left} of {total} copies"
@@ -883,7 +887,7 @@ msgstr "{rows, plural, one {# Listenzeile} other {# Listenzeilen}}"
 msgid "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 msgstr "{sentLabels, plural, one {# Etikett gesendet an} other {# Etiketten gesendet an}}"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "{slug} (not available)"
 msgstr "{slug} (nicht verfügbar)"
@@ -1082,6 +1086,10 @@ msgstr "1 Umdrehen"
 msgid "2 Load"
 msgstr "2 Einlegen"
 
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "64 characters, letters a to f and digits."
+msgstr "64 Zeichen: Buchstaben a bis f und Ziffern."
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "A cell that may have printed becomes unconfirmed: look at the sheet and settle it. Only a cell that certainly did not print is freed. The release is recorded on the job."
 msgstr "Eine Zelle, die gedruckt sein könnte, wird unbestätigt: Sieh dir den Bogen an und kläre sie. Frei wird nur eine Zelle, die sicher nicht gedruckt wurde. Die Freigabe wird am Auftrag vermerkt."
@@ -1102,7 +1110,7 @@ msgstr "Ein Schlüssel öffnet die API und die Anmeldung im Browser. read schaut
 msgid "A label cell"
 msgstr "Eine Etikettenzelle"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "A label takes the next free cell of the fullest started sheet of this type, else a new sheet."
 msgstr "Ein Etikett nimmt die nächste freie Zelle des vollsten angefangenen Bogens dieses Typs, sonst einen neuen Bogen."
 
@@ -1200,6 +1208,10 @@ msgstr "Ein laufender Auftrag benutzt diesen Bogen noch. Versuche es erneut, wen
 #: src/features/settings/feedback.tsx
 msgid "A secret is saved for the old URL. Enter the secret again to use the new URL."
 msgstr "Das Geheimnis ist für die alte URL gespeichert. Gib es erneut ein, um es mit der neuen URL zu nutzen."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "A secret is set"
+msgstr "Ein Geheimnis ist festgelegt"
 
 #: src/features/archive/ImportDialog.tsx
 msgid "A sheet type with the key {existingKey} already exists. Add this geometry to it as a new version, or keep both and import this one under a new key."
@@ -1478,6 +1490,7 @@ msgid "Added."
 msgstr "Hinzugefügt."
 
 #: src/features/printers/PrinterDetail.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Address"
 msgstr "Adresse"
 
@@ -1493,6 +1506,10 @@ msgstr "Adresse, die der Hub nutzt"
 #: src/features/calibration/SuggestionCard.tsx
 msgid "Adds version {next} of {typeName} with a change note naming print #{runNo}, and a log entry. Admins only. Sheets already made keep version {current}."
 msgstr "Legt Version {next} von {typeName} an, mit einer Änderungsnotiz, die Druck #{runNo} nennt, und einem Protokolleintrag. Nur für Admins. Bereits angelegte Bögen behalten Version {current}."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "After 60 minutes the current secret stops working. You can end that earlier with “Remove previous now”."
+msgstr "Nach 60 Minuten funktioniert das aktuelle Geheimnis nicht mehr. Mit „Vorheriges jetzt entfernen“ kannst du das früher beenden."
 
 #: src/features/printers/wiring.tsx
 msgid "After a restart"
@@ -1657,6 +1674,11 @@ msgstr "Ein anderer Typ verwendet dieses Code-Präfix schon. Wähle ein anderes.
 msgid "Answer"
 msgstr "Antwort"
 
+#. placeholder {0}: test.http_status
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Answered {0}. Nothing printed."
+msgstr "Antwort {0}. Nichts gedruckt."
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "any label"
 msgstr "jedes Etikett"
@@ -1743,6 +1765,10 @@ msgstr "Anordnung"
 #: src/features/integrations/ItemList.tsx
 msgid "As {appName} prints it"
 msgstr "Wie {appName} es druckt"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "As chosen in Kept"
+msgstr "Wie in Kept gewählt"
 
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Ask an admin to set it up."
@@ -1927,6 +1953,14 @@ msgstr "Schwarz"
 msgid "Blue"
 msgstr "Blau"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Both secrets work until then. Change the secret in Kept, press Test webhook there, then remove the previous one."
+msgstr "Bis dahin gelten beide Geheimnisse. Ändere das Geheimnis in Kept, tippe dort auf „Webhook testen“ und entferne danach das vorherige."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Both servers need the right time. Labelyard refuses a signature that is more than 5 minutes off."
+msgstr "Beide Server brauchen die richtige Zeit. Labelyard weist eine Signatur ab, die mehr als 5 Minuten abweicht."
+
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
 msgid "Bottom"
@@ -1951,6 +1985,10 @@ msgstr "Unterkante des Drucks zuerst"
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
 msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Boxes wait for a sheet: kind is container → print in the inbox, so several boxes fill one sheet."
+msgstr "Kisten warten auf einen Bogen: Art ist Behälter → in den Druck-Eingang, damit mehrere Kisten einen Bogen füllen."
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Brand and model"
@@ -2083,6 +2121,8 @@ msgstr "Lässt sich mit dem aktuellen Geheimschlüssel nicht lesen — bitte ern
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
@@ -2347,13 +2387,13 @@ msgstr "Wähle einen Drucker und ein Fach, um den Bogencode zu drucken."
 msgid "Choose a recorded call first."
 msgstr "Wähle zuerst einen aufgezeichneten Aufruf."
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Choose a sheet type"
 msgstr "Bogentyp wählen"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "Choose a sheet type for this page printer."
 msgstr "Wähle einen Bogentyp für diesen Seitendrucker."
 
@@ -2485,12 +2525,17 @@ msgstr "Suche leeren"
 msgid "Clients"
 msgstr "Clients"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Clocks"
+msgstr "Uhrzeit"
+
 #: src/features/archive/ImportDialog.tsx
 #: src/features/inbox/refresh/DiffView.tsx
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/search/SearchDialog.tsx
 #: src/features/settings/controls.tsx
+#: src/features/settings/integrations/KeptSecretDialog.tsx
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
@@ -2503,6 +2548,14 @@ msgstr "Schließen"
 #: src/features/sheets/CellPanel.tsx
 msgid "Close the cell"
 msgstr "Zelle schließen"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Close without copying"
+msgstr "Schließen ohne Kopieren"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Closing without this loses the secret for good. If that happens, rotate again."
+msgstr "Ohne dieses Häkchen geht das Geheimnis für immer verloren. Dann erneuere es noch einmal."
 
 #: src/features/jobs/JobDetail.tsx
 msgid "Code"
@@ -2584,6 +2637,10 @@ msgstr "bestätigt"
 msgid "Connect an app"
 msgstr "Eine App anbinden"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Connect Kept"
+msgstr "Kept verbinden"
+
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "Connect the apps that labels are made from. Open an integration to change its connection, its public web address and its labels."
 msgstr "Verbinde die Apps, aus denen Etiketten entstehen. Öffne eine Integration, um ihre Verbindung, ihre öffentliche Webadresse und ihre Etiketten zu ändern."
@@ -2641,6 +2698,8 @@ msgstr "Endlosband"
 #: src/features/scan/ScanScreen.tsx
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/shell/BootstrapKeyCreated.tsx
 #: src/shell/SignIn.tsx
 msgid "Copied"
@@ -2650,7 +2709,7 @@ msgstr "Kopiert"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Copies"
 msgstr "Kopien"
@@ -2664,12 +2723,21 @@ msgid "Copies of {name}"
 msgstr "Kopien von {name}"
 
 #: src/features/scan/ScanScreen.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Copy"
 msgstr "Kopieren"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Copy address"
+msgstr "Adresse kopieren"
 
 #: src/shell/SignIn.tsx
 msgid "Copy command"
 msgstr "Befehl kopieren"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Copy failed. Select the address and copy it by hand."
+msgstr "Kopieren fehlgeschlagen. Markiere die Adresse und kopiere sie von Hand."
 
 #: src/shell/SignIn.tsx
 msgid "Copy failed. Select the command and copy it by hand."
@@ -2696,6 +2764,10 @@ msgstr "Schlüssel kopieren"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Copy lines"
 msgstr "Zeilen kopieren"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Copy secret"
+msgstr "Geheimnis kopieren"
 
 #: src/features/archive/geometryRows.ts
 #: src/features/sheets/GeometryDiagram.tsx
@@ -3057,7 +3129,7 @@ msgstr "Hinweis schließen"
 msgid "Display name"
 msgstr "Anzeigename"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/useRuleWords.ts
@@ -3078,6 +3150,7 @@ msgstr "Passt nicht"
 #: src/features/jobs/liveText.ts
 #: src/features/printers/model.ts
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/integrations/KeptSecretDialog.tsx
 #: src/features/settings/webhooklog/words.ts
 msgid "Done"
 msgstr "Fertig"
@@ -3234,7 +3307,7 @@ msgstr "Maße bearbeiten"
 msgid "Edit rule"
 msgstr "Regel bearbeiten"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 msgid "Edit rules"
 msgstr "Regeln bearbeiten"
 
@@ -3456,7 +3529,7 @@ msgid "Feed variance"
 msgstr "Einzugsschwankung"
 
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Fewer copies"
 msgstr "Weniger Exemplare"
@@ -3544,11 +3617,24 @@ msgstr "Gerät oder Standort suchen"
 msgid "Find in {appName}"
 msgstr "In {appName} suchen"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Fingerprint"
+msgstr "Fingerabdruck"
+
+#. placeholder {0}: previousFingerprint ?? ""
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Fingerprint <0>{0}</0>. Change Kept within the hour, press Test webhook there, then remove the previous one on the page."
+msgstr "Fingerabdruck <0>{0}</0>. Ändere Kept innerhalb der Stunde, tippe dort auf „Webhook testen“ und entferne danach auf der Seite das vorherige."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Fingerprint <0>{fingerprint}</0>. Labelyard keeps it sealed and cannot show it again."
+msgstr "Fingerabdruck <0>{fingerprint}</0>. Labelyard bewahrt es versiegelt auf und kann es nicht noch einmal zeigen."
+
 #: src/features/sheets/SheetsPage.tsx
 msgid "First 500 shown. Narrow the filter to find the others."
 msgstr "Die ersten 500 werden gezeigt. Grenze den Filter ein, um die anderen zu finden."
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "First enabled tape printer"
 msgstr "Erster eingeschalteter Banddrucker"
 
@@ -3723,6 +3809,10 @@ msgstr "Allgemein"
 msgid "Generate a key"
 msgstr "Schlüssel erzeugen"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Generate and set secret"
+msgstr "Geheimnis erzeugen und festlegen"
+
 #: src/features/calibration/SuggestionCard.tsx
 msgid "Geometry suggestion"
 msgstr "Vorschlag für die Maße"
@@ -3791,6 +3881,7 @@ msgstr "Halbschnitt als Standard"
 msgid "Hatched: preprinted areas of the sheet. Nothing is printed there."
 msgstr "Schraffiert: vorgedruckte Bereiche des Bogens. Dorthin wird nichts gedruckt."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Header name"
 msgstr "Header-Name"
@@ -3892,9 +3983,13 @@ msgstr "So liest du die Kalibrierseite ab"
 msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "Hub default"
 msgstr "Standard des Hubs"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "I copied the secret"
+msgstr "Ich habe das Geheimnis kopiert"
 
 #: src/features/integrations/IntegrationPage.tsx
 msgid "ID"
@@ -3978,6 +4073,10 @@ msgstr "In einer reservierten Zelle"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "In Grocy's config.php"
 msgstr "In Grocys config.php"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "In Kept"
+msgstr "In Kept"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "In the first free cell"
@@ -4262,6 +4361,14 @@ msgstr "Behalten"
 msgid "Kept"
 msgstr "Kept"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Kept › Location settings › Label webhook › Set up a webhook."
+msgstr "Kept › Standort-Einstellungen › Label-Webhook › Webhook einrichten."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Kept deliveries are refused until you set a new secret. The webhook is switched off with it, and the previous secret, if there is one, stops working too."
+msgstr "Lieferungen von Kept werden abgewiesen, bis du ein neues Geheimnis festlegst. Der Webhook wird damit ausgeschaltet, und ein vorheriges Geheimnis funktioniert ebenfalls nicht mehr."
+
 #: src/features/calibration/RestoreDialog.tsx
 msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
@@ -4269,6 +4376,14 @@ msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Kept only in this browser. Print adds the label to the print inbox."
 msgstr "Nur in diesem Browser gespeichert. „Drucken“ legt das Etikett in den Druck-Eingang."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Kept posts every label to this address."
+msgstr "Kept schickt jedes Label per POST an diese Adresse."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Kept sent no usable delivery ID."
+msgstr "Kept hat keine brauchbare Liefer-ID gesendet."
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Kept, as it no longer matches: {keptCodes}"
@@ -4384,7 +4499,6 @@ msgid "Label type"
 msgstr "Etikettentyp"
 
 #: src/features/settings/integrations/tabs.ts
-#: src/features/settings/integrations/WebhookTab.tsx
 msgid "Label webhook"
 msgstr "Etiketten-Webhook"
 
@@ -4414,6 +4528,10 @@ msgstr "Etiketten {list} und weitere"
 msgid "Labels {unknownFrom} to {unknownTo} may or may not have printed. Count them on the tape, put in a new tape, then reprint from the first label that is missing."
 msgstr "Ob die Etiketten {unknownFrom} bis {unknownTo} gedruckt wurden, ist unklar. Zähle sie auf dem Band nach, lege ein neues Band ein und drucke ab dem ersten fehlenden Etikett neu."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Labels arrive and print without it. With the connection (Connection tab) the QR code uses your Kept web address and lines in the print inbox can be refreshed."
+msgstr "Labels kommen auch ohne sie an und werden gedruckt. Mit der Verbindung (Reiter Verbindung) nutzt der QR-Code deine Kept-Webadresse, und Zeilen im Druck-Eingang lassen sich aktualisieren."
+
 #: src/features/notifications/useEntryText.ts
 msgid "Labels expired and were removed"
 msgstr "Etiketten sind abgelaufen und wurden entfernt"
@@ -4421,6 +4539,10 @@ msgstr "Etiketten sind abgelaufen und wurden entfernt"
 #: src/features/inbox/ExpiryNotes.tsx
 msgid "Labels expired and were removed."
 msgstr "Etiketten sind abgelaufen und wurden entfernt."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Labels from Kept show up here."
+msgstr "Labels von Kept erscheinen hier."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "Labels print from the data stored with each line."
@@ -4444,6 +4566,23 @@ msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt. Antwortet 
 msgid "Labelyard"
 msgstr "Labelyard"
 
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Labelyard could not reach its server."
+msgstr "Labelyard konnte seinen Server nicht erreichen."
+
+#. placeholder {0}: status.fingerprint ?? ""
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Labelyard creates a new secret and shows it once. The current secret (fingerprint <0>{0}</0>) keeps working for <1>60 minutes</1>, so you can change Kept without a failed print in between."
+msgstr "Labelyard erzeugt ein neues Geheimnis und zeigt es einmal an. Das aktuelle Geheimnis (Fingerabdruck <0>{0}</0>) gilt noch <1>60 Minuten</1>, damit du Kept ohne fehlgeschlagenen Druck dazwischen umstellen kannst."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Labelyard makes the secret in your browser and shows it once. It is stored sealed and can never be shown again."
+msgstr "Labelyard erzeugt das Geheimnis in deinem Browser und zeigt es einmal an. Es wird versiegelt gespeichert und lässt sich nie wieder anzeigen."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Labelyard on your home network? In Kept, Admin › Sign-up › Allow private addresses must be on."
+msgstr "Läuft Labelyard in deinem Heimnetz? Dann muss in Kept unter Admin › Registrierung „Private Adressen erlauben“ an sein."
+
 #: src/features/settings/sections.tsx
 msgid "Language"
 msgstr "Sprache"
@@ -4464,7 +4603,7 @@ msgstr "Letzte 7 Tage"
 msgid "Last attempt"
 msgstr "Letzter Versuch"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 msgid "Last calls"
 msgstr "Letzte Aufrufe"
 
@@ -4496,6 +4635,10 @@ msgstr "Zuletzt geprüft <0/>"
 msgid "Last checked: none yet"
 msgstr "Zuletzt geprüft: noch nie"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Last delivery"
+msgstr "Letzte Lieferung"
+
 #: src/features/scan/GrocycodePage.tsx
 msgid "Last done"
 msgstr "Zuletzt erledigt"
@@ -4505,6 +4648,10 @@ msgstr "Zuletzt erledigt"
 #: src/features/printers/PrinterDetail.tsx
 msgid "Last status {ageWord}"
 msgstr "Letzter Status {ageWord}"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Last test"
+msgstr "Letzter Test"
 
 #. placeholder {0}: day(s.last_used_at)
 #: src/features/archive/TypeSheetsList.tsx
@@ -4537,7 +4684,7 @@ msgstr "Spätere Kontrolldurchgänge auf diesem Bogen werden ohne ihre Laufzeile
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Layout"
 msgstr "Layout"
@@ -4558,6 +4705,10 @@ msgstr "Leer lassen, wenn unbekannt."
 #: src/features/archive/ImportDialog.tsx
 msgid "Leave empty to keep the prefix of the file."
 msgstr "Leer lassen, um das Präfix der Datei zu behalten."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Leave it empty. Labelyard checks the signature only, so the secret never travels over the network."
+msgstr "Leer lassen. Labelyard prüft nur die Signatur, das Geheimnis wird dadurch nie über das Netz übertragen."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Leave out the part after “?” or “#”; the hub adds the item's path itself."
@@ -4780,6 +4931,8 @@ msgstr "Hersteller werden geladen …"
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/Printers.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
@@ -4799,6 +4952,11 @@ msgstr "Wird geladen …"
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Location"
 msgstr "Standort"
+
+#. placeholder {0}: status.url ?? ""
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Location settings › Label webhook › Secret: paste it and save. Leave Header name empty. The address is <0>{0}</0>."
+msgstr "Standort-Einstellungen › Label-Webhook › Geheimnis: einfügen und speichern. Header-Name leer lassen. Die Adresse lautet <0>{0}</0>."
 
 #: src/features/archive/TypeDetail.tsx
 #: src/features/archive/TypeLog.tsx
@@ -4990,7 +5148,7 @@ msgstr "Meldung"
 msgid "Migrated from {0} label settings"
 msgstr "Aus den {0}-Etiketteneinstellungen übernommen"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 msgid "Migrated from Grocy label settings"
 msgstr "Aus den Grocy-Etiketteneinstellungen übernommen"
 
@@ -5005,7 +5163,7 @@ msgid "Model"
 msgstr "Modell"
 
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "More copies"
 msgstr "Mehr Exemplare"
@@ -5076,7 +5234,7 @@ msgstr "Braucht drei Messwerte. Wird 0,4 s nach deiner letzten Änderung neu ber
 msgid "Never"
 msgstr "Nie"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Never reached"
@@ -5130,6 +5288,18 @@ msgstr "Neuer Schlüssel"
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "New rule"
 msgstr "Neue Regel"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "New secret for the Kept webhook"
+msgstr "Neues Geheimnis für den Kept-Webhook"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "New secret saved."
+msgstr "Neues Geheimnis gespeichert."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "New setup: Kept labels wait in the print inbox until you add rules or change this."
+msgstr "Neu eingerichtet: Kept-Labels warten im Druck-Eingang, bis du Regeln anlegst oder das hier änderst."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 #: src/features/sheets/print/SheetPreview.tsx
@@ -5234,6 +5404,10 @@ msgstr "Noch keine Aufrufe aufgezeichnet."
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "No calls yet."
 msgstr "Noch keine Aufrufe."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "No calls yet. Deliveries from Kept and test results are listed here."
+msgstr "Noch keine Aufrufe. Lieferungen von Kept und Testergebnisse stehen hier."
 
 #: src/features/scan/CameraScanner.tsx
 msgid "No camera"
@@ -5459,9 +5633,25 @@ msgstr "Keine Regeln"
 msgid "No rules yet. Every Grocy label follows the default above."
 msgstr "Noch keine Regeln. Jedes Grocy-Etikett folgt dem Standard oben."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "No rules yet. Every Kept label follows the default above. Examples you can build in the rule editor:"
+msgstr "Noch keine Regeln. Jedes Kept-Label folgt der Vorgabe oben. Beispiele, die du im Regel-Editor bauen kannst:"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "No rules yet. Every Kept label waits in the print inbox. Examples you can build in the rule editor:"
+msgstr "Noch keine Regeln. Jedes Kept-Label wartet im Druck-Eingang. Beispiele, die du im Regel-Editor bauen kannst:"
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "No second pass. One cell holds the code and cannot take a label."
 msgstr "Kein zweiter Durchgang. Eine Zelle trägt den Code und kann kein Etikett aufnehmen."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "No secret is set in Labelyard, so every call is refused. Set a secret first."
+msgstr "In Labelyard ist kein Geheimnis festgelegt, deshalb wird jeder Aufruf abgewiesen. Lege zuerst ein Geheimnis fest."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "No secret yet"
+msgstr "Noch kein Geheimnis"
 
 #: src/features/sheets/SheetsPage.tsx
 msgid "No sheet matches."
@@ -5545,6 +5735,7 @@ msgid "None reported, only the automatic choice"
 msgstr "Keine gemeldet, nur die automatische Wahl"
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "None yet"
 msgstr "Noch keine"
 
@@ -5581,6 +5772,10 @@ msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht, und IPP wird 
 #: src/features/printers/printConfirmation.ts
 msgid "Not confirmed — the label counter does not answer; a test print checks again"
 msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht; ein Testdruck prüft es erneut"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Not every line of this label could be handled. Send it again from Kept."
+msgstr "Nicht jede Zeile dieses Labels ließ sich verarbeiten. Schick es noch einmal aus Kept."
 
 #: src/features/lookup/ItemView.tsx
 msgid "Not found"
@@ -5627,7 +5822,7 @@ msgstr "noch nicht gedruckt"
 msgid "Not printed, cell {n}"
 msgstr "Nicht gedruckt, Zelle {n}"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 msgid "Not printed: a rule says so"
 msgstr "Nicht gedruckt: so sagt es eine Regel"
 
@@ -5763,6 +5958,10 @@ msgstr "Noch nichts geändert."
 #: src/features/archive/ImportDialog.tsx
 msgid "Nothing changed: {0} already has this geometry."
 msgstr "Nichts geändert: {0} hat diese Maße schon."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Nothing changed: the old secret, if there was one, still works. No new secret was shown, so there is nothing to lose."
+msgstr "Nichts hat sich geändert: Das alte Geheimnis, falls es eines gab, gilt weiter. Es wurde kein neues Geheimnis angezeigt, also geht nichts verloren."
 
 #: src/features/archive/TypeForm.tsx
 msgid "Nothing changed."
@@ -5921,12 +6120,17 @@ msgid "off"
 msgstr "aus"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off"
 msgstr "Aus"
 
 #: src/features/archive/TypeForm.tsx
 msgid "Off for labels too small to scan."
 msgstr "Aus für Etiketten, die zu klein zum Scannen sind."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Off: Labelyard refuses every call from Kept until you switch it on."
+msgstr "Aus: Labelyard weist jeden Aufruf von Kept ab, bis du es einschaltest."
 
 #: src/features/printers/reasons.ts
 msgid "offline"
@@ -5981,6 +6185,7 @@ msgid "on"
 msgstr "an"
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On"
 msgstr "An"
 
@@ -6025,6 +6230,10 @@ msgstr "Auf diesen Druckern bekommt ein neuer Bogen keinen Bogencode im Rand: Di
 #: src/features/archive/MarginPlacement.tsx
 msgid "On your printers"
 msgstr "Auf deinen Druckern"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "On: Labelyard accepts labels from Kept that carry a valid signature."
+msgstr "An: Labelyard nimmt Labels von Kept an, die eine gültige Signatur tragen."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "One decision per label to make: two decisions make two labels. Up to 4."
@@ -6187,7 +6396,7 @@ msgstr "Drucker öffnen"
 msgid "Open Settings › Integrations"
 msgstr "Einstellungen › Integrationen öffnen"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 msgid "Open the call log"
 msgstr "Aufrufprotokoll öffnen"
 
@@ -6198,6 +6407,10 @@ msgstr "Katalog öffnen"
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Open the first call"
 msgstr "Den ersten Aufruf öffnen"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Open the general settings"
+msgstr "Allgemeine Einstellungen öffnen"
 
 #: src/features/printers/TestPrintButton.tsx
 #: src/shell/PrintToasts.tsx
@@ -6279,6 +6492,7 @@ msgstr "Andere Typen verwenden dasselbe Trägerdesign und können die Änderung 
 msgid "Other types use the same preprint preset and cannot take the catalog's change: {types}. Nothing was changed."
 msgstr "Andere Typen verwenden dieselbe Herstellervorgabe und können die Änderung des Katalogs nicht übernehmen: {types}. Nichts wurde geändert."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Otherwise"
 msgstr "Sonst"
@@ -6345,7 +6559,7 @@ msgstr "Seitendrucker"
 msgid "Page printer (IPP)"
 msgstr "Seitendrucker (IPP)"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Page printers"
 msgstr "Seitendrucker"
@@ -6420,6 +6634,10 @@ msgstr "Passwort"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Paste payload"
 msgstr "Nutzlast einfügen"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Paste the address and the secret into Kept: Location settings › Label webhook."
+msgstr "Trage Adresse und Geheimnis in Kept ein: Standort-Einstellungen › Label-Webhook."
 
 #: src/features/archive/ImportDialog.tsx
 msgid "Paste the export file or choose it."
@@ -6503,6 +6721,10 @@ msgstr "Vorgedruckte Bereiche"
 msgid "Preset"
 msgstr "Vorgabe"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Press Test webhook in Kept to try the address and secret."
+msgstr "Tippe in Kept auf „Webhook testen“, um Adresse und Geheimnis auszuprobieren."
+
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Pressure advance field"
 msgstr "Feld Pressure Advance"
@@ -6520,6 +6742,14 @@ msgstr "Vorschau"
 #: src/features/lookup/ItemPreview.tsx
 msgid "Preview of {name}"
 msgstr "Vorschau von {name}"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Previous secret"
+msgstr "Vorheriges Geheimnis"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Previous secret: {left} min left"
+msgstr "Vorheriges Geheimnis: noch {left} Min."
 
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
@@ -6585,7 +6815,7 @@ msgstr "Grocys Etiketten drucken"
 msgid "Print in the {0}"
 msgstr "Im {0} drucken"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Print in the inbox"
 msgstr "Im Eingang drucken"
@@ -6618,7 +6848,7 @@ msgid "Print margin code"
 msgstr "Randcode drucken"
 
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Print now"
 msgstr "Jetzt drucken"
@@ -6728,7 +6958,7 @@ msgid "printed"
 msgstr "gedruckt"
 
 #: src/features/calibration/RunsTable.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/CellPanel.tsx
@@ -6781,7 +7011,7 @@ msgstr "Gedruckt, Zelle {n}"
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/lookup/PrinterPicker.tsx
 #: src/features/notifications/NotificationCentre.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
@@ -6950,6 +7180,10 @@ msgstr "Druckt den Code in den freien Rand um die Etiketten. Kein zusätzlicher 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Prints the outline of every label so you can hold the page against a real sheet. The archive uses no sheet and reserves no cell."
 msgstr "Druckt den Umriss jedes Etiketts, damit du die Seite gegen einen echten Bogen halten kannst. Das Archiv verbraucht keinen Bogen und reserviert keine Zelle."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Private addresses"
+msgstr "Private Adressen"
 
 #: src/features/calibration/LiveFit.tsx
 msgid "probable misread"
@@ -7201,6 +7435,10 @@ msgstr "Wird 0,4 s nach deiner letzten Änderung neu berechnet."
 msgid "Recalculating…"
 msgstr "Wird neu berechnet …"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Receive Kept labels"
+msgstr "Kept-Labels empfangen"
+
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Received"
 msgstr "Eingegangen"
@@ -7368,6 +7606,10 @@ msgstr "Entscheidung {0} entfernen"
 msgid "Remove lines after (days)"
 msgstr "Zeilen entfernen nach (Tagen)"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Remove previous now"
+msgstr "Vorheriges jetzt entfernen"
+
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Remove reading {n}"
 msgstr "Messwert {n} entfernen"
@@ -7376,9 +7618,17 @@ msgstr "Messwert {n} entfernen"
 msgid "Remove saved value"
 msgstr "Gespeicherten Wert entfernen"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Remove secret"
+msgstr "Geheimnis entfernen"
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Remove the correction of {trayLabel} on {printerName}? Prints on this tray are then not corrected."
 msgstr "Korrektur von {trayLabel} an {printerName} entfernen? Drucke aus diesem Fach werden dann nicht mehr korrigiert."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Remove the secret?"
+msgstr "Geheimnis entfernen?"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/RemoveUnusedDialog.tsx
@@ -7612,6 +7862,22 @@ msgstr "Rechts oder unten"
 msgid "Roll not supported"
 msgstr "Rolle nicht unterstützt"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Rooms and areas go to the tape: kind is place and place kind is not shelf → print now on the P-touch."
+msgstr "Räume und Bereiche kommen auf das Band: Art ist Ort und Ortsart ist nicht Regal → sofort auf dem P-touch drucken."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Rotate and show the new secret"
+msgstr "Erneuern und neues Geheimnis anzeigen"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Rotate secret"
+msgstr "Geheimnis erneuern"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Rotate the secret?"
+msgstr "Geheimnis erneuern?"
+
 #: src/features/calibration/errors.ts
 #: src/features/calibration/HistoryPanel.tsx
 #: src/features/calibration/LiveFit.tsx
@@ -7678,6 +7944,10 @@ msgstr "Lineale mit einem Strich alle 0,5 mm laufen an jeder Lückenlinie auf al
 msgid "Rules for Grocy"
 msgstr "Regeln für Grocy"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Rules for Kept"
+msgstr "Regeln für Kept"
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Rules, in order"
 msgstr "Regeln, der Reihe nach"
@@ -7708,6 +7978,7 @@ msgstr "Beispielwerte"
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/LabelsTab.tsx
 #: src/features/settings/SectionForm.tsx
 msgid "Save"
@@ -7758,6 +8029,7 @@ msgid "Save webhook key"
 msgstr "Webhook-Schlüssel speichern"
 
 #: src/features/settings/feedback.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Saved"
 msgstr "Gespeichert"
 
@@ -7794,6 +8066,10 @@ msgstr "Das Speichern ist fehlgeschlagen."
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Saving needs an admin key, because it changes every print on this tray."
 msgstr "Zum Speichern ist ein Admin-Schlüssel nötig, weil es jeden Druck aus diesem Fach ändert."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Saving the secret…"
+msgstr "Geheimnis wird gespeichert …"
 
 #: src/features/printers/wiring.tsx
 msgid "Saving tries the connection again, you do not need to restart the hub."
@@ -7881,6 +8157,22 @@ msgstr "Suchergebnisse"
 msgid "Search the catalog"
 msgstr "Katalog durchsuchen"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Secret"
+msgstr "Geheimnis"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Secret for the Kept webhook"
+msgstr "Geheimnis für den Kept-Webhook"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Secret saved."
+msgstr "Geheimnis gespeichert."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "Secret: copy it now"
+msgstr "Geheimnis: jetzt kopieren"
+
 #: src/features/inbox/InboxPage.tsx
 msgid "See the jobs"
 msgstr "Aufträge ansehen"
@@ -7957,6 +8249,10 @@ msgstr "Server nicht erreichbar"
 msgid "Set"
 msgstr "Gesetzt"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Set a secret first. The webhook can only be switched on once it has a secret."
+msgstr "Lege zuerst ein Geheimnis fest. Der Webhook lässt sich erst einschalten, wenn er ein Geheimnis hat."
+
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Set by {envName}"
@@ -7973,6 +8269,10 @@ msgstr "Farbe festlegen"
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Set for this tray in the printer settings."
 msgstr "Für dieses Fach in den Druckereinstellungen festgelegt."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Set the public URL first"
+msgstr "Lege zuerst die öffentliche URL fest"
 
 #: src/features/settings/feedback.tsx
 msgid "Set the URL first; a secret belongs to its URL."
@@ -8010,6 +8310,10 @@ msgstr "Einstellungen"
 #: src/features/settings/SettingsPage.tsx
 msgid "Settings can only be changed with an admin key. Sign in with one, or ask an admin."
 msgstr "Einstellungen lassen sich nur mit einem Admin-Schlüssel ändern. Melde dich mit einem an oder frag einen Admin."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Settings in Kept"
+msgstr "Einstellungen in Kept"
 
 #: src/features/settings/SettingsPage.tsx
 msgid "Settings sections"
@@ -8168,7 +8472,7 @@ msgstr "Bogendruck"
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/notifications/NotificationCentre.tsx
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/print/SheetChoice.tsx
@@ -8617,7 +8921,7 @@ msgstr "Gespeicherte Daten"
 msgid "Stored data only"
 msgstr "Nur gespeicherte Daten"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "Stored layout (kept as it is)"
 msgstr "Gespeichertes Layout (bleibt unverändert)"
 
@@ -8652,7 +8956,7 @@ msgstr "Material fast leer"
 msgid "Supply missing"
 msgstr "Verbrauchsmaterial fehlt"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Switched off"
 msgstr "Ausgeschaltet"
@@ -8731,7 +9035,7 @@ msgctxt "printer kind"
 msgid "Tape printer"
 msgstr "Banddrucker"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Tape printers"
 msgstr "Banddrucker"
@@ -8739,6 +9043,10 @@ msgstr "Banddrucker"
 #: src/features/jobs/HeldRuns.tsx
 msgid "Tape prints that wait for you"
 msgstr "Banddrucke, die auf dich warten"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Test"
+msgstr "Test"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Test again"
@@ -8779,6 +9087,11 @@ msgstr "Regeln testen"
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Test this rule"
 msgstr "Diese Regel testen"
+
+#. placeholder {0}: call.http_status
+#: src/features/settings/integrations/shared/LastCalls.tsx
+msgid "Test webhook: answered {0}, nothing printed"
+msgstr "Webhook-Test: Antwort {0}, nichts gedruckt"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Testing…"
@@ -8963,6 +9276,10 @@ msgstr "Der Inhalt, den die App sendet, als JSON. Geheimnisse darin werden nicht
 msgid "The bootstrap key no longer works because an admin key exists. Sign in with that key."
 msgstr "Der Bootstrap-Schlüssel gilt nicht mehr, weil ein Admin-Schlüssel existiert. Melde dich mit diesem an."
 
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "The browser did not allow copying."
+msgstr "Der Browser hat das Kopieren nicht erlaubt."
+
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/printers/PrinterDetail.tsx
 msgid "The calibration could not be loaded."
@@ -8983,6 +9300,10 @@ msgstr "Die Kalibrierseite wurde aus {requestedLabel} gedruckt, du speicherst ab
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "The call"
 msgstr "Der Aufruf"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The call carries no signature. Check that Kept has the secret."
+msgstr "Der Aufruf trägt keine Signatur. Prüfe, ob Kept das Geheimnis hat."
 
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "The call could not be loaded."
@@ -9184,6 +9505,10 @@ msgstr "Der Eintrag konnte nicht geladen werden."
 #: src/features/archive/ImportDialog.tsx
 msgid "The file is larger than 64 KB."
 msgstr "Die Datei ist größer als 64 KB."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The fingerprint tells secrets apart. It is not the secret."
+msgstr "Der Fingerabdruck hilft, Geheimnisse zu unterscheiden. Er ist nicht das Geheimnis."
 
 #: src/features/calibration/LiveFit.tsx
 #: src/features/calibration/ReadingsHelper.tsx
@@ -9467,6 +9792,10 @@ msgstr "Das Etikett ließ sich für dieses Band nicht zeichnen."
 msgid "The label could not be drawn."
 msgstr "Das Etikett konnte nicht gezeichnet werden."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The label data from Kept could not be read."
+msgstr "Die Label-Daten von Kept ließen sich nicht lesen."
+
 #: src/features/sheets/CellPanel.tsx
 msgid "The label from this cell: {name}. Its code is printed in its public form."
 msgstr "Das Etikett dieser Zelle: {name}. Sein Code wird in seiner öffentlichen Form gedruckt."
@@ -9739,6 +10068,10 @@ msgstr "Das Papierformat"
 msgid "The PDF could not be made."
 msgstr "Das PDF konnte nicht erstellt werden."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The person who presses Print in Kept picks the number. A rule cannot change it."
+msgstr "Wer in Kept auf Drucken tippt, wählt die Anzahl. Eine Regel kann sie nicht ändern."
+
 #: src/features/lookup/LabelSources.tsx
 msgid "The place is left off on purpose."
 msgstr "Der Ort fehlt mit Absicht."
@@ -9766,6 +10099,11 @@ msgstr "Die vorgedruckten Bereiche lassen auf diesem Drucker keinen Platz für d
 #: src/features/sheets/print/errors.ts
 msgid "The preview took too long. Try again later."
 msgstr "Die Vorschau hat zu lange gedauert. Versuch es später noch einmal."
+
+#. placeholder {0}: clockOf(previousUntil)
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "The previous secret works until {0}."
+msgstr "Das vorherige Geheimnis gilt bis {0}."
 
 #: src/features/jobs/jobErrorText.ts
 msgid "The print failed (error code {code})."
@@ -10004,7 +10342,7 @@ msgstr "Die Drucker konnten nicht geprüft werden."
 msgid "The printers could not be loaded."
 msgstr "Die Drucker konnten nicht geladen werden."
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "The printers could not be loaded. A saved printer is shown by its short name."
 msgstr "Die Drucker ließen sich nicht laden. Ein gespeicherter Drucker wird mit seinem Kurznamen angezeigt."
 
@@ -10052,7 +10390,7 @@ msgstr "Die eingereihten Etiketten wurden aus dem Druck-Eingang genommen. Der Re
 msgid "The recorded call could not be loaded."
 msgstr "Der aufgezeichnete Aufruf ließ sich nicht laden."
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The recorded calls could not be loaded."
 msgstr "Die aufgezeichneten Aufrufe ließen sich nicht laden."
@@ -10081,11 +10419,16 @@ msgstr "Die Regel konnte nicht gespeichert werden."
 msgid "The rule stops deciding. Labels it caught fall through to the next rule that fits, or to the default."
 msgstr "Die Regel entscheidet nicht mehr. Etiketten, die sie erfasst hat, fallen zur nächsten passenden Regel oder zum Standard durch."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept."
+msgstr "Die Regeln haben sich geändert, während dieses Label verarbeitet wurde, deshalb wurde nur ein Teil erledigt. Schick es noch einmal aus Kept."
+
 #: src/features/settings/rules/parts.tsx
 msgid "The rules changed. Reload."
 msgstr "Die Regeln haben sich geändert. Bitte neu laden."
 
 #: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/RuleTester.tsx
@@ -10112,6 +10455,14 @@ msgstr "Die Skala liegt auf beiden Linien: 0 auf der gedruckten Linie, ein lange
 msgid "The secret comes from the container, but the URL does not. Set the URL in the container too."
 msgstr "Das Geheimnis kommt vom Container, die URL aber nicht. Setze die URL ebenfalls im Container."
 
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "The secret could not be saved."
+msgstr "Das Geheimnis ließ sich nicht speichern."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "The secret was not saved"
+msgstr "Das Geheimnis wurde nicht gespeichert"
+
 #: src/i18n/messages.ts
 msgid "The self-hosted Label Printer Hub for all your labels"
 msgstr "Der selbst gehostete Label Printer Hub für all deine Etiketten"
@@ -10125,6 +10476,10 @@ msgstr "Der selbst gehostete Label Printer Hub für all deine Etiketten"
 #: src/shell/SignIn.tsx
 msgid "The server cannot be reached."
 msgstr "Der Server ist nicht erreichbar."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "The server did not accept the secret."
+msgstr "Der Server hat das Geheimnis nicht angenommen."
 
 #: src/features/archive/errors.ts
 msgid "The server did not accept this ({code})."
@@ -10255,6 +10610,18 @@ msgstr "Der Versatz ist von Blatt zu Blatt verschieden"
 msgid "The short name in addresses and in the API. It cannot be changed later."
 msgstr "Der Kurzname in Adressen und in der API. Er lässt sich später nicht ändern."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The signature cannot be read. Leave Header name empty in Kept."
+msgstr "Die Signatur lässt sich nicht lesen. Lass in Kept den Header-Namen leer."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The signature does not match. Check the secret in Kept."
+msgstr "Die Signatur stimmt nicht. Prüfe das Geheimnis in Kept."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The signature is too old or too new. Check that both clocks are right."
+msgstr "Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen."
+
 #: src/features/settings/PrinterForm.tsx
 msgid "The slug uses lowercase letters, digits and dashes, 3 to 64 characters."
 msgstr "Der Slug besteht aus Kleinbuchstaben, Ziffern und Bindestrichen, 3 bis 64 Zeichen."
@@ -10294,6 +10661,10 @@ msgstr "Die gespeicherten Daten reichen für eine Wiederholung nicht aus."
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "The stored payload is run through the rules as they are now, as if Grocy had sent it again. If a rule says “print now”, it prints. The result is a new record in the log, linked to this one."
 msgstr "Die gespeicherten Daten laufen mit den heutigen Regeln erneut durch, als hätte Grocy sie noch einmal gesendet. Sagt eine Regel „sofort drucken“, wird gedruckt. Das Ergebnis ist ein neuer Eintrag im Protokoll, verknüpft mit diesem."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The stored secret cannot be opened (the key that seals the hub's secrets was changed or lost). Set a new secret."
+msgstr "Das gespeicherte Geheimnis lässt sich nicht öffnen (der Schlüssel, der die Geheimnisse des Hubs versiegelt, wurde geändert oder ist verloren). Lege ein neues Geheimnis fest."
 
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
@@ -10405,6 +10776,10 @@ msgstr "Das Webhook-Protokoll konnte nicht geladen werden."
 msgid "The webhook log is for admins only."
 msgstr "Das Webhook-Protokoll ist nur für Admins."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The webhook settings could not be loaded."
+msgstr "Die Webhook-Einstellungen ließen sich nicht laden."
+
 #: src/features/calibration/guide/StillOff.tsx
 msgid "The whole page is off by the same shift"
 msgstr "Die ganze Seite ist um denselben Versatz verschoben"
@@ -10498,6 +10873,10 @@ msgstr "Diese Typen haben inzwischen Bögen: {keys}. Nichts wurde entfernt."
 msgid "Thing"
 msgstr "Ding"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Things go to the QL roll: kind is thing → print now on the roll."
+msgstr "Dinge kommen auf die QL-Rolle: Art ist Ding → sofort auf der Rolle drucken."
+
 #: src/features/about/DependencyLicences.tsx
 msgctxt "heading"
 msgid "Third-party software"
@@ -10567,6 +10946,10 @@ msgstr "Diesen Code kennt der Hub nicht. Sein Text:"
 #: src/features/lookup/ItemView.tsx
 msgid "This code matches too many entries in {name} to tell them apart. Scan the label again or use a longer code:"
 msgstr "Dieser Code passt auf zu viele Einträge in {name}, um sie zu unterscheiden. Scanne das Etikett erneut oder nimm einen längeren Code:"
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "This happens on an address without https. Select the secret above and copy it yourself: it is selected for you."
+msgstr "Das passiert bei einer Adresse ohne https. Markiere das Geheimnis oben und kopiere es selbst: Es ist für dich markiert."
 
 #: src/shell/SignIn.tsx
 msgid "This hub has no admin key. Create the first one on the machine that runs the hub:"
@@ -10847,6 +11230,10 @@ msgstr "Dieser Bogentyp hat zu viele Etiketten für einen Probedruck."
 msgid "This sheet type is archived or no longer exists. Grocy labels for it are refused."
 msgstr "Dieser Bogentyp ist archiviert oder existiert nicht mehr. Grocy-Etiketten dafür werden abgelehnt."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "This sheet type is archived or no longer exists. Kept labels for it are refused."
+msgstr "Dieser Bogentyp ist archiviert oder existiert nicht mehr. Kept-Labels dafür werden abgewiesen."
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This sheet type is archived. Choose another one."
 msgstr "Dieser Bogentyp ist archiviert. Wähle einen anderen."
@@ -11070,6 +11457,7 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/scan/GrocycodePage.tsx
+#: src/features/settings/integrations/KeptSecretDialog.tsx
 #: src/features/sheets/CellPanel.tsx
 #: src/features/sheets/print/SheetSection.tsx
 #: src/i18n/messages.ts
@@ -11319,6 +11707,11 @@ msgstr "Benutzername"
 msgid "Usually public."
 msgstr "Meist public."
 
+#. placeholder {0}: clockOf(until)
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "valid until {0}"
+msgstr "gültig bis {0}"
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Value"
 msgstr "Wert"
@@ -11474,7 +11867,7 @@ msgstr "Wartet auf die Statusabfrage des Druckers"
 msgid "Waiting for you"
 msgstr "Wartet auf dich"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/webhooklog/words.ts
 msgid "Waiting in the inbox"
 msgstr "Wartet im Eingang"
@@ -11538,7 +11931,7 @@ msgstr "Was ist dir aufgefallen?"
 msgid "What each choice does"
 msgstr "Was jede Auswahl bewirkt"
 
-#: src/features/settings/GrocyLabelSettings.tsx
+#: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "What happens"
 msgstr "Was passiert"
@@ -11546,6 +11939,10 @@ msgstr "Was passiert"
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "What happens to a Grocy label that no rule picks. Rules are checked first, in order."
 msgstr "Was mit einem Grocy-Etikett passiert, das keine Regel erfasst. Die Regeln werden zuerst geprüft, der Reihe nach."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "What happens to a Kept label that no rule picks. Rules are checked first, in order."
+msgstr "Was mit einem Kept-Label passiert, das keine Regel trifft. Zuerst werden die Regeln der Reihe nach geprüft."
 
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "What the call carried"
@@ -11604,9 +12001,17 @@ msgstr "Was passieren würde"
 msgid "When"
 msgstr "Wenn"
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "When someone presses Print in Kept, Kept sends the label here. Your rules below decide where it prints, or whether it waits in the print inbox."
+msgstr "Wenn jemand in Kept auf Drucken tippt, schickt Kept das Label hierher. Deine Regeln unten entscheiden, wo es gedruckt wird oder ob es im Druck-Eingang wartet."
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "When you activate a new sheet, the hub asks you to turn it over and prints the code on the back of the liner. One extra pass through the printer."
 msgstr "Wenn du einen neuen Bogen aktivierst, bittet dich der Hub, ihn umzudrehen, und druckt den Code auf die Rückseite des Trägerpapiers. Ein zusätzlicher Durchgang durch den Drucker."
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Where"
+msgstr "Wo"
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Where a label corner would touch the scale, its corner mark is left out; the gap lines and the scale show the cut."
@@ -11676,6 +12081,10 @@ msgstr "Gewinnt"
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Works"
 msgstr "Funktioniert"
+
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Works without the Kept connection."
+msgstr "Funktioniert auch ohne die Kept-Verbindung."
 
 #: src/features/printers/PauseReason.tsx
 msgid "Wrong tape loaded"

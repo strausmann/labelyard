@@ -181,7 +181,7 @@ export function WebhookCallRoute() {
           </span>
         ) : null}
       </div>
-      {call.reason ? <p className="font-bold">{call.reason}</p> : null}
+      {call.reason ? <p className="font-bold">{words.reason(call.reason)}</p> : null}
       {call.replayed_by ? (
         <p className="text-ink-2">
           {t`This call was replayed.`}{" "}

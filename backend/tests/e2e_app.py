@@ -38,11 +38,16 @@ from __future__ import annotations
 import asyncio
 import base64
 import dataclasses
+import hashlib
+import hmac
 import io
+import json
 import os
 import secrets
 import tempfile
 import threading
+import time
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -538,6 +543,46 @@ def _reset_fake(fake: Any) -> None:
     fake.received.clear()
 
 
+class _KeptDelivery(BaseModel):
+    """Body of ``POST /__e2e/kept-delivery``: one signed Kept label, every field optional."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="Cordless drill", min_length=1, max_length=100)
+    kind: str = Field(default="thing", pattern="^(thing|container|place)$")
+    short_code: str = Field(default="K7D2QX", min_length=6, max_length=6)
+    copies: int = Field(default=1, ge=1, le=10)
+    test: bool = False
+
+
+def _signed_kept_delivery(
+    secret: bytes, body: _KeptDelivery, now: int
+) -> tuple[bytes, dict[str, str]]:
+    """The raw body and the headers of one delivery, signed the way Kept signs it.
+
+    ``Kept-Signature`` is ``t=<now>,v1=HMAC-SHA256(secret, b"<now>." + raw body)``. The plaintext
+    secret comes in as an argument: only the e2e app reads it, through the store's internal
+    accessor; the sealed store never returns it through the API.
+    """
+    payload = {
+        "event": "label.print",
+        "kind": body.kind,
+        "short_code": body.short_code,
+        "name": body.name,
+        "path": ["Home", "Workshop"],
+        "copies": body.copies,
+        "test": body.test,
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    mac = hmac.new(secret, f"{now}.".encode() + raw, hashlib.sha256).hexdigest()
+    headers = {
+        "Content-Type": "application/json",
+        "Kept-Signature": f"t={now},v1={mac}",
+        "Kept-Delivery": str(uuid.uuid4()),
+    }
+    return raw, headers
+
+
 def _fake_state(fake: Any) -> dict[str, Any]:
     return {
         "printer_state": fake.printer_state,
@@ -614,6 +659,30 @@ class E2EApp:
             if info is not None and info.source == "printer_error":
                 await queue.resume_printer(printer_id)
 
+    async def _kept_delivery(self, request: Request) -> Response:
+        """Sign one Kept delivery with the webhook's current secret and post it to the hub itself.
+
+        The answer carries the hub's status and its outcome word, never the secret or a header.
+        """
+        import httpx
+
+        try:
+            body = _KeptDelivery.model_validate(await request.json())
+        except (ValueError, ValidationError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=422)
+        app = getattr(self.inner, "_app", self.inner)
+        candidates = app.state.kept_webhook_secrets.candidates()
+        if not candidates:
+            return JSONResponse({"error": "the Kept webhook has no secret yet"}, status_code=409)
+        raw, headers = _signed_kept_delivery(candidates[0], body, int(time.time()))
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=self.inner), base_url="http://localhost"
+        ) as client:
+            answer = await client.post("/api/v1/webhook/kept/label", content=raw, headers=headers)
+        is_json = answer.headers.get("content-type", "").startswith("application/json")
+        outcome = answer.json().get("outcome") if is_json else None
+        return JSONResponse({"status": answer.status_code, "outcome": outcome})
+
     async def _control(self, scope: Any, receive: Any, send: Any) -> None:
         request = Request(scope, receive)
         path = request.url.path.rstrip("/")
@@ -668,6 +737,8 @@ class E2EApp:
             _reset_tape_state()
             await self._resume_tape_printers()
             response = JSONResponse({"backends": len(_TAPE_BACKENDS)})
+        elif path == "/__e2e/kept-delivery" and method == "POST":
+            response = await self._kept_delivery(request)
         else:
             response = JSONResponse({"error": "unknown control path"}, status_code=404)
         await response(scope, receive, send)

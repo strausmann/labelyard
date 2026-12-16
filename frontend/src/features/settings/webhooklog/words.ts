@@ -40,8 +40,35 @@ export function useLogWords() {
         return t`Refused`;
       case "accepted":
         return t`Accepted`;
+      case "test":
+        return t`Test`;
       default:
         return value ?? t`Unknown`;
+    }
+  };
+  /** The refusals of the Kept label webhook as a sentence; any other reason (Grocy's own words, an unknown code) stays as the hub wrote it. */
+  const reason = (value: string): string => {
+    switch (value) {
+      case "signature_missing":
+        return t`The call carries no signature. Check that Kept has the secret.`;
+      case "signature_malformed":
+        return t`The signature cannot be read. Leave Header name empty in Kept.`;
+      case "signature_mismatch":
+        return t`The signature does not match. Check the secret in Kept.`;
+      case "timestamp_stale":
+        return t`The signature is too old or too new. Check that both clocks are right.`;
+      case "secret_not_set":
+        return t`No secret is set in Labelyard, so every call is refused. Set a secret first.`;
+      case "delivery_id_invalid":
+        return t`Kept sent no usable delivery ID.`;
+      case "payload_invalid":
+        return t`The label data from Kept could not be read.`;
+      case "rules_changed_partial":
+        return t`The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept.`;
+      case "delivery_incomplete":
+        return t`Not every line of this label could be handled. Send it again from Kept.`;
+      default:
+        return value;
     }
   };
   const line = (state: LineStatus): string => {
@@ -89,9 +116,9 @@ export function useLogWords() {
       return [...counts.entries()].map(([state, n]) => (n > 1 ? `${n}× ${line(state)}` : line(state))).join(", ");
     }
     if (jobs.length > 0) return jobs.map(jobNow).join(", ");
-    return summary.reason ? summary.reason : t`Nothing was made`;
+    return summary.reason ? reason(summary.reason) : t`Nothing was made`;
   };
   /** The cells of a sheet job: "cell 25" or "cells 25, 26". */
   const cellsText = (cells: readonly number[]): string => (cells.length === 1 ? t`cell ${cells[0]}` : t`cells ${cells.join(", ")}`);
-  return { outcome, line, job, labelNow, cellsText };
+  return { outcome, reason, line, job, labelNow, cellsText };
 }
