@@ -223,14 +223,14 @@ async def test_blocked_if_any_print_now_decision_needs_the_address(inbox_hub) ->
     headers = await _admin(inbox_hub)
     await add_printer(TAPE)
     await _set_web(inbox_hub, "")
-    plain = {"kind": "content_type", "content_type": "qr_one_line"}
+    parked_layout = {"kind": "content_type", "content_type": "qr_one_line"}
     # parked with one layout first, printed now with another second: each decision has its own
     # content type, and the print now one decides the refusal
     await _rule_with(
         inbox_hub,
         headers,
         [
-            {"target": "inbox", "layout": plain},
+            {"target": "inbox", "layout": parked_layout},
             {"target": "print_now", "printer": TAPE, "layout": L3},
         ],
     )
