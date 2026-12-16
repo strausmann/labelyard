@@ -499,7 +499,9 @@ def _build_line(
     if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
         raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
-        if item.data is None:
+        # Without a layout the line needs the integration's default, which only a lookup that
+        # answered can give: down is a transient 503, not the client's error.
+        if item.data is None or p.layout is None:
             raise _error(
                 503,
                 "integration_unavailable",

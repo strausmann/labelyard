@@ -387,6 +387,7 @@ class KeptPlugin(StoreBoundPlugin):
             sources=tuple(
                 LabelSource(line=n, source=o, value=v) for n, o, v in line_sources(kind, lines)
             ),
+            note="place_left_off" if kind == "container" else None,
             kind=kind,
         )
 

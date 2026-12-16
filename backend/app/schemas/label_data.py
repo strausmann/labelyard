@@ -77,6 +77,9 @@ class LabelDefaults(BaseModel):
     sources: tuple[LabelSource, ...] = ()
     """Where each part of the label comes from, in print order (the QR code, then the three lines);
     the lookup route fills the QR address with the public link."""
+    note: str | None = None
+    """A key for a remark the dialog shows with the sources (``place_left_off``: a box label has no
+    place on purpose); the client translates it."""
     kind: str
     """``container``, ``place`` or ``thing``: the label rules the item follows, so the print dialog
     can say where each line comes from without holding the rules itself."""

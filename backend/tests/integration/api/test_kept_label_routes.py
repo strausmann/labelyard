@@ -40,6 +40,7 @@ async def test_lookup_result_carries_label_defaults_for_the_items_kind(
     assert r.status_code == 200, r.text
     defaults = r.json()["extra"]["label_defaults"]
     assert defaults.pop("sources")  # what each line holds: its own test below
+    defaults.pop("note")  # the container remark: its own test below
     assert defaults == {**DEFAULTS, "kind": kind, "copies": copies}
 
 
@@ -344,3 +345,54 @@ async def test_an_item_without_layout_and_without_defaults_is_refused(hub: Hub) 
             headers=h(keys.admin),
         )
     assert refused.status_code == 422, refused.text
+
+
+async def test_a_quick_add_while_kept_is_down_is_a_503_not_a_client_error(hub: Hub) -> None:
+    """The client sends no layout for Kept; with Kept unreachable the hub cannot know the default.
+    That is a transient condition: 503 with Retry-After, never a 422."""
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        assert hub.kept is not None
+        hub.kept.fail["/api/v1"] = 503
+        down = await client.post(
+            "/api/v1/inbox/items",
+            json={
+                "items": [
+                    {
+                        "lookup": {"app": "kept", "identifier": BOX_CODE},
+                        "data": {"title": "Box", "primary_id": "x"},
+                    }
+                ]
+            },
+            headers=h(keys.admin),
+        )
+        # With a layout the line is still parked from its display data (the old behaviour).
+        parked = await client.post(
+            "/api/v1/inbox/items",
+            json={
+                "items": [
+                    {
+                        "lookup": {"app": "kept", "identifier": BOX_CODE},
+                        "data": {"title": "Box", "primary_id": "x"},
+                        "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+                    }
+                ]
+            },
+            headers=h(keys.admin),
+        )
+    assert down.status_code == 503, down.text
+    assert down.json()["detail"]["error_code"] == "integration_unavailable"
+    assert "retry-after" in {k.lower() for k in down.headers}
+    assert parked.status_code == 200, parked.text
+
+
+async def test_only_a_container_label_carries_the_place_left_off_note(hub: Hub) -> None:
+    from tests.helpers.fake_kept import SHELF_CODE
+
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        notes = {}
+        for code in (BOX_CODE, SHELF_CODE, DRILL_CODE):
+            r = await client.get(f"/api/v1/lookup/kept/{code}", headers=h(keys.read))
+            notes[code] = r.json()["extra"]["label_defaults"]["note"]
+    assert notes == {BOX_CODE: "place_left_off", SHELF_CODE: None, DRILL_CODE: None}

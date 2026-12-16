@@ -166,7 +166,7 @@ async def test_defaults_per_kind(
 ) -> None:
     defaults = (await plugin(store).lookup(identifier)).label_defaults
     assert defaults is not None
-    assert defaults.model_dump(exclude={"sources"}) == {
+    assert defaults.model_dump(exclude={"sources", "note"}) == {
         "content_type": "qr_three_lines",
         "layout_preset": "compact",
         "orientation": "across",
