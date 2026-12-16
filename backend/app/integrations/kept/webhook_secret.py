@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.settings_store import SettingsStore
+from app.settings_store import SecretState, SettingsStore
 from app.settings_store.registry import (
     KEPT_WEBHOOK_ENABLED_KEY,
     KEPT_WEBHOOK_PREVIOUS_KEY,
@@ -90,7 +91,7 @@ class KeptWebhookSecrets:
     def enabled(self) -> bool:
         return bool(self._store.get(KEPT_WEBHOOK_ENABLED_KEY))
 
-    def secret_state(self) -> str:
+    def secret_state(self) -> SecretState:
         """``not_set``, ``ok`` or ``undecryptable`` (a lost ``LABELYARD_SECRET_KEY``)."""
         return self._store.secret_state(KEPT_WEBHOOK_SECRET_KEY)
 
@@ -125,7 +126,7 @@ class KeptWebhookSecrets:
         _check_shape(secret)
         async with self._lock:
             current = self._current()
-            until = int(self._clock()) + OVERLAP_SECONDS if current else None
+            until = math.ceil(self._clock()) + OVERLAP_SECONDS if current else None
             await self._store.set_managed(
                 session,
                 {
@@ -149,24 +150,33 @@ class KeptWebhookSecrets:
                 },
             )
 
+    async def _drop_previous_unlocked(self, session: AsyncSession) -> None:
+        """The write alone: the caller holds the lock (an ``asyncio.Lock`` is not reentrant)."""
+        await self._store.set_managed(
+            session, {KEPT_WEBHOOK_PREVIOUS_KEY: "", KEPT_WEBHOOK_PREVIOUS_UNTIL_KEY: None}
+        )
+
     async def drop_previous(self, session: AsyncSession) -> None:
         async with self._lock:
-            await self._store.set_managed(
-                session,
-                {KEPT_WEBHOOK_PREVIOUS_KEY: "", KEPT_WEBHOOK_PREVIOUS_UNTIL_KEY: None},
-            )
+            await self._drop_previous_unlocked(session)
 
     async def drop_expired_previous(self, session: AsyncSession) -> bool:
-        """The cleanup task's step: forget a previous secret whose hour is over."""
-        if self._store.secret_state(KEPT_WEBHOOK_PREVIOUS_KEY) == "not_set":
-            return False
-        if self._clock() < self._previous_until():
-            return False
-        await self.drop_previous(session)
-        return True
+        """The cleanup step: forget a previous secret whose hour is over.
+
+        The expiry is judged inside the lock: a rotation that ran meanwhile installed a fresh
+        previous secret, which must not be dropped on the strength of the old one's expiry.
+        """
+        async with self._lock:
+            if self._store.secret_state(KEPT_WEBHOOK_PREVIOUS_KEY) == "not_set":
+                return False
+            if self._clock() < self._previous_until():
+                return False
+            await self._drop_previous_unlocked(session)
+            return True
 
     async def set_enabled(self, session: AsyncSession, enabled: bool) -> None:
-        if enabled and not self._current():
-            raise KeptSecretRequiredError("set a secret before the webhook is enabled")
         async with self._lock:
+            # Checked inside the lock: a removal that ran meanwhile must not be undone.
+            if enabled and not self._current():
+                raise KeptSecretRequiredError("set a secret before the webhook is enabled")
             await self._store.set_managed(session, {KEPT_WEBHOOK_ENABLED_KEY: enabled})

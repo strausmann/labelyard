@@ -4056,6 +4056,17 @@ export interface components {
              */
             detail: string;
         };
+        /** ErrorBody */
+        ErrorBody: {
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+        };
+        /** ErrorEnvelope */
+        ErrorEnvelope: {
+            detail: components["schemas"]["ErrorBody"];
+        };
         /**
          * ExpectedPageModel
          * @description What a preview promised for one page; the print refuses a different plan.
@@ -11722,6 +11733,24 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookStatus"];
                 };
             };
+            /** @description The request body is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description invalid_body, secret_invalid or secret_required. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     put_secret_api_v1_integrations_kept_label_webhook_secret_put: {
@@ -11746,6 +11775,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RotationResult"];
+                };
+            };
+            /** @description The request body is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description invalid_body, secret_invalid or secret_required. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

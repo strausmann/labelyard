@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
@@ -29,6 +29,7 @@ from app.integrations.kept.webhook_secret import (
     KeptWebhookSecrets,
 )
 from app.models.webhook_call import WebhookCall
+from app.settings_store import SecretState
 
 router = APIRouter(prefix="/api/v1/integrations/kept/label-webhook", tags=["integrations"])
 
@@ -52,7 +53,7 @@ class WebhookStatus(BaseModel):
     enabled: bool
     url: str | None
     secret_set: bool
-    secret_state: Literal["not_set", "ok", "undecryptable"]
+    secret_state: SecretState
     fingerprint: str | None
     previous_valid_until: int | None
     last_call: LastCall | None
@@ -90,6 +91,24 @@ _BODY_SECRET = {
             }
         },
     }
+}
+
+
+class ErrorBody(BaseModel):
+    error_code: str
+    error_message: str
+
+
+class ErrorEnvelope(BaseModel):
+    detail: ErrorBody
+
+
+_BODY_ERRORS: dict[int | str, dict[str, Any]] = {
+    413: {"model": ErrorEnvelope, "description": "The request body is too large."},
+    422: {
+        "model": ErrorEnvelope,
+        "description": "invalid_body, secret_invalid or secret_required.",
+    },
 }
 
 
@@ -149,7 +168,7 @@ async def _status(request: Request, session: AsyncSession) -> WebhookStatus:
         enabled=service.enabled(),
         url=f"{public_url}{WEBHOOK_PATH}" if public_url else None,
         secret_set=state != "not_set",
-        secret_state=state,  # type: ignore[arg-type]
+        secret_state=state,
         fingerprint=service.fingerprint(),
         previous_valid_until=service.previous_valid_until(),
         last_call=await _last_call(session),
@@ -170,6 +189,7 @@ async def get_webhook(request: Request, session: SessionDep, _auth: AdminDep) ->
     response_model=WebhookStatus,
     summary="Switch the Kept label webhook on or off",
     openapi_extra=_BODY_ENABLED,
+    responses=_BODY_ERRORS,
 )
 async def put_enabled(request: Request, session: SessionDep, _auth: AdminDep) -> WebhookStatus:
     enabled = await _body_field(request, "enabled")
@@ -187,6 +207,7 @@ async def put_enabled(request: Request, session: SessionDep, _auth: AdminDep) ->
     response_model=RotationResult,
     summary="Set or rotate the shared secret (the previous one stays valid for an hour)",
     openapi_extra=_BODY_SECRET,
+    responses=_BODY_ERRORS,
 )
 async def put_secret(request: Request, session: SessionDep, _auth: AdminDep) -> RotationResult:
     secret = await _body_field(request, "secret")

@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -57,6 +57,9 @@ from app.sheets.limits import MAX_ACTIVE_LIMIT
 from app.sheets.text import check_http_url
 
 _log = logging.getLogger(__name__)
+
+
+SecretState = Literal["not_set", "ok", "undecryptable"]
 
 
 class SettingsError(Exception):
@@ -474,7 +477,7 @@ class SettingsStore:
                 keys=[INBOX_EXPIRY_KEY, INBOX_WARNING_KEY],
             )
 
-    def secret_state(self, key: str) -> str:
+    def secret_state(self, key: str) -> SecretState:
         """``not_set``, ``ok`` or ``undecryptable`` for a stored secret; never the value."""
         if key in self._undecryptable:
             return "undecryptable"

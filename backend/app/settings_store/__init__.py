@@ -7,6 +7,7 @@ from app.settings_store.registry import SETTINGS, SettingDef
 from app.settings_store.store import (
     InvalidSettingValueError,
     SecretRequiredForNewUrlError,
+    SecretState,
     SettingLockedError,
     SettingManagedError,
     SettingsError,
@@ -19,6 +20,7 @@ __all__ = [
     "SETTINGS",
     "InvalidSettingValueError",
     "SecretRequiredForNewUrlError",
+    "SecretState",
     "SettingDef",
     "SettingLockedError",
     "SettingManagedError",
