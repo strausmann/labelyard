@@ -31,7 +31,9 @@ from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_
 #: The step Kept writes for a thing outside any place: ``pathOf`` names the Unplaced area with
 #: this literal (kept apps/server/src/tools/output.ts:25, ``stepName``); payload.test.ts:212-213
 #: shows a loose thing's path as ``['Home', 'Unplaced']``. That is the only signal the payload
-#: carries (no flag), so the step is recognised by this exact text.
+#: carries (no flag), so the step is recognised by this exact text. Kept writes this literal in
+#: English and never localises it (tools/output.ts:25), and the webhook payload has no
+#: ``isUnplaced`` flag (the lookup, which reads Kept's API, uses that flag instead).
 UNPLACED_STEP: Final = "Unplaced"
 
 
