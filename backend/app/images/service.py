@@ -209,18 +209,19 @@ class ImageService:
             served = await BatchDeadline(IMAGE_DEADLINE_S).run(
                 self._upstream(app, identifier, size, plugin, target, base_key, cached, run)
             )
-            self._failing.pop(app, None)
-            self._stalls.pop(app, None)  # the app answered: start counting afresh
+            if self._current(plugin, base_key):  # a request of an old configuration says nothing
+                self._failing.pop(app, None)
+                self._stalls.pop(app, None)  # the app answered: start counting afresh
             return served
         except ImageRefused as exc:
             if self._current(plugin, base_key):
                 self.cache.note_refused(app, identifier, exc.reason.value)
             raise
         except ImageUpstreamUnreachable:
-            self._open_window(app)
+            self._open_window(app, plugin, base_key)
             return self._stale_or_raise(app, cached)
         except ImageUpstreamStalled:
-            self._count_stall(app, run.key)
+            self._count_stall(app, run.key, plugin, base_key)
             return self._stale_or_raise(app, cached)
         except ImageUpstreamFailed:
             return self._stale_or_raise(app, cached)  # an answer about this item only
@@ -234,28 +235,35 @@ class ImageService:
             raise ImageNotFound from None
         except LookupDeadlineError:
             if run.asking:  # ran out while the app was being asked: a stall, counted
-                self._count_stall(app, run.key)
+                self._count_stall(app, run.key, plugin, base_key)
             return self._stale_or_raise(app, cached)
         except CONNECT_PHASE_ERRORS:  # the plugin's own request found no connection
-            self._open_window(app)
+            self._open_window(app, plugin, base_key)
             return self._stale_or_raise(app, cached)
         except _PLUGIN_STALLS:  # the plugin's answer did not arrive
-            self._count_stall(app, run.key)
+            self._count_stall(app, run.key, plugin, base_key)
             return self._stale_or_raise(app, cached)
         except Exception as exc:
             # The class name only: the text of an upstream error can carry its address.
             _log.warning("image for %s failed (%s)", app, type(exc).__name__)
             return self._stale_or_raise(app, cached)
 
-    def _open_window(self, app: str) -> None:
+    def _open_window(self, app: str, plugin: object, base_key: str | None) -> None:
+        """Mark the app failing, if the request that found it down still has the current
+        configuration: after a purge (a changed address or token) an old request's failure is
+        about the old app, not the new one."""
+        if not self._current(plugin, base_key):
+            return
         self._stalls.pop(app, None)
         self._failing[app] = self._clock() + APP_FAILING_S
 
-    def _count_stall(self, app: str, key: str) -> None:
+    def _count_stall(self, app: str, key: str, plugin: object, base_key: str | None) -> None:
+        if not self._current(plugin, base_key):
+            return
         stalled = self._stalls.setdefault(app, set())
         stalled.add(key)  # never more than STALLS_TO_OPEN keys: the window then clears it
         if len(stalled) >= STALLS_TO_OPEN:
-            self._open_window(app)
+            self._open_window(app, plugin, base_key)
 
     @staticmethod
     def _stale_or_raise(app: str, cached: CachedImage | None) -> ServedImage:
@@ -315,9 +323,10 @@ class ImageService:
         if isinstance(fetched, NotModified):
             if cached is None:  # a 304 to a request that sent no ETag: not a picture
                 raise ImageUpstreamFailed
-            await self._remember(self.cache.touch, app, identifier, size)
+            if self._current(plugin, base_key):
+                await self._remember(self.cache.touch, app, identifier, size)
             return ServedImage.of(cached.data, cached.content_type)
-        return await self._encode_and_store(app, identifier, size, fetched, base_key)
+        return await self._encode_and_store(app, identifier, size, fetched, plugin, base_key)
 
     def _note_missing(
         self, app: str, identifier: str, plugin: object, base_key: str | None
@@ -327,9 +336,18 @@ class ImageService:
             self.cache.note_missing(app, identifier)
 
     async def _encode_and_store(
-        self, app: str, identifier: str, size: Size, fetched: FetchedImage, base_key: str
+        self,
+        app: str,
+        identifier: str,
+        size: Size,
+        fetched: FetchedImage,
+        plugin: object,
+        base_key: str,
     ) -> ServedImage:
         encoded = await asyncio.to_thread(reencode, fetched.data, size)
+        if not self._current(plugin, base_key):
+            # Fetched under an address or token that has since changed: served, never kept.
+            return ServedImage.of(encoded.data, encoded.content_type)
         await self._remember(
             self.cache.put,
             app,

@@ -142,6 +142,30 @@ def test_a_read_during_a_replacing_write_never_mixes_old_metadata_with_new_bytes
     assert (got.data, got.etag) in {(b"old-bytes", "etag-old"), (b"new-bytes", "etag-new")}
 
 
+def test_a_failed_metadata_write_never_leaves_old_metadata_beside_new_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex on #545: the bytes are replaced first; if the metadata write then fails, the entry
+    must be gone, not the old metadata (old etag, old key) paired with the new picture."""
+    cache = make_cache(tmp_path / "c", Clock())
+    cache.put("snipeit", "1", "thumb", b"old-bytes", "image/webp", "etag-old", "k1")
+    real = ImageCache._write_atomic
+
+    def failing_meta(path: Path, data: bytes, when: float) -> None:
+        if path.suffix == ".json":
+            raise OSError("disk full")
+        real(path, data, when)
+
+    monkeypatch.setattr(ImageCache, "_write_atomic", staticmethod(failing_meta))
+    with pytest.raises(OSError):
+        cache.put("snipeit", "1", "thumb", b"new-bytes", "image/webp", "etag-new", "k1")
+    monkeypatch.undo()
+    got = cache.get("snipeit", "1", "thumb", "k1")
+    assert got is None or (got.data, got.etag) == (b"new-bytes", "etag-new")
+    assert got is None  # and in fact nothing is served: the pair is gone
+    assert not [p for p in (tmp_path / "c").rglob("*") if p.is_file()]
+
+
 def test_budget_eviction_is_lru(tmp_path: Path) -> None:
     clock = Clock()
     cache = make_cache(tmp_path / "c", clock, budget=2_600)
@@ -433,6 +457,58 @@ async def test_a_request_after_reconfiguration_does_not_join_an_old_flight(
     release.set()
     await asyncio.gather(old, fresh)
     # Counter-test: same configuration still joins the one flight (see the single-flight test).
+
+
+@pytest.mark.asyncio
+async def test_a_failure_under_an_old_configuration_does_not_close_the_window_for_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex on #545: the failing window is the app's, but it belongs to the configuration that
+    found it down. A request started before a purge must not reopen it for the new address."""
+    plugin = FakeImagePlugin(base_key="old")
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    release = asyncio.Event()
+    fetches: list[str] = []
+
+    async def fetch(target: ImageTarget, path: str, **_k: Any) -> FetchedImage:
+        fetches.append(target.base_key)
+        if target.base_key == "old":
+            await release.wait()
+            raise ImageUpstreamUnreachable
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    pending = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    plugin.base_key = "new"  # the operator changed the address ...
+    await service.purge("fakeapp")  # ... and the purge ran
+    release.set()
+    with pytest.raises(ImageUpstreamFailed):
+        await pending
+    served = await service.image("fakeapp", "2", "thumb")  # the new address is asked, not skipped
+    assert served.data and fetches == ["old", "new"]
+
+
+@pytest.mark.asyncio
+async def test_a_picture_fetched_under_an_old_configuration_is_served_but_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = FakeImagePlugin(base_key="old")
+    service, cache, _clock = make_service(tmp_path, plugin)
+    release = asyncio.Event()
+
+    async def fetch(*_a: Any, **_k: Any) -> FetchedImage:
+        await release.wait()
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    pending = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    plugin.base_key = "new"
+    release.set()
+    assert (await pending).data
+    assert cache.get("fakeapp", "1", "thumb", "old") is None
+    assert cache.get("fakeapp", "1", "thumb", "new") is None
 
 
 @pytest.mark.asyncio

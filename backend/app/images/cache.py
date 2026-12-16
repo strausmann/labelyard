@@ -271,7 +271,10 @@ class ImageCache:
                         self._remove(old)
                     else:
                         (directory / f"{stem}.{other}").unlink(missing_ok=True)
-            self._write_atomic(directory / f"{stem}.{ext}", data, now)
+            meta_path = directory / f"{stem}.json"
+            # The old metadata goes first: until the new metadata lands, no reader can pair it
+            # with the new bytes, and a failed write below leaves no entry at all.
+            meta_path.unlink(missing_ok=True)
             meta = json.dumps(
                 {
                     "content_type": content_type,
@@ -281,8 +284,17 @@ class ImageCache:
                     "base_key": base_key,
                 }
             ).encode()
-            # The metadata lands last: an entry without it is never served.
-            self._write_atomic(directory / f"{stem}.json", meta, now)
+            try:
+                self._write_atomic(directory / f"{stem}.{ext}", data, now)
+                # The metadata lands last: an entry without it is never served.
+                self._write_atomic(meta_path, meta, now)
+            except OSError:
+                for path in (directory / f"{stem}.{ext}", meta_path):
+                    path.unlink(missing_ok=True)
+                stale = (self._indexed().get(app) or OrderedDict()).get(directory / f"{stem}.{ext}")
+                if stale is not None:
+                    self._forget(stale)
+                raise
             self._add(
                 _Entry(
                     app,
