@@ -96,6 +96,7 @@ async def _integration_read(session: AsyncSession, integration: str) -> Integrat
         display_name=source.display_name,
         properties=_property_read(source),
         layouts=list(source.content_types),
+        copies_from_source=source.copies_from_source,
         version=rule_set.version,
         preset=rule_set.preset,
         default=rule_set.default,

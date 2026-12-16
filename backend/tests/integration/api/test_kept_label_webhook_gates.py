@@ -292,8 +292,10 @@ async def test_an_open_delivery_is_not_a_fast_path_duplicate(_tape_backend) -> N
     await _seed_final_delivery(REAL_BODY, t, final=False)
     async with kept_rig(_tape_backend) as rig:
         resp = await rig.send(REAL_BODY, t=t)
-    # The locked path of the next task decides; until then the temporary guard answers.
-    assert (resp.status_code, _code(resp)) == (501, "not_implemented")
+    # No unit row exists, so the locked path rewrites the plan and resumes: the preset default
+    # parks the label (an open delivery is decided by the locked path, never by the peek).
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["outcome"] == "parked"
 
 
 # --- the body --------------------------------------------------------------------------------
@@ -384,12 +386,14 @@ async def test_body_decides_not_the_header(_tape_backend) -> None:
         real_with_header = await rig.send(REAL_BODY, test_header=True, delivery="d-real")
         test_without_header = await rig.send(TEST_BODY, test_header=False, delivery="d-test")
     # ``false`` in the signed body is a real delivery whatever the header says: it is not
-    # answered as a test (until the next task wires it up, the temporary guard answers 501).
-    assert (real_with_header.status_code, _code(real_with_header)) == (501, "not_implemented")
+    # answered as a test (the preset default parks it).
+    assert real_with_header.status_code == 202, real_with_header.text
+    assert real_with_header.json()["outcome"] == "parked"
     assert test_without_header.status_code == 200
     assert test_without_header.json()["outcome"] == "test"
     assert [c.outcome for c in await _calls()].count("test") == 1
-    assert len(await _kept_scopes()) == 2  # only the test delivery was remembered
+    # the test delivery's two rows, plus the real one's state row, two aliases and park unit
+    assert len(await _kept_scopes()) == 2 + 4
 
 
 async def test_a_hostile_label_url_in_a_test_delivery_is_ignored(_tape_backend) -> None:

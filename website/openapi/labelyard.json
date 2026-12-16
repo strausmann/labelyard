@@ -5940,6 +5940,11 @@
       },
       "IntegrationRulesRead": {
         "properties": {
+          "copies_from_source": {
+            "default": false,
+            "title": "Copies From Source",
+            "type": "boolean"
+          },
           "default": {
             "$ref": "#/components/schemas/Decision"
           },

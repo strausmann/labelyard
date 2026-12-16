@@ -5394,6 +5394,11 @@ export interface components {
         };
         /** IntegrationRulesRead */
         IntegrationRulesRead: {
+            /**
+             * Copies From Source
+             * @default false
+             */
+            copies_from_source: boolean;
             default: components["schemas"]["Decision"];
             /** Display Name */
             display_name: string;

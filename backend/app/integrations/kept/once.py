@@ -346,6 +346,25 @@ async def duplicate_of(session: AsyncSession, d0: str) -> Duplicate:
     return _duplicate_of(state) if not _reserved(state) else Duplicate([], [])
 
 
+async def expected_of(session: AsyncSession, d0: str) -> ExpectedUnits:
+    """The expected unit set stored in the delivery's state row (what a resumed run executes)."""
+    state = await idem.fetch(session, state_scope(d0))
+    if state is None:
+        raise DeliveryStateError("the delivery has no state row")
+    return ExpectedUnits.decode(state.request_hash)[1]
+
+
+async def has_state(session: AsyncSession, d0: str) -> bool:
+    """Whether the delivery ``d0`` has a state row (an alias without one counts as none)."""
+    return await idem.fetch(session, state_scope(d0)) is not None
+
+
+async def park_merged(session: AsyncSession, d0: str) -> bool:
+    """Whether the delivery's park unit merged every line into an existing one."""
+    row = await idem.fetch(session, unit_scope(d0, "park"))
+    return row is not None and row.outcome == "merged"
+
+
 async def is_complete(session: AsyncSession, d0: str) -> bool:
     """Every expected unit has a final row and no unit row is reserved-but-not-final.
 
@@ -582,6 +601,32 @@ async def claim_unit(
         return AlreadyFinal(items, jobs)
 
 
+async def finalize_unit_locked(
+    session: AsyncSession,
+    *,
+    d0: str,
+    unit: str,
+    item_ids: Sequence[UUID],
+    job_ids: Sequence[UUID],
+    all_merged: bool = False,
+) -> None:
+    """:func:`finalize_unit` without its own transaction: the caller holds ``write_transaction``.
+
+    The park unit writes its lines and finalises its row in one transaction, so they commit (or
+    roll back) together; this neither locks nor commits.
+    """
+    done = await idem.finalize(
+        session,
+        unit_scope(d0, unit),
+        item_id=item_ids[0] if item_ids else None,
+        outcome=("merged" if all_merged else "parked") if unit == "park" else "printed",
+        job_ids=encode_ids(item_ids, job_ids),
+    )
+    if not done:
+        raise DeliveryStateError("the unit is not reserved")
+    await _touch(session, d0)
+
+
 async def finalize_unit(
     session: AsyncSession,
     *,
@@ -597,16 +642,14 @@ async def finalize_unit(
     that finalises the delivery reads it back (``settle_open``).
     """
     async with write_transaction(session):
-        done = await idem.finalize(
+        await finalize_unit_locked(
             session,
-            unit_scope(d0, unit),
-            item_id=item_ids[0] if item_ids else None,
-            outcome=("merged" if all_merged else "parked") if unit == "park" else "printed",
-            job_ids=encode_ids(item_ids, job_ids),
+            d0=d0,
+            unit=unit,
+            item_ids=item_ids,
+            job_ids=job_ids,
+            all_merged=all_merged,
         )
-        if not done:
-            raise DeliveryStateError("the unit is not reserved")
-        await _touch(session, d0)
         await session.commit()
 
 
@@ -834,10 +877,14 @@ __all__ = [
     "delivery_scope",
     "duplicate_of",
     "encode_ids",
+    "expected_of",
     "finalize_delivery",
     "finalize_unit",
+    "finalize_unit_locked",
     "fingerprint_of",
+    "has_state",
     "is_complete",
+    "park_merged",
     "peek_duplicate",
     "record_test",
     "release_failed",

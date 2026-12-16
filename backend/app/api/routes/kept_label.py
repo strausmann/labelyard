@@ -17,8 +17,9 @@ module carries the steps after it:
    trusted) is remembered by its signed-message key and answers ``200 test``. It prints and
    parks nothing and leaves no delivery-id key.
 
-A delivery that passes every gate answers ``501 not_implemented`` until the rule set, the parking
-and the printing are wired in (the next task removes that guard).
+10. every other delivery goes through the Kept rule set
+    (:func:`app.inbox.kept_execute.process_delivery`): once-only, the cap, the ``prepare`` checks,
+    parking and printing. ``202`` with what was decided and done, ``200 duplicate`` for a repeat.
 
 No answer repeats the body, a header, the secret or a printer name.
 """
@@ -40,6 +41,7 @@ from app.api.dependencies.kept_signature import (
 )
 from app.api.webhook_call_log import record as record_call
 from app.db.session import get_session
+from app.inbox import kept_execute
 from app.inbox.safe_log import log_failure
 from app.integrations.kept import once
 from app.schemas.kept_label import (
@@ -199,7 +201,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 async def kept_label_webhook(
     request: Request, response: Response, session: SessionDep, delivery: SignedDep
 ) -> KeptLabelAccepted:
-    """Spec 6.1 steps 6 to 9; the rule set and the effects follow in the next task."""
+    """Spec 6.1 steps 6 to 11."""
     delivery_id = _delivery_id_of(request)
     duplicate = await once.peek_duplicate(session, delivery_id=delivery_id, digest=delivery.digest)
     if duplicate is not None:
@@ -227,8 +229,18 @@ async def kept_label_webhook(
         record_call(request, outcome="test")
         response.status_code = status.HTTP_200_OK
         return KeptLabelAccepted(outcome="test", item_ids=[], job_ids=[])
-    # Temporary guard of this task: the rule set, parking and printing are not wired in yet.
-    record_call(request, outcome="rejected", reason="not_implemented")
-    raise kept_error(
-        status.HTTP_501_NOT_IMPLEMENTED, "not_implemented", "Label deliveries are not handled yet."
+    result = await kept_execute.process_delivery(
+        request,
+        session,
+        delivery,
+        payload,
+        on_rule=lambda rule_id: record_call(request, integration="kept", rule_id=rule_id),
+    )
+    record_call(
+        request, outcome=result.outcome, inbox_item_ids=result.item_ids, job_ids=result.job_ids
+    )
+    if result.outcome == "duplicate":
+        response.status_code = status.HTTP_200_OK
+    return KeptLabelAccepted(
+        outcome=result.outcome, item_ids=result.item_ids, job_ids=result.job_ids
     )

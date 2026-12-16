@@ -12,14 +12,23 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from app.schemas.grocy_label import (
     grocy_label_type,
     grocy_name_field,
     is_grocycode,
 )
-from app.settings_store.registry import GROCY_LABEL_CONTENT_TYPES, GROCY_LABEL_TYPES
+from app.schemas.print_request import RawLabelData
+from app.settings_store.registry import (
+    GROCY_LABEL_CONTENT_TYPES,
+    GROCY_LABEL_TYPES,
+    KEPT_LABEL_CONTENT_TYPES,
+)
+
+if TYPE_CHECKING:
+    from app.inbox.rules import ResolvedDecision
+    from app.integrations.links import SettingsLike
 
 PropertyType = Literal["enum", "text", "number", "bool"]
 
@@ -43,6 +52,21 @@ class PropertyDef:
 
 
 @dataclass(frozen=True)
+class PreviewResult:
+    """What a source's ``preview`` hook answers for one sample (the rule tester, 1.9.0 P5a).
+
+    ``label`` is the label the decision would print, ``lines`` its three lines and
+    ``content_type`` the type it is drawn with (fitted to the lines); ``blocked`` is the code of
+    the refusal a real delivery would get (``web_address_required``), else ``None``.
+    """
+
+    label: RawLabelData | None
+    lines: tuple[str, str, str] | None
+    content_type: str | None
+    blocked: str | None
+
+
+@dataclass(frozen=True)
 class RuleSource:
     """An integration registered with the rule set."""
 
@@ -52,6 +76,12 @@ class RuleSource:
     content_types: tuple[str, ...]
     extract_properties: Callable[[Any], dict[str, Any]]
     presets: tuple[Any, ...] = ()
+    copies_from_source: bool = False
+    """The sender chooses the copies (Kept's print dialog); a decision's ``copies`` is ignored."""
+    preview: Callable[[Any, ResolvedDecision | None, SettingsLike | None], PreviewResult] | None = (
+        None
+    )
+    """The label a sample would print under the winning decision; ``None`` for a source without."""
 
     def property(self, name: str) -> PropertyDef | None:
         return next((p for p in self.properties if p.name == name), None)
@@ -72,6 +102,91 @@ def _grocy_properties(document: Any) -> dict[str, Any]:
     return props
 
 
+_KEPT_KINDS = ("thing", "container", "place")
+
+
+def _kept_properties(document: Any) -> dict[str, Any]:
+    """The Kept rule properties of a payload (a parsed one, or a dict of an unknown shape).
+
+    Tolerant: a document that is not a valid delivery still gives whatever readable properties it
+    has, so the rule tester and the call log never fail on a sample. Nothing is evaluated.
+    """
+    from pydantic import ValidationError
+
+    from app.integrations.kept.label import properties_of
+    from app.schemas.kept_label import KeptLabelPayload
+
+    if isinstance(document, KeptLabelPayload):
+        return properties_of(document)
+    doc = document if isinstance(document, dict) else {}
+    try:
+        return properties_of(KeptLabelPayload.model_validate(doc))
+    except (ValidationError, ValueError):
+        pass
+    raw_details = doc.get("details")
+    raw_location = doc.get("location")
+    details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
+    location: dict[str, Any] = raw_location if isinstance(raw_location, dict) else {}
+    found: dict[str, Any] = {}
+    if doc.get("kind") in _KEPT_KINDS:
+        found["kind"] = doc["kind"]
+    for name, value in (
+        ("type", details.get("type")),
+        ("place_kind", details.get("place_kind")),
+        ("location", location.get("name")),
+    ):
+        if isinstance(value, str) and value.strip():
+            found[name] = value.strip()[:MAX_PROPERTY_TEXT]
+    tags = details.get("tags")
+    found["tags"] = (
+        ", ".join(t for t in tags if isinstance(t, str))[:MAX_PROPERTY_TEXT]
+        if isinstance(tags, list)
+        else ""
+    )
+    copies = doc.get("copies")
+    if isinstance(copies, int) and not isinstance(copies, bool):
+        found["copies"] = copies
+    params = doc.get("params")
+    found["params"] = (
+        "; ".join(f"{n}={v}" for n, v in params.items() if isinstance(v, str))[:MAX_PROPERTY_TEXT]
+        if isinstance(params, dict)
+        else ""
+    )
+    return found
+
+
+def _kept_preview(
+    document: Any, decision: ResolvedDecision | None, store: SettingsLike | None
+) -> PreviewResult:
+    """The label a Kept payload would print under ``decision``; ``blocked`` when it cannot."""
+    from pydantic import ValidationError
+
+    from app.integrations.kept.label import label_from_payload
+    from app.integrations.kept.lines import fit_content_type
+    from app.schemas.content_type import ContentType, has_qr
+    from app.schemas.kept_label import KeptLabelPayload
+
+    try:
+        payload = (
+            document
+            if isinstance(document, KeptLabelPayload)
+            else KeptLabelPayload.model_validate(document)
+        )
+    except (ValidationError, ValueError):
+        return PreviewResult(None, None, None, None)
+    label, lines = label_from_payload(payload, store=store)
+    wanted = decision.layout.get("content_type") if decision and decision.layout else None
+    content_type = fit_content_type(
+        wanted if wanted in KEPT_LABEL_CONTENT_TYPES else "qr_three_lines", lines
+    )
+    blocked = (
+        "web_address_required"
+        if has_qr(ContentType(content_type)) and label.qr_payload is None
+        else None
+    )
+    return PreviewResult(label, lines, content_type, blocked)
+
+
 RULE_SOURCES: dict[str, RuleSource] = {
     "grocy": RuleSource(
         key="grocy",
@@ -83,5 +198,26 @@ RULE_SOURCES: dict[str, RuleSource] = {
         ),
         content_types=GROCY_LABEL_CONTENT_TYPES,
         extract_properties=_grocy_properties,
-    )
+    ),
+    "kept": RuleSource(
+        key="kept",
+        display_name="Kept",
+        properties=(
+            PropertyDef("kind", "enum", "Kind", _KEPT_KINDS),
+            PropertyDef("type", "text", "Type"),
+            PropertyDef("place_kind", "text", "Place kind"),
+            PropertyDef("location", "text", "Location"),
+            PropertyDef("tags", "text", "Tags", can_be_blank=True),
+            PropertyDef("copies", "number", "Copies"),
+            PropertyDef("params", "text", "Params", can_be_blank=True),
+        ),
+        # ``preset_default`` takes the first type, so the three-line label leads the list.
+        content_types=(
+            "qr_three_lines",
+            *(c for c in KEPT_LABEL_CONTENT_TYPES if c != "qr_three_lines"),
+        ),
+        extract_properties=_kept_properties,
+        copies_from_source=True,
+        preview=_kept_preview,
+    ),
 }

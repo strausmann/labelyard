@@ -112,6 +112,8 @@ class IntegrationRulesRead(BaseModel):
     display_name: str
     properties: list[PropertyRead]
     layouts: list[str]
+    copies_from_source: bool = False
+    """The sender chooses the copies (Kept): a decision's own ``copies`` is not used."""
     version: int
     preset: bool
     default: Decision

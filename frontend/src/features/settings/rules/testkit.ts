@@ -120,6 +120,7 @@ export function fakeRules(seed: Partial<FakeRulesState> = {}) {
     display_name: "Grocy",
     properties: GROCY_PROPERTIES,
     layouts: ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"],
+    copies_from_source: false,
     version: state.version,
     preset: state.preset,
     default: state.default,
