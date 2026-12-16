@@ -172,7 +172,8 @@ export function toBody(draft: RuleDraft, source: IntegrationRules, printers: rea
             sheet_type: needsSheetType(d, printers) && d.sheetType !== "" ? d.sheetType : null,
             layout: d.layout !== "" ? { kind: "content_type", content_type: d.layout } : null,
             cut: "printer_default",
-            copies: d.copies,
+            // A source that lets its sender choose the copies (Kept) gets one: the number is not the rule's to set.
+            copies: source.copies_from_source ? 1 : d.copies,
           })),
         };
   return { name: draft.name.trim() === "" ? null : draft.name.trim(), enabled: draft.enabled, conditions, outcome };

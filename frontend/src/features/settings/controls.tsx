@@ -150,21 +150,28 @@ export interface Option {
   label: string;
   /** A second, smaller line in the list (a sheet type's key). */
   description?: string;
+  /** A small word at the right of the row (the kind of value a property takes); decoration, the label says what it is. */
+  badge?: string;
   /** The group the option is listed under; options without one come first, ungrouped. */
   section?: string;
 }
 
 const OPTION =
-  "flex min-h-11 cursor-default flex-col justify-center rounded-r1 px-3 py-1 text-ink outline-none data-[focused]:bg-sunken data-[selected]:font-bold";
+  "relative flex min-h-11 cursor-default flex-col justify-center rounded-r1 px-3 py-1 text-ink outline-none data-[focused]:bg-sunken data-[selected]:font-bold";
 
 function OptionItem({ option }: { option: Option }) {
   return (
-    <ListBoxItem id={option.id} textValue={option.label} className={OPTION}>
+    <ListBoxItem id={option.id} textValue={option.label} className={option.badge ? `${OPTION} pr-20` : OPTION}>
       <Text slot="label">{option.label}</Text>
       {option.description ? (
         <Text slot="description" className="text-small font-normal text-ink-2">
           {option.description}
         </Text>
+      ) : null}
+      {option.badge ? (
+        <span aria-hidden="true" className="absolute right-3 top-2 rounded-full border border-line-strong px-2 text-small font-normal text-ink-2">
+          {option.badge}
+        </span>
       ) : null}
     </ListBoxItem>
   );
@@ -192,6 +199,7 @@ export function SelectField({
   errorMessage,
   placeholder,
   hideLabel,
+  wideList,
 }: {
   label: string;
   value: string;
@@ -205,6 +213,8 @@ export function SelectField({
   placeholder?: string;
   /** The label is for assistive technology only (the field sits next to a heading that says what it is). */
   hideLabel?: boolean;
+  /** The list may be wider than the field (options with a hint line), but never wider than the screen. */
+  wideList?: boolean;
 }) {
   // The list is placed against the visible area (see useListRoom): React Aria alone measures against the page and would
   // run the list under the on-screen keyboard or the tab bar.
@@ -239,7 +249,7 @@ export function SelectField({
           <path d="M2 4.5 6 8.5 10 4.5" />
         </svg>
       </Button>
-      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className="flex w-(--trigger-width) origin-(--trigger-anchor-point) flex-col rounded-r2 border border-line-strong bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]">
+      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className={`flex w-(--trigger-width) origin-(--trigger-anchor-point)${wideList ? " min-w-[min(22rem,calc(100vw-2rem))]" : ""} flex-col rounded-r2 border border-line-strong bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]`}>
         {/* The popover is as tall as the room beside the trigger (it sets max-height); a long list scrolls inside it instead of covering the trigger. */}
         <ListBox className="max-h-[inherit] overflow-y-auto overscroll-contain outline-none">
           {grouped(options).map((group, index) =>

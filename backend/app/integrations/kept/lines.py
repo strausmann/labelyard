@@ -168,6 +168,20 @@ class LineMap:
         return fields
 
 
+#: Lines each content type draws (a setting that asks for fewer than the item has is kept).
+LINES_OF: Final = {"qr_only": 0, "qr_one_line": 1, "qr_two_lines": 2, "qr_three_lines": 3}
+
+
+def fit_content_type(wanted: str, lines: tuple[str, str, str]) -> str:
+    """The content type that draws the lines the item has (:func:`content_type_for`).
+
+    A ``wanted`` type that asks for fewer lines than the item has is kept: an admin who chose
+    fewer lines gets them.
+    """
+    fitting = content_type_for(lines)
+    return fitting if LINES_OF.get(wanted, 3) >= LINES_OF[fitting] else wanted
+
+
 def line_map(kind: Kind) -> LineMap:
     """The line mapping of ``kind``: all three kinds use ``qr_three_lines`` today.
 

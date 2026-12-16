@@ -61,6 +61,80 @@ Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag
 
 Ein API-Schlüssel von Labelyard erlaubt standardmäßig 60 Anfragen pro Minute, und ein Druckaufruf ist eine Anfrage. Ein Massendruck von Kept-Etiketten aus einem Skript bleibt unter diesem Limit oder nimmt einen Schlüssel mit höherem (siehe [API-Schlüssel](/de/admin/api-keys/)).
 
+## Etiketten von Kept empfangen
+
+Kept kann ein Etikett an Labelyard schicken, sobald jemand in Kept bei einem Ding, einer Kiste oder einem Ort auf **Print** drückt. Labelyard prüft die Signatur, wendet deine [Druckregeln](/de/using/print-inbox/#regeln-entscheiden-was-mit-einem-etikett-passiert) an und druckt das Etikett entweder oder legt es in den Druck-Eingang. Dafür brauchst du weder einen API-Schlüssel noch eine Kept-Verbindung in Labelyard. Labelyard schreibt weiterhin nie in Kept.
+
+:::caution[Der Endpunkt ist öffentlich]
+Der Endpunkt ist bis zum Audit vor dem Release 1.9.0 öffentlich erreichbar. Ihn schützt allein die Signatur, lass den Webhook deshalb ausgeschaltet, bis du ihn nutzen willst.
+:::
+
+### Einrichten
+
+1. Öffne in Labelyard **Einstellungen > Integrationen > Kept** und den Reiter **Etiketten-Webhook**. Kopier die **Adresse**; sie besteht aus deiner öffentlichen URL und `/api/v1/webhook/kept/label`, zum Beispiel `https://labelyard.example.invalid/api/v1/webhook/kept/label`.
+2. Drück **Geheimnis erzeugen und festlegen**. Labelyard erzeugt das Geheimnis in deinem Browser und zeigt es einmal; es wird verschlüsselt gespeichert und nie wieder angezeigt. Kopier es und setz den Haken bei **Ich habe das Geheimnis kopiert**, bevor du den Dialog schließt.
+3. Schalte den Webhook **An**. Ohne Geheimnis lässt er sich nicht einschalten. Lass **Sonst** beim ersten Durchlauf auf dem Standard: Etiketten, die keine Regel trifft, warten im Druck-Eingang.
+4. Öffne in Kept `Location settings > Label webhook > Set up a webhook` (die Namen so, wie Kept sie zeigt). Trag die Adresse und das Geheimnis ein. Lass **Header name** leer: Labelyard ignoriert diesen Header und prüft nur die Signatur, das Geheimnis wird dadurch nie über das Netz übertragen. Kept signiert jede Anfrage von selbst.
+5. Läuft Labelyard in deinem Heimnetz oder Tailnet und Kept lehnt die Adresse als privat ab, schalte in Kept **Admin > Sign-up > Allow private addresses** ein. Dieser Schalter gilt für die ganze Kept-Instanz und für jede ausgehende Adresse, lies also zuerst seinen Hinweis.
+6. Drück in Kept **Test webhook**. Die Antwort muss `200` sein. Der Reiter zeigt den Aufruf unter **Letzter Test**, und im [Webhook-Protokoll](/de/integrations/webhooks/#das-webhook-protokoll) steht ein Eintrag `kept/label` mit dem Ergebnis `test`. Ein Test druckt nichts und legt nichts ab.
+7. Drück in Kept bei einem echten Behälter auf **Print**, mit einer Kopie. Die Antwort ist `202`, und das Etikett wartet im Druck-Eingang.
+
+Liest CrowdSec das Zugriffsprotokoll, setz die Adresse, von der Kept aus anruft, vor dem Test auf die Ausnahmeliste: Eine abgewiesene Signatur antwortet mit `401`, und wenige davon in Sekunden bringen Kept auf die Sperrliste. Siehe [Mit CrowdSec lesen](/de/admin/security/#mit-crowdsec-lesen).
+
+Beide Server brauchen die richtige Uhrzeit. Labelyard lehnt eine Signatur ab, die mehr als fünf Minuten abweicht.
+
+### Was Kept schickt
+
+Kept schickt für jedes Etikett eine Anfrage, signiert mit `Kept-Signature`. Der QR-Code des Etiketts kommt immer aus der **Öffentlichen Webadresse** von Kept, die du unter **Einstellungen > Integrationen > Kept** einträgst: Labelyard liest die `label_url` der Lieferung nie, ein Absender kann also nicht bestimmen, was ein gedruckter Code öffnet.
+
+- **Mit Webadresse** hat jedes Etikett seinen QR-Code.
+- **Ohne sie** wird ein Etikett auf einem Rollen- oder Banddrucker mit QR-Layout mit `422 web_address_required` abgelehnt. Ein Etikett auf einem Bogentyp ohne QR-Code druckt als Text. Ein Etikett, das im Eingang wartet, behält keinen Code, bis es gedruckt wird; Labelyard baut ihn dann aus der Adresse, wie sie in diesem Moment gilt.
+- **Kopien** sind die Zahl, die du in Kept gewählt hast. Eine Regel kann sie nicht ändern. Mehr als 10 Kopien werden abgelehnt (`422 kept_copies_too_many`).
+- Die Zeilen entstehen nach denselben Regeln wie bei Etiketten, die du aus Labelyard druckst (siehe [Die Etiketten](#die-etiketten)). Die Lieferung enthält nur Name, Marke, Modell und Ortspfad; das Etikett wird allein daraus gedruckt, und Labelyard fragt Kept nach nichts.
+
+### Regeln und Standard
+
+Unter **Regeln für Kept** legst du fest, wohin welches Etikett kommt. Eine Regel kann auf `kind` (Ding, Behälter, Ort), `type`, `place_kind`, `location`, `tags`, `copies` und `params` schauen, die Kept mitschickt. **Sonst** ist, was mit einem Etikett passiert, das keine Regel trifft; in einer neuen Einrichtung ist das der Druck-Eingang.
+
+Drei Regeln, die den üblichen Fall abdecken:
+
+| Regel | Entscheidung |
+|---|---|
+| `kind` ist `thing` | Sofort auf dem QL-Rollendrucker drucken |
+| `kind` ist `place` und `place_kind` ist nicht `shelf` | Sofort auf dem P-touch-Banddrucker drucken |
+| `kind` ist `container` | Im Druck-Eingang ablegen, damit mehrere Kisten einen Bogen füllen; oder sofort auf einem Seitendrucker mit seinem Bogentyp drucken |
+
+**Regeln testen** unter **Einstellungen > Druckregeln** hat für jede Art eine Kept-Vorlage und zeigt **das Etikett, das diese Entscheidung drucken würde**. Es druckt und legt nichts ab. Der Test nimmt auch die letzte Test-Lieferung aus dem Webhook-Protokoll.
+
+### Antworten, die Kept zeigt
+
+Kept zeigt nur den Status neben „The printer didn't take the label“. Den Grund siehst du im [Webhook-Protokoll](/de/integrations/webhooks/#das-webhook-protokoll) unter **Einstellungen**.
+
+| Status | Bedeutung |
+|---|---|
+| `200` | Ein Test oder die Wiederholung einer Lieferung, die Labelyard schon angenommen hat. Es wird nichts noch einmal getan |
+| `202` | Angenommen: gedruckt, abgelegt, gemischt oder übersprungen |
+| `400` | `delivery_id_invalid`: Kept hat keinen brauchbaren Header `Kept-Delivery` geschickt |
+| `401` | `invalid_signature`: eine Antwort für jede Ursache. Das Protokoll nennt sie: Geheimnis nicht gesetzt, Signatur fehlt oder ist fehlerhaft, Geheimnis falsch, Uhren zu weit auseinander |
+| `409` | `kept_delivery_incomplete`, `kept_rules_changed` oder `inbox_full`; siehe unten |
+| `413`, `415`, `422` | Der Inhalt ist zu groß (über 64 KiB), kein JSON oder passt nicht (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
+| `429` | `rate_limit_exceeded` mit `Retry-After`: mehr als 120 angenommene Lieferungen pro Minute oder zu viele auf einmal (Labelyard bearbeitet eine nach der anderen, und eine Lieferung wartet höchstens 1,5 Sekunden auf ihren Platz). Es wurde nichts gedruckt und nichts gespeichert: Nimm in Kept **Try again** |
+| `500` | `kept_label_failed`: Labelyard konnte die Lieferung nicht speichern, bevor etwas gedruckt oder abgelegt war; es ist also nichts passiert; drück in Kept noch einmal auf Print |
+| `503` | `kept_label_disabled` (der Schalter ist aus), `kept_label_printer_unavailable` oder `kept_label_sheet_type_unavailable` (eine Regel nennt einen unbekannten oder ausgeschalteten Drucker oder einen nicht nutzbaren Bogentyp) |
+
+- **Ein Druck wird einmal angenommen.** Schickt Kept denselben Druck noch einmal, etwa weil du in Kepts Druck-API denselben `Idempotency-Key` wiederholst, antwortet Labelyard mit `200` und druckt nichts ein zweites Mal. Die Wiederholung gilt nur für denselben Standort und dasselbe Ziel.
+- **`kept_delivery_incomplete`** heißt: Ein Etikett dieses Drucks fehlt womöglich. Die Antwort kommt auch, wenn ein Fehler eintritt, nachdem ein Teil des Etiketts gedruckt oder abgelegt war, zum Beispiel ein Speicherfehler zwischen zwei Kopien. Nach einer Zeitüberschreitung oder einem Absturz kann **Try again** weiter diese Antwort liefern, **obwohl das Etikett gedruckt wurde**. Sieh erst in den Ausgabeschacht des Druckers. **Try again** in Kept schickt das Etikett als neuen Druck noch einmal, setz die Kopien also auf das, was fehlt (oder brich ab). Nur eine Wiederholung mit demselben `Idempotency-Key` über Kepts Druck-API wird erkannt und druckt nichts doppelt.
+- **`kept_rules_changed`**: Du hast die Regeln geändert, während eine Lieferung halb fertig war. Drück in Kept noch einmal auf Print.
+- Ein fehlgeschlagener Kept-**Bogen**-Auftrag lässt sich auf der Seite **Aufträge** nicht wiederholen: Druck das Etikett noch einmal aus Kept. Ein fehlgeschlagener Band- oder Rollenauftrag lässt sich wie üblich wiederholen.
+
+### Geheimnis ändern oder erneuern
+
+Drück **Geheimnis erneuern**. Labelyard erzeugt ein neues Geheimnis und zeigt es einmal. Das alte gilt noch **60 Minuten**: Ändere es in Kept, drück dort **Test webhook** und dann **Vorheriges jetzt entfernen**. **Geheimnis entfernen** schaltet den Webhook aus, und auch das vorherige Geheimnis gilt nicht mehr. Der Fingerabdruck neben dem Schalter ist nicht das Geheimnis; er zeigt nur, dass eine Erneuerung stattgefunden hat.
+
+### Hinter einem Proxy mit SSO
+
+Kept kann sich an einem SSO-Proxy nicht anmelden. Leite den Pfad `/api/v1/webhook/kept/label` am SSO vorbei: bei Pangolin über eine zweite Ressource ohne Anmeldung, bei Traefik über einen eigenen Router (siehe [Reverse Proxy](/de/install/reverse-proxy/)). Die Signatur ist die Authentifizierung, diesen Pfad schützt sonst nichts.
+
 ## Drucken aus Kept über die API
 
 Kept kann auch die API von Labelyard aufrufen und seine Etiketten dort drucken; das ist die Gegenrichtung und braucht kein Plugin.

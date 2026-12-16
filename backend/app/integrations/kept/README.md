@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Kept integration
 
-Read-only plugin for [Kept](https://keptinventory.info), a home inventory (1.9.0 P4, #173,
+Read-only plugin (plus the label webhook, below) for [Kept](https://keptinventory.info), a home inventory (1.9.0 P4, #173,
 ADR 0081). The hub sends only `GET` requests to Kept: it never marks a label printed, writes a
 note or moves anything.
 
@@ -40,3 +40,26 @@ A Labelyard API key allows **60 requests per minute** by default (`rate_limit_pe
 10,000; above it the hub answers `429` with `Retry-After`). One print call is one request, so a
 bulk run of Kept labels, one call per label or per batch, paces itself under that limit or the key
 gets a higher one. The hub does not change the print path for Kept.
+
+## Receiving labels (P5a, #489)
+
+`POST /api/v1/webhook/kept/label` takes the labels Kept sends on Print (ADR 0085 to 0088). The
+route (`app/api/routes/kept_label.py`) is public and authenticated by its signature alone
+(`signature.py`: `Kept-Signature`, HMAC-SHA256 over the raw body, five-minute window); the secret
+lives in `webhook_secret.py` (sealed, rotation keeps the previous one for 60 minutes). A delivery
+is accepted once (`once.py`, the delivery id bound to location, kind and target, plus the signed
+message) and decided by the Kept rule source; the executor prints or parks with the delivery's
+copies (at most 10).
+
+- The lines come from `lines.py` (shared with the lookup through `label.py`); the QR is
+  `<web address>/l/<code>`, built by the server from the web address. The
+  payload's `label_url` is never read; without a web address a roll or tape QR label is refused
+  with 422 `web_address_required`, a sheet without QR prints text, and a parked line keeps no code.
+- Kept's **Header name** is ignored and must stay empty.
+- Kept's **Try again** is a new print: Kept reuses an `Idempotency-Key` (and so the delivery id) only when it got no answer at all, so after any answer a retry is a new delivery and prints the label again from the start. A repeat is recognised only with the same `Idempotency-Key` through Kept's print API. The `kept_delivery_incomplete` answer therefore tells the person to check the printer and set the copies to what is missing.
+- At most `ADMISSION` (1) delivery works at a time (`kept_execute.admission`, taken after the signature check and before the first database access, because the first query checks a pooled connection out and the request keeps it). A burst of 30 all writing at once starved one SQLite writer past its 5 s busy timeout (`database is locked`, a 500); fewer at a time also shortened the slowest answer (SQLite takes one writer at a time anyway). A delivery waits at most `ADMISSION_WAIT_S` (1.5 s) for a place, holding no connection and no lock while it waits, then answers `429 rate_limit_exceeded` with `Retry-After: 2`, call-log reason `admission_busy`, and stores nothing and takes no cap token.
+- A failed Kept sheet job cannot be retried from the Jobs page; the person prints again from Kept.
+- The path must bypass SSO behind a proxy; the endpoint is public until the 1.9.0 release audit.
+
+User documentation: `website/src/content/docs/integrations/kept.md` (and `de/`), section "Receive
+labels from Kept"; the route in `webhooks.md`.

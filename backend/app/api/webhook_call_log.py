@@ -13,6 +13,7 @@ What is recorded, exactly (no prefix wildcard, no other method):
 =============================================  ==========================================
 ``POST /api/v1/webhook/grocy/label``           route ``grocy/label``
 ``POST /api/v1/webhook/grocy``                 route ``grocy``
+``POST /api/v1/webhook/kept/label``            route ``kept/label`` (no query stored, no header)
 ``POST /api/v1/webhook/spoolman``              route ``spoolman``
 ``POST /api/v1/inbox/items``                   route ``inbox/items``, API-key adds only
 =============================================  ==========================================
@@ -94,6 +95,9 @@ RECORDED_PATHS: Final[dict[str, _Route]] = {
         "grocy/label", "grocy", "app.schemas.grocy_label:GrocyLabelPayload", frozenset({"token"})
     ),
     "/api/v1/webhook/grocy": _Route("grocy", "grocy", "app.schemas.webhook:GrocyWebhookPayload"),
+    "/api/v1/webhook/kept/label": _Route(
+        "kept/label", "kept", "app.schemas.kept_label:KeptLabelPayload"
+    ),
     "/api/v1/webhook/spoolman": _Route(
         "spoolman", "spoolman", "app.schemas.webhook:SpoolmanWebhookPayload"
     ),

@@ -57,11 +57,11 @@ from app.sheets.errors import (
     SheetNotFoundError,
     SheetPrinterDisabledError,
 )
+from app.sheets.print_service import ItemHint
 
 _log = logging.getLogger(__name__)
 
 SOURCE = "grocy"
-ACTOR = "grocy"
 DEFERRED_KIND = "sheet_page"
 STOP_BUDGET_S = 2.0
 """How long a stop or a re-wire waits for the tasks and their end writes."""
@@ -141,14 +141,17 @@ class GrocySheetLabels:
         api_key_id: UUID | None,
         source_ip: str | None,
         retry_of: UUID | None = None,
+        source: str = SOURCE,
     ) -> UUID:
         """Store the ``queued`` row and print it after the caller answered: one insert, no
         reservation. ``ref`` is the Grocycode cut to entity and id (``grcy:p:12``).
 
         ``retry_of``: the id of the failed job this one repeats (a retry from the jobs page);
-        the row and the page payload of the hand-off carry it."""
+        the row and the page payload of the hand-off carry it. ``source``: the integration the label
+        comes from (``grocy`` or ``kept``): the label data, the payload's ``source`` (a retry reads
+        it) and, in ``_complete``, the sheet's source, actor and item hint."""
         label = LabelData(
-            source_app=SOURCE,
+            source_app=source,
             title=raw.title,
             primary_id=raw.primary_id,
             qr_payload=raw.qr_payload,
@@ -162,6 +165,7 @@ class GrocySheetLabels:
             "label_data": label.model_dump(),
             "content_type": str(content_type),
             "sheet_type": sheet_type,
+            "source": source,
         }
         if retry_of is not None:
             payload["retry_of"] = str(retry_of)
@@ -186,8 +190,9 @@ class GrocySheetLabels:
                 api_key_id=api_key_id,
                 source_ip=source_ip,
                 retry_of=retry_of,
+                source=source,
             ),
-            name=f"grocy-sheet-{job_id}",
+            name=f"sheet-label-{job_id}",
         )
         self._tasks[task] = (job_id, printer.id)
         task.add_done_callback(lambda done: self._tasks.pop(done, None))
@@ -201,9 +206,11 @@ class GrocySheetLabels:
         message: str,
         api_key_id: UUID | None,
         source_ip: str | None,
+        source: str = SOURCE,
     ) -> UUID:
         """Store a ``failed`` job on the page printer for a label that could not be built
-        (``grocy_label_invalid``, ``grocy_label_mismatch``). ``message`` is a fixed sentence."""
+        (``grocy_label_invalid``, ``grocy_label_mismatch``). ``message`` is a fixed sentence.
+        ``source``: the integration the label comes from."""
         job_id = uuid4()
         await self._store.save_queued(
             Job(
@@ -212,7 +219,11 @@ class GrocySheetLabels:
                 template_key=None,
                 state=JobState.FAILED.value,
                 # ``content_error`` tells a retry there is no label to print again.
-                payload={"label_data": {"source_app": SOURCE}, "content_error": error_code},
+                payload={
+                    "label_data": {"source_app": source},
+                    "source": source,
+                    "content_error": error_code,
+                },
                 error=f"{error_code}: {message}",
                 api_key_id=api_key_id,
                 source_ip=source_ip,
@@ -244,6 +255,7 @@ class GrocySheetLabels:
         api_key_id: UUID | None,
         source_ip: str | None,
         retry_of: UUID | None = None,
+        source: str = SOURCE,
     ) -> None:
         try:
             async with self._factory() as session:
@@ -258,7 +270,7 @@ class GrocySheetLabels:
             item = SheetItem(
                 content_type=content_type,
                 data=SheetRawLabelData(**raw.model_dump()),
-                source=SOURCE,
+                source=source,
                 ref=ref,
             )
             language = self._settings.get("general.language")
@@ -283,14 +295,15 @@ class GrocySheetLabels:
                             request=SheetPrintRequest(items=[item], placements=[placement]),
                             lookup=cast(AppLookupService, _NoLookup()),
                             queue=self._queue,
-                            actor=ACTOR,
+                            actor=source,
                             api_key_id=api_key_id,
                             source_ip=source_ip,
                             language=None if language is None else str(language),
                             bus=self._bus,
                             job_id=job_id,
-                            source_app=SOURCE,
+                            source_app=source,
                             retry_of=retry_of,
+                            item_hints=[ItemHint(source_app=source)],
                         )
                         return
                     except _SHEET_GONE:
@@ -313,7 +326,7 @@ class GrocySheetLabels:
         else:
             code, message, detail = "internal_error", _FAILED_FALLBACK, None
             # The type only: a database error quotes its parameters, the label data (266-13).
-            _log.error("Grocy sheet label %s failed (%s)", job_id, type(exc).__name__)
+            _log.error("Sheet label %s failed (%s)", job_id, type(exc).__name__)
         # Only a row that changed is announced: a job the user cancelled stays cancelled.
         if await self._store.mark_failed_code(job_id, code, message, _plain(detail)):
             self._publish_failed(printer_id, job_id, code)
@@ -354,9 +367,7 @@ class GrocySheetLabels:
                 for job_id, printer_id in tasks.values():
                     await self._end_interrupted(job_id, printer_id)
         except Exception as exc:  # TimeoutError, a locked database: the stop goes on
-            _log.warning(
-                "Grocy sheet label(s) left for the start-up recovery (%s)", type(exc).__name__
-            )
+            _log.warning("Sheet label(s) left for the start-up recovery (%s)", type(exc).__name__)
 
     async def _end_interrupted(self, job_id: UUID, printer_id: UUID) -> None:
         """A row that was not handed off yet ends ``failed`` ``deferred_interrupted`` and frees

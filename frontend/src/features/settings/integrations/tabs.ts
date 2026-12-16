@@ -6,8 +6,9 @@ import type { MessageDescriptor } from "@lingui/core";
 import type { IntegrationApp } from "./apps";
 import { ConnectionTab } from "./ConnectionTab";
 import { LabelsTab } from "./LabelsTab";
+import { KeptWebhookTab } from "./KeptWebhookTab";
 
-export type TabId = "connection" | "labels";
+export type TabId = "connection" | "labels" | "webhook";
 
 export interface TabDef {
   id: TabId;
@@ -18,6 +19,7 @@ export interface TabDef {
 
 const CONNECTION: TabDef = { id: "connection", label: msg`Connection`, component: ConnectionTab };
 const LABELS: TabDef = { id: "labels", label: msg`Labels`, component: LabelsTab };
+const WEBHOOK: TabDef = { id: "webhook", label: msg`Label webhook`, component: KeptWebhookTab };
 
 /**
  * The tabs of each integration's settings page. A tab is added here and nowhere else: the route, the tab bar and the
@@ -27,7 +29,7 @@ export const INTEGRATION_TABS: Record<IntegrationApp, readonly TabDef[]> = {
   snipeit: [CONNECTION],
   grocy: [CONNECTION, LABELS],
   spoolman: [CONNECTION, LABELS],
-  kept: [CONNECTION],
+  kept: [CONNECTION, WEBHOOK],
   paperless: [CONNECTION],
 };
 

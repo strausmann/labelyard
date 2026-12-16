@@ -31,18 +31,18 @@ describe("Kept in the integration settings (1.9.0 P4, #173)", () => {
     expect(INTEGRATION_APPS).toContain("kept");
     expect(INTEGRATION_NAMES.kept).toBe("Kept");
     expect(SECRET_SUFFIX.kept).toBe("token");
-    expect(INTEGRATION_TABS.kept.map((tab) => tab.id)).toEqual(["connection"]);
+    expect(INTEGRATION_TABS.kept.map((tab) => tab.id)).toEqual(["connection", "webhook"]);
     await open("/settings/integrations");
     const tiles = within(await screen.findByRole("region", { name: "Integrations" })).getByRole("list", { name: "Integrations" });
     const tile = within(tiles).getByRole("heading", { name: "Kept" }).closest("li")!;
     expect(within(tile).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings/integrations/kept/connection");
   });
 
-  it("the page of Kept is one connection tab, without a tab bar", async () => {
+  it("the page of Kept opens on its connection tab, next to the label webhook tab", async () => {
     await open("/settings/integrations/kept");
     const group = await screen.findByRole("group", { name: "Kept" });
     expect(within(group).getByRole("textbox", { name: "Address the hub uses" })).toHaveValue("https://kept.example.invalid");
-    expect(screen.queryByRole("navigation", { name: "Integration tabs" })).toBeNull();
+    expect(within(screen.getByRole("navigation", { name: "Integration tabs" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Connection", "Label webhook"]);
   });
 
   it("the token field is sealed: the saved token is never shown", async () => {

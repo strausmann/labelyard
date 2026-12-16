@@ -68,7 +68,11 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(group).toBeVisible();
     // The e2e hub gets its Kept address, token and web address from the environment: the fields are locked.
     await expect(group.getByRole("textbox", { name: "Public web address" })).toHaveValue("https://kept.example.invalid");
-    await expect(page.getByRole("navigation", { name: "Integration tabs" })).toHaveCount(0);
+    // Kept has two tabs since 1.9.0 P5a: the connection and the label webhook.
+    const tabs = page.getByRole("navigation", { name: "Integration tabs" });
+    await expect(tabs.getByRole("link")).toHaveCount(2);
+    await expect(tabs.getByRole("link", { name: "Connection" })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Label webhook" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Kept", exact: true })).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Kept \//, includeHidden: true })).toHaveCount(0);
     await shot(page, "t20-kept-settings-desktop-light.png");

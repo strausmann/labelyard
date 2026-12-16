@@ -6,6 +6,7 @@ import { useSheetTypes } from "../../archive/api";
 import { useContentTypeLabel } from "../../lookup/apps";
 import type { ContentType } from "../../lookup/cart";
 import { typeLabel } from "../../sheets/typeLabel";
+import { useLogWords } from "../webhooklog/words";
 import { em, type Words } from "./ruleSummary";
 
 /** The enum choice as a person says it ("stock_entry" is "stock entry"); unknown values are shown as they are. */
@@ -18,6 +19,9 @@ export function useChoiceName(): (value: string, capital?: boolean) => string {
       chore: [t`chore`, t`Chore`],
       battery: [t`battery`, t`Battery`],
       recipe: [t`recipe`, t`Recipe`],
+      thing: [t`thing`, t`Thing`],
+      container: [t`container`, t`Container`],
+      place: [t`place`, t`Place`],
     };
     const pair = known[value];
     if (pair) return pair[capital ? 1 : 0];
@@ -26,14 +30,65 @@ export function useChoiceName(): (value: string, capital?: boolean) => string {
 }
 
 /** The property's name for a field ("Label type") and inside a sentence ("label type"); unknown ones keep the API's label. */
-export function usePropertyName(): (name: string, fallback: string, inSentence?: boolean) => string {
+export function usePropertyName(): (name: string, fallback: string, inSentence?: boolean, integration?: string) => string {
   const { t } = useLingui();
-  return (name, fallback, inSentence = false) => {
+  return (name, fallback, inSentence = false, integration) => {
     if (name === "label_type") return inSentence ? t`label type` : t`Label type`;
     if (name === "name") return inSentence ? t`name` : t`Name`;
     if (name === "entity_id") return t`Grocy ID`;
+    // The Kept properties: what its delivery says, read as short words ("kind", "place kind"). Only for Kept: another
+    // source may have a property of the same name that means something else.
+    if (integration !== "kept") return fallback;
+    switch (name) {
+      case "kind":
+        return inSentence ? t`kind` : t`Kind`;
+      case "type":
+        return inSentence ? t`type` : t`Type`;
+      case "place_kind":
+        return inSentence ? t`place kind` : t`Place kind`;
+      case "location":
+        return inSentence ? t`location` : t`Location`;
+      case "tags":
+        return inSentence ? t`tags` : t`Tags`;
+      case "copies":
+        return inSentence ? t`copies` : t`Copies`;
+      case "params":
+        return inSentence ? t`parameters` : t`Parameters`;
+    }
     return fallback;
   };
+}
+
+/** A short hint under a property in the list of properties (Kept's: what it holds, with an example); `null` for the others. */
+export function usePropertyHint(): (name: string, integration: string) => string | null {
+  const { t } = useLingui();
+  return (name, integration) => {
+    if (integration !== "kept") return null;
+    switch (name) {
+      case "kind":
+        return t`Thing, container or place`;
+      case "type":
+        return t`Power tool, Box`;
+      case "place_kind":
+        return t`Shelf, room (places only)`;
+      case "location":
+        return t`The Kept location, for example Home`;
+      case "tags":
+        return t`Use “contains”`;
+      case "copies":
+        return t`1 to 10, as chosen in Kept`;
+      case "params":
+        return t`name=value pairs, use “contains”: printer=garage`;
+      default:
+        return null;
+    }
+  };
+}
+
+/** The kind of value a property takes, as one word for the list of properties. */
+export function usePropertyTypeName(): (type: string) => string {
+  const { t } = useLingui();
+  return (type) => (type === "enum" ? t`choice` : type === "number" ? t`number` : type === "bool" ? t`yes or no` : t`text`);
 }
 
 /** The operator as a phrase ("is one of"); the API names the operators, the words are ours. */
@@ -88,7 +143,7 @@ export function useRuleWords(): Words {
     skip: t`Do not print`,
     yes: t`yes`,
     no: t`no`,
-    property: (name, fallback) => property(name, fallback, true),
+    property: (name, fallback, integration) => property(name, fallback, true, integration),
     op: operator,
     choice: (value) => choice(value),
     layout: (type) => contentType(type as ContentType),
@@ -103,28 +158,18 @@ export function useRuleWords(): Words {
     withSheetType: (sheetType) => t`sheet type ${em(sheetType)}`,
     withLayout: (layout) => t`layout ${em(layout)}`,
     copies: (count) => t`${count} copies`,
+    copiesFromSource: (source) => t`copies as chosen in ${source}`,
   };
 }
 
-/** The recorded call as a person says it: when, which route, what became of it. */
+const RULE_OUTCOMES = new Set(["parked", "printed", "skipped", "duplicate", "rejected", "accepted", "test"]);
+
+/**
+ * The recorded call's outcome as a person says it. One mapping serves the call log and this one (`useLogWords`); this view
+ * keeps to the outcomes the rules pages know and leaves any other word as the hub wrote it.
+ */
 export function useOutcomeName(): (outcome: string | null) => string {
   const { t } = useLingui();
-  return (outcome) => {
-    switch (outcome) {
-      case "parked":
-        return t`Parked`;
-      case "printed":
-        return t`Printed`;
-      case "skipped":
-        return t`Skipped`;
-      case "duplicate":
-        return t`Duplicate`;
-      case "rejected":
-        return t`Rejected`;
-      case "accepted":
-        return t`Accepted`;
-      default:
-        return outcome ?? t`Unknown`;
-    }
-  };
+  const { outcome: word } = useLogWords();
+  return (outcome) => (outcome !== null && RULE_OUTCOMES.has(outcome) ? word(outcome) : (outcome ?? t`Unknown`));
 }

@@ -38,6 +38,7 @@ from app.printer_backends.exceptions import (
     SpoolLabelOnlyTapeError,
     TapeLabelTooLongError,
     TapeMismatchError,
+    UnsupportedTapeError,
 )
 from app.printer_backends.snmp_helper import parse_media_kind
 from app.schemas.content_type import ContentType, has_qr, is_spool_label, spool_kind
@@ -109,6 +110,8 @@ _DEFERRED_FAILURE_MESSAGES: dict[str, str] = {
     "tape_label_too_long": "The label is longer than the loaded tape allows.",
     "snmp_query_failed": "The printer did not answer the status query.",
 }
+
+
 _DEFERRED_FAILURE_FALLBACK = "The label could not be printed."
 
 RollColour = Callable[[UUID, int | None, str | None], Awaitable[str | None]]
@@ -116,6 +119,18 @@ RollColour = Callable[[UUID, int | None, str | None], Awaitable[str | None]]
 
 DEFERRED_STOP_BUDGET_S = 2.0
 """#281 review N1: the most a stop or detach waits to end its interrupted deferred jobs."""
+
+
+def _layout_wish(options: PrintOptions | None) -> dict[str, str | None] | None:
+    """The part of the print options a deferred job stores (``deferred_options``).
+
+    ``None`` when nothing is wished (no options, or neither an orientation nor a preset)."""
+    if options is None or (options.orientation is None and options.layout_preset is None):
+        return None
+    return {
+        "orientation": str(options.orientation) if options.orientation else None,
+        "layout_preset": str(options.layout_preset) if options.layout_preset else None,
+    }
 
 
 class PrintService:
@@ -474,6 +489,7 @@ class PrintService:
         api_key_id: UUID | None,
         source_ip: str | None,
         retry_of: UUID | None = None,
+        options: PrintOptions | None = None,
     ) -> UUID:
         """Store a ``queued`` job and complete it after the caller has answered (R-281-11).
 
@@ -485,7 +501,14 @@ class PrintService:
         ``job.state_changed``. A restart before the hand-off ends the job ``failed_restart``
         (the queue's recovery); it is never printed twice. ``retry_of`` names the job this one
         repeats (a retry) and is kept in the payload through the completion.
+
+        ``options`` (1.9.0 P5a, #489): the per-kind layout a caller wants, only its
+        ``orientation`` and ``layout_preset`` count. They are stored as ``deferred_options``
+        and resolved at completion like an API request, except that an orientation the loaded
+        tape cannot do (``across`` on a PT tape) falls back to the tape default instead of
+        failing the job. ``None`` keeps the tape default exactly as before.
         """
+        layout_options = _layout_wish(options)
         label = LabelData(
             source_app=source_app,
             title=raw.title,
@@ -505,13 +528,14 @@ class PrintService:
                     "label_data": label.model_dump(),
                     "content_type": str(content_type),
                     **({"retry_of": str(retry_of)} if retry_of is not None else {}),
+                    **({"deferred_options": layout_options} if layout_options is not None else {}),
                 },
                 api_key_id=api_key_id,
                 source_ip=source_ip,
             )
         )
         task = asyncio.create_task(
-            self._complete_deferred(job_id, label, content_type, retry_of),
+            self._complete_deferred(job_id, label, content_type, retry_of, options),
             name=f"deferred-job-{job_id}",
         )
         self._deferred[task] = job_id
@@ -611,13 +635,28 @@ class PrintService:
         label: LabelData,
         requested: ContentType,
         retry_of: UUID | None = None,
+        requested_options: PrintOptions | None = None,
     ) -> None:
         try:
             if not self._printer_enabled:
                 raise PrinterDisabledError(self._printer_id, self._printer_slug)
             tape_mm, roll = await self._read_roll()
             options = PrintOptions()
-            orientation, preset = self._resolve_layout(tape_mm, options)
+            if requested_options is not None:
+                options = options.model_copy(
+                    update={
+                        "orientation": requested_options.orientation,
+                        "layout_preset": requested_options.layout_preset,
+                    }
+                )
+            try:
+                orientation, preset = self._resolve_layout(tape_mm, options)
+            except UnsupportedTapeError:
+                if options.orientation is None:
+                    raise  # no wish of ours: a stored default the tape cannot do fails as before
+                # The deferred path never fails a job over a layout wish the tape cannot do:
+                # the tape default applies (the stored printer default is ignored too).
+                orientation, preset = resolve_layout(tape_mm, None, options.layout_preset, None)
             options = options.model_copy(
                 update={
                     "orientation": orientation,
@@ -658,6 +697,11 @@ class PrintService:
                     "options": options.model_dump(mode="json"),
                     "loaded_roll": roll,
                     **({"retry_of": str(retry_of)} if retry_of is not None else {}),
+                    **(
+                        {"deferred_options": wish}
+                        if (wish := _layout_wish(requested_options)) is not None
+                        else {}
+                    ),
                 },
             )
             self._unhanded.discard(job_id)

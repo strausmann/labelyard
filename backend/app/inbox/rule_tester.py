@@ -11,7 +11,6 @@ the source declares, text is bounded, and nothing else of the sample is echoed.
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 from typing import Any
 
@@ -31,7 +30,8 @@ from app.inbox.rules import (
     source_of,
     unreachable_rules,
 )
-from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
+from app.inbox.sources import RuleSource, declared_properties
+from app.integrations.links import SettingsLike
 from app.models.printer import Printer, is_page_printer
 from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as sheet_types_repo
@@ -45,19 +45,9 @@ from app.schemas.print_rules import (
 )
 
 
-def declared_properties(source: RuleSource, sample: dict[str, Any]) -> dict[str, Any]:
-    """The declared properties of ``sample`` that are a bounded scalar; nothing else survives."""
-    kept: dict[str, Any] = {}
-    for prop in source.properties:
-        value = sample.get(prop.name)
-        if isinstance(value, str):
-            kept[prop.name] = value[:MAX_PROPERTY_TEXT]
-        elif isinstance(value, bool | int) or (isinstance(value, float) and math.isfinite(value)):
-            kept[prop.name] = value
-    return kept
-
-
-def _words(decision: ResolvedDecision, printer: Printer | None) -> str:
+def _words(
+    decision: ResolvedDecision, printer: Printer | None, *, copies_chosen_in: str | None = None
+) -> str:
     where = (
         f"on {printer.name}"
         if printer is not None
@@ -75,7 +65,10 @@ def _words(decision: ResolvedDecision, printer: Printer | None) -> str:
     parts = [action]
     if layout:
         parts.append(f"layout {layout}")
-    parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
+    if copies_chosen_in is not None:
+        parts.append(f"copies as chosen in {copies_chosen_in}")
+    else:
+        parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
     return ", ".join(parts)
 
 
@@ -120,7 +113,11 @@ async def _decision_checks(
                 layout=decision.layout,
                 cut=decision.cut,
                 copies=decision.copies,
-                summary=_words(decision, printer),
+                summary=_words(
+                    decision,
+                    printer,
+                    copies_chosen_in=source.display_name if source.copies_from_source else None,
+                ),
             )
         )
     return decisions, warnings
@@ -139,6 +136,7 @@ async def run_test(
     *,
     properties: dict[str, Any] | None,
     payload: Any,
+    store: SettingsLike | None = None,
 ) -> TesterResultRead:
     try:
         source = source_of(integration)
@@ -198,6 +196,32 @@ async def run_test(
         for rule in sorted(rule_set.rules, key=lambda r: r.position)
         if rule.id in broken
     )
+    # The label is answered for a tested payload only (a properties sample has no body to draw).
+    # Each decision is previewed on its own: its layout fits its own content type, and a print now
+    # to a tape printer is refused without a QR code exactly like the executor does (a page
+    # printer is not; no printer means the first tape printer).
+    label = None
+    label_content_type: str | None = None
+    blocked = False
+    if source.preview is not None and properties is None and resolved:
+        previews = [source.preview(payload, d, store) for d in resolved]
+        label = previews[0].label
+        first_now: str | None = None
+        for index, (d, preview) in enumerate(zip(resolved, previews, strict=True)):
+            decisions[index].content_type = preview.content_type
+            if d.target != "print_now":
+                continue
+            if first_now is None:
+                first_now = preview.content_type
+            printer = (
+                await printers_repo.get_by_slug(session, d.printer)
+                if d.printer is not None
+                else None
+            )
+            on_page = printer is not None and is_page_printer(printer)
+            if preview.blocked is not None and not on_page and (d.printer is None or printer):
+                blocked = True
+        label_content_type = first_now or previews[0].content_type
     return TesterResultRead(
         integration=integration,
         properties=props,
@@ -209,4 +233,7 @@ async def run_test(
         outcome="print" if isinstance(outcome, PrintOutcome) else "skip",
         decisions=decisions,
         warnings=warnings,
+        label=label,
+        label_content_type=label_content_type,
+        label_blocked="web_address_required" if blocked else None,
     )

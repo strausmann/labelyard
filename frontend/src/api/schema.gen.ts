@@ -756,6 +756,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/kept/label-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State of the Kept label webhook */
+        get: operations["get_webhook_api_v1_integrations_kept_label_webhook_get"];
+        /** Switch the Kept label webhook on or off */
+        put: operations["put_enabled_api_v1_integrations_kept_label_webhook_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/kept/label-webhook/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or rotate the shared secret (the previous one stays valid for an hour) */
+        put: operations["put_secret_api_v1_integrations_kept_label_webhook_secret_put"];
+        post?: never;
+        /** Remove the shared secrets and switch the webhook off */
+        delete: operations["delete_secret_api_v1_integrations_kept_label_webhook_secret_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/kept/label-webhook/secret/previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End the overlap: the previous secret stops working at once */
+        delete: operations["delete_previous_api_v1_integrations_kept_label_webhook_secret_previous_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1124,7 +1177,7 @@ export interface paths {
         put?: never;
         /**
          * Try a sample against the rules (writes nothing)
-         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). It takes no `version` and never answers `409`. Scope `admin`.
+         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). For a source that draws a label (Kept) a tested `payload` also answers `label` (what the winning decision would print, `null` for a skip), `label_content_type` and `label_blocked` (`web_address_required`). It takes no `version` and never answers `409`. Scope `admin`.
          */
         post: operations["test_rules_api_v1_print_rules_test_post"];
         delete?: never;
@@ -2713,6 +2766,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhook/kept/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a label delivery of Kept's label webhook
+         * @description Kept's label webhook (``label.print``). **Authentication:** the ``Kept-Signature`` header alone (an HMAC of the raw body with the shared secret set on the Kept settings page); there is no API key. Every refusal of the signature answers ``401 invalid_signature``; the cause is in the webhook call log. The route is off until the webhook is enabled. A repeat of a delivery answers ``200`` with ``outcome: duplicate``; Kept's **Test webhook** answers ``200`` with ``outcome: test`` and prints nothing.
+         */
+        post: operations["kept_label_webhook_api_v1_webhook_kept_label_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhook/spoolman": {
         parameters: {
             query?: never;
@@ -4002,6 +4075,17 @@ export interface components {
              * @description Human-readable explanation of the error
              */
             detail: string;
+        };
+        /** ErrorBody */
+        ErrorBody: {
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+        };
+        /** ErrorEnvelope */
+        ErrorEnvelope: {
+            detail: components["schemas"]["ErrorBody"];
         };
         /**
          * ExpectedPageModel
@@ -5310,6 +5394,11 @@ export interface components {
         };
         /** IntegrationRulesRead */
         IntegrationRulesRead: {
+            /**
+             * Copies From Source
+             * @default false
+             */
+            copies_from_source: boolean;
             default: components["schemas"]["Decision"];
             /** Display Name */
             display_name: string;
@@ -5323,6 +5412,8 @@ export interface components {
             properties: components["schemas"]["PropertyRead"][];
             /** Rules */
             rules: components["schemas"]["RuleRead"][];
+            /** Samples */
+            samples?: components["schemas"]["SampleRead"][];
             /** Version */
             version: number;
         };
@@ -5423,11 +5514,45 @@ export interface components {
             updated_at: string;
         };
         /**
+         * KeptLabelAccepted
+         * @description The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.
+         */
+        KeptLabelAccepted: {
+            /**
+             * Item Ids
+             * @description The inbox lines the label was parked in
+             */
+            item_ids: string[];
+            /**
+             * Job Ids
+             * @description Every print job accepted, in order
+             */
+            job_ids: string[];
+            /**
+             * Outcome
+             * @description printed: print jobs accepted. parked: lines in the print inbox. mixed: both. skipped: a rule said not to print. duplicate: the same delivery was handled already. test: a test delivery, nothing printed or parked
+             * @enum {string}
+             */
+            outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "test";
+        };
+        /**
          * LabelOrientation
          * @description How the label content runs on endless tape.
          * @enum {string}
          */
         LabelOrientation: "across" | "along";
+        /**
+         * LastCall
+         * @description The newest call of the route: when, how it ended, why. No payload, no addresses.
+         */
+        LastCall: {
+            /** Outcome */
+            outcome: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Received At */
+            received_at: string;
+        };
         /**
          * LayoutDefault
          * @description A stored layout default for one tape width of one printer.
@@ -6396,7 +6521,7 @@ export interface components {
          */
         PrintRequest: {
             content_type: components["schemas"]["ContentType"];
-            data?: components["schemas"]["RawLabelData"] | null;
+            data?: components["schemas"]["RawLabelData-Input"] | null;
             lookup?: components["schemas"]["PrintLookupRequest"] | null;
             /**
              * @default {
@@ -7029,6 +7154,47 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            /**
+             * Primary Id
+             * @default null
+             */
+            primary_id: string | null;
+            /**
+             * Qr Payload
+             * @default null
+             */
+            qr_payload: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            /** @default null */
+            swatch: components["schemas"]["SpoolSwatch"] | null;
+            /**
+             * Title
+             * @default null
+             */
+            title: string | null;
+        };
+        /**
+         * RawLabelData
+         * @description Raw label payload accepted when the client supplies data directly.
+         *
+         *     Mirrors LabelData minus `source_app` (set server-side to 'manual').
+         *     All content fields are optional — ContentType-specific validation
+         *     happens in LayoutEngine._validate_data.
+         *
+         *     Every free text is bounded at the request (the same caps as sheet items): 512 characters
+         *     per text and QR payload, at most 10 ``secondary`` lines and 100 ``items``. A label shows
+         *     far less; the renderer shortens what does not fit (#258 security review).
+         */
+        "RawLabelData-Input": {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["RawListingItem"][];
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -7038,7 +7204,38 @@ export interface components {
              * @default []
              */
             secondary: string[];
-            swatch?: components["schemas"]["SpoolSwatch"] | null;
+            swatch?: components["schemas"]["SpoolSwatch-Input"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * RawLabelData
+         * @description Raw label payload accepted when the client supplies data directly.
+         *
+         *     Mirrors LabelData minus `source_app` (set server-side to 'manual').
+         *     All content fields are optional — ContentType-specific validation
+         *     happens in LayoutEngine._validate_data.
+         *
+         *     Every free text is bounded at the request (the same caps as sheet items): 512 characters
+         *     per text and QR payload, at most 10 ``secondary`` lines and 100 ``items``. A label shows
+         *     far less; the renderer shortens what does not fit (#258 security review).
+         */
+        "RawLabelData-Output": {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["RawListingItem"][];
+            /** Primary Id */
+            primary_id?: string | null;
+            /** Qr Payload */
+            qr_payload?: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            swatch?: components["schemas"]["SpoolSwatch-Output"] | null;
             /** Title */
             title?: string | null;
         };
@@ -7402,6 +7599,13 @@ export interface components {
              */
             width_mm?: number | null;
         };
+        /** RotationResult */
+        RotationResult: {
+            /** Fingerprint */
+            fingerprint: string;
+            /** Previous Valid Until */
+            previous_valid_until: number | null;
+        };
         /**
          * RuleBody
          * @description A new rule; ``position`` None appends.
@@ -7510,6 +7714,15 @@ export interface components {
              * @default false
              */
             discover: boolean;
+        };
+        /** SampleRead */
+        SampleRead: {
+            /** Key */
+            key: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
         };
         /** SessionInfo */
         SessionInfo: {
@@ -7828,7 +8041,7 @@ export interface components {
              * @default []
              */
             secondary: string[];
-            swatch?: components["schemas"]["SpoolSwatch"] | null;
+            swatch?: components["schemas"]["SpoolSwatch-Input"] | null;
             /** Title */
             title?: string | null;
         };
@@ -8486,6 +8699,116 @@ export interface components {
          * @description What the swatch label prints for one spool; every field but the id is optional.
          */
         SpoolSwatch: {
+            /**
+             * Bed C
+             * @default null
+             */
+            bed_c: number | null;
+            /**
+             * Color Hexes
+             * @default []
+             */
+            color_hexes: string[];
+            /**
+             * Color Name
+             * @default null
+             */
+            color_name: string | null;
+            /**
+             * Density G Cm3
+             * @default null
+             */
+            density_g_cm3: number | null;
+            /**
+             * Diameter Mm
+             * @default null
+             */
+            diameter_mm: number | null;
+            /**
+             * Drying C
+             * @default null
+             */
+            drying_c: number | null;
+            /**
+             * Drying H
+             * @default null
+             */
+            drying_h: [
+                number,
+                number
+            ] | null;
+            /**
+             * Flow Ratio
+             * @default null
+             */
+            flow_ratio: number | null;
+            /**
+             * Language
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "de";
+            /**
+             * Location
+             * @default null
+             */
+            location: string | null;
+            /**
+             * Lot
+             * @default null
+             */
+            lot: string | null;
+            /**
+             * Material
+             * @default null
+             */
+            material: string | null;
+            /**
+             * Net Weight G
+             * @default null
+             */
+            net_weight_g: number | null;
+            /**
+             * Nozzle C
+             * @default null
+             */
+            nozzle_c: [
+                number,
+                number
+            ] | null;
+            /**
+             * Opened
+             * @default null
+             */
+            opened: string | null;
+            /**
+             * Pressure Advance
+             * @default null
+             */
+            pressure_advance: number | null;
+            /** Spool Id */
+            spool_id: number;
+            /**
+             * Spool Weight G
+             * @default null
+             */
+            spool_weight_g: number | null;
+            /**
+             * Title
+             * @default null
+             */
+            title: string | null;
+            /**
+             * Vendor
+             * @default null
+             */
+            vendor: string | null;
+        };
+        /**
+         * SpoolSwatch
+         * @description What the swatch label prints for one spool; every field but the id is optional.
+         */
+        "SpoolSwatch-Input": {
             /** Bed C */
             bed_c?: number | null;
             /**
@@ -8539,6 +8862,9 @@ export interface components {
             title?: string | null;
             /** Vendor */
             vendor?: string | null;
+        };
+        "SpoolSwatch-Output": {
+            [key: string]: unknown;
         };
         /**
          * SpoolmanWebhookPayload
@@ -8727,6 +9053,8 @@ export interface components {
         };
         /** TesterDecisionRead */
         TesterDecisionRead: {
+            /** Content Type */
+            content_type?: string | null;
             /** Copies */
             copies: number;
             /** Cut */
@@ -8775,6 +9103,11 @@ export interface components {
             decisions: components["schemas"]["TesterDecisionRead"][];
             /** Integration */
             integration: string;
+            label?: components["schemas"]["RawLabelData-Output"] | null;
+            /** Label Blocked */
+            label_blocked?: "web_address_required" | null;
+            /** Label Content Type */
+            label_content_type?: string | null;
             /**
              * Outcome
              * @enum {string}
@@ -9244,6 +9577,27 @@ export interface components {
             /** Route */
             route: string;
         };
+        /** WebhookStatus */
+        WebhookStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Fingerprint */
+            fingerprint: string | null;
+            last_call: components["schemas"]["LastCall"] | null;
+            /** Previous Valid Until */
+            previous_valid_until: number | null;
+            /** Secret Changed At */
+            secret_changed_at?: number | null;
+            /** Secret Set */
+            secret_set: boolean;
+            /**
+             * Secret State
+             * @enum {string}
+             */
+            secret_state: "not_set" | "ok" | "undecryptable";
+            /** Url */
+            url: string;
+        };
         /**
          * _PreviewRequest
          * @description Request body for POST /render/preview.
@@ -9252,7 +9606,7 @@ export interface components {
          */
         _PreviewRequest: {
             content_type: components["schemas"]["ContentType"];
-            data: components["schemas"]["RawLabelData"];
+            data: components["schemas"]["RawLabelData-Input"];
             item?: components["schemas"]["PreviewItem"] | null;
             layout_preset?: components["schemas"]["QlLayoutPreset"] | null;
             orientation?: components["schemas"]["LabelOrientation"] | null;
@@ -11584,6 +11938,150 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Info"];
                 };
+            };
+        };
+    };
+    get_webhook_api_v1_integrations_kept_label_webhook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookStatus"];
+                };
+            };
+        };
+    };
+    put_enabled_api_v1_integrations_kept_label_webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookStatus"];
+                };
+            };
+            /** @description The request body is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description invalid_body, secret_invalid or secret_required. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    put_secret_api_v1_integrations_kept_label_webhook_secret_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotationResult"];
+                };
+            };
+            /** @description The request body is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description invalid_body, secret_invalid or secret_required. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_secret_api_v1_integrations_kept_label_webhook_secret_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_previous_api_v1_integrations_kept_label_webhook_secret_previous_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -16703,6 +17201,167 @@ export interface operations {
                 content?: never;
             };
             /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    kept_label_webhook_api_v1_webhook_kept_label_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ``t=<unix seconds>,v1=<hex>``: the HMAC-SHA256 of ``<t>.`` and the raw body with the shared secret, at most 300 s old. The only credential */
+                "Kept-Signature": string;
+                /** @description Kept's delivery id, 1 to 128 printable ASCII characters (not signed) */
+                "Kept-Delivery": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The JSON object Kept sends for ``label.print``, at most 64 KiB */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Copies
+                     * @default 1
+                     */
+                    copies?: number;
+                    /**
+                     * KeptLabelDetails
+                     * @description The few ``details`` the label and the rules read; the rest is ignored and dropped.
+                     */
+                    details?: {
+                        /** Brand */
+                        brand?: string | null;
+                        /** Model */
+                        model?: string | null;
+                        /** Place Kind */
+                        place_kind?: string | null;
+                        /** Tags */
+                        tags?: string[];
+                        /** Type */
+                        type?: string | null;
+                    };
+                    /**
+                     * Event
+                     * @constant
+                     */
+                    event: "label.print";
+                    /**
+                     * Kind
+                     * @enum {string}
+                     */
+                    kind: "thing" | "container" | "place";
+                    location?: {
+                        /** Name */
+                        name?: string | null;
+                    } | null;
+                    /**
+                     * Name
+                     * @description The item's name; the large first line of the label
+                     */
+                    name: string;
+                    /** Params */
+                    params?: {
+                        [key: string]: string;
+                    };
+                    /** Path */
+                    path?: string[];
+                    /**
+                     * Short Code
+                     * @description The six-character short ID, folded to upper case
+                     */
+                    short_code: string;
+                    /**
+                     * Test
+                     * @default false
+                     */
+                    test?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description ``outcome: duplicate`` (a repeat of a delivery that was handled; the first ids) or ``outcome: test`` (a valid test delivery; nothing printed or parked). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptLabelAccepted"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptLabelAccepted"];
+                };
+            };
+            /** @description ``delivery_id_invalid``: ``Kept-Delivery`` is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``invalid_signature``: one text for every cause. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept. ``kept_delivery_incomplete`` also answers a failure after part of the label was printed or parked: the label may already be printing, so check the printer first. Kept's Try again sends the label again as a new print (set the copies to what is missing); only a repeat with the same Idempotency-Key is recognised and prints nothing twice. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``body_too_large``: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``json_required``: the body is not ``application/json``. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_label_invalid``, ``kept_copies_too_many`` (more than 10 copies) or ``web_address_required``. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description ``rate_limit_exceeded``: over 120 deliveries a minute, or too many at once (a delivery waits at most 1.5 s for its turn); nothing was printed or stored, send it again after Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``. */
             503: {
                 headers: {
                     [name: string]: unknown;

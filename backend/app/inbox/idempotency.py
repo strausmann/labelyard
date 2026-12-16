@@ -16,7 +16,7 @@ import json
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -70,10 +70,20 @@ def _hit(row: InboxIdempotency) -> IdempotencyHit:
     )
 
 
-async def _find(session: AsyncSession, scope: str) -> InboxIdempotency | None:
-    return (
-        await session.execute(select(InboxIdempotency).where(InboxIdempotency.scope_key == scope))  # type: ignore[arg-type]
-    ).scalar_one_or_none()
+async def _find(
+    session: AsyncSession, scope: str, *, refresh: bool = False
+) -> InboxIdempotency | None:
+    statement = select(InboxIdempotency).where(InboxIdempotency.scope_key == scope)  # type: ignore[arg-type]
+    if refresh:
+        # A row this session loaded earlier is kept as it was; another session may have changed
+        # it since. A decision must read the stored state, not the remembered one.
+        statement = statement.execution_options(populate_existing=True)
+    return (await session.execute(statement)).scalar_one_or_none()
+
+
+async def fetch(session: AsyncSession, scope: str) -> InboxIdempotency | None:
+    """The stored record of ``scope`` as the database holds it now (never a stale copy)."""
+    return await _find(session, scope, refresh=True)
 
 
 async def lookup(session: AsyncSession, scope: str, body_hash: str) -> IdempotencyHit | None:
@@ -93,8 +103,12 @@ async def remember(
     item_id: UUID | None,
     outcome: str,
     job_ids: Sequence[str] | None = None,
+    settled: bool = False,
 ) -> IdempotencyHit:
     """Store the first result; on a lost race (unique violation) return the winner's record.
+
+    ``settled`` writes the row with ``settled_at`` set, for records nothing settles later (the
+    Kept webhook rows): the purge then removes them after the retention.
 
     A lost race rolls back only the savepoint of this record. Whatever the caller flushed before
     (for example its new inbox line) stays in the session, so when the returned hit has
@@ -106,6 +120,7 @@ async def remember(
         item_id=item_id,
         outcome=outcome,
         job_ids=list(job_ids) if job_ids is not None else None,
+        settled_at=datetime.now(UTC) if settled else None,
     )
     try:
         async with session.begin_nested():
@@ -119,6 +134,39 @@ async def remember(
             raise IdempotencyConflictError() from None
         return replace(_hit(existing), replayed=True)
     return _hit(row)
+
+
+async def finalize(
+    session: AsyncSession,
+    scope: str,
+    *,
+    item_id: UUID | None,
+    outcome: str,
+    job_ids: Sequence[str],
+) -> bool:
+    """Turn a reserved record (``job_ids`` still ``None``) into a final one.
+
+    Returns ``False`` and changes nothing when the record is missing or already final. The
+    caller owns the transaction.
+    """
+    row = await _find(session, scope, refresh=True)
+    if row is None or row.job_ids is not None:
+        return False
+    row.item_id = item_id
+    row.outcome = outcome
+    row.job_ids = list(job_ids)
+    session.add(row)
+    await session.flush()
+    return True
+
+
+async def release(session: AsyncSession, scopes: Sequence[str]) -> None:
+    """Delete the records of ``scopes``; the caller owns the transaction."""
+    if not scopes:
+        return
+    await session.execute(
+        delete(InboxIdempotency).where(InboxIdempotency.scope_key.in_(list(scopes)))  # type: ignore[attr-defined]
+    )
 
 
 async def purge(session: AsyncSession, *, now: datetime, days: int) -> int:

@@ -1,9 +1,9 @@
 ---
 title: Webhooks
-description: Spoolman und Grocy ein Etikett drucken lassen, wenn sich etwas ändert, mit einem gemeinsamen Webhook-Schlüssel.
+description: Spoolman, Grocy und Kept ein Etikett drucken oder ablegen lassen, wenn sich etwas ändert. Spoolman und Grocy nutzen einen Webhook-Schlüssel; die Kept-Route ist durch ihre Signatur authentifiziert.
 ---
 
-Zwei Endpunkte nehmen Ereignisse an und drucken daraufhin ein Etikett. Ein dritter nimmt [Grocys eigene Etiketten](#grocys-etikettendrucker-funktion) an und lässt die [Druckregeln](/de/using/print-inbox/#regeln-entscheiden-was-mit-einem-etikett-passiert) entscheiden, was damit geschieht. Jeder Aufruf dieser Endpunkte landet im [Webhook-Protokoll](#das-webhook-protokoll).
+Zwei Endpunkte nehmen Ereignisse an und drucken daraufhin ein Etikett. Ein dritter nimmt [Grocys eigene Etiketten](#grocys-etikettendrucker-funktion) an, ein vierter [Kepts Etiketten](#kepts-etiketten-webhook); beide lassen die [Druckregeln](/de/using/print-inbox/#regeln-entscheiden-was-mit-einem-etikett-passiert) entscheiden, was damit geschieht. Jeder Aufruf dieser Endpunkte landet im [Webhook-Protokoll](#das-webhook-protokoll).
 
 Die ersten beiden, `/webhook/spoolman` und `/webhook/grocy`, arbeiten wie vor 1.9.0: Sie drucken immer sofort, auf dem ersten eingeschalteten Banddrucker, und die Regeln gelten für sie nicht.
 
@@ -71,9 +71,21 @@ Scheitert der Drucker nach der Antwort (keine Verbindung, kein Band), wird der A
 
 Ein Etikett, das eine Regel in den Eingang legt, erreicht den Drucker nie; Drucker, Band und Bogentyp werden erst geprüft, wenn jemand den Druck-Eingang druckt.
 
+## Kepts Etiketten-Webhook
+
+`POST /api/v1/webhook/kept/label` nimmt die Etiketten an, die Kept schickt, wenn jemand auf „Print“ drückt. Er nutzt weder den Webhook-Schlüssel noch einen API-Schlüssel: Kept signiert jede Anfrage mit einem Geheimnis, das du unter **Einstellungen > Integrationen > Kept > Etiketten-Webhook** festlegst, und die Signatur ist die einzige Authentifizierung. Einrichtung, Regeln und die Antworten, die Kept zeigt, stehen auf der [Kept-Seite](/de/integrations/kept/#etiketten-von-kept-empfangen).
+
+| Header | Bedeutung |
+|---|---|
+| `Kept-Signature` | `t=<Unix-Sekunden>,v1=<HMAC-SHA256 von "<t>.<Inhalt>">`, über den rohen Inhalt gebildet; höchstens fünf Minuten alt |
+| `Kept-Delivery` | Die Lieferungs-ID, 1 bis 128 druckbare ASCII-Zeichen; die Wiederholung desselben Drucks trägt dieselbe ID |
+| `Kept-Event`, `Kept-Test` | Nur zur Information. Eine Lieferung ist nur dann ein Test, wenn der signierte Inhalt `"test": true` sagt |
+
+Was mit dem Etikett geschieht, kommt aus den Druckregeln und dem Standard im Kept-Reiter. Antworten: `202` (`outcome`: `printed`, `parked`, `mixed` oder `skipped`, mit `item_ids` und `job_ids`), `200` (`outcome`: `test` oder `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (eine Antwort für jede Ursache; der Grund steht im Protokoll), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (über 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (über 120 angenommene Lieferungen pro Minute oder zu viele auf einmal: es wurde nichts getan, versuch es noch einmal), `500 kept_label_failed` und `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable`). Der Endpunkt ist bis zum Audit vor dem Release 1.9.0 öffentlich erreichbar.
+
 ## Das Webhook-Protokoll
 
-**Einstellungen > Webhook-Protokoll** (nur Admins) listet jeden Aufruf auf, den der Hub auf `POST /api/v1/webhook/grocy/label`, `/webhook/grocy` und `/webhook/spoolman` bekommen hat, dazu jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde. Abgewiesene Aufrufe stehen auch darin: ein falscher Schlüssel, ein zu großer Inhalt, der falsche Medientyp, ein Limit. Ein Aufruf, den eine Browsersitzung durch einen Klick macht, nicht.
+**Einstellungen > Webhook-Protokoll** (nur Admins) listet jeden Aufruf auf, den der Hub auf `POST /api/v1/webhook/grocy/label`, `/webhook/kept/label`, `/webhook/grocy` und `/webhook/spoolman` bekommen hat, dazu jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde. Abgewiesene Aufrufe stehen auch darin: ein falscher Schlüssel, ein zu großer Inhalt, der falsche Medientyp, ein Limit. Ein Aufruf, den eine Browsersitzung durch einen Klick macht, nicht.
 
 Jeder Eintrag hält fest, wann der Aufruf kam, die Route, die Adresse, von der er kam (so, wie der vertrauenswürdige Proxy sie dem Hub nennt), den User-Agent, welcher Schlüssel ihn signiert hat (sein Name, nie der Schlüssel), was der Hub geantwortet hat und warum, wie lange es dauerte, welche Regel entschieden hat und welche Zeilen im Eingang und Aufträge daraus entstanden sind. Der Endzustand einer Zeile oder eines Auftrags (gedruckt, entfernt, abgelaufen) kommt dazu, sobald sie abgeschlossen sind; du siehst also auch, was aus einem Etikett wurde, das es nicht mehr gibt. Du kannst nach Integration, Ergebnis oder Zeitraum filtern.
 
@@ -91,10 +103,10 @@ Ein abgewiesenes `POST /api/v1/inbox/items`, das nur ein Sitzungs-Cookie, einen 
 
 Die Liste folgt dem Hub live: Ändert sich eine Zeile oder ein Auftrag, lädt die Seite das Protokoll von selbst neu.
 
-**Diesen Aufruf wiederholen.** Wurde ein Grocy-Etikett abgewiesen, weil sein Drucker oder Bogentyp nicht verfügbar war, behebe das und nutze **Diesen Aufruf wiederholen**: Der gespeicherte Inhalt läuft mit den Regeln, wie sie jetzt gelten, noch einmal durch, als hätte Grocy ihn erneut geschickt, und eine Regel, die „jetzt drucken“ sagt, druckt. Das Ergebnis ist ein neuer Eintrag, der auf den alten zeigt. Es läuft mit deinen Admin-Rechten; der alte Schlüssel wird nie wieder gesendet. Ein Aufruf lässt sich wiederholen, bis eine Wiederholung durchgegangen ist, und nur, wenn sein Inhalt ganz gespeichert wurde. Ein Aufruf mit einem Schlüssel, der auf einzelne Drucker beschränkt ist, lässt sich nicht wiederholen.
+**Diesen Aufruf wiederholen.** Wurde ein Grocy-Etikett abgewiesen, weil sein Drucker oder Bogentyp nicht verfügbar war, behebe das und nutze **Diesen Aufruf wiederholen**: Der gespeicherte Inhalt läuft mit den Regeln, wie sie jetzt gelten, noch einmal durch, als hätte Grocy ihn erneut geschickt, und eine Regel, die „jetzt drucken“ sagt, druckt. Das Ergebnis ist ein neuer Eintrag, der auf den alten zeigt. Es läuft mit deinen Admin-Rechten; der alte Schlüssel wird nie wieder gesendet. Ein Aufruf lässt sich wiederholen, bis eine Wiederholung durchgegangen ist, und nur, wenn sein Inhalt ganz gespeichert wurde. Ein Aufruf mit einem Schlüssel, der auf einzelne Drucker beschränkt ist, lässt sich nicht wiederholen. Auch ein Kept-Aufruf lässt sich nicht wiederholen (`replay_not_allowed`): Drück in Kept noch einmal auf Print.
 
 Dieselben Einträge gibt es in der API: `GET /api/v1/admin/webhook-calls`, `GET /api/v1/admin/webhook-calls/{id}` und `POST /api/v1/admin/webhook-calls/{id}/replay`, alle mit einem `admin`-Schlüssel.
 
 ## Hinter einem Proxy mit SSO
 
-Die Apps, die Webhooks schicken, können sich nicht an einem SSO-Proxy anmelden. Leite `/api/v1/webhook/` daran vorbei: Das Traefik-Beispiel hat für den Pfad einen eigenen Router, das Pangolin-Beispiel eine zweite Ressource ohne Anmeldung (siehe [Reverse Proxy](/de/install/reverse-proxy/)). Der Webhook-Schlüssel schützt die Endpunkte weiterhin.
+Die Apps, die Webhooks schicken, können sich nicht an einem SSO-Proxy anmelden. Leite `/api/v1/webhook/` daran vorbei: Das Traefik-Beispiel hat für den Pfad einen eigenen Router, das Pangolin-Beispiel eine zweite Ressource ohne Anmeldung (siehe [Reverse Proxy](/de/install/reverse-proxy/)). Der Webhook-Schlüssel schützt die Endpunkte weiterhin. Kepts Route hat keinen Schlüssel: Ihre Signatur ist die Authentifizierung, der Pfad `/api/v1/webhook/kept/label` muss deshalb ebenfalls am SSO vorbei.

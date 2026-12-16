@@ -71,7 +71,7 @@ from app.repositories import sheet_types as types_repo
 from app.schemas.content_type import ContentType
 from app.schemas.grocy_label import grocycode_ref, is_grocycode
 from app.schemas.job import CellsReleased, JobRead
-from app.schemas.print_request import RawLabelData
+from app.schemas.print_request import PrintOptions, RawLabelData
 from app.schemas.problem import ProblemDetail
 from app.services.page_jobs import IDENTITY_HELD_KINDS, PagePayload
 from app.services.print_queue import UnrenderableJobError
@@ -655,6 +655,25 @@ def _is_unfinished_deferred(payload: dict[str, Any]) -> bool:
     return payload.get("deferred") is True and "rendered_tape_mm" not in payload
 
 
+def _stored_layout_options(payload: dict[str, Any]) -> PrintOptions | None:
+    """The layout wish a deferred job was accepted with (``deferred_options``), if any.
+
+    Each key is validated on its own: a tampered orientation does not cost a valid preset."""
+    stored = payload.get("deferred_options")
+    if not isinstance(stored, dict):
+        return None
+    wish: dict[str, Any] = {}
+    for key in ("orientation", "layout_preset"):
+        try:
+            PrintOptions.model_validate({key: stored.get(key)})
+        except ValidationError:
+            continue
+        wish[key] = stored.get(key)
+    if all(v is None for v in wish.values()):
+        return None
+    return PrintOptions.model_validate(wish)
+
+
 async def _retry_deferred_job(
     request: Request, session: AsyncSession, job: Job, auth: AuthContext | None
 ) -> JobRead:
@@ -712,6 +731,7 @@ async def _retry_deferred_job(
         api_key_id=auth.api_key_id if auth is not None else None,
         source_ip=auth.ip if auth is not None else None,
         retry_of=job.id,
+        options=_stored_layout_options(payload),
     )
     new_job = await jobs_repo.get(session, new_id)
     if new_job is None:  # evicted or failed before the read: report the accepted id anyway
@@ -729,6 +749,20 @@ _SHEET_LABEL_GONE = (
 )
 
 
+_LABEL_NOT_BUILT = "The label of this job could not be built; send it again from its source"
+_OTHER_INTEGRATION_LABEL = "A label from another integration is sent again from there"
+
+
+def _not_retryable(detail: str) -> HTTPException:
+    """The fixed 422 of a sheet job that has no label this route can print again."""
+    return _retry_rejected(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "job-not-retryable",
+        "Job payload cannot be re-rendered",
+        detail,
+    )
+
+
 async def _retry_deferred_sheet(
     request: Request, session: AsyncSession, queue: Any, job: Job, auth: AuthContext | None
 ) -> JobRead:
@@ -740,6 +774,9 @@ async def _retry_deferred_sheet(
     printer and the sheet type are checked again first; a refusal creates no row.
     """
     payload = job.payload
+    if payload.get("source", "grocy") != "grocy":
+        # A label of another integration has no Grocycode to rebuild its reference from.
+        raise _not_retryable(_OTHER_INTEGRATION_LABEL)
     printer = await printers_repo.get(session, job.printer_id)
     if printer is None:
         raise _printer_unavailable(job.printer_id)
@@ -765,12 +802,7 @@ async def _retry_deferred_sheet(
         if not is_grocycode(raw.qr_payload):
             raise ValueError("no Grocycode")
     except (ValidationError, ValueError):
-        raise _retry_rejected(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "job-not-retryable",
-            "Job payload cannot be re-rendered",
-            "The label of this job could not be built; send it again from its source",
-        ) from None
+        raise _not_retryable(_LABEL_NOT_BUILT) from None
     await session.commit()  # no read transaction stays open behind the job insert
     new_id = await request.app.state.grocy_sheet_labels.accept(
         printer,

@@ -46,22 +46,12 @@ from app.integrations.kept.codes import (
     parse_reference,
     printed_code,
 )
-from app.integrations.kept.lines import (
-    PATH_MAX,
-    Kind,
-    container_lines,
-    content_type_for,
-    join_path,
-    line_map,
-    line_sources,
-    place_lines,
-    thing_lines,
-)
+from app.integrations.kept.label import build_kept_label, kept_lines, label_defaults_for
+from app.integrations.kept.lines import PATH_MAX, Kind, join_path
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
-from app.schemas.label_data import LabelData, LabelDefaults, LabelSource
+from app.schemas.label_data import LabelData, LabelDefaults
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
-from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
 
 _UUID: Final = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
@@ -106,10 +96,6 @@ class _Item:
         return _text(self.page.get("name")) or "Unnamed"
 
 
-#: Lines each content type draws (a setting that asks for fewer than the item has is kept).
-_LINES_OF: Final = {"qr_only": 0, "qr_one_line": 1, "qr_two_lines": 2, "qr_three_lines": 3}
-
-
 def _label_kind(kind: str) -> Kind:
     return "place" if kind == "place" else "container" if kind == "container" else "thing"
 
@@ -138,14 +124,22 @@ def _code(value: object) -> str | None:
     return value if isinstance(value, str) and _SHORT_CODE.fullmatch(value) else None
 
 
-def _path_names(steps: object, *, own_id: str | None = None) -> list[str]:
-    """The names of the path steps; the item's own step is left out."""
+def _path_names(
+    steps: object, *, own_id: str | None = None, drop_unplaced: bool = False
+) -> list[str]:
+    """The names of the path steps; the item's own step is left out.
+
+    With ``drop_unplaced`` a step Kept marks ``isUnplaced`` goes too (the location's Unplaced
+    area, whatever its name is called): an item outside any place has no "In ..." line. The
+    webhook gets no flag and drops the literal step instead (``place_path_of``).
+    """
     if not isinstance(steps, list):
         return []
     return [
         name
         for step in steps[:PATH_MAX]
         if (step_obj := _obj(step)).get("id") != own_id
+        if not (drop_unplaced and step_obj.get("isUnplaced") is True)
         if (name := _text(step_obj.get("name")))
     ]
 
@@ -341,55 +335,27 @@ class KeptPlugin(StoreBoundPlugin):
         item = await self._item(identifier)
         page = item.page
         kind = _label_kind(item.kind)
-        steps = _path_names(page.get("path"), own_id=item.id)
-        if kind == "place":
-            lines = place_lines(item.title, steps, item.code)
-        else:
-            brand = _text(_obj(page.get("brand")).get("name"))
-            model = _text(page.get("model"))
-            if kind == "container":
-                lines = container_lines(item.title, brand, model, item.code)
-            else:
-                brand_model = " ".join(part for part in (brand, model) if part)
-                lines = thing_lines(item.title, brand_model, steps, item.code)
-        fields = line_map(kind).apply(lines)
+        steps = _path_names(page.get("path"), own_id=item.id, drop_unplaced=True)
+        brand = _text(_obj(page.get("brand")).get("name")) if kind != "place" else None
+        model = _text(page.get("model")) if kind != "place" else None
+        lines = kept_lines(
+            kind, name=item.title, brand=brand, model=model, place_path=steps, code=item.code
+        )
+        raw = build_kept_label(
+            kind, lines, qr_payload=_link(item.base, item.kind, item.id, item.code)
+        )
+        # item_name and label_defaults are dump-excluded: set them explicitly, they are not in
+        # the raw dump.
         return LabelData(
             source_app="kept",
-            qr_payload=_link(item.base, item.kind, item.id, item.code),
             item_name=item.title,
             label_defaults=self._label_defaults(kind, lines),
-            **fields,
+            **raw.model_dump(),
         )
 
     def _label_defaults(self, kind: Kind, lines: tuple[str, str, str]) -> LabelDefaults:
-        """The print format of ``kind`` from the settings: one rule, no copy in the client.
-
-        The content type follows the lines the item has (a container without brand and model has
-        two): the content type that draws them. An admin who asked for fewer lines than the item
-        has keeps the setting.
-        """
-        store = self._store
-
-        def setting(field: str) -> Any:
-            key = kept_label_key(kind, field)
-            return store.get(key) if store is not None else SETTINGS[key].default
-
-        wanted = str(setting("content_type"))
-        fitting = content_type_for(lines)
-        if _LINES_OF.get(wanted, 3) >= _LINES_OF[fitting]:
-            wanted = fitting
-        return LabelDefaults(
-            content_type=wanted,
-            layout_preset=str(setting("layout_preset")),
-            orientation=str(setting("orientation")),
-            copies=int(setting("copies")),
-            medium=KEPT_LABEL_MEDIUM,
-            sources=tuple(
-                LabelSource(line=n, source=o, value=v) for n, o, v in line_sources(kind, lines)
-            ),
-            note="place_left_off" if kind == "container" else None,
-            kind=kind,
-        )
+        """The print format of ``kind`` from the settings (:func:`label_defaults_for`)."""
+        return label_defaults_for(self._store, kind, lines)
 
     # -- details ------------------------------------------------------------------------
 

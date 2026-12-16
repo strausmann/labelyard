@@ -49,6 +49,7 @@ class CleanupTask:
         queue: PrintQueue | None = None,
         evict_interval: timedelta = _DEFAULT_EVICT_INTERVAL,
         inbox_expiry: Callable[[], Awaitable[object]] | None = None,
+        kept_webhook_cleanup: Callable[[], Awaitable[object]] | None = None,
     ) -> None:
         if isinstance(retention_days, int):
             if retention_days < 1:
@@ -66,6 +67,8 @@ class CleanupTask:
         self._queue = queue
         # The print inbox's scheduled purge (``app.inbox.expiry.expire_once``, P3 Task 26).
         self._inbox_expiry = inbox_expiry
+        # The Kept label webhook's previous secret is dropped once its overlap hour is over.
+        self._kept_webhook_cleanup = kept_webhook_cleanup
         self._evict_interval = evict_interval
         self._task: asyncio.Task[None] | None = None
         self._evict_task: asyncio.Task[None] | None = None
@@ -150,6 +153,12 @@ class CleanupTask:
             except Exception as exc:
                 # Counts and the exception type only: the inbox holds upstream text.
                 logger.error("CleanupTask: inbox expiry failed (%s)", type(exc).__name__)
+        if self._kept_webhook_cleanup is not None:
+            try:
+                await self._kept_webhook_cleanup()
+            except Exception as exc:
+                # The exception type only: the step touches a secret.
+                logger.error("CleanupTask: Kept webhook cleanup failed (%s)", type(exc).__name__)
 
     async def _evict_loop(self) -> None:
         """Drop finished jobs from the queue's memory every ``evict_interval``."""

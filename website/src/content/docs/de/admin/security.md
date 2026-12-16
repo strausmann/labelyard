@@ -12,6 +12,7 @@ description: Was Labelyard schützt, was nicht, das Zugriffsprotokoll für Crowd
 - **Browsersitzungen sind gegen CSRF geschützt.** Mit einer `https`-Adresse sind die Sitzungs-Cookies `Secure` und tragen das Präfix `__Host-`; ändernde Anfragen müssen vom eingestellten Origin kommen.
 - **Proxy-Header zählen nur mit dem Vertrauens-Token,** und weitergereichte Client-Adressen nur vom einen Proxy in `FORWARDED_ALLOW_IPS`.
 - **Anmeldeversuche sind begrenzt**, je Client-Adresse, und jeder API-Schlüssel hat sein eigenes Ratenlimit.
+- **Webhooks brauchen einen eigenen Schlüssel** (`X-API-Key`, mindestens 32 Zeichen). Die einzige Ausnahme ist der Kept-Etiketten-Webhook: Er nimmt keinen Schlüssel, jeder Aufruf muss eine gültige Signatur tragen, gebildet mit dem gemeinsamen Geheimnis, das du unter **Einstellungen > Integrationen > Kept** festlegst.
 - **Webhook-Aufrufe werden protokolliert, ohne ihre Geheimnisse.** Das [Webhook-Protokoll](#webhook-protokoll) hält jeden Aufruf eines Webhooks und jedes Hinzufügen zum Druck-Eingang mit einem Schlüssel fest, auch abgewiesene.
 - **Der Druck-Eingang behandelt, was andere Apps schicken, als nicht vertrauenswürdigen Text.** Namen und Zeilen von Grocy und anderen Apps erscheinen als reiner Text, nie als Link oder Markup, und gelangen nie in Ereignisse oder Metriken.
 - **Der Container läuft nicht als root**, sondern als Benutzer mit der UID 1000.
@@ -106,13 +107,15 @@ CrowdSec liest die Container-Ausgabe des Hubs mit seinem mitgelieferten nginx-Pa
 
    Lade CrowdSec danach neu. `cscli explain --log '<eine Zeile>' --type nginx` zeigt, wie eine Zeile gelesen wird und welche Szenarien sie erreicht.
 
+   Nimm auch die Adresse auf, von der Kept aus anruft. Der Kept-Etiketten-Webhook antwortet bei jeder abgewiesenen Signatur mit `401 invalid_signature`, und ein Druck vieler Etiketten mit falschem, eben erneuertem oder wegen der Uhrzeit abgelehntem Geheimnis liefert in Sekunden mehr als 5 davon. `http-generic-401-bf` sperrt dann die Adresse von Kept, und spätere Drucke scheitern am Bouncer, auch wenn das Geheimnis längst stimmt.
+
 ### Szenarien, die reagieren
 
 Was die mitgelieferten Szenarien der Sammlung zählen (geprüft mit `crowdsecurity/nginx` 0.2 und `crowdsecurity/base-http-scenarios` 1.2 unter CrowdSec 1.7.3):
 
 | Szenario | Zählt | Löst aus |
 |---|---|---|
-| [`LePresidente/http-generic-401-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` mit Antwort `401` (falscher oder fehlender Schlüssel am Webhook, bei der Anmeldung oder an der API) | mehr als 5 je Adresse in etwa 10 Sekunden |
+| [`LePresidente/http-generic-401-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` mit Antwort `401` (falscher oder fehlender Schlüssel am Webhook, bei der Anmeldung oder an der API; auch eine abgewiesene Signatur am Kept-Etiketten-Webhook) | mehr als 5 je Adresse in etwa 10 Sekunden |
 | [`LePresidente/http-generic-403-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` mit Antwort `403` (Schlüssel ohne passenden Bereich) | mehr als 5 je Adresse in etwa 10 Sekunden |
 | [`crowdsecurity/http-probing`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-probing.yaml) | `400`, `403` oder `404` für Seiten, die keine statischen Dateien sind | mehr als 10 je Adresse in etwa 10 Sekunden |
 | [`crowdsecurity/http-sensitive-files`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-sensitive-files.yaml) | Anfragen nach Dateien wie `.env` oder Sicherungen, jeder Status | mehr als 4 innerhalb weniger Sekunden |
@@ -125,7 +128,7 @@ Die Szenarien können auch deine eigenen Nutzer treffen: Ein Browser mit abgelau
 
 ## Webhook-Protokoll
 
-Der Hub führt Buch über jeden Aufruf von `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` und über jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde, damit du siehst, was eine App geschickt hat und was der Hub damit getan hat. Abgewiesene Aufrufe stehen ebenfalls darin, mit dem Status, den der Hub geantwortet hat. Nur Admins können es lesen, unter **Einstellungen > Webhook-Protokoll** (siehe [Webhooks](/de/integrations/webhooks/#das-webhook-protokoll)).
+Der Hub führt Buch über jeden Aufruf von `POST /api/v1/webhook/grocy/label`, `/webhook/kept/label`, `/webhook/grocy`, `/webhook/spoolman` und über jedes `POST /api/v1/inbox/items`, das mit einem API-Schlüssel gemacht wurde, damit du siehst, was eine App geschickt hat und was der Hub damit getan hat. Abgewiesene Aufrufe stehen ebenfalls darin, mit dem Status, den der Hub geantwortet hat. Nur Admins können es lesen, unter **Einstellungen > Webhook-Protokoll** (siehe [Webhooks](/de/integrations/webhooks/#das-webhook-protokoll)).
 
 Was es aufbewahrt und was nie:
 

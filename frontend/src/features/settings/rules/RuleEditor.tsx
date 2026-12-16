@@ -18,6 +18,7 @@ import { useAdminPrinters } from "../api";
 import { FIELD } from "../../../shell/SignIn";
 import { HINT, LABEL, ModalDialog, SelectField, TextInput } from "../controls";
 import { labelPrinterOptions, type LabelPrinter } from "../grocyLabel";
+import { CopiesFromSource } from "../integrations/shared/CopiesFromSource";
 import { ACTION_BAR } from "../integrations/styles";
 import { useUnsavedGuard } from "../integrations/useUnsavedGuard";
 import {
@@ -54,14 +55,14 @@ import {
   type ValueError,
 } from "./ruleDraft";
 import { ruleSummary } from "./ruleSummary";
-import { useChoiceName, useOperatorName, usePropertyName, useRuleWords } from "./useRuleWords";
+import { useChoiceName, useOperatorName, usePropertyHint, usePropertyName, usePropertyTypeName, useRuleWords } from "./useRuleWords";
 
 const route = getRouteApi("/settings/rules/$integration/$rule");
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 const CHIP = `press flex min-h-11 cursor-default items-center rounded-r2 border border-line-strong bg-surface px-4 font-bold text-ink transition-colors duration-150 data-[selected]:border-accent data-[selected]:bg-accent-soft ${FOCUS}`;
 const SEGMENT = `press flex min-h-11 min-w-0 flex-1 cursor-default items-center justify-center px-2 text-center font-bold text-ink-2 transition-colors duration-150 sm:px-4 first:rounded-l-r2 last:rounded-r-r2 data-[selected]:bg-accent data-[selected]:text-accent-ink ${FOCUS}`;
-const ICON_STEP = `press flex size-11 items-center justify-center rounded-r2 border border-line-strong bg-surface text-ink text-lg font-bold data-[disabled]:opacity-40 ${FOCUS}`;
+export const ICON_STEP = `press flex size-11 items-center justify-center rounded-r2 border border-line-strong bg-surface text-ink text-lg font-bold data-[disabled]:opacity-40 ${FOCUS}`;
 const DANGER_BUTTON = `press inline-flex h-11 items-center justify-center rounded-r2 border border-bad bg-surface px-4 text-small font-bold text-bad transition-colors duration-150 data-[disabled]:opacity-60 ${FOCUS}`;
 
 /** A choice between a few words as one joined control (the mockups' segmented control). */
@@ -143,6 +144,8 @@ function ConditionRow({
 }) {
   const { t } = useLingui();
   const propertyName = usePropertyName();
+  const propertyHint = usePropertyHint();
+  const typeName = usePropertyTypeName();
   const operatorName = useOperatorName();
   const choiceName = useChoiceName();
   const valueError = useValueError();
@@ -235,7 +238,10 @@ function ConditionRow({
 
   return (
     <div role="group" aria-label={t`Condition ${index + 1}`} className="grid gap-3 rounded-r2 border border-line p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-start">
-      <SelectField label={t`Property`} value={condition.property} options={source.properties.map((p) => ({ id: p.name, label: propertyName(p.name, p.label) }))} onChange={setProperty} />
+      <SelectField label={t`Property`} wideList={source.properties.some((p) => propertyHint(p.name, source.integration) !== null)} value={condition.property} options={source.properties.map((p) => {
+          const hint = propertyHint(p.name, source.integration);
+          return hint === null ? { id: p.name, label: propertyName(p.name, p.label, false, source.integration) } : { id: p.name, label: propertyName(p.name, p.label, false, source.integration), description: hint, badge: typeName(p.type) };
+        })} onChange={setProperty} />
       <SelectField label={t`Operator`} value={condition.op} options={(property?.operators ?? []).map((o) => ({ id: o.name, label: operatorName(o.name) }))} onChange={setOp} />
       <div className="min-w-0">{valueControl}</div>
       <Button aria-label={t`Remove condition ${index + 1}`} onPress={onRemove} className={`${SECONDARY_BUTTON} justify-self-start md:mt-6`}>
@@ -271,6 +277,7 @@ function DecisionCard({
   const { t } = useLingui();
   const contentType = useContentTypeLabel();
   const serverMessage = useServerMessage();
+  const sourceName = source.display_name;
   const printerName = printers?.find((p) => p.slug === decision.printer)?.name ?? decision.printer;
   const defaultPrinter = source.default.printer ? (printers?.find((p) => p.slug === source.default.printer)?.name ?? source.default.printer) : null;
   const defaultLayout = typeof source.default.layout?.content_type === "string" ? contentType(source.default.layout.content_type as ContentType) : null;
@@ -344,21 +351,25 @@ function DecisionCard({
           isInvalid={serverText("layout") !== undefined}
           errorMessage={serverText("layout")}
         />
-        <div role="group" aria-label={t`Copies`} className="flex flex-col gap-1.5">
-          <span className={LABEL} aria-hidden="true">
-            {t`Copies`}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button aria-label={t`Fewer copies`} isDisabled={decision.copies <= 1} onPress={() => onChange({ ...decision, copies: decision.copies - 1 })} className={ICON_STEP}>
-              −
-            </Button>
-            <span className="min-w-8 text-center font-bold tabular-nums">{decision.copies}</span>
-            <Button aria-label={t`More copies`} isDisabled={decision.copies >= MAX_COPIES} onPress={() => onChange({ ...decision, copies: decision.copies + 1 })} className={ICON_STEP}>
-              +
-            </Button>
+        {source.copies_from_source ? (
+          <CopiesFromSource id={`decision-${decision.id}`} value={t`As chosen in ${sourceName}`} hint={t`${sourceName}'s print dialog sets the number. A rule cannot change it.`} />
+        ) : (
+          <div role="group" aria-label={t`Copies`} className="flex flex-col gap-1.5">
+            <span className={LABEL} aria-hidden="true">
+              {t`Copies`}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button aria-label={t`Fewer copies`} isDisabled={decision.copies <= 1} onPress={() => onChange({ ...decision, copies: decision.copies - 1 })} className={ICON_STEP}>
+                −
+              </Button>
+              <span className="min-w-8 text-center font-bold tabular-nums">{decision.copies}</span>
+              <Button aria-label={t`More copies`} isDisabled={decision.copies >= MAX_COPIES} onPress={() => onChange({ ...decision, copies: decision.copies + 1 })} className={ICON_STEP}>
+                +
+              </Button>
+            </div>
+            {serverText("copies") ? <span className="text-small font-bold text-bad">{serverText("copies")}</span> : null}
           </div>
-          {serverText("copies") ? <span className="text-small font-bold text-bad">{serverText("copies")}</span> : null}
-        </div>
+        )}
       </div>
       {unplaced.map((field) => (
         <p key={field} role="alert" className="text-small font-bold text-bad">
@@ -444,6 +455,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
   const reason = found.count > 0 ? plural(found.count, { one: "# field needs attention", other: "# fields need attention" }) : existing && !dirty ? t`Nothing changed yet.` : null;
   const decisionProblems = server?.decisions;
   const types = (sheetTypes.data ?? []).filter((s) => s.archived_at === null);
+  const sourceName = source.display_name;
   // The server's own reason, when it names one field only: with several fields it would be one reason for all of them.
   const reasonOfServer = error instanceof ApiError && errorFields(error).length === 1 && error.detail ? error.detail : null;
   const generic = error && !conflict && server && (server.elsewhere || (server.conditions.size === 0 && server.decisions.size === 0 && server.name === null));
@@ -511,7 +523,11 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
               <h3 id="rule-then" className="text-section font-bold">
                 {t`Then`}
               </h3>
-              <p className="text-small text-ink-2">{t`One decision per label to make: two decisions make two labels. Up to 4.`}</p>
+              <p className="text-small text-ink-2">
+                {source.copies_from_source
+                  ? t`One decision per label to make: two decisions make two labels. Up to 4. Copies are not part of a ${sourceName} decision.`
+                  : t`One decision per label to make: two decisions make two labels. Up to 4.`}
+              </p>
             </div>
             <ul className="flex flex-col gap-3">
               {draft.decisions.map((d, i) => (

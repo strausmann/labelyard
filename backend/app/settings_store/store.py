@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -41,6 +41,7 @@ from app.settings_store.registry import (
     INTEGRATIONS,
     KEPT_LABEL_COPIES_RANGE,
     KEPT_LABEL_KINDS,
+    MANAGED_KEYS,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -56,6 +57,9 @@ from app.sheets.limits import MAX_ACTIVE_LIMIT
 from app.sheets.text import check_http_url
 
 _log = logging.getLogger(__name__)
+
+
+SecretState = Literal["not_set", "ok", "undecryptable"]
 
 
 class SettingsError(Exception):
@@ -74,6 +78,10 @@ class UnknownSettingError(SettingsError):
 
 class InvalidSettingValueError(SettingsError):
     code = "invalid_value"
+
+
+class SettingManagedError(SettingsError):
+    code = "setting_managed"
 
 
 class SettingLockedError(SettingsError):
@@ -331,8 +339,8 @@ class SettingsStore:
     def describe(self) -> list[SettingView]:
         views: list[SettingView] = []
         for key, d in SETTINGS.items():
-            if d.deprecated:
-                continue  # registered and still read, but no longer offered
+            if d.deprecated or key in MANAGED_KEYS:
+                continue  # still read, but no longer offered / written by a service only
             locked = self.is_locked(key)
             if d.kind == "secret":
                 is_set = bool(self._env_raw(d)) if locked else key in self._secret_present
@@ -469,7 +477,29 @@ class SettingsStore:
                 keys=[INBOX_EXPIRY_KEY, INBOX_WARNING_KEY],
             )
 
+    def secret_state(self, key: str) -> SecretState:
+        """``not_set``, ``ok`` or ``undecryptable`` for a stored secret; never the value."""
+        if key in self._undecryptable:
+            return "undecryptable"
+        return "ok" if key in self._secret_present else "not_set"
+
     async def set_many(self, session: AsyncSession, values: dict[str, Any]) -> None:
+        managed = [k for k in values if k in MANAGED_KEYS]
+        if managed:
+            raise SettingManagedError("setting is managed by a service", keys=sorted(managed))
+        await self._write(session, values)
+
+    async def set_managed(self, session: AsyncSession, values: dict[str, Any]) -> None:
+        """Write managed settings in one transaction; the only writer of ``MANAGED_KEYS``.
+
+        Called by the service that owns them (``KeptWebhookSecrets``) and by nothing else.
+        """
+        other = [k for k in values if k not in MANAGED_KEYS]
+        if other:
+            raise UnknownSettingError("not a managed setting", keys=sorted(other))
+        await self._write(session, values)
+
+    async def _write(self, session: AsyncSession, values: dict[str, Any]) -> None:
         unknown = [k for k in values if k not in SETTINGS]
         if unknown:
             raise UnknownSettingError("unknown setting key", keys=sorted(unknown))

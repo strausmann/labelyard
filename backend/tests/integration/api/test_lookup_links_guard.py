@@ -28,6 +28,11 @@ pytestmark = pytest.mark.asyncio
 CELL_SHEET = "WEBC-0001"  # the code ``_labelled_sheet`` gets on a fresh database
 __all__ = ["hub"]
 
+#: Routes whose ``url`` is the hub's own public address (the Kept webhook address an admin copies
+#: into Kept), not a link into an integration: no internal base can reach it, and it is not under
+#: an integration's web address.
+OWN_ADDRESS = {"/api/v1/integrations/kept/label-webhook"}
+
 #: path template -> a request path the harness's upstreams answer.
 SAMPLES = {
     "/api/v1/lookup/{app}/{entity_id}": [
@@ -77,6 +82,7 @@ def _routes_with_url() -> set[str]:
         route.path
         for route in iter_api_routes(inner.routes)
         if route.response_model is not None
+        and route.path not in OWN_ADDRESS
         and any(_has_url(m) for m in _models(route.response_model))
     }
 

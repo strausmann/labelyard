@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.inbox_body import body_openapi_extra, capped_json
@@ -22,6 +22,7 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.db.session import get_session
 from app.inbox import rule_admin
+from app.inbox.kept_samples import SAMPLES_BY_SOURCE
 from app.inbox.layouts import LAYOUT_KINDS
 from app.inbox.rule_tester import run_test
 from app.inbox.rules import load_rule_set, property_operators, unreachable_rules
@@ -37,6 +38,7 @@ from app.schemas.print_rules import (
     RulePatchRequest,
     RuleRead,
     RuleWriteRequest,
+    SampleRead,
     TesterRequest,
     TesterResultRead,
 )
@@ -96,6 +98,11 @@ async def _integration_read(session: AsyncSession, integration: str) -> Integrat
         display_name=source.display_name,
         properties=_property_read(source),
         layouts=list(source.content_types),
+        copies_from_source=source.copies_from_source,
+        samples=[
+            SampleRead(key=key, payload=payload)
+            for key, payload in SAMPLES_BY_SOURCE.get(integration, {}).items()
+        ],
         version=rule_set.version,
         preset=rule_set.preset,
         default=rule_set.default,
@@ -267,17 +274,25 @@ async def put_order(
         "(`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, "
         "`rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a "
         "stored rule whose condition no longer fits its property: the receiver skips such a rule, "
-        "so the tester names it instead of failing). It takes no `version` and never answers "
-        "`409`. Scope `admin`."
+        "so the tester names it instead of failing). For a source that draws a label (Kept) a "
+        "tested `payload` also answers `label` (what the winning decision would print, `null` "
+        "for a skip), `label_content_type` and `label_blocked` (`web_address_required`). It takes "
+        "no `version` and never answers `409`. Scope `admin`."
     ),
     openapi_extra=body_openapi_extra(TesterRequest),
     responses=_TEST_RESPONSES,
 )
 async def test_rules(
+    request: Request,
     session: SessionDep,
     _auth: AdminAuth,
     body: Annotated[TesterRequest, Depends(capped_json(TesterRequest, RULES_BODY_LIMIT))],
 ) -> TesterResultRead:
+    sample = body.payload  # a tester sample, not a job payload
     return await run_test(
-        session, body.integration, properties=body.properties, payload=body.payload
+        session,
+        body.integration,
+        properties=body.properties,
+        payload=sample,
+        store=request.app.state.settings_store,
     )

@@ -120,6 +120,7 @@ export function fakeRules(seed: Partial<FakeRulesState> = {}) {
     display_name: "Grocy",
     properties: GROCY_PROPERTIES,
     layouts: ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"],
+    copies_from_source: false,
     version: state.version,
     preset: state.preset,
     default: state.default,
@@ -227,3 +228,138 @@ export const webhookCall = (id: string, over: Partial<Schemas["WebhookCallSummar
   final_status: { items: [], jobs: [] },
   ...over,
 });
+
+/* ---- Kept (1.9.0 P5a, #489): the seven properties, the invented samples and a fake rules API for the Kept source ---- */
+
+const TEXT_OPS = [
+  { name: "is", value: "one" },
+  { name: "is_not", value: "one" },
+  { name: "is_one_of", value: "list" },
+  { name: "is_none_of", value: "list" },
+  { name: "contains", value: "one" },
+  { name: "starts_with", value: "one" },
+  { name: "is_set", value: "none" },
+  { name: "is_not_set", value: "none" },
+] as const;
+
+/** The seven properties of a Kept delivery, in the order the server lists them. */
+export const KEPT_RULE_PROPERTIES: Schemas["PropertyRead"][] = [
+  { name: "kind", type: "enum", label: "Kind", choices: ["thing", "container", "place"], operators: [{ name: "is", value: "one" }, { name: "is_not", value: "one" }, { name: "is_one_of", value: "list" }, { name: "is_none_of", value: "list" }] },
+  { name: "type", type: "text", label: "Type", choices: [], operators: [...TEXT_OPS] },
+  { name: "place_kind", type: "text", label: "Place kind", choices: [], operators: [...TEXT_OPS] },
+  { name: "location", type: "text", label: "Location", choices: [], operators: [...TEXT_OPS] },
+  { name: "tags", type: "text", label: "Tags", choices: [], operators: [...TEXT_OPS] },
+  {
+    name: "copies",
+    type: "number",
+    label: "Copies",
+    choices: [],
+    operators: [{ name: "is", value: "one" }, { name: "is_not", value: "one" }, { name: "lt", value: "one" }, { name: "le", value: "one" }, { name: "gt", value: "one" }, { name: "ge", value: "one" }],
+  },
+  { name: "params", type: "text", label: "Params", choices: [], operators: [...TEXT_OPS] },
+];
+
+const keptBody = (kind: string, code: string, over: Record<string, unknown>) => ({
+  event: "label.print",
+  kind,
+  id: "0190f3a2-5b7c-7d10-9e21-3c4d5e6f7a8b",
+  short_code: code,
+  label_url: `https://kept.example.invalid/l/${code}`,
+  location: { id: "0190f3a2-0000-7000-8000-000000000001", name: "Home" },
+  copies: 1,
+  params: {},
+  test: true,
+  ...over,
+});
+
+/** The invented samples `GET /api/v1/print-rules` lists for Kept (one per kind). */
+export const KEPT_SAMPLES: Schemas["SampleRead"][] = [
+  { key: "thing", payload: keptBody("thing", "K7D2QX", { name: "Cordless drill", path: ["Home", "Garage", "Shelf 2"], details: { type: "Power tool", tags: ["tools"] } }) },
+  { key: "container", payload: keptBody("container", "C4F8WM", { name: "Storage box", copies: 2, path: ["Home", "Garage", "Shelf 2"], details: { type: "Box", tags: ["outdoor", "camping"] } }) },
+  { key: "place", payload: keptBody("place", "P3H9ZT", { name: "Shelf 2", path: ["Home", "Garage", "Shelf 2"], details: { place_kind: "shelf", tags: [] } }) },
+];
+
+export const KEPT_RULE_IDS = { things: "50000000-0000-4000-8000-000000000001", boxes: "50000000-0000-4000-8000-000000000002" } as const;
+
+export interface FakeKeptState {
+  version: number;
+  rules: RuleFixture[];
+  default: DecisionFixture;
+}
+
+/**
+ * A fake rules API with Kept as the only integration: the seven properties, three samples, copies set by the sender.
+ * Writes check the version like the server; the created rule is stored as the request sent it.
+ */
+export function fakeKeptRules(seed: Partial<FakeKeptState> = {}) {
+  const state: FakeKeptState = {
+    version: 1,
+    default: decision({ layout: { kind: "content_type", content_type: "qr_three_lines" } }),
+    rules: [
+      rule(KEPT_RULE_IDS.things, 0, {
+        name: "Things on the roll",
+        conditions: [{ property: "kind", op: "is", value: "thing" }],
+        outcome: { kind: "print", decisions: [decision({ target: "print_now", printer: TAPE_PRINTER.slug, layout: { kind: "content_type", content_type: "qr_three_lines" } })] },
+      }),
+      rule(KEPT_RULE_IDS.boxes, 1, { name: "Boxes wait for a sheet", conditions: [{ property: "kind", op: "is", value: "container" }], outcome: { kind: "print", decisions: [decision({ layout: { kind: "content_type", content_type: "qr_three_lines" } })] } }),
+    ],
+    ...seed,
+  };
+  const integration = (): Schemas["IntegrationRulesRead"] => ({
+    integration: "kept",
+    display_name: "Kept",
+    properties: KEPT_RULE_PROPERTIES,
+    layouts: ["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"],
+    copies_from_source: true,
+    samples: KEPT_SAMPLES,
+    version: state.version,
+    preset: false,
+    default: state.default,
+    rules: state.rules.map((r, position) => ({ ...r, position })),
+  });
+  const body = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const routes = {
+    "GET /api/v1/print-rules": () => ({ integrations: [integration()], layout_kinds: ["content_type"] }),
+    "POST /api/v1/print-rules/kept/rules": (init: RequestInit) => {
+      const b = body(init);
+      if (b.version !== state.version) return respond(409, apiErrorBody("rules_changed", "The rules changed since you loaded them.", { version: state.version }));
+      state.rules = [...state.rules, rule(`50000000-0000-4000-8000-0000000000${10 + state.rules.length}`, state.rules.length, { ...b.rule, unreachable: false, source: "user" })];
+      state.version += 1;
+      return respond(201, integration());
+    },
+    "PATCH /api/v1/print-rules/kept/rules/*": (init: RequestInit, url: URL) => {
+      const b = body(init);
+      if (b.version !== state.version) return respond(409, apiErrorBody("rules_changed", "The rules changed since you loaded them.", { version: state.version }));
+      const id = url.pathname.split("/").pop();
+      state.rules = state.rules.map((r) => (r.id === id ? { ...r, ...b.rule } : r));
+      state.version += 1;
+      return integration();
+    },
+    "GET /api/v1/admin/printers": [TAPE_PRINTER, PAGE_ADMIN_PRINTER],
+    "GET /api/v1/sheet-types": [SHEET_TYPE],
+  };
+  return { state, routes };
+}
+
+/** What the tester answers for a Kept container: the box rule wins, the label is drawn from the first decision. */
+export const keptTesterResult = (over: Partial<TesterResultFixture> = {}): TesterResultFixture => ({
+  integration: "kept",
+  properties: { kind: "container", type: "Box", location: "Home", tags: "outdoor, camping", copies: 2, params: "" },
+  rules: [
+    { id: KEPT_RULE_IDS.things, position: 0, name: "Things on the roll", enabled: true, matched: false, first_failing: { index: 0, property: "kind", op: "is" }, unreachable: false },
+    { id: KEPT_RULE_IDS.boxes, position: 1, name: "Boxes wait for a sheet", enabled: true, matched: true, first_failing: null, unreachable: false },
+  ],
+  winner: { kind: "rule", rule_id: KEPT_RULE_IDS.boxes },
+  outcome: "print",
+  decisions: [
+    { target: "inbox", printer: null, printer_name: null, sheet_type: null, layout: { kind: "content_type", content_type: "qr_three_lines" }, cut: "printer_default", copies: 1, summary: "Print in the inbox", content_type: "qr_three_lines" },
+  ],
+  warnings: [],
+  label: { items: [], secondary: ["Stackbox 22 l", "Kept C4F-8WM"], primary_id: "Camping gear box", title: "Stackbox 22 l", qr_payload: "https://kept.example.invalid/t/C4F8WM" },
+  label_content_type: "qr_three_lines",
+  label_blocked: null,
+  ...over,
+});
+
+export const KEPT_CALL_IDS = { test: "60000000-0000-4000-8000-000000000001", delivery: "60000000-0000-4000-8000-000000000002" } as const;
+export const KEPT_TEST_PAYLOAD = { ...keptBody("thing", "K7D2QX", { name: "Cordless drill", path: ["Home"], details: { type: "Power tool", tags: [] } }) };
