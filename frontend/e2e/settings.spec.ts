@@ -95,7 +95,7 @@ async function restoreSharedState(request: APIRequestContext, initial: { grocyDe
 // test of every file that signs in counts against the same limit.
 test.describe.serial("settings", () => {
   let page: Page;
-  let initial: { grocyDefault: unknown; displayName: unknown };
+  let initial: { grocyDefault: unknown; displayName: unknown } | undefined;
   test.beforeAll(async ({ browser }) => {
     page = await (await browser.newContext({ baseURL: MAIN.url })).newPage();
     await page.goto("/");
@@ -106,7 +106,8 @@ test.describe.serial("settings", () => {
   });
   test.afterAll(async () => {
     try {
-      await restoreSharedState(page.context().request, initial);
+      // `initial` is unset when beforeAll failed before it read the state: nothing was changed, nothing to restore.
+      if (initial !== undefined) await restoreSharedState(page.context().request, initial);
     } finally {
       await page.context().close();
     }

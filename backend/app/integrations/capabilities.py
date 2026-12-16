@@ -38,6 +38,10 @@ CAPABILITIES: Mapping[str, Capabilities] = {
     "paperless": Capabilities(lookup=False, search=False, details=False, asn=True),
 }
 
+#: The integrations that decide how their items are printed (``LabelData.label_defaults``): a line
+#: added without layout or copies waits for their answer, the others never have a default.
+LABEL_DEFAULTS_APPS: frozenset[str] = frozenset({"kept"})
+
 #: The integrations that resolve identifiers (the ``app`` path values of the lookup routes).
 LOOKUP_APPS: tuple[str, ...] = tuple(name for name, c in CAPABILITIES.items() if c.lookup)
 

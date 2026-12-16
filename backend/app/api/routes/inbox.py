@@ -55,6 +55,7 @@ from app.inbox.service import (
     update_item,
 )
 from app.inbox.snapshot import to_snapshot
+from app.integrations.capabilities import LABEL_DEFAULTS_APPS
 from app.models.inbox import InboxImage, InboxItem, InboxState
 from app.repositories import api_keys as api_keys_repo
 from app.repositories.write_lock import write_transaction
@@ -499,9 +500,13 @@ def _build_line(
     if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
         raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
-        # Without a layout the line needs the integration's default, which only a lookup that
-        # answered can give: down is a transient 503, not the client's error.
-        if item.data is None or p.layout is None:
+        defaults_app = item.lookup.app in LABEL_DEFAULTS_APPS
+        if p.layout is None and not defaults_app:
+            _effective(p, None)  # no default will ever come: the caller's error, answered at once
+        # An integration with defaults needs its answer for what the caller left out (the layout,
+        # the copies of the kind): down is a transient 503, not a client error and not a guess.
+        missing = p.layout is None or p.item.copies is None
+        if item.data is None or (defaults_app and missing):
             raise _error(
                 503,
                 "integration_unavailable",

@@ -366,7 +366,7 @@ async def test_a_quick_add_while_kept_is_down_is_a_503_not_a_client_error(hub: H
             },
             headers=h(keys.admin),
         )
-        # With a layout the line is still parked from its display data (the old behaviour).
+        # With a layout and copies the line is still parked from its display data.
         parked = await client.post(
             "/api/v1/inbox/items",
             json={
@@ -375,6 +375,7 @@ async def test_a_quick_add_while_kept_is_down_is_a_503_not_a_client_error(hub: H
                         "lookup": {"app": "kept", "identifier": BOX_CODE},
                         "data": {"title": "Box", "primary_id": "x"},
                         "layout": {"kind": "content_type", "content_type": "qr_two_lines"},
+                        "copies": 1,
                     }
                 ]
             },
@@ -396,3 +397,57 @@ async def test_only_a_container_label_carries_the_place_left_off_note(hub: Hub) 
             r = await client.get(f"/api/v1/lookup/kept/{code}", headers=h(keys.read))
             notes[code] = r.json()["extra"]["label_defaults"]["note"]
     assert notes == {BOX_CODE: "place_left_off", SHELF_CODE: None, DRILL_CODE: None}
+
+
+def _down_body(app: str, **extra: object) -> dict:
+    return {
+        "items": [
+            {
+                "lookup": {"app": app, "identifier": BOX_CODE},
+                "data": {"title": "Box", "primary_id": "x"},
+                **extra,
+            }
+        ]
+    }
+
+
+async def test_kept_down_with_a_layout_but_no_copies_is_a_503_not_a_line_of_one(hub: Hub) -> None:
+    """The default copies of the kind (2 for a box) cannot be known while Kept is down."""
+    hub.web("kept")
+    layout = {"kind": "content_type", "content_type": "qr_two_lines"}
+    async with hub.running() as (client, keys):
+        assert hub.kept is not None
+        hub.kept.fail["/api/v1"] = 503
+        refused = await client.post(
+            "/api/v1/inbox/items", json=_down_body("kept", layout=layout), headers=h(keys.admin)
+        )
+        parked = await client.post(
+            "/api/v1/inbox/items",
+            json=_down_body("kept", layout=layout, copies=2),
+            headers=h(keys.admin),
+        )
+        inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["detail"]["error_code"] == "integration_unavailable"
+    assert "retry-after" in {k.lower() for k in refused.headers}
+    assert parked.status_code == 200, parked.text
+    assert [line["copies"] for line in inbox.json()["items"]] == [2]  # only the explicit one
+
+
+async def test_an_app_without_defaults_and_no_layout_is_a_422_straight_away(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Grocy has no default to wait for: no layout is the caller's error, up or down."""
+    from app.services.errors import LookupFailedError
+
+    async def down(*_args: object, **_kwargs: object) -> None:
+        raise LookupFailedError("down")
+
+    monkeypatch.setattr("app.api.routes.inbox.lookup_snapshot", down)
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        refused = await client.post(
+            "/api/v1/inbox/items", json=_down_body("grocy"), headers=h(keys.admin)
+        )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"]["error_code"] == "invalid_request"
