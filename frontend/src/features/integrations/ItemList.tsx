@@ -12,7 +12,7 @@ import { FIELD } from "../../shell/SignIn";
 import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
-import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel } from "../lookup/apps";
+import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, usesServerDefaults } from "../lookup/apps";
 import { useInboxErrorText } from "../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
@@ -74,8 +74,13 @@ export function ItemList({ app }: { app: LookupApp }) {
   const pickWasDropped = chosen !== null && !contentTypesFor(app, medium).includes(chosen);
   const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
   // The field holds what is typed (it may be empty for a moment); the labels get the clamped number.
-  const [copiesText, setCopiesText] = useState("1");
+  // An app whose items the hub prints in the format of their kind (Kept) starts with the layout and the copies left to
+  // it: the field stays empty until a person types a number, and the layout is "default" until one is picked.
+  const serverDefaults = usesServerDefaults(app);
+  const [copiesText, setCopiesText] = useState(serverDefaults ? "" : "1");
   const copies = clampCopies(Number(copiesText) || 1);
+  const ownCopies = !serverDefaults || copiesText.trim() !== "";
+  const ownLayout = !serverDefaults || chosen !== null;
   const contentLabel = useContentTypeLabel();
   const selectAll = useRef<HTMLInputElement>(null);
 
@@ -120,7 +125,13 @@ export function ItemList({ app }: { app: LookupApp }) {
       const results: PromiseSettledResult<void>[] = [];
       for (const itemId of fresh) {
         try {
-          await cart.add({ app, id: itemId, name: selected.get(itemId)!, content_type: contentType, copies });
+          await cart.add({
+            app,
+            id: itemId,
+            name: selected.get(itemId)!,
+            ...(ownLayout ? { content_type: contentType } : {}),
+            ...(ownCopies ? { copies } : {}),
+          });
           results.push({ status: "fulfilled", value: undefined });
         } catch (reason) {
           results.push({ status: "rejected", reason });
@@ -198,7 +209,12 @@ export function ItemList({ app }: { app: LookupApp }) {
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-small">
           <span className="font-bold">{t`Layout`}</span>
-          <select value={contentType} onChange={(event) => setContentType(event.target.value as ContentType)} className={`${FIELD} min-w-0 sm:min-w-56`}>
+          <select
+            value={ownLayout ? contentType : ""}
+            onChange={(event) => setContentType(event.target.value === "" ? null : (event.target.value as ContentType))}
+            className={`${FIELD} min-w-0 sm:min-w-56`}
+          >
+            {serverDefaults && <option value="">{t`As ${appName} prints it`}</option>}
             {contentTypesFor(app, medium).map((c) => (
               <option key={c} value={c}>
                 {contentLabel(c)}
@@ -215,8 +231,9 @@ export function ItemList({ app }: { app: LookupApp }) {
             min={1}
             max={MAX_COPIES}
             value={copiesText}
+            placeholder={serverDefaults ? t`Default` : undefined}
             onChange={(event) => setCopiesText(event.target.value)}
-            onBlur={() => setCopiesText(String(copies))}
+            onBlur={() => !(serverDefaults && copiesText.trim() === "") && setCopiesText(String(copies))}
             className={`${FIELD} code w-20`}
           />
         </label>
@@ -255,7 +272,7 @@ export function ItemList({ app }: { app: LookupApp }) {
           ) : sample ? (
             <>
               <ItemPreview
-                item={{ app, id: sample.id, name: sample.name, content_type: contentType }}
+                item={{ app, id: sample.id, name: sample.name, ...(ownLayout ? { content_type: contentType } : {}) }}
                 tapeMm={tapeMm}
                 layout={isSpoolLabel(contentType) ? undefined : layout.options}
               />

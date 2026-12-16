@@ -5,9 +5,13 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { clearInbox } from "./inbox-seed";
 
 // Kept on the e2e hub is the real plugin against the fake Kept of `backend/tests/e2e_app.py`: a container (7KQ4MZ),
 // a place (Shelf 2) and a thing (3FHT9Z). Its web address is https://kept.example.invalid; every name here is invented.
+//
+// The hub's mock QL is not polled, so `useQl` serves its status (62 mm loaded) through a route, as ql-layout.spec does:
+// the layout choice (direction, arrangement) exists only for a QL with a known tape. Everything else is the real hub.
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
@@ -88,12 +92,16 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(page.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_three_lines");
     await expect(copies(page)).toHaveValue("2");
     await expect(page.getByText("Two labels: one for each side of the box.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Print 2 labels" })).toBeVisible();
+    await expect(page.getByText("Container", { exact: true })).toBeVisible();
     const preview = page.getByRole("img", { name: "Label preview" });
     await expect(preview).toBeVisible();
     expect(await preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     const sources = page.getByRole("region", { name: "Where each line comes from" });
     await expect(sources.getByText(`https://kept.example.invalid/l/${BOX}`)).toBeVisible();
     await expect(sources.getByText("Kept 7KQ-4MZ")).toBeVisible();
+    // Line 2 is the hub's own value: brand and model of the invented box.
+    await expect(sources.getByText("Acme Stackbox 14")).toBeVisible();
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await shot(page, `t20-kept-print-container-desktop-${scheme}.png`);
@@ -128,11 +136,30 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await useQl(page);
     await page.goto(`/lookup/kept/${BOX}`);
     await expect(page.getByRole("img", { name: "Label preview" })).toBeVisible();
-    await page.getByRole("button", { name: "Print now" }).click();
+    await page.getByRole("button", { name: "Print 2 labels" }).click();
     await expect(page.getByText(/Sent to Office QL-820NWB/)).toBeVisible();
     await page.getByRole("link", { name: "View the job" }).click();
     await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1, name: BOX_NAME })).toBeVisible();
+  });
+
+  test("a box added from the list gets the hub's defaults of its kind: two copies, the three-line layout", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await clearInbox(page.request);
+    try {
+      await page.goto("/integrations/kept");
+      await page.getByRole("checkbox", { name: /Select Box Cables/ }).check();
+      await page.getByRole("checkbox", { name: /Select Cordless Drill/ }).check();
+      await page.getByRole("button", { name: /Add 2 to the print inbox/ }).click();
+      await expect(page.getByText("Added 2 to the print inbox.")).toBeVisible();
+      const inbox = (await (await page.request.get("/api/v1/inbox")).json()) as { items: { item_ref: string; copies: number; layout: { content_type: string } }[] };
+      const byRef = Object.fromEntries(inbox.items.map((l) => [l.item_ref, l]));
+      expect(byRef[BOX]?.copies).toBe(2);
+      expect(byRef[BOX]?.layout.content_type).toBe("qr_three_lines");
+      expect(inbox.items.filter((l) => l.copies === 1)).toHaveLength(1); // the drill: one copy
+    } finally {
+      await clearInbox(page.request);
+    }
   });
 
   test("the copies field is editable on a phone with the keyboard open", async ({ signedInPage: page }) => {
@@ -155,7 +182,7 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
       return !!box && box.y >= 0 && box.y + box.height <= height;
     };
     await expect.poll(() => inView(field)).toBe(true);
-    await expect.poll(() => inView(page.getByRole("button", { name: "Print now" }))).toBe(true);
+    await expect.poll(() => inView(page.getByRole("button", { name: /^Print \d+ labels?$/ }))).toBe(true);
     // Emptying the field is allowed while typing; the next digit replaces it instead of being appended to a 1.
     await page.keyboard.press("Backspace");
     await expect(field).toHaveValue("");

@@ -67,8 +67,12 @@ export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
   "text_one_line",
 ];
 export const DEFAULT_CONTENT_TYPE: ContentType = "qr_two_lines";
-/** A Kept label shows the name, the brand and model and the code (the agreed container label); Task 19 gives the lines. */
-export const KEPT_CONTENT_TYPE: ContentType = "qr_three_lines";
+/**
+ * The integrations whose items are printed in a format the hub decides (Kept: the format of the item's kind). A line
+ * added to the print inbox without a layout or copies gets the integration's own default on the server, so the client
+ * holds no copy of it; the apps below are told apart from the others only by that.
+ */
+export const usesServerDefaults = (app: LookupApp): boolean => app === "kept";
 
 /**
  * The spool labels: Classic (QR code left, #493), Tower (QR code on top, #493), Swatch (the colour swatch of #346, #503),
@@ -152,7 +156,7 @@ export const cartContentTypesFor = (app: LookupApp, current: ContentType, ctx?: 
  * Line, without spool data Basic. Other apps start on the default.
  */
 export const defaultContentTypeFor = (app: LookupApp, ctx?: MediumContext): ContentType =>
-  app === "spoolman" ? contentTypesFor(app, ctx)[0]! : app === "kept" ? KEPT_CONTENT_TYPE : DEFAULT_CONTENT_TYPE;
+  app === "spoolman" ? contentTypesFor(app, ctx)[0]! : DEFAULT_CONTENT_TYPE;
 
 /** A cart line as stored: a Spoolman spool with a generic template (stored before #503) is a Classic line. */
 export const spoolLineContentType = (app: LookupApp, type: ContentType): ContentType => (app === "spoolman" && !isSpoolLabel(type) ? SPOOL_CLASSIC : type);

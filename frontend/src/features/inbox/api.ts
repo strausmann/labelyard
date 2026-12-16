@@ -12,7 +12,7 @@ import { statusKey } from "../printers/api";
 import { SHEET_PREVIEW_KEY } from "../sheets/keys";
 import { previewRetry, previewRetryDelay, sheetsListKey, typesListKey } from "../sheets/api";
 import { defaultContentTypeFor, spoolLineContentType, useIsLookupApp } from "../lookup/apps";
-import type { CartItem, ContentType, LookupApp } from "../lookup/cart";
+import type { AddItem, CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
 export type InboxLine = components["schemas"]["InboxItemRead"];
@@ -80,7 +80,7 @@ const clamp = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.
 const newKey = randomUuid;
 
 export interface InboxMutations {
-  add(item: CartItem): Promise<void>;
+  add(item: AddItem): Promise<void>;
   setCopies(target: { id: string; version: number } | { app: string; id: string }, copies: number): Promise<void>;
   setLayout(target: { id: string; version: number } | { app: string; id: string }, contentType: ContentType): Promise<void>;
   remove(target: { id: string; version: number } | { app: string; id: string }): Promise<void>;
@@ -135,8 +135,9 @@ export function useInboxMutations(): InboxMutations {
             items: [
               {
                 lookup: { app: item.app, identifier: item.id },
-                copies: clamp(item.copies),
-                layout: layoutOf(item.content_type),
+                // Left out, the hub applies the integration's default for the item (Kept: the format of its kind).
+                ...(item.copies !== undefined ? { copies: clamp(item.copies) } : {}),
+                ...(item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
                 // Display data for the case the source cannot be reached: the line is then parked with this name.
                 data: { title: item.name, primary_id: item.id },
                 idempotency_key: newKey(),

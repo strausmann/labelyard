@@ -12,8 +12,8 @@ msgid " and "
 msgstr " und "
 
 #: src/features/lookup/LabelSources.tsx
-msgid "“{appName} ” and the printed short code."
-msgstr "„{appName} “ und der gedruckte Kurzcode."
+#~ msgid "“{appName} ” and the printed short code."
+#~ msgstr "„{appName} “ und der gedruckte Kurzcode."
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "“Label now” is read live from the inbox or the job. The list follows the inbox and the jobs, so it keeps up while you watch."
@@ -449,6 +449,10 @@ msgstr "{code} als geprüft markiert"
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "{complete} readings"
 msgstr "{complete} Messwerte"
+
+#: src/features/lookup/ItemView.tsx
+msgid "{copies, plural, one {Print # label} other {Print # labels}}"
+msgstr "{copies, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
 
 #: src/features/jobs/JobDetail.tsx
 msgid "{copyNo} of {copyTotal}"
@@ -1736,6 +1740,10 @@ msgstr "Die Bereiche der Vorgabe und deine eigenen bleiben alle frei. Eine Kopie
 msgid "Arrangement"
 msgstr "Anordnung"
 
+#: src/features/integrations/ItemList.tsx
+msgid "As {appName} prints it"
+msgstr "Wie {appName} es druckt"
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Ask an admin to set it up."
 msgstr "Bitte einen Admin darum, es einzurichten."
@@ -1941,12 +1949,16 @@ msgid "bottom of the print first"
 msgstr "Unterkante des Drucks zuerst"
 
 #: src/features/lookup/LabelSources.tsx
-msgid "Boxes move. The QR code always opens the current place in {appName}."
-msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
+#~ msgid "Boxes move. The QR code always opens the current place in {appName}."
+#~ msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "Brand and model. A leading “Box ” and a size in brackets are dropped."
-msgstr "Marke und Modell. Ein führendes „Box “ und eine Größe in Klammern entfallen."
+msgid "Brand and model"
+msgstr "Marke und Modell"
+
+#: src/features/lookup/LabelSources.tsx
+#~ msgid "Brand and model. A leading “Box ” and a size in brackets are dropped."
+#~ msgstr "Marke und Modell. Ein führendes „Box “ und eine Größe in Klammern entfallen."
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/rules/parts.tsx
@@ -2603,6 +2615,10 @@ msgstr "Verbindung"
 msgid "Connection failed"
 msgstr "Verbindung fehlgeschlagen"
 
+#: src/features/lookup/ItemView.tsx
+msgid "Container"
+msgstr "Behälter"
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "contains"
 msgstr "enthält"
@@ -2853,6 +2869,7 @@ msgstr "Abstand um 0,5 mm verkleinern"
 msgid "default"
 msgstr "Standard"
 
+#: src/features/integrations/ItemList.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Default"
@@ -3279,6 +3296,10 @@ msgstr "Gib eine gültige Zahl ein."
 msgid "Enter a value. An empty text would fit every label."
 msgstr "Gib einen Wert ein. Ein leerer Text würde auf jedes Etikett passen."
 
+#: src/features/lookup/ItemView.tsx
+msgid "Enter a whole number from 1 to {MAX_COPIES}."
+msgstr "Gib eine ganze Zahl von 1 bis {MAX_COPIES} ein."
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Enter at least one number, one per line."
 msgstr "Gib mindestens eine Zahl ein, eine pro Zeile."
@@ -3438,6 +3459,7 @@ msgstr "Einzugsmarke: kein freier Platz auf diesem Bogen"
 msgid "Feed variance"
 msgstr "Einzugsschwankung"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Fewer copies"
@@ -4986,6 +5008,7 @@ msgstr "fehlt"
 msgid "Model"
 msgstr "Modell"
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "More copies"
@@ -5031,6 +5054,7 @@ msgstr "Nach oben"
 msgid "name"
 msgstr "Name"
 
+#: src/features/lookup/LabelSources.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Name"
@@ -5045,12 +5069,12 @@ msgid "Name and host are required."
 msgstr "Name und Host sind erforderlich."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "Name of the place."
-msgstr "Name des Orts."
+#~ msgid "Name of the place."
+#~ msgstr "Name des Orts."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "Name of the thing."
-msgstr "Name des Dings."
+#~ msgid "Name of the thing."
+#~ msgstr "Name des Dings."
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Needs attention"
@@ -6413,6 +6437,10 @@ msgstr "Nutzlast einfügen"
 msgid "Paste the export file or choose it."
 msgstr "Füge die Exportdatei ein oder wähle sie aus."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Path of the place"
+msgstr "Pfad des Orts"
+
 #: src/features/printers/PauseResumeButton.tsx
 msgid "Pause"
 msgstr "Pausieren"
@@ -6456,6 +6484,7 @@ msgid "Pitch down"
 msgstr "Rastermaß abwärts"
 
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/lookup/ItemView.tsx
 msgid "Place"
 msgstr "Stelle"
 
@@ -8201,6 +8230,10 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
 
+#: src/features/lookup/LabelSources.tsx
+msgid "Short ID"
+msgstr "Kurz-ID"
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
 msgstr "Kurz-ID (zum Beispiel 7KQ-4MZ), ein Etikettenlink oder eine ID eines Dings."
@@ -8854,8 +8887,8 @@ msgid "The across direction is only available for 62 mm and 102 mm tape. Pick al
 msgstr "Die Richtung „Quer“ gibt es nur für 62-mm- und 102-mm-Band. Wähle „Längs“ oder lege ein solches Band ein."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "The address {appName} prints itself: the web address, /l/ and the short code."
-msgstr "Die Adresse, die {appName} selbst druckt: Webadresse, /l/ und der Kurzcode."
+#~ msgid "The address {appName} prints itself: the web address, /l/ and the short code."
+#~ msgstr "Die Adresse, die {appName} selbst druckt: Webadresse, /l/ und der Kurzcode."
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "The address can be at most 1023 characters."
@@ -9536,6 +9569,10 @@ msgstr "Die Lizenzliste des Servers ist in diesem Build nicht enthalten."
 msgid "The licence list of the web app is not included in this build."
 msgstr "Die Lizenzliste der Web-App ist in diesem Build nicht enthalten."
 
+#: src/features/lookup/LabelSources.tsx
+msgid "The link {appName} opens"
+msgstr "Der Link, den {appName} öffnet"
+
 #: src/features/lookup/LabelPreview.tsx
 #: src/features/printers/printErrorText.ts
 msgid "The link in the QR code is {length} bytes long, but this layout holds at most {max} bytes. Pick another arrangement or a shorter link."
@@ -9715,16 +9752,16 @@ msgid "The paper size"
 msgstr "Das Papierformat"
 
 #: src/features/lookup/LabelSources.tsx
-msgid "The path of the place."
-msgstr "Der Pfad des Orts."
+#~ msgid "The path of the place."
+#~ msgstr "Der Pfad des Orts."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The PDF could not be made."
 msgstr "Das PDF konnte nicht erstellt werden."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "The place is left off on purpose."
-msgstr "Der Ort fehlt mit Absicht."
+#~ msgid "The place is left off on purpose."
+#~ msgstr "Der Ort fehlt mit Absicht."
 
 #: src/features/settings/PrinterForm.tsx
 msgid "The port must be between 1 and 65535."
@@ -10006,6 +10043,10 @@ msgstr "Der QR-Code passt nicht auf dieses Band: {length} von höchstens {max} B
 #: src/features/inbox/InboxPage.tsx
 msgid "The QR code does not fit this tape."
 msgstr "Der QR-Code passt nicht auf dieses Band."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The QR code of a {appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of {appName}."
+msgstr "Der QR-Code eines {appName}-Etiketts ist diese Adresse, deshalb lässt sich vorher kein Etikett drucken. Bitte einen Admin, die öffentliche Webadresse von {appName} zu setzen."
 
 #: src/features/lookup/ItemView.tsx
 msgid "The QR code of a {appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › {appName}, in the field"
@@ -10472,6 +10513,10 @@ msgstr "Diese bleiben im Druck-Eingang und bleiben ausgewählt. Der nächste Bog
 #: src/features/archive/errors.ts
 msgid "These types have sheets now: {keys}. Nothing was removed."
 msgstr "Diese Typen haben inzwischen Bögen: {keys}. Nichts wurde entfernt."
+
+#: src/features/lookup/ItemView.tsx
+msgid "Thing"
+msgstr "Ding"
 
 #: src/features/about/DependencyLicences.tsx
 msgctxt "heading"
@@ -11592,8 +11637,12 @@ msgid "Where gap line {s} and gap line {z} cross, read the small scales against 
 msgstr "Wo sich die Lückenlinien {s} und {z} kreuzen, lies die kleinen Skalen gegen die Mitte der echten Lücke ab, in Millimetern."
 
 #: src/features/lookup/LabelSources.tsx
-msgid "Where it is: “In ” and the place or box it sits in."
-msgstr "Wo er liegt: „In “ und der Ort oder die Kiste, in der er liegt."
+msgid "Where it is"
+msgstr "Wo es liegt"
+
+#: src/features/lookup/LabelSources.tsx
+#~ msgid "Where it is: “In ” and the place or box it sits in."
+#~ msgstr "Wo er liegt: „In “ und der Ort oder die Kiste, in der er liegt."
 
 #: src/features/archive/TypeForm.tsx
 msgid "Where the margin sheet code is printed. Checked against every page printer on the type page."

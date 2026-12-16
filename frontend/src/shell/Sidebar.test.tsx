@@ -32,7 +32,7 @@ describe("Sidebar", () => {
   });
 
   it("hides entries whose feature is off", async () => {
-    await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false, kept: false } } });
+    await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
     for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless ASN"]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();

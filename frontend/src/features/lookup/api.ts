@@ -48,6 +48,16 @@ export interface LabelDefaults {
   copies: number;
   /** Which of the integration's label rules the item follows; `null` when the answer names none this build knows. */
   kind: LabelKind | null;
+  /** Where each part of the label comes from, with what it holds for this item (the hub's answer, rendered as is). */
+  sources: LabelSource[];
+}
+
+export interface LabelSource {
+  /** `qr`, `line_1`, `line_2` or `line_3`. */
+  line: string;
+  /** What the part holds: `address`, `name`, `brand_model`, `place_path`, `in_place`, `code` (others show as given). */
+  source: string;
+  value: string | null;
 }
 
 /**
@@ -65,13 +75,19 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
   if (!contentType || !preset || !orientation) return null;
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;
   const kind = LABEL_KINDS.find((k) => k === d.kind);
-  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null };
+  const sources = Array.isArray(d.sources)
+    ? d.sources.flatMap((row: unknown): LabelSource[] => {
+        const r = row as Record<string, unknown>;
+        return r && typeof r.line === "string" && typeof r.source === "string" ? [{ line: r.line, source: r.source, value: typeof r.value === "string" ? r.value : null }] : [];
+      })
+    : [];
+  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources };
 }
 
 /** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
 export const labelBlockedOf = (item: LookupResult): "web_address_required" | null => (item.extra?.label_blocked === "web_address_required" ? "web_address_required" : null);
 
-export const secondaryOf = (item: LookupResult): string[] => {
+const secondaryOf = (item: LookupResult): string[] => {
   const s = item.extra?.secondary;
   return Array.isArray(s) ? s.filter((x): x is string => typeof x === "string") : [];
 };

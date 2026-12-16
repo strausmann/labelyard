@@ -21,7 +21,7 @@ export const INFO: InfoData = {
   display_name: "Labelyard",
   time_zone: "UTC",
   auth: { sso_configured: false, bootstrap_open: false, first_run: false },
-  features: { jobs: true, lookup: true, scan: true, sheets: false, calibration: false, asn: false, kept: false },
+  features: { jobs: true, lookup: true, scan: true, sheets: false, calibration: false, asn: false },
   integrations: [
     { name: "snipeit", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
     { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },

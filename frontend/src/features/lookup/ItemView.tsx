@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
 import { CandidateList } from "./CandidateList";
 import { useSession } from "../../app/session";
+import { useIsAdmin } from "../integrations/api";
 import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { HINT } from "../settings/controls";
@@ -23,9 +25,9 @@ import {
   useContentTypeLabel,
   useLookupAppGate,
 } from "./apps";
-import { labelBlockedOf, labelDefaultsOf, secondaryOf, swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
+import { labelBlockedOf, labelDefaultsOf, swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
-import { MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
+import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
 import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
 import { LabelPreview } from "./LabelPreview";
@@ -41,6 +43,7 @@ import { unsupportedRoll } from "../printers/roll";
 import { linkHost } from "../archive/search";
 
 const lookupRoute = getRouteApi("/lookup/$app/$id");
+const STEP = "press grid size-11 shrink-0 place-items-center rounded-r2 border border-line-strong bg-surface text-ink transition-colors duration-150 hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 
 /** `/lookup/$app/$id` for any app; an app this build does not know reads as not found. */
 export function LookupPage() {
@@ -183,9 +186,12 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // An integration that cannot print the item yet (Kept without a public web address) says why instead of failing a print.
   const blocked = labelBlockedOf(item) !== null;
   const [copies, setCopies] = useState(defaults?.copies ?? 1);
-  // What is typed in the field while it is being edited: an emptied field stays empty until it loses focus, so the
-  // digit typed next replaces the old number instead of being appended to a "1" put back at once.
+  // What is typed in the field while it is being edited. Only a whole number from 1 to 10 becomes the number of copies;
+  // anything else ("", "0", "-1", "1.5") stays a draft that is shown, marks the field invalid and holds Print back, so
+  // what is shown is never different from what prints. Leaving the field shows the number that counts again.
   const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
+  const copiesInvalid = copiesDraft !== null && !(/^\d+$/.test(copiesDraft.trim()) && Number(copiesDraft) >= 1);
+  const admin = useIsAdmin();
   const actionsRef = useRef<HTMLDivElement>(null);
   // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
   // the number is changed and the button is out of reach; the browser only brings the field itself into view.
@@ -223,7 +229,14 @@ function ItemDetail({ item }: { item: LookupResult }) {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="break-words text-title font-bold">{title}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="break-words text-title font-bold">{title}</h1>
+            {defaults?.kind && (
+              <span className="inline-flex min-h-6 items-center rounded-full border border-line-strong px-2.5 text-small font-bold text-ink-2">
+                {defaults.kind === "container" ? t`Container` : defaults.kind === "place" ? t`Place` : t`Thing`}
+              </span>
+            )}
+          </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
             <span>{appName}</span>
             <code className="text-ink">{item.id}</code>
@@ -256,13 +269,17 @@ function ItemDetail({ item }: { item: LookupResult }) {
           {blocked && (
             <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn bg-warn-soft p-3">
               <p id="blocked-h" className="m-0 font-bold">{t`${appName} has no public web address yet`}</p>
-              <p className="m-0 text-small">
-                {t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › ${appName}, in the field`}{" "}
-                <Link to="/settings/integrations/$app/$tab" params={{ app: item.app, tab: "connection" }} className="text-link underline underline-offset-2">
-                  {t`Public web address`}
-                </Link>
-                .
-              </p>
+              {admin ? (
+                <p className="m-0 text-small">
+                  {t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Set it under Settings › Integrations › ${appName}, in the field`}{" "}
+                  <Link to="/settings/integrations/$app/$tab" params={{ app: item.app, tab: "connection" }} className="text-link underline underline-offset-2">
+                    {t`Public web address`}
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <p className="m-0 text-small">{t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of ${appName}.`}</p>
+              )}
             </div>
           )}
           <PrinterPicker
@@ -293,35 +310,46 @@ function ItemDetail({ item }: { item: LookupResult }) {
             />
           )}
           <div className="flex flex-col gap-1.5">
-            <label className="flex flex-col gap-1.5">
-              <span className="font-bold">{t`Copies`}</span>
+            <span id="copies-l" className="font-bold">{t`Copies`}</span>
+            <div className="flex items-center gap-1.5">
+              <Button className={STEP} aria-label={t`Fewer copies`} isDisabled={copies <= 1} onPress={() => { setCopiesDraft(null); setCopies(clampCopies(copies - 1)); }}>
+                <span aria-hidden="true">−</span>
+              </Button>
               <input
                 type="number"
                 inputMode="numeric"
                 min={1}
                 max={MAX_COPIES}
                 value={copiesDraft ?? copies}
-                className={`${FIELD} code`}
+                aria-labelledby="copies-l"
+                className="h-11 w-20 rounded-r2 border border-line-strong bg-sunken px-2 text-center text-ink code placeholder:text-ink-3 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
                 onFocus={(e) => keepActionsInSight(e.currentTarget)}
-                aria-describedby={copiesHint ? "copies-hint" : undefined}
+                aria-invalid={copiesInvalid || undefined}
+                aria-describedby={copiesInvalid || copiesHint ? "copies-hint" : undefined}
                 onChange={(e) => {
                   const text = e.target.value;
-                  const n = Math.round(Number(text));
-                  if (text.trim() === "" || !Number.isFinite(n) || n < 1) return setCopiesDraft(text); // wait for the next digit
-                  setCopies(Math.min(MAX_COPIES, n));
-                  setCopiesDraft(n > MAX_COPIES ? null : text);
+                  if (!/^\d+$/.test(text.trim()) || Number(text) < 1) return setCopiesDraft(text); // not a number of copies: a draft
+                  setCopies(clampCopies(Number(text)));
+                  setCopiesDraft(Number(text) > MAX_COPIES ? null : text); // above the most: the most is shown
                 }}
                 onBlur={() => setCopiesDraft(null)}
               />
-            </label>
-            {copiesHint && <span id="copies-hint" className={HINT}>{copiesHint}</span>}
+              <Button className={STEP} aria-label={t`More copies`} isDisabled={copies >= MAX_COPIES} onPress={() => { setCopiesDraft(null); setCopies(clampCopies(copies + 1)); }}>
+                <span aria-hidden="true">+</span>
+              </Button>
+            </div>
+            {copiesInvalid ? (
+              <span id="copies-hint" role="alert" className="text-small font-bold text-bad">{t`Enter a whole number from 1 to ${MAX_COPIES}.`}</span>
+            ) : (
+              copiesHint && <span id="copies-hint" className={HINT}>{copiesHint}</span>
+            )}
           </div>
           <div ref={actionsRef} className="flex flex-wrap gap-2">
             {/* A page printer prints through the sheet section; "Print now" is the tape printers' one-label batch. */}
             {!pagePrinter && (
               <Button
                 className={PRIMARY_BUTTON}
-                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked}
+                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked || copiesInvalid}
                 onPress={() =>
                   selected &&
                   print.mutate(
@@ -331,13 +359,13 @@ function ItemDetail({ item }: { item: LookupResult }) {
                   )
                 }
               >
-                {t`Print now`}
+                {defaults ? plural(copies, { one: "Print # label", other: "Print # labels" }) : t`Print now`}
               </Button>
             )}
             <Button
               className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
-              isDisabled={blocked}
+              isDisabled={blocked || copiesInvalid}
               onPress={() => {
                 setAddOutcome(null);
                 cart.add(asItem).then(
@@ -369,9 +397,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
         {pagePrinter && selected && !blocked && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
 
-        {defaults?.kind && !blocked && (
-          <LabelSources kind={defaults.kind} appName={appName} name={title} address={href} code={secondaryOf(item)[0] ?? null} />
-        )}
+        {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} appName={appName} />}
       </div>
     </div>
   );

@@ -158,10 +158,12 @@ describe("content types per app (#346, #493, #503)", () => {
     expect(apps).not.toHaveProperty("canonicalContentType");
   });
 
-  it("a Kept item starts on the three-line QR label (the agreed container label)", () => {
-    expect(defaultContentTypeFor("kept")).toBe("qr_three_lines");
+  it("the client holds no start layout for Kept: the hub's per-kind defaults apply, the constant is gone", () => {
+    expect(apps).not.toHaveProperty("KEPT_CONTENT_TYPE");
+    expect(defaultContentTypeFor("kept")).toBe(defaultContentTypeFor("snipeit"));
     expect(contentTypesFor("kept")).toEqual(LOOKUP_CONTENT_TYPES);
-    expect(contentTypesFor("kept")).toContain("qr_three_lines");
+    expect(apps.usesServerDefaults("kept")).toBe(true);
+    for (const app of ["snipeit", "grocy", "spoolman"] as const) expect(apps.usesServerDefaults(app)).toBe(false);
   });
 
   it("other apps do not offer the spool label", () => {

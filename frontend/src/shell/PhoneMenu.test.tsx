@@ -15,8 +15,7 @@ import { reloadApp } from "./pullToRefresh";
 
 vi.mock("./pullToRefresh", async (importActual) => ({ ...(await importActual<typeof Actual>()), reloadApp: vi.fn() }));
 
-// `kept` is in the list on purpose: the hub still reports the flag, and it must not add a second Kept entry.
-const FEATURES = { sheets: true, calibration: true, asn: true, kept: true };
+const FEATURES = { sheets: true, calibration: true, asn: true };
 // With the sheet open the page behind it is hidden from assistive technology, the trigger included.
 const trigger = () => screen.getByRole("button", { name: "Menu", hidden: true });
 const open = async () => {
