@@ -140,7 +140,7 @@ function DefaultRow({ source, printers, words, never }: { source: IntegrationRul
   return (
     <li className="grid grid-cols-[minmax(0,1fr)] items-center gap-2 rounded-r2 border border-dashed border-line bg-sunken px-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex min-w-0 flex-col gap-1.5">
-        <Sentence text={defaultSummary(source.default, printers, words)} className="break-words font-bold" />
+        <Sentence text={defaultSummary(source.default, printers, words, source)} className="break-words font-bold" />
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <StatusBadge state="idle" label={source.preset ? t`Integration default (preset)` : t`Integration default`} />
           {never ? <StatusBadge state="warn" label={t`Never reached`} /> : null}

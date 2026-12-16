@@ -61,6 +61,8 @@ export interface Words {
   withSheetType(sheetType: string): string;
   withLayout(layout: string): string;
   copies(count: number): string;
+  /** "copies as chosen in Kept": the sender, not the rule, sets the number. */
+  copiesFromSource(source: string): string;
 }
 
 export interface RuleLike {
@@ -90,29 +92,34 @@ export function conditionText(source: IntegrationRules, c: Condition, words: Wor
   return words.condition(words.property(c.property, label), words.op(c.op), valueText(source, c, words));
 }
 
-export function decisionText(d: Decision, printers: readonly PrinterRef[] | null, words: Words): string {
+/** `copiesFrom` is the name of a source that chooses the copies itself (Kept): the sentence says so instead of naming a number. */
+export function decisionText(d: Decision, printers: readonly PrinterRef[] | null, words: Words, copiesFrom?: string): string {
   const head = d.target === "print_now" ? (d.printer ? words.printNow(printers?.find((p) => p.slug === d.printer)?.name ?? d.printer) : words.printNowDefault) : words.inInbox;
   const parts = [head];
   if (d.target === "print_now" && d.sheet_type) parts.push(words.withSheetType(words.sheetType(d.sheet_type)));
   const layout = typeof d.layout?.content_type === "string" ? d.layout.content_type : null;
   if (layout) parts.push(words.withLayout(words.layout(layout)));
-  if (d.copies > 1) parts.push(words.copies(d.copies));
+  if (copiesFrom !== undefined) parts.push(words.copiesFromSource(copiesFrom));
+  else if (d.copies > 1) parts.push(words.copies(d.copies));
   return parts.join(", ");
 }
 
-function outcomeText(outcome: Outcome, printers: readonly PrinterRef[] | null, words: Words): string {
-  return outcome.kind === "skip" ? em(words.skip) : outcome.decisions.map((d) => decisionText(d, printers, words)).join(words.and);
+/** The source's name when it chooses the copies itself (Kept), else `undefined`. */
+export const copiesFromOf = (source: Pick<IntegrationRules, "copies_from_source" | "display_name">): string | undefined => (source.copies_from_source ? source.display_name : undefined);
+
+function outcomeText(outcome: Outcome, printers: readonly PrinterRef[] | null, words: Words, copiesFrom?: string): string {
+  return outcome.kind === "skip" ? em(words.skip) : outcome.decisions.map((d) => decisionText(d, printers, words, copiesFrom)).join(words.and);
 }
 
 /** "Grocy · label type is stock entry and name contains milk → Print now on Office laser, layout 3 lines". */
 export function ruleSummary(rule: RuleLike, source: IntegrationRules, printers: readonly PrinterRef[] | null, words: Words): string {
   const when = rule.conditions.length === 0 ? words.anyLabel : rule.conditions.map((c) => conditionText(source, c, words)).join(words.and);
-  return `${source.display_name} · ${when} → ${outcomeText(rule.outcome, printers, words)}`;
+  return `${source.display_name} · ${when} → ${outcomeText(rule.outcome, printers, words, copiesFromOf(source))}`;
 }
 
 /** "Otherwise → Print in the inbox, layout 2 lines": what happens when no rule fits. */
-export function defaultSummary(decision: Decision, printers: readonly PrinterRef[] | null, words: Words): string {
-  return `${words.otherwise} → ${decisionText(decision, printers, words)}`;
+export function defaultSummary(decision: Decision, printers: readonly PrinterRef[] | null, words: Words, source?: IntegrationRules): string {
+  return `${words.otherwise} → ${decisionText(decision, printers, words, source ? copiesFromOf(source) : undefined)}`;
 }
 
 /** The printers a rule names that are not there or switched off; `null` printers (not loaded yet) say nothing. */

@@ -740,6 +740,10 @@ msgstr "{name} lässt sich mit diesem Layout nicht drucken: {fields} fehlt. Wäh
 msgid "{name} did not answer, or refused the request. Check its address and API key under Settings › Integrations, then try again."
 msgstr "{name} hat nicht geantwortet oder die Anfrage abgelehnt. Prüfe Adresse und API-Schlüssel unter Einstellungen › Integrationen und versuche es dann erneut."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "{name} has no web address yet, so the QR code of this label cannot be printed: a print now on a tape printer would be refused. The picture shows the label without the code."
+msgstr "{name} hat noch keine Webadresse, deshalb lässt sich der QR-Code dieses Etiketts nicht drucken: Ein sofortiger Druck auf einem Bandrucker würde abgelehnt. Das Bild zeigt das Etikett ohne den Code."
+
 #: src/features/calibration/errors.ts
 msgid "{name} has too many decimals."
 msgstr "{name} hat zu viele Nachkommastellen."
@@ -895,6 +899,10 @@ msgstr "{slug} (nicht verfügbar)"
 #: src/features/inbox/ExpiryNotes.tsx
 msgid "{soon, plural, one {# label expires in {warning, plural, one {# day} other {# days}} or less.} other {# labels expire in {warning, plural, one {# day} other {# days}} or less.}}"
 msgstr "{soon, plural, one {# Etikett läuft in {warning, plural, one {# Tag} other {# Tagen}} oder früher ab.} other {# Etiketten laufen in {warning, plural, one {# Tag} other {# Tagen}} oder früher ab.}}"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "{sourceName}'s print dialog sets the number. A rule cannot change it."
+msgstr "Die Zahl legt der Druckdialog von {sourceName} fest. Eine Regel kann sie nicht ändern."
 
 #: src/features/jobs/JobDetail.tsx
 msgid "{tapeMm} mm"
@@ -1078,6 +1086,14 @@ msgstr "1 Herstellervorgabe"
 msgid "1 probable misread."
 msgstr "1 wohl falsch abgelesen."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "1 to 10, as chosen in Kept"
+msgstr "1 bis 10, wie in Kept gewählt"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "1 to 10. {name}'s number wins; a rule cannot change it."
+msgstr "1 bis 10. Die Zahl von {name} gilt; eine Regel kann sie nicht ändern."
+
 #: src/features/sheets/backSide/LoadingPicture.tsx
 msgid "1 Turn"
 msgstr "1 Umdrehen"
@@ -1253,6 +1269,10 @@ msgstr "Ein Typ, den du selbst geändert hast, zeigt „Der Katalog hat eine neu
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "A value is longer than 120 characters."
 msgstr "Ein Wert ist länger als 120 Zeichen."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "A web address is needed"
+msgstr "Eine Webadresse wird gebraucht"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "A webhook key needs at least {MIN_WEBHOOK_KEY} characters."
@@ -1764,6 +1784,10 @@ msgstr "Anordnung"
 #: src/features/integrations/ItemList.tsx
 msgid "As {appName} prints it"
 msgstr "Wie {appName} es druckt"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "As chosen in {sourceName}"
+msgstr "Wie in {sourceName} gewählt"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "As chosen in Kept"
@@ -2367,6 +2391,10 @@ msgstr "Sitzung wird geprüft…"
 msgid "Checking…"
 msgstr "Wird geprüft…"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "choice"
+msgstr "Auswahl"
+
 #: src/features/archive/ImportDialog.tsx
 msgid "Choose a file exported from this or another hub, or paste its contents. Files up to 64 KB."
 msgstr "Wähle eine Datei, die von diesem oder einem anderen Hub exportiert wurde, oder füge ihren Inhalt ein. Dateien bis 64 KB."
@@ -2672,7 +2700,12 @@ msgstr "Verbindung"
 msgid "Connection failed"
 msgstr "Verbindung fehlgeschlagen"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "container"
+msgstr "Behälter"
+
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Container"
 msgstr "Behälter"
 
@@ -2709,14 +2742,32 @@ msgstr "Endlosband"
 msgid "Copied"
 msgstr "Kopiert"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "copies"
+msgstr "Kopien"
+
 #: src/features/inbox/InboxLine.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/shared/CopiesFromSource.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Copies"
 msgstr "Kopien"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Copies are not part of a {sourceName} decision."
+msgstr "Kopien sind nicht Teil einer Entscheidung von {sourceName}."
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "copies as chosen in {source}"
+msgstr "Kopien wie in {source} gewählt"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Copies as sent by {name}"
+msgstr "Kopien, wie {name} sie sendet"
 
 #: src/features/settings/sections.tsx
 msgid "Copies count. An app that would go over this is told the inbox is full."
@@ -2992,6 +3043,10 @@ msgstr "An der Quelle gelöscht"
 msgid "Deletes discarded sheets with their cells for good. Their codes are never given out again; jobs that printed on them stay in the history."
 msgstr "Löscht verworfene Bögen samt ihren Zellen endgültig. Die Codes werden nie wieder vergeben; Aufträge, die auf sie gedruckt haben, bleiben im Verlauf."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Deliveries"
+msgstr "Lieferungen"
+
 #: src/features/archive/TypeForm.tsx
 msgid "Describe what changed."
 msgstr "Beschreibe, was sich geändert hat."
@@ -3227,6 +3282,10 @@ msgstr "Das Rendern der Seite hat zu lange gedauert."
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Drawing the sheet…"
 msgstr "Der Bogen wird gezeichnet …"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Drawn for {tapeMm} mm tape, as the {layout} layout. The same picture as the print dialog."
+msgstr "Gezeichnet für {tapeMm}-mm-Band im Layout „{layout}“. Dasselbe Bild wie im Druckdialog."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawn now from what was stored when the cell was reserved. No image is kept."
@@ -3534,6 +3593,7 @@ msgstr "Einzugsschwankung"
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Fewer copies"
 msgstr "Weniger Exemplare"
 
@@ -4208,6 +4268,10 @@ msgstr "Nur intern"
 msgid "Interrupted by a restart"
 msgstr "Durch Neustart unterbrochen"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Invented data, one per kind. Change any value below."
+msgstr "Erfundene Daten, eine Vorlage je Art. Ändere unten jeden Wert, wie du magst."
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "IPP address"
 msgstr "IPP-Adresse"
@@ -4420,7 +4484,12 @@ msgstr "Schlüssel: {0}"
 msgid "Keys of the extra fields in your Spoolman."
 msgstr "Schlüssel der Zusatzfelder in deinem Spoolman."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "kind"
+msgstr "Art"
+
 #: src/features/archive/TypeLog.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Kind"
 msgstr "Art"
 
@@ -4952,7 +5021,12 @@ msgstr "Hersteller werden geladen …"
 msgid "Loading…"
 msgstr "Wird geladen …"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "location"
+msgstr "Standort"
+
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Location"
 msgstr "Standort"
 
@@ -5168,6 +5242,7 @@ msgstr "Modell"
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "More copies"
 msgstr "Mehr Exemplare"
 
@@ -5224,6 +5299,18 @@ msgstr "Name (optional)"
 #: src/features/settings/PrinterForm.tsx
 msgid "Name and host are required."
 msgstr "Name und Host sind erforderlich."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Name on the label"
+msgstr "Name auf dem Etikett"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "name=value pairs, use “contains”: printer=garage"
+msgstr "Paare name=wert, nimm „enthält“: printer=garage"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "name=value; name=value"
+msgstr "name=wert; name=wert"
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Needs attention"
@@ -6115,6 +6202,10 @@ msgstr "Jetzt an dieser Adresse"
 msgid "Nozzle temperature field"
 msgstr "Feld Düsentemperatur"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "number"
+msgstr "Zahl"
+
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Number of labels"
 msgstr "Anzahl der Etiketten"
@@ -6283,6 +6374,10 @@ msgstr "Nur Zellen, die du von Hand markiert hast, lassen sich zurücksetzen. Vo
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Only changed fields are listed."
 msgstr "Es sind nur geänderte Felder aufgeführt."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Only for the preview. Rules cannot test the name."
+msgstr "Nur für die Vorschau. Regeln können den Namen nicht prüfen."
 
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Only needed when the check is off by more than 0.5 mm. Print it onto a real sheet of labels (the sheet is used up); it is always printed without correction."
@@ -6592,6 +6687,14 @@ msgstr "Papierformat"
 msgid "Paperless ASN"
 msgstr "Paperless-ASN"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "parameters"
+msgstr "Parameter"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Parameters"
+msgstr "Parameter"
+
 #: src/features/settings/webhooklog/words.ts
 msgid "Parked"
 msgstr "Geparkt"
@@ -6692,10 +6795,27 @@ msgstr "Rastermaß quer"
 msgid "Pitch down"
 msgstr "Rastermaß abwärts"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "place"
+msgstr "Stelle"
+
 #: src/features/archive/MarginPlacement.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Place"
 msgstr "Stelle"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "place kind"
+msgstr "Stellenart"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Place kind"
+msgstr "Stellenart"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Places only"
+msgstr "Nur bei Stellen"
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Plain liner"
@@ -6709,6 +6829,10 @@ msgstr "Port"
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"
 msgstr "Lage im Rand"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Power tool, Box"
+msgstr "Elektrowerkzeug, Kiste"
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Preprinted area"
@@ -8279,6 +8403,10 @@ msgstr "Lege zuerst die öffentliche URL fest"
 msgid "Set the URL first; a secret belongs to its URL."
 msgstr "Setze zuerst die URL; ein Geheimnis gehört zu seiner URL."
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Set the web address"
+msgstr "Webadresse eintragen"
+
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
 msgid "Set up"
@@ -8522,6 +8650,10 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Shelf, room (places only)"
+msgstr "Regal, Raum (nur Stellen)"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Short ID"
@@ -8830,6 +8962,10 @@ msgstr "Standard"
 msgid "Start from"
 msgstr "Beginnen von"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Start from a {name} sample"
+msgstr "Mit einer {name}-Vorlage beginnen"
+
 #: src/features/scan/CameraScanner.tsx
 msgid "Starting the camera…"
 msgstr "Kamera wird gestartet …"
@@ -8983,6 +9119,14 @@ msgstr "Systemdesign"
 msgid "Tabs"
 msgstr "Tabs"
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "tags"
+msgstr "Schlagwörter"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Tags"
+msgstr "Schlagwörter"
+
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Take a plain sheet and mark a cross on the side facing up, next to the edge that goes in first."
 msgstr "Nimm ein leeres Blatt und mach auf der Seite, die nach oben zeigt, ein Kreuz neben die Kante, die zuerst hineingeht."
@@ -9093,9 +9237,17 @@ msgstr "Diese Regel testen"
 msgid "Test webhook: answered {0}, nothing printed"
 msgstr "Webhook-Test: Antwort {0}, nichts gedruckt"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Test webhooks"
+msgstr "Webhook-Tests"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Testing…"
 msgstr "Wird getestet…"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "text"
+msgstr "Text"
 
 #: src/features/sheets/cellState.ts
 msgid "text shortened"
@@ -9267,6 +9419,10 @@ msgstr "Der Randstreifen, der auf diesem Drucker übrig bleibt, ist für den Cod
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The base address of {name}, without /api, for example {0}. Internal. Only admins see this address."
 msgstr "Die Basisadresse von {name}, ohne /api, zum Beispiel {0}. Intern. Nur Admins sehen diese Adresse."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The body {name} sends, as JSON. Fields Labelyard does not read are ignored and not stored."
+msgstr "Der Inhalt, den {name} sendet, als JSON. Felder, die Labelyard nicht liest, werden ignoriert und nicht gespeichert."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The body the app sends, as JSON. Secrets in it are not stored."
@@ -9741,6 +9897,10 @@ msgstr "Der Auftrag wurde beim Drucken unterbrochen. Sieh dir den Ausdruck an, b
 msgid "The jobs could not be loaded."
 msgstr "Die Aufträge konnten nicht geladen werden."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "The Kept location, for example Home"
+msgstr "Der Kept-Standort, zum Beispiel Home"
+
 #: src/features/archive/errors.ts
 msgid "The key"
 msgstr "Der Schlüssel"
@@ -9835,6 +9995,10 @@ msgstr "Die Etikettenform muss Rechteck oder Rund sein."
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label takes the next free cell of the fullest started sheet of that type, else a new sheet."
 msgstr "Das Etikett nimmt die nächste freie Zelle des vollsten angefangenen Bogens dieses Typs, sonst einen neuen Bogen."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "The label this decision would print"
+msgstr "Das Etikett, das diese Entscheidung drucken würde"
 
 #: src/features/archive/errors.ts
 msgid "The label width"
@@ -10873,9 +11037,18 @@ msgstr "Diese bleiben im Druck-Eingang und bleiben ausgewählt. Der nächste Bog
 msgid "These types have sheets now: {keys}. Nothing was removed."
 msgstr "Diese Typen haben inzwischen Bögen: {keys}. Nichts wurde entfernt."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "thing"
+msgstr "Ding"
+
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/rules/useRuleWords.ts
 msgid "Thing"
 msgstr "Ding"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Thing, container or place"
+msgstr "Ding, Behälter oder Stelle"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Things go to the QL roll: kind is thing → print now on the roll."
@@ -10966,6 +11139,10 @@ msgstr "Dieser Hub ist freie Software unter der GNU Affero General Public Licens
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This integration does not offer this layout."
 msgstr "Diese Integration bietet dieses Layout nicht an."
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "This is {name}'s sample from Test webhook. Testing it here prints nothing, and nothing was printed when {name} sent it."
+msgstr "Das ist das Beispiel von {name} aus „Webhook testen“. Hier getestet wird nichts gedruckt, und auch beim Senden aus {name} wurde nichts gedruckt."
 
 #: src/features/calibration/errors.ts
 msgid "This is a tape printer. Calibration is only for page printers."
@@ -11501,6 +11678,11 @@ msgstr "Bogen an der langen Kante umdrehen, dann mit der oberen Kante zuerst ein
 msgid "Two labels: one for each side of the box."
 msgstr "Zwei Etiketten: eines für jede Seite der Kiste."
 
+#: src/features/settings/rules/useRuleWords.ts
+msgid "type"
+msgstr "Typ"
+
+#: src/features/settings/rules/useRuleWords.ts
 #: src/features/sheets/SheetsPage.tsx
 msgid "Type"
 msgstr "Typ"
@@ -11641,6 +11823,10 @@ msgstr "Wird aktualisiert…"
 #: src/features/archive/ArchivePage.tsx
 msgid "Usage"
 msgstr "Nutzung"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "Use “contains”"
+msgstr "Nimm „enthält“"
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "Use {roomyCode} instead ({room} free)"
@@ -11972,6 +12158,10 @@ msgstr "Was der Hub geantwortet hat"
 msgid "What the hub read from the call"
 msgstr "Was der Hub aus dem Aufruf gelesen hat"
 
+#: src/features/settings/rules/RuleTester.tsx
+msgid "What the hub read from the delivery"
+msgstr "Was der Hub aus der Lieferung gelesen hat"
+
 #: src/features/printers/wiring.tsx
 msgid "What the hub saw"
 msgstr "Was der Hub gesehen hat"
@@ -12135,6 +12325,10 @@ msgstr "ja"
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Yes"
 msgstr "Ja"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "yes or no"
+msgstr "Ja oder Nein"
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Yes, it is printed"

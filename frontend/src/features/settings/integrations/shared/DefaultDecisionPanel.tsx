@@ -23,6 +23,7 @@ import {
 } from "../../grocyLabel";
 import type { IntegrationRules } from "../../rules/api";
 import { Segmented } from "../../rules/RuleEditor";
+import { CopiesFromSource } from "./CopiesFromSource";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 const ICON_STEP = `press flex size-11 items-center justify-center rounded-r2 border border-line-strong bg-surface text-lg font-bold text-ink data-[disabled]:opacity-40 ${FOCUS}`;
@@ -107,17 +108,7 @@ function DefaultFields({
         ) : null}
         <SelectField label={t`Layout`} value={draft.layout} options={layoutOptions} onChange={(layout) => onChange({ ...draft, layout })} />
         {source.copies_from_source && copiesFromSource ? (
-          <div className="flex flex-col gap-1.5">
-            <span id={`${source.integration}-copies-label`} className={LABEL}>
-              {t`Copies`}
-            </span>
-            <span aria-labelledby={`${source.integration}-copies-label`} aria-describedby={`${source.integration}-copies-hint`} className="flex min-h-11 items-center rounded-r2 border border-line bg-sunken px-3 text-ink-2">
-              {copiesFromSource.value}
-            </span>
-            <p id={`${source.integration}-copies-hint`} className={HINT}>
-              {copiesFromSource.hint}
-            </p>
-          </div>
+          <CopiesFromSource id={source.integration} value={copiesFromSource.value} hint={copiesFromSource.hint} />
         ) : (
           <div role="group" aria-label={t`Copies`} className="flex flex-col gap-1.5">
             <span className={LABEL} aria-hidden="true">

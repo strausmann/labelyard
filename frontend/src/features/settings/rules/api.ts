@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "../../../api/client";
 import type { components } from "../../../api/schema.gen";
+import { toDataUrl } from "../../lookup/api";
 
 type Schemas = components["schemas"];
 export type PrintRules = Schemas["PrintRulesRead"];
@@ -102,3 +103,22 @@ export const usePutDefault = () =>
 
 /** The tester's refusal of an input, as one sentence for the field: the server's own words, never a guess. */
 export const refusalText = (error: unknown): string | null => (error instanceof ApiError && error.status !== 0 ? error.detail : null);
+
+export type TesterLabel = NonNullable<TesterResult["label"]>;
+
+/**
+ * The label the tester answered, drawn by the existing preview route (`POST /api/v1/render/preview`) from the data as the
+ * hub gave it: no item is looked up, nothing is printed or stored. Same answer shape as `usePreviewImage`, so the same
+ * `LabelPreview` shows it.
+ */
+export function useLabelDataPreview(label: TesterLabel | null, contentType: string | null, tapeMm: number, enabled: boolean) {
+  const query = useQuery({
+    queryKey: ["tester-label-preview", contentType, tapeMm, JSON.stringify(label)],
+    queryFn: () => apiFetch<Blob>("/api/v1/render/preview", { method: "POST", as: "blob", json: { content_type: contentType, tape_mm: tapeMm, data: label } }).then(toDataUrl),
+    retry: false,
+    staleTime: 60_000,
+    enabled: enabled && label !== null && contentType !== null,
+    placeholderData: keepPreviousData,
+  });
+  return { url: query.data ?? null, isPending: query.isPending, isError: query.isError, error: query.error, isRefreshing: query.isPlaceholderData };
+}
