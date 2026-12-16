@@ -22,6 +22,7 @@ from app.inbox.events import InboxSummary
 from app.inbox.service import MAX_COPIES
 from app.models.inbox import InboxItem
 from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.label_data import name_and_other
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_batch import BatchResponse
 from app.schemas.print_request import PrintLookupRequest, RawLabelData
@@ -297,7 +298,16 @@ def item_read(
 ) -> InboxItemRead:
     """The one serialiser of a stored line."""
     snapshot = item.snapshot if isinstance(item.snapshot, dict) else None
-    title = _text(snapshot.get("title")) if snapshot is not None else None
+    # What a person reads is the item's name; for Kept the label's line 2 is stored in ``title``.
+    title, other = (
+        name_and_other(
+            item.source_app,
+            _text(snapshot.get("title")),
+            _text(snapshot.get("primary_id")),
+        )
+        if snapshot is not None
+        else (None, None)
+    )
     remaining = _aware(item.expires_at) - (now or datetime.now(UTC))
     return InboxItemRead(
         id=item.id,
@@ -308,9 +318,7 @@ def item_read(
         copies=item.copies,
         title=title,
         snapshot=(
-            InboxSnapshotRead(title=title, primary_id=_text(snapshot.get("primary_id")))
-            if snapshot is not None
-            else None
+            InboxSnapshotRead(title=title, primary_id=other) if snapshot is not None else None
         ),
         image=image,
         snapshot_at=item.snapshot_at,

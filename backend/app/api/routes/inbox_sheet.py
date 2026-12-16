@@ -78,7 +78,7 @@ from app.schemas.inbox import (
     InboxSheetRequest,
     NotPrintableReason,
 )
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.sheet_print import SheetPreview, SheetPrintRequest, SheetPrintResponse
 from app.services import render_slots
 from app.services.errors import AmbiguousLookupError, LookupTooBroadError
@@ -236,7 +236,13 @@ def _item_map(expansion: Expansion, placed: int) -> list[InboxSheetMapEntry]:
                 inbox_item_id=entry.line.id,
                 copy=owner.copy,  # the wire name (alias of ``copy_no``)
                 source_app=entry.line.source_app,
-                title=None if item.data is None else item.data.title,
+                title=(
+                    None
+                    if item.data is None
+                    else name_and_other(
+                        entry.line.source_app, item.data.title, item.data.primary_id
+                    )[0]
+                ),
             )
         )
     return out

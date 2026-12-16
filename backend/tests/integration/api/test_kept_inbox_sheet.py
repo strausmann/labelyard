@@ -10,12 +10,14 @@ sheet draws. A line whose layout is a QR layout prints as text on a sheet type w
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from app.config import get_settings
 from app.sheets import type_service as ts
 
 from tests.helpers.fake_kept import BASE, BOX_CODE, TOKEN
+from tests.integration.api.inbox_support import seed_line
 from tests.integration.api.test_inbox_print_sheet import _code, _factory, _park, _sheet, running
 from tests.integration.api.test_sheet_print_api import G_SMALL
 
@@ -61,3 +63,49 @@ async def test_a_qr_sheet_still_refuses_a_kept_qr_line_without_the_web_address()
     for refused in (previewed, printed):
         assert refused.status_code == 422, refused.text
         assert _code(refused) == "web_address_required"
+
+
+# -- the name of a Kept line (Codex on #545): line 2 of the label is no name --------------------
+
+
+async def _kept_line(name: str, second_line: str) -> Any:
+    """A parked Kept line as the lookup stores it: name in ``primary_id``, line 2 in ``title``."""
+    return await seed_line(
+        second_line,
+        source_app="kept",
+        item_ref=BOX_CODE,
+        extra={"primary_id": name},
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "second_line"),
+    [("Hammer", "In Garage"), ("BOX-022-001", "IKEA SAMLA 22 l")],
+)
+async def test_the_inbox_shows_the_kept_name_not_the_second_line(
+    name: str, second_line: str
+) -> None:
+    async with running() as rig:
+        await _kept_line(name, second_line)
+        listed = await rig.hub.client.get("/api/v1/inbox", headers=rig.reader)
+    (line,) = listed.json()["items"]
+    assert line["title"] == name
+    assert line["snapshot"]["title"] == name
+    assert line["snapshot"]["primary_id"] == second_line
+
+
+async def test_another_app_keeps_its_title() -> None:
+    async with running() as rig:
+        await _park("Milk")
+        listed = await rig.hub.client.get("/api/v1/inbox", headers=rig.reader)
+    (line,) = listed.json()["items"]
+    assert line["title"] == "Milk"
+
+
+async def test_the_sheet_item_map_names_the_kept_item() -> None:
+    async with running() as rig:
+        line = await _kept_line("Hammer", "In Garage")
+        code = await _text_sheet()
+        previewed = await rig.preview([(line, 1)], code)
+    assert previewed.status_code == 200, previewed.text
+    assert [e["title"] for e in previewed.json()["item_map"]] == ["Hammer"]
