@@ -469,7 +469,7 @@ export interface paths {
         put?: never;
         /**
          * Check inbox lines against a printer's medium
-         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`. This is a pre-flight from the cached tape width: a printer that is offline now, a die-cut roll or a label too long for the tape passes the check and is refused at print time.
+         * @description One verdict per line, in request order, from the stored snapshot: no lookup runs. A failing line does not fail the request: its result carries `error_code` (`qr_payload_too_long`, `content_type_data_mismatch`, `unsupported_tape`, `render_failed`, `image_lines_not_printable`, `inbox_item_not_found`, `web_address_required`: a Kept line whose layout draws a code while no web address is set) and, where it helps, `error_detail` (counts and field names, never label data). The checks are the cart check's, including the spool fallback a print applies. The versions are accepted and not compared. Scope `read`. This is a pre-flight from the cached tape width: a printer that is offline now, a die-cut roll or a label too long for the tape passes the check and is refused at print time.
          */
         post: operations["check_lines_api_v1_inbox_check_post"];
         delete?: never;
@@ -11330,7 +11330,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `sheet_type_required`, `image_line_not_previewable`, an invalid layout, data missing for the layout or a code too long for the tape */
+            /** @description `sheet_type_required`, `image_line_not_previewable`, an invalid layout, data missing for the layout, a code too long for the tape or `web_address_required` (a Kept line whose layout draws a code while no web address is set) */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -71,12 +71,12 @@ async def _page_printer(slug: str = "page-prev") -> Printer:
     return printer
 
 
-async def _sheet_type(key: str = "acme-t1") -> str:
+async def _sheet_type(key: str = "acme-t1", *, allow_qr: bool | None = None) -> str:
     import app.db.engine as engine_module
 
     async with engine_module.async_session() as s:
         await ts.create_type(
-            s, ts.TypeFields(key, "AT1", "Acme", ["T-1"], None, None), G48, actor="t"
+            s, ts.TypeFields(key, "AT1", "Acme", ["T-1"], None, allow_qr), G48, actor="t"
         )
     return key
 
@@ -599,3 +599,203 @@ async def test_check_takes_the_same_choice(hub: Hub) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json()["results"][0]["error_code"] == "unsupported_tape"
+
+
+# --- a parked Kept line holds no code (spec 8.3): check and preview build it from the address ---
+
+KEPT_REF = "VX2VQF"
+KEPT_WEB = "https://kept.example.invalid"
+KEPT_THING = {
+    "title": "Spray adhesive for 3D print beds 400 ml",
+    "primary_id": "In Office",
+    "secondary": "Kept VX2VQF",
+}
+
+
+async def _kept_line(**kw: Any) -> Any:
+    """A Kept line as the webhook parks it: the snapshot has no QR payload."""
+    return await seed_line(
+        source_app="kept",
+        item_ref=KEPT_REF,
+        extra=KEPT_THING,
+        layout={"kind": "content_type", "content_type": "qr_three_lines"},
+        **kw,
+    )
+
+
+async def _set_kept_web_address(hub: Hub, value: str) -> None:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        await hub.app.state.settings_store.set_many(s, {"integrations.kept.web_url": value})
+
+
+async def test_check_of_a_parked_kept_line_builds_the_code_from_the_web_address(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    assert response.status_code == 200, response.text
+    (result,) = response.json()["results"]
+    assert result["ok"] is True, result  # not "no data for this layout": the code is rebuilt
+
+
+async def test_preview_of_a_parked_kept_line_draws_the_code_of_the_current_address(
+    hub: Hub,
+) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    item_id = await _kept_line()
+    headers = await hub.make_key("print")
+
+    response = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+
+    assert response.status_code == 200, response.text
+    assert decode_qr(response.content) == [f"{KEPT_WEB}/l/{KEPT_REF}"]
+
+
+async def test_check_of_a_parked_kept_line_without_a_web_address_says_so(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, "")
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    (result,) = response.json()["results"]
+    assert result["ok"] is False
+    assert result["error_code"] == "web_address_required", result
+
+
+async def test_preview_of_a_parked_kept_line_without_a_web_address_is_422(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, "")
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["error_code"] == "web_address_required", response.text
+
+
+async def test_a_text_layout_of_a_parked_kept_line_needs_no_web_address(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, "")
+    item_id = await seed_line(
+        source_app="kept",
+        item_ref=KEPT_REF,
+        extra=KEPT_THING,
+        layout={"kind": "content_type", "content_type": "text_two_lines"},
+    )
+    headers = await hub.make_key("read")
+
+    checked = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+    drawn = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+
+    assert checked.json()["results"][0]["ok"] is True, checked.text
+    assert drawn.status_code == 200, drawn.text
+
+
+async def test_a_stored_code_of_a_kept_line_is_kept_and_needs_no_address(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, "")
+    item_id = await seed_line(
+        source_app="kept",
+        item_ref=KEPT_REF,
+        extra={**KEPT_THING, "qr_payload": STORED_QR},
+        layout={"kind": "content_type", "content_type": "qr_three_lines"},
+    )
+    headers = await hub.make_key("print")
+
+    drawn = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+
+    assert drawn.status_code == 200, drawn.text
+    assert decode_qr(drawn.content) == [STORED_QR]
+
+
+async def test_a_line_of_another_app_without_a_code_still_has_no_data(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    item_id = await seed_line(
+        source_app="manual",
+        item_ref=KEPT_REF,
+        extra=KEPT_THING,
+        layout={"kind": "content_type", "content_type": "qr_three_lines"},
+    )
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    assert response.json()["results"][0]["error_code"] == "content_type_data_mismatch"
+
+
+async def test_the_web_address_is_read_from_the_apps_settings_not_a_module_global(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.integrations import links
+
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    monkeypatch.setattr(links, "_bound", None)  # the module-level binding is not consulted
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    assert response.json()["results"][0]["ok"] is True, response.text
+
+
+async def _sheet_check_and_preview(hub: Hub, sheet_type: str) -> tuple[Any, Any]:
+    await _page_printer()
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+    body = {"printer_key": "page-prev", "sheet_type": sheet_type}
+    checked = await _check(hub, headers, items=[{"id": str(item_id), "version": 1}], **body)
+    drawn = await _preview(hub, headers, item_id=str(item_id), **body)
+    return checked, drawn
+
+
+async def test_a_sheet_without_qr_draws_a_parked_kept_line_as_text_without_an_address(
+    hub: Hub,
+) -> None:
+    await _set_kept_web_address(hub, "")
+    sheet_type = await _sheet_type("acme-noqr", allow_qr=False)
+
+    checked, drawn = await _sheet_check_and_preview(hub, sheet_type)
+
+    assert checked.json()["results"][0]["ok"] is True, checked.text
+    assert drawn.status_code == 200, drawn.text
+
+
+async def test_a_sheet_with_qr_needs_the_address_for_a_parked_kept_line(hub: Hub) -> None:
+    await _set_kept_web_address(hub, "")
+    sheet_type = await _sheet_type("acme-qr", allow_qr=True)
+
+    checked, drawn = await _sheet_check_and_preview(hub, sheet_type)
+
+    assert checked.json()["results"][0]["error_code"] == "web_address_required", checked.text
+    assert drawn.status_code == 422, drawn.text
+
+
+async def test_a_sheet_with_qr_checks_a_parked_kept_line_with_an_address(hub: Hub) -> None:
+    await _set_kept_web_address(hub, KEPT_WEB)
+    sheet_type = await _sheet_type("acme-qr2", allow_qr=True)
+
+    checked, drawn = await _sheet_check_and_preview(hub, sheet_type)
+
+    assert checked.json()["results"][0]["ok"] is True, checked.text
+    assert drawn.status_code == 200, drawn.text

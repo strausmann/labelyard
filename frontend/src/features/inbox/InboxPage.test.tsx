@@ -441,6 +441,29 @@ describe("InboxPage previews and checks", () => {
     expect(JSON.stringify(body)).not.toMatch(/payload|snapshot/);
   });
 
+  it("a line whose app has no web address says so in words, not the server's English sentence", async () => {
+    server([oat()], {
+      "POST /api/v1/inbox/check": {
+        results: [{ item_id: oat().id, ok: false, error_code: "web_address_required", error_message: "English sentence from the server." }],
+      },
+    });
+    await renderApp({ path: "/inbox" });
+    const row = (await screen.findByRole("link", { name: "Oat milk" })).closest("li")!;
+    expect(await within(row).findByText("Its QR code needs the public web address of the app. Set it under Settings › Integrations.")).toBeVisible();
+    expect(screen.queryByText(/English sentence/)).toBeNull();
+  });
+
+  it("the web address flag reads in German too", async () => {
+    server([oat()], {
+      "POST /api/v1/inbox/check": {
+        results: [{ item_id: oat().id, ok: false, error_code: "web_address_required", error_message: "English sentence from the server." }],
+      },
+    });
+    await renderApp({ path: "/inbox", language: "de" });
+    const row = (await screen.findByRole("link", { name: "Oat milk" })).closest("li")!;
+    expect(await within(row).findByText("Der QR-Code braucht die öffentliche Webadresse der App. Trage sie unter Einstellungen › Integrationen ein.")).toBeVisible();
+  });
+
   it("a failed check shows no flags and says the print still checks", async () => {
     server([oat()], { "POST /api/v1/inbox/check": respond(429, apiErrorBody("rate_limit_exceeded", "Slow down.")) });
     await renderApp({ path: "/inbox" });

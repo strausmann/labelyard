@@ -95,6 +95,8 @@ function useFlagText(): (result: InboxCheckResult) => string {
       }
       case "content_type_data_mismatch":
         return t`This item has no data for this layout.`;
+      case "web_address_required":
+        return t`Its QR code needs the public web address of the app. Set it under Settings › Integrations.`;
       case "unsupported_tape": {
         // #346: a DK width only the spool label has; the other layouts follow with #258.
         const tapeMm = Number(result.error_detail?.tape_mm);
