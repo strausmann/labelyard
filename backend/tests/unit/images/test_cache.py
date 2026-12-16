@@ -490,6 +490,76 @@ async def test_a_failure_under_an_old_configuration_does_not_close_the_window_fo
 
 
 @pytest.mark.asyncio
+async def test_a_success_under_an_old_configuration_does_not_close_the_window_of_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = FakeImagePlugin(base_key="old")
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    release = asyncio.Event()
+    fetches: list[str] = []
+
+    async def fetch(target: ImageTarget, path: str, **_k: Any) -> FetchedImage:
+        fetches.append(target.base_key)
+        if target.base_key == "old":
+            await release.wait()
+            return fetched()
+        raise ImageUpstreamUnreachable
+
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    old = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    plugin.base_key = "new"
+    await service.purge("fakeapp")
+    with pytest.raises(ImageUpstreamFailed):  # the new address is down: its window opens
+        await service.image("fakeapp", "2", "thumb")
+    release.set()
+    assert (await old).data  # the old request succeeds late
+    with pytest.raises(ImageUpstreamFailed):  # the window of the new address is still open ...
+        await service.image("fakeapp", "3", "thumb")
+    assert fetches == ["old", "new"]  # ... so it was answered at once, without a fetch
+
+
+def _touch_spy(cache: ImageCache, monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    touched: list[tuple[Any, ...]] = []
+    real = cache.touch
+
+    def spy(*args: Any) -> None:
+        touched.append(args)
+        real(*args)
+
+    monkeypatch.setattr(cache, "touch", spy)
+    return touched
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("switch", "touches"), [(False, 1), (True, 0)])
+async def test_a_304_touches_the_copy_only_under_the_current_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, switch: bool, touches: int
+) -> None:
+    plugin = FakeImagePlugin(base_key="old")
+    service, cache, clock = make_service(tmp_path, plugin)
+    fetch = FetchRecorder()
+    monkeypatch.setattr(service_module, "fetch_image", fetch)
+    await service.image("fakeapp", "1", "thumb")  # a copy under "old"
+    clock.advance(REVALIDATE_AFTER_S + 1)
+    touched = _touch_spy(cache, monkeypatch)
+    release = asyncio.Event()
+
+    async def slow_304(*_a: Any, **_k: Any) -> NotModified:
+        await release.wait()
+        return NotModified()
+
+    monkeypatch.setattr(service_module, "fetch_image", slow_304)
+    pending = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    if switch:
+        plugin.base_key = "new"
+    release.set()
+    assert (await pending).data  # the copy is served either way
+    assert len(touched) == touches
+
+
+@pytest.mark.asyncio
 async def test_a_picture_fetched_under_an_old_configuration_is_served_but_not_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
