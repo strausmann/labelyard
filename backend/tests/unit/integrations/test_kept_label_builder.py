@@ -272,22 +272,72 @@ def test_properties_table() -> None:
         "tags": "tools",
         "copies": 1,
         "location": "Home",
+        "params": "",
     }
-    assert "params" not in props
     assert "place_kind" not in props
 
 
-def test_properties_with_params_tags_and_place_kind() -> None:
+def test_params_and_tags_are_empty_text_when_there_are_none() -> None:
+    bare = properties_of(payload_of(params={}, details={}))
+    assert bare["params"] == ""  # spec 8.1: is_not_set matches, contains does not
+    assert bare["tags"] == ""
+    full = properties_of(payload_of(params={"printer": "garage", "size": "s"}))
+    assert full["params"] == "printer=garage; size=s"
+
+
+def test_empty_type_place_kind_and_location_are_not_properties() -> None:
     props = properties_of(
-        payload_of(
-            kind="place",
-            copies=3,
-            params={"printer": "garage", "size": "s"},
-            details={"place_kind": "shelf", "tags": ["a", "b"]},
-        )
+        payload_of(details={"type": "", "place_kind": " "}, location={"name": ""})
     )
-    assert props["params"] == "printer=garage; size=s"
+    for name in ("type", "place_kind", "location"):
+        assert name not in props
+
+
+def test_properties_with_place_kind_and_tags() -> None:
+    props = properties_of(
+        payload_of(kind="place", copies=3, details={"place_kind": "shelf", "tags": ["a", "b"]})
+    )
     assert props["tags"] == "a, b"
     assert props["place_kind"] == "shelf"
     assert props["copies"] == 3
     assert "type" not in props
+
+
+# -- a thing outside any place ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["thing", "container"])
+def test_a_loose_item_prints_with_two_lines(kind: str) -> None:
+    """Kept sends ``["Home", "Unplaced"]`` for an item in no place (payload.test.ts:212)."""
+    payload = payload_of(kind=kind, path=["Home", "Unplaced"], details={})
+    assert place_path_of(payload.path, payload.kind) == []
+    _raw, lines = label_from_payload(payload, store=WEB_SETTINGS)
+    assert lines[1] == "" and "Unplaced" not in " ".join(lines)
+    defaults = label_defaults_for(None, payload.kind, lines)
+    assert defaults.content_type == "qr_two_lines"
+
+
+def test_only_a_final_unplaced_step_of_a_thing_goes() -> None:
+    assert place_path_of(["Home", "Unplaced", "Box"], "thing") == ["Unplaced", "Box"]
+    assert place_path_of(["Home", "Unplaced"], "place") == ["Unplaced"]
+    assert place_path_of(["Home", "Unplaced"]) == ["Unplaced"]
+
+
+# -- a long QR address --------------------------------------------------------------------
+
+
+def test_a_qr_payload_over_the_limit_is_dropped() -> None:
+    lines = ("Name", "Second", "Kept 3FH-T9Z")
+    assert build_kept_label("thing", lines, qr_payload="https://x/" + "a" * 600).qr_payload is None
+    assert build_kept_label("thing", lines, qr_payload="https://x/" + "a" * 100).qr_payload
+
+
+async def test_a_long_kept_address_does_not_make_the_lookup_raise(
+    kept: FakeKept, store: SettingsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "app.integrations.kept.plugin._link", lambda *_a, **_k: "https://x/" + "a" * 600
+    )
+    label = await plugin(store).lookup(DRILL_CODE)
+    assert label.qr_payload is None
+    assert label.primary_id == "Cordless Drill"

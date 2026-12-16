@@ -11,7 +11,7 @@ serves the lookup, the print dialog and the webhook.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
 
 from app.integrations.kept.lines import (
     Kind,
@@ -25,13 +25,26 @@ from app.integrations.kept.lines import (
 from app.integrations.links import SettingsLike, stored_code_link
 from app.schemas.kept_label import KeptLabelPayload
 from app.schemas.label_data import LabelDefaults, LabelSource
-from app.schemas.print_request import RawLabelData
+from app.schemas.print_request import QR_PAYLOAD_MAX, RawLabelData
 from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
 
+#: The step Kept writes for a thing outside any place: ``pathOf`` names the Unplaced area with
+#: this literal (kept apps/server/src/tools/output.ts:25, ``stepName``); payload.test.ts:212-213
+#: shows a loose thing's path as ``['Home', 'Unplaced']``. That is the only signal the payload
+#: carries (no flag), so the step is recognised by this exact text.
+UNPLACED_STEP: Final = "Unplaced"
 
-def place_path_of(path: Sequence[str]) -> list[str]:
-    """The place steps of a payload path: its first element is the location's name and goes."""
-    return list(path[1:])
+
+def place_path_of(path: Sequence[str], kind: Kind | None = None) -> list[str]:
+    """The place steps of a payload path: its first element is the location's name and goes.
+
+    For a thing or container a final ``Unplaced`` step goes too: the item is in no place, so its
+    label has no "In ..." line and prints with two lines (spec 8.2).
+    """
+    steps = list(path[1:])
+    if kind in ("thing", "container") and steps and steps[-1] == UNPLACED_STEP:
+        steps.pop()
+    return steps
 
 
 def kept_lines(
@@ -55,7 +68,13 @@ def kept_lines(
 def build_kept_label(
     kind: Kind, lines: tuple[str, str, str], *, qr_payload: str | None
 ) -> RawLabelData:
-    """The label fields of ``lines`` plus the QR payload: the one place both feeders build them."""
+    """The label fields of ``lines`` plus the QR payload: the one place both feeders build them.
+
+    A QR payload longer than the label data accepts (:data:`QR_PAYLOAD_MAX`) is dropped: such a
+    code could not be printed anyway, and the lookup must not raise because of a long address.
+    """
+    if qr_payload is not None and len(qr_payload) > QR_PAYLOAD_MAX:
+        qr_payload = None
     return RawLabelData(**line_map(kind).apply(lines), qr_payload=qr_payload)
 
 
@@ -100,7 +119,7 @@ def label_from_payload(
         name=payload.name,
         brand=payload.details.brand,
         model=payload.details.model,
-        place_path=place_path_of(payload.path),
+        place_path=place_path_of(payload.path, payload.kind),
         code=payload.short_code,
     )
     qr = stored_code_link("kept", payload.short_code, store)
@@ -108,15 +127,25 @@ def label_from_payload(
 
 
 def properties_of(payload: KeptLabelPayload) -> dict[str, Any]:
-    """The rule properties of a delivery (spec 8.5); a missing one is left out, never empty."""
+    """The rule properties of a delivery (spec 8.5).
+
+    ``kind`` and ``copies`` are always there. ``type``, ``place_kind`` and ``location`` are
+    left out when the payload has none (empty text counts as none): a missing property never
+    matches. ``tags`` and ``params`` are always present, as joined text that is ``""`` when
+    there are none, so "is not set" matches an untagged item or a delivery without params
+    (spec 8.1) and ``contains`` does not.
+    """
     details = payload.details
-    found: dict[str, Any] = {
-        "kind": payload.kind,
+    location = payload.location.name if payload.location else None
+    optional = {
         "type": details.type,
         "place_kind": details.place_kind,
-        "location": payload.location.name if payload.location else None,
-        "tags": ", ".join(details.tags) or None,
-        "copies": payload.copies,
-        "params": "; ".join(f"{n}={v}" for n, v in payload.params.items()) or None,
+        "location": location,
     }
-    return {name: value for name, value in found.items() if value is not None}
+    return {
+        "kind": payload.kind,
+        **{name: value for name, value in optional.items() if value},
+        "tags": ", ".join(details.tags),
+        "copies": payload.copies,
+        "params": "; ".join(f"{n}={v}" for n, v in payload.params.items()),
+    }

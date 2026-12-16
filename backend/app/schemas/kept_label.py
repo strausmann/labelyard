@@ -22,10 +22,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
+    StrictInt,
     field_validator,
 )
 
-from app.integrations.kept.codes import fold_short_code
 from app.sheets.text import sanitise_text
 
 NAME_MAX: Final = 512
@@ -35,6 +36,7 @@ TEXT_MAX: Final = 200
 TAGS_MAX: Final = 20
 TAG_MAX: Final = 100
 PARAMS_MAX: Final = 20
+#: Kept's own bound on a param name (apps/server/src/label-webhook/config.ts:161, "at most 64").
 PARAM_NAME_MAX: Final = 64
 PARAM_VALUE_MAX: Final = 200
 #: What Kept can send (its print dialog); a delivery asks for at most this many copies.
@@ -92,14 +94,19 @@ class KeptLabelPayload(BaseModel):
     name: str = Field(description="The item's name; the large first line of the label")
     path: list[Step] = Field(default_factory=list, max_length=PATH_STEPS_MAX)
     location: KeptLabelLocation | None = None
-    copies: int = Field(default=1, ge=1, le=COPIES_SENT_MAX)
+    copies: StrictInt = Field(default=1, ge=1, le=COPIES_SENT_MAX)
     details: KeptLabelDetails = Field(default_factory=KeptLabelDetails)
     params: dict[str, str] = Field(default_factory=dict)
-    test: bool = False
+    test: StrictBool = False
 
     @field_validator("short_code")
     @classmethod
     def _fold_code(cls, value: str) -> str:
+        # Imported here: app.integrations.kept.label imports this module, and importing the
+        # app.integrations package (plugin discovery) from the top of this one made the Kept
+        # plugin fail to load when this module was imported first.
+        from app.integrations.kept.codes import fold_short_code
+
         folded = fold_short_code(value)
         if folded is None:
             raise ValueError("not a short code")

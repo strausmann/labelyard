@@ -9,6 +9,8 @@ Every host, name and code is invented.
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -132,3 +134,34 @@ def test_short_code_folds_hyphen_and_case_or_refuses(given: str, folded: str) ->
 def test_short_code_that_does_not_fold_is_refused(bad: str) -> None:
     with pytest.raises(ValidationError):
         KeptLabelPayload.model_validate(body(short_code=bad))
+
+
+def test_test_and_copies_are_strict_types() -> None:
+    bad_flags: tuple[object, ...] = ("yes", 1, "true", None)
+    for bad in bad_flags:
+        with pytest.raises(ValidationError):
+            KeptLabelPayload.model_validate(body(test=bad))
+    bad_copies: tuple[object, ...] = (True, 1.0, "1")
+    for bad in bad_copies:
+        with pytest.raises(ValidationError):
+            KeptLabelPayload.model_validate(body(copies=bad))
+    assert KeptLabelPayload.model_validate(body(test=False)).test is False
+
+
+def test_importing_the_schema_first_keeps_the_kept_plugin_registered() -> None:
+    """A fresh interpreter imports the schema first; the Kept plugin must still load."""
+    code = (
+        "import app.schemas.kept_label;"
+        "from app.integrations import registry;"
+        "print('kept' in registry.IntegrationRegistry.names())"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=Path(__file__).resolve().parents[3],
+        timeout=60,
+    )
+    assert "Failed to load entry-point" not in result.stderr + result.stdout
+    assert result.stdout.strip().splitlines()[-1] == "True", result.stderr
