@@ -18,7 +18,7 @@ import pytest
 from app.printer_backends.exceptions import UnsupportedTapeError
 from app.printer_backends.snmp_helper import PreflightStatus
 from app.schemas.content_type import ContentType
-from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.schemas.label_layout import LabelOrientation, LayoutDefault, QlLayoutPreset
 from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData
 from app.services.layout_engine import LayoutEngine
 from app.services.print_service import PrintService
@@ -40,6 +40,7 @@ def _service(tape_mm: int) -> tuple[PrintService, MagicMock, MagicMock, MagicMoc
     store = MagicMock()
     store.save_queued = AsyncMock()
     store.set_queued_payload = AsyncMock(return_value=True)
+    store.mark_failed_code = AsyncMock(return_value=True)
     engine = MagicMock(wraps=LayoutEngine())
     svc = PrintService(
         printer_id=_PRINTER_ID,
@@ -101,8 +102,8 @@ async def test_options_non_default_preset_reach_the_layout() -> None:
 
 
 @pytest.mark.asyncio
-async def test_options_survive_a_restart_recovery() -> None:
-    """The queued row stores them, so a retry or a recovery can replay the same layout."""
+async def test_the_queued_row_and_the_completed_payload_carry_the_options() -> None:
+    """The queued row stores them, so a retry can replay the same layout."""
     svc, _queue, store, _engine = _service(62)
     await svc.accept_deferred_job(
         _RAW,
@@ -121,6 +122,10 @@ async def test_options_survive_a_restart_recovery() -> None:
     svc2, _q2, store2, _e2 = _service(62)
     await _run(svc2, None)
     assert "deferred_options" not in store2.save_queued.await_args.args[0].payload
+    # a no-op wish (neither field set) stores nothing either
+    svc3, _q3, store3, _e3 = _service(62)
+    await _run(svc3, PrintOptions())
+    assert "deferred_options" not in store3.save_queued.await_args.args[0].payload
 
 
 @pytest.mark.asyncio
@@ -144,6 +149,41 @@ async def test_explicit_api_request_across_on_pt_still_raises() -> None:
         await svc.submit_print_job(request)
 
 
+@pytest.mark.asyncio
+async def test_options_none_still_uses_the_stored_printer_default() -> None:
+    svc, _queue, store, _engine = _service(62)
+    svc.set_layout_defaults({62: LayoutDefault(orientation=LabelOrientation.ALONG)})
+    await _run(svc, None)
+    assert _completed(store)["options"]["orientation"] == "along"
+
+
+@pytest.mark.asyncio
+async def test_requested_options_beat_the_stored_default() -> None:
+    svc, _queue, store, _engine = _service(62)
+    svc.set_layout_defaults({62: LayoutDefault(orientation=LabelOrientation.ALONG)})
+    await _run(svc, PrintOptions(orientation=LabelOrientation.ACROSS))
+    assert _completed(store)["options"]["orientation"] == "across"
+
+
+@pytest.mark.asyncio
+async def test_options_none_with_a_stored_across_default_on_pt_still_fails() -> None:
+    """No wish of ours, so nothing falls back: today's ``unsupported_tape`` stays."""
+    svc, queue, store, _engine = _service(24)
+    svc.set_layout_defaults({24: LayoutDefault(orientation=LabelOrientation.ACROSS)})
+    await _run(svc, None)
+    assert store.mark_failed_code.await_args.args[1] == "unsupported_tape"
+    queue.submit_with_id.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_requested_across_with_a_stored_across_default_on_pt_does_not_fail() -> None:
+    svc, queue, store, _engine = _service(24)
+    svc.set_layout_defaults({24: LayoutDefault(orientation=LabelOrientation.ACROSS)})
+    await _run(svc, PrintOptions(orientation=LabelOrientation.ACROSS))
+    store.mark_failed_code.assert_not_called()
+    assert queue.submit_with_id.await_args.kwargs["orientation"] == "along"
+
+
 def test_a_retry_replays_the_stored_layout_wish() -> None:
     from app.api.routes.jobs import _stored_layout_options
 
@@ -153,3 +193,7 @@ def test_a_retry_replays_the_stored_layout_wish() -> None:
     assert got == PrintOptions(orientation=LabelOrientation.ALONG)
     assert _stored_layout_options({}) is None
     assert _stored_layout_options({"deferred_options": {"orientation": "sideways"}}) is None
+    # each key on its own: a tampered orientation does not cost a valid preset
+    assert _stored_layout_options(
+        {"deferred_options": {"orientation": "sideways", "layout_preset": "standard"}}
+    ) == PrintOptions(layout_preset=QlLayoutPreset.STANDARD)

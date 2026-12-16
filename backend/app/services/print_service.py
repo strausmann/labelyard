@@ -112,16 +112,6 @@ _DEFERRED_FAILURE_MESSAGES: dict[str, str] = {
 }
 
 
-def _layout_wish(options: PrintOptions | None) -> dict[str, str | None] | None:
-    """The part of the print options a deferred job stores (``deferred_options``)."""
-    if options is None:
-        return None
-    return {
-        "orientation": str(options.orientation) if options.orientation else None,
-        "layout_preset": str(options.layout_preset) if options.layout_preset else None,
-    }
-
-
 _DEFERRED_FAILURE_FALLBACK = "The label could not be printed."
 
 RollColour = Callable[[UUID, int | None, str | None], Awaitable[str | None]]
@@ -129,6 +119,18 @@ RollColour = Callable[[UUID, int | None, str | None], Awaitable[str | None]]
 
 DEFERRED_STOP_BUDGET_S = 2.0
 """#281 review N1: the most a stop or detach waits to end its interrupted deferred jobs."""
+
+
+def _layout_wish(options: PrintOptions | None) -> dict[str, str | None] | None:
+    """The part of the print options a deferred job stores (``deferred_options``).
+
+    ``None`` when nothing is wished (no options, or neither an orientation nor a preset)."""
+    if options is None or (options.orientation is None and options.layout_preset is None):
+        return None
+    return {
+        "orientation": str(options.orientation) if options.orientation else None,
+        "layout_preset": str(options.layout_preset) if options.layout_preset else None,
+    }
 
 
 class PrintService:
@@ -650,9 +652,11 @@ class PrintService:
             try:
                 orientation, preset = self._resolve_layout(tape_mm, options)
             except UnsupportedTapeError:
-                # The deferred path never fails a job over a layout wish the tape cannot do.
-                options = options.model_copy(update={"orientation": None})
-                orientation, preset = self._resolve_layout(tape_mm, options)
+                if options.orientation is None:
+                    raise  # no wish of ours: a stored default the tape cannot do fails as before
+                # The deferred path never fails a job over a layout wish the tape cannot do:
+                # the tape default applies (the stored printer default is ignored too).
+                orientation, preset = resolve_layout(tape_mm, None, options.layout_preset, None)
             options = options.model_copy(
                 update={
                     "orientation": orientation,

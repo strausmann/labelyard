@@ -61,3 +61,48 @@ async def test_a_deferred_retry_prints_the_web_address_set_after_the_first_try(h
         assert retry.status_code == 201, retry.text
         done = await _ends(retry.json()["id"], "done")
     assert done.payload["label_data"]["qr_payload"] == f"{_WEB}/product/12"
+
+
+async def _retry_with_stored_wish(
+    hub: Hub, wish: dict[str, object]
+) -> tuple[int, dict[str, object]]:
+    import app.db.engine as eng
+
+    original = hub.backend.preflight_check
+    hub.slow_preflight(0.0, error=PrinterOfflineError("offline"))
+    async with hub.running({}) as (client, _app):
+        r = await _post(client)
+        assert r.status_code == 202, r.text
+        failed_id = r.json()["job_id"]
+        await _ends(failed_id, "failed")
+        async with eng.async_session() as s:
+            row = await s.get(DbJob, UUID(failed_id))
+            assert row is not None
+            row.payload = {**row.payload, "deferred_options": wish}
+            flag_modified(row, "payload")
+            await s.commit()
+        hub.backend.preflight_check = original  # type: ignore[method-assign]
+        retry = await client.post(
+            f"/api/v1/jobs/{failed_id}/retry", headers={"X-Label-Hub-Key": PRINT_KEY}
+        )
+        if retry.status_code != 201:
+            return retry.status_code, {}
+        done = await _ends(retry.json()["id"], "done")
+    return retry.status_code, dict(done.payload)
+
+
+async def test_a_deferred_retry_replays_the_stored_layout_wish(hub: Hub) -> None:
+    status, payload = await _retry_with_stored_wish(
+        hub, {"orientation": "along", "layout_preset": None}
+    )
+    assert status == 201
+    assert payload["deferred_options"] == {"orientation": "along", "layout_preset": None}
+    assert payload["options"]["orientation"] == "along"  # type: ignore[index]
+
+
+async def test_a_tampered_layout_wish_is_dropped_on_retry_without_a_500(hub: Hub) -> None:
+    status, payload = await _retry_with_stored_wish(
+        hub, {"orientation": "sideways", "layout_preset": 7}
+    )
+    assert status == 201
+    assert "deferred_options" not in payload

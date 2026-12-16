@@ -656,16 +656,22 @@ def _is_unfinished_deferred(payload: dict[str, Any]) -> bool:
 
 
 def _stored_layout_options(payload: dict[str, Any]) -> PrintOptions | None:
-    """The layout wish a deferred job was accepted with (``deferred_options``), if any."""
+    """The layout wish a deferred job was accepted with (``deferred_options``), if any.
+
+    Each key is validated on its own: a tampered orientation does not cost a valid preset."""
     stored = payload.get("deferred_options")
     if not isinstance(stored, dict):
         return None
-    try:
-        return PrintOptions.model_validate(
-            {k: stored.get(k) for k in ("orientation", "layout_preset")}
-        )
-    except ValidationError:
+    wish: dict[str, Any] = {}
+    for key in ("orientation", "layout_preset"):
+        try:
+            PrintOptions.model_validate({key: stored.get(key)})
+        except ValidationError:
+            continue
+        wish[key] = stored.get(key)
+    if all(v is None for v in wish.values()):
         return None
+    return PrintOptions.model_validate(wish)
 
 
 async def _retry_deferred_job(
