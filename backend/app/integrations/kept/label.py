@@ -41,7 +41,7 @@ def place_path_of(path: Sequence[str], kind: Kind | None = None) -> list[str]:
     """The place steps of a payload path: its first element is the location's name and goes.
 
     For a thing or container a final ``Unplaced`` step goes too: the item is in no place, so its
-    label has no "In ..." line and prints with two lines (spec 8.2).
+    label has no path line and prints with two lines (spec 8.2).
     """
     steps = list(path[1:])
     if kind in ("thing", "container") and steps and steps[-1] == UNPLACED_STEP:

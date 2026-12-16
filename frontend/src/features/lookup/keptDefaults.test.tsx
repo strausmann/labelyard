@@ -47,7 +47,7 @@ const SOURCES: Record<Kind, { line: string; source: string; value: string | null
   thing: [
     { line: "qr", source: "address", value: "https://kept.example.invalid/l/7KQ4MZ" },
     { line: "line_1", source: "name", value: "Cordless drill" },
-    { line: "line_2", source: "in_place", value: "In BOX-022-001" },
+    { line: "line_2", source: "place_path", value: "UG › Büro" },
     { line: "line_3", source: "code", value: "Kept 9WM-2LC" },
   ],
 };
@@ -199,8 +199,8 @@ describe("the preview shows where each line comes from (mockup P4-6)", () => {
     cleanup();
     await open(keptItem("thing"));
     const thing = await panel();
-    expect(within(thing).getByText("Where it is")).toBeVisible();
-    expect(within(thing).getByText("In BOX-022-001")).toBeVisible();
+    expect(within(thing).getByText("Path of the place")).toBeVisible();
+    expect(within(thing).getByText("UG › Büro")).toBeVisible();
   });
 
   it("only renders what the hub sends: a value no client rule could produce, an unknown origin, an empty line", async () => {

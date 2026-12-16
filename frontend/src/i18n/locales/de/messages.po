@@ -12292,10 +12292,6 @@ msgstr "Woher jede Zeile kommt"
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
 msgstr "Wo sich die Lückenlinien {s} und {z} kreuzen, lies die kleinen Skalen gegen die Mitte der echten Lücke ab, in Millimetern."
 
-#: src/features/lookup/LabelSources.tsx
-msgid "Where it is"
-msgstr "Wo es liegt"
-
 #: src/features/archive/TypeForm.tsx
 msgid "Where the margin sheet code is printed. Checked against every page printer on the type page."
 msgstr "Wo der Bogencode im Rand gedruckt wird. Auf der Typseite gegen jeden Seitendrucker geprüft."

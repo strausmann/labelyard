@@ -273,7 +273,7 @@ async def test_the_defaults_name_where_each_line_comes_from(hub: Hub) -> None:
     assert rows(drill) == [
         ("qr", "address", f"{web}/l/{DRILL_CODE}"),
         ("line_1", "name", "Cordless Drill"),
-        ("line_2", "in_place", "In Shelf 2"),
+        ("line_2", "place_path", "Garage \u203a Shelf 2"),
         ("line_3", "code", "Kept 3FH-T9Z"),
     ]
 

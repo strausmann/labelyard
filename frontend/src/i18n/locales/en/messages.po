@@ -12292,10 +12292,6 @@ msgstr "Where each line comes from"
 msgid "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
 msgstr "Where gap line {s} and gap line {z} cross, read the small scales against the middle of the physical gap, in millimetres."
 
-#: src/features/lookup/LabelSources.tsx
-msgid "Where it is"
-msgstr "Where it is"
-
 #: src/features/archive/TypeForm.tsx
 msgid "Where the margin sheet code is printed. Checked against every page printer on the type page."
 msgstr "Where the margin sheet code is printed. Checked against every page printer on the type page."

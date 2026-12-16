@@ -5,7 +5,7 @@
 
 The agreed container label (QL 62 mm, ``qr_three_lines``) shows three lines: the thing's name
 large, its brand and model, and ``Kept <code>``. A place prints its name, its path and the code;
-a thing prints its name, brand and model, and where it is. The QR code is no line: it is the
+a thing prints its name, the full place path and the code. The QR code is no line: it is the
 item's ``/l/<code>`` address, built from the web address.
 
 ``qr_three_lines`` draws ``primary_id`` large, ``title`` medium and ``secondary[0]`` small, so
@@ -121,16 +121,14 @@ def thing_lines(
     place_path: str | Sequence[str] | None,
     code: str | None,
 ) -> tuple[str, str, str]:
-    """Name, ``In <where it is>``, ``Kept <code>`` (the approved mockup p4-06).
+    """Name, the full place path, ``Kept <code>`` (ADR 0091).
 
-    Where it is names the container or place the thing sits in: the last step of
-    ``place_path``. ``brand_model`` is accepted for symmetry with the container and is not
-    printed: a thing's label says where it is, which is what people look for.
+    The path is what Kept shows (``UG > Büro``): every step of ``place_path``, the
+    location's name left out by the caller. A thing outside any place has an empty path and two
+    lines. ``brand_model`` is accepted for symmetry with the container and is not printed.
     """
     del brand_model
-    steps = _steps(place_path)
-    where = f"In {steps[-1]}" if steps else ""
-    return _bounded(name), _bounded(where), _code_line(code)
+    return _bounded(name), _bounded(_joined(place_path)), _code_line(code)
 
 
 def _present(lines: tuple[str, str, str]) -> list[str]:
@@ -195,7 +193,7 @@ def line_map(kind: Kind) -> LineMap:
 _SECOND_LINE_SOURCE: Final = {
     "container": "brand_model",
     "place": "place_path",
-    "thing": "in_place",
+    "thing": "place_path",
 }
 
 

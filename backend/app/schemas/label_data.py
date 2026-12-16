@@ -65,7 +65,7 @@ class LabelSource(BaseModel):
     """Where one part of a label comes from, with what it holds for this item.
 
     ``line`` is ``qr`` or ``line_1`` to ``line_3``; ``source`` names the origin (``address``,
-    ``name``, ``brand_model``, ``place_path``, ``in_place``, ``code``). The client renders a
+    ``name``, ``brand_model``, ``place_path``, ``code``). The client renders a
     translated name for the origin and the value, and holds no rule of its own.
     """
 

@@ -186,10 +186,10 @@ def test_place_path_drops_the_location_name() -> None:
     assert place_path_of([]) == []
 
 
-def test_thing_label_shows_the_last_place_step() -> None:
+def test_thing_label_shows_the_full_place_path() -> None:
     raw, lines = label_from_payload(payload_of(), store=WEB_SETTINGS)
-    assert lines[1] == "In Shelf 2"
-    assert raw.title == "In Shelf 2"
+    assert lines[1] == "Garage \u203a Shelf 2"
+    assert raw.title == "Garage \u203a Shelf 2"
     assert raw.primary_id == "Cordless drill"
     assert raw.secondary == ("Kept K7D-2QX",)
     assert "ExampleBrand" not in json.dumps(raw.model_dump())
@@ -253,7 +253,10 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
 def test_snapshot_name_is_primary_id_and_the_inbox_reads_it_through_name_and_other() -> None:
     raw, _lines = label_from_payload(payload_of(), store=WEB_SETTINGS)
     assert raw.primary_id == "Cordless drill"
-    assert name_and_other("kept", raw.title, raw.primary_id) == ("Cordless drill", "In Shelf 2")
+    assert name_and_other("kept", raw.title, raw.primary_id) == (
+        "Cordless drill",
+        "Garage \u203a Shelf 2",
+    )
 
 
 def test_snapshot_never_holds_serial_condition_lifecycle_or_purchase() -> None:

@@ -104,6 +104,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0086](0086-a-signed-kept-delivery-is-accepted-once.md) | A signed Kept delivery is accepted once: one canonical digest, reserve first per effect unit, resume by either alias, load-bearing in-process locks, one worker | Accepted |
 | [0087](0087-kept-deliveries-are-routed-by-a-kept-rule-source.md) | Kept deliveries are routed by a Kept rule source: label from the payload per decision, copies from the sender, test deliveries never print | Accepted |
 | [0088](0088-the-kept-qr-address-is-computed-by-the-server.md) | The QR address of a Kept delivery is computed by the server: `<web address>/l/<code>`, never the payload's `label_url` | Accepted |
+| [0091](0091-a-kept-label-shows-the-full-place-path.md) | A Kept thing label shows the full place path (`UG › Büro`, no location, no "In"); a path that does not fit is cut at the front | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 

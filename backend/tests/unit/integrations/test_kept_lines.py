@@ -114,14 +114,23 @@ def test_place_lines() -> None:
     assert place_lines("Garage", None, None) == ("Garage", "", "")
 
 
-def test_thing_lines_show_where_it_is_and_the_code() -> None:
-    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
-    path = "Garage" + PATH_SEPARATOR + "Shelf 2"
-    expected = ("Cordless Drill", "In Shelf 2", "Kept 9AB-CDE")
+def test_a_thing_label_shows_the_full_path_without_the_location() -> None:
+    """The place path as Kept shows it (ADR 0091): ``UG \u203a Büro``, no "In ", no location."""
+    path = "UG" + PATH_SEPARATOR + "Büro"
+    expected = ("Cordless Drill", "UG \u203a Büro", "Kept 9AB-CDE")
     assert thing_lines("Cordless Drill", "Acme DR-18", path, "9ABCDE") == expected
-    assert thing_lines("Cordless Drill", None, ["Garage", "Shelf 2"], "9ABCDE") == expected
+    assert thing_lines("Cordless Drill", None, ["UG", "Büro"], "9ABCDE") == expected
+
+
+def test_a_thing_outside_any_place_has_two_lines() -> None:
     assert thing_lines("Thing", None, None, None) == ("Thing", "", "")
-    assert thing_lines("Thing", None, None, "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+    assert thing_lines("Thing", None, [], "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+
+
+def test_the_in_prefix_is_gone() -> None:
+    lines = thing_lines("Drill", None, ["Garage", "Shelf 2"], "9ABCDE")
+    assert lines[1] == "Garage \u203a Shelf 2"
+    assert not lines[1].startswith("In ")
 
 
 def test_cleaning_runs_for_containers_only() -> None:

@@ -130,7 +130,7 @@ def _path_names(
     """The names of the path steps; the item's own step is left out.
 
     With ``drop_unplaced`` a step Kept marks ``isUnplaced`` goes too (the location's Unplaced
-    area, whatever its name is called): an item outside any place has no "In ..." line. The
+    area, whatever its name is called): an item outside any place has no path line. The
     webhook gets no flag and drops the literal step instead (``place_path_of``).
     """
     if not isinstance(steps, list):

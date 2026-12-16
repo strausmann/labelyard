@@ -36,8 +36,6 @@ export function LabelSources({ sources, note, appName }: { sources: LabelSource[
         return t`Brand and model`;
       case "place_path":
         return t`Path of the place`;
-      case "in_place":
-        return t`Where it is`;
       case "code":
         return t`Short ID`;
       default:

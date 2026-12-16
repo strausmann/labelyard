@@ -57,7 +57,7 @@ export interface LabelDefaults {
 export interface LabelSource {
   /** `qr`, `line_1`, `line_2` or `line_3`. */
   line: string;
-  /** What the part holds: `address`, `name`, `brand_model`, `place_path`, `in_place`, `code` (others show as given). */
+  /** What the part holds: `address`, `name`, `brand_model`, `place_path`, `code` (others show as given). */
   source: string;
   value: string | null;
 }

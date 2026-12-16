@@ -102,10 +102,10 @@ async def test_place_label_lines(kept: FakeKept, store: SettingsStore) -> None:
 async def test_thing_label_lines_show_where_it_is_and_the_code(
     kept: FakeKept, store: SettingsStore
 ) -> None:
-    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
+    """A thing shows its full place path (ADR 0091): name, path, "Kept <code>"."""
     label = await plugin(store).lookup(DRILL_CODE)
     assert label.primary_id == "Cordless Drill"
-    assert label.title == "In Shelf 2"
+    assert label.title == "Garage \u203a Shelf 2"
     assert label.secondary == (f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}",)
 
 
