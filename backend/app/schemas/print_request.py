@@ -15,6 +15,7 @@ from typing import Annotated, Final, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.content_type import ContentType
+from app.schemas.label_data import KeptFacts
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.spool_swatch import SpoolSwatch
@@ -95,6 +96,8 @@ class RawLabelData(BaseModel):
     items: tuple[RawListingItem, ...] = Field(default=(), max_length=RAW_LISTING_MAX)
     swatch: SpoolSwatch | None = None
     """Spool data of the ``spool_swatch`` label (#346); bounded by the model itself."""
+    kept: KeptFacts | None = None
+    """The facts of a ``kept_label`` (1.9.0 P5b, #551); bounded by the model itself."""
 
 
 class PrintRequest(BaseModel):

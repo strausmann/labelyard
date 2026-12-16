@@ -43,10 +43,17 @@ from app.integrations.details import RawField, build_fields
 from app.integrations.kept.codes import (
     KeptRef,
     canonical_form,
+    fold_short_code,
     parse_reference,
     printed_code,
 )
-from app.integrations.kept.label import build_kept_label, kept_lines, label_defaults_for
+from app.integrations.kept.label import (
+    DEFAULT_STYLE,
+    build_kept_facts,
+    build_kept_label,
+    kept_lines,
+    label_defaults_for,
+)
 from app.integrations.kept.lines import PATH_MAX, Kind, join_path
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData, LabelDefaults
@@ -341,8 +348,23 @@ class KeptPlugin(StoreBoundPlugin):
         lines = kept_lines(
             kind, name=item.title, brand=brand, model=model, place_path=steps, code=item.code
         )
+        # An item whose short ID is still pending has no code to print: no facts, the lines only.
+        facts = (
+            build_kept_facts(
+                kind,
+                name=item.title,
+                brand=brand,
+                model=model,
+                place_path=steps,
+                code=item.code,
+                style=DEFAULT_STYLE,
+                orientation=None,
+            )
+            if item.code and fold_short_code(item.code)
+            else None
+        )
         raw = build_kept_label(
-            kind, lines, qr_payload=_link(item.base, item.kind, item.id, item.code)
+            kind, lines, qr_payload=_link(item.base, item.kind, item.id, item.code), kept=facts
         )
         # item_name and label_defaults are dump-excluded: set them explicitly, they are not in
         # the raw dump.

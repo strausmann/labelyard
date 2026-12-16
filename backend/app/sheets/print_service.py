@@ -545,6 +545,7 @@ async def resolve_items(
             secondary=raw.secondary,
             items=raw.items,
             swatch=raw.swatch,
+            kept=raw.kept,
         )
 
     results: list[LabelData | BaseException] = [

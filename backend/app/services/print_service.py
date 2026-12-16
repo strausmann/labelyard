@@ -516,6 +516,7 @@ class PrintService:
             qr_payload=raw.qr_payload,
             secondary=raw.secondary,
             items=raw.items,
+            kept=raw.kept,
         )
         job_id = uuid4()
         await self._store.save_queued(
@@ -767,6 +768,7 @@ class PrintService:
                 secondary=raw.secondary,
                 items=raw.items,
                 swatch=raw.swatch,
+                kept=raw.kept,
             )
         assert request.lookup is not None
         if self._lookup_service is None:

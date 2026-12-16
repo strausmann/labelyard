@@ -472,6 +472,9 @@ def _fields(
         ):
             # The engine draws the spool labels itself, before any QL layout is resolved.
             raise ValueError("the spool labels have no QL text layout")
+        case ContentType.KEPT_LABEL:
+            # Placeholder until the Kept renderer (Task 5): it draws its own variants.
+            raise ValueError("the Kept label has no QL text layout")
 
 
 def _has_qr(content_type: ContentType) -> bool:

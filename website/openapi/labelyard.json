@@ -2755,7 +2755,8 @@
           "spool_line",
           "spool_two_lines",
           "spool_basic",
-          "spool_tower"
+          "spool_tower",
+          "kept_label"
         ],
         "title": "ContentType",
         "type": "string"
@@ -6255,6 +6256,69 @@
         "title": "JobRead",
         "type": "object"
       },
+      "KeptFacts": {
+        "additionalProperties": false,
+        "description": "What a Kept label is drawn from (1.9.0 P5b, #551): the item's own facts, not text lines.\n\nThe renderer picks the variant for the medium and lays these out; the lines of the label\n(``title``, ``primary_id``, ``secondary``) stay beside them for the generic content types\nand for parked legacy lines. Every text is bounded here, so a hostile or huge payload is\ncut and never refused: each name and path step to ``LINE_MAX`` characters, the path to\n``PATH_MAX`` steps and ``TEXT_MAX`` characters in all. That keeps the label a sheet cell\nstores (4 KiB as compact JSON) within its cap, whatever Kept sends.\n\n``style`` and ``orientation`` are the defaults at the moment the facts were built; a\n``kept_style`` layout of a line or a rule replaces them at print time (the layout wins).",
+        "properties": {
+          "brand_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Model"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "container",
+              "place",
+              "thing"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_path": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Place Path",
+            "type": "array"
+          },
+          "style": {
+            "$ref": "#/components/schemas/KeptStyle"
+          }
+        },
+        "required": [
+          "kind",
+          "code",
+          "name",
+          "style"
+        ],
+        "title": "KeptFacts",
+        "type": "object"
+      },
       "KeptLabelAccepted": {
         "description": "The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.",
         "properties": {
@@ -6297,6 +6361,18 @@
         ],
         "title": "KeptLabelAccepted",
         "type": "object"
+      },
+      "KeptStyle": {
+        "description": "The five styles the print inbox and the settings offer, in the order they are listed.",
+        "enum": [
+          "kept",
+          "name_first",
+          "headline",
+          "kind_bar",
+          "tower"
+        ],
+        "title": "KeptStyle",
+        "type": "string"
       },
       "LabelOrientation": {
         "description": "How the label content runs on endless tape.",
@@ -9755,6 +9831,17 @@
             "title": "Items",
             "type": "array"
           },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "primary_id": {
             "anyOf": [
               {
@@ -9832,6 +9919,16 @@
             "title": "Items",
             "type": "array"
           },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "primary_id": {
             "anyOf": [
               {
@@ -9904,6 +10001,16 @@
             "maxItems": 100,
             "title": "Items",
             "type": "array"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "primary_id": {
             "anyOf": [
@@ -11894,6 +12001,16 @@
             "maxItems": 100,
             "title": "Items",
             "type": "array"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "primary_id": {
             "anyOf": [

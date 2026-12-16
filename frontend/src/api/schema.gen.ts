@@ -4016,7 +4016,7 @@ export interface components {
          *     ``spool_basic``.
          * @enum {string}
          */
-        ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower";
+        ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower" | "kept_label";
         /**
          * Decision
          * @description One print decision (spec 7.1).
@@ -5514,6 +5514,40 @@ export interface components {
             updated_at: string;
         };
         /**
+         * KeptFacts
+         * @description What a Kept label is drawn from (1.9.0 P5b, #551): the item's own facts, not text lines.
+         *
+         *     The renderer picks the variant for the medium and lays these out; the lines of the label
+         *     (``title``, ``primary_id``, ``secondary``) stay beside them for the generic content types
+         *     and for parked legacy lines. Every text is bounded here, so a hostile or huge payload is
+         *     cut and never refused: each name and path step to ``LINE_MAX`` characters, the path to
+         *     ``PATH_MAX`` steps and ``TEXT_MAX`` characters in all. That keeps the label a sheet cell
+         *     stores (4 KiB as compact JSON) within its cap, whatever Kept sends.
+         *
+         *     ``style`` and ``orientation`` are the defaults at the moment the facts were built; a
+         *     ``kept_style`` layout of a line or a rule replaces them at print time (the layout wins).
+         */
+        KeptFacts: {
+            /** Brand Model */
+            brand_model?: string | null;
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "container" | "place" | "thing";
+            /** Name */
+            name: string;
+            orientation?: components["schemas"]["LabelOrientation"] | null;
+            /**
+             * Place Path
+             * @default []
+             */
+            place_path: string[];
+            style: components["schemas"]["KeptStyle"];
+        };
+        /**
          * KeptLabelAccepted
          * @description The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.
          */
@@ -5535,6 +5569,12 @@ export interface components {
              */
             outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "test";
         };
+        /**
+         * KeptStyle
+         * @description The five styles the print inbox and the settings offer, in the order they are listed.
+         * @enum {string}
+         */
+        KeptStyle: "kept" | "name_first" | "headline" | "kind_bar" | "tower";
         /**
          * LabelOrientation
          * @description How the label content runs on endless tape.
@@ -7154,6 +7194,8 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            /** @default null */
+            kept: components["schemas"]["KeptFacts"] | null;
             /**
              * Primary Id
              * @default null
@@ -7195,6 +7237,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -7226,6 +7269,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -8032,6 +8076,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */

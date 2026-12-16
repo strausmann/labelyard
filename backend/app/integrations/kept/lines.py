@@ -18,13 +18,14 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import Any, Final
 
 from app.integrations.kept.codes import printed_code
 from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
 from app.integrations.kept.path import fit_path
+from app.schemas.kept_style import KeptKind
 
-Kind = Literal["container", "place", "thing"]
+Kind = KeptKind
 
 #: Characters of one printed line. A label shows far less; this keeps a hostile or huge name
 #: from reaching the renderer and the stored snapshot whole.
@@ -53,6 +54,16 @@ def _bounded(text: str | None) -> str:
     ellipsis when it was longer."""
     clean = " ".join((text or "").split())
     return clean if len(clean) <= LINE_MAX else clean[: LINE_MAX - 1].rstrip() + ELLIPSIS
+
+
+#: Control characters (``Cc``) and the bidirectional controls: neither belongs on a label.
+_UNPRINTABLE: Final = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def clean_line(text: str | None) -> str:
+    """``text`` as one printed line: control characters turned to spaces, white space collapsed,
+    cut to :data:`LINE_MAX` characters ending in an ellipsis. The facts of a label use it."""
+    return _bounded(_UNPRINTABLE.sub(" ", text or ""))
 
 
 def join_path(steps: Sequence[str]) -> str:

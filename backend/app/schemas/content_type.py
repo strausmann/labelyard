@@ -79,10 +79,21 @@ class ContentType(StrEnum):
     """Spool label Tower (#493): the QR code on top, the spool's lines centred below it.
     Needs ``qr_payload`` and ``swatch``."""
 
+    KEPT_LABEL = "kept_label"
+    """Kept label (1.9.0 P5b, #551): a thing, place or box drawn in one of the five Kept styles,
+    in the variant the medium allows. Needs the item's ``kept`` facts and **not** a QR payload: on
+    narrow tape the label carries the bare short code, and a label without a web address prints
+    without a QR code."""
+
 
 def is_spool_label(content_type: ContentType) -> bool:
     """Whether ``content_type`` is one of the three spool label values."""
     return spool_kind(content_type) is not None
+
+
+def is_kept_label(content_type: ContentType) -> bool:
+    """Whether ``content_type`` is the Kept label."""
+    return content_type is ContentType.KEPT_LABEL
 
 
 def spool_kind(content_type: ContentType) -> SpoolKind | None:
@@ -112,10 +123,15 @@ def spool_kind(content_type: ContentType) -> SpoolKind | None:
             | ContentType.TEXT_ONE_LINE
             | ContentType.TEXT_TWO_LINES
             | ContentType.QR_WITH_LISTING
+            | ContentType.KEPT_LABEL
         ):
             return None
 
 
 def has_qr(content_type: ContentType) -> bool:
-    """Whether ``content_type`` draws a QR code (every ``qr_*`` type and the spool labels)."""
+    """Whether ``content_type`` draws a QR code (every ``qr_*`` type and the spool labels).
+
+    The Kept label is not among them: it may carry a bare code or none at all, so it does not
+    demand a QR payload (the web address check of a Kept item is its own, Task 11).
+    """
     return content_type.value.startswith("qr_") or is_spool_label(content_type)

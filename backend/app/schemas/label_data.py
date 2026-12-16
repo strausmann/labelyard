@@ -23,9 +23,13 @@ LayoutEngine, NOT here.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from collections.abc import Sequence
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.kept_style import KeptKind, KeptStyle
 from app.schemas.label_data_item import LabelDataItem
+from app.schemas.label_layout import LabelOrientation
 from app.schemas.spool_swatch import SpoolSwatch
 
 #: Apps whose label carries the item's name as ``primary_id`` (line 1, the large one) and
@@ -101,6 +105,94 @@ class LabelDefaults(BaseModel):
     can say where each line comes from without holding the rules itself."""
 
 
+class KeptFacts(BaseModel):
+    """What a Kept label is drawn from (1.9.0 P5b, #551): the item's own facts, not text lines.
+
+    The renderer picks the variant for the medium and lays these out; the lines of the label
+    (``title``, ``primary_id``, ``secondary``) stay beside them for the generic content types
+    and for parked legacy lines. Every text is bounded here, so a hostile or huge payload is
+    cut and never refused: each name and path step to ``LINE_MAX`` characters, the path to
+    ``PATH_MAX`` steps and ``TEXT_MAX`` characters in all. That keeps the label a sheet cell
+    stores (4 KiB as compact JSON) within its cap, whatever Kept sends.
+
+    ``style`` and ``orientation`` are the defaults at the moment the facts were built; a
+    ``kept_style`` layout of a line or a rule replaces them at print time (the layout wins).
+    """
+
+    # The ``app.integrations.kept`` helpers are imported inside the validators: importing that
+    # package runs plugin discovery, which imports this module.
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: KeptKind
+    code: str
+    """The six-character short ID, folded to upper case."""
+    name: str
+    place_path: tuple[str, ...] = ()
+    """The place steps without the location, outermost first; empty for a box and for a thing in
+    no place."""
+    brand_model: str | None = None
+    """Brand and model of a container, cleaned like the P4 label; ``None`` for the other kinds."""
+    style: KeptStyle
+    orientation: LabelOrientation | None = None
+    """``None`` is automatic."""
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def _fold_code(cls, value: object) -> str:
+        from app.integrations.kept.codes import fold_short_code
+
+        folded = fold_short_code(value) if isinstance(value, str) else None
+        if folded is None:
+            raise ValueError("not a short code")
+        return folded
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: object) -> str:
+        from app.integrations.kept.lines import clean_line
+
+        if not isinstance(value, str):
+            raise ValueError("a name is text")
+        return clean_line(value)
+
+    @field_validator("brand_model", mode="before")
+    @classmethod
+    def _clean_brand_model(cls, value: object) -> str | None:
+        from app.integrations.kept.lines import clean_line
+
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("brand and model are text")
+        return clean_line(value) or None
+
+    @field_validator("place_path", mode="before")
+    @classmethod
+    def _cut_path(cls, value: object) -> tuple[str, ...]:
+        from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
+        from app.integrations.kept.lines import PATH_MAX, TEXT_MAX, clean_line
+
+        if not isinstance(value, Sequence) or isinstance(value, str):
+            raise ValueError("a path is a list of steps")
+        if not all(isinstance(step, str) for step in value):
+            raise ValueError("a path step is text")
+        # The last steps say most about where a thing is: they stay, the front is cut.
+        steps = [step for step in (clean_line(raw) for raw in value) if step][-PATH_MAX:]
+        if len(PATH_SEPARATOR.join(steps)) <= TEXT_MAX:
+            return tuple(steps)
+        budget = TEXT_MAX - len(ELLIPSIS) - len(PATH_SEPARATOR)
+        kept: list[str] = []
+        used = 0
+        for step in reversed(steps):
+            add = len(step) + (len(PATH_SEPARATOR) if kept else 0)
+            if used + add > budget:
+                break
+            kept.append(step)
+            used += add
+        return (ELLIPSIS, *reversed(kept))
+
+
 class LabelData(BaseModel):
     """Immutable, app-agnostic label payload."""
 
@@ -130,6 +222,9 @@ class LabelData(BaseModel):
 
     swatch: SpoolSwatch | None = None
     """Spoolman spool data of the swatch label (#346); required by spool_swatch only."""
+
+    kept: KeptFacts | None = None
+    """The facts of a Kept label (1.9.0 P5b, #551); required by ``kept_label`` only."""
 
     item_name: str | None = Field(default=None, exclude=True)
     """The item's own name when the label's lines show something else (Kept: line 1 is the name,

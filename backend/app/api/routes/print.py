@@ -316,6 +316,7 @@ async def render_preview(
         secondary=body.data.secondary or (found.secondary if found else ()),
         items=body.data.items,
         swatch=body.data.swatch or (found.swatch if found else None),
+        kept=body.data.kept or (found.kept if found else None),
     )
     # #503: what the print draws. A spool layout for an item the integration returns no spool data
     # for is drawn as ``spool_basic``; data sent without ``item`` is drawn as sent.

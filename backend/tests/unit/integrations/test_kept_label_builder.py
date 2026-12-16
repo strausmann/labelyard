@@ -16,6 +16,7 @@ import pytest
 import respx
 from app.config import get_settings
 from app.integrations.kept.label import (
+    build_kept_facts,
     build_kept_label,
     kept_lines,
     label_defaults_for,
@@ -26,6 +27,7 @@ from app.integrations.kept.label import (
 from app.integrations.kept.lines import fit_content_type, line_map
 from app.integrations.kept.plugin import KeptPlugin
 from app.schemas.kept_label import KeptLabelPayload
+from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import name_and_other
 from app.schemas.print_request import RawLabelData
 from app.security.secret_box import SecretBox
@@ -172,7 +174,17 @@ async def test_lookup_conversion_keeps_every_dumped_field(
         place_path=["Garage", "Shelf 2"],
         code=DRILL_CODE,
     )
-    raw = build_kept_label("thing", lines, qr_payload=label.qr_payload)
+    facts = build_kept_facts(
+        "thing",
+        name="Cordless Drill",
+        brand="Acme",
+        model="DR-18",
+        place_path=["Garage", "Shelf 2"],
+        code=DRILL_CODE,
+        style=KeptStyle.KEPT,
+        orientation=None,
+    )
+    raw = build_kept_label("thing", lines, qr_payload=label.qr_payload, kept=facts)
     assert label.model_dump() == {"source_app": "kept", **raw.model_dump()}
     assert set(label.model_dump()) >= {"title", "primary_id", "secondary", "qr_payload", "items"}
 

@@ -10,7 +10,7 @@ serves the lookup, the print dialog and the webhook.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from app.integrations.kept.lines import (
@@ -24,7 +24,9 @@ from app.integrations.kept.lines import (
 )
 from app.integrations.links import SettingsLike, stored_code_link
 from app.schemas.kept_label import KeptLabelPayload
-from app.schemas.label_data import LabelDefaults, LabelSource
+from app.schemas.kept_style import KeptStyle
+from app.schemas.label_data import KeptFacts, LabelDefaults, LabelSource
+from app.schemas.label_layout import LabelOrientation
 from app.schemas.print_request import QR_PAYLOAD_MAX, RawLabelData
 from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
 
@@ -35,6 +37,10 @@ from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_
 #: English and never localises it (tools/output.ts:25), and the webhook payload has no
 #: ``isUnplaced`` flag (the lookup, which reads Kept's API, uses that flag instead).
 UNPLACED_STEP: Final = "Unplaced"
+
+
+#: The style the facts start with; the kind's default and a layout replace it at print time.
+DEFAULT_STYLE: Final = KeptStyle.KEPT
 
 
 def place_path_of(path: Sequence[str], kind: Kind | None = None) -> list[str]:
@@ -67,17 +73,80 @@ def kept_lines(
     return thing_lines(name, brand_model, place_path, code)
 
 
+def build_kept_facts(
+    kind: Kind,
+    *,
+    name: str,
+    brand: str | None,
+    model: str | None,
+    place_path: Sequence[str],
+    code: str,
+    style: KeptStyle,
+    orientation: LabelOrientation | None,
+) -> KeptFacts:
+    """The facts of an item of ``kind``: the one place the lookup and the webhook build them.
+
+    A container carries its brand and model cleaned like the P4 label (``container_lines``) and
+    no place (left off on purpose); a place carries its path; a thing its full path and no brand
+    or model (ADR 0091). ``KeptFacts`` bounds and cleans every text, so nothing here cuts.
+    ``style`` and ``orientation`` are the defaults at this moment; a layout replaces them at
+    print time (:func:`apply_kept_layout`).
+    """
+    brand_model = container_lines(name, brand, model, code)[1] if kind == "container" else None
+    return KeptFacts(
+        kind=kind,
+        code=code,
+        name=name,
+        place_path=() if kind == "container" else tuple(place_path),
+        brand_model=brand_model,
+        style=style,
+        orientation=orientation,
+    )
+
+
+def apply_kept_layout(
+    facts: KeptFacts,
+    layout: Mapping[str, Any] | None,
+    defaults: tuple[KeptStyle, LabelOrientation | None],
+) -> KeptFacts:
+    """The facts as they print: **the layout wins over the facts** (one rule, every print path).
+
+    A ``kept_style`` layout replaces the style and the direction (no ``orientation``, or
+    ``auto``, is automatic); no layout at all prints in the kind's ``defaults``; a layout of any
+    other kind (a parked legacy line) or a style this version does not know leaves the facts as
+    they are.
+    """
+    if layout is None:
+        style, orientation = defaults
+        return facts.model_copy(update={"style": style, "orientation": orientation})
+    if layout.get("kind") != "kept_style":
+        return facts
+    try:
+        style = KeptStyle(str(layout.get("style")))
+        wanted = layout.get("orientation")
+        orientation = None if wanted in (None, "auto") else LabelOrientation(wanted)
+    except ValueError:
+        return facts
+    return facts.model_copy(update={"style": style, "orientation": orientation})
+
+
 def build_kept_label(
-    kind: Kind, lines: tuple[str, str, str], *, qr_payload: str | None
+    kind: Kind,
+    lines: tuple[str, str, str],
+    *,
+    qr_payload: str | None,
+    kept: KeptFacts | None = None,
 ) -> RawLabelData:
     """The label fields of ``lines`` plus the QR payload: the one place both feeders build them.
 
     A QR payload longer than the label data accepts (:data:`QR_PAYLOAD_MAX`) is dropped: such a
     code could not be printed anyway, and the lookup must not raise because of a long address.
+    ``kept`` rides along for the ``kept_label`` content type; the lines stay for the generic
+    types and for parked legacy lines.
     """
     if qr_payload is not None and len(qr_payload) > QR_PAYLOAD_MAX:
         qr_payload = None
-    return RawLabelData(**line_map(kind).apply(lines), qr_payload=qr_payload)
+    return RawLabelData(**line_map(kind).apply(lines), qr_payload=qr_payload, kept=kept)
 
 
 def label_defaults_for(
@@ -127,16 +196,27 @@ def label_from_payload(
     The QR payload is the item's ``/l/<code>`` under the web address (``None`` without one);
     the payload's ``label_url`` is never read (spec 8.3).
     """
+    steps = place_path_of(payload.path, payload.kind)
     lines = kept_lines(
         payload.kind,
         name=payload.name,
         brand=payload.details.brand,
         model=payload.details.model,
-        place_path=place_path_of(payload.path, payload.kind),
+        place_path=steps,
         code=payload.short_code,
     )
+    facts = build_kept_facts(
+        payload.kind,
+        name=payload.name,
+        brand=payload.details.brand,
+        model=payload.details.model,
+        place_path=steps,
+        code=payload.short_code,
+        style=DEFAULT_STYLE,
+        orientation=None,
+    )
     qr = stored_code_link("kept", payload.short_code, store)
-    return build_kept_label(payload.kind, lines, qr_payload=qr), lines
+    return build_kept_label(payload.kind, lines, qr_payload=qr, kept=facts), lines
 
 
 def properties_of(payload: KeptLabelPayload) -> dict[str, Any]:

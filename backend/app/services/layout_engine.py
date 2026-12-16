@@ -48,6 +48,8 @@ REQUIRED_FIELDS: Final[Mapping[ContentType, tuple[str, ...]]] = {
     ContentType.SPOOL_LINE: ("qr_payload", "swatch"),
     ContentType.SPOOL_TWO_LINES: ("qr_payload", "swatch"),
     ContentType.SPOOL_BASIC: ("qr_payload", "primary_id", "title"),
+    # The facts, not an address: a bare-code label prints without a QR payload (spec section 8).
+    ContentType.KEPT_LABEL: ("kept",),
 }
 """ContentType -> ordered tuple of LabelData field names that must be set.
 
@@ -130,6 +132,9 @@ class LayoutEngine:
                 | ContentType.SPOOL_TWO_LINES
                 | ContentType.SPOOL_BASIC
             ):
+                raise UnsupportedTapeError(tape_mm=tape_mm)
+            case ContentType.KEPT_LABEL:
+                # Placeholder: the Kept renderer arrives with Task 5 and dispatches before this.
                 raise UnsupportedTapeError(tape_mm=tape_mm)
 
     # ------------------------------------------------------------------

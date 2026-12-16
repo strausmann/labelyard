@@ -18,10 +18,10 @@ cell by 90 degrees (spec 5.4).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Final, Literal
 
 from app.integrations.kept.lines import Kind
+from app.schemas.kept_style import KeptStyle as KeptStyle  # re-exported: its home is app.schemas
 from app.schemas.label_layout import LabelOrientation
 
 ALONG: Final = LabelOrientation.ALONG
@@ -29,16 +29,6 @@ ACROSS: Final = LabelOrientation.ACROSS
 
 Arrangement = Literal["side_by_side", "stacked"]
 QrContent = Literal["address", "short_code", "none"]
-
-
-class KeptStyle(StrEnum):
-    """The five styles the print inbox and the settings offer, in the order they are listed."""
-
-    KEPT = "kept"
-    NAME_FIRST = "name_first"
-    HEADLINE = "headline"
-    KIND_BAR = "kind_bar"
-    TOWER = "tower"
 
 
 class VariantUnavailable(ValueError):  # noqa: N818 (the name the plan fixes)
