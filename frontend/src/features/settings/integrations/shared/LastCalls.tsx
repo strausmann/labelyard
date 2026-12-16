@@ -22,6 +22,8 @@ export function useCallDetail(rich: boolean): (call: WebhookCallSummary) => stri
     if (call.outcome === "parked") return t`Waiting in the inbox`;
     if (call.outcome === "printed") return t`Printed`;
     if (call.outcome === "skipped") return t`Not printed: a rule says so`;
+    if (call.outcome === "mixed") return t`Printed and parked`;
+    if (call.outcome === "duplicate") return t`Repeat, nothing done again`;
     if (rich && call.outcome === "test") return t`Test webhook: answered ${call.http_status}, nothing printed`;
     if (!call.reason) return "";
     return rich ? words.reason(call.reason) : call.reason;

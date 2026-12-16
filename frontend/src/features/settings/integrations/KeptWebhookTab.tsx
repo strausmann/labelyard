@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "react-aria-components";
 import { RelativeTime } from "../../../shell/RelativeTime";
@@ -59,7 +58,7 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
   const setEnabled = useSetKeptWebhookEnabled();
   const calls = useWebhookCalls(KEPT, 20);
   const detail = useCallDetail(true);
-  const delivery = calls.data?.find((call) => call.outcome !== "test");
+  const delivery = calls.data?.find((call) => call.outcome !== "test" && call.outcome !== "unrecorded");
   const test = calls.data?.find((call) => call.outcome === "test");
   const line = (call: WebhookCallSummary | undefined, none: string) => (call ? { when: <RelativeTime iso={call.received_at} />, text: detail(call) } : { when: t`None yet`, text: none });
   const last = line(delivery, t`Labels from Kept show up here.`);
@@ -67,7 +66,7 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
   return (
     <section aria-labelledby="kept-switch-heading" className={`${PANEL} flex flex-col gap-4`}>
       <div className="flex items-start gap-3">
-        <Toggle checked={status.enabled} disabled={status.secret_state !== "ok" || setEnabled.isPending} onChange={(value) => setEnabled.mutate(value)} labelledBy="kept-switch-heading" describedBy="kept-switch-text" />
+        <Toggle checked={status.enabled} disabled={(!status.enabled && status.secret_state !== "ok") || setEnabled.isPending} onChange={(value) => setEnabled.mutate(value)} labelledBy="kept-switch-heading" describedBy="kept-switch-text" />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 id="kept-switch-heading" className="text-section font-bold">
@@ -106,7 +105,7 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
   );
 }
 
-function Address({ url }: { url: string | null }) {
+function Address({ url }: { url: string }) {
   const { t } = useLingui();
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
   async function copyUrl(value: string) {
@@ -122,24 +121,15 @@ function Address({ url }: { url: string | null }) {
       <label htmlFor="kept-address" className={LABEL}>
         {t`Address`}
       </label>
-      {url === null ? (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-bold">{t`Set the public URL first`}</span>
-          <Link to="/settings" className="text-link underline underline-offset-2">
-            {t`Open the general settings`}
-          </Link>
-        </p>
-      ) : (
-        <div className="flex flex-wrap items-start gap-2">
-          <input id="kept-address" readOnly value={url} onFocus={(event) => event.currentTarget.select()} className="min-h-11 min-w-0 flex-1 basis-64 rounded-r2 border border-line bg-sunken px-3 font-mono text-small text-ink" />
-          <Button aria-label={t`Copy address`} onPress={() => void copyUrl(url)} className={SECONDARY_BUTTON}>
-            {t`Copy`}
-          </Button>
-          <span role="status" className="basis-full text-small text-ink-2">
-            {copy === "done" ? t`Copied` : copy === "failed" ? t`Copy failed. Select the address and copy it by hand.` : ""}
-          </span>
-        </div>
-      )}
+      <div className="flex flex-wrap items-start gap-2">
+        <input id="kept-address" readOnly value={url} onFocus={(event) => event.currentTarget.select()} className="min-h-11 min-w-0 flex-1 basis-64 rounded-r2 border border-line bg-sunken px-3 font-mono text-small text-ink" />
+        <Button aria-label={t`Copy address`} onPress={() => void copyUrl(url)} className={SECONDARY_BUTTON}>
+          {t`Copy`}
+        </Button>
+        <span role="status" className="basis-full text-small text-ink-2">
+          {copy === "done" ? t`Copied` : copy === "failed" ? t`Copy failed. Select the address and copy it by hand.` : ""}
+        </span>
+      </div>
       <p className={HINT}>{t`Kept posts every label to this address.`}</p>
     </div>
   );

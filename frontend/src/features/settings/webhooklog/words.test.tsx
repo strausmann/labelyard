@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { i18n, initI18n } from "../../../i18n";
 import { useLogWords } from "./words";
 
-const REASONS = ["signature_missing", "signature_malformed", "signature_mismatch", "timestamp_stale", "secret_not_set", "delivery_id_invalid", "payload_invalid", "rules_changed_partial", "delivery_incomplete"];
+const REASONS = ["signature_missing", "signature_malformed", "signature_mismatch", "timestamp_stale", "secret_not_set", "delivery_id_invalid", "payload_invalid", "rules_changed_partial", "delivery_incomplete", "copies_too_many", "rate_limited", "storage_failed", "inbox_full", "web_address_required", "kept_label_printer_unavailable", "kept_label_sheet_type_unavailable"];
 
 const words = async (language: "en" | "de") => {
   await initI18n(language);
@@ -38,6 +38,7 @@ describe("the log words of the Kept webhook", () => {
       seen.add(sentence);
     }
     expect(englishPartial).toMatch(/rules changed/);
+    expect(english.delivery_incomplete).toMatch(/Check the printer first/);
     expect(de.reason("timestamp_stale")).toBe("Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen.");
   });
 

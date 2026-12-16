@@ -61,14 +61,6 @@ describe("the Kept Label webhook tab, the page", () => {
     expect(await within(connect).findByText("Copied")).toBeVisible();
   });
 
-  it("a missing public URL shows the hint instead of an address", async () => {
-    await open({ status: { url: null } });
-    const connect = screen.getByRole("region", { name: "Connect Kept" });
-    expect(within(connect).getByText("Set the public URL first")).toBeVisible();
-    expect(within(connect).queryByRole("textbox", { name: "Address" })).toBeNull();
-    expect(within(connect).queryByRole("button", { name: "Copy address" })).toBeNull();
-  });
-
   it("the switch is disabled until a secret exists", async () => {
     const { calls } = await open();
     const toggle = screen.getByRole("switch", { name: "Receive Kept labels" });
@@ -100,12 +92,22 @@ describe("the Kept Label webhook tab, the page", () => {
   });
 
   it("an unreadable stored secret is said so, offers a new one and cannot be switched on", async () => {
-    await open({ status: { secret_set: true, secret_state: "undecryptable", fingerprint: null, enabled: true } });
+    await open({ status: { secret_set: true, secret_state: "undecryptable", fingerprint: null, enabled: false } });
     expect(screen.getAllByText(/stored secret cannot be opened/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Generate and set secret" })).toBeVisible();
     expect(screen.getByRole("switch", { name: "Receive Kept labels" })).toBeDisabled();
     // The state text does not claim that labels are accepted.
     expect(screen.queryByText(/Labelyard accepts labels from Kept/)).toBeNull();
+  });
+
+  it("an enabled webhook with an unreadable secret can be switched off, and only off", async () => {
+    const { calls } = await open({ status: { secret_set: true, secret_state: "undecryptable", fingerprint: null, enabled: true } });
+    const toggle = screen.getByRole("switch", { name: "Receive Kept labels" });
+    expect(toggle).toBeEnabled();
+    await userEvent.click(toggle);
+    await waitFor(() => expect(putBodies(calls, BASE)).toEqual([{ enabled: false }]));
+    // Off again with an unreadable secret: switching on stays refused.
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Receive Kept labels" })).toBeDisabled());
   });
 
   it("the secret block names the fingerprint and when the secret was changed", async () => {
@@ -140,6 +142,25 @@ describe("the Kept Label webhook tab, the page", () => {
     const delivery = await within(status).findByText("Last delivery");
     expect(delivery.parentElement).toHaveTextContent("Waiting in the inbox");
     expect(within(status).getByText("Last test").parentElement).toHaveTextContent("Answered 200. Nothing printed.");
+  });
+
+  it("the last delivery words a mixed and a duplicate answer and skips the unrecorded summary row", async () => {
+    const routes = (outcome: string) => ({
+      "GET /api/v1/admin/webhook-calls": [
+        webhookCall(CALL_IDS.rejected, { outcome: "unrecorded", http_status: 0, received_at: "2026-12-15T15:00:00Z", integration: "kept" }),
+        webhookCall(CALL_IDS.parked, { outcome, received_at: "2026-12-15T13:00:00Z", integration: "kept" }),
+      ],
+    });
+    for (const [outcome, words] of [
+      ["mixed", "Printed and parked"],
+      ["duplicate", "Repeat, nothing done again"],
+    ] as const) {
+      const view = await open({ routes: routes(outcome) });
+      const status = screen.getByRole("region", { name: "Receive Kept labels" });
+      const delivery = await within(status).findByText("Last delivery");
+      await waitFor(() => expect(delivery.parentElement).toHaveTextContent(words));
+      view.unmount();
+    }
   });
 
   it("the rules summary is read only and the default panel saves the decision without touching the copies", async () => {

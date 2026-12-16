@@ -4445,6 +4445,10 @@ msgid "Kept posts every label to this address."
 msgstr "Kept posts every label to this address."
 
 #: src/features/settings/webhooklog/words.ts
+msgid "Kept sent more than 120 labels in a minute. Try again in a moment."
+msgstr "Kept sent more than 120 labels in a minute. Try again in a moment."
+
+#: src/features/settings/webhooklog/words.ts
 msgid "Kept sent no usable delivery ID."
 msgstr "Kept sent no usable delivery ID."
 
@@ -4637,6 +4641,10 @@ msgstr "Labelyard"
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Labelyard could not reach its server."
 msgstr "Labelyard could not reach its server."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Labelyard could not record the delivery. Send it again from Kept."
+msgstr "Labelyard could not record the delivery. Send it again from Kept."
 
 #. placeholder {0}: status.fingerprint ?? ""
 #: src/features/settings/integrations/KeptSecretDialog.tsx
@@ -5861,8 +5869,12 @@ msgid "Not confirmed — the label counter does not answer; a test print checks 
 msgstr "Not confirmed — the label counter does not answer; a test print checks again"
 
 #: src/features/settings/webhooklog/words.ts
-msgid "Not every line of this label could be handled. Send it again from Kept."
-msgstr "Not every line of this label could be handled. Send it again from Kept."
+#~ msgid "Not every line of this label could be handled. Send it again from Kept."
+#~ msgstr "Not every line of this label could be handled. Send it again from Kept."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
+msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
 
 #: src/features/lookup/ItemView.tsx
 msgid "Not found"
@@ -6512,8 +6524,8 @@ msgid "Open the first call"
 msgstr "Open the first call"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
-msgid "Open the general settings"
-msgstr "Open the general settings"
+#~ msgid "Open the general settings"
+#~ msgstr "Open the general settings"
 
 #: src/features/printers/TestPrintButton.tsx
 #: src/shell/PrintToasts.tsx
@@ -7100,6 +7112,7 @@ msgctxt "resolve an unconfirmed cell"
 msgid "Printed"
 msgstr "Printed"
 
+#: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/webhooklog/words.ts
 msgid "Printed and parked"
 msgstr "Printed and parked"
@@ -7768,6 +7781,10 @@ msgstr "Remove unused types"
 msgid "Removed from the inbox"
 msgstr "Removed from the inbox"
 
+#: src/features/settings/integrations/shared/LastCalls.tsx
+msgid "Repeat, nothing done again"
+msgstr "Repeat, nothing done again"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Replace the device?"
 msgstr "Replace the device?"
@@ -8400,8 +8417,8 @@ msgid "Set for this tray in the printer settings."
 msgstr "Set for this tray in the printer settings."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
-msgid "Set the public URL first"
-msgstr "Set the public URL first"
+#~ msgid "Set the public URL first"
+#~ msgstr "Set the public URL first"
 
 #: src/features/settings/feedback.tsx
 msgid "Set the URL first; a secret belongs to its URL."
@@ -9947,6 +9964,10 @@ msgstr "The keys could not be loaded."
 msgid "The label as it was stored: {name}."
 msgstr "The label as it was stored: {name}."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The label asks for more than 10 copies, so nothing was done."
+msgstr "The label asks for more than 10 copies, so nothing was done."
+
 #: src/features/lookup/ItemView.tsx
 msgid "The label cannot be drawn until its QR code has an address."
 msgstr "The label cannot be drawn until its QR code has an address."
@@ -9979,6 +10000,10 @@ msgstr "The label is missing data this layout needs."
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
 msgstr "The label is not stored and not printed; the hub answers “skipped”. The call is still listed in the webhook log."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The label needs the public web address of Kept for its QR code. Set it under Settings > Integrations > Kept."
+msgstr "The label needs the public web address of Kept for its QR code. Set it under Settings > Integrations > Kept."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label of decision {number}"
@@ -10309,6 +10334,10 @@ msgstr "The print inbox is full: {totalLabels} of {maxLabels} labels."
 msgid "The print inbox is full."
 msgstr "The print inbox is full."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The print inbox is full. Make room and send the label again from Kept."
+msgstr "The print inbox is full. Make room and send the label again from Kept."
+
 #: src/features/inbox/errors.ts
 msgid "The print inbox is full. Remove labels or print some first."
 msgstr "The print inbox is full. Remove labels or print some first."
@@ -10433,6 +10462,10 @@ msgstr "The printer does not report that tray."
 #: src/features/printers/TestPrintButton.tsx
 msgid "The printer does not report which paper is in the tray. Set the paper size on the printer or choose another tray."
 msgstr "The printer does not report which paper is in the tray. Set the paper size on the printer or choose another tray."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The printer for this label is off, unknown or has no default. Check the Kept rules and the printers."
+msgstr "The printer for this label is off, unknown or has no default. Check the Kept rules and the printers."
 
 #: src/features/printers/printErrorText.ts
 msgid "The printer is not reachable. Check that it is switched on and connected, then try again."
@@ -10766,6 +10799,10 @@ msgstr "The sheet of print #{runNo} (version {version}) could not be loaded, so 
 #: src/features/archive/TypeDetail.tsx
 msgid "The sheet type could not be loaded."
 msgstr "The sheet type could not be loaded."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The sheet type for this label is not set, unknown or archived."
+msgstr "The sheet type for this label is not set, unknown or archived."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The sheet type of decision {number} is archived or missing. A print now there would be refused."

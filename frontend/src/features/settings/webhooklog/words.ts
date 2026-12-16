@@ -66,7 +66,21 @@ export function useLogWords() {
       case "rules_changed_partial":
         return t`The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept.`;
       case "delivery_incomplete":
-        return t`Not every line of this label could be handled. Send it again from Kept.`;
+        return t`Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept.`;
+      case "copies_too_many":
+        return t`The label asks for more than 10 copies, so nothing was done.`;
+      case "rate_limited":
+        return t`Kept sent more than 120 labels in a minute. Try again in a moment.`;
+      case "storage_failed":
+        return t`Labelyard could not record the delivery. Send it again from Kept.`;
+      case "inbox_full":
+        return t`The print inbox is full. Make room and send the label again from Kept.`;
+      case "web_address_required":
+        return t`The label needs the public web address of Kept for its QR code. Set it under Settings > Integrations > Kept.`;
+      case "kept_label_printer_unavailable":
+        return t`The printer for this label is off, unknown or has no default. Check the Kept rules and the printers.`;
+      case "kept_label_sheet_type_unavailable":
+        return t`The sheet type for this label is not set, unknown or archived.`;
       default:
         return value;
     }
