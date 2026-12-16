@@ -584,7 +584,7 @@ describe("spool list: open in Spoolman (#243)", () => {
     });
     await renderApp({
       path: "/integrations/grocy",
-      info: { integrations: [{ name: "grocy", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false }] },
+      info: { integrations: [{ name: "grocy", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: false }] },
     });
     const link = await screen.findByRole("link", { name: "Open Oat milk in Grocy (opens in a new tab)" });
     expect(link).toHaveAttribute("href", "https://grocy.example.com/product/5");

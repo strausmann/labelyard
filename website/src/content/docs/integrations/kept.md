@@ -51,7 +51,7 @@ All three kinds print on the QL 62 mm continuous roll with the `compact` layout 
 | **Place** | The name | The path of the place | `Kept 3PD-8RX` | 1 |
 | **Thing** | The name | `In <container or place>` | `Kept 9AB-CDE` | 1 |
 
-A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because where it is is what people look for; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
+A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because people look for where a thing is; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
 
 Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting. The print dialog says so before you press Print: it names the setting, links to it and offers no print until the address is set.
 

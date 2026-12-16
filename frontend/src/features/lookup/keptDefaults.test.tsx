@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const BATCH = "cccccccc-0000-4000-8000-000000000001";
 const JOB = "jjjjjjjj-0000-4000-8000-000000000001";
-const KEPT = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false } as never;
+const KEPT = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: true } as never;
 const INFO_WITH_KEPT = { integrations: [...INFO.integrations, KEPT] };
 const QL = (layout_defaults: Record<string, unknown> = {}) => ({ ...PRINTER_B, paused: false, layout_defaults });
 const wide = status(PRINTER_B.id, { tape_loaded: "62mm", tape_width_mm: 62 });
@@ -355,6 +355,21 @@ describe("a Kept item without a web address (extra.label_blocked)", () => {
     expect(printButton()).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
     expect(previews(calls)).toEqual([]);
+  });
+
+  it("a text layout needs no address: it can be previewed and printed while the QR layouts stay blocked (#545)", async () => {
+    const { calls } = await open(blocked());
+    await screen.findByRole("alert", { name: /web address/i });
+    expect(printButton()).toBeDisabled();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "text_two_lines");
+    await waitFor(() => expect(screen.queryByRole("alert", { name: /web address/i })).toBeNull());
+    expect(printButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+    await waitFor(() => expect(previews(calls).map((p) => p.content_type)).toContain("text_two_lines"));
+    // Back to a QR layout: blocked again, and no preview is asked for it.
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "qr_two_lines");
+    await screen.findByRole("alert", { name: /web address/i });
+    expect(printButton()).toBeDisabled();
   });
 
   it("a Kept item with an address shows no such note", async () => {

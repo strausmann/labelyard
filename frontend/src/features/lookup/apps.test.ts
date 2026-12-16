@@ -22,9 +22,9 @@ import {
   useLookupApps,
 } from "./apps";
 
-const PAPERLESS: InfoData["integrations"][number] = { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true };
+const PAPERLESS: InfoData["integrations"][number] = { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false };
 /** An integration the build does not know yet: only `/info` names it. */
-const FOURTH = { name: "wiki", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false } as unknown as InfoData["integrations"][number];
+const FOURTH = { name: "wiki", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false, label_defaults: false } as unknown as InfoData["integrations"][number];
 
 const clientWith = (integrations: InfoData["integrations"]) => {
   const queryClient = new QueryClient();
@@ -162,8 +162,11 @@ describe("content types per app (#346, #493, #503)", () => {
     expect(apps).not.toHaveProperty("KEPT_CONTENT_TYPE");
     expect(defaultContentTypeFor("kept")).toBe(defaultContentTypeFor("snipeit"));
     expect(contentTypesFor("kept")).toEqual(LOOKUP_CONTENT_TYPES);
-    expect(apps.usesServerDefaults("kept")).toBe(true);
-    for (const app of ["snipeit", "grocy", "spoolman"] as const) expect(apps.usesServerDefaults(app)).toBe(false);
+    // Whether the hub decides the layout is read from /info (`label_defaults`), not from an app name.
+    const info = { integrations: [{ ...FOURTH, name: "kept", label_defaults: true }, { ...FOURTH, name: "grocy", label_defaults: false }] } as unknown as InfoData;
+    expect(apps.usesServerDefaults(info, "kept")).toBe(true);
+    expect(apps.usesServerDefaults(info, "grocy")).toBe(false);
+    expect(apps.usesServerDefaults(undefined, "kept")).toBe(false);
   });
 
   it("other apps do not offer the spool label", () => {

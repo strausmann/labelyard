@@ -15,7 +15,7 @@ import { reloadApp } from "./pullToRefresh";
 
 vi.mock("./pullToRefresh", async (importActual) => ({ ...(await importActual<typeof Actual>()), reloadApp: vi.fn() }));
 
-const FEATURES = { sheets: true, calibration: true, asn: true };
+const FEATURES = { sheets: true, calibration: true, asn: true, label_defaults: false };
 // With the sheet open the page behind it is hidden from assistive technology, the trigger included.
 const trigger = () => screen.getByRole("button", { name: "Menu", hidden: true });
 const open = async () => {
@@ -74,7 +74,7 @@ describe("PhoneMenu", () => {
     // Read from the info the page gets: Grocy is switched off, a fourth without lookup (Paperless) never gets a page.
     const integrations = [
       ...INFO.integrations.map((i) => ({ ...i, configured: i.name !== "grocy" })),
-      { name: "paperless" as const, configured: true, searchable: false, lookup: false, search: false, details: false, asn: true },
+      { name: "paperless" as const, configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false },
     ];
     await renderApp({ path: "/", info: { integrations } });
     const menu = await open();
@@ -88,7 +88,7 @@ describe("PhoneMenu", () => {
 
   it("kept appears in the sidebar and phone menu exactly once", async () => {
     mockApi({});
-    const kept = { name: "kept" as const, configured: true, searchable: true, lookup: true, search: true, details: true, asn: false };
+    const kept = { name: "kept" as const, configured: true, searchable: true, lookup: true, search: true, details: true, asn: false, label_defaults: true };
     await renderApp({ path: "/", info: { features: FEATURES, integrations: [...INFO.integrations.filter((i) => i.name !== "kept"), kept] } });
     const sidebar = screen.getByRole("navigation", { name: "Main" });
     expect(within(sidebar).getAllByRole("link", { name: /Kept/ })).toHaveLength(1);

@@ -68,11 +68,18 @@ export const LOOKUP_CONTENT_TYPES: readonly ContentType[] = [
 ];
 export const DEFAULT_CONTENT_TYPE: ContentType = "qr_two_lines";
 /**
- * The integrations whose items are printed in a format the hub decides (Kept: the format of the item's kind). A line
- * added to the print inbox without a layout or copies gets the integration's own default on the server, so the client
- * holds no copy of it; the apps below are told apart from the others only by that.
+ * Whether the hub decides how the items of `app` are printed (Kept: the format of the item's kind). A line added to the
+ * print inbox without a layout or copies gets the integration's own default on the server, so the client holds no copy of
+ * it. The answer is `/info`'s `label_defaults` flag of the integration (`backend/app/integrations/capabilities.py`), so the
+ * server's table is the only place that names the apps.
  */
-export const usesServerDefaults = (app: LookupApp): boolean => app === "kept";
+export const usesServerDefaults = (info: InfoData | undefined, app: LookupApp): boolean => (info?.integrations ?? []).some((i) => i.name === app && i.label_defaults === true);
+
+/** For components: `usesServerDefaults` over the cached `/info`; the same function until `/info` changes. */
+export function useUsesServerDefaults(): (app: LookupApp) => boolean {
+  const info = useInfo().data;
+  return useCallback((app: LookupApp) => usesServerDefaults(info, app), [info]);
+}
 
 /**
  * The spool labels: Classic (QR code left, #493), Tower (QR code on top, #493), Swatch (the colour swatch of #346, #503),
@@ -89,6 +96,9 @@ const SPOOL_LABELS: readonly string[] = [SPOOL_CLASSIC, SPOOL_TOWER, SPOOL_SWATC
 
 /** Whether `type` is one of the spool label values. */
 export const isSpoolLabel = (type: string): boolean => SPOOL_LABELS.includes(type);
+
+/** Whether `type` draws a QR code (every `qr_*` layout and the spool labels; `backend/app/schemas/content_type.py` `has_qr`). */
+export const hasQr = (type: string): boolean => type.startsWith("qr_") || isSpoolLabel(type);
 
 /** What the spool label offer depends on: the chosen printer and the tape in it. */
 export interface MediumContext {

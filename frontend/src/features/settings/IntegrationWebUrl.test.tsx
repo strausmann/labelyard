@@ -13,9 +13,9 @@ widenAppWaits();
 
 const KEY = "integrations.snipeit.web_url";
 const CONFIGURED = [
-  { name: "snipeit" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "grocy" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "spoolman" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false },
+  { name: "snipeit" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 
 const TEST_SNIPEIT = "POST /api/v1/settings/integrations/snipeit/test";

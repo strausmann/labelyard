@@ -12,7 +12,7 @@ import { FIELD } from "../../shell/SignIn";
 import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
-import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, usesServerDefaults } from "../lookup/apps";
+import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, useUsesServerDefaults } from "../lookup/apps";
 import { useInboxErrorText } from "../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
@@ -76,7 +76,7 @@ export function ItemList({ app }: { app: LookupApp }) {
   // The field holds what is typed (it may be empty for a moment); the labels get the clamped number.
   // An app whose items the hub prints in the format of their kind (Kept) starts with the layout and the copies left to
   // it: the field stays empty until a person types a number, and the layout is "default" until one is picked.
-  const serverDefaults = usesServerDefaults(app);
+  const serverDefaults = useUsesServerDefaults()(app);
   const [copiesText, setCopiesText] = useState(serverDefaults ? "" : "1");
   const copies = clampCopies(Number(copiesText) || 1);
   const ownCopies = !serverDefaults || copiesText.trim() !== "";

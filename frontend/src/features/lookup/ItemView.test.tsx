@@ -35,7 +35,7 @@ function routes(app = "snipeit", id = "42", extra: Record<string, unknown> = {})
 }
 
 describe("ItemView: which apps have item pages (1.9.0 P4)", () => {
-  const KEPT = { name: "kept", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false } as never;
+  const KEPT = { name: "kept", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: true } as never;
 
   it("opens an item of a lookup app the build does not know, as /info lists it", async () => {
     mockApi(routes("kept", "9"));
@@ -45,7 +45,7 @@ describe("ItemView: which apps have item pages (1.9.0 P4)", () => {
 
   it("an app /info lists without lookup is not found", async () => {
     mockApi({});
-    await renderApp({ path: "/lookup/paperless/9", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true }] } });
+    await renderApp({ path: "/lookup/paperless/9", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false }] } });
     expect(await screen.findByRole("heading", { name: "Not found" })).toBeVisible();
   });
 

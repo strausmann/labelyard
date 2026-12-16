@@ -10,9 +10,9 @@ import { job, mockApi, PRINTER_A, PRINTER_B } from "../test-api";
 afterEach(() => vi.unstubAllGlobals());
 
 const set = (snipeit: boolean, grocy: boolean, spoolman: boolean) => [
-  { name: "snipeit" as const, configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "grocy" as const, configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false },
+  { name: "snipeit" as const, configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy" as const, configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 const field = () => screen.getByRole("combobox", { name: "Search" });
 const item = (app: string, id: string) => ({ app, id, name: "Cordless drill", url: `https://assets.example.invalid/${app}/${id}`, extra: {} });

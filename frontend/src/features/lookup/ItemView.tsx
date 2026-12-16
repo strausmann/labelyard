@@ -18,6 +18,7 @@ import { PANEL } from "../ui";
 import {
   contentTypesFor,
   defaultContentTypeFor,
+  hasQr,
   isSpoolLabel,
   QR_PATH_APP,
   safeHref,
@@ -183,8 +184,9 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // What the integration wants the item printed with (Kept: two copies for a box, one for a place or a thing). The
   // server holds that rule; the dialog only starts from it, and every value stays editable.
   const defaults = labelDefaultsOf(item);
-  // An integration that cannot print the item yet (Kept without a public web address) says why instead of failing a print.
-  const blocked = labelBlockedOf(item) !== null;
+  // An integration that cannot print the item as a QR label yet (Kept without a public web address) says why instead of
+  // failing a print. Text layouts carry no QR code, so they stay available (`blocked` is set below, once the layout is known).
+  const noAddress = labelBlockedOf(item) !== null;
   const [copies, setCopies] = useState(defaults?.copies ?? 1);
   // What is typed in the field while it is being edited. Only a whole number from 1 to 10 becomes the number of copies;
   // anything else ("", "0", "-1", "1.5") stays a draft that is shown, marks the field invalid and holds Print back, so
@@ -211,6 +213,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // A pick the printer's tape does not carry (Tower on 12 mm tape) falls back to the start layout, and the picker says so (#493).
   const pickWasDropped = chosen !== null && !contentTypesFor(item.app, medium).includes(chosen);
   const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
+  const blocked = noAddress && hasQr(contentType);
   const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
   // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
   const swatch = isSpoolLabel(contentType);

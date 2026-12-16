@@ -20,9 +20,9 @@ const READ = { ...SIGNED_IN, scope: "read" as const };
 /** The page itself: the sidebar and top bar carry their own "Scan" and "Not set up". */
 const page = () => within(screen.getByRole("main"));
 const NOT_SET_UP = [
-  { name: "snipeit" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "grocy" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-  { name: "spoolman" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
+  { name: "snipeit" as const, configured: false, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "grocy" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+  { name: "spoolman" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 
 describe("integration start page", () => {
@@ -97,7 +97,7 @@ describe("integration start page", () => {
   });
 });
 
-const WIKI = { name: "wiki", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false } as never;
+const WIKI = { name: "wiki", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false } as never;
 const NEVER = () => new Promise<never>(() => {});
 
 describe("integration start page: unknown apps and /info (1.9.0 P4)", () => {
@@ -112,7 +112,7 @@ describe("integration start page: unknown apps and /info (1.9.0 P4)", () => {
 
   it("an app /info does not list as lookup is not found", async () => {
     mockApi({});
-    await renderApp({ path: "/integrations/paperless", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true }] } });
+    await renderApp({ path: "/integrations/paperless", info: { integrations: [...INFO.integrations, { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false }] } });
     expect(await screen.findByText(/not found/i)).toBeVisible();
   });
 

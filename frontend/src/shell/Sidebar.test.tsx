@@ -32,7 +32,7 @@ describe("Sidebar", () => {
   });
 
   it("hides entries whose feature is off", async () => {
-    await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false } } });
+    await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false, label_defaults: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
     for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless ASN"]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
@@ -43,7 +43,7 @@ describe("Sidebar", () => {
   });
 
   it("shows an entry as soon as its feature is on", async () => {
-    await renderApp({ path: "/", info: { features: { sheets: true, asn: true } } });
+    await renderApp({ path: "/", info: { features: { sheets: true, asn: true, label_defaults: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Sheets" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Paperless ASN" })).toBeInTheDocument();
@@ -69,9 +69,9 @@ describe("Sidebar", () => {
 
   describe("integrations group", () => {
     const set = (snipeit: boolean, grocy: boolean, spoolman: boolean) => [
-      { name: "snipeit" as const, configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false },
-      { name: "grocy" as const, configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false },
-      { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false },
+      { name: "snipeit" as const, configured: snipeit, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+      { name: "grocy" as const, configured: grocy, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+      { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
     ];
 
     it("lists a link per configured integration under the heading", async () => {
@@ -119,7 +119,7 @@ describe("Sidebar", () => {
       info: {
         integrations: [
           ...INFO.integrations,
-          { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true },
+          { name: "paperless", configured: true, searchable: false, lookup: false, search: false, details: false, asn: true, label_defaults: false },
         ],
       },
     });

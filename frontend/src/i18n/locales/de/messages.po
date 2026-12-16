@@ -11,10 +11,6 @@ msgstr ""
 msgid " and "
 msgstr " und "
 
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "“{appName} ” and the printed short code."
-#~ msgstr "„{appName} “ und der gedruckte Kurzcode."
-
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "“Label now” is read live from the inbox or the job. The list follows the inbox and the jobs, so it keeps up while you watch."
 msgstr "„Etikett jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen. Die Liste folgt dem Eingang und den Aufträgen und bleibt deshalb aktuell, während du zusiehst."
@@ -1955,10 +1951,6 @@ msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort
 #: src/features/lookup/LabelSources.tsx
 msgid "Brand and model"
 msgstr "Marke und Modell"
-
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "Brand and model. A leading “Box ” and a size in brackets are dropped."
-#~ msgstr "Marke und Modell. Ein führendes „Box “ und eine Größe in Klammern entfallen."
 
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/rules/parts.tsx
@@ -4266,11 +4258,6 @@ msgstr "Behalten"
 msgid "Kept"
 msgstr "Kept"
 
-#: src/pages/placeholders.tsx
-#: src/shell/labels.ts
-#~ msgid "Kept / Hangar / Grocy"
-#~ msgstr "Kept / Hangar / Grocy"
-
 #: src/features/calibration/RestoreDialog.tsx
 msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
@@ -5067,14 +5054,6 @@ msgstr "Name (optional)"
 #: src/features/settings/PrinterForm.tsx
 msgid "Name and host are required."
 msgstr "Name und Host sind erforderlich."
-
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "Name of the place."
-#~ msgstr "Name des Orts."
-
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "Name of the thing."
-#~ msgstr "Name des Dings."
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Needs attention"
@@ -8886,10 +8865,6 @@ msgstr "Diese Version des Bogentyps gibt es nicht."
 msgid "The across direction is only available for 62 mm and 102 mm tape. Pick along or load such a tape."
 msgstr "Die Richtung „Quer“ gibt es nur für 62-mm- und 102-mm-Band. Wähle „Längs“ oder lege ein solches Band ein."
 
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "The address {appName} prints itself: the web address, /l/ and the short code."
-#~ msgstr "Die Adresse, die {appName} selbst druckt: Webadresse, /l/ und der Kurzcode."
-
 #: src/features/settings/IppPrinterFields.tsx
 msgid "The address can be at most 1023 characters."
 msgstr "Die Adresse darf höchstens 1023 Zeichen lang sein."
@@ -8923,8 +8898,8 @@ msgid "The address people reach {name} on. The hub builds the links in the app f
 msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut daraus die Links in der App — und, sobald sie gesetzt ist, auch die QR-Codes auf gedruckten Etiketten. Leer: Es wird kein Link gezeigt, und gedruckte Codes funktionieren wie bisher. Die Adresse, die der Hub selbst verwendet, bleibt davon unberührt."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
-msgid "The address people reach {name} on. The hub builds the links in the app from it, and the QR code of every {name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no {name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed. It never changes the address the hub itself uses."
-msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut die Links in der App daraus, und der QR-Code jedes {name}-Etiketts ist diese Adresse, gefolgt von /l/ und dem Code des Eintrags. Leer: kein Link, und es wird kein {name}-Etikett gedruckt. Die Adresse, die der Hub selbst nutzt, ist oft intern und geht auf dem Telefon nicht auf, deshalb wird sie nie gedruckt. Sie ändert nie die Adresse, die der Hub selbst nutzt."
+msgid "The address people reach {name} on. The hub builds the links in the app from it, and the QR code of every {name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no {name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it."
+msgstr "Die Adresse, unter der Leute {name} erreichen. Der Hub baut die Links in der App daraus, und der QR-Code jedes {name}-Etiketts ist diese Adresse, gefolgt von /l/ und dem Code des Eintrags. Leer: kein Link, und es wird kein {name}-Etikett gedruckt. Die Adresse, die der Hub selbst nutzt, ist oft intern und geht auf dem Telefon nicht auf, deshalb wird sie nie gedruckt, und diese Einstellung ändert sie nie."
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The address redirects, often to a login page in front of the app. Use an address that reaches the app's API directly."
@@ -9750,10 +9725,6 @@ msgstr "Die Seitenbreite"
 #: src/features/archive/errors.ts
 msgid "The paper size"
 msgstr "Das Papierformat"
-
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "The path of the place."
-#~ msgstr "Der Pfad des Orts."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The PDF could not be made."
@@ -11639,10 +11610,6 @@ msgstr "Wo sich die Lückenlinien {s} und {z} kreuzen, lies die kleinen Skalen g
 #: src/features/lookup/LabelSources.tsx
 msgid "Where it is"
 msgstr "Wo es liegt"
-
-#: src/features/lookup/LabelSources.tsx
-#~ msgid "Where it is: “In ” and the place or box it sits in."
-#~ msgstr "Wo er liegt: „In “ und der Ort oder die Kiste, in der er liegt."
 
 #: src/features/archive/TypeForm.tsx
 msgid "Where the margin sheet code is printed. Checked against every page printer on the type page."

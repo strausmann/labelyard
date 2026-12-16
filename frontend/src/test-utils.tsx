@@ -21,11 +21,11 @@ export const INFO: InfoData = {
   display_name: "Labelyard",
   time_zone: "UTC",
   auth: { sso_configured: false, bootstrap_open: false, first_run: false },
-  features: { jobs: true, lookup: true, scan: true, sheets: false, calibration: false, asn: false },
+  features: { jobs: true, lookup: true, scan: true, sheets: false, calibration: false, asn: false, label_defaults: false },
   integrations: [
-    { name: "snipeit", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-    { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false },
-    { name: "spoolman", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false },
+    { name: "snipeit", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+    { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
+    { name: "spoolman", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: false },
   ],
 };
 

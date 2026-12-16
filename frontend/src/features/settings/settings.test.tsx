@@ -655,7 +655,7 @@ describe("fix round 1", () => {
     mockApi({ "GET /api/v1/settings": settingsList(), "GET /api/v1/admin/api-keys": [] });
     const { router } = await renderApp({
       path: "/settings/integrations/snipeit/connection",
-      info: { integrations: [{ name: "snipeit", configured: false, searchable: false, lookup: true, search: false, details: false, asn: false }, { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false }, { name: "spoolman", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false }] },
+      info: { integrations: [{ name: "snipeit", configured: false, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false }, { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false }, { name: "spoolman", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false }] },
     });
     const snipe = await screen.findByRole("group", { name: "Snipe-IT" });
     // Settings say url + key are saved, but the plugin does not accept them.
@@ -673,7 +673,7 @@ describe("fix round 1", () => {
       "GET /api/v1/settings": settingsList({ "integrations.snipeit.api_key": { is_set: true, state: "undecryptable" } }),
       "GET /api/v1/admin/api-keys": [],
     });
-    await renderApp({ path: "/settings/integrations/snipeit/connection", info: { integrations: [{ name: "snipeit", configured: false, searchable: false, lookup: true, search: false, details: false, asn: false }] } });
+    await renderApp({ path: "/settings/integrations/snipeit/connection", info: { integrations: [{ name: "snipeit", configured: false, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false }] } });
     const snipe = await screen.findByRole("group", { name: "Snipe-IT" });
     expect(within(snipe).getByText("Not set up")).toBeVisible();
     expect(within(snipe).getByText(/cannot be used/i)).toBeVisible();

@@ -11,7 +11,7 @@ import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
-import { defaultContentTypeFor, useAppName, useLookupAppGate, usesServerDefaults } from "../lookup/apps";
+import { defaultContentTypeFor, useAppName, useLookupAppGate, useUsesServerDefaults } from "../lookup/apps";
 import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
@@ -176,6 +176,7 @@ function Recent({ app }: { app: LookupApp }) {
   const { _ } = useLingui();
   const items = useRecent(app);
   const cart = useCart();
+  const serverDefaults = useUsesServerDefaults();
   const [now] = useState(() => Date.now());
   const [added, setAdded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +199,7 @@ function Recent({ app }: { app: LookupApp }) {
               onPrint={() => {
                 setError(null);
                 setAdded(null);
-                cart.add({ app, id: item.id, name: item.name, ...(usesServerDefaults(app) ? {} : { content_type: defaultContentTypeFor(app), copies: 1 }) }).then(
+                cart.add({ app, id: item.id, name: item.name, ...(serverDefaults(app) ? {} : { content_type: defaultContentTypeFor(app), copies: 1 }) }).then(
                   () => setAdded(item.name),
                   (failure: unknown) => setError(errorText(failure)),
                 );
