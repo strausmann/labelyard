@@ -366,6 +366,10 @@ msgstr "{all}: yes."
 msgid "{appName} has no public web address yet"
 msgstr "{appName} has no public web address yet"
 
+#: src/features/lookup/ItemView.tsx
+msgid "{appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first."
+msgstr "{appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "{appName} is not set up yet, so there is nothing to look up."
 msgstr "{appName} is not set up yet, so there is nothing to look up."
@@ -10606,6 +10610,10 @@ msgstr "This item changed since the refresh. Refresh again to see the current di
 #: src/features/inbox/InboxPage.tsx
 msgid "This item has no data for this layout."
 msgstr "This item has no data for this layout."
+
+#: src/features/sheets/print/errors.ts
+msgid "This item has no public web address yet, so its QR code cannot be printed on a sheet with QR codes. Choose a sheet type without QR codes, or set the web address under Settings › Integrations."
+msgstr "This item has no public web address yet, so its QR code cannot be printed on a sheet with QR codes. Choose a sheet type without QR codes, or set the web address under Settings › Integrations."
 
 #: src/features/jobs/ReleaseCells.tsx
 msgid "This job and its cells are gone already."

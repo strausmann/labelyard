@@ -213,7 +213,9 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // A pick the printer's tape does not carry (Tower on 12 mm tape) falls back to the start layout, and the picker says so (#493).
   const pickWasDropped = chosen !== null && !contentTypesFor(item.app, medium).includes(chosen);
   const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
-  const blocked = noAddress && hasQr(contentType);
+  // Only a direct tape print is blocked: a sheet print lets the chosen sheet type decide (a type without QR draws the
+  // layout as text; one with QR is refused by the hub, and the sheet section shows that answer).
+  const blocked = noAddress && hasQr(contentType) && !pagePrinter;
   const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
   // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
   const swatch = isSpoolLabel(contentType);
@@ -284,6 +286,11 @@ function ItemDetail({ item }: { item: LookupResult }) {
                 <p className="m-0 text-small">{t`The QR code of a ${appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of ${appName}.`}</p>
               )}
             </div>
+          )}
+          {noAddress && hasQr(contentType) && pagePrinter && (
+            <p role="status" className={`${HINT} m-0`}>
+              {t`${appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first.`}
+            </p>
           )}
           <PrinterPicker
             printers={usable}
@@ -398,7 +405,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
           )}
         </section>
 
-        {pagePrinter && selected && !blocked && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
+        {pagePrinter && selected && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
 
         {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
       </div>

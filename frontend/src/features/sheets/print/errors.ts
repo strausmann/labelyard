@@ -50,6 +50,9 @@ export function usePrintDialogErrorText(itemName: (index: number) => string): (e
         // The sheet screens answer this with the capacity alert; reaching here means a dialog without one.
         return t`The sheet has no room for these labels. Choose a sheet with more free cells, or print fewer labels.`;
       }
+      if (error.code === "web_address_required") {
+        return t`This item has no public web address yet, so its QR code cannot be printed on a sheet with QR codes. Choose a sheet type without QR codes, or set the web address under Settings › Integrations.`;
+      }
       if (error.code === "app-lookup-not-found") {
         return t`An item is no longer in its app, so it cannot be printed. Remove it from the print inbox and try again.`;
       }
