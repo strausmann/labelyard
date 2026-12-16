@@ -71,7 +71,7 @@ from app.repositories import sheet_types as types_repo
 from app.schemas.content_type import ContentType
 from app.schemas.grocy_label import grocycode_ref, is_grocycode
 from app.schemas.job import CellsReleased, JobRead
-from app.schemas.print_request import RawLabelData
+from app.schemas.print_request import PrintOptions, RawLabelData
 from app.schemas.problem import ProblemDetail
 from app.services.page_jobs import IDENTITY_HELD_KINDS, PagePayload
 from app.services.print_queue import UnrenderableJobError
@@ -655,6 +655,19 @@ def _is_unfinished_deferred(payload: dict[str, Any]) -> bool:
     return payload.get("deferred") is True and "rendered_tape_mm" not in payload
 
 
+def _stored_layout_options(payload: dict[str, Any]) -> PrintOptions | None:
+    """The layout wish a deferred job was accepted with (``deferred_options``), if any."""
+    stored = payload.get("deferred_options")
+    if not isinstance(stored, dict):
+        return None
+    try:
+        return PrintOptions.model_validate(
+            {k: stored.get(k) for k in ("orientation", "layout_preset")}
+        )
+    except ValidationError:
+        return None
+
+
 async def _retry_deferred_job(
     request: Request, session: AsyncSession, job: Job, auth: AuthContext | None
 ) -> JobRead:
@@ -712,6 +725,7 @@ async def _retry_deferred_job(
         api_key_id=auth.api_key_id if auth is not None else None,
         source_ip=auth.ip if auth is not None else None,
         retry_of=job.id,
+        options=_stored_layout_options(payload),
     )
     new_job = await jobs_repo.get(session, new_id)
     if new_job is None:  # evicted or failed before the read: report the accepted id anyway
