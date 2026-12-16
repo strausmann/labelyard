@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 **Tech Stack:** FastAPI, pydantic, Pillow, `qrcode`, Alembic, pytest; React 19, TanStack Router/Query, Lingui 6, Vitest, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-12-16-p5b-kept-label-layouts-design.md` (maintainer answers of 2026-12-16 included; pending approval). "Spec 5.2" means its section 5.2. **Mockups:** `docs/designs/1.9.0/p5b-01-kept-label-layouts.html` (PR #550); the stacked addendum is Task 1; P5b-2 to P5b-5 are made in Task 13. **Issue:** [#551](https://github.com/strausmann/labelyard/issues/551). **Builds on:** P4 Kept part (`c7e8ba8f`) and P5a (`1033543b`), both on `milestone/1.9.0`.
+**Spec:** `docs/superpowers/specs/2026-12-16-p5b-kept-label-layouts-design.md` (approved 2026-12-16, with the mockups and the stacked addendum `ce06e65d`). "Spec 5.2" means its section 5.2. **Mockups:** `docs/designs/1.9.0/p5b-01-kept-label-layouts.html` (PR #550); the stacked addendum is Task 1; P5b-2 to P5b-5 are made in Task 13. **Issue:** [#551](https://github.com/strausmann/labelyard/issues/551). **Builds on:** P4 Kept part (`c7e8ba8f`) and P5a (`1033543b`), both on `milestone/1.9.0`.
 
 ## Global Constraints
 
@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - Decision labels: ADRs, register rows and code comments cite only public register labels, **D80 to D82** for P5b. A code comment cites a label only in a commit whose register row exists (`test_every_code_label_is_registered`).
 - ADR numbers **0089 / D80** (style and direction per kind, variant per medium; Task 11), **0090 / D81** (QR content per medium, supersedes 0088; Task 5), **0091 / D82** (full place path; Task 3). Free on 2026-12-16; re-check `docs/decisions/`, the README index and open PRs before each (P4 holds 0079, 0080, 0082 to 0084 in reserve). Owner side writes each ADR inside its task from `docs/decisions/_template.md`: English, one decision, about one screen, only `Supersedes`/`Related`; index row and `register.md` row; guards `tests/unit/test_adr_index.py`, `tests/unit/test_decision_register.py`. ADR 0088's text is never edited: only its header (`Superseded by 0090`) and its index and register status.
 - Print rules from `docs/learnings/print-feasibility.md` are hard: at least 1 whole dot per QR module (2 where the spec table says so), smallest text 2.5 mm em, fonts as named there; no full-address QR on 9, 6 or 3.5 mm tape (Spec 5.2).
-- Values copied from the spec: Kept grouping 3 + 3 (`K7D-2QX`, printed with the ASCII hyphen in every font: U+2011 has no glyph in Plex Mono or Atkinson, Spec 6); QR version 1 holds the 6-character code; `LINE_MAX` 60, `PATH_MAX` 12, `TEXT_MAX` 200 unchanged; cell thresholds of Spec 5.4 (25 mm, 21 mm, 10 mm, 70 x 36, 60 x 80); direction `along` = side by side (QR left), `across` = stacked (QR above), the existing `LabelOrientation`, no size choice; across on tape only on 24 and 18 mm; existing length caps across 50 mm, along 200 mm.
+- Values copied from the spec: Kept grouping 3 + 3 (`K7D-2QX`, printed with the ASCII hyphen in every font: U+2011 has no glyph in Plex Mono or Atkinson, Spec 6); QR version 1 holds the 6-character code; `LINE_MAX` 60, `PATH_MAX` 12, `TEXT_MAX` 200 unchanged; cell thresholds of Spec 5.4 (25 mm, 21 mm, 10 mm, 70 x 36, 60 x 80); direction `along` = side by side (QR left), `across` = stacked (QR above), the existing `LabelOrientation`, no size choice; across on tape only on 24 and 18 mm; length caps: along 200 mm; across 50 mm for every other content type, **200 mm for `kept_label`** (B10: a stacked Kept label is never shrunk to fit).
 - Every review finding (Critical, Important AND Minor) is fixed in the fix round of its task; no collect or triage issues. Tick every box of #551 as soon as it is done; 0 open before closing: `gh issue view 551 --repo strausmann/labelyard --json body -q '[.body|scan("- \\[ \\]")]|length'`.
 - Locally only lint, format, type check, the changed or new test files and counter-tests; the full suite runs in CI. New code carries its own tests (Codecov patch coverage); no whitelist entries.
 - Every new file starts with the SPDX header of its neighbours; English prose; app strings get `de` and `en` (`pnpm i18n:extract`, fill `de`, `pnpm i18n:compile --strict`).
@@ -43,15 +43,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ---
 
-### Task 1: Mockup addendum: the stacked form of each style (docs only)
+### Task 1: Mockup addendum: the stacked form of each style (docs only) (done: `ce06e65d`, approved 2026-12-16)
 
 **Files:**
 - Modify: `docs/designs/1.9.0/p5b-01-kept-label-layouts.html` (a new view `stacked`), `docs/designs/1.9.0/src/pages/p5b-01.mjs`, `docs/designs/1.9.0/src/p5blib.mjs` (stacked helpers), `docs/designs/1.9.0/README.md`
 - Create: `docs/designs/1.9.0/png/p5b-01-kept-label-layouts-stacked-1280-light.png`
 
-- [ ] **Step 1:** Add the view `stacked` to the page: one stacked example per style (Kept style, Name first, Headline, Kind bar, Tower), thing, container and place, on **QL 62 across** (62 mm wide, length follows the content, 12 dots/module for the QR on top as the Tower) and on **PT 24 mm** (128 dots across the tape, QR 4 dots/module across, content below, length follows the content), each with the QR module size, smallest text and verdict line the page already prints, using the arrangement table of Spec 5.2. Mark the status Calculated; add a note that the stacked forms of 18 mm tape and QL 29 follow the same drawing (QL 29 only for the Tower).
-- [ ] **Step 2:** Rebuild and shoot (`node ../docs/designs/1.9.0/src/build.mjs`, `shoot.mjs`, `python3 -I ../docs/designs/1.9.0/src/quantize.py`), `sh docs/designs/1.9.0/src/leakcheck.sh`.
-- [ ] **Step 3:** Commit `docs(design): stacked Kept label forms per style on QL 62 and PT 24 (1.9.0 P5b, #551)`; ask the maintainer to approve the addendum with the spec. Tasks 8 and 9 (the stacked renderers) wait for it; the others do not.
+- [x] **Step 1:** Add the view `stacked` to the page: one stacked example per style (Kept style, Name first, Headline, Kind bar, Tower), thing, container and place, on **QL 62 across** (62 mm wide, length follows the content, 12 dots/module for the QR on top as the Tower) and on **PT 24 mm** (128 dots across the tape, QR 4 dots/module across, content below, length follows the content), each with the QR module size, smallest text and verdict line the page already prints, using the arrangement table of Spec 5.2. Mark the status Calculated; add a note that the stacked forms of 18 mm tape and QL 29 follow the same drawing (QL 29 only for the Tower).
+- [x] **Step 2:** Rebuild and shoot (`node ../docs/designs/1.9.0/src/build.mjs`, `shoot.mjs`, `python3 -I ../docs/designs/1.9.0/src/quantize.py`), `sh docs/designs/1.9.0/src/leakcheck.sh`.
+- [x] **Step 3:** Commit `docs(design): stacked Kept label forms per style on QL 62 and PT 24 (1.9.0 P5b, #551)`; approved together with the spec on 2026-12-16; Tasks 8 and 9 no longer wait.
 
 ---
 
@@ -185,14 +185,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 **Files:**
 - Create: `backend/app/services/kept_label/kind_bar.py`, `tower.py`, `stacked.py`, `symbols.py` (hexagon, pin, box drawn by `ImageDraw`), tests `test_kind_bar.py`, `test_tower.py`, `test_stacked.py`, `test_direction.py`
-- Modify: `backend/app/services/kept_label/__init__.py`, `backend/app/services/ql_layout.py` (stacked variants are `across`)
+- Modify: `backend/app/services/kept_label/__init__.py`, `backend/app/services/ql_layout.py` (stacked variants are `across`; `ACROSS_MAX_LENGTH_PX` stays for the generic types, a new `KEPT_ACROSS_MAX_LENGTH_PX = ALONG_MAX_LENGTH_PX` (200 mm) is used by `kept_label` only)
 
 **Interfaces:**
 - Produces: `kind_bar` (QL 62 across, solid bar with the symbol and the white code, 6 dots/module), `kind_bar_stacked`, `kept_stacked` (QL 62 across, QR on top, 12 dots/module), `tower` (62 x 64), `tower_ql29` (29 x 44, last two path steps on one line), `kept_stacked_tape`, `kind_bar_stacked_tape`, `tower_tape` (24 and 18 mm: QR across the printable width, 4 and 3 dots/module); `symbol_for(kind) -> Callable[[ImageDraw.ImageDraw, tuple[int, int, int, int]], None]`.
-- Waits for the approved stacked addendum (Task 1).
+- The stacked addendum (Task 1) is approved.
 
-- [ ] **Step 1: Write the failing tests:** `test_the_three_kinds_have_three_different_symbols`, `test_the_kind_bar_is_a_solid_band_of_the_declared_height_and_the_code_is_white`, `test_tower_qr_is_centred_on_top_and_decodes`, `test_tower_on_ql29_keeps_the_last_two_steps_of_the_path`, `test_stacked_tape_qr_spans_the_printable_width_and_decodes_at_4_and_3_dots_per_module`, `test_across_on_12_mm_tape_is_replaced_by_along_and_says_so`, `test_every_style_has_a_stacked_form_on_ql62_and_tape_24` (the arrangement table of Spec 5.2), `test_the_direction_is_part_of_the_answer` (`Variant.direction`, `arrangement` for each row).
-- [ ] **Step 2: Run.** FAIL. **Step 3: Implement.** **Step 4: Run.** PASS. Counter-test: ignore the direction: the stacked tests fail.
+- [ ] **Step 1: Write the failing tests:** `test_the_three_kinds_have_three_different_symbols`, `test_the_kind_bar_is_a_solid_band_of_the_declared_height_and_the_code_is_white`, `test_tower_qr_is_centred_on_top_and_decodes`, `test_tower_on_ql29_keeps_the_last_two_steps_of_the_path`, `test_stacked_tape_qr_spans_the_printable_width_and_decodes_at_4_and_3_dots_per_module`, `test_across_on_12_mm_tape_is_replaced_by_along_and_says_so`, `test_every_style_has_a_stacked_form_on_ql62_and_tape_24` (the arrangement table of Spec 5.2), `test_the_direction_is_part_of_the_answer` (`Variant.direction`, `arrangement` for each row), `test_a_stacked_ql62_label_is_not_cut_at_50_mm_and_keeps_its_qr_size` (a container with a long name and path gives an image longer than 50 mm, at most 200 mm, the QR still 12 dots/module and decoding; beyond 200 mm the last line ends in an ellipsis), `test_other_content_types_keep_the_50_mm_across_cap` (a `qr_three_lines` label on QL 62 across is still cut at 50 mm).
+- [ ] **Step 2: Run.** FAIL. **Step 3: Implement.** **Step 4: Run.** PASS. Counter-tests: ignore the direction: the stacked tests fail; leave the 50 mm cap on for `kept_label`: the not-cut test fails.
 - [ ] **Step 5: Docs step:** rows in the print-feasibility table (solid bar: print test; stacked and tower: Calculated).
 - [ ] **Step 6: Commit** `feat(kept): the Kind bar, Tower and stacked forms (1.9.0 P5b, #551)`.
 
@@ -325,5 +325,5 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Spec coverage:** M1, M8 and the matrix (2, 6 to 10); M2, M10 and Spec 6 (2, 7); M3 and Spec 8 (5, 7); M4, M9 and 9.1 and 9.2 (11); M5 and Spec 7 (3); M6 and 9.4 (12, 15); M7 and 5.5 (1, 2, 6 to 10, 12, 15); M9 rule editor (11, 12, 16); 9.3 API (4, 11, 12); 10 security (Review Focus 1, Task 18); 11 tests (every task); 12 mockups (1, 13); 14 ADRs (3, 5, 11, 18).
 - **Dependencies:** 2 gates 4 to 12; 4 gates 6 to 10; 5 needs 2 and 4; 8 and 9 need the approved stacked addendum (1); 11 and 12 need 4 and 5; 14 to 16 need 13 approved; 17 and 18 last.
-- **Still proposals** (Spec 16): the mapping of side by side to `along` and stacked to `across` on every medium and the Automatic default of QL 62 (Tasks 2, 6, 9), the turn of a sheet cell (Task 10), the stacked forms (Tasks 8, 9), the path form of the non-Kept styles (Task 3), the cell thresholds (Task 10). If the maintainer changes one, only the named tasks change.
+- **Proposals now decided** (Spec 16, approved 2026-12-16): the mapping of side by side to `along` and stacked to `across`, the Automatic default of QL 62, the turn of a sheet cell, the stacked forms, the path form of the non-Kept styles, the cell thresholds, and the raised across cap for Kept labels (Task 9). Known and accepted: in-word wrapping on PT 24 and 18 mm, Name first and Headline identical there.
 - **Counter-tests** name the layer that fires (distinct test or error code), per the package convention.

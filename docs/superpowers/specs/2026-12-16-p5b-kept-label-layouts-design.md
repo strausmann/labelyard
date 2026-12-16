@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # 1.9.0 P5b: Kept label layouts per medium
 
 - **Date:** 2026-12-16
-- **Status:** design for maintainer review; the open questions of section 16 are answered (2026-12-16) and written into the text; mockups (section 12) are approved by this page's PR (#550), ADRs (section 14) gate the merges
+- **Status:** approved 2026-12-16; the open questions of section 16 are answered (2026-12-16) and written into the text; mockups (section 12) are approved by this page's PR (#550), ADRs (section 14) gate the merges
 - **Milestone:** [1.9.0](https://github.com/strausmann/labelyard/milestone/9), package **P5b**, issue [#551](https://github.com/strausmann/labelyard/issues/551). Refs #489, #173.
 - **Builds on:** [`2026-12-15-p4-integration-layer-design.md`](2026-12-15-p4-integration-layer-design.md) (Kept plugin, the three label kinds, the approved QL 62 container label p4-06), [`2026-12-15-p5a-kept-webhook-design.md`](2026-12-15-p5a-kept-webhook-design.md) (label from the payload, the Kept rule source), ADR 0071 (spool labels offer only layouts that fit the tape), 0081, 0087, 0088.
 - **Mockups:** [`docs/designs/1.9.0/p5b-01-kept-label-layouts.html`](../../designs/1.9.0/p5b-01-kept-label-layouts.html), views overview, ql62, ql29, tape and sheets; PNGs in `docs/designs/1.9.0/png/p5b-01-kept-label-layouts-*-1280-light.png`.
@@ -129,7 +129,7 @@ The person chooses the direction in the inbox select next to the style (and as t
 
 | Medium | `along` | `across` | Where one direction cannot be printed | What the UI shows (proposal) |
 |---|---|---|---|---|
-| **QL 62 / 102 roll** | side by side, QR left; the label's height is the roll's width, **length follows the content** (existing cap 200 mm) | stacked, QR above; the label spans the roll's width, length follows the content (existing cap 50 mm). **No direction chosen** keeps today's approved label, QR left across (`kept_compact`) | styles without an along form fall back to `kept_large` | both options enabled; the resolved variant under the select; the option "Automatic" is the default |
+| **QL 62 / 102 roll** | side by side, QR left; the label's height is the roll's width, **length follows the content** (existing cap 200 mm) | stacked, QR above; the label spans the roll's width, length follows the content (the existing cap of 50 mm is raised to 200 mm for Kept labels, B10). **No direction chosen** keeps today's approved label, QR left across (`kept_compact`) | styles without an along form fall back to `kept_large` | both options enabled; the resolved variant under the select; the option "Automatic" is the default |
 | **QL 29 roll** | side by side (default) | the Tower only | across with another style resolves to along | "Across" disabled for other styles with the reason "QL 29 prints across for the Tower only" |
 | **P-touch tape 24 / 18** | the strip as today: side by side, height limited by the printable width, length by content | stacked: the QR code across the printable width, content below, length by content | none | both enabled |
 | **P-touch tape 12, 9, 6, 3.5** | side by side (the only form) | not possible: neither the QR code nor a text column fits (section 5.2) | across resolves to along | "Across" disabled, reason "This tape is too narrow for an across label" |
@@ -254,6 +254,7 @@ Next free on the milestone branch: **0089 / D80** (P4 holds 0079, 0080 and 0082 
 | B7 | The 6 mm one-line variant prints the name; the code lives in the QR |
 | B8 | `kept_label` carries facts, not pre-mapped lines (spool-label pattern); the old line map stays for legacy lines and the generic types |
 | B9 | `orientation` (`auto|across|along`) is part of the stored `kept_style` layout; the resolved variant is never stored on a line |
+| B10 | The across length cap of QL 62 and 102 (50 mm, `ACROSS_MAX_LENGTH_PX`) is raised to 200 mm for `kept_label` only (maintainer, 2026-12-16); other content types keep 50 mm |
 
 ## 16. Questions the maintainer answered (2026-12-16) and what is still a proposal
 
@@ -265,8 +266,8 @@ Next free on the milestone branch: **0089 / D80** (P4 holds 0079, 0080 and 0082 
 | Q3b | Rule editor | Only the Kept styles and the direction, not the generic layouts (M9, section 9.4) |
 | Q3c | Orientation | The print direction on the medium with content-driven length, on rolls, tape and sheet cells, with QR left in one direction and above or below in the other (M7, section 5.5) |
 
-**Still proposals, inferred from the maintainer's wording and marked for review:** the mapping of "side by side" to `along` and "stacked" to `across` on every medium, and the Automatic default that keeps today's compact label on QL 62 (section 5.5); that tape and cells follow the same two arrangements and what the UI shows where one direction cannot be printed (section 5.5); the meaning of `across` in a sheet cell, a 90 degree turn (section 5.4); the stacked arrangement of each style (section 5.2) and the path form of the non-Kept styles (section 7); thresholds between the mockup cells (B6).
+**Decided on 2026-12-16 (approval of this page, its mockups and the stacked addendum `ce06e65d`):** every proposal of this document stands as drawn: side by side is `along` and stacked is `across` on every medium; the Automatic default on QL 62 keeps today's compact label; a sheet cell turned by 90 degrees for `across`; the stacked form of each style as drawn; the path form of the non-Kept styles (section 7); the cell thresholds (B6); parked lines keep their old layout, shown as "Previous layout". **Added:** on QL 62 and 102 the stacked (`across`) Kept label's **length follows the content**: the existing across cap of 50 mm (`ACROSS_MAX_LENGTH_PX`) is raised to the along cap of 200 mm for `kept_label` (B10) and the QR code is never shrunk to make a label fit; a line longer than the cap ends in an ellipsis. **Known and accepted:** on PT 24 and 18 mm tape long words are wrapped inside the word, and Name first and Headline look the same there.
 
 ## 17. Maintainer approval
 
-Pending (this page and the mockups, PR #550).
+Given on 2026-12-16 (spec, plan, mockups p5b-01 including the stacked addendum `ce06e65d`, PR #550).
