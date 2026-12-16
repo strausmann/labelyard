@@ -4642,10 +4642,6 @@ msgstr "Labels print with current data from the source. If the source does not a
 msgid "Labelyard"
 msgstr "Labelyard"
 
-#: src/features/settings/webhooklog/words.ts
-msgid "Labelyard could not handle this label. Send it again from Kept."
-msgstr "Labelyard could not handle this label. Send it again from Kept."
-
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Labelyard could not reach its server."
 msgstr "Labelyard could not reach its server."
@@ -5875,10 +5871,6 @@ msgstr "Not confirmed — the label counter does not answer, and IPP is not trie
 #: src/features/printers/printConfirmation.ts
 msgid "Not confirmed — the label counter does not answer; a test print checks again"
 msgstr "Not confirmed — the label counter does not answer; a test print checks again"
-
-#: src/features/settings/webhooklog/words.ts
-msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first."
-msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
@@ -10848,10 +10840,6 @@ msgid "The signature does not match. Check the secret in Kept."
 msgstr "The signature does not match. Check the secret in Kept."
 
 #: src/features/settings/webhooklog/words.ts
-msgid "The signature is missing or not valid. Check the secret in Kept."
-msgstr "The signature is missing or not valid. Check the secret in Kept."
-
-#: src/features/settings/webhooklog/words.ts
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "The signature is too old or too new. Check that both clocks are right."
 
@@ -11604,10 +11592,6 @@ msgstr "Too many attempts. Wait a minute and try again."
 #: src/features/settings/webhooklog/words.ts
 msgid "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
 msgstr "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
-
-#: src/features/settings/webhooklog/words.ts
-msgid "Too many labels arrived at once. Try again in a moment."
-msgstr "Too many labels arrived at once. Try again in a moment."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Too many pages are being drawn right now. Try again in a moment."

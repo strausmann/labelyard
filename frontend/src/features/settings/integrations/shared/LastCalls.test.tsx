@@ -39,6 +39,22 @@ describe("LastCalls", () => {
     expect(items[2]).toHaveTextContent("Waiting in the inbox");
   });
 
+  it("a Kept call with an unknown code gets the generic sentence, never the code", async () => {
+    mockApi({ "GET /api/v1/admin/webhook-calls": [webhookCall(ID(1), { outcome: "rejected", http_status: 500, reason: "some_new_code" })] });
+    await renderShared(<LastCalls rich integration="kept" empty="No calls yet." />);
+    const item = within(await screen.findByRole("list", { name: "Last calls" })).getAllByRole("listitem")[0]!;
+    expect(item).toHaveTextContent("This label was not handled. Open the call log for details.");
+    expect(item).not.toHaveTextContent("some_new_code");
+  });
+
+  it("Grocy shows a code-shaped reason as the hub wrote it, without Kept words", async () => {
+    mockApi({ "GET /api/v1/admin/webhook-calls": [webhookCall(ID(1), { outcome: "rejected", http_status: 415, reason: "json_required" })] });
+    await renderShared(<LastCalls integration="grocy" empty="No calls yet." />);
+    const item = within(await screen.findByRole("list", { name: "Last calls" })).getAllByRole("listitem")[0]!;
+    expect(item).toHaveTextContent("json_required");
+    expect(item).not.toHaveTextContent("Kept");
+  });
+
   it("Grocy keeps the words it always had: a refusal is idle and its reason is the hub's own text", async () => {
     mockApi({
       "GET /api/v1/admin/webhook-calls": [

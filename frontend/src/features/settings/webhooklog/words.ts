@@ -83,34 +83,24 @@ export function useLogWords() {
         return t`The printer for this label is off, unknown or has no default. Check the Kept rules and the printers.`;
       case "kept_label_sheet_type_unavailable":
         return t`The sheet type for this label is not set, unknown or archived.`;
-      case "kept_label_disabled":
-        return t`The Kept label webhook is switched off, so the label was refused. Switch it on first.`;
-      case "invalid_signature":
-        return t`The signature is missing or not valid. Check the secret in Kept.`;
-      case "json_required":
-        return t`Kept must send the label as JSON.`;
-      case "body_too_large":
-        return t`The label from Kept is too large, so nothing was done.`;
-      case "kept_label_invalid":
-        return t`The label data from Kept could not be read.`;
-      case "kept_copies_too_many":
-        return t`The label asks for more than 10 copies, so nothing was done.`;
-      case "kept_rules_changed":
-        return t`The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept.`;
-      case "kept_delivery_incomplete":
-        return t`Not every part of this label could be handled, and a part may already have printed. Check the printer first.`;
-      case "rate_limit_exceeded":
-        return t`Too many labels arrived at once. Try again in a moment.`;
-      case "kept_label_failed":
-        return t`Labelyard could not handle this label. Send it again from Kept.`;
       default:
         return value;
     }
   };
-  /** A reason of a Kept delivery, always as words: an unknown code gets a generic sentence, never the raw code. */
+  /** A reason of a Kept delivery, always as words (Kept calls only): an unknown code gets a generic sentence, never the raw code. */
   const keptReason = (value: string): string => {
-    const words = reason(value);
-    return words === value && /^[a-z0-9_]+$/.test(value) ? t`This label was not handled. Open the call log for details.` : words;
+    switch (value) {
+      case "kept_label_disabled":
+        return t`The Kept label webhook is switched off, so the label was refused. Switch it on first.`;
+      case "json_required":
+        return t`Kept must send the label as JSON.`;
+      case "body_too_large":
+        return t`The label from Kept is too large, so nothing was done.`;
+      default: {
+        const words = reason(value);
+        return words === value && /^[a-z0-9_]+$/.test(value) ? t`This label was not handled. Open the call log for details.` : words;
+      }
+    }
   };
   const line = (state: LineStatus): string => {
     switch (state) {
@@ -157,7 +147,7 @@ export function useLogWords() {
       return [...counts.entries()].map(([state, n]) => (n > 1 ? `${n}× ${line(state)}` : line(state))).join(", ");
     }
     if (jobs.length > 0) return jobs.map(jobNow).join(", ");
-    return summary.reason ? reason(summary.reason) : t`Nothing was made`;
+    return summary.reason ? (summary.integration === "kept" ? keptReason(summary.reason) : reason(summary.reason)) : t`Nothing was made`;
   };
   /** The cells of a sheet job: "cell 25" or "cells 25, 26". */
   const cellsText = (cells: readonly number[]): string => (cells.length === 1 ? t`cell ${cells[0]}` : t`cells ${cells.join(", ")}`);

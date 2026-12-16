@@ -4642,10 +4642,6 @@ msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt. Antwortet 
 msgid "Labelyard"
 msgstr "Labelyard"
 
-#: src/features/settings/webhooklog/words.ts
-msgid "Labelyard could not handle this label. Send it again from Kept."
-msgstr "Labelyard konnte dieses Etikett nicht verarbeiten. Sende es in Kept noch einmal."
-
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Labelyard could not reach its server."
 msgstr "Labelyard konnte seinen Server nicht erreichen."
@@ -5875,10 +5871,6 @@ msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht, und IPP wird 
 #: src/features/printers/printConfirmation.ts
 msgid "Not confirmed — the label counter does not answer; a test print checks again"
 msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht; ein Testdruck prüft es erneut"
-
-#: src/features/settings/webhooklog/words.ts
-msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first."
-msgstr "Nicht jeder Teil dieses Etiketts konnte verarbeitet werden, ein Teil ist vielleicht schon gedruckt. Prüfe zuerst den Drucker."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
@@ -10848,10 +10840,6 @@ msgid "The signature does not match. Check the secret in Kept."
 msgstr "Die Signatur stimmt nicht. Prüfe das Geheimnis in Kept."
 
 #: src/features/settings/webhooklog/words.ts
-msgid "The signature is missing or not valid. Check the secret in Kept."
-msgstr "Die Signatur fehlt oder ist ungültig. Prüfe das Geheimnis in Kept."
-
-#: src/features/settings/webhooklog/words.ts
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen."
 
@@ -11604,10 +11592,6 @@ msgstr "Zu viele Versuche. Warte eine Minute und versuche es erneut."
 #: src/features/settings/webhooklog/words.ts
 msgid "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
 msgstr "Zu viele Etiketten sind auf einmal angekommen, deshalb wurde dieses nicht bearbeitet und nichts gedruckt. Nimm in Kept „Try again“."
-
-#: src/features/settings/webhooklog/words.ts
-msgid "Too many labels arrived at once. Try again in a moment."
-msgstr "Es sind zu viele Etiketten auf einmal angekommen. Versuche es gleich noch einmal."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Too many pages are being drawn right now. Try again in a moment."
