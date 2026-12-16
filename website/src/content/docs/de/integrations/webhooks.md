@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: Spoolman und Grocy ein Etikett drucken lassen, wenn sich etwas ändert, mit einem gemeinsamen Webhook-Schlüssel.
+description: Spoolman, Grocy und Kept ein Etikett drucken oder ablegen lassen, wenn sich etwas ändert. Spoolman und Grocy nutzen einen Webhook-Schlüssel; die Kept-Route ist durch ihre Signatur authentifiziert.
 ---
 
 Zwei Endpunkte nehmen Ereignisse an und drucken daraufhin ein Etikett. Ein dritter nimmt [Grocys eigene Etiketten](#grocys-etikettendrucker-funktion) an, ein vierter [Kepts Etiketten](#kepts-etiketten-webhook); beide lassen die [Druckregeln](/de/using/print-inbox/#regeln-entscheiden-was-mit-einem-etikett-passiert) entscheiden, was damit geschieht. Jeder Aufruf dieser Endpunkte landet im [Webhook-Protokoll](#das-webhook-protokoll).

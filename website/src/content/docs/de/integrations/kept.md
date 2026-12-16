@@ -71,13 +71,15 @@ Der Endpunkt ist bis zum Audit vor dem Release 1.9.0 öffentlich erreichbar. Ihn
 
 ### Einrichten
 
-1. Öffne in Labelyard **Einstellungen > Integrationen > Kept** und den Reiter **Etiketten-Webhook**. Kopier die **Adresse**; sie besteht aus deiner öffentlichen URL und `/api/v1/webhook/kept/label`, zum Beispiel `https://labelyard.example.invalid/api/v1/webhook/kept/label`. Verlangt der Reiter zuerst die öffentliche URL, trag sie unter **Einstellungen > Allgemein** ein.
+1. Öffne in Labelyard **Einstellungen > Integrationen > Kept** und den Reiter **Etiketten-Webhook**. Kopier die **Adresse**; sie besteht aus deiner öffentlichen URL und `/api/v1/webhook/kept/label`, zum Beispiel `https://labelyard.example.invalid/api/v1/webhook/kept/label`.
 2. Drück **Geheimnis erzeugen und festlegen**. Labelyard erzeugt das Geheimnis in deinem Browser und zeigt es einmal; es wird verschlüsselt gespeichert und nie wieder angezeigt. Kopier es und setz den Haken bei **Ich habe das Geheimnis kopiert**, bevor du den Dialog schließt.
 3. Schalte den Webhook **An**. Ohne Geheimnis lässt er sich nicht einschalten. Lass **Sonst** beim ersten Durchlauf auf dem Standard: Etiketten, die keine Regel trifft, warten im Druck-Eingang.
-4. Öffne in Kept die Seite **Location settings** mit dem Abschnitt „Webhook“ und dem Knopf **Set up a webhook** (die Namen so, wie Kept sie zeigt). Trag die Adresse und das Geheimnis ein. Lass **Header name** leer: Labelyard ignoriert diesen Header und prüft nur die Signatur, das Geheimnis wird dadurch nie über das Netz übertragen. Kept signiert jede Anfrage von selbst.
+4. Öffne in Kept **Location settings > Label webhook > Set up a webhook** (die Namen so, wie Kept sie zeigt). Trag die Adresse und das Geheimnis ein. Lass **Header name** leer: Labelyard ignoriert diesen Header und prüft nur die Signatur, das Geheimnis wird dadurch nie über das Netz übertragen. Kept signiert jede Anfrage von selbst.
 5. Läuft Labelyard in deinem Heimnetz oder Tailnet und Kept lehnt die Adresse als privat ab, schalte in Kept **Admin > Sign-up > Allow private addresses** ein. Dieser Schalter gilt für die ganze Kept-Instanz und für jede ausgehende Adresse, lies also zuerst seinen Hinweis.
 6. Drück in Kept **Test webhook**. Die Antwort muss `200` sein. Der Reiter zeigt den Aufruf unter **Letzter Test**, und im [Webhook-Protokoll](/de/integrations/webhooks/#das-webhook-protokoll) steht ein Eintrag `kept/label` mit dem Ergebnis `test`. Ein Test druckt nichts und legt nichts ab.
 7. Drück in Kept bei einem echten Behälter auf **Print**, mit einer Kopie. Die Antwort ist `202`, und das Etikett wartet im Druck-Eingang.
+
+Liest CrowdSec das Zugriffsprotokoll, setz die Adresse, von der Kept aus anruft, vor dem Test auf die Ausnahmeliste: Eine abgewiesene Signatur antwortet mit `401`, und wenige davon in Sekunden bringen Kept auf die Sperrliste. Siehe [Mit CrowdSec lesen](/de/admin/security/#mit-crowdsec-lesen).
 
 Beide Server brauchen die richtige Uhrzeit. Labelyard lehnt eine Signatur ab, die mehr als fünf Minuten abweicht.
 
@@ -112,15 +114,16 @@ Kept zeigt nur den Status neben „The printer didn't take the label“. Den Gru
 |---|---|
 | `200` | Ein Test oder die Wiederholung einer Lieferung, die Labelyard schon angenommen hat. Es wird nichts noch einmal getan |
 | `202` | Angenommen: gedruckt, abgelegt, gemischt oder übersprungen |
+| `400` | `delivery_id_invalid`: Kept hat keinen brauchbaren Header `Kept-Delivery` geschickt |
 | `401` | `invalid_signature`: eine Antwort für jede Ursache. Das Protokoll nennt sie: Geheimnis nicht gesetzt, Signatur fehlt oder ist fehlerhaft, Geheimnis falsch, Uhren zu weit auseinander |
 | `409` | `kept_delivery_incomplete`, `kept_rules_changed` oder `inbox_full`; siehe unten |
 | `413`, `415`, `422` | Der Inhalt ist zu groß (über 64 KiB), kein JSON oder passt nicht (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
 | `429` | Mehr als 120 angenommene Lieferungen pro Minute, mit `Retry-After` |
-| `500` | `kept_label_failed`: Labelyard konnte die Lieferung nicht speichern, es wurde nichts gedruckt; drück in Kept noch einmal auf Print |
+| `500` | `kept_label_failed`: Labelyard konnte die Lieferung nicht speichern, bevor etwas gedruckt oder abgelegt war; es ist also nichts passiert; drück in Kept noch einmal auf Print |
 | `503` | `kept_label_disabled` (der Schalter ist aus), `kept_label_printer_unavailable` oder `kept_label_sheet_type_unavailable` (eine Regel nennt einen unbekannten oder ausgeschalteten Drucker oder einen nicht nutzbaren Bogentyp) |
 
 - **Ein Druck wird einmal angenommen.** Schickt Kept denselben Druck noch einmal, etwa weil du in Kepts Druck-API denselben `Idempotency-Key` wiederholst, antwortet Labelyard mit `200` und druckt nichts ein zweites Mal. Die Wiederholung gilt nur für denselben Standort und dasselbe Ziel.
-- **`kept_delivery_incomplete`** heißt: Ein Etikett dieses Drucks fehlt womöglich. Nach einer Zeitüberschreitung oder einem Absturz kann **Try again** weiter diese Antwort liefern, **obwohl das Etikett gedruckt wurde**. Sieh erst in den Ausgabeschacht des Druckers, bevor du noch einmal druckst. Ein neues **Print** in Kept startet eine neue Lieferung.
+- **`kept_delivery_incomplete`** heißt: Ein Etikett dieses Drucks fehlt womöglich. Die Antwort kommt auch, wenn ein Fehler eintritt, nachdem ein Teil des Etiketts gedruckt oder abgelegt war, zum Beispiel ein Speicherfehler zwischen zwei Kopien. Nach einer Zeitüberschreitung oder einem Absturz kann **Try again** weiter diese Antwort liefern, **obwohl das Etikett gedruckt wurde**. Sieh erst in den Ausgabeschacht des Druckers. Nimm dann in Kept **Try again**: Es druckt nur, was fehlt. **Print** startet eine neue Lieferung und wiederholt alles, was schon erledigt ist.
 - **`kept_rules_changed`**: Du hast die Regeln geändert, während eine Lieferung halb fertig war. Drück in Kept noch einmal auf Print.
 - Ein fehlgeschlagener Kept-**Bogen**-Auftrag lässt sich auf der Seite **Aufträge** nicht wiederholen: Druck das Etikett noch einmal aus Kept. Ein fehlgeschlagener Band- oder Rollenauftrag lässt sich wie üblich wiederholen.
 

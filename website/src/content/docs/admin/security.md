@@ -12,7 +12,7 @@ description: What Labelyard protects, what it does not, the access log for Crowd
 - **Browser sessions are guarded against CSRF.** With an `https` public address the session cookies are `Secure` and `__Host-` prefixed; state-changing requests must come from the configured origin.
 - **Proxy headers count only with the trust token,** and forwarded client addresses only from the one proxy in `FORWARDED_ALLOW_IPS`.
 - **Sign-in attempts are rate limited** per client address, and every API key has its own rate limit.
-- **Webhooks need their own key** (`X-API-Key`, at least 32 characters).
+- **Webhooks need their own key** (`X-API-Key`, at least 32 characters). The one exception is the Kept label webhook: it takes no key, and every call must carry a valid signature made with the shared secret you set under **Settings > Integrations > Kept**.
 - **Webhook calls are logged, without their secrets.** The [webhook log](#webhook-call-log) records every call to a webhook and every add to the print inbox made with a key, refused ones included.
 - **The print inbox treats what other apps send as untrusted text.** Names and lines from Grocy and other apps are shown as plain text, never as a link or as markup, and never put into events or metrics.
 - **The container runs as a non-root user** (UID 1000).
@@ -107,13 +107,15 @@ CrowdSec can read the hub's container log with its stock nginx parser. With labe
 
    Then reload CrowdSec. `cscli explain --log '<a line>' --type nginx` shows how a line is parsed and which scenarios it reaches.
 
+   Add the address Kept calls from, too. The Kept label webhook answers `401 invalid_signature` for every refused signature, and a print of many labels sent with a wrong, just rotated or clock-skewed secret makes more than 5 of them in seconds. `http-generic-401-bf` then bans Kept's address, and later prints fail at the bouncer even after the secret is fixed.
+
 ### Scenarios that react
 
 What the stock scenarios of the collection count (checked against `crowdsecurity/nginx` 0.2 and `crowdsecurity/base-http-scenarios` 1.2 on CrowdSec 1.7.3):
 
 | Scenario | Counts | Triggers |
 |---|---|---|
-| [`LePresidente/http-generic-401-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` answered `401` (wrong or missing key at the webhook, the sign-in or the API) | more than 5 per address within about 10 seconds |
+| [`LePresidente/http-generic-401-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` answered `401` (wrong or missing key at the webhook, the sign-in or the API; a refused signature at the Kept label webhook too) | more than 5 per address within about 10 seconds |
 | [`LePresidente/http-generic-403-bf`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-generic-bf.yaml) | `POST` answered `403` (key without the right scope) | more than 5 per address within about 10 seconds |
 | [`crowdsecurity/http-probing`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-probing.yaml) | `400`, `403` or `404` for pages that are not static files | more than 10 per address within about 10 seconds |
 | [`crowdsecurity/http-sensitive-files`](https://github.com/crowdsecurity/hub/blob/master/scenarios/crowdsecurity/http-sensitive-files.yaml) | requests for files such as `.env` or backups, any status | more than 4 within a few seconds |
@@ -126,7 +128,7 @@ The scenarios can also hit your own users: a browser whose session expired can s
 
 ## Webhook call log
 
-The hub keeps a record of every call to `POST /api/v1/webhook/grocy/label`, `/webhook/grocy`, `/webhook/spoolman` and of every `POST /api/v1/inbox/items` made with an API key, so you can see what an app sent and what the hub did with it. Refused calls are recorded too, with the status the hub answered. Only admins can read it, under **Settings > Webhook log** (see [webhooks](/integrations/webhooks/#the-webhook-log)).
+The hub keeps a record of every call to `POST /api/v1/webhook/grocy/label`, `/webhook/kept/label`, `/webhook/grocy`, `/webhook/spoolman` and of every `POST /api/v1/inbox/items` made with an API key, so you can see what an app sent and what the hub did with it. Refused calls are recorded too, with the status the hub answered. Only admins can read it, under **Settings > Webhook log** (see [webhooks](/integrations/webhooks/#the-webhook-log)).
 
 What it keeps and what it never keeps:
 

@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: Let Spoolman and Grocy print a label when something changes, with a shared webhook key.
+description: Let Spoolman, Grocy and Kept print or park a label when something changes. Spoolman and Grocy use a webhook key; the Kept route is authenticated by its signature.
 ---
 
 Two endpoints accept events and print a label in response. A third one takes [Grocy's own labels](#grocys-label-printer) and a fourth takes [Kept's labels](#kepts-label-webhook); both let the [print rules](/using/print-inbox/#rules-decide-what-happens-to-a-label) decide what happens to them. Every call to these endpoints is written to the [webhook log](#the-webhook-log).

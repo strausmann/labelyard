@@ -71,13 +71,15 @@ The endpoint is public until the 1.9.0 release audit. It is protected by its sig
 
 ### Set it up
 
-1. In Labelyard, open **Settings > Integrations > Kept** and the **Label webhook** tab. Copy the **Address**; it is your public URL plus `/api/v1/webhook/kept/label`, for example `https://labelyard.example.invalid/api/v1/webhook/kept/label`. If the tab asks for the public URL first, set it under **Settings > General**.
+1. In Labelyard, open **Settings > Integrations > Kept** and the **Label webhook** tab. Copy the **Address**; it is your public URL plus `/api/v1/webhook/kept/label`, for example `https://labelyard.example.invalid/api/v1/webhook/kept/label`.
 2. Press **Generate and set secret**. Labelyard makes the secret in your browser and shows it once; it is stored sealed and can never be shown again. Copy it, and tick **I copied the secret** before you close the dialog.
 3. Switch the webhook **On**. It cannot be switched on without a secret. Leave **Otherwise** at its default for the first run: labels no rule picks wait in the print inbox.
 4. In Kept, open **Location settings > Label webhook > Set up a webhook**. Paste the address and the secret. Leave **Header name** empty: Labelyard ignores that header and checks the signature only, so the secret never travels over the network. Kept signs every request on its own.
 5. If Labelyard runs on your home network or tailnet and Kept refuses the address as private, switch on **Admin > Sign-up > Allow private addresses** in Kept. That switch is instance-wide and covers every outbound address of that Kept, so read its warning first.
 6. Press **Test webhook** in Kept. It must answer `200`. The tab shows the call under **Last test**, and the [webhook log](/integrations/webhooks/#the-webhook-log) has a `kept/label` record with the outcome `test`. A test prints nothing and parks nothing.
 7. Press **Print** on a real container in Kept, with one copy. It answers `202`, and the label waits in the print inbox.
+
+If CrowdSec reads the access log, put the address Kept calls from on its whitelist before you test: a refused signature answers `401`, and a few of them in seconds get Kept banned. See [Read it with CrowdSec](/admin/security/#read-it-with-crowdsec).
 
 Both servers need the right time. Labelyard refuses a signature that is more than five minutes off.
 
@@ -112,15 +114,16 @@ Kept shows only the status next to "The printer didn't take the label". The reas
 |---|---|
 | `200` | A test, or a repeat of a delivery Labelyard already accepted. Nothing is done again |
 | `202` | Accepted: printed, parked, mixed or skipped |
+| `400` | `delivery_id_invalid`: Kept sent no usable `Kept-Delivery` header |
 | `401` | `invalid_signature`: one answer for every cause. The log says which: secret not set, signature missing or malformed, secret wrong, clocks too far apart |
 | `409` | `kept_delivery_incomplete`, `kept_rules_changed` or `inbox_full`; see below |
 | `413`, `415`, `422` | The body is too large (over 64 KiB), is not JSON, or does not fit (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
 | `429` | More than 120 accepted deliveries a minute, with `Retry-After` |
-| `500` | `kept_label_failed`: Labelyard could not store the delivery, nothing printed; press Print again |
+| `500` | `kept_label_failed`: Labelyard could not store the delivery before anything was printed or parked, so nothing happened; press Print again |
 | `503` | `kept_label_disabled` (the switch is off), `kept_label_printer_unavailable` or `kept_label_sheet_type_unavailable` (a rule names a printer that is unknown or off, or a sheet type that is not usable) |
 
 - **One print is accepted once.** If Kept sends the same print again, for example because you replay the same `Idempotency-Key` in Kept's print API, Labelyard answers `200` and prints nothing a second time. The repeat counts only for the same location and target.
-- **`kept_delivery_incomplete`** means a label of this print may be missing. After a Kept timeout or a crash, **Try again** can keep answering it **although the label did print**. Check the printer's output before you print again. A new **Print** in Kept starts a new delivery.
+- **`kept_delivery_incomplete`** means a label of this print may be missing. It also answers a failure that hits after part of the label was printed or parked, for example a storage error between two copies. After a Kept timeout or a crash, **Try again** can keep answering it **although the label did print**. Check the printer's output first. Then use **Try again** in Kept: it prints only what is missing. **Print** starts a new delivery and repeats everything already done.
 - **`kept_rules_changed`**: you changed the rules while a delivery was half done. Press Print in Kept again.
 - A failed Kept **sheet** job cannot be retried from the **Jobs** page: print the label again from Kept. A failed tape or roll job retries as usual.
 

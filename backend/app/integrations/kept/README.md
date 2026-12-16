@@ -51,7 +51,8 @@ is accepted once (`once.py`, the delivery id bound to location, kind and target,
 message) and decided by the Kept rule source; the executor prints or parks with the delivery's
 copies (at most 10).
 
-- The label lines and QR come from `lines.py` and the same web address as the lookup. The
+- The lines come from `lines.py` (shared with the lookup through `label.py`); the QR is
+  `<web address>/l/<code>`, built by the server from the web address. The
   payload's `label_url` is never read; without a web address a roll or tape QR label is refused
   with 422 `web_address_required`, a sheet without QR prints text, and a parked line keeps no code.
 - Kept's **Header name** is ignored and must stay empty.
