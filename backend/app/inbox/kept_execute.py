@@ -56,8 +56,11 @@ from app.inbox.service import InboxFullError, InboxLimits, NewLabelLine, add_lab
 from app.inbox.snapshot import to_snapshot
 from app.inbox.sources import RULE_SOURCES
 from app.integrations.kept import once
-from app.integrations.kept.label import label_defaults_for, label_from_payload
-from app.integrations.kept.lines import fit_content_type
+from app.integrations.kept.label import (
+    decision_content_type,
+    label_defaults_for,
+    label_from_payload,
+)
 from app.integrations.registry import IntegrationRegistry
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType, has_qr
@@ -167,10 +170,7 @@ def _content_type_of(
     decision: ResolvedDecision, lines: tuple[str, str, str], defaults: LabelDefaults
 ) -> ContentType:
     """The decision's layout (else the kind's default), fitted to the lines the item has."""
-    layout = decision.layout
-    wanted = layout.get("content_type") if layout else None
-    wanted_text = wanted if isinstance(wanted, str) else defaults.content_type
-    return ContentType(fit_content_type(wanted_text, lines))
+    return ContentType(decision_content_type(decision.layout, lines, defaults))
 
 
 async def _default_printer_id(session: AsyncSession) -> str:
@@ -349,9 +349,11 @@ async def _print_accept(
     return job
 
 
-async def _release(session: AsyncSession, d0: str, unit: str) -> None:
+async def _release(session: AsyncSession, d0: str, unit: str, run: _Run) -> None:
+    """Release a unit that never took effect; it no longer counts as claimed (cap refund)."""
     try:
-        await once.release_unit(session, d0=d0, unit=unit)
+        if await once.release_unit(session, d0=d0, unit=unit):
+            run.claimed -= 1
     except Exception as exc:
         log_failure(logger, "a Kept unit could not be released", exc=exc)
 
@@ -380,6 +382,20 @@ async def process_delivery(
             return await _drive(
                 request, session, verified, payload, on_rule, held, delivery_id, binding, run
             )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # An unexpected failure before or around the units: a fixed answer and a type-only log
+        # line, never the framework's traceback. Nothing is released here: a request that got
+        # this far created only aliases that must stay, and the units handle their own failures.
+        log_failure(logger, "a Kept label delivery failed", exc=exc)
+        raise _refuse(
+            request,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "kept_label_failed",
+            "The delivery could not be recorded.",
+            "storage_failed",
+        ) from None
     finally:
         # The token is given back whenever no unit was claimed: a duplicate, a refusal or an
         # unexpected exception before the first claim all leave nothing for the cap to pay for.
@@ -533,6 +549,13 @@ async def _run_units(
     done = False
     try:
         for name in expected.units():
+            # Everything that can fail without touching storage is computed before the claim, so
+            # a claimed unit is released by the ``try`` below or stays for a reason.
+            p: PreparedDecision | None = None
+            content_type: ContentType | None = None
+            if name != "park":
+                p = prints[int(name.split(":")[1])]
+                content_type = _content_type_of(p.decision, lines, defaults)
             claim = await once.claim_unit(session, d0=d0, unit=name)
             if isinstance(claim, once.AlreadyFinal):
                 run.results[name] = (claim.item_ids, claim.job_ids)
@@ -554,14 +577,12 @@ async def _run_units(
                         defaults=defaults,
                     )
                 except Exception:
-                    await _release(session, d0, name)  # the transaction rolled back whole
+                    await _release(session, d0, name, run)  # the transaction rolled back whole
                     raise
                 run.results[name] = (ids, [])
                 run.parked_event = (ids, reason, revision)
                 continue
-            _prefix, decision_index, _copy = name.split(":")
-            p = prints[int(decision_index)]
-            content_type = _content_type_of(p.decision, lines, defaults)
+            assert p is not None and content_type is not None
             try:
                 job_id = await _print_accept(
                     request,
@@ -572,7 +593,7 @@ async def _run_units(
                     defaults=defaults,
                 )
             except Exception:
-                await _release(session, d0, name)  # the accept never returned
+                await _release(session, d0, name, run)  # the accept never returned
                 raise
             # From here the unit is never released: the job exists, a retry must skip it.
             await once.finalize_unit(session, d0=d0, unit=name, item_ids=[], job_ids=[job_id])
@@ -589,6 +610,7 @@ async def _run_units(
         raise
     except Exception as exc:
         await _abort(session, exc, d0=d0, delivery_id=delivery_id)
+        await _announce(request, session, run)  # a committed park unit is in the inbox already
         if isinstance(exc, InboxFullError):
             raise _refuse(
                 request,
@@ -605,6 +627,7 @@ async def _run_units(
             "storage_failed",
         ) from None
     if incomplete or not done:
+        await _announce(request, session, run)
         raise _refuse(
             request,
             status.HTTP_409_CONFLICT,
@@ -615,7 +638,7 @@ async def _run_units(
     await _announce(request, session, run)
     item_ids = [i for name in expected.units() for i in run.results.get(name, ([], []))[0]]
     job_ids = [j for name in expected.units() for j in run.results.get(name, ([], []))[1]]
-    if run.claimed == 0 and not fresh:
+    if run.claimed == 0 and not fresh and expected.units():
         return DeliveryResult("duplicate", item_ids, job_ids)
     return DeliveryResult(_answer_outcome(expected), item_ids, job_ids)
 

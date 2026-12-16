@@ -108,6 +108,17 @@ def label_defaults_for(
     )
 
 
+def decision_content_type(
+    layout: dict[str, Any] | None, lines: tuple[str, str, str], defaults: LabelDefaults
+) -> str:
+    """The content type a decision prints with: its layout, else the kind's default, fitted.
+
+    One rule for the executor and the rule tester's preview, so they cannot show different types.
+    """
+    wanted = layout.get("content_type") if layout else None
+    return fit_content_type(wanted if isinstance(wanted, str) else defaults.content_type, lines)
+
+
 def label_from_payload(
     payload: KeptLabelPayload, *, store: SettingsLike | None
 ) -> tuple[RawLabelData, tuple[str, str, str]]:

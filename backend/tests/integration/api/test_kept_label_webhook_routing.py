@@ -1260,9 +1260,29 @@ async def test_an_unexpected_exception_before_the_first_claim_refunds_the_token(
     monkeypatch.setattr(once, "reserve", broken)
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(INBOX, COPIES5)
-        with pytest.raises(RuntimeError):
-            await rig.send(body(), t=now_t(), delivery="d-boom")
+        resp = await rig.send(body(), t=now_t(), delivery="d-boom")
+    # a fixed answer, not the framework's raw 500, and the reason in the call log
+    assert (resp.status_code, code_of(resp)) == (500, "kept_label_failed")
+    assert (await calls())[-1].reason == "storage_failed"
     assert refunds["n"] == 1
+
+
+async def test_an_unexpected_exception_for_an_existing_delivery_is_a_fixed_500_and_keeps_its_alias(
+    _tape_backend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s1, t1 = body(name="Cordless drill 2"), now_t()
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, COPIES5)
+        assert (await rig.send(body(), t=now_t(), delivery="d-A")).status_code == 202
+
+        async def broken(*_args: Any, **_kw: Any) -> Any:
+            raise RuntimeError("the state row vanished")
+
+        monkeypatch.setattr(once, "settle_open", broken)
+        resp = await rig.send(s1, t=t1, delivery="d-A")
+        assert (resp.status_code, code_of(resp)) == (500, "kept_label_failed")
+        assert await alias_exists(s1, t1)  # recorded before the failure, and it stays
+    assert len(await jobs()) == 1
 
 
 async def test_record_test_is_idempotent(_tape_backend) -> None:
@@ -1618,3 +1638,109 @@ async def test_the_print_rules_view_exposes_copies_from_source(_tape_backend) ->
         "copies",
         "params",
     ]
+
+
+# --- review round 1 ------------------------------------------------------------------------------
+
+
+async def test_parked_container_labels_fill_one_sheet_from_the_cart(_tape_backend) -> None:
+    from tests.helpers.kept_rig import _cells
+
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX)
+        for i, code in enumerate(("C2D2QX", "C3D2QX")):
+            resp = await rig.send(
+                body("container", code=code, name=f"Box {i}", details={"brand": "Acme"}),
+                t=now_t(),
+                delivery=f"d-box-{i}",
+            )
+            assert resp.status_code == 202, resp.text
+        # the parked snapshots hold no code: the sheet takes the address as it is now
+        moved = "https://moved.example.invalid"
+        await set_store(rig, {"integrations.kept.web_url": moved, "inbox.freshness": "snapshot"})
+        lines = await items()
+        printed = await rig.client.post(
+            "/api/v1/inbox/sheet/print/page-1",
+            json={
+                "items": [{"id": str(line.id), "version": line.version} for line in lines],
+                "placements": [{"new_sheet": {"type": SHEET_TYPE}}],
+            },
+            headers=rig.page.key,
+        )
+        assert printed.status_code == 202, printed.text
+
+        async def two_cells() -> bool:
+            return len([c for _code, c in await _cells() if c.source == "kept"]) == 2
+
+        await until(two_cells)
+        cells = [(code, c) for code, c in await _cells() if c.source == "kept"]
+    assert len({code for code, _c in cells}) == 1  # one sheet
+    dumped = json.dumps([c.label for _code, c in cells])
+    assert f"{moved}/l/C2D2QX" in dumped and f"{moved}/l/C3D2QX" in dumped
+    assert WEB not in dumped
+
+
+async def test_a_resumed_zero_unit_delivery_that_now_skips_answers_202_skipped(
+    _tape_backend,
+) -> None:
+    raw, t = body(), now_t()
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, [([], {"kind": "skip"})])
+        await seed_open_delivery(raw, t, rules_version="99", fingerprint="0" * 16)
+        resp = await rig.send(raw, t=t, delivery="d-skip-now")
+    assert resp.status_code == 202 and resp.json()["outcome"] == "skipped"
+
+
+async def test_the_inbox_event_is_published_when_the_park_unit_committed_but_the_run_failed(
+    _tape_backend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    published: list[Any] = []
+
+    def spy(_bus: Any, **kw: Any) -> None:
+        published.append(kw)
+
+    monkeypatch.setattr(kept_execute, "publish_changed", spy)
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, MIXED)
+        fail_accept(monkeypatch, 1)
+        failed = await rig.send(body(), t=now_t(), delivery="d-event")
+        assert failed.status_code == 500
+        (line,) = await items()
+    assert [(e["reason"], e["item_ids"]) for e in published] == [("added", [line.id])]
+
+
+async def test_a_failure_between_claim_and_accept_releases_the_unit(
+    _tape_backend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, COPIES5)
+
+        def broken(*_args: Any, **_kw: Any) -> Any:
+            raise ValueError("a layout the content type does not know")
+
+        monkeypatch.setattr(kept_execute, "decision_content_type", broken)
+        resp = await rig.send(body(), t=now_t(), delivery="d-ct")
+    assert (resp.status_code, code_of(resp)) == (500, "kept_label_failed")
+    assert await kept_rows() == []  # no unit was claimed, so the whole delivery was released
+    assert await jobs() == []
+
+
+async def test_a_unit_released_before_its_effect_gives_the_cap_token_back(
+    _tape_backend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refunds = {"n": 0}
+    real_refund = kept_execute.cap_limiter.refund
+
+    def spy(*args: Any, **kw: Any) -> None:
+        refunds["n"] += 1
+        real_refund(*args, **kw)
+
+    monkeypatch.setattr(kept_execute.cap_limiter, "refund", spy)
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX)
+        await set_store(rig, {"inbox.max_items": 1})
+        await rig.send(body(code="A2D2QX"), t=now_t(), delivery="d-1")
+        before = refunds["n"]
+        full = await rig.send(body(code="B2D2QX"), t=now_t(), delivery="d-2")
+    assert (full.status_code, code_of(full)) == (409, "inbox_full")
+    assert refunds["n"] == before + 1  # the refused delivery accepted nothing

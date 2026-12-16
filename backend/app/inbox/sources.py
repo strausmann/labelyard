@@ -161,8 +161,11 @@ def _kept_preview(
     """The label a Kept payload would print under ``decision``; ``blocked`` when it cannot."""
     from pydantic import ValidationError
 
-    from app.integrations.kept.label import label_from_payload
-    from app.integrations.kept.lines import fit_content_type
+    from app.integrations.kept.label import (
+        decision_content_type,
+        label_defaults_for,
+        label_from_payload,
+    )
     from app.schemas.content_type import ContentType, has_qr
     from app.schemas.kept_label import KeptLabelPayload
 
@@ -175,13 +178,18 @@ def _kept_preview(
     except (ValidationError, ValueError):
         return PreviewResult(None, None, None, None)
     label, lines = label_from_payload(payload, store=store)
-    wanted = decision.layout.get("content_type") if decision and decision.layout else None
-    content_type = fit_content_type(
-        wanted if wanted in KEPT_LABEL_CONTENT_TYPES else "qr_three_lines", lines
+    content_type = decision_content_type(
+        decision.layout if decision else None,
+        lines,
+        label_defaults_for(store, payload.kind, lines),
     )
+    # Only a print now needs the code: a parked line stores none and builds it when it prints.
     blocked = (
         "web_address_required"
-        if has_qr(ContentType(content_type)) and label.qr_payload is None
+        if decision is not None
+        and decision.target == "print_now"
+        and has_qr(ContentType(content_type))
+        and label.qr_payload is None
         else None
     )
     return PreviewResult(label, lines, content_type, blocked)

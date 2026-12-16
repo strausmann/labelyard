@@ -199,3 +199,24 @@ def test_expected_units_round_trip() -> None:
     version, decoded = once.ExpectedUnits.decode(expected.encode("12"))
     assert (version, decoded) == ("12", expected)
     assert decoded.units() == ["park", "print:0:0", "print:0:1", "print:0:2", "print:1:0"]
+
+
+def test_the_preview_follows_the_kinds_stored_default_without_a_decision_layout() -> None:
+    assert _KEPT.preview is not None
+    store = _Store(
+        **{
+            "integrations.kept.web_url": WEB,
+            "integrations.kept.label.thing.content_type": "qr_two_lines",
+        }
+    )
+    decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)
+    result = _KEPT.preview(_delivery("thing"), decision, store)
+    assert result.content_type == "qr_two_lines"  # the executor prints the same
+
+
+def test_a_parked_decision_is_never_blocked_by_a_missing_web_address() -> None:
+    assert _KEPT.preview is not None
+    parked = ResolvedDecision(
+        "inbox", None, None, {"kind": "content_type", "content_type": "qr_three_lines"}, "x", 1
+    )
+    assert _KEPT.preview(_delivery("thing"), parked, _Store()).blocked is None
