@@ -31,7 +31,8 @@ from app.inbox.rules import (
     source_of,
     unreachable_rules,
 )
-from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
+from app.inbox.sources import MAX_PROPERTY_TEXT, PreviewResult, RuleSource
+from app.integrations.links import SettingsLike
 from app.models.printer import Printer, is_page_printer
 from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as sheet_types_repo
@@ -57,7 +58,9 @@ def declared_properties(source: RuleSource, sample: dict[str, Any]) -> dict[str,
     return kept
 
 
-def _words(decision: ResolvedDecision, printer: Printer | None) -> str:
+def _words(
+    decision: ResolvedDecision, printer: Printer | None, *, copies_chosen_in: str | None = None
+) -> str:
     where = (
         f"on {printer.name}"
         if printer is not None
@@ -75,7 +78,10 @@ def _words(decision: ResolvedDecision, printer: Printer | None) -> str:
     parts = [action]
     if layout:
         parts.append(f"layout {layout}")
-    parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
+    if copies_chosen_in is not None:
+        parts.append(f"copies as chosen in {copies_chosen_in}")
+    else:
+        parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
     return ", ".join(parts)
 
 
@@ -120,7 +126,11 @@ async def _decision_checks(
                 layout=decision.layout,
                 cut=decision.cut,
                 copies=decision.copies,
-                summary=_words(decision, printer),
+                summary=_words(
+                    decision,
+                    printer,
+                    copies_chosen_in=source.display_name if source.copies_from_source else None,
+                ),
             )
         )
     return decisions, warnings
@@ -139,6 +149,7 @@ async def run_test(
     *,
     properties: dict[str, Any] | None,
     payload: Any,
+    store: SettingsLike | None = None,
 ) -> TesterResultRead:
     try:
         source = source_of(integration)
@@ -198,6 +209,11 @@ async def run_test(
         for rule in sorted(rule_set.rules, key=lambda r: r.position)
         if rule.id in broken
     )
+    # The label is answered for a tested payload only (a properties sample has no body to draw)
+    # and only when a decision prints it: a skip, or a body the source cannot read, has none.
+    preview = PreviewResult(None, None, None, None)
+    if source.preview is not None and properties is None and resolved:
+        preview = source.preview(payload, resolved[0], store)
     return TesterResultRead(
         integration=integration,
         properties=props,
@@ -209,4 +225,7 @@ async def run_test(
         outcome="print" if isinstance(outcome, PrintOutcome) else "skip",
         decisions=decisions,
         warnings=warnings,
+        label=preview.label,
+        label_content_type=preview.content_type,
+        label_blocked="web_address_required" if preview.blocked == "web_address_required" else None,
     )

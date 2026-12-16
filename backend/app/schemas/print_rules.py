@@ -24,6 +24,7 @@ from app.inbox.rules import (
     Decision,
     Outcome,
 )
+from app.schemas.print_request import RawLabelData
 
 Version = Annotated[int, Field(ge=0, le=2_147_483_647)]
 RuleName = Annotated[str, Field(max_length=80)]
@@ -107,6 +108,12 @@ class RuleRead(BaseModel):
     """An earlier enabled rule without conditions always matches first."""
 
 
+class SampleRead(BaseModel):
+    key: str
+    payload: dict[str, Any]
+    """An invented sample body the tester can run."""
+
+
 class IntegrationRulesRead(BaseModel):
     integration: str
     display_name: str
@@ -114,6 +121,7 @@ class IntegrationRulesRead(BaseModel):
     layouts: list[str]
     copies_from_source: bool = False
     """The sender chooses the copies (Kept): a decision's own ``copies`` is not used."""
+    samples: list[SampleRead] = Field(default_factory=list)
     version: int
     preset: bool
     default: Decision
@@ -192,3 +200,11 @@ class TesterResultRead(BaseModel):
     outcome: Literal["skip", "print"]
     decisions: list[TesterDecisionRead]
     warnings: list[TesterWarningRead]
+    label: RawLabelData | None = None
+    """The label the winning decision would print, for a tested payload of a source that can
+    draw one; ``null`` for a skip, a properties sample or a body that cannot be read."""
+    label_content_type: str | None = None
+    """The content type that label is drawn with (the decision's layout, fitted to its lines)."""
+    label_blocked: Literal["web_address_required"] | None = None
+    """Set when a real delivery would be refused: the label has no QR code (no web address is
+    set) and its content type draws one."""

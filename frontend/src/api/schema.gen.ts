@@ -1177,7 +1177,7 @@ export interface paths {
         put?: never;
         /**
          * Try a sample against the rules (writes nothing)
-         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). It takes no `version` and never answers `409`. Scope `admin`.
+         * @description Body `{integration, properties}` or `{integration, payload}` (the raw webhook body, run through the integration's property extraction). Prints, parks and records nothing. Answers the properties, every rule with its match or first failing condition, the winner, the resolved decisions in words and warnings (`printer_disabled`, `printer_missing`, `sheet_type_unavailable`, `layout_unknown`, `rule_unreachable` for a rule the ones above it hide, and `rule_unevaluable` for a stored rule whose condition no longer fits its property: the receiver skips such a rule, so the tester names it instead of failing). For a source that draws a label (Kept) a tested `payload` also answers `label` (what the winning decision would print, `null` for a skip), `label_content_type` and `label_blocked` (`web_address_required`). It takes no `version` and never answers `409`. Scope `admin`.
          */
         post: operations["test_rules_api_v1_print_rules_test_post"];
         delete?: never;
@@ -5412,6 +5412,8 @@ export interface components {
             properties: components["schemas"]["PropertyRead"][];
             /** Rules */
             rules: components["schemas"]["RuleRead"][];
+            /** Samples */
+            samples?: components["schemas"]["SampleRead"][];
             /** Version */
             version: number;
         };
@@ -6519,7 +6521,7 @@ export interface components {
          */
         PrintRequest: {
             content_type: components["schemas"]["ContentType"];
-            data?: components["schemas"]["RawLabelData"] | null;
+            data?: components["schemas"]["RawLabelData-Input"] | null;
             lookup?: components["schemas"]["PrintLookupRequest"] | null;
             /**
              * @default {
@@ -7152,6 +7154,47 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            /**
+             * Primary Id
+             * @default null
+             */
+            primary_id: string | null;
+            /**
+             * Qr Payload
+             * @default null
+             */
+            qr_payload: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            /** @default null */
+            swatch: components["schemas"]["SpoolSwatch"] | null;
+            /**
+             * Title
+             * @default null
+             */
+            title: string | null;
+        };
+        /**
+         * RawLabelData
+         * @description Raw label payload accepted when the client supplies data directly.
+         *
+         *     Mirrors LabelData minus `source_app` (set server-side to 'manual').
+         *     All content fields are optional — ContentType-specific validation
+         *     happens in LayoutEngine._validate_data.
+         *
+         *     Every free text is bounded at the request (the same caps as sheet items): 512 characters
+         *     per text and QR payload, at most 10 ``secondary`` lines and 100 ``items``. A label shows
+         *     far less; the renderer shortens what does not fit (#258 security review).
+         */
+        "RawLabelData-Input": {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["RawListingItem"][];
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -7161,7 +7204,38 @@ export interface components {
              * @default []
              */
             secondary: string[];
-            swatch?: components["schemas"]["SpoolSwatch"] | null;
+            swatch?: components["schemas"]["SpoolSwatch-Input"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * RawLabelData
+         * @description Raw label payload accepted when the client supplies data directly.
+         *
+         *     Mirrors LabelData minus `source_app` (set server-side to 'manual').
+         *     All content fields are optional — ContentType-specific validation
+         *     happens in LayoutEngine._validate_data.
+         *
+         *     Every free text is bounded at the request (the same caps as sheet items): 512 characters
+         *     per text and QR payload, at most 10 ``secondary`` lines and 100 ``items``. A label shows
+         *     far less; the renderer shortens what does not fit (#258 security review).
+         */
+        "RawLabelData-Output": {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["RawListingItem"][];
+            /** Primary Id */
+            primary_id?: string | null;
+            /** Qr Payload */
+            qr_payload?: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            swatch?: components["schemas"]["SpoolSwatch-Output"] | null;
             /** Title */
             title?: string | null;
         };
@@ -7641,6 +7715,15 @@ export interface components {
              */
             discover: boolean;
         };
+        /** SampleRead */
+        SampleRead: {
+            /** Key */
+            key: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
         /** SessionInfo */
         SessionInfo: {
             /**
@@ -7958,7 +8041,7 @@ export interface components {
              * @default []
              */
             secondary: string[];
-            swatch?: components["schemas"]["SpoolSwatch"] | null;
+            swatch?: components["schemas"]["SpoolSwatch-Input"] | null;
             /** Title */
             title?: string | null;
         };
@@ -8616,6 +8699,116 @@ export interface components {
          * @description What the swatch label prints for one spool; every field but the id is optional.
          */
         SpoolSwatch: {
+            /**
+             * Bed C
+             * @default null
+             */
+            bed_c: number | null;
+            /**
+             * Color Hexes
+             * @default []
+             */
+            color_hexes: string[];
+            /**
+             * Color Name
+             * @default null
+             */
+            color_name: string | null;
+            /**
+             * Density G Cm3
+             * @default null
+             */
+            density_g_cm3: number | null;
+            /**
+             * Diameter Mm
+             * @default null
+             */
+            diameter_mm: number | null;
+            /**
+             * Drying C
+             * @default null
+             */
+            drying_c: number | null;
+            /**
+             * Drying H
+             * @default null
+             */
+            drying_h: [
+                number,
+                number
+            ] | null;
+            /**
+             * Flow Ratio
+             * @default null
+             */
+            flow_ratio: number | null;
+            /**
+             * Language
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "de";
+            /**
+             * Location
+             * @default null
+             */
+            location: string | null;
+            /**
+             * Lot
+             * @default null
+             */
+            lot: string | null;
+            /**
+             * Material
+             * @default null
+             */
+            material: string | null;
+            /**
+             * Net Weight G
+             * @default null
+             */
+            net_weight_g: number | null;
+            /**
+             * Nozzle C
+             * @default null
+             */
+            nozzle_c: [
+                number,
+                number
+            ] | null;
+            /**
+             * Opened
+             * @default null
+             */
+            opened: string | null;
+            /**
+             * Pressure Advance
+             * @default null
+             */
+            pressure_advance: number | null;
+            /** Spool Id */
+            spool_id: number;
+            /**
+             * Spool Weight G
+             * @default null
+             */
+            spool_weight_g: number | null;
+            /**
+             * Title
+             * @default null
+             */
+            title: string | null;
+            /**
+             * Vendor
+             * @default null
+             */
+            vendor: string | null;
+        };
+        /**
+         * SpoolSwatch
+         * @description What the swatch label prints for one spool; every field but the id is optional.
+         */
+        "SpoolSwatch-Input": {
             /** Bed C */
             bed_c?: number | null;
             /**
@@ -8669,6 +8862,9 @@ export interface components {
             title?: string | null;
             /** Vendor */
             vendor?: string | null;
+        };
+        "SpoolSwatch-Output": {
+            [key: string]: unknown;
         };
         /**
          * SpoolmanWebhookPayload
@@ -8905,6 +9101,11 @@ export interface components {
             decisions: components["schemas"]["TesterDecisionRead"][];
             /** Integration */
             integration: string;
+            label?: components["schemas"]["RawLabelData-Output"] | null;
+            /** Label Blocked */
+            label_blocked?: "web_address_required" | null;
+            /** Label Content Type */
+            label_content_type?: string | null;
             /**
              * Outcome
              * @enum {string}
@@ -9401,7 +9602,7 @@ export interface components {
          */
         _PreviewRequest: {
             content_type: components["schemas"]["ContentType"];
-            data: components["schemas"]["RawLabelData"];
+            data: components["schemas"]["RawLabelData-Input"];
             item?: components["schemas"]["PreviewItem"] | null;
             layout_preset?: components["schemas"]["QlLayoutPreset"] | null;
             orientation?: components["schemas"]["LabelOrientation"] | null;
