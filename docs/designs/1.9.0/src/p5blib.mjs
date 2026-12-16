@@ -208,3 +208,57 @@ export const LABEL_CSS = `
 table.mx{border-collapse:collapse;width:100%;font-size:13px}.mx th,.mx td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.mx th{color:var(--ink-3);font-size:12px}
 .mx tr.grp td{background:var(--sunken);font-weight:700}
 `;
+
+// ---------- stacked arrangement (the addendum of Task 1): QR above or below the rest, length follows the content ----------
+// The label is laid out as a normal column (not absolute boxes) so its length is whatever the content needs; the page measures it.
+// c.stk: kept | name | band | tower. c.o: m (side margin) mt (top and bottom margin) gap tg (gap between text blocks) f1 f2 f3 nl ml bh.
+const qrBox = (c, k, extra = "") => `<div class="qr" style="width:${S(c.qr.mm)};height:${S(c.qr.mm)};${extra}">${qrSvg("kept:" + c.d[k].code, c.qr.n, c.qr.q)}</div>`;
+const blk = (html, mt) => `<div style="margin-top:${S(mt)}">${html}</div>`;
+export function stackedHtml(c, k) {
+  const o = c.o, d = c.d[k], p = c.print, ctr = c.stk === "tower", al = ctr ? "center" : "";
+  const code = grouped(d.code, "-"); // ASCII hyphen: the QL fonts have no glyph for U+2011 (spec 6)
+  const T = (s, em, b, lines) => txt(s, { em, b, lines, al });
+  const codeT = txt(code, { em: o.f1, b: true, mono: true, al });
+  const pathT = T(d.meta, o.f3, false, o.ml ?? 1);
+  const q = qrBox(c, k, ctr ? "margin-left:auto;margin-right:auto" : "");
+  let head = "", body = "";
+  if (c.stk === "kept") body = q + blk(codeT, o.gap) + blk(T(d.name, o.f2, false, o.nl), o.tg) + blk(pathT, o.tg);
+  else if (c.stk === "name") body = T(d.name, o.f2, true, o.nl) + blk(q, o.gap) + blk(codeT, o.gap) + blk(pathT, o.tg);
+  else if (c.stk === "band") {
+    head = `<div class="bar" style="height:${S(o.bh)};padding:0 ${S(o.m)};background:#1B1B1B;align-items:center;justify-content:space-between">${glyph(k, o.bh * 0.66)}${txt(code, { em: o.f1, b: true, mono: true, col: "#fff" })}</div>`;
+    body = q + blk(T(d.name, o.f2, true, o.nl), o.gap) + blk(pathT, o.tg);
+  } else body = q + blk(T(d.name, o.f2, true, o.nl), o.gap) + blk(pathT, o.tg) + blk(codeT, o.gap);
+  return `<div class="lb flow" style="width:${S(c.full.w)}"><div class="pa" style="margin-left:${S(p.x)};width:${S(p.w)}">${head}<div style="padding:${S(o.mt)} ${S(o.m)}">${body}</div></div></div>`;
+}
+export function stkGroup(c, extra = []) {
+  const figs = KINDS.map((k) => `<figure class="fig"><div class="lbwrap">${stackedHtml(c, k)}</div><figcaption>${c.d[k].word} · <span data-len>…</span> mm long</figcaption></figure>`).join("");
+  const qv = qrVerdict(c), tv = textVerdict(c);
+  return `<div class="grp2"><h4>${c.gtitle} <span class="muted small">${c.gsub}</span></h4><div class="figs">${figs}</div><p class="gv">${vb(["info", `QR ${c.qr.m} dots per module, box ${c.qr.mm} mm`])}${vb(tv)}${extra.map(vb).join("")}</p></div>`;
+}
+export function stkCard(c) {
+  return `<section class="card" id="${c.id}"><header><h3>${c.title}</h3><div class="bd"><span class="badge info">Calculated</span><span class="badge warn">Proposal, spec 16</span></div></header>${c.groups}<dl class="spec" style="grid-template-columns:9rem minmax(0,1fr)">${c.note.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></section>`;
+}
+
+// A sheet cell with the content turned by 90 degrees: the variant is drawn for the swapped canvas (h wide, w high) and rotated into the cell.
+export function turnedHtml(c, k) {
+  const { w, h } = c.cell, cwid = h, chei = w;
+  const inner = DESIGN[c.design](k, { ...c.o, w: cwid, h: chei, fixed: true });
+  return `<div class="lb" style="width:${S(w)};height:${S(h)}"><div class="a" style="left:${S((w - cwid) / 2)};top:${S((h - chei) / 2)};width:${S(cwid)};height:${S(chei)};transform:rotate(90deg);outline:1px dashed #A9BEE6;outline-offset:-1px">${inner}</div></div>`;
+}
+export function plainCell(c, k) { return labelHtml(c, k); }
+
+// The direction control as the inbox select would draw it. opts: [{label, sub, state: on|off|dis}]
+export function dirControl({ medium, opts, resolved, reason }) {
+  return `<div class="dc"><div class="dch">${medium}</div><div class="seg" role="radiogroup" aria-label="Direction">${opts.map((o) => `<div class="o ${o.state}" role="radio" aria-checked="${o.state === "on"}"${o.state === "dis" ? ' aria-disabled="true"' : ""}><b>${o.label}</b><small>${o.sub}${o.state === "dis" ? " · not available" : ""}</small></div>`).join("")}</div>${reason ? `<p class="why"><span aria-hidden="true">&#9888;</span><span>${reason}</span></p>` : ""}<p class="res"><span class="faint">Drawn as</span> ${resolved}</p></div>`;
+}
+export const STK_CSS = `
+.lb.flow{height:auto;overflow:hidden}.lb .pa{outline:1px dashed #A9BEE6;outline-offset:-1px}.lb .qr svg{width:100%;height:100%;display:block}.lb .qr{flex:none}
+.lb .bar{display:flex}.grp2{display:flex;flex-direction:column;gap:10px}.grp2 h4{font-size:14px;margin:0}.gv{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:0;color:var(--ink-2)}
+.grows{display:flex;flex-wrap:wrap;gap:24px 48px;align-items:flex-start}
+.dc{display:flex;flex-direction:column;gap:8px;width:min(100%,430px)}.dch{font-weight:700;font-size:13px}
+.seg{display:flex;border:1px solid var(--line-strong);border-radius:var(--r-2);overflow:hidden;background:var(--surface)}
+.seg .o{flex:1;min-height:48px;padding:6px 10px;display:flex;flex-direction:column;justify-content:center;border-left:1px solid var(--line)}.seg .o:first-child{border-left:0}
+.seg .o b{font-size:14px}.seg .o small{font-size:12px;color:var(--ink-3)}
+.seg .o.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}.seg .o.dis{background:var(--sunken);color:var(--ink-3);cursor:not-allowed}.seg .o.dis b{text-decoration:line-through;text-decoration-thickness:1px}
+.dc .why{margin:0;font-size:13px;color:var(--ink-2);display:flex;gap:8px}.dc .res{margin:0;font-size:13px}
+`;

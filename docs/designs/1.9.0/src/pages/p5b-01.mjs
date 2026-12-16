@@ -4,7 +4,7 @@
 // QL rolls, P-touch tapes and sheet cells, drawn to scale. Mockup only (D25): no product code.
 
 import { views } from "../p3lib.mjs";
-import { LABEL_CSS, DATA, KINDS, cardHtml, labelHtml, prepare, qrVerdict, textVerdict } from "../p5blib.mjs";
+import { LABEL_CSS, STK_CSS, DATA, KINDS, cardHtml, labelHtml, prepare, qrVerdict, textVerdict, stkGroup, stkCard, turnedHtml, dirControl } from "../p5blib.mjs";
 
 const QLP = 58.93; // 696 dots at 300 dpi
 const QLX = 1.53;
@@ -98,6 +98,69 @@ const SHEETS = [
   sh({ id: "sh-63-tower", title: "A4, 9 per sheet (3 × 3) · Tower", dir: "b", orient: "portrait", w: 63.5, h: 88.9, design: "tower", qrTarget: 44, qrQ: 3, needs: "new layout", em: [6, 6.4, 4], o: { m: 4, gap: 3, f1: 6, f2: 6.4, f3: 4, nl: 2 }, note: [note("Idea", "Portrait cell for a big tag: 41.5 mm QR code, name 6.4 mm, path and code. For storage boxes and shelves."), SHEETNOTE] }),
 ];
 
+
+// ---------- the stacked arrangement (addendum, Task 1): QR above or below, length follows the content ----------
+// 5 px per mm for everything on this view, so a QL 62 label, a 24 mm tape and a cell are drawn at one scale.
+const MEDIA = {
+  ql62: { gtitle: "QL 62, across the roll", gsub: "62 mm wide, 696 dots = 58.9 mm printable, 300 dpi", medium: "ql", dpi: 300, full: { w: 62, h: 0 }, print: { x: QLX, y: 0, w: QLP, h: 0 }, qrQ: 2 },
+  pt24: { gtitle: "PT 24 mm tape, across", gsub: "128 dots = 18.1 mm printable, 180 dpi; the tape feeds downwards", medium: "pt", dpi: 180, full: { w: 24, h: 0 }, print: { x: 2.97, y: 0, w: 18.06, h: 0 }, qrQ: 1, qrTarget: 17.9 },
+  pt18: { gtitle: "PT 18 mm tape, across", gsub: "112 dots = 15.8 mm printable, 180 dpi", medium: "pt", dpi: 180, full: { w: 18, h: 0 }, print: { x: 1.1, y: 0, w: 15.81, h: 0 }, qrQ: 1, qrTarget: 15.7 },
+};
+// per style and medium: qrTarget (QL), text sizes in mm em f1 code, f2 name, f3 path, name lines nl, path lines ml, bar height bh
+const SP = {
+  kept: { stk: "kept", ql62: { qrTarget: 34, o: { m: 2, mt: 2, gap: 2, tg: 0.8, f1: 6.4, f2: 5, f3: 3.4, nl: 2, ml: 1 } }, pt24: { o: { m: 0.5, mt: 1.2, gap: 1.2, tg: 0.5, f1: 3.6, f2: 2.6, f3: 2.5, nl: 3, ml: 2 } }, pt18: { o: { m: 0.4, mt: 1.2, gap: 1, tg: 0.4, f1: 3.2, f2: 2.5, f3: 2.5, nl: 3, ml: 2 } } },
+  name_first: { stk: "name", ql62: { qrTarget: 28, o: { m: 2, mt: 2, gap: 2, tg: 0.8, f1: 4.6, f2: 5.4, f3: 3.2, nl: 2, ml: 1 } }, pt24: { o: { m: 0.5, mt: 1.2, gap: 1.2, tg: 0.5, f1: 3.4, f2: 2.6, f3: 2.5, nl: 3, ml: 2 } }, pt18: { o: { m: 0.4, mt: 1.2, gap: 1, tg: 0.4, f1: 3.2, f2: 2.5, f3: 2.5, nl: 3, ml: 2 } } },
+  headline: { stk: "name", ql62: { qrTarget: 28, o: { m: 2, mt: 2, gap: 2, tg: 0.8, f1: 4.6, f2: 6.6, f3: 3.2, nl: 2, ml: 1 } }, pt24: { o: { m: 0.5, mt: 1.2, gap: 1.2, tg: 0.5, f1: 3.4, f2: 2.6, f3: 2.5, nl: 3, ml: 2 } }, pt18: { o: { m: 0.4, mt: 1.2, gap: 1, tg: 0.4, f1: 3.2, f2: 2.5, f3: 2.5, nl: 3, ml: 2 } } },
+  kind_bar: { stk: "band", ql62: { qrTarget: 28, o: { m: 2, mt: 2, gap: 2, tg: 0.8, f1: 5.2, f2: 5, f3: 3.2, nl: 2, ml: 1, bh: 8.5 } }, pt24: { o: { m: 0.5, mt: 1.2, gap: 1.2, tg: 0.5, f1: 2.8, f2: 2.6, f3: 2.5, nl: 3, ml: 2, bh: 5.2 } }, pt18: { o: { m: 0.4, mt: 1.2, gap: 1, tg: 0.4, f1: 2.5, f2: 2.5, f3: 2.5, nl: 3, ml: 2, bh: 4.4 } } },
+  tower: { stk: "tower", ql62: { qrTarget: 34, o: { m: 2, mt: 2, gap: 2, tg: 0.8, f1: 5.2, f2: 5.6, f3: 3.4, nl: 2, ml: 1 } }, pt24: { o: { m: 0.5, mt: 1.2, gap: 1.2, tg: 0.5, f1: 3.4, f2: 2.6, f3: 2.5, nl: 3, ml: 2 } }, pt18: { o: { m: 0.4, mt: 1.2, gap: 1, tg: 0.4, f1: 3.2, f2: 2.5, f3: 2.5, nl: 3, ml: 2 } } },
+};
+const stk = (style, med) => { const sp = SP[style], m = MEDIA[med], q = sp[med]; const o = q.o; return prepare({ ...m, stk: sp.stk, qrTarget: q.qrTarget ?? m.qrTarget, em: [o.f1, o.f2, o.f3], o, d: undefined }); };
+const grpHtml = (style, meds, extras = {}) => `<div class="grows">${meds.map((m) => stkGroup(stk(style, m), extras[m] ?? [])).join("")}</div>`;
+const WRAP = ["warn", "long words wrap inside the word (Weihnachtsdeko, Akkuschrauber); 17 mm of text width"];
+const WRAP18 = ["warn", "long words wrap inside the word; 14.8 mm of text width"];
+const STACK_CARDS = [
+  { id: "stk-kept", title: "Kept style, stacked", groups: grpHtml("kept", ["ql62", "pt24", "pt18"], { pt24: [WRAP], pt18: [WRAP18] }),
+    note: [["Arrangement", "QR on top, then the code bold, the name, the path, all left aligned (spec 5.2). <code>kept_stacked</code> on QL 62 at 12 dots per module, <code>kept_stacked_tape</code> across the printable width of the tape."], ["Length", "QL 62: the label is 62 mm wide and as long as the content needs. The existing cap for across labels is 50 mm; this label measures 57 mm, and every style below comes out between 51 and 64 mm (Name first 51 to 57, Kind bar 52, Tower 57 to 64). The cap has to be raised for stacked labels (to about 70 mm) or the QR made smaller; that is a question for the maintainer."], ["Code", "<code>K7D-2QX</code> with the ASCII hyphen in every font."]] },
+  { id: "stk-name", title: "Name first, stacked", groups: grpHtml("name_first", ["ql62", "pt24", "pt18"], { pt24: [WRAP], pt18: [WRAP18] }),
+    note: [["Arrangement", "Name large on top, the QR below it, the code and the path last (spec 5.2, <code>headline_stacked</code> / <code>name_first_stacked_tape</code>)."], ["QR size", "10 dots per module on QL 62 (a proposal; the spec gives no size for this variant), 4 and 3 dots on the tape."], ["Tape", "The name cannot be set larger than the Kept style on 24 and 18 mm tape: the longest invented word fixes the size at about 2.6 mm. Name first and Headline are drawn the same on tape."]] },
+  { id: "stk-headline", title: "Headline, stacked", groups: grpHtml("headline", ["ql62", "pt24", "pt18"], { pt24: [WRAP], pt18: [WRAP18] }),
+    note: [["Arrangement", "The same stacked form as Name first with the name at 6.6 mm on QL 62; Name first and Headline lead with the name in both arrangements, so the stacked forms differ only in size (spec 5.3: they stand in for each other)."], ["Open", "Whether the two stay separate styles in the stacked arrangement, or Headline is just the larger name."]] },
+  { id: "stk-bar", title: "Kind bar, stacked", groups: grpHtml("kind_bar", ["ql62", "pt24", "pt18"], { pt24: [WRAP], pt18: [WRAP18] }),
+    note: [["Arrangement", "The black bar across the top with the kind symbol and the code in white, the QR below it, then the name and the path (spec 5.2, <code>kind_bar_stacked</code>). The bar is the only place the code appears."], ["Print", "A solid bar is a thermal-head load on the QL (the existing note on the Kind bar card: print test before it becomes a preset); on tape a bar of 5 mm is the same load per area."]] },
+  { id: "stk-tower", title: "Tower", groups: grpHtml("tower", ["ql62", "pt24", "pt18"], { pt24: [WRAP], pt18: [WRAP18] }),
+    note: [["Arrangement", "Stacked by nature: QR on top, then name, path and code, all centred (spec 5.2). Choosing the Tower fixes the direction to across. On QL 29 it is drawn on the QL 29 page (<code>tower_ql29</code>, the only style with an across form there)."], ["Not drawn", "12 mm tape and below: the code at 2.5 mm needs about 74 dots, 12 mm tape has 70 (spec 5.2)."]] },
+];
+
+// A sheet cell, turned. Portrait 63.5 x 88.9 mm: along = as the cell is (the Tower), across = the Kept style drawn for 88.9 x 63.5 and turned.
+const CELLP = { w: 63.5, h: 88.9 };
+const cellAlong = prepare({ medium: "sheet", dpi: 300, id: "c-along", design: "tower", full: { w: CELLP.w, h: CELLP.h }, print: { x: 0, y: 0, w: CELLP.w, h: CELLP.h }, qrTarget: 44, qrQ: 3, em: [6, 6.4, 4], o: { m: 4, gap: 3, f1: 6, f2: 6.4, f3: 4, nl: 2 } });
+const cellTurned = prepare({ medium: "sheet", dpi: 300, id: "c-turned", design: "kept", cell: CELLP, full: { w: CELLP.h, h: CELLP.w }, print: { x: 0, y: 0, w: CELLP.h, h: CELLP.w }, qrTarget: 40, qrQ: 3, em: [7, 5.2, 3.6], o: { m: 3.5, gap: 4, f1: 7, f2: 5.2, f3: 3.6, nl: 3, tg: 0.8, sep: "-" } });
+const figsOf = (fn, c) => `<div class="figs">${KINDS.map((k) => `<figure class="fig"><div class="lbwrap">${fn(c, k)}</div><figcaption>${c.d[k].word}</figcaption></figure>`).join("")}</div>`;
+const turnedCard = `<section class="card" id="stk-cell"><header><h3>Sheet cell turned by 90 degrees (A4, 9 per sheet, 63.5 × 88.9 mm)</h3><div class="bd"><span class="badge info">Calculated</span><span class="badge warn">Proposal, spec 16</span></div></header>
+<div class="grows"><div class="grp2"><h4>Along: the cell as it is <span class="muted small">portrait cell, the Tower (spec 5.4)</span></h4>${figsOf(labelHtml, cellAlong)}</div>
+<div class="grp2"><h4>Across: turned by 90 degrees <span class="muted small">the Kept style drawn for 88.9 × 63.5 mm, rotated into the cell</span></h4>${figsOf(turnedHtml, cellTurned)}</div></div>
+<dl class="spec" style="grid-template-columns:9rem minmax(0,1fr)"><dt>Meaning</dt><dd>“Across” in a cell does not mean stacked: it means the variant is chosen for the cell with width and height swapped and the image is turned, so a portrait cell gets the landscape Kept label reading along its long side. In a landscape cell the same choice gives a stacked label.</dd><dt>Why</dt><dd>A sheet cell is stuck by hand and read either way up; nothing else (tape, roll) may be turned, because their text rules were measured upright (spec 5.5).</dd><dt>Turn direction</dt><dd>Clockwise, drawn here; the direction is a detail for the sheet task.</dd><dt>QR</dt><dd>${cellTurned.qr.m} dots per module (calculated, 300 dpi), box ${cellTurned.qr.mm} mm; Tower along: ${cellAlong.qr.m} dots, ${cellAlong.qr.mm} mm.</dd></dl></section>`;
+
+const ASN = prepare({ medium: "sheet", dpi: 300, id: "c-asn", design: "qrcode", full: { w: 25.4, h: 10 }, print: { x: 0, y: 0, w: 25.4, h: 10 }, qrTarget: 8.4, qrQ: 2, em: [3], o: { m: 0.8, m2: 0, gap: 1.2, f1: 3, sep: "-" } });
+const OPT = (a, b, c2, sa, sb, sc) => [{ label: "Automatic", sub: sa, state: a }, { label: "Along", sub: sb, state: b }, { label: "Across", sub: sc, state: c2 }];
+const disabledCard = `<section class="card" id="stk-disabled"><header><h3>Where the turned direction is disabled</h3><div class="bd"><span class="badge info">Calculated</span><span class="badge warn">Proposal, spec 16</span></div></header>
+<div class="grows"><div class="grp2"><h4>A4, 189 per sheet <span class="muted small">25.4 × 10 mm cell, the ASN size</span></h4>${figsOf(labelHtml, ASN)}<p class="gv"><span class="v warn"><i></i>turned the canvas is 10 × 25.4 mm; code and QR side by side need about 25 mm of width</span></p></div>
+${dirControl({ medium: "Direction, as the inbox select draws it for this cell", opts: OPT("on", "off", "dis", "Along", "As the cell is", "Turned 90°"), reason: "The turned label does not fit this cell.", resolved: "QR and code, as the cell is" })}</div>
+<dl class="spec" style="grid-template-columns:9rem minmax(0,1fr)"><dt>Rule</dt><dd>The option is shown but cannot be chosen, with the reason in words under the control (a tooltip alone does not exist on a phone). A direction stored for a cell that cannot print it never fails the print: the other direction prints and the answer says so (spec 5.5).</dd></dl></section>`;
+const statesCard = `<section class="card" id="stk-states"><header><h3>The direction control on other media</h3><div class="bd"><span class="badge info">Calculated</span><span class="badge warn">Proposal, spec 16</span></div></header>
+<div class="grows">${dirControl({ medium: "QL 62 roll", opts: OPT("on", "off", "off", "Kept style, compact", "QR left", "QR above"), resolved: "Kept style, compact (QR left, across the roll)" })}
+${dirControl({ medium: "PT 12 mm tape", opts: OPT("on", "off", "dis", "Along", "QR left", "QR above"), reason: "This tape is too narrow for an across label.", resolved: "Kept style, three lines (along)" })}
+${dirControl({ medium: "QL 29 roll, style Name first", opts: OPT("on", "off", "dis", "Along", "QR left", "QR above"), reason: "QL 29 prints across for the Tower only.", resolved: "Name first (along)" })}
+${dirControl({ medium: "QL 62 roll, style Tower", opts: OPT("off", "dis", "on", "", "not offered", "Stacked by nature"), reason: "The Tower is stacked by nature; the direction is fixed to across.", resolved: "Tower (QR above)" })}</div>
+<dl class="spec" style="grid-template-columns:9rem minmax(0,1fr)"><dt>Words</dt><dd>The option names are the proposal; the spec calls them along and across. Each option says in a few words what it does on this medium, so no option needs a manual.</dd></dl></section>`;
+
+const stackedView = `<div class="sec" style="--u:5px"><header><h1 class="title">Stacked: the QR above or below the rest</h1><p class="muted" style="max-width:85ch">Addendum to this page for the maintainer's wording: on a roll the label is at most the roll width high or wide (62 mm), and the length follows the content, never a fixed 62 × 100 mm. In the other direction the QR code sits <strong>above or below</strong> the rest instead of to the left. The direction choice exists for QL rolls, P-touch tape and sheet cells. Five styles, each on QL 62 and on 24 and 18 mm tape, thing, container and place; all names and codes are invented.</p>
+<p class="muted small" style="max-width:85ch">Status: every drawing here is <strong>Calculated</strong>, nothing is printed. Everything is also a <strong>proposal</strong> in the sense of spec section 16: that “stacked” is the across direction on every medium, the stacked arrangement of each style, the path form of the non-Kept styles and the wording of the direction control are inferred from the maintainer's words and wait for review. Scale: 5 px = 1 mm, one scale for everything on this view; the lengths are measured from the drawn label.</p></header>
+<div class="scalebar"><i style="width:calc(var(--u) * 10)"></i><span>10 mm. A 96 dpi screen shows 3.78 px per mm, so the labels are drawn 1.32 × life size. Dashed blue line: the printable area.</span></div>
+${STACK_CARDS.map(stkCard).join("")}${turnedCard}${disabledCard}${statesCard}
+<section class="card"><h3>Not drawn, and why</h3><ul class="muted small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px"><li><strong>QL 29 across</strong> for any style but the Tower: none; the direction falls to along (Kept style). The Tower is on the QL 29 page.</li><li><strong>PT 12, 9, 6 and 3.5 mm across:</strong> the code at 2.5 mm needs about 74 dots; these tapes have 70, 50, 32 and 24.</li><li><strong>Die-cut rolls:</strong> the control is hidden (spec 5.5).</li></ul></section></div>
+<script>document.fonts.ready.then(function(){document.querySelectorAll(".lbwrap").forEach(function(w){var s=w.parentNode.querySelector("[data-len]");if(!s)return;var u=parseFloat(getComputedStyle(w).getPropertyValue("--u"))||5;var l=w.querySelector(".lb");s.textContent=(Math.round(l.getBoundingClientRect().height/u*2)/2).toFixed(1);});});</script>`;
+
 const ALL = [...QL62, ...QL29, ...TAPE, ...SHEETS];
 const real = ALL.filter((c) => !c.infeasible);
 const grp = (name, list) => `<tr class="grp"><td colspan="5">${name}</td></tr>` + list.filter((c) => !c.infeasible).map((c) => {
@@ -124,15 +187,16 @@ export default {
   title: "P5b-1 Kept label layouts",
   paper: true,
   dsf: 2,
-  views: ["overview", "ql62", "ql29", "tape", "sheets"],
-  viewSpecs: [{ id: "overview" }, { id: "ql62" }, { id: "ql29" }, { id: "tape" }, { id: "sheets" }],
-  css: LABEL_CSS,
+  views: ["overview", "ql62", "ql29", "tape", "sheets", "stacked"],
+  viewSpecs: [{ id: "overview" }, { id: "ql62" }, { id: "ql29" }, { id: "tape" }, { id: "sheets" }, { id: "stacked" }],
+  css: LABEL_CSS + STK_CSS,
   body: () => `<div class="pg">${views({
     overview,
     ql62: section(4, `<header><h1 class="title">QL 62 mm roll</h1><p class="muted">696 printable dots across the tape = 58.9 mm (the dashed line). The label is 62 mm across; the length is free. Orientation “across” puts the text across the tape width and the label length follows the content; “along” rotates the label so it is 62 mm tall (printed rotated by the backend).</p></header>`, QL62),
     ql29: section(4, `<header><h1 class="title">QL 29 mm roll</h1><p class="muted">306 printable dots = 25.9 mm. Three layouts; the two long ones are 62 and 90 mm, the sizes of the matching die-cut rolls, but they print on the endless roll. QL 29 has no layout in the engine today, every card here is new work for the medium.</p></header>`, QL29),
     tape: section(8, `<header><h1 class="title">P-touch tape, 24 to 6 mm</h1><p class="muted">180 dpi: 7.09 dots per mm. The tape is drawn at its real width; the dashed line is what the head can print (128, 112, 70, 50 and 32 dots on laminated TZe). Only strips: the text always runs along the tape.</p></header>`, TAPE),
     sheets: section(4, `<header><h1 class="title">Sheets</h1><p class="muted">One cell of the sheet, drawn at the size of the cell. Cells are typical examples; the real sizes come from the sheet types in Labelyard. A portrait cell is also shown. Letter sheets use the same layouts at their own cell sizes.</p></header>`, SHEETS),
+    stacked: stackedView,
   }, {
     overview: [
       "Mockup for approval before any code is written (D25). Nothing on this page ships.",
