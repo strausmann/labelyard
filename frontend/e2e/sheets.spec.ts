@@ -225,28 +225,35 @@ test.describe.serial("sheets", () => {
   test("a reserved cell is left out of a print", async () => {
     const type = "avery-zweckform-3490";
     const patch = (data: object) => page.request.patch(`/api/v1/sheet-types/${type}`, { data, headers: KEY() });
-    await setLanguage(page, "en");
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`/sheets/archive?type=${type}`);
-    await page.getByRole("tab", { name: "Sheet code" }).click();
-    await page.getByRole("button", { name: "A label cell" }).click();
-    await choose(page.getByRole("tabpanel", { name: "Sheet code" }), / Cell$/, /^2$/);
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Saved.")).toBeVisible();
+    let sheetCode: string | undefined;
+    try {
+      await setLanguage(page, "en");
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`/sheets/archive?type=${type}`);
+      await page.getByRole("tab", { name: "Sheet code" }).click();
+      await page.getByRole("button", { name: "A label cell" }).click();
+      await choose(page.getByRole("tabpanel", { name: "Sheet code" }), / Cell$/, /^2$/);
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Saved.")).toBeVisible();
 
-    const items = [1, 2, 3].map((i) => ({ content_type: "text_two_lines", data: { title: `E2E ${i}`, primary_id: `R-${i}` } }));
-    const printed = await page.request.post("/api/v1/print/office-page/sheet", { data: { items, placements: [{ new_sheet: { type } }] }, headers: KEY() });
-    expect(printed.ok()).toBe(true);
-    const [result] = ((await printed.json()) as { pages: { sheet_code: string; cells: number[]; id_cell: number | null }[] }).pages;
-    expect(result!.id_cell).toBe(2);
-    expect(result!.cells).toEqual([1, 3, 4]);
-    await page.goto(`/sheets/${result!.sheet_code}`);
-    await expect(page.getByRole("gridcell", { name: /^Cell 2,.*sheet code/ })).toBeVisible();
-
-    expect((await patch({ id_placement: "auto", id_cell: null })).ok()).toBe(true);
-    await expect
-      .poll(async () => (await page.request.post(`/api/v1/sheets/${result!.sheet_code}/discard`, { headers: KEY() })).status(), { timeout: 20_000 })
-      .toBe(200);
+      const items = [1, 2, 3].map((i) => ({ content_type: "text_two_lines", data: { title: `E2E ${i}`, primary_id: `R-${i}` } }));
+      const printed = await page.request.post("/api/v1/print/office-page/sheet", { data: { items, placements: [{ new_sheet: { type } }] }, headers: KEY() });
+      expect(printed.ok()).toBe(true);
+      const [result] = ((await printed.json()) as { pages: { sheet_code: string; cells: number[]; id_cell: number | null }[] }).pages;
+      sheetCode = result!.sheet_code;
+      expect(result!.id_cell).toBe(2);
+      expect(result!.cells).toEqual([1, 3, 4]);
+      await page.goto(`/sheets/${result!.sheet_code}`);
+      await expect(page.getByRole("gridcell", { name: /^Cell 2,.*sheet code/ })).toBeVisible();
+    } finally {
+      // The type is shared with every later sheet spec: the reserved cell is lifted whatever happened above.
+      expect((await patch({ id_placement: "auto", id_cell: null })).ok()).toBe(true);
+      if (sheetCode) {
+        await expect
+          .poll(async () => (await page.request.post(`/api/v1/sheets/${sheetCode}/discard`, { headers: KEY() })).status(), { timeout: 20_000 })
+          .toBe(200);
+      }
+    }
   });
 
   test("adds a sheet with three used cells, lists it with 45 free, and discards it again", async () => {
