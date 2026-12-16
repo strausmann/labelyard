@@ -136,7 +136,34 @@ export async function discardHeldRuns(request: APIRequestContext): Promise<void>
   }
 }
 
-export const test = base.extend<{ signedInPage: Page; cleanHeldRuns: void }>({
+/** The printers the e2e hub seeds (`backend/tests/e2e_app.py`). Every spec may rely on them being there, ready. */
+export const SEEDED_PRINTERS = ["Workshop PT-P750W", "Office QL-820NWB", "Bench PT-P750W", "Office page printer"] as const;
+
+/**
+ * Puts the seeded printers back to enabled and not paused, through the API with the e2e key.
+ *
+ * A spec that pauses or disables a shared printer through the page and restores it with a later click in the same
+ * test leaves it paused when that test times out or fails in between (a `finally` driven through the page dies with
+ * the page). The hub is shared by every spec, so each later spec that prints to that printer then fails while the
+ * same file passes alone. Printers a spec created itself are not touched.
+ */
+export async function restoreSeededPrinters(request: APIRequestContext): Promise<void> {
+  const list = await request.get("/api/v1/printers");
+  expect(list.ok(), await list.text()).toBe(true);
+  const printers = (await list.json()) as { id: string; slug: string; name: string; enabled: boolean; paused: boolean }[];
+  for (const printer of printers.filter((p) => (SEEDED_PRINTERS as readonly string[]).includes(p.name))) {
+    if (!printer.enabled) {
+      const enabled = await request.post(`/api/v1/admin/printers/${printer.slug}/enable`);
+      expect([200, 409], await enabled.text()).toContain(enabled.status());
+    }
+    if (printer.paused) {
+      const resumed = await request.post(`/api/v1/printers/${printer.id}/resume`);
+      expect(resumed.status(), await resumed.text()).toBe(204);
+    }
+  }
+}
+
+export const test = base.extend<{ signedInPage: Page; cleanHeldRuns: void; sharedPrinters: void }>({
   // Automatic: every test of every spec starts without held runs (263-71).
   cleanHeldRuns: [
     async ({ playwright }, use) => {
@@ -146,6 +173,20 @@ export const test = base.extend<{ signedInPage: Page; cleanHeldRuns: void }>({
         await use();
       } finally {
         await request.dispose();
+      }
+    },
+    { auto: true },
+  ],
+  // Automatic, and restored on teardown too: fixture teardown still runs when the test timed out or failed,
+  // which a restore driven through the page in the test body does not survive.
+  sharedPrinters: [
+    async ({ playwright }, use) => {
+      const request = await playwright.request.newContext({ baseURL: MAIN.url, extraHTTPHeaders: { "X-Label-Hub-Key": mainKey() } });
+      try {
+        await restoreSeededPrinters(request);
+        await use();
+      } finally {
+        await restoreSeededPrinters(request).finally(() => request.dispose());
       }
     },
     { auto: true },
