@@ -4383,6 +4383,11 @@ msgstr "Etikettentyp"
 msgid "Label type"
 msgstr "Etikettentyp"
 
+#: src/features/settings/integrations/tabs.ts
+#: src/features/settings/integrations/WebhookTab.tsx
+msgid "Label webhook"
+msgstr "Etiketten-Webhook"
+
 #: src/features/archive/geometryRows.ts
 msgid "Label width"
 msgstr "Etikettenbreite"

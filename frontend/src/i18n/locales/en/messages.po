@@ -4383,6 +4383,11 @@ msgstr "label type"
 msgid "Label type"
 msgstr "Label type"
 
+#: src/features/settings/integrations/tabs.ts
+#: src/features/settings/integrations/WebhookTab.tsx
+msgid "Label webhook"
+msgstr "Label webhook"
+
 #: src/features/archive/geometryRows.ts
 msgid "Label width"
 msgstr "Label width"
