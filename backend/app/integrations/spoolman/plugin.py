@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 
+from app.images.encode import SIZES
 from app.images.source import Generated, ImageSource
 from app.integrations.base import SearchHits
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
@@ -273,7 +274,11 @@ class SpoolmanPlugin(StoreBoundPlugin):
         payload, _base = await self._read_spool(spool_id)
         filament = payload.get("filament")
         codes = color_hexes(filament) if isinstance(filament, Mapping) else ()
-        return Generated(swatch_png(codes[0])) if codes else None
+        if not codes:
+            return None
+        return Generated(
+            swatch_png(codes[0], SIZES["thumb"]), detail_png=swatch_png(codes[0], SIZES["detail"])
+        )
 
     def _payload_to_label(
         self, payload: dict[str, Any], spool_id: str, base: str | None = None

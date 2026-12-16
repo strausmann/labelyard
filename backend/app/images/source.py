@@ -57,9 +57,13 @@ class UpstreamImage:
 
 @dataclass(frozen=True)
 class Generated:
-    """A picture the plugin drew itself (a filament swatch): PNG bytes, nothing to fetch."""
+    """A picture the plugin drew itself (a filament swatch): PNG bytes, nothing to fetch.
+
+    ``png`` is the ``thumb`` size; ``detail_png`` is the ``detail`` size when it differs.
+    """
 
     png: bytes
+    detail_png: bytes | None = None
 
 
 ImageSource = UpstreamImage | Generated

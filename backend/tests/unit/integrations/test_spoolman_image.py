@@ -49,6 +49,18 @@ async def test_swatch_is_valid_png_matching_color_hex() -> None:
 
 
 @pytest.mark.asyncio
+async def test_swatch_is_drawn_at_the_thumb_and_detail_edges() -> None:
+    plugin = _plugin(lambda _r: httpx.Response(200, json=_spool("ff5f00")))
+    source = await plugin.image("7")
+    assert isinstance(source, Generated)
+    assert source.detail_png is not None
+    with Image.open(io.BytesIO(source.png)) as thumb:
+        assert thumb.size == (160, 160)
+    with Image.open(io.BytesIO(source.detail_png)) as detail:
+        assert detail.size == (640, 640)
+
+
+@pytest.mark.asyncio
 async def test_multi_colour_spool_uses_the_first_colour() -> None:
     plugin = _plugin(
         lambda _r: httpx.Response(

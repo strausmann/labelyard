@@ -38,7 +38,7 @@ from app.images.fetch import (
     NotModified,
     fetch_image,
 )
-from app.images.source import Generated, UpstreamImage
+from app.images.source import Generated, ImageTarget, UpstreamImage
 from app.integrations.registry import IntegrationNotFoundError, IntegrationRegistry
 from app.services.errors import (
     AppLookupNotFoundError,
@@ -130,7 +130,7 @@ class ImageService:
         self.cache = cache
         self._get_plugin = get_plugin
         self._clock = clock or cache.clock
-        self._flights: dict[tuple[str, str, str], asyncio.Task[ServedImage]] = {}
+        self._flights: dict[tuple[str, str, str, str], asyncio.Task[ServedImage]] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._failing: dict[str, float] = {}  # app -> until
         self._stalls: dict[str, set[str]] = {}  # app -> pictures that stalled since a success
@@ -162,25 +162,38 @@ class ImageService:
             raise ImageNotFound
         if remembered is not None:
             raise ImageRefused(ImageRefusedReason(remembered))
-        key = (app, identifier, size)
+        # The flight belongs to the configuration it started under: a request made after the
+        # address or token changed must not join (and be answered by) the old one.
+        target = self._target(plugin)
+        key = (app, identifier, size, target.base_key if target is not None else "")
         flight = self._flights.get(key)
         if flight is None:
-            flight = asyncio.ensure_future(self._produce(app, identifier, size, plugin))
+            flight = asyncio.ensure_future(self._produce(app, identifier, size, plugin, target))
             self._flights[key] = flight
             flight.add_done_callback(functools.partial(self._landed, key))
         # shield: one waiter giving up must not cancel the fetch the others wait for
         return await asyncio.shield(flight)
 
-    def _landed(self, key: tuple[str, str, str], done: asyncio.Task[ServedImage]) -> None:
+    def _landed(self, key: tuple[str, str, str, str], done: asyncio.Task[ServedImage]) -> None:
         self._flights.pop(key, None)
         if not done.cancelled():
             done.exception()  # retrieved: the waiters re-raise it, nobody else must warn
 
     # -- one picture -------------------------------------------------------------------
 
-    async def _produce(self, app: str, identifier: str, size: Size, plugin: object) -> ServedImage:
+    @staticmethod
+    def _target(plugin: object) -> ImageTarget | None:
         target_of = getattr(plugin, "image_target", None)
-        target = target_of() if callable(target_of) else None
+        return target_of() if callable(target_of) else None
+
+    def _current(self, plugin: object, base_key: str | None) -> bool:
+        """Whether the plugin still points at the configuration the request started under."""
+        target = self._target(plugin)
+        return (target.base_key if target is not None else None) == base_key
+
+    async def _produce(
+        self, app: str, identifier: str, size: Size, plugin: object, target: ImageTarget | None
+    ) -> ServedImage:
         base_key = target.base_key if target is not None else None
         cached: CachedImage | None = None
         if base_key is not None:
@@ -200,7 +213,8 @@ class ImageService:
             self._stalls.pop(app, None)  # the app answered: start counting afresh
             return served
         except ImageRefused as exc:
-            self.cache.note_refused(app, identifier, exc.reason.value)
+            if self._current(plugin, base_key):
+                self.cache.note_refused(app, identifier, exc.reason.value)
             raise
         except ImageUpstreamUnreachable:
             self._open_window(app)
@@ -215,7 +229,8 @@ class ImageService:
         except IntegrationNotConfiguredError:
             raise
         except AppLookupNotFoundError:
-            self.cache.note_missing(app, identifier)
+            if self._current(plugin, base_key):
+                self.cache.note_missing(app, identifier)
             raise ImageNotFound from None
         except LookupDeadlineError:
             if run.asking:  # ran out while the app was being asked: a stall, counted
@@ -274,11 +289,12 @@ class ImageService:
             run.asking = True
             source = await plugin.image(identifier)  # type: ignore[attr-defined]
             if source is None:
-                self.cache.note_missing(app, identifier)
+                self._note_missing(app, identifier, plugin, base_key)
                 raise ImageNotFound
             if isinstance(source, Generated):
                 # Drawn by the hub: nothing to fetch, nothing to re-encode (spec 14).
-                return ServedImage.of(source.png, "image/png")
+                drawn = source.detail_png if size == "detail" and source.detail_png else source.png
+                return ServedImage.of(drawn, "image/png")
             if not isinstance(source, UpstreamImage) or target is None or base_key is None:
                 raise ImageUpstreamFailed
             run.key = f"path:{source.path}"
@@ -290,7 +306,7 @@ class ImageService:
                     last_modified=cached.last_modified if cached is not None else None,
                 )
             except ImageNotFound:
-                self.cache.note_missing(app, identifier)
+                self._note_missing(app, identifier, plugin, base_key)
                 raise
             # The app has answered. What follows (re-encoding on the thread pool, waiting for
             # the cache lock) is the hub's own time: a deadline there must not count. Set on
@@ -302,6 +318,13 @@ class ImageService:
             await self._remember(self.cache.touch, app, identifier, size)
             return ServedImage.of(cached.data, cached.content_type)
         return await self._encode_and_store(app, identifier, size, fetched, base_key)
+
+    def _note_missing(
+        self, app: str, identifier: str, plugin: object, base_key: str | None
+    ) -> None:
+        """Remember "no picture" only if the answer came from the configuration still in force."""
+        if self._current(plugin, base_key):
+            self.cache.note_missing(app, identifier)
 
     async def _encode_and_store(
         self, app: str, identifier: str, size: Size, fetched: FetchedImage, base_key: str

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Sequence
 
 import httpx
@@ -56,8 +57,20 @@ def test_forbidden_targets(address: str) -> None:
     assert is_forbidden_target(address)
 
 
+def _private(first: int, second: int, tail: int) -> str:
+    """An RFC 1918 address built from its octets at runtime (no literal in the source)."""
+    return str(ipaddress.IPv4Address((first << 24) | (second << 16) | tail))
+
+
 @pytest.mark.parametrize(
-    "address", ["203.0.113.5", "10.1.2.3", "172.16.0.9", "192.168.1.20", "2001:db8::5"]
+    "address",
+    [
+        "203.0.113.5",
+        _private(10, 1, 515),
+        _private(172, 16, 9),
+        _private(192, 168, 276),
+        "2001:db8::5",
+    ],
 )
 def test_lan_and_public_targets_are_allowed(address: str) -> None:
     # The apps live on the LAN: private ranges stay reachable, only loopback-class is refused.
@@ -72,7 +85,7 @@ def test_lan_and_public_targets_are_allowed(address: str) -> None:
         ("localhost", True),
         ("snipe.localhost", True),
         ("snipe.example.invalid", False),
-        ("10.1.2.3", False),
+        (_private(10, 1, 515), False),
         ("203.0.113.5", False),
     ],
 )

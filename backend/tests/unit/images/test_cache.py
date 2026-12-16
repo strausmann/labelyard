@@ -374,6 +374,71 @@ async def test_single_flight_one_upstream_call_for_ten_requests(
 
 
 @pytest.mark.asyncio
+async def test_a_request_after_reconfiguration_does_not_join_an_old_flight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plugin = FakeImagePlugin(base_key="old")
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    release = asyncio.Event()
+    keys: list[str] = []
+
+    async def slow_fetch(target: ImageTarget, *_a: Any, **_k: Any) -> FetchedImage:
+        keys.append(target.base_key)
+        await release.wait()
+        return fetched()
+
+    monkeypatch.setattr(service_module, "fetch_image", slow_fetch)
+    old = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    plugin.base_key = "new"  # the operator changed the address or token
+    fresh = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    assert keys == ["old", "new"]  # the new request fetched on its own
+    release.set()
+    await asyncio.gather(old, fresh)
+    # Counter-test: same configuration still joins the one flight (see the single-flight test).
+
+
+@pytest.mark.asyncio
+async def test_a_missing_picture_learned_under_an_old_configuration_is_not_remembered(
+    tmp_path: Path,
+) -> None:
+    plugin = FakeImagePlugin(base_key="old")
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    release = asyncio.Event()
+
+    async def late_none(identifier: str) -> None:
+        plugin.image_calls += 1
+        await release.wait()
+
+    plugin.image = late_none  # type: ignore[method-assign]
+    pending = asyncio.create_task(service.image("fakeapp", "1", "thumb"))
+    await asyncio.sleep(0.05)
+    plugin.base_key = "new"
+    release.set()
+    with pytest.raises(ImageNotFound):
+        await pending
+    # The answer came from the old Kept; the new one is asked again instead of "no picture".
+    assert service.cache.negative("fakeapp", "1") is None
+
+
+@pytest.mark.asyncio
+async def test_a_missing_picture_under_the_current_configuration_is_remembered(
+    tmp_path: Path,
+) -> None:
+    plugin = FakeImagePlugin()
+
+    async def none_image(identifier: str) -> None:
+        return None
+
+    plugin.image = none_image  # type: ignore[method-assign]
+    service, _cache, _clock = make_service(tmp_path, plugin)
+    with pytest.raises(ImageNotFound):
+        await service.image("fakeapp", "1", "thumb")
+    assert service.cache.negative("fakeapp", "1") is not None
+
+
+@pytest.mark.asyncio
 async def test_parallel_upstream_fetches_bounded_to_four_per_integration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

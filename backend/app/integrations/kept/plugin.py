@@ -31,6 +31,7 @@ where there is one, so a scanned label and a search hit name the item the same w
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -38,6 +39,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import quote
 
+from app.config import get_settings
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
 from app.integrations.base import SearchHits
 from app.integrations.details import RawField, build_fields
@@ -181,7 +183,8 @@ def _image_path(url: object, base: str) -> str | None:
 def _cover_thumb(place: Mapping[str, Any]) -> object:
     """A place's picture: its cover photo's thumbnail, else its template's."""
     cover = place.get("coverId")
-    for attachment in place.get("attachments") or ():
+    attachments = place.get("attachments")
+    for attachment in attachments if isinstance(attachments, list) else ():
         if cover is not None and _obj(attachment).get("id") == cover:
             thumb = _obj(_obj(attachment).get("file")).get("thumbUrl")
             if thumb:
@@ -446,13 +449,20 @@ class KeptPlugin(StoreBoundPlugin):
     def image_target(self) -> ImageTarget | None:
         """Where and how the image service fetches: the configured address and the read token.
 
-        The cache key follows the address and a one-way digest of the token, so a changed address
+        The cache key follows the address and a keyed digest of the token, so a changed address
         or token starts a fresh cache namespace and the token itself is never part of it.
         """
         if not self.is_configured():
             return None
         base, token = self._base_url, self._api_key
-        identity = f"integrations.kept.token#{hashlib.sha256(token.encode()).hexdigest()}"
+        # A keyed MAC under the hub secret: the identity cannot be recomputed from the token
+        # alone, and a plain digest of the credential is never written to the cache.
+        mac = hmac.new(
+            get_settings().secret_key.get_secret_value().encode(),
+            b"integrations.kept.token\0" + token.encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        identity = f"integrations.kept.token#{mac}"
         return ImageTarget(
             base_url=base,
             base_key=make_base_key(base, identity),

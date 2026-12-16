@@ -129,13 +129,11 @@ def color_hexes(filament: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(codes[:SWATCH_HEXES_MAX])
 
 
-SWATCH_PNG_EDGE = 128
-
-
-def swatch_png(code: str) -> bytes:
-    """A solid PNG in the colour ``code`` (``RRGGBB``, as :func:`color_hexes` gives it)."""
+def swatch_png(code: str, edge: int) -> bytes:
+    """A solid ``edge`` x ``edge`` PNG in the colour ``code`` (``RRGGBB``, as :func:`color_hexes`
+    gives it). The hub's own pictures are as large as it serves them: 160 px or 640 px."""
     out = io.BytesIO()
-    Image.new("RGB", (SWATCH_PNG_EDGE, SWATCH_PNG_EDGE), f"#{code}").save(out, format="PNG")
+    Image.new("RGB", (edge, edge), f"#{code}").save(out, format="PNG")
     return out.getvalue()
 
 

@@ -263,6 +263,20 @@ async def test_generated_image_is_served_as_png(
 
 
 @pytest.mark.asyncio
+async def test_generated_image_is_served_per_size(
+    api_client_with_seed: AsyncClient, served: Served
+) -> None:
+    served(Plugin(Generated(b"thumb-bytes", detail_png=b"detail-bytes")))
+    key = await insert_key(["read"])
+    headers = {"X-Label-Hub-Key": key}
+    thumb = await api_client_with_seed.get("/api/v1/lookup/snipeit/1/image", headers=headers)
+    detail = await api_client_with_seed.get(
+        "/api/v1/lookup/snipeit/1/image?size=detail", headers=headers
+    )
+    assert (thumb.content, detail.content) == (b"thumb-bytes", b"detail-bytes")
+
+
+@pytest.mark.asyncio
 async def test_missing_image_is_404_item_image_not_found(
     api_client_with_seed: AsyncClient, served: Served, monkeypatch: pytest.MonkeyPatch
 ) -> None:

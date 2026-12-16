@@ -134,7 +134,10 @@ async def test_lookup_of_a_place_by_code_and_by_id(kept: FakeKept) -> None:
     assert by_code == by_id
     assert by_code.primary_id == "Shelf 2"
     assert by_code.qr_payload == f"{BASE}/l/{SHELF_CODE}"
-    assert (await plugin().lookup(f"/p/{PLACE_GARAGE}")).secondary == ("Kept 5NP-Q2R",)
+    # A top-level place has no path line: the code moves up into line 2 ("fewer lines").
+    garage = await plugin().lookup(f"/p/{PLACE_GARAGE}")
+    assert garage.title == "Kept 5NP-Q2R"
+    assert garage.secondary == ()
 
 
 async def test_lookup_of_a_thing_without_code_links_by_id(kept: FakeKept) -> None:
@@ -336,6 +339,14 @@ async def test_image_path_under_base(kept: FakeKept) -> None:
     assert await p.image(DRILL_CODE) is None
 
 
+@pytest.mark.parametrize("hostile", [7, {"id": "x"}, "photo", True])
+async def test_a_hostile_attachments_value_gives_no_picture_not_a_crash(
+    kept: FakeKept, hostile: object
+) -> None:
+    kept.places[PLACE_SHELF]["attachments"] = hostile
+    assert await plugin().image(SHELF_CODE) is None
+
+
 async def test_image_target_carries_the_token_header_and_its_repr_hides_it(
     kept: FakeKept,
 ) -> None:
@@ -361,6 +372,23 @@ async def test_image_target_key_follows_address_and_token(monkeypatch: pytest.Mo
     assert first and other_token and other_url
     assert len({first.base_key, other_token.base_key, other_url.base_key}) == 3
     assert TOKEN not in first.base_key and "kpt_" not in first.base_key
+
+
+async def test_image_target_key_is_keyed_to_the_hub_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The token identity is a keyed MAC: without the hub secret it cannot be recomputed."""
+    import base64
+    import hashlib
+
+    first = plugin().image_target()
+    unkeyed_identity = f"integrations.kept.token#{hashlib.sha256(TOKEN.encode()).hexdigest()}"
+    plain = hashlib.sha256(BASE.encode() + b"\0" + unkeyed_identity.encode()).hexdigest()
+    monkeypatch.setenv("LABELYARD_SECRET_KEY", base64.urlsafe_b64encode(b"k" * 32).decode())
+    get_settings.cache_clear()
+    rekeyed = plugin().image_target()
+    assert first and rekeyed
+    # A different hub secret gives a different namespace, and the unkeyed digest is not the key.
+    assert first.base_key != rekeyed.base_key
+    assert first.base_key != plain
 
 
 # -- errors -------------------------------------------------------------------------------

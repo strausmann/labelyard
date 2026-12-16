@@ -14,10 +14,12 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-import respx
+
+if TYPE_CHECKING:  # only the respx-routed path needs it; the e2e hub's server does not
+    import respx
 
 BASE = "https://kept.example.invalid"
 TOKEN = "kpt_canary-token-0123456789abcdef"
@@ -153,7 +155,8 @@ PLACES: dict[str, dict[str, Any]] = {
 
 def place_row(place: dict[str, Any]) -> dict[str, Any]:
     """The place as ``/search`` answers it: no short code, a thumbnail address."""
-    cover = next((a for a in place["attachments"] if a["id"] == place["coverId"]), None)
+    attachments = place["attachments"] if isinstance(place["attachments"], list) else []
+    cover = next((a for a in attachments if a["id"] == place["coverId"]), None)
     return {
         "id": place["id"],
         "locationId": LOCATION,
