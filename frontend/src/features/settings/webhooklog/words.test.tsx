@@ -63,6 +63,7 @@ describe("the words of a Kept delivery reason", () => {
     const seen = new Set<string>();
     for (const code of KEPT_CODES) {
       expect(english[code], code).not.toBe(code);
+      expect(english[code], code).not.toBe(englishGeneric);
       expect(de.keptReason(code), code).not.toBe(code);
       expect(de.keptReason(code), code).not.toBe(english[code]);
       expect(seen.has(english[code]!), code).toBe(false);
