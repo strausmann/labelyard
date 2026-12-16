@@ -56,6 +56,7 @@ copies (at most 10).
   payload's `label_url` is never read; without a web address a roll or tape QR label is refused
   with 422 `web_address_required`, a sheet without QR prints text, and a parked line keeps no code.
 - Kept's **Header name** is ignored and must stay empty.
+- At most `ADMISSION` (4) deliveries work at a time (`kept_execute.admission`, taken after the signature check and before the first database access). A burst of 30 all writing at once starved one SQLite writer past its 5 s busy timeout (`database is locked`, a 500); the others wait outside the database.
 - A failed Kept sheet job cannot be retried from the Jobs page; the person prints again from Kept.
 - The path must bypass SSO behind a proxy; the endpoint is public until the 1.9.0 release audit.
 

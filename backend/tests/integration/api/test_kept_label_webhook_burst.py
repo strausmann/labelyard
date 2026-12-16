@@ -143,6 +143,56 @@ async def test_30_concurrent_print_now_deliveries_are_all_accepted_with_distinct
         await until(all_jobs_done, timeout=60.0)
 
 
+async def test_only_a_few_deliveries_write_at_once_so_a_burst_never_locks_the_database(
+    _tape_backend, frozen_cap, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Root cause of ``database is locked`` under 30 concurrent deliveries (a 500 for Kept): each
+    delivery writes in about a dozen short transactions and SQLite wakes its waiting writers in no
+    fixed order, so with all of them writing at once one writer waits past the 5 s busy timeout.
+    The receiver therefore lets only ``ADMISSION`` deliveries work at a time. A slow accept holds
+    each admitted delivery in place; the others must wait outside, answering nothing yet."""
+    from app.services.print_service import PrintService
+
+    real = PrintService.accept_deferred_job
+    inside = {"now": 0, "max": 0}
+    gate = asyncio.Event()
+
+    async def slow_accept(self: PrintService, *args: Any, **kw: Any) -> Any:
+        inside["now"] += 1
+        inside["max"] = max(inside["max"], inside["now"])
+        try:
+            await gate.wait()
+            return await real(self, *args, **kw)
+        finally:
+            inside["now"] -= 1
+
+    async def admitted() -> bool:
+        return inside["now"] >= kept_execute.ADMISSION
+
+    monkeypatch.setattr(PrintService, "accept_deferred_job", slow_accept)
+    deliveries = 12
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, COPIES5)
+        sends = [
+            asyncio.create_task(
+                rig.send(
+                    body(code=code_n(i), name=f"Gated {i}", target_id=f"gate-{i}"),
+                    t=now_t(),
+                    delivery=f"gate-{i}",
+                )
+            )
+            for i in range(deliveries)
+        ]
+        await until(admitted, timeout=20.0)
+        await asyncio.sleep(0.5)  # the others had every chance to get in
+        assert inside["max"] == kept_execute.ADMISSION
+        gate.set()
+        answers = await asyncio.gather(*sends)
+        assert [a.status_code for a in answers] == [202] * deliveries, [a.text for a in answers]
+        assert len(await jobs()) == deliveries
+        await until(all_jobs_done, timeout=60.0)
+
+
 async def test_every_answer_is_within_the_5_second_budget_with_a_slow_printer(
     _tape_backend,
 ) -> None:

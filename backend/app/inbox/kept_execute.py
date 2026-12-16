@@ -26,6 +26,7 @@ a header or an id.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -160,6 +161,24 @@ def _incomplete(request: Request, run: _Run) -> HTTPException:
         _INCOMPLETE,
         "delivery_incomplete",
     )
+
+
+ADMISSION = 4
+"""Deliveries worked on at the same time (one process). A delivery writes in about a dozen short
+transactions and SQLite lets one writer in at a time, waking its waiters in no fixed order, so a
+burst of deliveries all writing at once starves one writer past the 5 s busy timeout (``database
+is locked``, a 500). The wait for a place is taken before the delivery touches the database (not
+even a read: an open request session holds a pooled connection), so nothing is held while it
+waits."""
+
+
+def admission(request: Request) -> asyncio.Semaphore:
+    """The gate a Kept delivery passes (``async with``) after its signature is verified."""
+    state = request.app.state
+    gate: asyncio.Semaphore | None = getattr(state, "kept_admission", None)
+    if gate is None:
+        gate = state.kept_admission = asyncio.Semaphore(ADMISSION)
+    return gate
 
 
 def _locks(request: Request) -> once.DeliveryLocks:
@@ -718,10 +737,12 @@ async def _announce(request: Request, session: AsyncSession, run: _Run) -> None:
 
 
 __all__ = [
+    "ADMISSION",
     "CAP_KEY",
     "CAP_PER_MINUTE",
     "KEPT_TEXTS",
     "DeliveryResult",
+    "admission",
     "binding_of",
     "cap_limiter",
     "process_delivery",

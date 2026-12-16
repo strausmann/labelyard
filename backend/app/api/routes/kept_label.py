@@ -208,6 +208,17 @@ async def kept_label_webhook(
 ) -> KeptLabelAccepted:
     """Spec 6.1 steps 6 to 11."""
     delivery_id = _delivery_id_of(request)
+    async with kept_execute.admission(request):
+        return await _admitted(request, response, session, delivery, delivery_id)
+
+
+async def _admitted(
+    request: Request,
+    response: Response,
+    session: AsyncSession,
+    delivery: VerifiedDelivery,
+    delivery_id: str,
+) -> KeptLabelAccepted:
     try:
         duplicate = await once.peek_duplicate(
             session, delivery_id=delivery_id, digest=delivery.digest
