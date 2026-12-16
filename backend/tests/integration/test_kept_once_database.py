@@ -929,14 +929,14 @@ async def test_purge_never_leaves_an_alias_without_its_state_row(
     factory: Factory, session: AsyncSession
 ) -> None:
     d0 = await make(session)
+    await run_unit(session, d0, "park")  # a final unit row
     await backdate(factory, 6)  # the delivery was created six days ago
     await attach_digest(session, d0=d0, digest=S1, delivery_id="A", binding=BIND)  # on "day 6"
     await idem.purge(session, now=datetime.now(UTC) + timedelta(days=2), days=7)
     await session.commit()
-    states = len(await rows(factory, once.STATE_PREFIX))
-    aliases = len(await rows(factory, once.SIGNATURE_PREFIX))
-    assert (states, aliases) in ((1, 2), (0, 0))  # all of the delivery or none of it
-    assert states == 1  # the write kept the whole group young
+    assert len(await rows(factory, once.STATE_PREFIX)) == 1
+    assert len(await rows(factory, once.SIGNATURE_PREFIX)) == 2
+    assert len(await rows(factory, once.UNIT_PREFIX)) == 1  # state, aliases and units together
 
 
 async def test_purge_during_an_open_run_does_not_remove_its_state_row(

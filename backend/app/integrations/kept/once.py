@@ -439,8 +439,8 @@ async def reserve(
         return Created(digest)
 
 
-async def _touch(session: AsyncSession, d0: str) -> None:
-    """Age the whole delivery from its last write: state row and every alias, ``settled_at`` now.
+    """Age the whole delivery from its last write: state row, aliases and unit rows, now.
+    """Age the whole delivery from its last write: state row, every alias and every unit row, ``settled_at`` now.
 
     Each row is purged from its own ``settled_at``. Without this the state row (the oldest)
     could be purged while an alias or unit row written later still lives, or in the middle of a
@@ -452,6 +452,7 @@ async def _touch(session: AsyncSession, d0: str) -> None:
         .where(
             or_(
                 col(InboxIdempotency.scope_key) == state_scope(d0),
+                col(InboxIdempotency.scope_key).startswith(f"{UNIT_PREFIX}{d0}:", autoescape=True),
                 (col(InboxIdempotency.request_hash) == d0)
                 & or_(
                     col(InboxIdempotency.scope_key).startswith(SIGNATURE_PREFIX, autoescape=True),

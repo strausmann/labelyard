@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - Residuals, accepted: distinct signed messages of one print are linked only by the unsigned id, so a withheld Try again replayed under a fresh id can print once more; an observer who can inject a request can suppress a repeat print of the same target within one delivery id's reach (a lost label, never a double print); a fully released original (refused before any unit, so no row exists) followed by a replay of the same bytes inside the window prints twice, because nothing was ever accepted; a withheld valid message replayed with an unrelated delivery's id is linked only through its own digest; a genuine repeat answered `422` (for example the web address was unset meanwhile) records no alias, so a captured copy of that repeat is a new request.
 - Every answer for an existing delivery follows the recording of its digest alias, and both 409s record it. A delivery released after a known failure can be re-run once inside the window: the intended Try again.
 - A crash can lose a label; it never prints twice.
-- Every write to a delivery sets `settled_at` of its state row and aliases, so the group is purged together, from its last activity.
+- Every write to a delivery sets `settled_at` of its state row, aliases and unit rows, so the group is purged together, from its last activity.
 
 ## Enforced by
 
