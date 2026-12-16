@@ -5997,7 +5997,7 @@ msgstr "Nicht verwendet: Eine Regel passt."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line."
-msgstr "Das druckt eine Lieferung so nicht: Sie würde abgelehnt, bis eine Webadresse eingetragen ist. Ein Textlayout hat keinen QR-Code und keine dritte Zeile."
+msgstr "Das druckt eine Lieferung so nicht: Die Lieferung würde abgelehnt, bis eine Webadresse eingetragen ist. Ein Textlayout hat keinen QR-Code und keine dritte Zeile."
 
 #: src/features/printers/model.ts
 #: src/features/printers/wiring.tsx

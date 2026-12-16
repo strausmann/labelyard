@@ -186,6 +186,8 @@ test.describe("Kept rules (#489)", () => {
       const response = await route.fetch();
       const body = (await response.json()) as { label?: { qr_payload?: string | null }; label_blocked?: string | null; decisions: Array<{ target: string; printer: string | null }> };
       if (body.label) body.label.qr_payload = null;
+      // The hub blocks only a print now on a tape printer: the winning decision is one.
+      body.decisions = body.decisions.map((d, i) => (i === 0 ? { ...d, target: "print_now", printer: "bench-pt" } : d));
       body.label_blocked = "web_address_required";
       await route.fulfill({ response, json: body });
     });
