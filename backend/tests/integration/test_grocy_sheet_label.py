@@ -13,262 +13,84 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from typing import Any
-from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import app.models  # noqa: F401
-import httpx
 import pytest
-from app.auth.verifier import _cache as verifier_cache
-from app.config import get_settings
-from app.inbox.legacy_grocy import seed_rules_from_legacy_settings
 from app.models.job import Job
 from app.models.printer import Printer
 from app.models.sheet import Sheet, SheetCell
 from app.printer_backends.mock_backend import MockPrinterBackend
 from app.schemas.grocy_label import GROCY_LABEL_BUDGET_S
-from app.services.backend_router import BackendRouter
-from app.services.event_bus import BusEvent
-from app.services.page_job_runner import PageJobRunner
 from app.services.print_queue import PrintQueue
-from app.services.rate_limiter import _rate_limiter
 from app.sheets import print_service as sheet_print_service
 from app.sheets import type_service as ts
 from app.sheets.geometry import Geometry
 from app.sheets.grocy_sheet import GrocySheetLabels
 from app.sheets.reservation import ItemMeta, PlacementRequest
 from app.sheets.reservation import reserve as reservation_reserve
-from httpx import ASGITransport
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlmodel import col
 
-from tests.helpers.fake_ipp_printer import FakeIppPrinter
-from tests.integration.api.test_sheet_print_api import _printer, _sheet, _type
-from tests.integration.api.test_sheet_types_api import _factory, _insert_key
+from tests.helpers.kept_rig import (
+    BATTERY,
+    MAPPING,
+    PRODUCT,
+    TYPE,
+    URL,
+    AnswerClock,
+    Rig,
+    _cells,
+    _code,
+    _grocy_cells,
+    _job,
+    _job_count,
+    _page_polls_at_once,
+    _seed_base,
+    _settled,
+    _sheet_codes,
+    _sheet_row,
+    _tape_backend,
+    _used,
+    running,
+)
+from tests.helpers.kept_rig import PAGE_WAIT_S as WAIT_S
+from tests.helpers.kept_rig import page_ends as _ends
+from tests.helpers.kept_rig import page_until as _until
+from tests.integration.api.test_sheet_print_api import _sheet
+from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
 
-URL = "/api/v1/webhook/grocy/label"
-WAIT_S = 5.0
-TYPE = "acme-t1"
-BATTERY = {"battery": "Smoke detector", "grocycode": "grcy:b:4"}
-PRODUCT = {"product": "Oat milk", "grocycode": "grcy:p:12"}
-MAPPING = {
-    "integrations.grocy.label.enabled": True,
-    "integrations.grocy.label.battery.printer": "page-1",
-    "integrations.grocy.label.battery.sheet_type": TYPE,
-}
-
-
-class AnswerClock:
-    """Notes when the app hands the last byte of each answer to the server.
-
-    ``httpx.ASGITransport`` returns a response only after the whole ASGI call has finished, so
-    the time ``client.post`` takes also contains what runs after the answer (the call log write
-    of the middleware). Grocy, behind a real server, has its answer when the last body message
-    is sent: that moment, not the end of the call, is what its 2 s timeout and the route's
-    ``GROCY_LABEL_BUDGET_S`` are about.
-    """
-
-    def __init__(self, app: Any) -> None:
-        self._app = app
-        self.answered_at: list[float] = []
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        async def timed_send(message: Any) -> None:
-            await send(message)
-            if message["type"] == "http.response.body" and not message.get("more_body", False):
-                self.answered_at.append(time.monotonic())
-
-        await self._app(scope, receive, timed_send)
-
-
-@dataclass
-class Rig:
-    client: httpx.AsyncClient
-    app: Any
-    fake: FakeIppPrinter
-    tape: MockPrinterBackend
-    page_id: UUID
-    token: str
-    restricted: str
-    key: dict[str, str]
-    clock: AnswerClock
-    events: list[BusEvent] = field(default_factory=list)
-
-    async def post(self, body: Any = BATTERY, *, token: str | None = None, **kw: Any) -> Any:
-        if "content" not in kw:
-            kw["json"] = body
-        return await self.client.post(f"{URL}?token={token or self.token}", **kw)
-
-    def print_jobs(self) -> int:
-        return sum(1 for r in self.fake.received if r.operation == "Print-Job")
-
-    def job_events(self, job_id: str) -> list[tuple[str, str]]:
-        return [
-            (str(e.data["from_state"]), str(e.data["to_state"]))
-            for e in self.events
-            if e.event_type == "job.state_changed" and e.data.get("job_id") == job_id
-        ]
-
-
-@pytest.fixture(autouse=True)
-def _page_polls_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The page runner asks the printer how a job is doing every 2 s (production). The worker takes
-    one page job at a time, so two labels posted together end 2 x 2 s plus the 0.5 s meeting point
-    apart; the label whose job runs second is not necessarily the one whose response came first,
-    so the first ``_ends`` could need ~4.5 of its 5 s and failed once in ~20 runs under load
-    (#299). Polling at once makes the job end when the printer says so, not when a timer does."""
-    monkeypatch.setattr(
-        "app.services.print_queue.PageJobRunner",
-        lambda **kw: PageJobRunner(**kw, poll_interval_s=0.01, max_backoff_s=0),
-    )
-
-
-@pytest.fixture(autouse=True)
-def _tape_backend(monkeypatch: pytest.MonkeyPatch) -> MockPrinterBackend:
-    backend = MockPrinterBackend()
-    monkeypatch.setattr(BackendRouter, "_build_one", staticmethod(lambda _cfg: backend))
-    monkeypatch.setattr(
-        "app.services.printer_runtime._resolve_model_id_from_config",
-        AsyncMock(return_value="PT-P750W"),
-    )
-    get_settings.cache_clear()
-    _rate_limiter.clear()
-    verifier_cache.clear()
-    return backend
-
-
-async def _seed_base() -> tuple[UUID, str, str, dict[str, str]]:
-    await _type()
-    page_id = await _printer("page-1")
-    async with _factory()() as s:
-        s.add(
-            Printer(
-                name="Tape",
-                slug="tape-1",
-                model="PT-P750W",
-                backend="ptouch",
-                connection={"host": "198.51.100.10", "port": 9100},
-                enabled=True,
-            )
-        )
-        await s.commit()
-    token = await _insert_key(["print"])
-    restricted = await _insert_key(["print"], allowed_printer_ids=[str(uuid4())])
-    key = {"X-Label-Hub-Key": token}
-    return page_id, token, restricted, key
-
-
-@asynccontextmanager
-async def running(
-    tape: MockPrinterBackend,
-    settings: dict[str, Any] | None = None,
-    *,
-    fake: FakeIppPrinter | None = None,
-    seeded: tuple[UUID, str, str, dict[str, str]] | None = None,
-) -> AsyncIterator[Rig]:
-    from app.main import create_app
-
-    fake = fake or FakeIppPrinter(job_script=[9])  # done at the first poll
-    page_id, token, restricted, key = seeded or await _seed_base()
-    app = create_app()._app
-    clock = AnswerClock(app)
-    app.state.ipp_transport_factory = lambda _uri: ASGITransport(app=fake)
-    async with (
-        app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=ASGITransport(app=clock), base_url="http://t") as client,
-    ):
-        async with _factory()() as s:
-            await app.state.settings_store.set_many(s, {**MAPPING, **(settings or {})})
-            await seed_rules_from_legacy_settings(s, app.state.settings_store)
-        rig = Rig(client, app, fake, tape, page_id, token, restricted, key, clock)
-        channel = f"printer:{page_id}:queue"
-        queue = app.state.event_bus.subscribe(channel, "t8b-events")
-
-        async def _drain() -> None:
-            while True:
-                event = await queue.get()
-                if event is not None:
-                    rig.events.append(event)
-
-        drain = asyncio.create_task(_drain())
-        try:
-            yield rig
-        finally:
-            drain.cancel()
-            app.state.event_bus.unsubscribe(channel, "t8b-events")
-
-
-async def _until(predicate: Callable[[], Awaitable[bool]], timeout: float = WAIT_S) -> None:
-    async with asyncio.timeout(timeout):
-        while not await predicate():
-            await asyncio.sleep(0.02)
-
-
-async def _job(job_id: str | UUID) -> Job:
-    async with _factory()() as s:
-        row = await s.get(Job, UUID(str(job_id)), populate_existing=True)
-    assert row is not None
-    return row
-
-
-async def _ends(job_id: str, state: str) -> Job:
-    async def _in_state() -> bool:
-        row = await _job(job_id)
-        if row.state != state and row.state in ("done", "failed", "failed_restart", "cancelled"):
-            raise AssertionError(f"job ended {row.state} ({row.error}), expected {state}")
-        return row.state == state
-
-    await _until(_in_state)
-    return await _job(job_id)
-
-
-async def _cells() -> list[tuple[str, SheetCell]]:
-    async with _factory()() as s:
-        rows = await s.execute(
-            select(col(Sheet.code), SheetCell)
-            .join(Sheet, col(Sheet.id) == SheetCell.sheet_id)
-            .order_by(col(Sheet.code), col(SheetCell.cell_no))
-        )
-        return [(code, cell) for code, cell in rows.all()]
-
-
-async def _grocy_cells() -> list[tuple[str, int, str]]:
-    return [(code, c.cell_no, c.state) for code, c in await _cells() if c.source == "grocy"]
-
-
-async def _sheet_codes() -> list[str]:
-    async with _factory()() as s:
-        return list((await s.execute(select(col(Sheet.code)).order_by(Sheet.code))).scalars())
-
-
-async def _sheet_row(code: str) -> Sheet:
-    async with _factory()() as s:
-        return (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
-
-
-async def _job_count() -> int:
-    async with _factory()() as s:
-        return int((await s.execute(select(func.count()).select_from(Job))).scalar_one())
-
-
-def _code(resp: Any) -> str:
-    return str(resp.json()["detail"]["error_code"])
-
-
-async def _settled(n: int) -> bool:
-    """``n`` Grocy cells, all ``used`` (the outcome handler runs after the job ends, C15)."""
-    cells = await _grocy_cells()
-    return len(cells) == n and all(state == "used" for _c, _n, state in cells)
-
-
-async def _used(code: str, cell: int) -> bool:
-    return any(c == code and n == cell and st == "used" for c, n, st in await _grocy_cells())
+# The rig moved to tests/helpers/kept_rig.py (#489); other suites import these names from here.
+__all__ = [
+    "BATTERY",
+    "MAPPING",
+    "PRODUCT",
+    "TYPE",
+    "URL",
+    "WAIT_S",
+    "AnswerClock",
+    "Rig",
+    "_cells",
+    "_code",
+    "_ends",
+    "_grocy_cells",
+    "_job",
+    "_job_count",
+    "_page_polls_at_once",
+    "_seed_base",
+    "_settled",
+    "_sheet_codes",
+    "_sheet_row",
+    "_tape_backend",
+    "_until",
+    "_used",
+    "running",
+]
 
 
 class _Gate:

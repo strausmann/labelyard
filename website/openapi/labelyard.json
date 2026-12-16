@@ -6243,6 +6243,49 @@
         "title": "JobRead",
         "type": "object"
       },
+      "KeptLabelAccepted": {
+        "description": "The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.",
+        "properties": {
+          "item_ids": {
+            "description": "The inbox lines the label was parked in",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "job_ids": {
+            "description": "Every print job accepted, in order",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "outcome": {
+            "description": "printed: print jobs accepted. parked: lines in the print inbox. mixed: both. skipped: a rule said not to print. duplicate: the same delivery was handled already. test: a test delivery, nothing printed or parked",
+            "enum": [
+              "printed",
+              "parked",
+              "mixed",
+              "skipped",
+              "duplicate",
+              "test"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "item_ids",
+          "job_ids"
+        ],
+        "title": "KeptLabelAccepted",
+        "type": "object"
+      },
       "LabelOrientation": {
         "description": "How the label content runs on endless tape.",
         "enum": [
@@ -27375,6 +27418,248 @@
           }
         },
         "summary": "Accept a label request of Grocy's label printer webhook",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhook/kept/label": {
+      "post": {
+        "description": "Kept's label webhook (``label.print``). **Authentication:** the ``Kept-Signature`` header alone (an HMAC of the raw body with the shared secret set on the Kept settings page); there is no API key. Every refusal of the signature answers ``401 invalid_signature``; the cause is in the webhook call log. The route is off until the webhook is enabled. A repeat of a delivery answers ``200`` with ``outcome: duplicate``; Kept's **Test webhook** answers ``200`` with ``outcome: test`` and prints nothing.",
+        "operationId": "kept_label_webhook_api_v1_webhook_kept_label_post",
+        "parameters": [
+          {
+            "description": "``t=<unix seconds>,v1=<hex>``: the HMAC-SHA256 of ``<t>.`` and the raw body with the shared secret, at most 300 s old. The only credential",
+            "in": "header",
+            "name": "Kept-Signature",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Kept's delivery id, 1 to 128 printable ASCII characters (not signed)",
+            "in": "header",
+            "name": "Kept-Delivery",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "What the hub reads from one label delivery of Kept.",
+                "properties": {
+                  "copies": {
+                    "default": 1,
+                    "maximum": 99,
+                    "minimum": 1,
+                    "title": "Copies",
+                    "type": "integer"
+                  },
+                  "details": {
+                    "description": "The few ``details`` the label and the rules read; the rest is ignored and dropped.",
+                    "properties": {
+                      "brand": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Brand"
+                      },
+                      "model": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Model"
+                      },
+                      "place_kind": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Place Kind"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "title": "Tags",
+                        "type": "array"
+                      },
+                      "type": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Type"
+                      }
+                    },
+                    "title": "KeptLabelDetails",
+                    "type": "object"
+                  },
+                  "event": {
+                    "const": "label.print",
+                    "title": "Event",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "thing",
+                      "container",
+                      "place"
+                    ],
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "location": {
+                    "anyOf": [
+                      {
+                        "description": "The location of the item: only its name is read.",
+                        "properties": {
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "title": "Name"
+                          }
+                        },
+                        "title": "KeptLabelLocation",
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "description": "The item's name; the large first line of the label",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "title": "Params",
+                    "type": "object"
+                  },
+                  "path": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 20,
+                    "title": "Path",
+                    "type": "array"
+                  },
+                  "short_code": {
+                    "description": "The six-character short ID, folded to upper case",
+                    "title": "Short Code",
+                    "type": "string"
+                  },
+                  "test": {
+                    "default": false,
+                    "title": "Test",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "event",
+                  "kind",
+                  "short_code",
+                  "name"
+                ],
+                "title": "KeptLabelPayload",
+                "type": "object"
+              }
+            }
+          },
+          "description": "The JSON object Kept sends for ``label.print``, at most 64 KiB",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptLabelAccepted"
+                }
+              }
+            },
+            "description": "``outcome: duplicate`` (a repeat of a delivery that was handled; the first ids) or ``outcome: test`` (a valid test delivery; nothing printed or parked)."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptLabelAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "``delivery_id_invalid``: ``Kept-Delivery`` is missing or malformed."
+          },
+          "401": {
+            "description": "``invalid_signature``: one text for every cause."
+          },
+          "409": {
+            "description": "``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept."
+          },
+          "413": {
+            "description": "``body_too_large``: the body is larger than 64 KiB."
+          },
+          "415": {
+            "description": "``json_required``: the body is not ``application/json``."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "``kept_label_invalid``, ``kept_copies_too_many`` (more than 10 copies) or ``web_address_required``."
+          },
+          "429": {
+            "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
+          },
+          "503": {
+            "description": "``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``."
+          }
+        },
+        "summary": "Accept a label delivery of Kept's label webhook",
         "tags": [
           "webhooks"
         ]

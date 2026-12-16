@@ -85,7 +85,14 @@ _PUBLIC_BY_DESIGN: dict[tuple[str, str], str] = {
 # how they're wired (function param vs. router-level `dependencies=[...]`).
 # ``require_print_token`` (token_auth.py, #281, ADR 0027) authenticates a print-scope API
 # key from the header or the URL ``token`` and refuses read and admin keys.
-_RECOGNISED_AUTH_MARKERS = ("require_scope", "require_webhook_key", "require_print_token")
+# ``require_kept_signature`` (kept_signature.py, #489, ADR 0085) authenticates Kept's label
+# webhook by its HMAC signature alone (there is no key).
+_RECOGNISED_AUTH_MARKERS = (
+    "require_scope",
+    "require_webhook_key",
+    "require_print_token",
+    "require_kept_signature",
+)
 
 
 def _collect_dependency_qualnames(dependant: Any) -> set[str]:

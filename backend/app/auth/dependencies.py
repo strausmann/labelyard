@@ -96,7 +96,9 @@ LEGACY_PANGOLIN_USER_HEADER = "X-Pangolin-User"
 class AuthContext(BaseModel):
     """Resolved authentication context passed to route handlers."""
 
-    source: Literal["api-key", "pangolin-sso", "pangolin-bypass", "session", "bootstrap"]
+    source: Literal[
+        "api-key", "pangolin-sso", "pangolin-bypass", "session", "bootstrap", "kept-webhook"
+    ]
     scope: Scope
     api_key_id: UUID | None
     ip: str
@@ -105,6 +107,18 @@ class AuthContext(BaseModel):
     session_id: UUID | None = None
     rate_limit_per_minute: int | None = None
     """The key's limit; set for key and key-derived session contexts."""
+
+
+def kept_webhook_context(ip: str) -> AuthContext:
+    """The principal of an authenticated Kept label delivery (ADR 0085).
+
+    There is no API key: the signature is the credential. The context carries the ``print``
+    scope, no key id and no printer restriction, so what a delivery can reach is exactly what the
+    admin-written rules and the default name.
+    """
+    return AuthContext(
+        source="kept-webhook", scope="print", api_key_id=None, ip=ip, allowed_printer_ids=[]
+    )
 
 
 def effective_scope(key_scopes: list[str] | None) -> str | None:

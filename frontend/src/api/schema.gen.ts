@@ -2766,6 +2766,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhook/kept/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a label delivery of Kept's label webhook
+         * @description Kept's label webhook (``label.print``). **Authentication:** the ``Kept-Signature`` header alone (an HMAC of the raw body with the shared secret set on the Kept settings page); there is no API key. Every refusal of the signature answers ``401 invalid_signature``; the cause is in the webhook call log. The route is off until the webhook is enabled. A repeat of a delivery answers ``200`` with ``outcome: duplicate``; Kept's **Test webhook** answers ``200`` with ``outcome: test`` and prints nothing.
+         */
+        post: operations["kept_label_webhook_api_v1_webhook_kept_label_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhook/spoolman": {
         parameters: {
             query?: never;
@@ -5485,6 +5505,28 @@ export interface components {
             template_key: string | null;
             /** Updated At */
             updated_at: string;
+        };
+        /**
+         * KeptLabelAccepted
+         * @description The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.
+         */
+        KeptLabelAccepted: {
+            /**
+             * Item Ids
+             * @description The inbox lines the label was parked in
+             */
+            item_ids: string[];
+            /**
+             * Job Ids
+             * @description Every print job accepted, in order
+             */
+            job_ids: string[];
+            /**
+             * Outcome
+             * @description printed: print jobs accepted. parked: lines in the print inbox. mixed: both. skipped: a rule said not to print. duplicate: the same delivery was handled already. test: a test delivery, nothing printed or parked
+             * @enum {string}
+             */
+            outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "test";
         };
         /**
          * LabelOrientation
@@ -16949,6 +16991,160 @@ export interface operations {
                 content?: never;
             };
             /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    kept_label_webhook_api_v1_webhook_kept_label_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ``t=<unix seconds>,v1=<hex>``: the HMAC-SHA256 of ``<t>.`` and the raw body with the shared secret, at most 300 s old. The only credential */
+                "Kept-Signature": string;
+                /** @description Kept's delivery id, 1 to 128 printable ASCII characters (not signed) */
+                "Kept-Delivery": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The JSON object Kept sends for ``label.print``, at most 64 KiB */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Copies
+                     * @default 1
+                     */
+                    copies?: number;
+                    /**
+                     * KeptLabelDetails
+                     * @description The few ``details`` the label and the rules read; the rest is ignored and dropped.
+                     */
+                    details?: {
+                        /** Brand */
+                        brand?: string | null;
+                        /** Model */
+                        model?: string | null;
+                        /** Place Kind */
+                        place_kind?: string | null;
+                        /** Tags */
+                        tags?: string[];
+                        /** Type */
+                        type?: string | null;
+                    };
+                    /**
+                     * Event
+                     * @constant
+                     */
+                    event: "label.print";
+                    /**
+                     * Kind
+                     * @enum {string}
+                     */
+                    kind: "thing" | "container" | "place";
+                    location?: {
+                        /** Name */
+                        name?: string | null;
+                    } | null;
+                    /**
+                     * Name
+                     * @description The item's name; the large first line of the label
+                     */
+                    name: string;
+                    /** Params */
+                    params?: {
+                        [key: string]: string;
+                    };
+                    /** Path */
+                    path?: string[];
+                    /**
+                     * Short Code
+                     * @description The six-character short ID, folded to upper case
+                     */
+                    short_code: string;
+                    /**
+                     * Test
+                     * @default false
+                     */
+                    test?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description ``outcome: duplicate`` (a repeat of a delivery that was handled; the first ids) or ``outcome: test`` (a valid test delivery; nothing printed or parked). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptLabelAccepted"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptLabelAccepted"];
+                };
+            };
+            /** @description ``delivery_id_invalid``: ``Kept-Delivery`` is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``invalid_signature``: one text for every cause. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``body_too_large``: the body is larger than 64 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``json_required``: the body is not ``application/json``. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_label_invalid``, ``kept_copies_too_many`` (more than 10 copies) or ``web_address_required``. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description ``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``. */
             503: {
                 headers: {
                     [name: string]: unknown;

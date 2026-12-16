@@ -14,240 +14,68 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator
 from typing import Any
-from unittest.mock import AsyncMock
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import app.models  # noqa: F401
-import bcrypt
 import pytest
-from app.auth.verifier import _cache as verifier_cache
-from app.config import get_settings
-from app.inbox.legacy_grocy import seed_rules_from_legacy_settings
-from app.models.api_key import ApiKey
 from app.models.job import Job as DbJob
-from app.models.printer import Printer
 from app.observability.access_log import ACCESS_LOGGER_NAME
 from app.printer_backends.exceptions import PrinterOfflineError
-from app.printer_backends.mock_backend import MockPrinterBackend
 from app.schemas.grocy_label import MAX_GROCY_LABEL_BODY
-from app.services.backend_router import BackendRouter
-from app.services.event_bus import BusEvent
-from app.services.rate_limiter import _rate_limiter
-from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import func, select
+from httpx import AsyncClient, Response
+
+from tests.helpers.kept_rig import (
+    ADMIN_KEY,
+    GATE_BOUND_S,
+    LIMITED_KEY,
+    PRINT_KEY,
+    PRODUCT,
+    RESTRICTED_KEY,
+    STOCK_ENTRY,
+    TERMINAL,
+    UNKNOWN_KEY,
+    URL,
+    WAIT_S,
+    Hub,
+    _ends,
+    _error_code,
+    _key,
+    _key_row,
+    _post,
+    _row,
+    _row_count,
+    _until,
+    hub,
+)
 
 pytestmark = pytest.mark.asyncio
 
-URL = "/api/v1/webhook/grocy/label"
-WAIT_S = 6.0
-GATE_BOUND_S = 30.0
-TERMINAL = frozenset({"done", "failed", "failed_restart", "cancelled"})
-PRODUCT = {"product": "Oat milk", "grocycode": "grcy:p:12"}
-STOCK_ENTRY = {
-    "product": "Oat milk",
-    "grocycode": "grcy:p:12:63a1b2c3d4e5f",
-    "due_date": "DD: 2026-12-01",
-}
-
-
-def _key(word: str, fill: str) -> str:
-    """A made-up key in the real format, built at runtime (no literal for secret scanners)."""
-    return "lh_pat_" + word + fill * (43 - len(word))
-
-
-PRINT_KEY = _key("grocyprint", "A")
-ADMIN_KEY = _key("grocyadmin", "C")
-RESTRICTED_KEY = _key("grocyrestricted", "R")
-LIMITED_KEY = _key("grocylimited", "L")
-UNKNOWN_KEY = _key("grocyunknown", "U")
-
-
-def _key_row(plaintext: str, scopes: list[str], **extra: Any) -> ApiKey:
-    return ApiKey(
-        name=f"grocy-{scopes[0]}",
-        key_hash=bcrypt.hashpw(plaintext.encode(), bcrypt.gensalt(rounds=4)).decode(),
-        key_prefix=plaintext[:16],
-        scopes=scopes,
-        enabled=True,
-        **extra,
-    )
-
-
-@dataclass
-class Hub:
-    backend: MockPrinterBackend
-    printer_id: UUID
-    keys: dict[str, UUID]
-    events: list[BusEvent] = field(default_factory=list)
-
-    @asynccontextmanager
-    async def running(
-        self, settings: dict[str, Any] | None = None, *, enabled: bool = True
-    ) -> AsyncIterator[tuple[AsyncClient, Any]]:
-        import app.db.engine as eng
-        from app.main import create_app
-
-        app = create_app()
-        inner = app._app
-        async with (
-            inner.router.lifespan_context(inner),
-            AsyncClient(transport=ASGITransport(app=inner), base_url="http://t") as client,
-        ):
-            values = {"integrations.grocy.label.enabled": enabled, **(settings or {})}
-            async with eng.async_session() as s:
-                await inner.state.settings_store.set_many(s, values)
-                # The route reads the rule set; the old-style keys above are the 1.8.x
-                # installation the shared migration helper turns into default + rules.
-                await seed_rules_from_legacy_settings(s, inner.state.settings_store)
-            channel = f"printer:{self.printer_id}:queue"
-            queue = inner.state.event_bus.subscribe(channel, "t8-events")
-
-            async def _drain() -> None:
-                while True:
-                    event = await queue.get()
-                    if event is not None:
-                        self.events.append(event)
-
-            drain = asyncio.create_task(_drain())
-            try:
-                yield client, inner
-            finally:
-                drain.cancel()
-                inner.state.event_bus.unsubscribe(channel, "t8-events")
-
-    def slow_preflight(self, seconds: float, *, error: Exception | None = None) -> None:
-        original = self.backend.preflight_check
-
-        async def slow() -> Any:
-            await asyncio.sleep(seconds)
-            if error is not None:
-                raise error
-            return await original()
-
-        self.backend.preflight_check = slow  # type: ignore[method-assign]
-
-    def gated_preflight(self, *, error: Exception | None = None) -> asyncio.Event:
-        """A preflight that returns only when the test sets the returned event.
-
-        For "the answer does not wait for the preflight": the proof is the order of events (the
-        answer arrived while the gate was still shut), not a stopwatch, so a slow runner or
-        coverage tracing cannot flake it (#509).
-        """
-        release = asyncio.Event()
-        original = self.backend.preflight_check
-
-        async def gated() -> Any:
-            await release.wait()
-            if error is not None:
-                raise error
-            return await original()
-
-        self.backend.preflight_check = gated  # type: ignore[method-assign]
-        return release
-
-
-@pytest.fixture
-async def hub(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
-    import app.db.engine as eng
-    from app.integrations import (  # type: ignore[attr-defined]
-        IntegrationRegistry,
-        _discover_plugins,
-    )
-
-    if not IntegrationRegistry.names():
-        _discover_plugins()
-    get_settings.cache_clear()
-    _rate_limiter.clear()
-    verifier_cache.clear()
-    backend = MockPrinterBackend()
-    monkeypatch.setattr(BackendRouter, "_build_one", staticmethod(lambda _cfg: backend))
-    monkeypatch.setattr(
-        "app.services.printer_runtime._resolve_model_id_from_config",
-        AsyncMock(return_value="PT-P750W"),
-    )
-    async with eng.async_session() as s:
-        printer = Printer(
-            name="Tape",
-            slug="tape-1",
-            model="PT-P750W",
-            backend="ptouch",
-            connection={"host": "198.51.100.10", "port": 9100},
-            enabled=True,
-        )
-        off = Printer(
-            name="Tape off",
-            slug="tape-off",
-            model="PT-P750W",
-            backend="ptouch",
-            connection={"host": "198.51.100.11", "port": 9100},
-            enabled=False,
-        )
-        rows = {
-            "print": _key_row(PRINT_KEY, ["print"]),
-            "admin": _key_row(ADMIN_KEY, ["admin"]),
-            # Restricted to a printer that is not the label printer.
-            "restricted": _key_row(RESTRICTED_KEY, ["print"], allowed_printer_ids=[str(uuid4())]),
-            "limited": _key_row(LIMITED_KEY, ["print"], rate_limit_per_minute=1),
-        }
-        s.add_all([printer, off, *rows.values()])
-        await s.commit()
-        keys = {name: row.id for name, row in rows.items()}
-        printer_id = printer.id
-    yield Hub(backend=backend, printer_id=printer_id, keys=keys)
-    _rate_limiter.clear()
-    verifier_cache.clear()
-    get_settings.cache_clear()
-
-
-async def _post(
-    client: AsyncClient, body: Any = PRODUCT, *, token: str = PRINT_KEY, **kwargs: Any
-) -> Any:
-    if "content" not in kwargs and "data" not in kwargs:
-        kwargs["json"] = body
-    return await client.post(f"{URL}?token={token}", **kwargs)
-
-
-async def _until(predicate: Callable[[], Awaitable[bool]], timeout: float = WAIT_S) -> None:
-    async with asyncio.timeout(timeout):
-        while not await predicate():
-            await asyncio.sleep(0.02)
-
-
-async def _row(job_id: str | UUID) -> DbJob:
-    import app.db.engine as eng
-
-    async with eng.async_session() as s:
-        row = await s.get(DbJob, UUID(str(job_id)))
-        assert row is not None
-        return row
-
-
-async def _row_count() -> int:
-    import app.db.engine as eng
-
-    async with eng.async_session() as s:
-        return int((await s.execute(select(func.count()).select_from(DbJob))).scalar_one())
-
-
-async def _ends(job_id: str, state: str, timeout: float = WAIT_S) -> DbJob:
-    """Wait for ``state``; another terminal state fails at once and names its error."""
-
-    async def _in_state() -> bool:
-        row = await _row(job_id)
-        if row.state != state and row.state in TERMINAL:
-            raise AssertionError(f"job ended {row.state} ({row.error}), expected {state}")
-        return row.state == state
-
-    await _until(_in_state, timeout)
-    return await _row(job_id)
-
-
-def _error_code(body: Any) -> str:
-    return str(body["detail"]["error_code"])
+# The rig moved to tests/helpers/kept_rig.py (#489); other suites import these names from here.
+__all__ = [
+    "ADMIN_KEY",
+    "GATE_BOUND_S",
+    "LIMITED_KEY",
+    "PRINT_KEY",
+    "PRODUCT",
+    "RESTRICTED_KEY",
+    "STOCK_ENTRY",
+    "TERMINAL",
+    "UNKNOWN_KEY",
+    "URL",
+    "WAIT_S",
+    "Hub",
+    "_ends",
+    "_error_code",
+    "_key",
+    "_key_row",
+    "_post",
+    "_row",
+    "_row_count",
+    "_until",
+    "hub",
+]
 
 
 # --- printing ------------------------------------------------------------------------------

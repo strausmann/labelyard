@@ -112,6 +112,7 @@ from app.api.routes import events_v1 as events_v1_routes
 from app.api.routes import grocy_label as grocy_label_routes
 from app.api.routes import info as info_routes
 from app.api.routes import jobs as jobs_routes
+from app.api.routes import kept_label as kept_label_routes
 from app.api.routes import lookup as lookup_routes
 from app.api.routes import lookup_image as lookup_image_routes
 from app.api.routes import notices as notices_routes
@@ -847,6 +848,7 @@ def create_app() -> _LifespanManager:
         lookup_image_routes.router,
         webhooks_routes.router,
         grocy_label_routes.router,
+        kept_label_routes.router,
         qr_routes.router,
         admin_api_keys_router,
         auth_session_routes.router,
