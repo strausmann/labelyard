@@ -83,6 +83,7 @@ A guard test (`backend/tests/unit/test_decision_register.py`) fails if a `D<n>` 
 | D68 | Integrations are listed in one capability table (lookup, search, details, ASN flags); every hard-coded list of integration names is checked against it | 2026-12-15 | Accepted | [0077](0077-integrations-are-listed-in-one-capability-table.md) |
 | D69 | Integration images reach the browser only through a hub proxy: path below the configured base address, pinned validated connection, size, type, magic and pixel limits, hub-produced re-encoding (#28) | 2026-12-15 | Accepted | [0078](0078-integration-images-go-through-a-hub-proxy.md) |
 | D72 | Kept is a read-only integration: a sealed token of scope `read`, nothing written back to Kept, three label kinds (place, container, thing), no person fields in 1.9.0 (#173) | 2026-12-15 | Accepted | [0081](0081-kept-is-a-read-only-integration.md) |
+| D76 | The Kept label webhook is authenticated by `Kept-Signature` alone: HMAC over the raw bytes, 300 s window, constant-time compare, sealed secret with a 60-minute rotation overlap, nothing derived from the header text is a key (#489) | 2026-12-15 | Accepted | [0085](0085-the-kept-label-webhook-is-authenticated-by-its-signature-alone.md) |
 | V1 | Media type `labels` is settable on the test printer via `media-col` | 2026-11-06 | To verify | — |
 | V2 | L4731REV has no vertical gap (pitch 10 mm) | 2026-11-05 | To verify | — |
 | V3 | A QR does not scan reliably on 25.4 × 10 mm cells | 2026-11-05 | To verify | — |
