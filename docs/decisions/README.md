@@ -101,6 +101,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0078](0078-integration-images-go-through-a-hub-proxy.md) | Integration images reach the browser only through a hub proxy that fetches from the configured address, validates and re-encodes | Accepted |
 | [0081](0081-kept-is-a-read-only-integration.md) | Kept is a read-only integration: a sealed `read` token, nothing written back, three label kinds, no person fields | Accepted |
 | [0085](0085-the-kept-label-webhook-is-authenticated-by-its-signature-alone.md) | The Kept label webhook is authenticated by its signature alone: raw-body HMAC, 300 s window, constant-time compare, sealed rotating secret | Accepted |
+| [0086](0086-a-signed-kept-delivery-is-accepted-once.md) | A signed Kept delivery is accepted once: one canonical digest, reserve first per effect unit, resume by either alias, load-bearing in-process locks, one worker | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
