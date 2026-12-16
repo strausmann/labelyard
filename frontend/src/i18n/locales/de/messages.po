@@ -10613,7 +10613,7 @@ msgstr "Dieser Eintrag hat keine Daten für dieses Layout."
 
 #: src/features/sheets/print/errors.ts
 msgid "This item has no public web address yet, so its QR code cannot be printed on a sheet with QR codes. Choose a sheet type without QR codes, or set the web address under Settings › Integrations."
-msgstr "Dieses Ding hat noch keine öffentliche Webadresse, deshalb lässt sich sein QR-Code nicht auf einen Bogen mit QR-Codes drucken. Wähle einen Bogentyp ohne QR-Codes oder lege die Webadresse unter Einstellungen › Integrationen fest."
+msgstr "Dieser Eintrag hat noch keine öffentliche Webadresse, deshalb lässt sich sein QR-Code nicht auf einen Bogen mit QR-Codes drucken. Wähle einen Bogentyp ohne QR-Codes oder lege die Webadresse unter Einstellungen › Integrationen fest."
 
 #: src/features/jobs/ReleaseCells.tsx
 msgid "This job and its cells are gone already."
