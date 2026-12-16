@@ -213,8 +213,14 @@ class InboxRemoveResponse(BaseModel):
 class InboxSnapshotRead(BaseModel):
     """What the list shows of a label snapshot: title and primary id, never the QR payload."""
 
-    title: str | None = None
-    primary_id: str | None = None
+    title: str | None = Field(default=None, description="The item's name as a person reads it.")
+    primary_id: str | None = Field(
+        default=None,
+        description=(
+            "The label's other identifying line. For Kept it is the label's second line (its "
+            "name is `title`); for the other integrations it is the item's id."
+        ),
+    )
 
 
 class InboxImageRead(BaseModel):

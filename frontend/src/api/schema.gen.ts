@@ -5177,9 +5177,15 @@ export interface components {
          * @description What the list shows of a label snapshot: title and primary id, never the QR payload.
          */
         InboxSnapshotRead: {
-            /** Primary Id */
+            /**
+             * Primary Id
+             * @description The label's other identifying line. For Kept it is the label's second line (its name is `title`); for the other integrations it is the item's id.
+             */
             primary_id?: string | null;
-            /** Title */
+            /**
+             * Title
+             * @description The item's name as a person reads it.
+             */
             title?: string | null;
         };
         /** InboxSummaryRead */

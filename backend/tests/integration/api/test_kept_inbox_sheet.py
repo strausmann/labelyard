@@ -10,15 +10,26 @@ sheet draws. A line whose layout is a QR layout prints as text on a sheet type w
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
+from uuid import UUID
 
+import httpx
 import pytest
+import respx
 from app.config import get_settings
 from app.sheets import type_service as ts
 
 from tests.helpers.fake_kept import BASE, BOX_CODE, TOKEN
 from tests.integration.api.inbox_support import seed_line
-from tests.integration.api.test_inbox_print_sheet import _code, _factory, _park, _sheet, running
+from tests.integration.api.test_inbox_print_sheet import (
+    _code,
+    _factory,
+    _park,
+    _set_freshness,
+    _sheet,
+    running,
+)
 from tests.integration.api.test_sheet_print_api import G_SMALL
 
 pytestmark = pytest.mark.asyncio
@@ -109,3 +120,75 @@ async def test_the_sheet_item_map_names_the_kept_item() -> None:
         previewed = await rig.preview([(line, 1)], code)
     assert previewed.status_code == 200, previewed.text
     assert [e["title"] for e in previewed.json()["item_map"]] == ["Hammer"]
+
+
+# -- a Kept line written without a lookup keeps Kept's own order (name in primary_id) -----------
+
+_LAYOUT = {"kind": "content_type", "content_type": "qr_two_lines"}
+
+
+@contextmanager
+def _kept_down() -> Iterator[None]:
+    with respx.mock(assert_all_called=False) as router:
+        router.route(host="kept.example.invalid").mock(side_effect=httpx.ConnectError("down"))
+        yield
+
+
+async def _add_while_down(rig: Any) -> None:
+    key = await rig.hub.make_key("inbox")
+    resp = await rig.hub.client.post(
+        "/api/v1/inbox/items",
+        json={
+            "items": [
+                {
+                    "layout": _LAYOUT,
+                    "copies": 1,
+                    "lookup": {"app": "kept", "identifier": BOX_CODE},
+                    "data": {"title": "Hammer", "primary_id": BOX_CODE},
+                }
+            ]
+        },
+        headers=key,
+    )
+    assert resp.status_code == 200, resp.text
+
+
+async def _import_while_down(rig: Any) -> None:
+    key = await rig.hub.make_key("read")
+    resp = await rig.hub.client.post(
+        "/api/v1/inbox/import",
+        json={
+            "device_id": "device-1",
+            "lines": [
+                {
+                    "app": "kept",
+                    "id": BOX_CODE,
+                    "name": "Hammer",
+                    "content_type": "qr_two_lines",
+                    "copies": 1,
+                }
+            ],
+        },
+        headers=key,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["results"][0]["snapshot_complete"] is False
+
+
+@pytest.mark.parametrize("write", [_add_while_down, _import_while_down])
+async def test_a_kept_line_written_while_kept_is_down_shows_the_name_everywhere(write: Any) -> None:
+    with _kept_down():
+        async with running() as rig:
+            await write(rig)
+            await _set_freshness(rig.hub, "snapshot")  # Kept is down: print the stored data
+            listed = (await rig.hub.client.get("/api/v1/inbox", headers=rig.reader)).json()
+            (line,) = listed["items"]
+            code = await _text_sheet()
+            previewed = await rig.preview([(UUID(line["id"]), line["version"])], code)
+            printed = await rig.print([(UUID(line["id"]), line["version"])], code)
+            assert printed.status_code == 202, printed.text
+            await rig.until_cells_used(code, 1)
+            sheet = (await rig.hub.client.get(f"/api/v1/sheets/{code}", headers=rig.reader)).json()
+    assert line["title"] == "Hammer" and line["snapshot"]["title"] == "Hammer"
+    assert [e["title"] for e in previewed.json()["item_map"]] == ["Hammer"]
+    assert [c["purpose"] for c in sheet["cells"] if c["state"] == "used"] == ["Hammer"]

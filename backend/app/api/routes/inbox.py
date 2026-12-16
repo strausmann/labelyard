@@ -80,7 +80,7 @@ from app.schemas.inbox import (
     item_read,
     summary_read,
 )
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import LabelData, stored_display
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
     AmbiguousLookupError,
@@ -524,8 +524,7 @@ def _build_line(
             # under an integration's name (spec 13.2); a refresh fetches the real data.
             snapshot=_snapshot(
                 {
-                    "title": item.data.title,
-                    "primary_id": item.data.primary_id,
+                    **stored_display(item.lookup.app, item.data.title, item.data.primary_id),
                     "secondary": item.data.secondary,
                 }
             ),
@@ -796,7 +795,9 @@ def _import_line(
         source_app=p.app,
         item_ref=p.identifier,
         layout=p.layout,
-        snapshot=_snapshot(found if isinstance(found, LabelData) else {"title": p.name}),
+        snapshot=_snapshot(
+            found if isinstance(found, LabelData) else stored_display(p.app, p.name, None)
+        ),
         copies=p.copies,
         refreshable=True,
         origin=origin,

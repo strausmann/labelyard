@@ -45,6 +45,22 @@ def name_and_other(
     return title, primary_id
 
 
+def stored_display(
+    source_app: str | None, name: str | None, primary_id: str | None
+) -> dict[str, str | None]:
+    """Display data a client sent without a lookup, in the order the app's snapshots keep.
+
+    The inverse of :func:`name_and_other`: an app whose label carries its name in ``primary_id``
+    (Kept) stores the client's name there; the label's second line is unknown until a refresh
+    (the client's own id is not it), so ``title`` holds the name too: a text layout needs a title
+    and prints the name meanwhile. Every reader then finds the name where it looks.
+    """
+    if source_app in NAME_IN_PRIMARY_ID:
+        shown = name or primary_id
+        return {"title": shown, "primary_id": shown}
+    return {"title": name, "primary_id": primary_id}
+
+
 class LabelSource(BaseModel):
     """Where one part of a label comes from, with what it holds for this item.
 
