@@ -275,7 +275,12 @@ async def _resolve_for_preview(
     outcomes = await asyncio.gather(
         *(
             resolve_line(
-                line, freshness=freshness, lookup=lookup_service, deadline=deadline, cache=cache
+                line,
+                freshness=freshness,
+                lookup=lookup_service,
+                deadline=deadline,
+                cache=cache,
+                refuse_without_address=False,  # the sheet decides: its type may draw no code
             )
             for line in labels
         ),
@@ -599,7 +604,7 @@ async def print_inbox_sheet(
         if wanted:
             charge_lookup_fan_out(auth, wanted)
         # Under ``fresh`` a failing lookup refuses the print (the first failure, in line order).
-        resolved_lines = await resolve_all(labels, freshness)
+        resolved_lines = await resolve_all(labels, freshness, refuse_without_address=False)
         resolved = _Resolved(lines, list(resolved_lines), list(resolved_lines), excluded)
 
         async def call(expansion: Expansion) -> SheetPrintResponse:

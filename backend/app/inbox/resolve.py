@@ -139,12 +139,17 @@ async def resolve_line(
     lookup: AppLookupService,
     deadline: BatchDeadline,
     cache: LinePreviewCache | None = None,
+    refuse_without_address: bool = True,
 ) -> ResolvedLine:
     """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
 
     A label of an app whose code is its web address (Kept) that has no QR payload, fresh or
     from the stored snapshot, would reach the renderer and be refused as a missing field. It
     answers ``web_address_required`` here, the same fixed text a print of the item gives.
+
+    ``refuse_without_address=False``: the caller decides later, once it knows what the
+    destination draws. The sheet routes pass it, because a sheet type without QR draws a QR layout
+    as text; the sheet print then refuses (``resolve_items``) the lines whose sheet draws a code.
     """
     resolved = await _resolve_line(
         line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
@@ -158,7 +163,9 @@ async def resolve_line(
             return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
         # A text layout draws no code and prints without the address.
         layout = line.layout or {}
-        if has_qr(ContentType(layout.get("content_type", ContentType.QR_ONLY))):
+        if refuse_without_address and has_qr(
+            ContentType(layout.get("content_type", ContentType.QR_ONLY))
+        ):
             raise WebAddressRequiredError("web address required")
     return resolved
 

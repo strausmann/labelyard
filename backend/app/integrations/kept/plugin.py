@@ -454,7 +454,8 @@ class KeptPlugin(StoreBoundPlugin):
         base, token = self._base_url, self._api_key
         # The id the settings store keeps beside the sealed token (a new random one on every save):
         # nothing here is computed from the token, and it is never written to the cache itself.
-        assert self._store is not None
+        if self._store is None:
+            return None
         identity = f"integrations.kept.token#{self._store.credential_id('integrations.kept.token')}"
         return ImageTarget(
             base_url=base,

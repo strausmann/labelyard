@@ -374,6 +374,15 @@ async def test_image_target_key_follows_address_and_token(monkeypatch: pytest.Mo
     assert TOKEN not in first.base_key and "kpt_" not in first.base_key
 
 
+async def test_image_target_without_a_store_is_none_not_an_assertion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The guard is a return, so ``python -O`` cannot turn it into an AttributeError."""
+    p = KeptPlugin()  # never bound: no store to read a credential id from
+    monkeypatch.setattr(p, "is_configured", lambda: True)
+    assert p.image_target() is None
+
+
 async def test_image_target_key_follows_a_saved_token_and_is_not_derived_from_it(
     async_session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

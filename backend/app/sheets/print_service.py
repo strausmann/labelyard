@@ -469,6 +469,14 @@ def _drawn_content_type(
     return map_content_type(content_type, allow_qr_for[index])[0]
 
 
+def _web_address_app(item: SheetItem, hints: Sequence[ItemHint] | None, index: int) -> str | None:
+    """The app of an item whose code is its web address: the lookup's, or the one a print inbox
+    line comes from (a raw item with a hint)."""
+    if item.lookup is not None:
+        return item.lookup.app
+    return hints[index].source_app if hints is not None and index < len(hints) else None
+
+
 def _allow_qr_per_item(plan_pages: Sequence[PagePlan]) -> list[bool]:
     """``allow_qr`` of the sheet of every item, in the order the plan hands items to cells."""
     return [page.sheet.allow_qr for page in plan_pages for _ in page.item_cells]
@@ -552,8 +560,7 @@ async def resolve_items(
                     raise mapped from None
             raise result
         if (
-            item.lookup is not None
-            and item.lookup.app in WEB_ADDRESS_ONLY_APPS
+            _web_address_app(item, item_hints, index) in WEB_ADDRESS_ONLY_APPS
             and result.qr_payload is None
             and has_qr(_drawn_content_type(item.content_type, allow_qr_for, index))
         ):

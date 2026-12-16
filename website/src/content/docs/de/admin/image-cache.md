@@ -28,6 +28,8 @@ Du stellst sie in den Einstellungen ein (oder über die API unter `images.*`):
 
 Ändert sich Adresse oder Token einer Integration, löscht sich deren Cache von selbst: Bilder, die mit der alten Adresse oder dem alten Token geholt wurden, erscheinen nie wieder, und ihr Platz wird im Hintergrund frei. Eine Integration löschst du von Hand mit `DELETE /api/v1/lookup/<app>/image-cache` und einem Admin-Schlüssel. Die Antwort nennt, wie viele Dateien entfernt wurden; konnten manche nicht entfernt werden, ist es ein `500` mit dem festen Code `image_cache_purge_failed`, und der Rest bleibt stehen.
 
+Ein Token aus der Umgebung (zum Beispiel `LABELYARD_KEPT_TOKEN`) hat keine gespeicherte Kennung. Jeder Neustart des Hubs beginnt deshalb einen frischen Bilder-Cache für diese Integration: Bilder, die vor dem Neustart geholt wurden, erscheinen nicht wieder und laufen über das Platzbudget und die Zeitgrenze oben aus. Ein Token, das du in der Web-App speicherst, behält seinen Cache über Neustarts.
+
 ## Das Verzeichnis muss beschreibbar sein
 
 Das Cache-Verzeichnis muss für den Benutzer beschreibbar sein, unter dem der Hub läuft. Im Container ist das das Daten-Volume, das die Beispiele schon unter `/data` einbinden. Lässt sich das Verzeichnis nicht beschreiben, werden Bilder trotzdem gezeigt, nur nicht behalten: Jede Anfrage fragt dann die App erneut, in denselben Grenzen (höchstens vier parallele Abrufe je Integration).

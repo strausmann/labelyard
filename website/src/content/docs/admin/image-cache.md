@@ -28,6 +28,8 @@ Set them in the settings (or ask the API for `images.*`):
 
 Changing an integration's address or token clears its pictures on its own: pictures fetched with the old address or token are never shown again, and their space is reclaimed in the background. To clear one integration by hand, send `DELETE /api/v1/lookup/<app>/image-cache` with an admin key. The answer says how many files were removed; if some could not be, it is a `500` with the fixed code `image_cache_purge_failed` and the rest stay.
 
+A token set through the environment (for example `LABELYARD_KEPT_TOKEN`) has no saved identity, so every restart of the hub starts a fresh picture cache for that integration: pictures fetched before the restart are not shown again and age out through the budget and the time limit above. A token saved in the web app keeps its cache across restarts.
+
 ## The directory must be writable
 
 The cache directory must be writable by the user the hub runs as. In the container that is the data volume the examples already mount at `/data`. If the directory cannot be written, pictures are still shown, only not kept: every request then asks the app again, within the same limits (at most four parallel fetches per integration).
