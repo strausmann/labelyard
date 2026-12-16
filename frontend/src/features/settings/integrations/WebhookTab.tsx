@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Trans } from "@lingui/react/macro";
-import type { IntegrationApp } from "./apps";
 
 /** The "Label webhook" tab of Kept. The page itself follows with the next task; the tab, route and hooks stand first. */
-export function WebhookTab({ app }: { app: IntegrationApp }) {
+export function WebhookTab() {
   return (
-    <p data-app={app}>
+    <p>
       <Trans>Label webhook</Trans>
     </p>
   );

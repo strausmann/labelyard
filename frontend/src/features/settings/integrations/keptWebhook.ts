@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 import { apiFetch } from "../../../api/client";
 import type { components } from "../../../api/schema.gen";
 
@@ -24,17 +25,40 @@ export function useSetKeptWebhookEnabled() {
 }
 
 /**
- * Sets or rotates the shared secret. The secret is a mutation variable only: `gcTime: 0` drops it from the mutation
- * cache as soon as the call settles, and nothing here writes it to the query cache, storage, a log or an address. The
- * answer carries the fingerprint, which is all the page keeps.
+ * Sets or rotates the shared secret. The secret is a mutation variable, and React Query keeps variables on the hook
+ * result and in the mutation cache until the mutation is reset. So the hook resets it itself as soon as the call
+ * settles, on success and on error, while the component stays mounted: callers cannot forget. What the page needs is
+ * kept apart from the variables: `save` resolves with the answer (the fingerprint), and `error` / `isPending` / `result`
+ * describe the last save. Nothing here writes the secret to the query cache, storage, a log or an address.
  */
 export function useSetKeptWebhookSecret() {
   const client = useQueryClient();
-  return useMutation({
+  const [result, setResult] = useState<KeptWebhookRotation | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const mutation = useMutation({
     gcTime: 0,
     mutationFn: (secret: string) => apiFetch<KeptWebhookRotation>(`${BASE}/secret`, { method: "PUT", json: { secret } }),
     onSuccess: () => client.invalidateQueries({ queryKey: keptWebhookKey }),
   });
+  const { mutateAsync, reset, isPending } = mutation;
+  const save = useCallback(
+    async (secret: string): Promise<KeptWebhookRotation> => {
+      setError(null);
+      setResult(null);
+      try {
+        const answer = await mutateAsync(secret);
+        setResult(answer);
+        return answer;
+      } catch (caught) {
+        setError(caught instanceof Error ? caught : new Error("save failed"));
+        throw caught;
+      } finally {
+        reset();
+      }
+    },
+    [mutateAsync, reset],
+  );
+  return { save, isPending, error, result };
 }
 
 /** Removes the shared secrets; the hub switches the webhook off with them. */

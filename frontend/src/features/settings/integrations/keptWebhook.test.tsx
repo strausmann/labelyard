@@ -45,16 +45,37 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
       "GET /api/v1/integrations/kept/label-webhook": STATUS,
     });
     const client = new QueryClient();
-    const { result, unmount } = renderHook(() => useSetKeptWebhookSecret(), { wrapper: wrapper(client) });
+    const { result } = renderHook(() => useSetKeptWebhookSecret(), { wrapper: wrapper(client) });
+    let answer: unknown;
     await act(async () => {
-      await result.current.mutateAsync(secret);
+      answer = await result.current.save(secret);
     });
     expect(calls.find((c) => c.method === "PUT")?.body).toBe(JSON.stringify({ secret }));
-    // While the hook is mounted its observer holds the mutation; with gcTime 0 it is gone once the observer lets go.
-    unmount();
+    // The page still has what it needs, and the hook is still mounted ...
+    expect(answer).toEqual({ fingerprint: "ab12cd34", previous_valid_until: null });
+    expect(result.current.result?.fingerprint).toBe("ab12cd34");
+    // ... but no copy of the secret is left in the mutation cache or the query cache.
     await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+    expect(JSON.stringify(result.current)).not.toContain(secret);
     expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state))).not.toContain(secret);
     expect(calls.every((c) => !c.path.includes(secret) && !c.search.includes(secret))).toBe(true);
+  });
+
+  it("a failed secret save does not keep the secret either, and still reports the error", async () => {
+    const secret = "a".repeat(64);
+    mockApi({
+      "PUT /api/v1/integrations/kept/label-webhook/secret": () =>
+        new Response(JSON.stringify({ detail: { error_code: "secret_invalid", error_message: "no" } }), { status: 422, headers: { "Content-Type": "application/json" } }),
+    });
+    const client = new QueryClient();
+    const { result } = renderHook(() => useSetKeptWebhookSecret(), { wrapper: wrapper(client) });
+    await act(async () => {
+      await expect(result.current.save(secret)).rejects.toBeInstanceOf(Error);
+    });
+    expect(result.current.error).toBeInstanceOf(Error);
+    expect(result.current.result).toBeNull();
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+    expect(JSON.stringify(result.current.error?.message)).not.toContain(secret);
   });
 
   it("kept lists the tabs connection and webhook and opens on connection", () => {
@@ -71,8 +92,10 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
 
   it("/settings/integrations/kept/webhook resolves", async () => {
     mockApi({ "GET /api/v1/settings": settingsList({}), "GET /api/v1/admin/api-keys": [KEY_ADMIN] });
-    const { router } = await renderApp({ path: "/settings/integrations/kept/webhook" });
-    await screen.findAllByText("Label webhook");
+    const { router, container } = await renderApp({ path: "/settings/integrations/kept/webhook" });
+    // The tab link also reads "Label webhook"; the stub is the one paragraph of the page body.
+    await waitFor(() => expect(container.querySelector("main p")).not.toBeNull());
+    expect(container.querySelector("main p")).toHaveTextContent("Label webhook");
     expect(router.state.location.pathname).toBe("/settings/integrations/kept/webhook");
   });
 });
