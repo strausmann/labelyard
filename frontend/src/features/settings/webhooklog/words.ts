@@ -69,6 +69,8 @@ export function useLogWords() {
         return t`Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept.`;
       case "copies_too_many":
         return t`The label asks for more than 10 copies, so nothing was done.`;
+      case "admission_busy":
+        return t`Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept.`;
       case "rate_limited":
         return t`Kept sent more than 120 labels in a minute. Try again in a moment.`;
       case "storage_failed":

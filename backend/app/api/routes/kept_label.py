@@ -170,7 +170,11 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         )
     },
     429: {
-        "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
+        "description": (
+            "``rate_limit_exceeded``: over 120 deliveries a minute, or too many at once (a "
+            "delivery waits at most 1.5 s for its turn); nothing was printed or stored, send it "
+            "again after Retry-After."
+        )
     },
     500: {
         "description": (

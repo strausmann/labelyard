@@ -29,7 +29,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
@@ -163,22 +164,54 @@ def _incomplete(request: Request, run: _Run) -> HTTPException:
     )
 
 
-ADMISSION = 4
+ADMISSION = 1
 """Deliveries worked on at the same time (one process). A delivery writes in about a dozen short
 transactions and SQLite lets one writer in at a time, waking its waiters in no fixed order, so a
 burst of deliveries all writing at once starves one writer past the 5 s busy timeout (``database
-is locked``, a 500). The wait for a place is taken before the delivery touches the database (not
-even a read: an open request session holds a pooled connection), so nothing is held while it
-waits."""
+is locked``, a 500).
+
+The gate comes before the first database access: the first query (the duplicate lookup) checks a
+pooled connection out, and the request session keeps it until the request ends, so a delivery
+that waited with its session already open would hold a connection and a place in the pool while it
+waits. Waiting outside holds neither a connection nor a lock."""
+
+ADMISSION_WAIT_S = 1.5
+"""The longest a delivery waits for a place. The answer budget is 5 s (spec 6.1) and Kept gives up
+after 10 s; a later answer would show Kept an error for a label that printed anyway, and a new
+Print would then print it twice. Past this the delivery answers 429 with nothing stored. The
+rest of the budget is for the admitted delivery's own work, which took up to about 2.5 s for the
+last of 30 deliveries sent at once (measured)."""
+
+ADMISSION_RETRY_AFTER_S = 2
 
 
-def admission(request: Request) -> asyncio.Semaphore:
-    """The gate a Kept delivery passes (``async with``) after its signature is verified."""
+@asynccontextmanager
+async def admission(request: Request) -> AsyncIterator[None]:
+    """A place among the ``ADMISSION`` deliveries worked on at once, after the signature check.
+
+    Waits at most ``ADMISSION_WAIT_S``, then raises ``429 rate_limit_exceeded`` (``Retry-After``,
+    call-log reason ``admission_busy``): nothing was stored and no cap token was taken.
+    """
     state = request.app.state
     gate: asyncio.Semaphore | None = getattr(state, "kept_admission", None)
     if gate is None:
         gate = state.kept_admission = asyncio.Semaphore(ADMISSION)
-    return gate
+    try:
+        async with asyncio.timeout(ADMISSION_WAIT_S):
+            await gate.acquire()
+    except TimeoutError:
+        raise _refuse(
+            request,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "rate_limit_exceeded",
+            "Too many labels at once; try again shortly.",
+            "admission_busy",
+            headers={"Retry-After": str(ADMISSION_RETRY_AFTER_S)},
+        ) from None
+    try:
+        yield
+    finally:
+        gate.release()
 
 
 def _locks(request: Request) -> once.DeliveryLocks:
@@ -738,6 +771,7 @@ async def _announce(request: Request, session: AsyncSession, run: _Run) -> None:
 
 __all__ = [
     "ADMISSION",
+    "ADMISSION_WAIT_S",
     "CAP_KEY",
     "CAP_PER_MINUTE",
     "KEPT_TEXTS",

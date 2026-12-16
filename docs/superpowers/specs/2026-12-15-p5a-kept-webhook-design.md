@@ -128,7 +128,7 @@ Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids"
 | 415 | `json_required` | |
 | 422 | `kept_label_invalid`, `kept_copies_too_many` | |
 | 422 | `web_address_required` | a print now on a roll or tape printer with a QR layout while no Kept web address is set (section 8.3) |
-| 429 | `rate_limit_exceeded` | more than 120 accepted deliveries per minute for the hub (B3), with `Retry-After` |
+| 429 | `rate_limit_exceeded` | more than 120 accepted deliveries per minute for the hub (B3), **or** no place among the deliveries worked on at once (one) within 1.5 s (`ADMISSION`, `ADMISSION_WAIT_S`: SQLite takes one writer at a time and a burst of 30 starved one past its busy timeout). `Retry-After` in both; the second stores nothing and takes no cap token; call-log reason `admission_busy`. A late answer would show Kept an error for a label that printed, and a new Print would print it twice |
 | 500 | `kept_label_failed` | a storage error before any unit took effect (also in the duplicate lookup); nothing printed or parked; Kept may retry |
 | 503 | `kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable` | |
 

@@ -118,7 +118,7 @@ Kept shows only the status next to "The printer didn't take the label". The reas
 | `401` | `invalid_signature`: one answer for every cause. The log says which: secret not set, signature missing or malformed, secret wrong, clocks too far apart |
 | `409` | `kept_delivery_incomplete`, `kept_rules_changed` or `inbox_full`; see below |
 | `413`, `415`, `422` | The body is too large (over 64 KiB), is not JSON, or does not fit (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
-| `429` | More than 120 accepted deliveries a minute, with `Retry-After` |
+| `429` | `rate_limit_exceeded` with `Retry-After`: more than 120 accepted deliveries a minute, or too many at once (Labelyard works on one at a time and a delivery waits at most 1.5 seconds for its turn). Nothing was printed or stored: use **Try again** in Kept |
 | `500` | `kept_label_failed`: Labelyard could not store the delivery before anything was printed or parked, so nothing happened; press Print again |
 | `503` | `kept_label_disabled` (the switch is off), `kept_label_printer_unavailable` or `kept_label_sheet_type_unavailable` (a rule names a printer that is unknown or off, or a sheet type that is not usable) |
 

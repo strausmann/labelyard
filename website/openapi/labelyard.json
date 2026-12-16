@@ -28169,7 +28169,7 @@
             "description": "``kept_label_invalid``, ``kept_copies_too_many`` (more than 10 copies) or ``web_address_required``."
           },
           "429": {
-            "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
+            "description": "``rate_limit_exceeded``: over 120 deliveries a minute, or too many at once (a delivery waits at most 1.5 s for its turn); nothing was printed or stored, send it again after Retry-After."
           },
           "500": {
             "description": "``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept."

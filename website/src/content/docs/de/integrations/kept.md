@@ -118,7 +118,7 @@ Kept zeigt nur den Status neben „The printer didn't take the label“. Den Gru
 | `401` | `invalid_signature`: eine Antwort für jede Ursache. Das Protokoll nennt sie: Geheimnis nicht gesetzt, Signatur fehlt oder ist fehlerhaft, Geheimnis falsch, Uhren zu weit auseinander |
 | `409` | `kept_delivery_incomplete`, `kept_rules_changed` oder `inbox_full`; siehe unten |
 | `413`, `415`, `422` | Der Inhalt ist zu groß (über 64 KiB), kein JSON oder passt nicht (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
-| `429` | Mehr als 120 angenommene Lieferungen pro Minute, mit `Retry-After` |
+| `429` | `rate_limit_exceeded` mit `Retry-After`: mehr als 120 angenommene Lieferungen pro Minute oder zu viele auf einmal (Labelyard bearbeitet eine nach der anderen, und eine Lieferung wartet höchstens 1,5 Sekunden auf ihren Platz). Es wurde nichts gedruckt und nichts gespeichert: Nimm in Kept **Try again** |
 | `500` | `kept_label_failed`: Labelyard konnte die Lieferung nicht speichern, bevor etwas gedruckt oder abgelegt war; es ist also nichts passiert; drück in Kept noch einmal auf Print |
 | `503` | `kept_label_disabled` (der Schalter ist aus), `kept_label_printer_unavailable` oder `kept_label_sheet_type_unavailable` (eine Regel nennt einen unbekannten oder ausgeschalteten Drucker oder einen nicht nutzbaren Bogentyp) |
 

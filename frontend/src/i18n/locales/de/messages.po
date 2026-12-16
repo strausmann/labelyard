@@ -11573,6 +11573,10 @@ msgstr "Toner fast leer"
 msgid "Too many attempts. Wait a minute and try again."
 msgstr "Zu viele Versuche. Warte eine Minute und versuche es erneut."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
+msgstr "Zu viele Etiketten sind auf einmal angekommen, deshalb wurde dieses nicht bearbeitet und nichts gedruckt. Nimm in Kept „Try again“."
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Too many pages are being drawn right now. Try again in a moment."
 msgstr "Gerade werden zu viele Seiten gezeichnet. Versuche es gleich noch einmal."

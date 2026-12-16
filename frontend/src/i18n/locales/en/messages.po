@@ -11573,6 +11573,10 @@ msgstr "toner low"
 msgid "Too many attempts. Wait a minute and try again."
 msgstr "Too many attempts. Wait a minute and try again."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
+msgstr "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Too many pages are being drawn right now. Try again in a moment."
 msgstr "Too many pages are being drawn right now. Try again in a moment."
