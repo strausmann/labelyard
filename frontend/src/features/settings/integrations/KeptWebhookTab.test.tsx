@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { apiErrorBody, KEY_ADMIN, mockApi, respond, settingsList } from "../../test-api";
 import { CALL_IDS, webhookCall } from "../rules/testkit";
-import { fakeWebhook, keptRule, keptSource, type KEPT_DEFAULT } from "./shared/fixtures";
+import { fakeWebhook, keptRule, keptSource, type KEPT_DEFAULT } from "./shared/testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 20_000 });
@@ -36,7 +36,7 @@ const open = async ({ status, rules = keptSource(), routes = {} }: Overrides = {
     ...routes,
   });
   const app = await renderApp({ path: "/settings/integrations/kept/webhook", language });
-  await screen.findByRole("region", { name: language === "de" ? "Kept-Labels empfangen" : "Receive Kept labels" });
+  await screen.findByRole("region", { name: language === "de" ? "Kept-Etiketten empfangen" : "Receive Kept labels" });
   return { ...hook, ...api, ...app };
 };
 
@@ -384,7 +384,7 @@ describe("the Kept Label webhook tab, the secret", () => {
 describe("the Kept Label webhook tab, German", () => {
   it("the German strings fit", async () => {
     await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "9e4b27d1", secret_changed_at: Date.UTC(2026, 11, 14, 18, 20) / 1000, previous_valid_until: Math.floor(Date.now() / 1000) + 1800 } }, "de");
-    const status = screen.getByRole("region", { name: "Kept-Labels empfangen" });
+    const status = screen.getByRole("region", { name: "Kept-Etiketten empfangen" });
     expect(within(status).getByText("Letzte Lieferung")).toBeVisible();
     expect(within(status).getByText("Letzter Test")).toBeVisible();
     const connect = screen.getByRole("region", { name: "Kept verbinden" });

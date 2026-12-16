@@ -288,10 +288,11 @@ async def test_rules(
     _auth: AdminAuth,
     body: Annotated[TesterRequest, Depends(capped_json(TesterRequest, RULES_BODY_LIMIT))],
 ) -> TesterResultRead:
+    sample = body.payload  # a tester sample, not a job payload
     return await run_test(
         session,
         body.integration,
         properties=body.properties,
-        payload=body.payload,
+        payload=sample,
         store=request.app.state.settings_store,
     )

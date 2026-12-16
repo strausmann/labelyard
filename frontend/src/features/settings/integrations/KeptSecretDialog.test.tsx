@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { i18n, initI18n } from "../../../i18n";
 import { mockApi, respond } from "../../test-api";
 import { KeptSecretDialog, type SecretMode } from "./KeptSecretDialog";
-import { WEBHOOK_STATUS } from "./shared/fixtures";
+import { WEBHOOK_STATUS } from "./shared/testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 15_000 });

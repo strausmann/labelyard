@@ -4426,7 +4426,7 @@ msgstr "Kept"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Kept › Location settings › Label webhook › Set up a webhook."
-msgstr "Kept › Standort-Einstellungen › Label-Webhook › Webhook einrichten."
+msgstr "Kept › Standort-Einstellungen › Etikett-Webhook › Webhook einrichten."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Kept deliveries are refused until you set a new secret. The webhook is switched off with it, and the previous secret, if there is one, stops working too."
@@ -4442,11 +4442,11 @@ msgstr "Nur in diesem Browser gespeichert. „Drucken“ legt das Etikett in den
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Kept posts every label to this address."
-msgstr "Kept schickt jedes Label per POST an diese Adresse."
+msgstr "Kept schickt jedes Etikett per POST an diese Adresse."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept sent more than 120 labels in a minute. Try again in a moment."
-msgstr "Kept hat mehr als 120 Labels in einer Minute geschickt. Versuch es gleich noch einmal."
+msgstr "Kept hat mehr als 120 Etiketten in einer Minute geschickt. Versuch es gleich noch einmal."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept sent no usable delivery ID."
@@ -4602,7 +4602,7 @@ msgstr "Ob die Etiketten {unknownFrom} bis {unknownTo} gedruckt wurden, ist unkl
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Labels arrive and print without it. With the connection (Connection tab) the QR code uses your Kept web address and lines in the print inbox can be refreshed."
-msgstr "Labels kommen auch ohne sie an und werden gedruckt. Mit der Verbindung (Reiter Verbindung) nutzt der QR-Code deine Kept-Webadresse, und Zeilen im Druck-Eingang lassen sich aktualisieren."
+msgstr "Etiketten kommen auch ohne sie an und werden gedruckt. Mit der Verbindung (Reiter Verbindung) nutzt der QR-Code deine Kept-Webadresse, und Zeilen im Druck-Eingang lassen sich aktualisieren."
 
 #: src/features/notifications/useEntryText.ts
 msgid "Labels expired and were removed"
@@ -4614,7 +4614,7 @@ msgstr "Etiketten sind abgelaufen und wurden entfernt."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Labels from Kept show up here."
-msgstr "Labels von Kept erscheinen hier."
+msgstr "Etiketten von Kept erscheinen hier."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "Labels print from the data stored with each line."
@@ -5037,7 +5037,7 @@ msgstr "Standort"
 #. placeholder {0}: status.url ?? ""
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Location settings › Label webhook › Secret: paste it and save. Leave Header name empty. The address is <0>{0}</0>."
-msgstr "Standort-Einstellungen › Label-Webhook › Geheimnis: einfügen und speichern. Header-Name leer lassen. Die Adresse lautet <0>{0}</0>."
+msgstr "Standort-Einstellungen › Etikett-Webhook › Geheimnis: einfügen und speichern. Header-Name leer lassen. Die Adresse lautet <0>{0}</0>."
 
 #: src/features/archive/TypeDetail.tsx
 #: src/features/archive/TypeLog.tsx
@@ -5394,7 +5394,7 @@ msgstr "Neues Geheimnis gespeichert."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "New setup: Kept labels wait in the print inbox until you add rules or change this."
-msgstr "Neu eingerichtet: Kept-Labels warten im Druck-Eingang, bis du Regeln anlegst oder das hier änderst."
+msgstr "Neu eingerichtet: Kept-Etiketten warten im Druck-Eingang, bis du Regeln anlegst oder das hier änderst."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 #: src/features/sheets/print/SheetPreview.tsx
@@ -5730,11 +5730,11 @@ msgstr "Noch keine Regeln. Jedes Grocy-Etikett folgt dem Standard oben."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "No rules yet. Every Kept label follows the default above. Examples you can build in the rule editor:"
-msgstr "Noch keine Regeln. Jedes Kept-Label folgt der Vorgabe oben. Beispiele, die du im Regel-Editor bauen kannst:"
+msgstr "Noch keine Regeln. Jedes Kept-Etikett folgt der Vorgabe oben. Beispiele, die du im Regel-Editor bauen kannst:"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "No rules yet. Every Kept label waits in the print inbox. Examples you can build in the rule editor:"
-msgstr "Noch keine Regeln. Jedes Kept-Label wartet im Druck-Eingang. Beispiele, die du im Regel-Editor bauen kannst:"
+msgstr "Noch keine Regeln. Jedes Kept-Etikett wartet im Druck-Eingang. Beispiele, die du im Regel-Editor bauen kannst:"
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "No second pass. One cell holds the code and cannot take a label."
@@ -5874,7 +5874,7 @@ msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht; ein Testdruck
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
-msgstr "Nicht jeder Teil dieses Labels ließ sich verarbeiten, und ein Teil kann schon gedruckt sein. Sieh zuerst am Drucker nach, dann nimm in Kept „Try again“."
+msgstr "Nicht jeder Teil dieses Etiketts ließ sich verarbeiten, und ein Teil kann schon gedruckt sein. Sieh zuerst am Drucker nach, dann nimm in Kept „Try again“."
 
 #: src/features/lookup/ItemView.tsx
 msgid "Not found"
@@ -6340,7 +6340,7 @@ msgstr "Auf deinen Druckern"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On: Labelyard accepts labels from Kept that carry a valid signature."
-msgstr "An: Labelyard nimmt Labels von Kept an, die eine gültige Signatur tragen."
+msgstr "An: Labelyard nimmt Etiketten von Kept an, die eine gültige Signatur tragen."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "One decision per label to make: two decisions make two labels. Up to 4."
@@ -6759,7 +6759,7 @@ msgstr "Nutzlast einfügen"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Paste the address and the secret into Kept: Location settings › Label webhook."
-msgstr "Trage Adresse und Geheimnis in Kept ein: Standort-Einstellungen › Label-Webhook."
+msgstr "Trage Adresse und Geheimnis in Kept ein: Standort-Einstellungen › Etikett-Webhook."
 
 #: src/features/archive/ImportDialog.tsx
 msgid "Paste the export file or choose it."
@@ -7580,7 +7580,7 @@ msgstr "Wird neu berechnet …"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Receive Kept labels"
-msgstr "Kept-Labels empfangen"
+msgstr "Kept-Etiketten empfangen"
 
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Received"
@@ -9966,7 +9966,7 @@ msgstr "Das Etikett, wie es gespeichert wurde: {name}."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The label asks for more than 10 copies, so nothing was done."
-msgstr "Das Label verlangt mehr als 10 Kopien, deshalb wurde nichts gemacht."
+msgstr "Das Etikett verlangt mehr als 10 Kopien, deshalb wurde nichts gemacht."
 
 #: src/features/lookup/ItemView.tsx
 msgid "The label cannot be drawn until its QR code has an address."
@@ -9983,7 +9983,7 @@ msgstr "Das Etikett konnte nicht gezeichnet werden."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The label data from Kept could not be read."
-msgstr "Die Label-Daten von Kept ließen sich nicht lesen."
+msgstr "Die Etikett-Daten von Kept ließen sich nicht lesen."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label from this cell: {name}. Its code is printed in its public form."
@@ -10003,7 +10003,7 @@ msgstr "Das Etikett wird weder gespeichert noch gedruckt; der Hub antwortet „�
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The label needs the public web address of Kept for its QR code. Set it under Settings > Integrations > Kept."
-msgstr "Das Label braucht für seinen QR-Code die öffentliche Webadresse von Kept. Lege sie unter Einstellungen > Integrationen > Kept fest."
+msgstr "Das Etikett braucht für seinen QR-Code die öffentliche Webadresse von Kept. Lege sie unter Einstellungen > Integrationen > Kept fest."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label of decision {number}"
@@ -10336,7 +10336,7 @@ msgstr "Der Druck-Eingang ist voll."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The print inbox is full. Make room and send the label again from Kept."
-msgstr "Der Druckeingang ist voll. Schaff Platz und schick das Label noch einmal aus Kept."
+msgstr "Der Druckeingang ist voll. Schaff Platz und schick das Etikett noch einmal aus Kept."
 
 #: src/features/inbox/errors.ts
 msgid "The print inbox is full. Remove labels or print some first."
@@ -10465,7 +10465,7 @@ msgstr "Der Drucker meldet nicht, welches Papier im Fach liegt. Stelle das Papie
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The printer for this label is off, unknown or has no default. Check the Kept rules and the printers."
-msgstr "Der Drucker für dieses Label ist aus, unbekannt oder es gibt keinen Standard. Prüfe die Kept-Regeln und die Drucker."
+msgstr "Der Drucker für dieses Etikett ist aus, unbekannt oder es gibt keinen Standard. Prüfe die Kept-Regeln und die Drucker."
 
 #: src/features/printers/printErrorText.ts
 msgid "The printer is not reachable. Check that it is switched on and connected, then try again."
@@ -10638,7 +10638,7 @@ msgstr "Die Regel entscheidet nicht mehr. Etiketten, die sie erfasst hat, fallen
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept."
-msgstr "Die Regeln haben sich geändert, während dieses Label verarbeitet wurde, deshalb wurde nur ein Teil erledigt. Schick es noch einmal aus Kept."
+msgstr "Die Regeln haben sich geändert, während dieses Etikett verarbeitet wurde, deshalb wurde nur ein Teil erledigt. Schick es noch einmal aus Kept."
 
 #: src/features/settings/rules/parts.tsx
 msgid "The rules changed. Reload."
@@ -10802,7 +10802,7 @@ msgstr "Der Bogentyp konnte nicht geladen werden."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The sheet type for this label is not set, unknown or archived."
-msgstr "Der Bogentyp für dieses Label ist nicht gesetzt, unbekannt oder archiviert."
+msgstr "Der Bogentyp für dieses Etikett ist nicht gesetzt, unbekannt oder archiviert."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The sheet type of decision {number} is archived or missing. A print now there would be refused."
@@ -11474,7 +11474,7 @@ msgstr "Dieser Bogentyp ist archiviert oder existiert nicht mehr. Grocy-Etikette
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "This sheet type is archived or no longer exists. Kept labels for it are refused."
-msgstr "Dieser Bogentyp ist archiviert oder existiert nicht mehr. Kept-Labels dafür werden abgewiesen."
+msgstr "Dieser Bogentyp ist archiviert oder existiert nicht mehr. Kept-Etiketten dafür werden abgewiesen."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This sheet type is archived. Choose another one."
@@ -12193,7 +12193,7 @@ msgstr "Was mit einem Grocy-Etikett passiert, das keine Regel erfasst. Die Regel
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "What happens to a Kept label that no rule picks. Rules are checked first, in order."
-msgstr "Was mit einem Kept-Label passiert, das keine Regel trifft. Zuerst werden die Regeln der Reihe nach geprüft."
+msgstr "Was mit einem Kept-Etikett passiert, das keine Regel trifft. Zuerst werden die Regeln der Reihe nach geprüft."
 
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "What the call carried"
@@ -12258,7 +12258,7 @@ msgstr "Wenn"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "When someone presses Print in Kept, Kept sends the label here. Your rules below decide where it prints, or whether it waits in the print inbox."
-msgstr "Wenn jemand in Kept auf Drucken tippt, schickt Kept das Label hierher. Deine Regeln unten entscheiden, wo es gedruckt wird oder ob es im Druck-Eingang wartet."
+msgstr "Wenn jemand in Kept auf Drucken tippt, schickt Kept das Etikett hierher. Deine Regeln unten entscheiden, wo es gedruckt wird oder ob es im Druck-Eingang wartet."
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "When you activate a new sheet, the hub asks you to turn it over and prints the code on the back of the liner. One extra pass through the printer."

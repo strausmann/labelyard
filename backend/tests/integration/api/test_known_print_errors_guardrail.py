@@ -72,6 +72,11 @@ PRINTING = re.compile(
     r"|printers/\{printer_id\}/trays/\{tray\}/loading/test-page$)"
 )
 NOT_PRINTING = {
+    ("POST", "/api/v1/webhook/kept/label"): (
+        "queues deferred jobs and catches every failure itself: it answers only the fixed "
+        "kept_label_failed or kept_delivery_incomplete texts, never a raw print error "
+        "(test_kept_label_webhook_routing.py)"
+    ),
     ("POST", "/api/v1/printers/{printer_id}/calibration/{tray}/fit"): (
         "computes a fit, never prints or renders a label"
     ),

@@ -71,7 +71,12 @@ test.describe("Kept label webhook, signed by the Node sender (#489)", () => {
     const text = (await box.textContent()) ?? "";
     expect(text).toContain('<img src=x onerror=\\"window.__pwned=1\\">');
     expect(text).toContain("\\u202e\\u0007");
-    expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
+    // No raw control or bidi-override character is left in the rendered text.
+    const raw = [...text].filter((ch) => {
+      const c = ch.codePointAt(0)!;
+      return c <= 0x08 || (c >= 0x0b && c <= 0x1f) || (c >= 0x7f && c <= 0x9f) || (c >= 0x202a && c <= 0x202e);
+    });
+    expect(raw).toEqual([]);
     await inert();
   });
 });

@@ -10,6 +10,7 @@ fields, never evaluates them, and leaves a property out when it cannot be read.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -35,6 +36,11 @@ PropertyType = Literal["enum", "text", "number", "bool"]
 MAX_PROPERTY_TEXT = 512
 """A name longer than this is cut before a rule sees it (the payload fields are bounded too)."""
 
+MAX_JOINED_TEXT = 8192
+"""The bound of a property that joins a list (Kept's ``tags`` and ``params``). A valid delivery
+(20 tags of at most 100 characters, 20 params of at most 200) joins to far less, so a valid
+delivery is never cut: a rule that tests the 20th tag sees it, live and in the tester (spec 8.1)."""
+
 
 @dataclass(frozen=True)
 class PropertyDef:
@@ -44,6 +50,9 @@ class PropertyDef:
     type: PropertyType
     label: str
     choices: tuple[str, ...] = ()
+    max_text: int = MAX_PROPERTY_TEXT
+    """The longest text of this property a rule sees; longer text is cut, the same for the
+    receiver and the rule tester (:func:`declared_properties`)."""
     can_be_blank: bool = False
     """Whether the source can deliver the property as an empty text (a text property only).
 
@@ -85,6 +94,22 @@ class RuleSource:
 
     def property(self, name: str) -> PropertyDef | None:
         return next((p for p in self.properties if p.name == name), None)
+
+
+def declared_properties(source: RuleSource, sample: dict[str, Any]) -> dict[str, Any]:
+    """The declared properties of ``sample`` that are a bounded scalar; nothing else survives.
+
+    The one normalisation of rule properties: the receiver and the rule tester both pass what
+    ``source.extract_properties`` gave through it, so a rule matches the same way in both.
+    """
+    kept: dict[str, Any] = {}
+    for prop in source.properties:
+        value = sample.get(prop.name)
+        if isinstance(value, str):
+            kept[prop.name] = value[: prop.max_text]
+        elif isinstance(value, bool | int) or (isinstance(value, float) and math.isfinite(value)):
+            kept[prop.name] = value
+    return kept
 
 
 def _grocy_properties(document: Any) -> dict[str, Any]:
@@ -139,7 +164,7 @@ def _kept_properties(document: Any) -> dict[str, Any]:
             found[name] = value.strip()[:MAX_PROPERTY_TEXT]
     tags = details.get("tags")
     found["tags"] = (
-        ", ".join(t for t in tags if isinstance(t, str))[:MAX_PROPERTY_TEXT]
+        ", ".join(t for t in tags if isinstance(t, str))[:MAX_JOINED_TEXT]
         if isinstance(tags, list)
         else ""
     )
@@ -148,7 +173,7 @@ def _kept_properties(document: Any) -> dict[str, Any]:
         found["copies"] = copies
     params = doc.get("params")
     found["params"] = (
-        "; ".join(f"{n}={v}" for n, v in params.items() if isinstance(v, str))[:MAX_PROPERTY_TEXT]
+        "; ".join(f"{n}={v}" for n, v in params.items() if isinstance(v, str))[:MAX_JOINED_TEXT]
         if isinstance(params, dict)
         else ""
     )
@@ -215,9 +240,9 @@ RULE_SOURCES: dict[str, RuleSource] = {
             PropertyDef("type", "text", "Type"),
             PropertyDef("place_kind", "text", "Place kind"),
             PropertyDef("location", "text", "Location"),
-            PropertyDef("tags", "text", "Tags", can_be_blank=True),
+            PropertyDef("tags", "text", "Tags", can_be_blank=True, max_text=MAX_JOINED_TEXT),
             PropertyDef("copies", "number", "Copies"),
-            PropertyDef("params", "text", "Params", can_be_blank=True),
+            PropertyDef("params", "text", "Params", can_be_blank=True, max_text=MAX_JOINED_TEXT),
         ),
         # ``preset_default`` takes the first type, so the three-line label leads the list.
         content_types=(

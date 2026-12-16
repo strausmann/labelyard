@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { mockApi } from "../../../test-api";
-import { GROCY_SOURCE, keptRule, keptSource } from "./fixtures";
+import { GROCY_SOURCE, keptRule, keptSource } from "./testkit";
 import { renderShared } from "./harness";
 import { RulesSummary } from "./RulesSummary";
 

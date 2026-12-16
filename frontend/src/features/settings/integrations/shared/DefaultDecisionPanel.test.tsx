@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { draftOfDefault } from "../../grocyLabel";
 import { mockApi } from "../../../test-api";
 import { DefaultDecisionPanel } from "./DefaultDecisionPanel";
-import { GROCY_SOURCE, keptSource } from "./fixtures";
+import { GROCY_SOURCE, keptSource } from "./testkit";
 import { renderShared } from "./harness";
 
 const grocyTexts = {

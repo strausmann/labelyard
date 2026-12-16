@@ -54,7 +54,7 @@ from app.inbox.rules import ResolvedDecision, RuleSet, load_rule_set
 from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxFullError, InboxLimits, NewLabelLine, add_label_line
 from app.inbox.snapshot import to_snapshot
-from app.inbox.sources import RULE_SOURCES
+from app.inbox.sources import RULE_SOURCES, declared_properties
 from app.integrations.kept import once
 from app.integrations.kept.label import (
     decision_content_type,
@@ -444,8 +444,10 @@ async def _drive(
     settings = request.app.state.settings_store
     rule_set: RuleSet = await load_rule_set(session, SOURCE_APP, skip_corrupt=True)
     rules_version = str(rule_set.version)
+    source = RULE_SOURCES[SOURCE_APP]
+    # The same normalisation as the rule tester (``declared_properties``): one bound per property.
     rule_id, decisions, _skipped = decide(
-        rule_set, RULE_SOURCES[SOURCE_APP].extract_properties(payload)
+        rule_set, declared_properties(source, source.extract_properties(payload))
     )
     on_rule(rule_id)
     label, lines = label_from_payload(payload, store=settings)

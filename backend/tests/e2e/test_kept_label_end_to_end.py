@@ -44,7 +44,7 @@ from tests.helpers.kept_sender import delivery_body, kept_headers, sign
 from tests.integration.api.test_sheet_print_api import _sheet as new_sheet
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.repo_guard]  # reads frontend/e2e (the Node sender)
 
 __all__ = ["_page_polls_at_once", "_tape_backend"]
 

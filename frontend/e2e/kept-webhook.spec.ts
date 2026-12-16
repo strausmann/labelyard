@@ -180,7 +180,7 @@ test.describe("Kept label webhook tab (#489)", () => {
       await context.addInitScript(() => localStorage.setItem("lph.lang", "de"));
       const german = await context.newPage();
       await german.goto(TAB);
-      await expect(german.getByRole("region", { name: "Kept-Labels empfangen" })).toBeVisible();
+      await expect(german.getByRole("region", { name: "Kept-Etiketten empfangen" })).toBeVisible();
       await expect(german.getByText(/Geändert /)).toBeVisible();
       await shoot(german, "tab-german");
       await german.getByRole("button", { name: "Geheimnis erneuern" }).click();

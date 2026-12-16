@@ -317,6 +317,35 @@ async def test_place_and_container_labels_equal_the_shared_builder(_tape_backend
     assert "Garage" in str(got_place) and "Home" not in str(got_place)
 
 
+async def test_a_long_tag_list_picks_the_same_rule_in_the_receiver_and_the_rule_tester(
+    _tape_backend,
+) -> None:
+    """Codex P2: one normalisation. The tags of this delivery join to more than 512 characters
+    and "urgent" is the last one; the receiver and the tester must both see it."""
+    from app.inbox.rule_tester import run_test
+
+    tags = [f"shelf-{i:02d}-" + "x" * 50 for i in range(10)] + ["urgent"]
+    assert len(", ".join(tags)) > 512
+    raw = body(details={"tags": tags})
+    async with rig_with_web(_tape_backend) as rig:
+        rule_ids = await set_rules(
+            INBOX, [([cond("tags", "contains", "urgent")], outcome(print_now("tape-1")))]
+        )
+        sent = await rig.send(raw, t=now_t(), delivery="d-tags")
+        assert sent.status_code == 202 and sent.json()["outcome"] == "printed"
+        (logged,) = await calls()
+        async with _factory()() as s:
+            tested = await run_test(
+                s,
+                "kept",
+                properties=None,
+                payload=json.loads(raw),
+                store=rig.app.state.settings_store,
+            )
+    assert logged.rule_id == rule_ids[0]
+    assert tested.winner.kind == "rule" and tested.winner.rule_id == rule_ids[0]
+
+
 async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> None:
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(None)  # no stored default: the preset parks everything

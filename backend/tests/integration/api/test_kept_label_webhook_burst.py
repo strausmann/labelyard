@@ -261,7 +261,7 @@ async def _partial(rig: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[bytes, in
     fail_accept(monkeypatch, 2)
     raw, t = body(copies=3), now_t()
     failed = await rig.send(raw, t=t, delivery="d-A")
-    assert failed.status_code == 500
+    assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
     assert len(await jobs()) == 1
     return raw, t
 
@@ -282,7 +282,7 @@ async def test_a_duplicate_a_rules_change_and_a_closed_late_delivery_never_consu
         else:
             await set_rules(INBOX, COPIES5)
             crash_finalize_delivery(monkeypatch, RuntimeError("closed late"))
-            assert (await rig.send(body(), t=now_t(), delivery="d-A")).status_code == 500
+            assert (await rig.send(body(), t=now_t(), delivery="d-A")).status_code == 409
         real = kept_execute.cap_limiter.check_and_consume_with_retry_after
         asked = {"n": 0}
 
@@ -344,7 +344,7 @@ async def test_a_request_that_claimed_a_unit_keeps_its_token(
 ) -> None:
     async with rig_with_web(_tape_backend) as rig:
         raw, t = await _partial(rig, monkeypatch)
-        # The failed run claimed its first unit and paid, although it answered 500.
+        # The failed run claimed its first unit and paid, although it answered 409.
         assert tokens_left() == 119.0
         resumed = await rig.send(raw, t=t, delivery="d-A")  # the resume claims the other two
         assert resumed.status_code == 202, resumed.text

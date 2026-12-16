@@ -48,11 +48,19 @@ def test_sheet_routes_declare_the_envelope_for_422(schema: dict[str, Any]) -> No
     assert SHEET_ERROR_SCHEMA_NAME in schema["components"]["schemas"]
 
 
+#: The Kept webhook admin routes parse their body by hand (no framework 422 echoing a value) and
+#: declare their own ``ErrorEnvelope`` for 422, so they are not "other" routes.
+OWN_ENVELOPE = {
+    "/api/v1/integrations/kept/label-webhook",
+    "/api/v1/integrations/kept/label-webhook/secret",
+}
+
+
 def test_other_routes_keep_the_default_validation_schema(schema: dict[str, Any]) -> None:
     others = [
         op["responses"]["422"]
         for path, item in schema["paths"].items()
-        if not answers_with_envelope(path)
+        if not answers_with_envelope(path) and path not in OWN_ENVELOPE
         for op in item.values()
         if "content" in op["responses"].get("422", {})
     ]
@@ -96,7 +104,7 @@ def test_webhook_routes_declare_the_envelope_for_422(schema: dict[str, Any]) -> 
     # job (#281, R-281-8): it has no 422 to declare.
     no_422 = {"/api/v1/webhook/grocy/label"}
     assert sorted(webhook_paths) == sorted(
-        {"/api/v1/webhook/spoolman", "/api/v1/webhook/grocy", *no_422}
+        {"/api/v1/webhook/spoolman", "/api/v1/webhook/grocy", "/api/v1/webhook/kept/label", *no_422}
     )
     for path in webhook_paths:
         for operation in schema["paths"][path].values():

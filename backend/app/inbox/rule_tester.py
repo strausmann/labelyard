@@ -11,7 +11,6 @@ the source declares, text is bounded, and nothing else of the sample is echoed.
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 from typing import Any
 
@@ -31,7 +30,7 @@ from app.inbox.rules import (
     source_of,
     unreachable_rules,
 )
-from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
+from app.inbox.sources import RuleSource, declared_properties
 from app.integrations.links import SettingsLike
 from app.models.printer import Printer, is_page_printer
 from app.repositories import printers as printers_repo
@@ -44,18 +43,6 @@ from app.schemas.print_rules import (
     TesterWarningRead,
     TesterWinnerRead,
 )
-
-
-def declared_properties(source: RuleSource, sample: dict[str, Any]) -> dict[str, Any]:
-    """The declared properties of ``sample`` that are a bounded scalar; nothing else survives."""
-    kept: dict[str, Any] = {}
-    for prop in source.properties:
-        value = sample.get(prop.name)
-        if isinstance(value, str):
-            kept[prop.name] = value[:MAX_PROPERTY_TEXT]
-        elif isinstance(value, bool | int) or (isinstance(value, float) and math.isfinite(value)):
-            kept[prop.name] = value
-    return kept
 
 
 def _words(
