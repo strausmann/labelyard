@@ -386,7 +386,7 @@ async def _accept(
     content_type = _content_type(p.decision)
     target = p.target
     if isinstance(target, PageTarget):
-        job_id: UUID = await request.app.state.grocy_sheet_labels.accept(
+        sheet_job: UUID = await request.app.state.grocy_sheet_labels.accept(
             target.printer,
             sheet_type=target.sheet_type,
             raw=label,
@@ -395,16 +395,16 @@ async def _accept(
             api_key_id=auth.api_key_id,
             source_ip=source_ip,
         )
-        return job_id
+        return sheet_job
     assert isinstance(target, TapeTarget)
-    job_id = await target.service.accept_deferred_job(
+    tape_job: UUID = await target.service.accept_deferred_job(
         label,
         content_type=content_type,
         source_app=SOURCE_APP,
         api_key_id=auth.api_key_id,
         source_ip=source_ip,
     )
-    return job_id
+    return tape_job
 
 
 # --- the route's gates and flow, shared by the webhook and the replay ----------------------------
