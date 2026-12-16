@@ -33,7 +33,7 @@ function TextBox({ text, label }: { text: string; label: string }) {
  * characters, the byte order mark or the tag characters: one of them could reorder what the operator reads.
  */
 // eslint-disable-next-line no-control-regex -- the characters to find are the point
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
 
 /** Each hidden character as its `\uXXXX` escape (a character above the BMP as its surrogate pair), so the box shows text only. */
 export const visible = (text: string): string =>

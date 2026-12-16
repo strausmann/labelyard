@@ -48,6 +48,15 @@ describe("the payload box of a recorded call", () => {
     expect(box.textContent).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]|\u{e0041}/u);
   });
 
+  it("leaves ordinary text alone: umlauts, a ZWJ emoji sequence and a ZWNJ word", async () => {
+    // U+200D joins the emoji, U+200C is part of the Persian word: both are meant, so neither is escaped.
+    const name = "ä ö ü ß \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+    const box = await open({ name });
+    expect(box.textContent).toBe(JSON.stringify({ name }, null, 2));
+    expect(box.textContent).toContain("\u200D");
+    expect(box.textContent).toContain("\u200C");
+  });
+
   it("keeps the layout of the JSON", async () => {
     const box = await open({ a: 1, b: { c: "x" } });
     expect(box.textContent).toBe('{\n  "a": 1,\n  "b": {\n    "c": "x"\n  }\n}');
