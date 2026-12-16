@@ -139,10 +139,24 @@ export async function discardHeldRuns(request: APIRequestContext): Promise<void>
 /** The printers the e2e hub seeds (`backend/tests/e2e_app.py`). Every spec may rely on them being there, ready. */
 export const SEEDED_PRINTERS = ["Workshop PT-P750W", "Office QL-820NWB", "Bench PT-P750W", "Office page printer"] as const;
 
-type AdminPrinter = { id: string; slug: string; name: string; enabled: boolean; observed_id: string | null; observed_kind: string | null };
+type AdminPrinter = { id: string; slug: string; name: string; enabled: boolean; hardware_id?: string | null; observed_id: string | null; observed_kind: string | null };
 
 /** What `restoreSeededPrinters` had to put back (one line each) and what it could not. */
 export type PrinterRestore = { repaired: string[]; errors: string[] };
+
+/**
+ * Whether a printer has a device swap the restore has to settle: only the page printer, and either the hub already
+ * noticed one (`observed_id`) or the fake reports an identity that is not the stored one and the next probe will.
+ */
+export function needsSwapSettling(
+  printer: { name: string; hardware_id?: string | null; observed_id: string | null },
+  fakeUuid: string | null,
+): boolean {
+  if (printer.name !== "Office page printer") return false;
+  if (printer.observed_id) return true;
+  const reported = fakeUuid?.replace(/^urn:uuid:/, "");
+  return Boolean(reported && printer.hardware_id && !printer.hardware_id.includes(reported));
+}
 
 /** Waits until the hub captured the printer's status twice after this call (see `waitForFreshProbe`), without a page. */
 async function waitForTwoCaptures(request: APIRequestContext, id: string): Promise<void> {
@@ -190,9 +204,13 @@ export async function restoreSeededPrinters(request: APIRequestContext): Promise
         result.repaired.push(`${printer.name} was paused`);
       }
     }
-    for (const printer of printers.filter((p) => p.observed_id)) {
-      // A device swap waits for an admin. The fake goes back to its own identity first, so the identity the hub then
-      // accepts is the one the fake keeps reporting; accepting the swapped-in one would raise the next swap.
+    // Only the page printer has an identity the e2e hub can switch (the fake answers for it) and a status that is
+    // captured on a probe; the tape printers have neither, so waiting on them would only run into the timeout.
+    const fake = (await (await request.get(`${MAIN.url}/__e2e/page-printer`)).json()) as { state?: { printer_uuid?: string | null } };
+    for (const printer of printers.filter((p) => needsSwapSettling(p, fake.state?.printer_uuid ?? null))) {
+      // A device swap waits for an admin, or is about to be noticed on the next probe. The fake goes back to its own
+      // identity first, so the identity the hub then accepts is the one the fake keeps reporting; accepting the
+      // swapped-in one would raise the next swap.
       await attempt("reset the page printer", () => request.post(`${MAIN.url}/__e2e/page-printer/reset`), [200]);
       await waitForTwoCaptures(request, printer.id);
       const again = (await (await request.get(`/api/v1/admin/printers/${printer.slug}`)).json()) as AdminPrinter;
@@ -203,7 +221,7 @@ export async function restoreSeededPrinters(request: APIRequestContext): Promise
           [200, 409],
         );
       }
-      result.repaired.push(`${printer.name} had a pending device swap`);
+      result.repaired.push(`${printer.name} had a device swap pending or not yet noticed`);
     }
   } catch (error) {
     result.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
