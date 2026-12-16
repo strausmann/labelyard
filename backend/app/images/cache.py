@@ -194,14 +194,16 @@ class ImageCache:
     def get(self, app: str, identifier: str, size: str, base_key: str) -> CachedImage | None:
         """The stored picture, or ``None`` (absent, expired, or stored under another key)."""
         directory, stem = self._stem(app, identifier, size)
-        meta = self._read_meta(directory / f"{stem}.json")
-        if meta is None:
-            return None
-        ext = _EXTENSIONS.get(str(meta.get("content_type")))
-        if ext is None:
-            return None
-        data_path = directory / f"{stem}.{ext}"
+        # Metadata and bytes are read under one lock: a ``put`` replaces both while holding it, so
+        # a read never pairs the old metadata with the new bytes (or the other way round).
         with self._lock:
+            meta = self._read_meta(directory / f"{stem}.json")
+            if meta is None:
+                return None
+            ext = _EXTENSIONS.get(str(meta.get("content_type")))
+            if ext is None:
+                return None
+            data_path = directory / f"{stem}.{ext}"
             entry = (self._indexed().get(app) or OrderedDict()).get(data_path)
             if entry is None:
                 return None

@@ -106,6 +106,42 @@ def test_entry_stored_under_another_base_key_is_not_served_before_the_purge_runs
     assert any((tmp_path / "c" / "snipeit").iterdir())
 
 
+def test_a_read_during_a_replacing_write_never_mixes_old_metadata_with_new_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex on #545: ``get`` read the metadata outside the lock and the bytes inside it, so a
+    ``put`` between the two gave the old etag with the new picture."""
+    cache = make_cache(tmp_path / "c", Clock())
+    cache.put("snipeit", "1", "thumb", b"old-bytes", "image/webp", "etag-old", "k1")
+    data_written = threading.Event()
+    go_on = threading.Event()
+    real = ImageCache._write_atomic
+
+    def paused(path: Path, data: bytes, when: float) -> None:
+        real(path, data, when)
+        if path.suffix == ".webp":  # the bytes are new, the metadata is not yet
+            data_written.set()
+            assert go_on.wait(5)
+
+    monkeypatch.setattr(ImageCache, "_write_atomic", staticmethod(paused))
+    writer = threading.Thread(
+        target=cache.put,
+        args=("snipeit", "1", "thumb", b"new-bytes", "image/webp", "etag-new", "k1"),
+    )
+    writer.start()
+    assert data_written.wait(5)
+    seen: list[Any] = []
+    reader = threading.Thread(target=lambda: seen.append(cache.get("snipeit", "1", "thumb", "k1")))
+    reader.start()
+    reader.join(0.3)  # it must wait for the write, not read around it
+    go_on.set()
+    writer.join(5)
+    reader.join(5)
+    (got,) = seen
+    assert got is not None
+    assert (got.data, got.etag) in {(b"old-bytes", "etag-old"), (b"new-bytes", "etag-new")}
+
+
 def test_budget_eviction_is_lru(tmp_path: Path) -> None:
     clock = Clock()
     cache = make_cache(tmp_path / "c", clock, budget=2_600)

@@ -374,21 +374,36 @@ async def test_image_target_key_follows_address_and_token(monkeypatch: pytest.Mo
     assert TOKEN not in first.base_key and "kpt_" not in first.base_key
 
 
-async def test_image_target_key_is_keyed_to_the_hub_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The token identity is a keyed MAC: without the hub secret it cannot be recomputed."""
-    import base64
-    import hashlib
+async def test_image_target_key_follows_a_saved_token_and_is_not_derived_from_it(
+    async_session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cache scope is the credential id the store keeps with the sealed token: a new token
+    gives a new scope on the same plugin, and the scope is not a function of the token."""
+    from app.security.secret_box import SecretBox
+    from app.settings_store import SettingsStore
 
-    first = plugin().image_target()
-    unkeyed_identity = f"integrations.kept.token#{hashlib.sha256(TOKEN.encode()).hexdigest()}"
-    plain = hashlib.sha256(BASE.encode() + b"\0" + unkeyed_identity.encode()).hexdigest()
-    monkeypatch.setenv("LABELYARD_SECRET_KEY", base64.urlsafe_b64encode(b"k" * 32).decode())
+    monkeypatch.delenv("LABELYARD_KEPT_URL")  # saved in the store, not set by the environment
+    monkeypatch.delenv("LABELYARD_KEPT_TOKEN")
     get_settings.cache_clear()
-    rekeyed = plugin().image_target()
-    assert first and rekeyed
-    # A different hub secret gives a different namespace, and the unkeyed digest is not the key.
-    assert first.base_key != rekeyed.base_key
-    assert first.base_key != plain
+    store = SettingsStore(SecretBox(b"test-secret-key-0123456789abcdef"))
+    p = KeptPlugin()
+    p.bind(store)
+    async with async_session_factory() as s:
+        await store.set_many(s, {"integrations.kept.url": BASE, "integrations.kept.token": TOKEN})
+    first = p.image_target()
+    async with async_session_factory() as s:
+        await store.set_many(s, {"integrations.kept.token": TOKEN})  # even the same value
+    second = p.image_target()
+    assert first and second
+    assert first.base_key != second.base_key
+    # Another store (another hub) with the same token has another scope: nothing is derived from it.
+    other = SettingsStore(SecretBox(b"test-secret-key-0123456789abcdef"))
+    q = KeptPlugin()
+    q.bind(other)
+    async with async_session_factory() as s:
+        await other.set_many(s, {"integrations.kept.url": BASE, "integrations.kept.token": TOKEN})
+    third = q.image_target()
+    assert third and third.base_key not in {first.base_key, second.base_key}
 
 
 # -- errors -------------------------------------------------------------------------------

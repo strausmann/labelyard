@@ -30,9 +30,6 @@ where there is one, so a scanned label and a search hit name the item the same w
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import re
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -40,7 +37,6 @@ from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import quote
 
-from app.config import get_settings
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
 from app.integrations.base import SearchHits
 from app.integrations.details import RawField, build_fields
@@ -450,20 +446,16 @@ class KeptPlugin(StoreBoundPlugin):
     def image_target(self) -> ImageTarget | None:
         """Where and how the image service fetches: the configured address and the read token.
 
-        The cache key follows the address and a keyed digest of the token, so a changed address
+        The cache key follows the address and a credential id of the token, so a changed address
         or token starts a fresh cache namespace and the token itself is never part of it.
         """
         if not self.is_configured():
             return None
         base, token = self._base_url, self._api_key
-        # A keyed MAC under the hub secret: the identity cannot be recomputed from the token
-        # alone, and a plain digest of the credential is never written to the cache.
-        text = get_settings().secret_key.get_secret_value()
-        key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))  # the raw key, as sessions.py
-        mac = hmac.new(
-            key, b"integrations.kept.token\0" + token.encode(), hashlib.sha256
-        ).hexdigest()
-        identity = f"integrations.kept.token#{mac}"
+        # The id the settings store keeps beside the sealed token (a new random one on every save):
+        # nothing here is computed from the token, and it is never written to the cache itself.
+        assert self._store is not None
+        identity = f"integrations.kept.token#{self._store.credential_id('integrations.kept.token')}"
         return ImageTarget(
             base_url=base,
             base_key=make_base_key(base, identity),

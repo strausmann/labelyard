@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -225,6 +226,10 @@ class SettingsStore:
         self._bound: dict[str, str] = {}
         self._secret_present: set[str] = set()
         self._undecryptable: set[str] = set()
+        # A random handle per saved secret (stored with it) and, where none is stored, one per
+        # process: caches key on it instead of on anything computed from the secret.
+        self._credential_ids: dict[str, str] = {}
+        self._process_credential_ids: dict[str, str] = {}
         self._subscribers: list[Callable[[set[str]], None]] = []
 
     # -- plumbing -----------------------------------------------------------
@@ -303,6 +308,16 @@ class SettingsStore:
         # Missing binding = deny.
         return plain if bound and bound == current else ""
 
+    def credential_id(self, key: str) -> str:
+        """An opaque id of the secret ``key`` as it is now, never derived from its value.
+
+        A save of the secret gives it a fresh random id, stored beside the sealed token, so a
+        restart keeps it. A secret from the environment (or an older row without an id) has an id
+        that lasts as long as the process. Caches use it to tell one credential from another.
+        """
+        stored = None if self.is_locked(key) else self._credential_ids.get(key)
+        return stored or self._process_credential_ids.setdefault(key, secrets.token_hex(8))
+
     def _secret_is_sent(self, key: str) -> bool:
         """Whether ``key`` goes out with a request; Spoolman's other secret is inactive."""
         for name in INTEGRATIONS:
@@ -355,6 +370,7 @@ class SettingsStore:
         bound: dict[str, str] = {}
         present: set[str] = set()
         undecryptable: set[str] = set()
+        credential_ids: dict[str, str] = {}
         rows = (await session.execute(select(AppSetting))).scalars().all()
         for row in rows:
             d = SETTINGS.get(row.key)
@@ -365,6 +381,8 @@ class SettingsStore:
                     continue
                 present.add(row.key)
                 bound[row.key] = _norm_url(self._bound_from_row(row))
+                if credential := self._credential_id_from_row(row):
+                    credential_ids[row.key] = credential
                 try:
                     secrets[row.key] = self._get_box().open(row.secret_token, aad=row.key)
                 except UndecryptableSecret:
@@ -379,6 +397,16 @@ class SettingsStore:
                 _log.warning("ignoring invalid stored setting %s", row.key)
         self._values, self._secrets, self._bound = values, secrets, bound
         self._secret_present, self._undecryptable = present, undecryptable
+        self._credential_ids = credential_ids
+
+    @staticmethod
+    def _credential_id_from_row(row: AppSetting) -> str:
+        try:
+            data = json.loads(row.value_json or "{}")
+        except ValueError:
+            return ""
+        value = data.get("credential_id", "") if isinstance(data, dict) else ""
+        return value if isinstance(value, str) else ""
 
     @staticmethod
     def _bound_from_row(row: AppSetting) -> str:
@@ -490,6 +518,7 @@ class SettingsStore:
 
         now = datetime.now(UTC)
         sealed: dict[str, tuple[str, str]] = {}
+        new_credential_ids: dict[str, str] = {}
         for key, value in clean.items():
             d = SETTINGS[key]
             if d.kind == "secret" and value != "":
@@ -501,6 +530,7 @@ class SettingsStore:
                 else:
                     bound_url = _norm_url(str(self.get(paired_url_key)))
                 sealed[key] = (self._get_box().seal(value, aad=key), bound_url)
+                new_credential_ids[key] = secrets.token_hex(8)
 
         try:
             for key, value in clean.items():
@@ -512,7 +542,9 @@ class SettingsStore:
                             await session.delete(row)
                         continue
                     token, bound_url = sealed[key]
-                    payload = json.dumps({"bound_url": bound_url})
+                    payload = json.dumps(
+                        {"bound_url": bound_url, "credential_id": new_credential_ids[key]}
+                    )
                     if row is None:
                         session.add(
                             AppSetting(
@@ -544,7 +576,9 @@ class SettingsStore:
                     self._secrets.pop(key, None)
                     self._bound.pop(key, None)
                     self._secret_present.discard(key)
+                    self._credential_ids.pop(key, None)
                 else:
+                    self._credential_ids[key] = new_credential_ids[key]
                     self._secrets[key] = value
                     self._bound[key] = sealed[key][1]
                     self._secret_present.add(key)

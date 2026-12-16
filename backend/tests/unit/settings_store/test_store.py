@@ -579,3 +579,41 @@ async def test_deprecated_keys_are_hidden_but_a_stored_value_never_becomes_an_un
     async with async_session_factory() as s:
         await store.set_many(s, {"integrations.grocy.label.printer": "tape-b"})
     assert store.get("integrations.grocy.label.printer") == "tape-b"
+
+
+# -- the credential id (a handle for caches: never derived from the secret) -----------------
+
+KEPT_URL = "https://kept.example.invalid"
+KEPT_TOKEN_KEY = "integrations.kept.token"
+
+
+async def test_credential_id_is_random_per_save_survives_reload_and_is_not_the_secret(
+    store, async_session_factory
+) -> None:
+    values = {"integrations.kept.url": KEPT_URL, KEPT_TOKEN_KEY: FAKE_TOKEN}
+    async with async_session_factory() as s:
+        await store.set_many(s, values)
+    first = store.credential_id(KEPT_TOKEN_KEY)
+    assert first and FAKE_TOKEN not in first
+    row = (await _raw_rows(async_session_factory))[KEPT_TOKEN_KEY]
+    assert first in (row.value_json or "")  # stored with the sealed token
+    fresh = SettingsStore(SecretBox(KEY_A))
+    async with async_session_factory() as s:
+        await fresh.load(s)
+    assert fresh.credential_id(KEPT_TOKEN_KEY) == first  # a restart keeps the cache namespace
+    # Saving the same value again is a new credential; the id is not a function of the value.
+    async with async_session_factory() as s:
+        await store.set_many(s, {KEPT_TOKEN_KEY: FAKE_TOKEN})
+    assert store.credential_id(KEPT_TOKEN_KEY) != first
+
+
+async def test_credential_id_of_an_environment_secret_is_per_process_and_not_derived(
+    monkeypatch, store, async_session_factory
+) -> None:
+    monkeypatch.setenv("LABELYARD_KEPT_URL", KEPT_URL)
+    monkeypatch.setenv("LABELYARD_KEPT_TOKEN", FAKE_TOKEN)
+    get_settings.cache_clear()
+    one, other = SettingsStore(SecretBox(KEY_A)), SettingsStore(SecretBox(KEY_A))
+    assert one.credential_id(KEPT_TOKEN_KEY) == one.credential_id(KEPT_TOKEN_KEY)
+    assert one.credential_id(KEPT_TOKEN_KEY) != other.credential_id(KEPT_TOKEN_KEY)
+    assert FAKE_TOKEN not in one.credential_id(KEPT_TOKEN_KEY)

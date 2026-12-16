@@ -460,14 +460,34 @@ def _lookup_error(exc: Exception, index: int) -> ItemLookupFailedError | None:
     return None
 
 
+def _drawn_content_type(
+    content_type: ContentType, allow_qr_for: Sequence[bool] | None, index: int
+) -> ContentType:
+    """The layout item ``index`` is drawn with on its sheet (the per-sheet mapping, spec 12.5)."""
+    if allow_qr_for is None or index >= len(allow_qr_for):
+        return content_type
+    return map_content_type(content_type, allow_qr_for[index])[0]
+
+
+def _allow_qr_per_item(plan_pages: Sequence[PagePlan]) -> list[bool]:
+    """``allow_qr`` of the sheet of every item, in the order the plan hands items to cells."""
+    return [page.sheet.allow_qr for page in plan_pages for _ in page.item_cells]
+
+
 async def resolve_items(
     items: Sequence[SheetItem],
     lookup: AppLookupService,
     *,
     source_app: str = "manual",
     item_hints: Sequence[ItemHint] | None = None,
+    allow_qr_for: Sequence[bool] | None = None,
 ) -> list[ResolvedItem]:
     """Label data and record keeping per item, in request order.
+
+    ``allow_qr_for`` is whether the sheet each item lands on can draw a QR code (``allow_qr`` of
+    its sheet type, in item order); a type without one draws a QR layout as text
+    (``map_content_type``), which needs no web address. Without it every item counts as on a
+    sheet that draws codes.
 
     ``source_app`` is the ``label_data.source_app`` of raw items (``"grocy"`` for a Grocy
     label, R-281-15); a lookup's label keeps the integration's own.
@@ -535,7 +555,7 @@ async def resolve_items(
             item.lookup is not None
             and item.lookup.app in WEB_ADDRESS_ONLY_APPS
             and result.qr_payload is None
-            and has_qr(item.content_type)
+            and has_qr(_drawn_content_type(item.content_type, allow_qr_for, index))
         ):
             # The lookup is shared by every item that names it; the refusal is the first item
             # that draws a code (a text item of the same lookup prints without the address).
@@ -1328,7 +1348,10 @@ async def preview(
                     for row in await repo.cells_of(session, sheet_id)
                 }
     items = await resolve_items(
-        request.items, lookup, item_hints=None if item_hints is None else list(item_hints[:placed])
+        request.items,
+        lookup,
+        item_hints=None if item_hints is None else list(item_hints[:placed]),
+        allow_qr_for=_allow_qr_per_item(result.pages),
     )
     withheld: set[int] = set()
     if viewer is not None:
@@ -2082,6 +2105,7 @@ async def print_sheets(
             lookup,
             source_app=source_app,
             item_hints=None if item_hints is None else list(item_hints[:placed]),
+            allow_qr_for=_allow_qr_per_item(dry.pages),
         )
         await asyncio.to_thread(_check_plan_items, dry.pages, items, facts.render_dpi, scan)
 
