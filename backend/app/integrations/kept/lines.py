@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 from app.integrations.kept.codes import printed_code
+from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
+from app.integrations.kept.path import fit_path
 
 Kind = Literal["container", "place", "thing"]
 
@@ -43,9 +45,7 @@ _DIMENSION_SUFFIX: Final = re.compile(
 
 #: The separator of a place path as a person reads it, and the steps a path shows (a thing sits
 #: a few levels deep, never hundreds). One place for the lookup and the webhook (P5a).
-PATH_SEPARATOR: Final = " \u203a "
 PATH_MAX: Final = 12
-ELLIPSIS: Final = "\u2026"
 
 
 def _bounded(text: str | None) -> str:
@@ -123,12 +123,14 @@ def thing_lines(
 ) -> tuple[str, str, str]:
     """Name, the full place path, ``Kept <code>`` (ADR 0091).
 
-    The path is what Kept shows (``UG > Büro``): every step of ``place_path``, the
+    The path is what Kept shows (``UG › Büro``): every step of ``place_path``, the
     location's name left out by the caller. A thing outside any place has an empty path and two
     lines. ``brand_model`` is accepted for symmetry with the container and is not printed.
-    """
+    """  # noqa: RUF002
     del brand_model
-    return _bounded(name), _bounded(_joined(place_path)), _code_line(code)
+    # Cut at the front, by characters: the last steps say most about where a thing is.
+    where = fit_path(_steps(place_path), len, LINE_MAX, last_steps=PATH_MAX)
+    return _bounded(name), where, _code_line(code)
 
 
 def _present(lines: tuple[str, str, str]) -> list[str]:

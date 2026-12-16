@@ -3,17 +3,20 @@
 
 """A place path cut to one line, from the front (1.9.0 P5b, #551, ADR 0091).
 
-The last steps of a path say most about where a thing is (``Regal 2 > Fach 3``), so a path that
+The last steps of a path say most about where a thing is (``Regal 2 › Fach 3``), so a path that
 does not fit is cut at the front and shows ``…`` there. Pure: the caller passes the width
 measure (pixels of the drawn font, or characters in a test).
-"""
+"""  # noqa: RUF002
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable, Sequence
 
-from app.integrations.kept.lines import ELLIPSIS, PATH_SEPARATOR
+from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
 
+#: Zero width joiner and the variation selectors: they continue the character before them.
+_CONTINUATION = frozenset({"\u200d", "\ufe0e", "\ufe0f"})
 _CUT: str = ELLIPSIS + PATH_SEPARATOR
 
 
@@ -46,7 +49,18 @@ def fit_path(
             return text
     last = names[-1]
     for size in range(len(last) - 1, 0, -1):
-        text = ELLIPSIS + last[-size:].lstrip()
+        text = ELLIPSIS + _whole_start(last[-size:])
         if measure(text) <= max_width:
             return text
     return ELLIPSIS if measure(ELLIPSIS) <= max_width else ""
+
+
+def _whole_start(tail: str) -> str:
+    """``tail`` without leading white space and without a leading combining mark, joiner or
+    variation selector: those belong to the character the cut removed."""
+    start = 0
+    while start < len(tail) and (
+        tail[start].isspace() or unicodedata.combining(tail[start]) or tail[start] in _CONTINUATION
+    ):
+        start += 1
+    return tail[start:]

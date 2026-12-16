@@ -25,7 +25,7 @@ All three kinds print on the QL 62 mm continuous roll, across, with the `compact
 |---|---|---|---|---|
 | Container | name | brand and model, a leading "Box " and a size such as "(14 × 18 × 10 cm)" dropped | `Kept 7KQ-4MZ` | 2 |
 | Place | name | path of the place | `Kept 3PD-8RX` | 1 |
-| Thing | name | `In <container or place name>` | `Kept 9AB-CDE` | 1 |
+| Thing | name | the full place path, e.g. `UG › Büro` (two lines when the thing has no place) | `Kept 9AB-CDE` | 1 |
 
 The place is left off a container label on purpose: boxes move, and the QR code opens the current
 place in Kept. The cleaning rules are pure functions in `lines.py`; the webhook (P5a) calls the

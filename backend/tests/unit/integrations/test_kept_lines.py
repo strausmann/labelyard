@@ -9,9 +9,9 @@ Every name, brand and code is invented.
 from __future__ import annotations
 
 import pytest
+from app.integrations.kept.glyphs import PATH_SEPARATOR
 from app.integrations.kept.lines import (
     LINE_MAX,
-    PATH_SEPARATOR,
     LineMap,
     clean_name_line,
     container_lines,
@@ -125,6 +125,15 @@ def test_a_thing_label_shows_the_full_path_without_the_location() -> None:
 def test_a_thing_outside_any_place_has_two_lines() -> None:
     assert thing_lines("Thing", None, None, None) == ("Thing", "", "")
     assert thing_lines("Thing", None, [], "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+    assert thing_lines("Thing", None, None, "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+
+
+def test_a_long_thing_path_keeps_its_last_steps() -> None:
+    steps = ["Stufe-Eins-0001", "Stufe-Zwei-0002", "Stufe-Drei-0003", "Stufe-Vier-0004"]
+    line = thing_lines("Thing", None, steps, None)[1]
+    assert len(line) <= LINE_MAX
+    assert line.startswith("\u2026")
+    assert line.endswith("Stufe-Vier-0004")
 
 
 def test_the_in_prefix_is_gone() -> None:

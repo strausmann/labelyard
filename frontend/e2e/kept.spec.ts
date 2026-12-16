@@ -131,7 +131,7 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await page.goto(`/lookup/kept/${DRILL}`);
     await expect(page.getByRole("heading", { level: 1, name: "Cordless Drill" })).toBeVisible();
     await expect(copies(page)).toHaveValue("1");
-    await expect(page.getByRole("region", { name: "Where each line comes from" }).getByText(/Where it is/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Where each line comes from" }).getByText(/Path of the place/)).toBeVisible();
     await shot(page, "t20-kept-print-thing-desktop-light.png");
   });
 

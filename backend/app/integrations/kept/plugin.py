@@ -327,8 +327,8 @@ class KeptPlugin(StoreBoundPlugin):
     async def lookup(self, identifier: str) -> LabelData:
         """The label of the item: three lines, the item's ``/l/<code>`` address and its defaults.
 
-        Line 1 is the name, line 2 brand and model (a place: its path), line 3 ``Kept <code>``
-        (a thing: where it is); :func:`line_map` names the label field of each. The QR address is
+        Line 1 is the name, line 2 brand and model (a place or thing: its path), line 3
+        ``Kept <code>``; :func:`line_map` names the label field of each. The QR address is
         built under the configured address here; the lookup route and the print paths move it
         onto the web address (ADR 0033), and without a web address there is no code to print.
         """

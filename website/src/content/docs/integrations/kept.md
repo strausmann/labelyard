@@ -49,7 +49,7 @@ All three kinds print on the QL 62 mm continuous roll with the `compact` layout 
 |---|---|---|---|---|
 | **Container** | The name | Brand and model. A leading "Box " and a size in brackets such as "(14 × 18 × 10 cm)" are dropped. | `Kept 7KQ-4MZ` | 2 |
 | **Place** | The name | The path of the place | `Kept 3PD-8RX` | 1 |
-| **Thing** | The name | `In <container or place>` | `Kept 9AB-CDE` | 1 |
+| **Thing** | The name | The full place path, e.g. `UG › Büro`; two lines when the thing has no place | `Kept 9AB-CDE` | 1 |
 
 A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because people look for where a thing is; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
 
