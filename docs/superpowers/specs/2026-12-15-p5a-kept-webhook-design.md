@@ -143,7 +143,9 @@ Kept's one secret signs every request when a secret is set (`Kept-Signature`). L
 2. `Kept-Signature` is present, at most **512 bytes**, and of the exact form `t=<digits>,v1=<64 lowercase hex>` with exactly one `t` (canonical decimal, no sign and no leading zeros) and one to **three** `v1` values (each tried); further parameters of the form `name=value` are ignored for forward compatibility, at most 8 parameters in all; a fourth `v1`, a repeated `t`, a malformed parameter or more than 8 parameters is `signature_malformed`. The header text is **never used as a key** (spec 6.3), so what the parser ignores cannot be varied to mint new keys.
 3. `|now - t| <= 300` seconds (B4). The same window Kept's docs suggest. Both too old and too far in the future fail.
 4. `HMAC-SHA256(secret, b"<t>." + raw_body)` equals a `v1` value, compared with `hmac.compare_digest` on bytes. The HMAC is computed over the **raw request bytes as received**, before any parsing; a re-serialised body never verifies.
-5. The **previous** secret is tried as well while its grace period lasts (section 6.5).
+5. The **previous** secret is tried as well while its grace period lasts (section 6.5). An empty secret counts as none.
+
+Reasons are decided in this order: `secret_not_set`, `signature_missing`, `signature_malformed`, `signature_mismatch`, `timestamp_stale`; freshness is judged only for an authentic message, so a forged header with an old `t` reads as `signature_mismatch`.
 
 No other header is consulted. If an operator has saved a header name in Kept, that header (with the secret in it) is ignored by Labelyard. The setup text tells the operator to leave **Header name** empty: with a signature only, **the secret never travels**, which makes an `http://` address on a trusted LAN much less risky than Kept's header mode would.
 

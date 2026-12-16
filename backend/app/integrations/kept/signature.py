@@ -88,8 +88,14 @@ def _parse(header: str) -> tuple[str, list[str]]:
 def verify(
     header: str | None, raw_body: bytes, secrets: Sequence[bytes], *, now: int
 ) -> VerifiedSignature:
-    """Authenticate one delivery or raise ``SignatureRefused``."""
-    if not secrets:
+    """Authenticate one delivery or raise ``SignatureRefused``.
+
+    An empty secret anywhere in ``secrets`` counts as no secret: an empty key would authenticate
+    anyone. Reasons are decided in this order: ``secret_not_set``, ``signature_missing``,
+    ``signature_malformed``, ``signature_mismatch``, ``timestamp_stale``; freshness is judged
+    only for an authentic message.
+    """
+    if not secrets or not all(secrets):
         raise SignatureRefused("secret_not_set")
     if not header:
         raise SignatureRefused("signature_missing")

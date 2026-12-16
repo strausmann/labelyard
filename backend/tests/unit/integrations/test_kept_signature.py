@@ -81,6 +81,26 @@ def test_malformed_table(bad: str) -> None:
     assert reason(bad) == "signature_malformed"
 
 
+def test_empty_secret_candidate_is_secret_not_set() -> None:
+    forged = sign(BODY, "", t=NOW)
+    assert reason(forged, secrets=[b""]) == "secret_not_set"
+    assert reason(forged, secrets=[SECRET, b""]) == "secret_not_set"
+
+
+def test_parser_whitespace_empty_and_unicode_rows() -> None:
+    good = header().split("v1=")[1]
+    rows = [
+        f"t={NOW}, v1={good}",
+        f"t={NOW},v1={good},",
+        f"t={NOW},,v1={good}",
+        f"t=\u0661\u0668\u0660\u0660\u0660\u0660\u0660\u0660\u0660\u0660,v1={good}",
+        f"t={NOW},V1={good}",
+        f"t={'1' * 13},v1={good}",
+    ]
+    for row in rows:
+        assert reason(row) == "signature_malformed", row
+
+
 def test_512_byte_header_with_three_v1_verifies() -> None:
     good = header().split("v1=")[1]
     hdr = f"t={NOW},v1={HEX64},v1={'b' * 64},v1={good}"
@@ -151,6 +171,11 @@ def test_previous_secret_candidate_verifies() -> None:
     assert got.timestamp == NOW
 
 
+def test_stale_and_forged_reads_as_mismatch() -> None:
+    # Authenticity is judged before freshness: staleness is reported only for a genuine message.
+    assert reason(header(secret=OTHER, t=NOW - 1000)) == "signature_mismatch"
+
+
 def test_stale_and_mismatch_have_different_reasons() -> None:
     assert reason(header(t=NOW - 1000)) == "timestamp_stale"
     assert reason(header(secret=OTHER)) == "signature_mismatch"
@@ -171,6 +196,10 @@ def test_every_candidate_is_computed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_compare_is_constant_time() -> None:
+    # A source-text guard: it checks text, not behaviour. It sees only ``==``/``!=`` whose
+    # operand names contain one of the listed words; renamed variables, attribute operands and
+    # comparisons inside helpers are invisible to it. There is no behavioural timing test, and
+    # ``test_every_candidate_is_computed`` is the behavioural complement.
     path = Path(signature_module.__file__)
     tree = ast.parse(path.read_text(encoding="utf-8"))
     source = path.read_text(encoding="utf-8")
@@ -181,4 +210,6 @@ def test_compare_is_constant_time() -> None:
             isinstance(o, ast.Eq | ast.NotEq) for o in node.ops
         ):
             names = [n.id.lower() for n in ast.walk(node) if isinstance(n, ast.Name)]
-            assert not any(w in n for n in names for w in secretive), ast.unparse(node)
+            assert not any(w in n for n in names for w in secretive), (
+                f"{path.name}:{node.lineno}: {ast.unparse(node)}"
+            )

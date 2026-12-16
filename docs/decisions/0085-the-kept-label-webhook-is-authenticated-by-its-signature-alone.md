@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 4. The parser takes at most 512 bytes and 8 parameters, exactly one canonical `t` (no sign, no leading zero) and one to three `v1` values of 64 lowercase hex characters, all tried. Other `name=value` parameters are ignored. Anything else is malformed.
 5. Nothing derived from the header text is ever a key. The digest that identifies a signed message is the SHA-256 of `b"<t>." + raw body` with the verified `t`.
 6. The secret is chosen in the browser, sealed at rest, never returned and rotated with a 60-minute overlap in which the previous secret also verifies. It is kept outside the Kept URL binding of 0049 (the address does not carry it).
-7. A refusal has a reason (`signature_missing`, `signature_malformed`, `signature_mismatch`, `timestamp_stale`, `secret_not_set`) for the call log only; every refusal gets the same answer.
+7. A refusal has a reason (`signature_missing`, `signature_malformed`, `signature_mismatch`, `timestamp_stale`, `secret_not_set`) for the call log only; every refusal gets the same answer. Reasons are decided in this order: `secret_not_set` (also for an empty secret), `signature_missing`, `signature_malformed`, `signature_mismatch`, `timestamp_stale`; freshness is judged only for an authentic message.
 8. The receiver acts as the fixed `kept-webhook` principal, bounded by the admin rules (0076); it holds no user's rights.
 
 ## Context
@@ -52,4 +52,4 @@ Kept changes its signature format or adds a second signature scheme.
 ## References
 
 - Issue #489; spec `docs/superpowers/specs/2026-12-15-p5a-kept-webhook-design.md`, section 6.2
-- Kept's signing format: `packages/shared/src/webhooks.ts` lines 31-46 of `keptinventory/kept` (`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`)
+- Kept's signer: https://github.com/keptinventory/kept/blob/main/apps/server/src/notify/webhook.ts (`signWebhook`, lines 61-64) and the format: https://github.com/keptinventory/kept/blob/main/packages/shared/src/webhooks.ts lines 31-47 (`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`)
