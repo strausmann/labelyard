@@ -76,6 +76,9 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
     expect(result.current.result).toBeNull();
     await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
     expect(JSON.stringify(result.current.error?.message)).not.toContain(secret);
+    act(() => result.current.clear());
+    expect(result.current.error).toBeNull();
+    expect(result.current.result).toBeNull();
   });
 
   it("kept lists the tabs connection and webhook and opens on connection", () => {
@@ -93,9 +96,9 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
   it("/settings/integrations/kept/webhook resolves", async () => {
     mockApi({ "GET /api/v1/settings": settingsList({}), "GET /api/v1/admin/api-keys": [KEY_ADMIN] });
     const { router, container } = await renderApp({ path: "/settings/integrations/kept/webhook" });
-    // The tab link also reads "Label webhook"; the stub is the one paragraph of the page body.
-    await waitFor(() => expect(container.querySelector("main p")).not.toBeNull());
-    expect(container.querySelector("main p")).toHaveTextContent("Label webhook");
+    // The tab link also reads "Label webhook"; the stub carries its own test id.
+    await waitFor(() => expect(container.querySelector('[data-testid="kept-webhook-tab"]')).not.toBeNull());
+    expect(container.querySelector('[data-testid="kept-webhook-tab"]')).toHaveTextContent("Label webhook");
     expect(router.state.location.pathname).toBe("/settings/integrations/kept/webhook");
   });
 });

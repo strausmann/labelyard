@@ -29,7 +29,7 @@ export function useSetKeptWebhookEnabled() {
  * result and in the mutation cache until the mutation is reset. So the hook resets it itself as soon as the call
  * settles, on success and on error, while the component stays mounted: callers cannot forget. What the page needs is
  * kept apart from the variables: `save` resolves with the answer (the fingerprint), and `error` / `isPending` / `result`
- * describe the last save. Nothing here writes the secret to the query cache, storage, a log or an address.
+ * describe the last save until `clear()`. Nothing here writes the secret to the query cache, storage, a log or an address.
  */
 export function useSetKeptWebhookSecret() {
   const client = useQueryClient();
@@ -58,7 +58,12 @@ export function useSetKeptWebhookSecret() {
     },
     [mutateAsync, reset],
   );
-  return { save, isPending, error, result };
+  /** Forgets the last answer and error (the dialog calls it on open and on close). */
+  const clear = useCallback(() => {
+    setError(null);
+    setResult(null);
+  }, []);
+  return { save, clear, isPending, error, result };
 }
 
 /** Removes the shared secrets; the hub switches the webhook off with them. */
