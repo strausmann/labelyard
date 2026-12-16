@@ -33,12 +33,18 @@ from app.db.session import get_session
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.service import InboxItemNotFoundError, InboxLineError, lines_by_id
 from app.inbox.snapshot import snapshot_to_label
-from app.integrations.links import preview_label_data, preview_qr_for
+from app.integrations.links import (
+    WEB_ADDRESS_ONLY_APPS,
+    bound_settings,
+    preview_label_data,
+    preview_qr_for,
+    stored_code_link,
+)
 from app.models.inbox import InboxItem
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_status_cache import PrinterStatusCache
 from app.printer_backends.exceptions import NoTapeLoadedError, UnsupportedTapeError
-from app.schemas.content_type import ContentType, spool_kind
+from app.schemas.content_type import ContentType, has_qr, spool_kind
 from app.schemas.inbox import (
     InboxCheckRequest,
     InboxCheckResponse,
@@ -49,6 +55,7 @@ from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset, parse_layout_defaults
 from app.schemas.print_request import RawLabelData
 from app.services import render_slots
+from app.services.errors import WebAddressRequiredError
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 from app.services.print_service import content_type_for_data
@@ -132,9 +139,23 @@ async def resolve_medium(
     return Medium(printer, tape_mm=width)
 
 
-def _label_of(row: InboxItem) -> LabelData:
+def _label_of(row: InboxItem, kind: ContentType) -> LabelData:
+    """The stored snapshot as label data, with the code of a line that parks none.
+
+    A Kept line is parked without its QR payload (spec 8.3): the code is the item's page under
+    the web address as it is when the line prints, so the check and the preview build it the same
+    way (``resolve_line``) instead of judging a snapshot that never holds one. Raises
+    ``WebAddressRequiredError`` when no address is set and the layout draws a code.
+    """
     assert row.snapshot is not None  # a label line always holds a snapshot
-    return snapshot_to_label(RawLabelData.model_validate(row.snapshot), source_app=row.source_app)
+    label = snapshot_to_label(RawLabelData.model_validate(row.snapshot), source_app=row.source_app)
+    if label.qr_payload is None and row.source_app in WEB_ADDRESS_ONLY_APPS:
+        link = stored_code_link(row.source_app, row.item_ref, bound_settings())
+        if link is not None:
+            return label.model_copy(update={"qr_payload": link})
+        if has_qr(kind):
+            raise WebAddressRequiredError("web address required")
+    return label
 
 
 def _content_type(row: InboxItem, layout: dict[str, Any] | None) -> ContentType:
@@ -332,7 +353,10 @@ async def preview_line(
     if row.kind != "label":
         raise ImageLineNotPreviewableError
     kind = _content_type(row, body.layout)
-    label = _label_of(row)
+    try:
+        label = _label_of(row, kind)
+    except WebAddressRequiredError as exc:
+        raise print_error_http(exc, request) from exc
     # No read transaction stays open while the label draws.
     await session.commit()
 
@@ -380,7 +404,7 @@ async def _verdict(
 
     try:
         kind = _content_type(row, None)
-        label = _label_of(row)
+        label = _label_of(row, kind)
         drawn, _ = content_type_for_data(kind, label, from_lookup=_from_lookup(row))
         if medium.tape_mm is None:
             assert medium.cell_mm is not None
@@ -411,6 +435,12 @@ async def _verdict(
         )
     except _SLOT_ERRORS:
         raise  # the whole request is refused or retried, not one line's verdict
+    except WebAddressRequiredError:
+        return (
+            "web_address_required",
+            "The web address of this app is not set, so its QR code cannot be built.",
+            None,
+        )
     except Exception as exc:
         _log.error("inbox check failed unexpectedly (%s)", type(exc).__name__)
         _log.debug("inbox check failure", exc_info=exc)

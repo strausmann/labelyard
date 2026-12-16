@@ -599,3 +599,76 @@ async def test_check_takes_the_same_choice(hub: Hub) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json()["results"][0]["error_code"] == "unsupported_tape"
+
+
+# --- a parked Kept line holds no code (spec 8.3): check and preview build it from the address ---
+
+KEPT_REF = "VX2VQF"
+KEPT_WEB = "https://kept.example.invalid"
+KEPT_THING = {
+    "title": "Spray adhesive for 3D print beds 400 ml",
+    "primary_id": "In Office",
+    "secondary": "Kept VX2VQF",
+}
+
+
+async def _kept_line(**kw: Any) -> Any:
+    """A Kept line as the webhook parks it: the snapshot has no QR payload."""
+    return await seed_line(
+        source_app="kept",
+        item_ref=KEPT_REF,
+        extra=KEPT_THING,
+        layout={"kind": "content_type", "content_type": "qr_three_lines"},
+        **kw,
+    )
+
+
+async def _set_kept_web_address(hub: Hub, value: str) -> None:
+    import app.db.engine as engine_module
+
+    async with engine_module.async_session() as s:
+        await hub.app.state.settings_store.set_many(s, {"integrations.kept.web_url": value})
+
+
+async def test_check_of_a_parked_kept_line_builds_the_code_from_the_web_address(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    assert response.status_code == 200, response.text
+    (result,) = response.json()["results"]
+    assert result["ok"] is True, result  # not "no data for this layout": the code is rebuilt
+
+
+async def test_preview_of_a_parked_kept_line_draws_the_code_of_the_current_address(
+    hub: Hub,
+) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, KEPT_WEB)
+    item_id = await _kept_line()
+    headers = await hub.make_key("print")
+
+    response = await _preview(hub, headers, item_id=str(item_id), printer_key=TAPE_SLUG)
+
+    assert response.status_code == 200, response.text
+    assert decode_qr(response.content) == [f"{KEPT_WEB}/l/{KEPT_REF}"]
+
+
+async def test_check_of_a_parked_kept_line_without_a_web_address_says_so(hub: Hub) -> None:
+    await _tape_printer()
+    await _set_kept_web_address(hub, "")
+    item_id = await _kept_line()
+    headers = await hub.make_key("read")
+
+    response = await _check(
+        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+    )
+
+    (result,) = response.json()["results"]
+    assert result["ok"] is False
+    assert result["error_code"] == "web_address_required", result

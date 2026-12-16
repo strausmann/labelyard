@@ -4357,6 +4357,10 @@ msgstr "Item"
 msgid "Its last status says it does not answer. Switch it on, or choose another printer."
 msgstr "Its last status says it does not answer. Switch it on, or choose another printer."
 
+#: src/features/inbox/InboxPage.tsx
+msgid "Its QR code needs the public web address of the app. Set it under Settings › Integrations."
+msgstr "Its QR code needs the public web address of the app. Set it under Settings › Integrations."
+
 #: src/features/archive/TypeSheetsList.tsx
 msgid "Its sheets"
 msgstr "Its sheets"
