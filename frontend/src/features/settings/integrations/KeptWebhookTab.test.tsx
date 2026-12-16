@@ -163,6 +163,23 @@ describe("the Kept Label webhook tab, the page", () => {
     }
   });
 
+  it("the last delivery words a refusal as a sentence, never as the raw code", async () => {
+    for (const [language, words, last] of [
+      ["en", "The Kept label webhook is switched off", "Last delivery"],
+      ["de", "ausgeschaltet", "Letzte Lieferung"],
+    ] as const) {
+      const view = await open(
+        { routes: { "GET /api/v1/admin/webhook-calls": [webhookCall(CALL_IDS.rejected, { outcome: "rejected", http_status: 503, reason: "kept_label_disabled", received_at: "2026-12-15T15:00:00Z", integration: "kept" })] } },
+        language,
+      );
+      const status = screen.getByRole("region", { name: language === "de" ? "Kept-Etiketten empfangen" : "Receive Kept labels" });
+      const delivery = await within(status).findByText(last);
+      await waitFor(() => expect(delivery.parentElement).toHaveTextContent(words));
+      expect(status).not.toHaveTextContent("kept_label_disabled");
+      view.unmount();
+    }
+  });
+
   it("the rules summary is read only and the default panel saves the decision without touching the copies", async () => {
     const { calls } = await open({ rules: keptSource({ rules: [keptRule()], preset: false }) });
     expect(await screen.findByRole("list", { name: "Rules for Kept" })).toBeVisible();

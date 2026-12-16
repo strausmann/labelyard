@@ -4436,6 +4436,10 @@ msgstr "Lieferungen von Kept werden abgewiesen, bis du ein neues Geheimnis festl
 msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Kept must send the label as JSON."
+msgstr "Kept muss das Etikett als JSON senden."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Kept only in this browser. Print adds the label to the print inbox."
 msgstr "Nur in diesem Browser gespeichert. „Drucken“ legt das Etikett in den Druck-Eingang."
@@ -9910,6 +9914,10 @@ msgstr "Der Auftrag wurde beim Drucken unterbrochen. Sieh dir den Ausdruck an, b
 msgid "The jobs could not be loaded."
 msgstr "Die Aufträge konnten nicht geladen werden."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The Kept label webhook is switched off, so the label was refused. Switch it on first."
+msgstr "Der Etiketten-Webhook von Kept ist ausgeschaltet, deshalb wurde das Etikett abgelehnt. Schalte ihn zuerst ein."
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "The Kept location, for example Home"
 msgstr "Der Kept-Standort, zum Beispiel Home"
@@ -9972,6 +9980,10 @@ msgstr "Das Etikett konnte nicht gezeichnet werden."
 #: src/features/settings/webhooklog/words.ts
 msgid "The label data from Kept could not be read."
 msgstr "Die Etikett-Daten von Kept ließen sich nicht lesen."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The label from Kept is too large, so nothing was done."
+msgstr "Das Etikett von Kept ist zu groß, deshalb wurde nichts getan."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label from this cell: {name}. Its code is printed in its public form."
@@ -11310,6 +11322,10 @@ msgstr "Dieses Etikett ist {length} mm lang, dieses Band erlaubt höchstens {max
 #: src/features/printers/printErrorText.ts
 msgid "This label is longer than this tape allows. Shorten the text."
 msgstr "Dieses Etikett ist länger, als dieses Band erlaubt. Kürze den Text."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "This label was not handled. Open the call log for details."
+msgstr "Dieses Etikett wurde nicht verarbeitet. Details stehen im Aufrufprotokoll."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."

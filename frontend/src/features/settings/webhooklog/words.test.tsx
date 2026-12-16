@@ -50,3 +50,36 @@ describe("the log words of the Kept webhook", () => {
     expect(en.labelNow({ final_status: { items: [], jobs: [] }, reason: "signature_mismatch" } as never)).toBe("The signature does not match. Check the secret in Kept.");
   });
 });
+
+/** The codes a Kept call can record as its reason: the finer reasons of the route, plus the three error codes recorded as they are. */
+const KEPT_CODES = [...REASONS, "kept_label_disabled", "json_required", "body_too_large"];
+
+describe("the words of a Kept delivery reason", () => {
+  it("every code a Kept call can record is a sentence in en and de, an unknown code gets the generic sentence", async () => {
+    const en = await words("en");
+    const english = Object.fromEntries(KEPT_CODES.map((code) => [code, en.keptReason(code)]));
+    const englishGeneric = en.keptReason("some_new_code");
+    const de = await words("de");
+    const seen = new Set<string>();
+    for (const code of KEPT_CODES) {
+      expect(english[code], code).not.toBe(code);
+      expect(english[code], code).not.toBe(englishGeneric);
+      expect(de.keptReason(code), code).not.toBe(code);
+      expect(de.keptReason(code), code).not.toBe(english[code]);
+      expect(seen.has(english[code]!), code).toBe(false);
+      seen.add(english[code]!);
+    }
+    expect(english["delivery_incomplete"]).toMatch(/printer first/);
+    expect(english["delivery_incomplete"]).toMatch(/new print/);
+    expect(english["admission_busy"]).not.toBe(english["rate_limited"]);
+    expect(englishGeneric).not.toBe("some_new_code");
+    expect(englishGeneric).toMatch(/not handled/);
+    expect(de.keptReason("some_new_code")).not.toBe(englishGeneric);
+    expect(de.keptReason("some_new_code")).not.toBe("some_new_code");
+  });
+
+  it("Grocy's reasons stay as the hub wrote them: the Kept words are not applied by reason()", async () => {
+    const en = await words("en");
+    for (const code of ["json_required", "body_too_large", "invalid_signature", "kept_label_disabled"]) expect(en.reason(code)).toBe(code);
+  });
+});

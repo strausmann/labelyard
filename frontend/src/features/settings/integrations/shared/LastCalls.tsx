@@ -26,7 +26,7 @@ export function useCallDetail(rich: boolean): (call: WebhookCallSummary) => stri
     if (call.outcome === "duplicate") return t`Repeat, nothing done again`;
     if (rich && call.outcome === "test") return t`Test webhook: answered ${call.http_status}, nothing printed`;
     if (!call.reason) return "";
-    return rich ? words.reason(call.reason) : call.reason;
+    return rich ? words.keptReason(call.reason) : call.reason;
   };
 }
 

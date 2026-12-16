@@ -87,6 +87,21 @@ export function useLogWords() {
         return value;
     }
   };
+  /** A reason of a Kept delivery, always as words (Kept calls only): an unknown code gets a generic sentence, never the raw code. */
+  const keptReason = (value: string): string => {
+    switch (value) {
+      case "kept_label_disabled":
+        return t`The Kept label webhook is switched off, so the label was refused. Switch it on first.`;
+      case "json_required":
+        return t`Kept must send the label as JSON.`;
+      case "body_too_large":
+        return t`The label from Kept is too large, so nothing was done.`;
+      default: {
+        const words = reason(value);
+        return words === value && /^[a-z0-9_]+$/.test(value) ? t`This label was not handled. Open the call log for details.` : words;
+      }
+    }
+  };
   const line = (state: LineStatus): string => {
     switch (state) {
       case "parked":
@@ -132,9 +147,9 @@ export function useLogWords() {
       return [...counts.entries()].map(([state, n]) => (n > 1 ? `${n}× ${line(state)}` : line(state))).join(", ");
     }
     if (jobs.length > 0) return jobs.map(jobNow).join(", ");
-    return summary.reason ? reason(summary.reason) : t`Nothing was made`;
+    return summary.reason ? (summary.integration === "kept" ? keptReason(summary.reason) : reason(summary.reason)) : t`Nothing was made`;
   };
   /** The cells of a sheet job: "cell 25" or "cells 25, 26". */
   const cellsText = (cells: readonly number[]): string => (cells.length === 1 ? t`cell ${cells[0]}` : t`cells ${cells.join(", ")}`);
-  return { outcome, reason, line, job, labelNow, cellsText };
+  return { outcome, reason, keptReason, line, job, labelNow, cellsText };
 }
