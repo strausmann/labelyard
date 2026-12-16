@@ -756,6 +756,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/kept/label-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State of the Kept label webhook */
+        get: operations["get_webhook_api_v1_integrations_kept_label_webhook_get"];
+        /** Switch the Kept label webhook on or off */
+        put: operations["put_enabled_api_v1_integrations_kept_label_webhook_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/kept/label-webhook/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or rotate the shared secret (the previous one stays valid for an hour) */
+        put: operations["put_secret_api_v1_integrations_kept_label_webhook_secret_put"];
+        post?: never;
+        /** Remove the shared secrets and switch the webhook off */
+        delete: operations["delete_secret_api_v1_integrations_kept_label_webhook_secret_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/kept/label-webhook/secret/previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End the overlap: the previous secret stops working at once */
+        delete: operations["delete_previous_api_v1_integrations_kept_label_webhook_secret_previous_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -5429,6 +5482,18 @@ export interface components {
          */
         LabelOrientation: "across" | "along";
         /**
+         * LastCall
+         * @description The newest call of the route: when, how it ended, why. No payload, no addresses.
+         */
+        LastCall: {
+            /** Outcome */
+            outcome: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Received At */
+            received_at: string;
+        };
+        /**
          * LayoutDefault
          * @description A stored layout default for one tape width of one printer.
          *
@@ -7402,6 +7467,13 @@ export interface components {
              */
             width_mm?: number | null;
         };
+        /** RotationResult */
+        RotationResult: {
+            /** Fingerprint */
+            fingerprint: string;
+            /** Previous Valid Until */
+            previous_valid_until: number | null;
+        };
         /**
          * RuleBody
          * @description A new rule; ``position`` None appends.
@@ -9243,6 +9315,25 @@ export interface components {
             replay_of: string | null;
             /** Route */
             route: string;
+        };
+        /** WebhookStatus */
+        WebhookStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Fingerprint */
+            fingerprint: string | null;
+            last_call: components["schemas"]["LastCall"] | null;
+            /** Previous Valid Until */
+            previous_valid_until: number | null;
+            /** Secret Set */
+            secret_set: boolean;
+            /**
+             * Secret State
+             * @enum {string}
+             */
+            secret_state: "not_set" | "ok" | "undecryptable";
+            /** Url */
+            url: string | null;
         };
         /**
          * _PreviewRequest
@@ -11584,6 +11675,114 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Info"];
                 };
+            };
+        };
+    };
+    get_webhook_api_v1_integrations_kept_label_webhook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookStatus"];
+                };
+            };
+        };
+    };
+    put_enabled_api_v1_integrations_kept_label_webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookStatus"];
+                };
+            };
+        };
+    };
+    put_secret_api_v1_integrations_kept_label_webhook_secret_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotationResult"];
+                };
+            };
+        };
+    };
+    delete_secret_api_v1_integrations_kept_label_webhook_secret_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_previous_api_v1_integrations_kept_label_webhook_secret_previous_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

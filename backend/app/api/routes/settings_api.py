@@ -39,6 +39,7 @@ from app.settings_store import (
 from app.settings_store.probes import ProbeOutcome, ProbeResult, probe_integration
 from app.settings_store.registry import (
     INTEGRATIONS,
+    MANAGED_KEYS,
     SPOOLMAN_HEADER_VALUE_KEY,
     SPOOLMAN_PASSWORD_KEY,
     integration_url_key,
@@ -179,7 +180,7 @@ async def export_settings(request: Request, _auth: AdminDep) -> Response:
     data = {
         key: store.get(key)
         for key, d in SETTINGS.items()
-        if d.kind != "secret" and not store.is_locked(key)
+        if d.kind != "secret" and key not in MANAGED_KEYS and not store.is_locked(key)
     }
     return Response(
         content=json.dumps(data, indent=2, sort_keys=True),

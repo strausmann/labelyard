@@ -132,6 +132,7 @@ from app.api.routes.inbox_preview import router as inbox_preview_router
 from app.api.routes.inbox_print import router as inbox_print_router
 from app.api.routes.inbox_refresh import router as inbox_refresh_router
 from app.api.routes.inbox_sheet import router as inbox_sheet_router
+from app.api.routes.kept_webhook_admin import router as kept_webhook_admin_router
 from app.api.routes.preprint_presets import router as preprint_presets_router
 from app.api.routes.print import render_router
 from app.api.routes.print import router as print_router
@@ -166,6 +167,7 @@ from app.inbox import events as inbox_events
 from app.inbox.expiry import expire_once
 from app.integrations import links as integration_links
 from app.integrations import live_config
+from app.integrations.kept.webhook_secret import KeptWebhookSecrets
 from app.integrations.registry import IntegrationRegistry
 from app.observability.access_log import install_access_log
 from app.observability.client_log_quiet import install_client_log_quiet
@@ -247,6 +249,12 @@ class Healthz(BaseModel):
     sse_active_subscribers: int = 0
     """Current live SSE subscriber count. Zero when no clients are connected
     or when the EventBus has not been initialised (pre-lifespan)."""
+
+
+async def _drop_expired_kept_previous(session_factory: Any, secrets: KeptWebhookSecrets) -> None:
+    """The cleanup step: forget the Kept webhook's previous secret once its hour is over."""
+    async with session_factory() as session:
+        await secrets.drop_expired_previous(session)
 
 
 def _pinned_openapi_schema(app: FastAPI) -> Any:
@@ -459,6 +467,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.grocy_sheet_labels = grocy_sheet_labels
 
+    kept_webhook_secrets = KeptWebhookSecrets(settings_store)
+    app.state.kept_webhook_secrets = kept_webhook_secrets
+
     # Browser sessions: purge those expired for more than a day on every cleanup run.
     cleanup_task = CleanupTask(
         store=job_store,
@@ -468,6 +479,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # P3 M14: warn, expire and purge the print inbox (one job, each step its own transaction).
         inbox_expiry=lambda: expire_once(
             async_session, store=settings_store, bus=event_bus, now=datetime.now(UTC)
+        ),
+        kept_webhook_cleanup=lambda: _drop_expired_kept_previous(
+            async_session, kept_webhook_secrets
         ),
     )
     # Started after the orphan sweep below: its first eviction must not delete a job row the
@@ -858,6 +872,7 @@ def create_app() -> _LifespanManager:
         inbox_sheet_router,
         print_rules_router,
         webhook_calls_router,
+        kept_webhook_admin_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)

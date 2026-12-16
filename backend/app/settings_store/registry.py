@@ -167,6 +167,33 @@ def _kept_label() -> list[SettingDef]:
     return defs
 
 
+KEPT_WEBHOOK_ENABLED_KEY = "webhooks.kept_label.enabled"
+KEPT_WEBHOOK_SECRET_KEY = "webhooks.kept_label.secret"
+KEPT_WEBHOOK_PREVIOUS_KEY = "webhooks.kept_label.secret_previous"
+KEPT_WEBHOOK_PREVIOUS_UNTIL_KEY = "webhooks.kept_label.secret_previous_until"
+MANAGED_KEYS: frozenset[str] = frozenset(
+    {
+        KEPT_WEBHOOK_ENABLED_KEY,
+        KEPT_WEBHOOK_SECRET_KEY,
+        KEPT_WEBHOOK_PREVIOUS_KEY,
+        KEPT_WEBHOOK_PREVIOUS_UNTIL_KEY,
+    }
+)
+"""Settings only a service writes (``SettingsStore.set_managed``): the generic write path, the
+description and the export skip them. The Kept label webhook's secret lives outside the
+``integrations.kept.`` prefix on purpose: a secret under it is bound to the Kept URL, and a
+changed URL would silence the webhook."""
+
+
+def _kept_webhook() -> list[SettingDef]:
+    return [
+        SettingDef(KEPT_WEBHOOK_ENABLED_KEY, "bool", False, None),
+        SettingDef(KEPT_WEBHOOK_SECRET_KEY, "secret", "", None),
+        SettingDef(KEPT_WEBHOOK_PREVIOUS_KEY, "secret", "", None),
+        SettingDef(KEPT_WEBHOOK_PREVIOUS_UNTIL_KEY, "int", 0, None),
+    ]
+
+
 SPOOLMAN_LABEL_KEY_SETTINGS: tuple[tuple[str, str], ...] = (
     ("integrations.spoolman.label.nozzle_field", "nozzle_temperature"),
     ("integrations.spoolman.label.pressure_advance_field", "flowdynamics"),
@@ -322,6 +349,7 @@ _DEFS: list[SettingDef] = [
     *_spoolman_label(),
     *_integration("kept", secrets=(("token", "kept_token"),), web=True),
     *_kept_label(),
+    *_kept_webhook(),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(

@@ -6222,6 +6222,44 @@
         "title": "LabelOrientation",
         "type": "string"
       },
+      "LastCall": {
+        "description": "The newest call of the route: when, how it ended, why. No payload, no addresses.",
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "received_at",
+          "outcome",
+          "reason"
+        ],
+        "title": "LastCall",
+        "type": "object"
+      },
       "LayoutDefault": {
         "additionalProperties": false,
         "description": "A stored layout default for one tape width of one printer.\n\n``None`` fields fall back to the built-in default for the tape (62 and 102 mm: across, compact;\nevery other width: along).",
@@ -10494,6 +10532,31 @@
           }
         },
         "title": "RollRead",
+        "type": "object"
+      },
+      "RotationResult": {
+        "properties": {
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "previous_valid_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Valid Until"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "previous_valid_until"
+        ],
+        "title": "RotationResult",
         "type": "object"
       },
       "RuleBody": {
@@ -15336,6 +15399,81 @@
         "title": "WebhookCallSummary",
         "type": "object"
       },
+      "WebhookStatus": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_valid_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Valid Until"
+          },
+          "secret_set": {
+            "title": "Secret Set",
+            "type": "boolean"
+          },
+          "secret_state": {
+            "enum": [
+              "not_set",
+              "ok",
+              "undecryptable"
+            ],
+            "title": "Secret State",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "enabled",
+          "url",
+          "secret_set",
+          "secret_state",
+          "fingerprint",
+          "previous_valid_until",
+          "last_call"
+        ],
+        "title": "WebhookStatus",
+        "type": "object"
+      },
       "_PreviewRequest": {
         "description": "Request body for POST /render/preview.\n\nPhase 1k.1a (Task 25): render-only endpoint — no printer, no queue, no DB.",
         "properties": {
@@ -18803,6 +18941,155 @@
         "summary": "Get Info",
         "tags": [
           "info"
+        ]
+      }
+    },
+    "/api/v1/integrations/kept/label-webhook": {
+      "get": {
+        "operationId": "get_webhook_api_v1_integrations_kept_label_webhook_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "State of the Kept label webhook",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "put": {
+        "operationId": "put_enabled_api_v1_integrations_kept_label_webhook_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Switch the Kept label webhook on or off",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/kept/label-webhook/secret": {
+      "delete": {
+        "operationId": "delete_secret_api_v1_integrations_kept_label_webhook_secret_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Remove the shared secrets and switch the webhook off",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "put": {
+        "operationId": "put_secret_api_v1_integrations_kept_label_webhook_secret_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "secret"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Set or rotate the shared secret (the previous one stays valid for an hour)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/kept/label-webhook/secret/previous": {
+      "delete": {
+        "operationId": "delete_previous_api_v1_integrations_kept_label_webhook_secret_previous_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "End the overlap: the previous secret stops working at once",
+        "tags": [
+          "integrations"
         ]
       }
     },

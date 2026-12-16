@@ -117,6 +117,10 @@ def test_registry_has_exactly_the_specified_keys() -> None:
         "integrations.spoolman.label.drying_temp_field",
         "integrations.spoolman.label.drying_time_field",
         "integrations.spoolman.label.title_source",
+        "webhooks.kept_label.enabled",
+        "webhooks.kept_label.secret",
+        "webhooks.kept_label.secret_previous",
+        "webhooks.kept_label.secret_previous_until",
     }
     assert SETTINGS["general.language"].choices == ("en", "de")
     assert SETTINGS["jobs.retention_days"].default == 30
