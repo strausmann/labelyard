@@ -168,6 +168,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     429: {
         "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
     },
+    500: {
+        "description": "``kept_label_failed``: the delivery could not be recorded; send it again."
+    },
     503: {
         "description": (
             "``kept_label_disabled``, ``kept_label_printer_unavailable`` or "

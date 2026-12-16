@@ -17144,6 +17144,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description ``kept_label_failed``: the delivery could not be recorded; send it again. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``. */
             503: {
                 headers: {

@@ -118,15 +118,15 @@ async def test_json_media_type_with_parameters_is_accepted(_tape_backend) -> Non
     assert resp.status_code == 200, resp.text
 
 
-async def test_body_over_64_kib_413_and_exactly_64_kib_reaches_the_signature(_tape_backend) -> None:
+async def test_body_over_64_kib_413_and_exactly_64_kib_is_accepted(_tape_backend) -> None:
+    limit = 64 * 1024
     async with kept_rig(_tape_backend) as rig:
-        over = await rig.send(b"{" + b" " * (64 * 1024) + b"}")
-        at_limit = await rig.send(b" " * (64 * 1024))
+        at_limit = await rig.send(TEST_BODY + b" " * (limit - len(TEST_BODY)))
+        over = await rig.send(TEST_BODY + b" " * (limit + 1 - len(TEST_BODY)))
+    assert at_limit.status_code == 200, at_limit.text
+    assert at_limit.json()["outcome"] == "test"
     assert over.status_code == 413
     assert _code(over) == "body_too_large"
-    # Exactly at the limit the body is read and the (here unsigned) request meets the signature.
-    assert at_limit.status_code in (200, 401, 422)
-    assert _code(at_limit) != "body_too_large"
 
 
 async def test_every_signature_failure_is_one_401_text(_tape_backend) -> None:
@@ -138,7 +138,7 @@ async def test_every_signature_failure_is_one_401_text(_tape_backend) -> None:
             await rig.send(TEST_BODY, signature="garbage"),  # malformed
             await rig.send(TEST_BODY, secret="a-wrong-invented-secret-" + "x" * 20),  # wrong
             await rig.send(TEST_BODY, t=now - 3600),  # stale
-            await rig.send(TEST_BODY, signature=good.replace("v1=", "v1=0")[:-1]),  # bad hex
+            await rig.send(TEST_BODY, signature=good.replace("v1=", "v1=0")[:-1]),  # wrong MAC
         ]
         # No secret at all: the switch stays on, the stored secret is gone.
         async with _factory()() as s:
@@ -292,7 +292,8 @@ async def test_an_open_delivery_is_not_a_fast_path_duplicate(_tape_backend) -> N
     await _seed_final_delivery(REAL_BODY, t, final=False)
     async with kept_rig(_tape_backend) as rig:
         resp = await rig.send(REAL_BODY, t=t)
-    assert resp.status_code != 200  # the locked path of the next task decides; never a duplicate
+    # The locked path of the next task decides; until then the temporary guard answers.
+    assert (resp.status_code, _code(resp)) == (501, "not_implemented")
 
 
 # --- the body --------------------------------------------------------------------------------
@@ -384,8 +385,7 @@ async def test_body_decides_not_the_header(_tape_backend) -> None:
         test_without_header = await rig.send(TEST_BODY, test_header=False, delivery="d-test")
     # ``false`` in the signed body is a real delivery whatever the header says: it is not
     # answered as a test (until the next task wires it up, the temporary guard answers 501).
-    assert real_with_header.status_code != 200
-    assert real_with_header.json()["detail"]["error_code"] != "test"
+    assert (real_with_header.status_code, _code(real_with_header)) == (501, "not_implemented")
     assert test_without_header.status_code == 200
     assert test_without_header.json()["outcome"] == "test"
     assert [c.outcome for c in await _calls()].count("test") == 1

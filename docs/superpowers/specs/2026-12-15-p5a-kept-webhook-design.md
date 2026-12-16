@@ -129,6 +129,7 @@ Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids"
 | 422 | `kept_label_invalid`, `kept_copies_too_many` | |
 | 422 | `web_address_required` | a print now on a roll or tape printer with a QR layout while no Kept web address is set (section 8.3) |
 | 429 | `rate_limit_exceeded` | more than 120 accepted deliveries per minute for the hub (B3), with `Retry-After` |
+| 500 | `kept_label_failed` | a storage error while remembering the delivery; nothing printed; Kept may retry |
 | 503 | `kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable` | |
 
 Texts are fixed per code (ADR 0068); no answer repeats the body, a header, the secret or a printer name. Content errors answer with an **error status**, not `202`-with-failed-job as the Grocy route does: Grocy shows its URL to its user on an error, Kept shows only the status next to "The printer didn't take the label", which is exactly what a person needs to see.
@@ -344,7 +345,7 @@ P3's tester takes a raw payload and runs it through `extract_properties`; with t
 | Hostile text in `name` or `path` | Text nodes only in every UI surface (P3 13.3); cleaned on write (ADR 0070); QR address never taken from the payload when `web_url` is set, otherwise shape-checked |
 | Information in errors and logs | Fixed texts; application logs name outcome and line ids only (`safe_log`, `log_value`); the call log stores the declared-field projection, never the signature or secret, admin only, 14 days |
 | Flood | Hub-wide 120 per minute for accepted deliveries; P3 per-source recording budget with IPv6 /64 grouping; a refused call costs one HMAC at most |
-| Header name set to `Authorization` in Kept | Ignored by the route. **Operational pitfall:** the P3 call log does not record a refused call that carries an `Authorization` header (it takes it for UI traffic, `_carries_key_or_no_credential`); the setup text says to leave **Header name** empty |
+| Header name set to `Authorization` in Kept | Ignored by the route; a refused call carrying it is recorded like any other unauthenticated call (the P3 I8 filter applies only to `POST /api/v1/inbox/items`). The setup text still says to leave **Header name** empty, because then the secret never travels (section 6.2) |
 | Clock skew | A stale or future `t` is `timestamp_stale` in the call log; the setup text says both hosts need time sync |
 | Webhook secret used to print where the admin never intended | Rules and the default name the printers; there is no key-level restriction because there is no key (ADR 0085); a decision is checked against enabled printers and sheet types |
 
@@ -387,7 +388,7 @@ TDD, each mutation path with happy, refusal and network-error cases, each regres
 - `t` 301 s old and 301 s ahead refused, 299 s accepted [counter: widen the window]
 - `hmac.compare_digest` is the only comparison (static guard) and the answer for "stale" equals "mismatch"
 - previous secret verifies inside the grace period, refused after it, refused at once after **Remove previous now**; rotation changes the fingerprint
-- header name `Authorization` sent by the caller is ignored, and the refused call is still counted (the documented pitfall is covered by a test that asserts what is and is not recorded)
+- header name `Authorization` sent by the caller is ignored, and a refused call carrying it is recorded with its reason
 - disabled: `503` before any other check; enabling without a secret `422`
 
 **Once only**
@@ -399,7 +400,7 @@ TDD, each mutation path with happy, refusal and network-error cases, each regres
 
 **Test deliveries and logs**
 - `test: true` with a valid signature: `200`, no line, no job, no idempotency row for the delivery id, one call-log row with outcome `test`; invalid signature `401`; `Kept-Test` header alone does not make a body a test, and a test body without the header is still a test
-- canary strings in secret, signature, name and delivery id never appear in captured application logs, error answers or the stored call-log row (leak test over all paths, including 413, 415, 422 and 503)
+- canary strings in secret, signature and delivery id never appear in captured application logs, error answers or any stored call-log row; the name never appears in logs or answers and in a stored row only inside the declared projection (`name`, `path`), authenticated or refused row alike (leak test over all paths, including 413, 415, 422 and 503)
 - authenticated Kept calls land in the authenticated call-log bucket, an unauthenticated flood does not evict them
 
 **Mapping and routing**
