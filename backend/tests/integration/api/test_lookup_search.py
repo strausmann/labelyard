@@ -66,6 +66,9 @@ async def test_a_page_of_hits_with_defaults(api_client_with_seed) -> None:
                 "location": "Shelf A",
                 "remaining_g": 851,
                 "colors": ["FF0000"],
+                "kind": None,
+                "facts": [],
+                "image": False,
             }
         ],
         "page": 1,
@@ -100,7 +103,7 @@ async def test_out_of_bounds_parameters_are_422(api_client_with_seed, query: str
 
 async def test_an_unknown_app_is_422(api_client_with_seed) -> None:
     key = await _insert_key(["read"])
-    resp = await _get(api_client_with_seed, "/api/v1/lookup/kept", key)
+    resp = await _get(api_client_with_seed, "/api/v1/lookup/nonesuch", key)
     assert resp.status_code == 422
 
 

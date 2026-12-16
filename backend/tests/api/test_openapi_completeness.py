@@ -140,7 +140,7 @@ def test_json_responses_have_schemas(openapi_schema: dict[str, Any]) -> None:
 
 
 def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
-    """Operation count must be between 28 and 160 (130 on 1.8.0).
+    """Operation count must be between 28 and 170 (161 on 1.9.0 P4).
 
     Expected breakdown:
       printers (7) + templates (1) + jobs (6) + lookup (1) + webhooks (2)
@@ -170,16 +170,18 @@ def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
       + 1.8.0 #248: what was printed on a cell and its preview (2) -> 128
       + 1.8.0 #413: the registered printer models (1) -> 129
       + 1.8.0 #298: release the cells of a page job that is not running (1) -> 130
-      Total = 130
+      + 1.9.0 P4 (#173, ADR 0078): the integration picture and the purge of its cache (2);
+        the 1.8.x and 1.9.0 routes between these lines are not itemised here -> 161
+      Total = 161
 
-    The upper bound leaves room for 30 more operations, so a new route does not
+    The upper bound leaves room for 10 more operations, so a new route does not
     have to touch this test; add it to the breakdown above all the same.  The
     range still catches the app collapsing to a few routers (count below 28) or
-    a rogue batch of undocumented endpoints (count above 160).
+    a rogue batch of undocumented endpoints (count above 170).
     """
     count = sum(1 for _ in _iter_operations(openapi_schema))
-    assert 28 <= count <= 160, (
-        f"Operation count {count} is outside the expected 28-160 range.  "
+    assert 28 <= count <= 170, (
+        f"Operation count {count} is outside the expected 28-170 range.  "
         "If you intentionally added or removed endpoints, update this test."
     )
 
