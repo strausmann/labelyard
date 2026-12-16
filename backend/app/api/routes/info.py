@@ -92,6 +92,7 @@ def _integration_status(request: Request) -> list[InfoIntegration]:
                 search=caps.search,
                 details=caps.details,
                 asn=caps.asn,
+                label_defaults=caps.label_defaults,
             )
         )
     return out

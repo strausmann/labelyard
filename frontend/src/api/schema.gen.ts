@@ -5264,6 +5264,11 @@ export interface components {
              */
             details: boolean;
             /**
+             * Label Defaults
+             * @default false
+             */
+            label_defaults: boolean;
+            /**
              * Lookup
              * @default false
              */

@@ -5832,6 +5832,11 @@
             "title": "Details",
             "type": "boolean"
           },
+          "label_defaults": {
+            "default": false,
+            "title": "Label Defaults",
+            "type": "boolean"
+          },
           "lookup": {
             "default": false,
             "title": "Lookup",

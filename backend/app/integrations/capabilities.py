@@ -27,6 +27,9 @@ class Capabilities:
     details: bool
     #: Numbers labels with archive serial numbers.
     asn: bool
+    #: Decides how its items are printed (``LabelData.label_defaults``): a line added without
+    #: layout or copies waits for its answer, and the web UI leaves both to the hub.
+    label_defaults: bool = False
 
 
 #: In registry order (the order the web UI lists them).
@@ -34,13 +37,16 @@ CAPABILITIES: Mapping[str, Capabilities] = {
     "snipeit": Capabilities(lookup=True, search=False, details=False, asn=False),
     "grocy": Capabilities(lookup=True, search=False, details=False, asn=False),
     "spoolman": Capabilities(lookup=True, search=True, details=False, asn=False),
-    "kept": Capabilities(lookup=True, search=True, details=True, asn=False),
+    # ``details`` follows the route, not the plugin: KeptPlugin has ``details()`` already, but
+    # ``GET /lookup/{app}/{id}/details`` arrives with P4 Task 8b, which flips this to True.
+    "kept": Capabilities(lookup=True, search=True, details=False, asn=False, label_defaults=True),
     "paperless": Capabilities(lookup=False, search=False, details=False, asn=True),
 }
 
-#: The integrations that decide how their items are printed (``LabelData.label_defaults``): a line
-#: added without layout or copies waits for their answer, the others never have a default.
-LABEL_DEFAULTS_APPS: frozenset[str] = frozenset({"kept"})
+#: The integrations that decide how their items are printed (see ``Capabilities.label_defaults``).
+LABEL_DEFAULTS_APPS: frozenset[str] = frozenset(
+    name for name, c in CAPABILITIES.items() if c.label_defaults
+)
 
 #: The integrations that resolve identifiers (the ``app`` path values of the lookup routes).
 LOOKUP_APPS: tuple[str, ...] = tuple(name for name, c in CAPABILITIES.items() if c.lookup)

@@ -39,11 +39,14 @@ class InfoIntegration(BaseModel):
     configured: bool
     #: The integration lists and searches its items (``GET /api/v1/lookup/{app}``, #242).
     searchable: bool = False
-    #: The four capability flags of ``app.integrations.capabilities`` (ADR 0077).
+    #: The capability flags of ``app.integrations.capabilities`` (ADR 0077).
     lookup: bool = False
     search: bool = False
     details: bool = False
     asn: bool = False
+    #: The hub decides how this integration's items are printed (layout and copies); the web UI
+    #: leaves both to it (``Capabilities.label_defaults``).
+    label_defaults: bool = False
 
 
 class Info(BaseModel):

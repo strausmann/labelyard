@@ -57,7 +57,12 @@ def test_every_lookup_app_has_a_plugin_class_to_check() -> None:
 def test_flags_match_plugin_protocols(name: str) -> None:
     plugin = _PLUGINS[name]()
     assert CAPABILITIES[name].search == isinstance(plugin, SearchablePlugin)
-    assert CAPABILITIES[name].details == isinstance(plugin, DetailsPlugin)
+    # ``details`` is what the API serves, not what the plugin could do: the route arrives with
+    # P4 Task 8b, which adds "kept" here and flips its flag in the table.
+    served_details: set[str] = set()
+    assert CAPABILITIES[name].details == (
+        isinstance(plugin, DetailsPlugin) and name in served_details
+    )
     assert CAPABILITIES[name].lookup is True
 
 
@@ -86,9 +91,16 @@ def test_rule_sources_are_lookup_apps() -> None:
     assert set(RULE_SOURCES) <= set(LOOKUP_APPS), "RULE_SOURCES names a non-lookup app"
 
 
+def test_label_defaults_apps_come_from_the_table() -> None:
+    from app.integrations.capabilities import LABEL_DEFAULTS_APPS
+
+    assert {n for n, c in CAPABILITIES.items() if c.label_defaults} == LABEL_DEFAULTS_APPS
+    assert {"kept"} == LABEL_DEFAULTS_APPS
+
+
 def test_paperless_is_asn_only() -> None:
     assert CAPABILITIES["paperless"] == Capabilities(
-        lookup=False, search=False, details=False, asn=True
+        lookup=False, search=False, details=False, asn=True, label_defaults=False
     )
     assert "paperless" not in LOOKUP_APPS
 

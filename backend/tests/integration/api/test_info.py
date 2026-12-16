@@ -204,6 +204,15 @@ async def test_info_integrations_follow_is_configured(
     }
 
 
+async def test_info_flags_reflect_what_the_api_serves(api_client_with_seed) -> None:
+    """``details`` is false for every app until ``GET /lookup/{app}/{id}/details`` exists (P4 8b
+    flips it for Kept); ``label_defaults`` is true exactly for the apps with hub-side defaults."""
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    by_name = {i["name"]: i for i in body["integrations"]}
+    assert not any(i["details"] for i in by_name.values())
+    assert {n for n, i in by_name.items() if i["label_defaults"]} == {"kept"}
+
+
 async def test_info_integrations_leak_no_url_or_key(
     api_client_with_seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -218,7 +227,17 @@ async def test_info_integrations_leak_no_url_or_key(
     assert {i["name"]: i["configured"] for i in resp.json()["integrations"]}["snipeit"] is True
     assert url not in resp.text and "snipe-it.example" not in resp.text and key not in resp.text
     assert all(
-        set(i) == {"name", "configured", "searchable", "lookup", "search", "details", "asn"}
+        set(i)
+        == {
+            "name",
+            "configured",
+            "searchable",
+            "lookup",
+            "search",
+            "details",
+            "asn",
+            "label_defaults",
+        }
         for i in resp.json()["integrations"]
     )
 
