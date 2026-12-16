@@ -1949,8 +1949,8 @@ msgid "bottom of the print first"
 msgstr "Unterkante des Drucks zuerst"
 
 #: src/features/lookup/LabelSources.tsx
-#~ msgid "Boxes move. The QR code always opens the current place in {appName}."
-#~ msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
+msgid "Boxes move. The QR code always opens the current place in {appName}."
+msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort."
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Brand and model"
@@ -9760,8 +9760,8 @@ msgid "The PDF could not be made."
 msgstr "Das PDF konnte nicht erstellt werden."
 
 #: src/features/lookup/LabelSources.tsx
-#~ msgid "The place is left off on purpose."
-#~ msgstr "Der Ort fehlt mit Absicht."
+msgid "The place is left off on purpose."
+msgstr "Der Ort fehlt mit Absicht."
 
 #: src/features/settings/PrinterForm.tsx
 msgid "The port must be between 1 and 65535."

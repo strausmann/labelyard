@@ -218,6 +218,19 @@ describe("the preview shows where each line comes from (mockup P4-6)", () => {
     expect(within(section).queryByText(/Kept 7KQ/)).toBeNull();
   });
 
+  it("the container note comes from the hub: shown for note place_left_off, not for a place, not for an unknown key", async () => {
+    await open(keptItem("container", { label_defaults: defaults("container", { note: "place_left_off" }) }));
+    const section = await panel();
+    expect(within(section).getByText("The place is left off on purpose.")).toBeVisible();
+    expect(within(section).getByText(/Boxes move\. The QR code always opens the current place in Kept\./)).toBeVisible();
+    cleanup();
+    await open(keptItem("place", { label_defaults: defaults("place", { note: null }) }));
+    expect(within(await panel()).queryByText(/left off on purpose/)).toBeNull();
+    cleanup();
+    await open(keptItem("container", { label_defaults: defaults("container", { note: "made_up_note" }) }));
+    expect(within(await panel()).queryByText(/left off on purpose|made_up_note/)).toBeNull();
+  });
+
   it("the table is not shown when the hub names no sources", async () => {
     await open(keptItem("container", { label_defaults: defaults("container", { sources: [] }) }));
     await screen.findByRole("img", { name: "Label preview" });

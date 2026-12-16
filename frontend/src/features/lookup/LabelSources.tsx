@@ -10,7 +10,7 @@ import type { LabelSource } from "./api";
  * check a label without opening the app. The hub names the parts and gives the values (`extra.label_defaults.sources`);
  * this only gives each a translated name. It holds no rule of what a line contains.
  */
-export function LabelSources({ sources, appName }: { sources: LabelSource[]; appName: string }) {
+export function LabelSources({ sources, note, appName }: { sources: LabelSource[]; note: string | null; appName: string }) {
   const { t } = useLingui();
   const part = (line: string): string => {
     switch (line) {
@@ -58,6 +58,11 @@ export function LabelSources({ sources, appName }: { sources: LabelSource[]; app
           </div>
         ))}
       </dl>
+      {note === "place_left_off" && (
+        <p role="note" className="m-0 rounded-r2 bg-sunken p-3 text-small">
+          <strong>{t`The place is left off on purpose.`}</strong> {t`Boxes move. The QR code always opens the current place in ${appName}.`}
+        </p>
+      )}
       <p role="note" className="m-0 rounded-r2 bg-sunken p-3 text-small">
         <strong>{t`${appName} is read-only.`}</strong> {t`The hub reads ${appName}'s data and prints the label. It changes nothing in ${appName}.`}
       </p>

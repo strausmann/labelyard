@@ -397,7 +397,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
         {pagePrinter && selected && !blocked && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
 
-        {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} appName={appName} />}
+        {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
       </div>
     </div>
   );

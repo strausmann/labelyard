@@ -50,6 +50,8 @@ export interface LabelDefaults {
   kind: LabelKind | null;
   /** Where each part of the label comes from, with what it holds for this item (the hub's answer, rendered as is). */
   sources: LabelSource[];
+  /** A key for a remark the hub wants shown with the sources (`place_left_off`); unknown keys are not shown. */
+  note: string | null;
 }
 
 export interface LabelSource {
@@ -81,7 +83,7 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
         return r && typeof r.line === "string" && typeof r.source === "string" ? [{ line: r.line, source: r.source, value: typeof r.value === "string" ? r.value : null }] : [];
       })
     : [];
-  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources };
+  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null };
 }
 
 /** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
