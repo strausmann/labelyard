@@ -53,7 +53,7 @@ class LastCall(BaseModel):
 
 class WebhookStatus(BaseModel):
     enabled: bool
-    url: str | None
+    url: str
     secret_set: bool
     secret_state: SecretState
     fingerprint: str | None
@@ -176,11 +176,11 @@ async def _secret_changed_at(session: AsyncSession) -> int | None:
 async def _status(request: Request, session: AsyncSession) -> WebhookStatus:
     service = _secrets(request)
     store = request.app.state.settings_store
-    public_url = str(store.get("general.public_url") or "").rstrip("/")
+    public_url = str(store.get("general.public_url")).rstrip("/")
     state = service.secret_state()
     return WebhookStatus(
         enabled=service.enabled(),
-        url=f"{public_url}{WEBHOOK_PATH}" if public_url else None,
+        url=f"{public_url}{WEBHOOK_PATH}",
         secret_set=state != "not_set",
         secret_state=state,
         fingerprint=service.fingerprint(),

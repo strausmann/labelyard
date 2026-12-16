@@ -121,7 +121,7 @@ Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids"
 | 200 | `outcome: test` | a valid test delivery; nothing printed or parked |
 | 400 | `delivery_id_invalid` | |
 | 401 | `invalid_signature` | one text for every cause |
-| 409 | `kept_delivery_incomplete` | a resumed delivery found a unit left reserved by a crash and could claim nothing: a label of this print may be missing; print it again from Kept; the label may in fact have printed (a timeout), so check the printer first |
+| 409 | `kept_delivery_incomplete` | a resumed delivery found a unit left reserved by a crash and could claim nothing, **or** a run failed after one of its units took effect (a copy accepted, the park unit committed, a finalise that raised): a label of this print may be missing; **Try again** in Kept prints only the missing units; the label may in fact have printed (a timeout), so check the printer first. The call log records the ids of the units that ran |
 | 409 | `kept_rules_changed` | an open delivery that already did part of its work meets changed rules; print the label again from Kept |
 | 409 | `inbox_full` | a decision parks and the inbox is full; the whole delivery is refused |
 | 413 | `body_too_large` | |
@@ -129,7 +129,7 @@ Success: `202 {"outcome": "printed" | "parked" | "mixed" | "skipped", "item_ids"
 | 422 | `kept_label_invalid`, `kept_copies_too_many` | |
 | 422 | `web_address_required` | a print now on a roll or tape printer with a QR layout while no Kept web address is set (section 8.3) |
 | 429 | `rate_limit_exceeded` | more than 120 accepted deliveries per minute for the hub (B3), with `Retry-After` |
-| 500 | `kept_label_failed` | a storage error while remembering the delivery; nothing printed; Kept may retry |
+| 500 | `kept_label_failed` | a storage error before any unit took effect (also in the duplicate lookup); nothing printed or parked; Kept may retry |
 | 503 | `kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable` | |
 
 Texts are fixed per code (ADR 0068); no answer repeats the body, a header, the secret or a printer name. Content errors answer with an **error status**, not `202`-with-failed-job as the Grocy route does: Grocy shows its URL to its user on an error, Kept shows only the status next to "The printer didn't take the label", which is exactly what a person needs to see.

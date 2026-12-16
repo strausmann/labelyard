@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -22,6 +22,8 @@ from tests.integration.api.inbox_support import Hub, running_hub
 
 pytestmark = pytest.mark.asyncio
 
+NOW = datetime.now(UTC).replace(microsecond=0)
+"""Recorded calls are dated relative to now: the call log purges calls older than its retention."""
 URL = "/api/v1/integrations/kept/label-webhook"
 SECRET = "k" * 20 + "s3cret-test-value-" + "z" * 6
 SECOND_SECRET = "n" * 20 + "other-test-value-" + "y" * 7
@@ -126,16 +128,12 @@ async def test_delete_secret_switches_off_and_delete_previous_ends_overlap(hub: 
     assert status["enabled"] is False
 
 
-async def test_url_is_null_without_a_public_url(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_url_is_always_the_public_url_plus_the_webhook_path(hub: Hub) -> None:
+    """``general.public_url`` is required, so the address is never absent."""
     admin = await _admin(hub)
     url = (await hub.client.get(URL, headers=admin)).json()["url"]
-    assert url is not None and url.endswith("/api/v1/webhook/kept/label")
-    store = hub.app.state.settings_store
-    real_get = store.get
-    monkeypatch.setattr(
-        store, "get", lambda key: "" if key == "general.public_url" else real_get(key)
-    )
-    assert (await hub.client.get(URL, headers=admin)).json()["url"] is None
+    public = str(hub.app.state.settings_store.get("general.public_url")).rstrip("/")
+    assert url == f"{public}/api/v1/webhook/kept/label"
 
 
 async def test_admin_scope_required_for_every_route(hub: Hub) -> None:
@@ -171,7 +169,7 @@ async def test_last_call_has_no_payload_fields(hub: Hub) -> None:
                 http_status=401,
                 outcome="rejected",
                 reason="bad_secret",
-                received_at=datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+                received_at=NOW - timedelta(days=2),
                 source_ip="192.0.2.7",
                 payload={"secret": "never-shown"},
             )
@@ -182,7 +180,7 @@ async def test_last_call_has_no_payload_fields(hub: Hub) -> None:
                 http_status=200,
                 outcome="parked",
                 reason=None,
-                received_at=datetime(2026, 12, 2, 8, 0, tzinfo=UTC),
+                received_at=NOW - timedelta(days=1),
                 source_ip="192.0.2.8",
                 payload={"title": "never-shown"},
             )
@@ -192,7 +190,7 @@ async def test_last_call_has_no_payload_fields(hub: Hub) -> None:
     last = (await hub.client.get(URL, headers=admin)).json()["last_call"]
     assert set(last) == {"received_at", "outcome", "reason"}
     assert last["outcome"] == "parked"
-    assert last["received_at"].startswith("2026-12-02")
+    assert last["received_at"].startswith((NOW - timedelta(days=1)).date().isoformat())
     assert "never-shown" not in json.dumps(last) and "192.0.2" not in json.dumps(last)
 
 

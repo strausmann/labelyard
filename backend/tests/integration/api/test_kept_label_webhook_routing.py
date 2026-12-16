@@ -257,6 +257,66 @@ async def test_thing_to_a_roll_place_to_a_tape_container_to_a_sheet(_tape_backen
     assert label["qr_payload"] == f"{WEB}/l/K7D2QX"
 
 
+def _plain(value: Any) -> Any:
+    return list(value) if isinstance(value, (list, tuple)) else value
+
+
+async def test_place_and_container_labels_equal_the_shared_builder(_tape_backend) -> None:
+    """Parity beyond the thing: the stored place (tape) and container (sheet) labels are the ones
+    the lookup builds, line for line, with the QR under the web address (ADR 0088)."""
+    from app.integrations.kept.label import build_kept_label, kept_lines
+
+    rules = [
+        ([cond("kind", "is", "place")], outcome(print_now("tape-1"))),
+        ([cond("kind", "is", "container")], outcome(print_now("page-1", sheet_type=SHEET_TYPE))),
+    ]
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, rules)
+        place = await rig.send(
+            body("place", code="P2D2QX", name="Shelf 2"), t=now_t(), delivery="d-place"
+        )
+        box = await rig.send(
+            body("container", code="C2D2QX", name="Storage box", details={"brand": "Acme"}),
+            t=now_t(),
+            delivery="d-box",
+        )
+        assert place.status_code == 202 and box.status_code == 202
+        by_id = {str(j.id): j for j in await jobs()}
+    # the path of the fixture is Home / Garage / Shelf 2: the location goes, the places stay
+    want_place = build_kept_label(
+        "place",
+        kept_lines(
+            "place",
+            name="Shelf 2",
+            brand="ExampleBrand",
+            model="X200",
+            place_path=["Garage", "Shelf 2"],
+            code="P2D2QX",
+        ),
+        qr_payload=f"{WEB}/l/P2D2QX",
+    ).model_dump(exclude_none=True)
+    want_box = build_kept_label(
+        "container",
+        kept_lines(
+            "container",
+            name="Storage box",
+            brand="Acme",
+            model=None,
+            place_path=[],
+            code="C2D2QX",
+        ),
+        qr_payload=f"{WEB}/l/C2D2QX",
+    ).model_dump(exclude_none=True)
+    got_place = label_of(by_id[place.json()["job_ids"][0]])
+    got_box = label_of(by_id[box.json()["job_ids"][0]])
+    for got, want in ((got_place, want_place), (got_box, want_box)):
+        for field in ("title", "primary_id", "secondary", "qr_payload"):
+            # a stored job reads lists where the builder holds tuples
+            assert _plain(got.get(field)) == _plain(want.get(field)), field
+    assert got_place["qr_payload"] == f"{WEB}/l/P2D2QX"
+    assert "Garage" in str(got_place) and "Home" not in str(got_place)
+
+
 async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> None:
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(None)  # no stored default: the preset parks everything
@@ -760,7 +820,7 @@ async def test_replay_after_a_partial_accept_under_a_new_delivery_id_prints_only
         await set_rules(INBOX, COPIES5)
         fail_accept(monkeypatch, 3)
         failed = await rig.send(raw, t=t, delivery="d-1")
-        assert (failed.status_code, code_of(failed)) == (500, "kept_label_failed")
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         assert len(await jobs()) == 2  # copies 1 and 2 were accepted
         replay = await rig.send(raw, t=t, delivery="d-replay")
     assert replay.status_code == 202, replay.text
@@ -777,7 +837,7 @@ async def test_replay_after_a_mixed_failure_under_a_new_delivery_id_runs_only_th
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(raw, t=t, delivery="d-1")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         assert len(await items()) == 1 and await jobs() == []  # the park unit is final
         replay = await rig.send(raw, t=t, delivery="d-replay")
     assert replay.status_code == 202, replay.text
@@ -793,7 +853,7 @@ async def test_a_new_signed_message_with_the_same_delivery_id_resumes_the_same_d
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-try")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         again = await rig.send(body(name="Cordless drill 2"), t=now_t(), delivery="d-try")
     assert again.status_code == 202, again.text
     assert again.json()["outcome"] == "mixed"
@@ -871,6 +931,38 @@ async def test_retry_after_a_503_is_processed_afresh(_tape_backend) -> None:
     assert len(await jobs()) == 1
 
 
+async def test_no_enabled_default_printer_answers_the_kept_503_with_the_one_reason(
+    _tape_backend,
+) -> None:
+    """No default tape printer and an unknown one record the same reason."""
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, [([], outcome(print_now(None)))])
+        for slug in ("tape-1", "ql-1"):
+            await set_printer_enabled(slug, False)
+        resp = await rig.send(body(), t=now_t(), delivery="d-nodef")
+    assert (resp.status_code, code_of(resp)) == (503, "kept_label_printer_unavailable")
+    assert [c.reason for c in await calls()] == ["kept_label_printer_unavailable"]
+
+
+async def test_a_storage_error_in_the_duplicate_lookup_answers_the_fixed_500(
+    _tape_backend, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    raw, t = body(), now_t()
+
+    async def broken(*_a: Any, **_kw: Any) -> Any:
+        raise OperationalError("SELECT secret-sql", {"k": "v"}, Exception("disk full"))
+
+    monkeypatch.setattr(once, "peek_duplicate", broken)
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX)
+        resp = await rig.send(raw, t=t, delivery="d-peek")
+    assert (resp.status_code, code_of(resp)) == (500, "kept_label_failed")
+    assert [c.reason for c in await calls()] == ["storage_failed"]
+    assert digest_of(raw, t) not in caplog.text and "secret-sql" not in caplog.text
+
+
 async def set_printer_enabled(slug: str, enabled: bool) -> None:
     from app.models.printer import Printer
 
@@ -903,8 +995,12 @@ async def test_failure_on_the_third_of_five_copies_retries_only_copies_three_to_
         await set_rules(INBOX, COPIES5)
         fail_accept(monkeypatch, 3)
         failed = await rig.send(body(copies=5), t=now_t(), delivery="d-five")
-        assert failed.status_code == 500
+        # copies 1 and 2 are queued: "Print" again would repeat them, so it is not a plain 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         first_two = {str(j.id) for j in await jobs()}
+        (logged,) = await calls()
+        assert logged.reason == "delivery_incomplete"
+        assert set(logged.job_ids) == first_two and len(first_two) == 2
         retry = await rig.send(body(copies=5, name="Drill"), t=now_t(), delivery="d-five")
     assert retry.status_code == 202, retry.text
     assert len(await jobs()) == 5
@@ -918,7 +1014,11 @@ async def test_finalize_unit_raising_after_the_accept_keeps_the_unit_reserved(
         await set_rules(INBOX, COPIES5)
         crash_finalize(monkeypatch, 1, RuntimeError("the database went away"))
         failed = await rig.send(body(), t=now_t(), delivery="d-fin")
-        assert failed.status_code == 500
+        # the job exists and prints: the answer must not invite a second print
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
+        (logged,) = await calls()
+        assert logged.reason == "delivery_incomplete"
+        assert set(logged.job_ids) == {str(j.id) for j in await jobs()} and len(logged.job_ids) == 1
         rows = [r for r in await kept_rows() if r.scope_key.startswith(once.UNIT_PREFIX)]
         assert [r.job_ids for r in rows] == [None]  # still reserved
         retry = await rig.send(body(name="Cordless drill 2"), t=now_t(), delivery="d-fin")
@@ -958,7 +1058,7 @@ async def test_resumed_delivery_that_claims_a_unit_answers_202_with_the_combined
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-res")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         item_ids = [str(i.id) for i in await items()]
         retry = await rig.send(body(name="Cordless drill 2"), t=now_t(), delivery="d-res")
     assert retry.status_code == 202
@@ -1010,7 +1110,7 @@ async def test_a_payload_change_that_moves_the_matched_rule_under_the_same_versi
         await set_rules(outcome_default_roll(), rules)
         fail_accept(monkeypatch, 2)
         failed = await rig.send(body(copies=3), t=now_t(), delivery="d-move")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         # the same delivery, the same target, but the tags changed: another rule (the default
         # prints on the roll) now matches; the version did not change
         moved = await rig.send(body(copies=3, details={"tags": []}), t=now_t(), delivery="d-move")
@@ -1078,7 +1178,7 @@ async def refused_repeat_scenarios(rig: KeptRig, monkeypatch: pytest.MonkeyPatch
     await set_rules(INBOX, COPIES5)
     fail_accept(monkeypatch, 2)
     failed = await rig.send(body(copies=3), t=now_t(), delivery="d-A")
-    assert failed.status_code == 500
+    assert failed.status_code == 409
     assert len(await jobs()) == 1
 
 
@@ -1369,7 +1469,10 @@ async def test_a_rules_change_between_try_and_retry_answers_409_and_reprints_not
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-rules")
-        assert failed.status_code == 500  # park final, print released
+        assert (failed.status_code, code_of(failed)) == (
+            409,
+            "kept_delivery_incomplete",
+        )  # park final, print released
         await bump_version()  # the admin edits the rules
         retry = await rig.send(body(name="Drill"), t=now_t(), delivery="d-rules")
         again = await rig.send(body(name="Drill 3"), t=now_t(), delivery="d-rules")
@@ -1386,7 +1489,7 @@ async def test_a_new_print_in_kept_after_a_rules_change_starts_a_new_delivery(
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
-        assert (await rig.send(body(), t=now_t(), delivery="d-old")).status_code == 500
+        assert (await rig.send(body(), t=now_t(), delivery="d-old")).status_code == 409
         await bump_version()
         fresh = await rig.send(body(), t=now_t(), delivery="d-new")
     assert fresh.status_code == 202, fresh.text
@@ -1420,7 +1523,7 @@ async def test_a_default_printer_change_between_tries_counts_as_a_fingerprint_di
         await set_rules({"target": "print_now", "layout": L3})  # no printer: the default one
         fail_accept(monkeypatch, 2)
         failed = await rig.send(body(copies=2), t=now_t(), delivery="d-default")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         await set_printer_enabled(await default_printer_slug(), False)
         retry = await rig.send(body(copies=2, name="Drill"), t=now_t(), delivery="d-default")
     assert (retry.status_code, code_of(retry)) == (409, "kept_rules_changed")
@@ -1434,7 +1537,7 @@ async def test_a_partial_pre_accept_failure_then_a_rules_edit_answers_409_and_re
         await set_rules(INBOX, COPIES5)
         fail_accept(monkeypatch, 3)
         failed = await rig.send(body(copies=5), t=now_t(), delivery="d-partial")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         rows = [r for r in await kept_rows() if r.scope_key.startswith(once.UNIT_PREFIX)]
         assert len(rows) == 2 and all(r.job_ids is not None for r in rows)  # every row is final
         await bump_version()
@@ -1451,7 +1554,7 @@ async def test_the_first_rule_edit_while_a_delivery_is_open_changes_the_version_
         await set_rules(None, MIXED)  # rules, but no default row: never edited, version 0
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-v0")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         state = next(r for r in await kept_rows() if r.scope_key.startswith(once.STATE_PREFIX))
         assert state.request_hash.startswith("v=0;")
         async with _factory()() as s:  # the first edit writes the default row with version 1
@@ -1516,7 +1619,7 @@ async def test_mixed_delivery_with_a_refused_print_unit_retries_only_the_print_u
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-mixed-retry")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         park_row = next(
             r for r in await kept_rows() if r.scope_key.endswith(":park") and r.job_ids is not None
         )
@@ -1547,7 +1650,7 @@ async def test_a_peek_does_not_consider_a_partial_delivery_a_duplicate(
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(INBOX, COPIES5)
         fail_accept(monkeypatch, 2)
-        assert (await rig.send(raw, t=t, delivery="d-p")).status_code == 500
+        assert (await rig.send(raw, t=t, delivery="d-p")).status_code == 409
         async with _factory()() as s:
             assert await once.peek_duplicate(s, delivery_id="d-x", digest=digest_of(raw, t)) is None
         replay = await rig.send(raw, t=t, delivery="d-other")
@@ -1704,7 +1807,7 @@ async def test_the_inbox_event_is_published_when_the_park_unit_committed_but_the
         await set_rules(INBOX, MIXED)
         fail_accept(monkeypatch, 1)
         failed = await rig.send(body(), t=now_t(), delivery="d-event")
-        assert failed.status_code == 500
+        assert (failed.status_code, code_of(failed)) == (409, "kept_delivery_incomplete")
         (line,) = await items()
     assert [(e["reason"], e["item_ids"]) for e in published] == [("added", [line.id])]
 

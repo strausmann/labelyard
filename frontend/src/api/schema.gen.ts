@@ -9596,7 +9596,7 @@ export interface components {
              */
             secret_state: "not_set" | "ok" | "undecryptable";
             /** Url */
-            url: string | null;
+            url: string;
         };
         /**
          * _PreviewRequest
@@ -17317,7 +17317,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept. */
+            /** @description ``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept. ``kept_delivery_incomplete`` also answers a failure after part of the label was printed or parked (Kept's Try again prints only what is missing; the label may already be printing, so check the printer first). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17354,7 +17354,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``kept_label_failed``: the delivery could not be recorded; send it again. */
+            /** @description ``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept. */
             500: {
                 headers: {
                     [name: string]: unknown;

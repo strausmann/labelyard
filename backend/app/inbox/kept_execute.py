@@ -114,6 +114,19 @@ class _Run:
     claimed: int = 0
     parked_event: tuple[list[UUID], Literal["added", "updated"], int] | None = None
     results: dict[str, tuple[list[UUID], list[UUID]]] = field(default_factory=dict)
+    accepted_jobs: list[UUID] = field(default_factory=list)
+    """Jobs accepted by this run whose unit row is not final yet (a finalise that failed)."""
+
+    def took_effect(self) -> bool:
+        """Did any unit of this delivery already do its work (this run or an earlier one)?"""
+        return bool(self.results) or bool(self.accepted_jobs)
+
+    def ids(self) -> tuple[list[UUID], list[UUID]]:
+        """The inbox lines and jobs this delivery created so far, for the call log."""
+        items = [i for ids, _ in self.results.values() for i in ids]
+        jobs = [j for _, ids in self.results.values() for j in ids]
+        jobs += [j for j in self.accepted_jobs if j not in jobs]
+        return items, jobs
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -134,6 +147,19 @@ def _refuse(
     if headers:
         error.headers = headers
     return error
+
+
+def _incomplete(request: Request, run: _Run) -> HTTPException:
+    """``409 kept_delivery_incomplete``; the call log lists what this delivery already did."""
+    items, jobs = run.ids()
+    record_call(request, inbox_item_ids=items, job_ids=jobs)
+    return _refuse(
+        request,
+        status.HTTP_409_CONFLICT,
+        "kept_delivery_incomplete",
+        _INCOMPLETE,
+        "delivery_incomplete",
+    )
 
 
 def _locks(request: Request) -> once.DeliveryLocks:
@@ -227,7 +253,7 @@ async def _prepared(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             KEPT_TEXTS.printer_code,
             KEPT_TEXTS.printer_text,
-            "printer_unavailable",
+            "kept_label_printer_unavailable",
         ) from None
     await session.commit()  # no read transaction stays open behind the writes
 
@@ -596,6 +622,7 @@ async def _run_units(
                 await _release(session, d0, name, run)  # the accept never returned
                 raise
             # From here the unit is never released: the job exists, a retry must skip it.
+            run.accepted_jobs.append(job_id)
             await once.finalize_unit(session, d0=d0, unit=name, item_ids=[], job_ids=[job_id])
             run.results[name] = ([], [job_id])
         if not incomplete:
@@ -611,6 +638,9 @@ async def _run_units(
     except Exception as exc:
         await _abort(session, exc, d0=d0, delivery_id=delivery_id)
         await _announce(request, session, run)  # a committed park unit is in the inbox already
+        if run.took_effect():
+            # Part of the label is out: "Print" again would repeat it, Kept's "Try again" resumes.
+            raise _incomplete(request, run) from None
         if isinstance(exc, InboxFullError):
             raise _refuse(
                 request,
@@ -628,13 +658,7 @@ async def _run_units(
         ) from None
     if incomplete or not done:
         await _announce(request, session, run)
-        raise _refuse(
-            request,
-            status.HTTP_409_CONFLICT,
-            "kept_delivery_incomplete",
-            _INCOMPLETE,
-            "delivery_incomplete",
-        )
+        raise _incomplete(request, run)
     await _announce(request, session, run)
     item_ids = [i for name in expected.units() for i in run.results.get(name, ([], []))[0]]
     job_ids = [j for name in expected.units() for j in run.results.get(name, ([], []))[1]]

@@ -16047,15 +16047,8 @@
             "type": "string"
           },
           "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
+            "title": "Url",
+            "type": "string"
           }
         },
         "required": [
@@ -28157,7 +28150,7 @@
             "description": "``invalid_signature``: one text for every cause."
           },
           "409": {
-            "description": "``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept."
+            "description": "``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the label again from Kept. ``kept_delivery_incomplete`` also answers a failure after part of the label was printed or parked (Kept's Try again prints only what is missing; the label may already be printing, so check the printer first)."
           },
           "413": {
             "description": "``body_too_large``: the body is larger than 64 KiB."
@@ -28179,7 +28172,7 @@
             "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
           },
           "500": {
-            "description": "``kept_label_failed``: the delivery could not be recorded; send it again."
+            "description": "``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept."
           },
           "503": {
             "description": "``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``."

@@ -156,7 +156,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     409: {
         "description": (
             "``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the "
-            "label again from Kept."
+            "label again from Kept. ``kept_delivery_incomplete`` also answers a failure after "
+            "part of the label was printed or parked (Kept's Try again prints only what is "
+            "missing; the label may already be printing, so check the printer first)."
         )
     },
     413: {"description": "``body_too_large``: the body is larger than 64 KiB."},
@@ -171,7 +173,10 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "description": "``rate_limit_exceeded``: over 120 deliveries a minute, with Retry-After."
     },
     500: {
-        "description": "``kept_label_failed``: the delivery could not be recorded; send it again."
+        "description": (
+            "``kept_label_failed``: a storage error before any label was printed or parked, so "
+            "nothing happened; Print again in Kept."
+        )
     },
     503: {
         "description": (
@@ -203,7 +208,18 @@ async def kept_label_webhook(
 ) -> KeptLabelAccepted:
     """Spec 6.1 steps 6 to 11."""
     delivery_id = _delivery_id_of(request)
-    duplicate = await once.peek_duplicate(session, delivery_id=delivery_id, digest=delivery.digest)
+    try:
+        duplicate = await once.peek_duplicate(
+            session, delivery_id=delivery_id, digest=delivery.digest
+        )
+    except Exception as exc:
+        log_failure(logger, "a Kept delivery could not be looked up", exc=exc)
+        record_call(request, outcome="rejected", reason="storage_failed")
+        raise kept_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "kept_label_failed",
+            "The delivery could not be recorded.",
+        ) from None
     if duplicate is not None:
         record_call(
             request,
