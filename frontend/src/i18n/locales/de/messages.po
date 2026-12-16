@@ -5869,8 +5869,8 @@ msgid "Not confirmed — the label counter does not answer; a test print checks 
 msgstr "Nicht bestätigt – der Etikettenzähler antwortet nicht; ein Testdruck prüft es erneut"
 
 #: src/features/settings/webhooklog/words.ts
-msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
-msgstr "Nicht jeder Teil dieses Etiketts ließ sich verarbeiten, und ein Teil kann schon gedruckt sein. Sieh zuerst am Drucker nach, dann nimm in Kept „Try again“."
+msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
+msgstr "Nicht jeder Teil dieses Etiketts ließ sich verarbeiten, und ein Teil kann schon gedruckt sein. Sieh zuerst am Drucker nach. „Try again“ in Kept schickt das Etikett als neuen Druck noch einmal: Setz die Kopien auf das, was fehlt."
 
 #: src/features/lookup/ItemView.tsx
 msgid "Not found"

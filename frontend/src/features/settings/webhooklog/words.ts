@@ -66,7 +66,7 @@ export function useLogWords() {
       case "rules_changed_partial":
         return t`The rules changed while this label was being handled, so only a part of it was done. Send it again from Kept.`;
       case "delivery_incomplete":
-        return t`Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept.`;
+        return t`Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing.`;
       case "copies_too_many":
         return t`The label asks for more than 10 copies, so nothing was done.`;
       case "admission_busy":

@@ -178,7 +178,7 @@ waits. Waiting outside holds neither a connection nor a lock."""
 ADMISSION_WAIT_S = 1.5
 """The longest a delivery waits for a place. The answer budget is 5 s (spec 6.1) and Kept gives up
 after 10 s; a later answer would show Kept an error for a label that printed anyway, and a new
-Print would then print it twice. Past this the delivery answers 429 with nothing stored. The
+Try again would then print it twice. Past this the delivery answers 429 with nothing stored. The
 rest of the budget is for the admitted delivery's own work, which took up to about 2.5 s for the
 last of 30 deliveries sent at once (measured)."""
 
@@ -693,7 +693,8 @@ async def _run_units(
         await _abort(session, exc, d0=d0, delivery_id=delivery_id)
         await _announce(request, session, run)  # a committed park unit is in the inbox already
         if run.took_effect():
-            # Part of the label is out: "Print" again would repeat it, Kept's "Try again" resumes.
+            # Part of the label is out: the answer says so, so the person checks the printer
+            # instead of reading a plain failure. A repeat with the same delivery id resumes.
             raise _incomplete(request, run) from None
         if isinstance(exc, InboxFullError):
             raise _refuse(

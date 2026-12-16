@@ -5869,8 +5869,8 @@ msgid "Not confirmed — the label counter does not answer; a test print checks 
 msgstr "Not confirmed — the label counter does not answer; a test print checks again"
 
 #: src/features/settings/webhooklog/words.ts
-msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
-msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first, then use Try again in Kept."
+msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
+msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
 
 #: src/features/lookup/ItemView.tsx
 msgid "Not found"

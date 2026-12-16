@@ -588,3 +588,12 @@ async def kept_rig(
             if enabled:
                 await store_secrets.set_enabled(s, True)
         yield KeptRig(page, secret, ql_id)
+
+
+@pytest.fixture
+def frozen_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cap limiter reads a clock that does not move: no refill, so an emptied bucket stays
+    empty and token counts are exact (a refilling clock hides a missing refund)."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("app.services.rate_limiter.time", SimpleNamespace(monotonic=lambda: 1000.0))

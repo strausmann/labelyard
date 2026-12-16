@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Iterator
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,7 +22,7 @@ from app.integrations.kept import once
 from app.models.inbox import InboxItem
 from app.models.job import Job
 
-from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, gate_preflight
+from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, frozen_cap, gate_preflight
 from tests.integration.api.test_kept_label_webhook_routing import (
     CARRIER,
     COPIES5,
@@ -52,7 +51,7 @@ from tests.integration.api.test_kept_label_webhook_routing import (
 
 pytestmark = pytest.mark.asyncio
 
-__all__ = ["_page_polls_at_once", "_tape_backend"]
+__all__ = ["_page_polls_at_once", "_tape_backend", "frozen_cap"]
 
 _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -69,12 +68,6 @@ def _fresh_cap() -> Iterator[None]:
     CARRIER.clear()  # signed times stay within minutes of now however many tests ran before
     yield
     kept_execute.cap_limiter.clear()
-
-
-@pytest.fixture
-def frozen_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The limiter reads a clock that does not move: no refill, exact token counts."""
-    monkeypatch.setattr("app.services.rate_limiter.time", SimpleNamespace(monotonic=lambda: 1000.0))
 
 
 async def all_jobs_done() -> bool:
@@ -121,12 +114,13 @@ async def test_30_concurrent_print_now_deliveries_are_all_accepted_with_distinct
     names = [f"Concurrent item {i:02d}" for i in range(30)]
 
     async def kept_print(rig: Any, i: int, name: str) -> Any:
-        """One Print in Kept: a 429 (too many at once) is tried again, as Kept does."""
-        for _attempt in range(10):
+        """One Print in Kept, and a person pressing Try again after a 429 (too many at once):
+        Kept never retries by itself, and every press is a new print with a new delivery id."""
+        for attempt in range(10):
             answer = await rig.send(
                 body(code=code_n(i), name=name, copies=2, target_id=f"conc-{i}"),
                 t=now_t(),
-                delivery=f"conc-{i}",
+                delivery=f"conc-{i}-{attempt}",
             )
             if answer.status_code != 429:
                 return answer
@@ -163,6 +157,9 @@ async def test_30_concurrent_print_now_deliveries_are_all_accepted_with_distinct
         )
         slowest_ms = rows_[0][0]
         assert slowest_ms < 5000, slowest_ms  # the answer budget, whoever had to wait
+        # every refusal on the way was the admission bound, so a rise in refusals stays visible
+        refused = [c for c in await calls() if c.http_status == 429]
+        assert {c.reason for c in refused} <= {"admission_busy"}, [c.reason for c in refused]
     assert "Could not record a webhook call" not in caplog.text
 
 

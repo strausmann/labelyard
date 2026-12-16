@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterator
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,7 +20,7 @@ from app.api import webhook_call_log
 from app.inbox import kept_execute
 from app.models.webhook_call import WebhookCall
 
-from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, kept_rig
+from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, frozen_cap, kept_rig
 from tests.helpers.kept_sender import sign
 from tests.integration.api.test_kept_label_webhook_routing import (
     CARRIER,
@@ -42,7 +41,7 @@ from tests.integration.api.test_sheet_types_api import _insert_key
 
 pytestmark = pytest.mark.asyncio
 
-__all__ = ["_page_polls_at_once", "_tape_backend"]
+__all__ = ["_page_polls_at_once", "_tape_backend", "frozen_cap"]
 
 SECRET_C = "CanarySecretZq80-" + "k" * 24
 DELIVERY_C = "CanaryDeliveryZq81"
@@ -63,12 +62,6 @@ def _fresh_cap() -> Iterator[None]:
     CARRIER.clear()  # signed times stay within minutes of now however many tests ran before
     yield
     kept_execute.cap_limiter.clear()
-
-
-@pytest.fixture
-def frozen_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The limiter reads a clock that does not move: an emptied bucket stays empty."""
-    monkeypatch.setattr("app.services.rate_limiter.time", SimpleNamespace(monotonic=lambda: 1000.0))
 
 
 def canary_body(*, code: str = "K7D2QX", **over: Any) -> bytes:

@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -37,6 +37,7 @@ from tests.helpers.kept_rig import (
     KeptRig,
     _page_polls_at_once,
     _tape_backend,
+    frozen_cap,
     kept_rig,
 )
 from tests.helpers.kept_sender import delivery_body
@@ -44,7 +45,7 @@ from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
 
-__all__ = ["_page_polls_at_once", "_tape_backend"]
+__all__ = ["_page_polls_at_once", "_tape_backend", "frozen_cap"]
 
 WEB = "https://kept.example.invalid"
 WEB_SETTING = {"integrations.kept.web_url": WEB}
@@ -54,6 +55,15 @@ L1 = {"kind": "content_type", "content_type": "qr_one_line"}
 SHEET_TYPE = "acme-t1"
 INBOX = {"target": "inbox", "layout": L3}
 CARRIER: set[int] = set()  # the signed times handed out: every body gets its own ``t`` and digest
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cap() -> Iterator[None]:
+    """Every test starts with a full cap bucket (the limiter is a module singleton, and with a
+    frozen clock nothing refills what an earlier test took)."""
+    kept_execute.cap_limiter.clear()
+    yield
+    kept_execute.cap_limiter.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -1256,7 +1266,7 @@ async def test_a_genuine_repeat_refused_by_prepare_then_a_captured_copy_prints_n
 
 
 async def test_a_genuine_repeat_refused_by_the_cap_records_its_alias(
-    _tape_backend, monkeypatch: pytest.MonkeyPatch
+    _tape_backend, frozen_cap, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     s1, t1 = body(copies=3, name="Cordless drill 2"), now_t()
     async with rig_with_web(_tape_backend) as rig:
@@ -1308,7 +1318,7 @@ async def test_a_genuine_repeat_refused_as_incomplete_records_its_alias(
 
 
 async def test_every_answer_for_an_existing_delivery_refunds_the_token_when_no_unit_was_claimed(
-    _tape_backend, monkeypatch: pytest.MonkeyPatch
+    _tape_backend, frozen_cap, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with rig_with_web(_tape_backend) as rig:
         await refused_repeat_scenarios(rig, monkeypatch)
@@ -1317,7 +1327,7 @@ async def test_every_answer_for_an_existing_delivery_refunds_the_token_when_no_u
         refused = await rig.send(body(copies=3, name="x"), t=now_t(), delivery="d-A")
         assert refused.status_code == 503
         duplicate_ready = tokens_left()
-    assert duplicate_ready >= before - 0.01  # the refused answer gave its token back
+    assert duplicate_ready == before  # the refused answer gave its token back
 
 
 async def test_a_replay_of_a_completed_delivery_under_a_new_id_does_not_alias_the_unsigned_id(
@@ -1335,7 +1345,7 @@ async def test_a_replay_of_a_completed_delivery_under_a_new_id_does_not_alias_th
 
 
 async def test_peek_answers_a_duplicate_for_a_known_digest_whatever_the_delivery_id(
-    _tape_backend, monkeypatch: pytest.MonkeyPatch
+    _tape_backend, frozen_cap, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw, t = body(), now_t()
     async with rig_with_web(_tape_backend) as rig:
@@ -1357,7 +1367,7 @@ async def test_peek_answers_a_duplicate_for_a_known_digest_whatever_the_delivery
             assert replay.status_code == 200 and replay.json()["outcome"] == "duplicate"
         assert writes["n"] == 0
         assert len(await kept_rows()) == rows_before
-    assert tokens_left() >= tokens - 0.01
+    assert tokens_left() == tokens  # a duplicate takes none
 
 
 async def test_peek_does_not_answer_for_an_unknown_digest(_tape_backend) -> None:
@@ -1505,7 +1515,7 @@ async def test_a_run_that_claims_copies_4_and_5_but_leaves_a_reserved_copy_3_ans
 
 
 async def test_resumed_delivery_finding_a_reserved_unit_and_claiming_nothing_answers_409_incomplete(
-    _tape_backend, monkeypatch: pytest.MonkeyPatch
+    _tape_backend, frozen_cap, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(INBOX, COPIES5)
@@ -1517,7 +1527,7 @@ async def test_resumed_delivery_finding_a_reserved_unit_and_claiming_nothing_ans
         after = tokens_left()
     assert (retry.status_code, code_of(retry)) == (409, "kept_delivery_incomplete")
     assert (await calls())[-1].reason == "delivery_incomplete"
-    assert after >= before - 0.01  # no unit was claimed: the token came back
+    assert after == before  # no unit was claimed: the token came back
 
 
 async def test_a_rules_change_between_try_and_retry_answers_409_and_reprints_nothing(

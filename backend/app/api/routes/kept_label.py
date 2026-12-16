@@ -157,8 +157,10 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "description": (
             "``kept_delivery_incomplete``, ``kept_rules_changed`` or ``inbox_full``: print the "
             "label again from Kept. ``kept_delivery_incomplete`` also answers a failure after "
-            "part of the label was printed or parked (Kept's Try again prints only what is "
-            "missing; the label may already be printing, so check the printer first)."
+            "part of the label was printed or parked: the label may already be printing, so "
+            "check the printer first. Kept's Try again sends the label again as a new print "
+            "(set the copies to what is missing); only a repeat with the same Idempotency-Key "
+            "is recognised and prints nothing twice."
         )
     },
     413: {"description": "``body_too_large``: the body is larger than 64 KiB."},

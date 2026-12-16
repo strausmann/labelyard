@@ -38,7 +38,8 @@ describe("the log words of the Kept webhook", () => {
       seen.add(sentence);
     }
     expect(englishPartial).toMatch(/rules changed/);
-    expect(english.delivery_incomplete).toMatch(/Check the printer first/);
+    expect(english.delivery_incomplete).toMatch(/Check the printer first.*as a new print/);
+    expect(english.delivery_incomplete).not.toMatch(/only what is missing/);
     expect(de.reason("timestamp_stale")).toBe("Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen.");
   });
 
