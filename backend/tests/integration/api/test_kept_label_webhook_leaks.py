@@ -50,6 +50,8 @@ NAME_C = "CanaryNameZq82"
 PATH_C = "CanaryPathZq83"
 SERIAL_C = "CanarySerialZq84"
 PARAM_C = "CanaryParamZq85"
+ROTATED_C = "CanaryRotatedZq87-" + "r" * 24
+SHORT_C = "CanaryShortZq88"
 FORGED_C = "CanaryForgedSecretZq86-" + "f" * 16
 HUB_URL = "/api/v1/integrations/kept/label-webhook"
 CALLS_URL = "/api/v1/admin/webhook-calls"
@@ -58,8 +60,10 @@ CALLS_URL = "/api/v1/admin/webhook-calls"
 @pytest.fixture(autouse=True)
 def _fresh_cap() -> Iterator[None]:
     kept_execute.cap_limiter.clear()
+    saved = CARRIER["label"]
     CARRIER["label"] = 0
     yield
+    CARRIER["label"] = saved
     kept_execute.cap_limiter.clear()
 
 
@@ -108,7 +112,7 @@ async def test_canaries_never_appear_outside_the_declared_projection(
             signatures.append(sign(raw, secret or SECRET_C, t=stamp))
         resp = await rig.send(raw, t=stamp, secret=secret, **kw)
         statuses.append(resp.status_code)
-        seen.append(resp.text + json.dumps(dict(resp.headers)))
+        seen.append(resp.text + json.dumps(resp.headers.multi_items()))
         return resp
 
     async with kept_rig(_tape_backend, secret=SECRET_C, settings=WEB_SETTING) as rig:
@@ -141,6 +145,13 @@ async def test_canaries_never_appear_outside_the_declared_projection(
 
         assert statuses == [200, 202, 415, 413, 400, 401, 422, 409, 503, 429]
 
+        rotated = await rig.client.put(
+            f"{HUB_URL}/secret", json={"secret": ROTATED_C}, headers=admin
+        )
+        assert rotated.status_code == 200, rotated.text
+        short = await rig.client.put(f"{HUB_URL}/secret", json={"secret": SHORT_C}, headers=admin)
+        assert short.status_code == 422 and short.json()["detail"]["error_code"] == "secret_invalid"
+        seen.extend([rotated.text + str(rotated.headers.multi_items()), short.text])
         for url in (HUB_URL, "/api/v1/settings", "/api/v1/settings/export"):
             resp = await rig.client.get(url, headers=admin)
             assert resp.status_code == 200, (url, resp.text)
@@ -148,7 +159,7 @@ async def test_canaries_never_appear_outside_the_declared_projection(
         listed_resp = await rig.client.get(CALLS_URL, headers=admin)
         assert listed_resp.status_code == 200, listed_resp.text
         call_log_views = [listed_resp.text]  # the call log's own views may show name and path
-        listed = (await rig.client.get(CALLS_URL, headers=admin)).json()
+        listed = listed_resp.json()
         details = []
         for entry in listed["items"] if isinstance(listed, dict) else listed:
             one = await rig.client.get(f"{CALLS_URL}/{entry['id']}", headers=admin)
@@ -160,7 +171,17 @@ async def test_canaries_never_appear_outside_the_declared_projection(
     assert len(rows) == len(statuses)  # the scan is not vacuous: every call was recorded
     assert details
     outside = "\n".join(seen) + caplog.text
-    secret_like = [SECRET_C, FORGED_C, DELIVERY_C, SERIAL_C, PARAM_C, NAME_C, PATH_C]
+    secret_like = [
+        SECRET_C,
+        ROTATED_C,
+        SHORT_C,
+        FORGED_C,
+        DELIVERY_C,
+        SERIAL_C,
+        PARAM_C,
+        NAME_C,
+        PATH_C,
+    ]
     secret_like += [s.split("v1=")[1] for s in signatures] + signatures
     for canary in secret_like:
         assert canary not in outside, canary
@@ -176,7 +197,9 @@ async def test_canaries_never_appear_outside_the_declared_projection(
     accepted = next(r for r in rows if r.http_status == 202)
     assert isinstance(accepted.payload, dict)
     assert NAME_C in accepted.payload["name"] and PATH_C in json.dumps(accepted.payload["path"])
-    assert accepted.dropped_fields >= 1  # params and the undeclared details were dropped, counted
+    assert accepted.dropped_fields >= 2  # params and details.serial: dropped, counted
+    assert accepted.payload["params"] == {}  # the values are gone, the key stays
+    assert SERIAL_C not in json.dumps(accepted.payload)
 
 
 async def test_call_log_row_has_no_signature_or_secret_header(_tape_backend) -> None:
@@ -221,10 +244,13 @@ async def test_authenticated_kept_rows_have_their_own_cap(
     monkeypatch.setattr(webhook_call_log, "MAX_UNKEYED_ROWS", 3)
     async with kept_rig(_tape_backend, secret=SECRET_C, settings=WEB_SETTING) as rig:
         for i in range(8):
-            resp = await rig.send(canary_body(test=True), delivery=f"keyed-{i}", t=now_t())
+            resp = await rig.send(
+                body(name=f"Keyed {i}", test=True), delivery=f"keyed-{i}", t=now_t()
+            )
             assert resp.status_code == 200
         keyed = [c for c in await calls() if c.authenticated]
-        assert len(keyed) == 5  # the newest five of eight
+        assert len(keyed) == 5
+        assert [c.payload["name"] for c in keyed] == [f"Keyed {i}" for i in range(3, 8)]  # newest
         for i in range(10):  # an anonymous flood beyond its own cap
             assert (
                 await rig.send(canary_body(), signature="garbage", delivery=f"x{i}")

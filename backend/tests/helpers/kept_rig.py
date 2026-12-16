@@ -158,6 +158,19 @@ class Hub:
         return release
 
 
+def gate_preflight(backend: MockPrinterBackend) -> asyncio.Event:
+    """Make ``backend``'s status query wait until the returned event is set (a silent printer)."""
+    release = asyncio.Event()
+    original = backend.preflight_check
+
+    async def gated() -> Any:
+        await release.wait()
+        return await original()
+
+    backend.preflight_check = gated  # type: ignore[method-assign]
+    return release
+
+
 @pytest.fixture
 async def hub(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
     import app.db.engine as eng
