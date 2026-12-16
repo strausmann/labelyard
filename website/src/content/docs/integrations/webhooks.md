@@ -3,7 +3,7 @@ title: Webhooks
 description: Let Spoolman and Grocy print a label when something changes, with a shared webhook key.
 ---
 
-Two endpoints accept events and print a label in response. A third one takes [Grocy's own labels](#grocys-label-printer) and lets the [print rules](/using/print-inbox/#rules-decide-what-happens-to-a-label) decide what happens to them. Every call to these endpoints is written to the [webhook log](#the-webhook-log).
+Two endpoints accept events and print a label in response. A third one takes [Grocy's own labels](#grocys-label-printer) and a fourth takes [Kept's labels](#kepts-label-webhook); both let the [print rules](/using/print-inbox/#rules-decide-what-happens-to-a-label) decide what happens to them. Every call to these endpoints is written to the [webhook log](#the-webhook-log).
 
 The first two, `/webhook/spoolman` and `/webhook/grocy`, work as before 1.9.0: they always print at once, on the first enabled tape printer, and the rules do not apply to them.
 
@@ -71,9 +71,21 @@ A printer failure after the answer (offline, no tape) sets the job to failed wit
 
 A label that a rule parks never reaches the printer, so the printer, its tape and its sheet type are not checked until someone prints the inbox.
 
+## Kept's label webhook
+
+`POST /api/v1/webhook/kept/label` takes the labels Kept sends when someone presses Print. It uses neither the webhook key nor an API key: Kept signs every request with a secret you set under **Settings > Integrations > Kept > Label webhook**, and the signature is the only authentication. The setup, the rules and the answers Kept shows are on the [Kept page](/integrations/kept/#receive-labels-from-kept).
+
+| Header | Meaning |
+|---|---|
+| `Kept-Signature` | `t=<unix seconds>,v1=<HMAC-SHA256 of "<t>.<body>">`, computed over the raw body; at most five minutes old |
+| `Kept-Delivery` | The delivery id, 1 to 128 printable ASCII characters; a repeat of the same print carries the same id |
+| `Kept-Event`, `Kept-Test` | Informational. A delivery is a test only when the signed body says `"test": true` |
+
+What happens to the label comes from the print rules and the default of the Kept tab. Answers: `202` (`outcome`: `printed`, `parked`, `mixed` or `skipped`, with `item_ids` and `job_ids`), `200` (`outcome`: `test` or `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (one answer for every cause; the log has the reason), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (over 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (over 120 accepted deliveries a minute), `500 kept_label_failed` and `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable`). The endpoint is public until the 1.9.0 release audit.
+
 ## The webhook log
 
-**Settings > Webhook log** (admins only) lists every call the hub got on `POST /api/v1/webhook/grocy/label`, `/webhook/grocy` and `/webhook/spoolman`, and every `POST /api/v1/inbox/items` made with an API key. Refused calls are in it too: a wrong key, a body that is too large, the wrong media type, a rate limit. A call a browser session makes by clicking is not.
+**Settings > Webhook log** (admins only) lists every call the hub got on `POST /api/v1/webhook/grocy/label`, `/webhook/kept/label`, `/webhook/grocy` and `/webhook/spoolman`, and every `POST /api/v1/inbox/items` made with an API key. Refused calls are in it too: a wrong key, a body that is too large, the wrong media type, a rate limit. A call a browser session makes by clicking is not.
 
 Each record holds when the call came, the route, the address it came from (as the trusted proxy tells the hub), the user agent, which key signed it (its name, never the key), what the hub answered and why, how long it took, which rule decided and which inbox lines and jobs came out of it. The final state of a line or job (printed, removed, expired) is added when it settles, so you can still see what became of a label that is gone. Filter by integration, outcome or time.
 
@@ -91,10 +103,10 @@ A refused `POST /api/v1/inbox/items` that carries only a session cookie, an `Aut
 
 The list follows the hub live: when a line or a job changes, the page reloads the log by itself.
 
-**Replay this call.** When a Grocy label was refused because its printer or sheet type was not available, fix the printer, then use **Replay this call**: the stored content runs through the rules as they are now, as if Grocy had sent it again, and a rule that says print now prints. The result is a new record that points back to the old one. It runs with your admin rights; the old key is never sent again. A call can be replayed again until a replay has gone through, and only if its content was stored whole. A call made with a key that is limited to some printers cannot be replayed.
+**Replay this call.** When a Grocy label was refused because its printer or sheet type was not available, fix the printer, then use **Replay this call**: the stored content runs through the rules as they are now, as if Grocy had sent it again, and a rule that says print now prints. The result is a new record that points back to the old one. It runs with your admin rights; the old key is never sent again. A call can be replayed again until a replay has gone through, and only if its content was stored whole. A call made with a key that is limited to some printers cannot be replayed. A Kept call cannot be replayed either (`replay_not_allowed`): press Print in Kept again.
 
 The same records are in the API: `GET /api/v1/admin/webhook-calls`, `GET /api/v1/admin/webhook-calls/{id}` and `POST /api/v1/admin/webhook-calls/{id}/replay`, all with an `admin` key.
 
 ## Behind a proxy with SSO
 
-The apps that send webhooks cannot sign in to an SSO proxy. Route `/api/v1/webhook/` around it: the Traefik example has a separate router for the path, and the Pangolin example a second resource with authentication bypassed (see [reverse proxy](/install/reverse-proxy/)). The webhook key still protects the endpoints.
+The apps that send webhooks cannot sign in to an SSO proxy. Route `/api/v1/webhook/` around it: the Traefik example has a separate router for the path, and the Pangolin example a second resource with authentication bypassed (see [reverse proxy](/install/reverse-proxy/)). The webhook key still protects the endpoints. Kept's route has no key: its signature is its authentication, so the path `/api/v1/webhook/kept/label` must bypass SSO as well.

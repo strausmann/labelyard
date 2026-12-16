@@ -61,6 +61,77 @@ Labelyard never marks a label as printed in Kept, so Kept still offers the item 
 
 A Labelyard API key allows 60 requests per minute by default, and one print call is one request. A bulk run of Kept labels from a script stays under that limit or uses a key with a higher one (see [API keys](/admin/api-keys/)).
 
+## Receive labels from Kept
+
+Kept can send a label to Labelyard whenever someone presses **Print** on a thing, a box or a place. Labelyard checks the signature, applies your [print rules](/using/print-inbox/#rules-decide-what-happens-to-a-label) and either prints the label or parks it in the print inbox. This needs no API key and no Kept connection in Labelyard. Labelyard still never writes to Kept.
+
+:::caution[The endpoint is public]
+The endpoint is public until the 1.9.0 release audit. It is protected by its signature alone, so keep the webhook switched off until you want to use it.
+:::
+
+### Set it up
+
+1. In Labelyard, open **Settings > Integrations > Kept** and the **Label webhook** tab. Copy the **Address**; it is your public URL plus `/api/v1/webhook/kept/label`, for example `https://labelyard.example.invalid/api/v1/webhook/kept/label`. If the tab asks for the public URL first, set it under **Settings > General**.
+2. Press **Generate and set secret**. Labelyard makes the secret in your browser and shows it once; it is stored sealed and can never be shown again. Copy it, and tick **I copied the secret** before you close the dialog.
+3. Switch the webhook **On**. It cannot be switched on without a secret. Leave **Otherwise** at its default for the first run: labels no rule picks wait in the print inbox.
+4. In Kept, open **Location settings > Label webhook > Set up a webhook**. Paste the address and the secret. Leave **Header name** empty: Labelyard ignores that header and checks the signature only, so the secret never travels over the network. Kept signs every request on its own.
+5. If Labelyard runs on your home network or tailnet and Kept refuses the address as private, switch on **Admin > Sign-up > Allow private addresses** in Kept. That switch is instance-wide and covers every outbound address of that Kept, so read its warning first.
+6. Press **Test webhook** in Kept. It must answer `200`. The tab shows the call under **Last test**, and the [webhook log](/integrations/webhooks/#the-webhook-log) has a `kept/label` record with the outcome `test`. A test prints nothing and parks nothing.
+7. Press **Print** on a real container in Kept, with one copy. It answers `202`, and the label waits in the print inbox.
+
+Both servers need the right time. Labelyard refuses a signature that is more than five minutes off.
+
+### What Kept sends
+
+Kept sends one request for each label, signed with `Kept-Signature`. The QR code of the label always comes from the **Public web address** of Kept that you set under **Settings > Integrations > Kept**: Labelyard never reads the `label_url` in the delivery, so a sender cannot choose what a printed code opens.
+
+- **With the web address**, every label has its QR code.
+- **Without it**, a label on a roll or tape printer with a QR layout is refused with `422 web_address_required`. A label on a sheet type without a QR code prints as text. A label that waits in the inbox keeps no code until it prints; Labelyard builds the code then, from the address as it is at that moment.
+- **Copies** are the number chosen in Kept. A rule cannot change them. More than 10 copies are refused (`422 kept_copies_too_many`).
+- The lines come from the same rules as the labels you print from Labelyard (see [The labels](#the-labels)), except that the delivery carries only the name, brand, model and place path; the label prints from those alone and Labelyard asks Kept for nothing.
+
+### Rules and the default
+
+Under **Rules for Kept** you decide where each kind of label goes. A rule can look at the `kind` (thing, container, place), the `type`, the `place_kind`, the `location`, the `tags`, the `copies` and the `params` Kept sent. **Otherwise** is what happens to a label no rule picks; in a new setup that is the print inbox.
+
+Three rules that cover the usual case:
+
+| Rule | Decision |
+|---|---|
+| `kind` is `thing` | Print now on the QL roll printer |
+| `kind` is `place` and `place_kind` is not `shelf` | Print now on the P-touch tape printer |
+| `kind` is `container` | Print in the inbox, so several boxes fill one sheet; or print now on a page printer with its sheet type |
+
+**Test rules** under **Settings > Print rules** has a Kept sample for each kind and shows **the label this decision would print**. It prints and parks nothing. The tester also takes the last test delivery from the webhook log.
+
+### Answers Kept shows
+
+Kept shows only the status next to "The printer didn't take the label". The reason is in the [webhook log](/integrations/webhooks/#the-webhook-log) under **Settings**.
+
+| Status | Meaning |
+|---|---|
+| `200` | A test, or a repeat of a delivery Labelyard already accepted. Nothing is done again |
+| `202` | Accepted: printed, parked, mixed or skipped |
+| `401` | `invalid_signature`: one answer for every cause. The log says which: secret not set, signature missing or malformed, secret wrong, clocks too far apart |
+| `409` | `kept_delivery_incomplete`, `kept_rules_changed` or `inbox_full`; see below |
+| `413`, `415`, `422` | The body is too large (over 64 KiB), is not JSON, or does not fit (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`) |
+| `429` | More than 120 accepted deliveries a minute, with `Retry-After` |
+| `500` | `kept_label_failed`: Labelyard could not store the delivery, nothing printed; press Print again |
+| `503` | `kept_label_disabled` (the switch is off), `kept_label_printer_unavailable` or `kept_label_sheet_type_unavailable` (a rule names a printer that is unknown or off, or a sheet type that is not usable) |
+
+- **One print is accepted once.** If Kept sends the same print again, for example because you replay the same `Idempotency-Key` in Kept's print API, Labelyard answers `200` and prints nothing a second time. The repeat counts only for the same location and target.
+- **`kept_delivery_incomplete`** means a label of this print may be missing. After a Kept timeout or a crash, **Try again** can keep answering it **although the label did print**. Check the printer's output before you print again. A new **Print** in Kept starts a new delivery.
+- **`kept_rules_changed`**: you changed the rules while a delivery was half done. Press Print in Kept again.
+- A failed Kept **sheet** job cannot be retried from the **Jobs** page: print the label again from Kept. A failed tape or roll job retries as usual.
+
+### Change or rotate the secret
+
+Press **Rotate secret**. Labelyard makes a new secret and shows it once. The old secret keeps working for **60 minutes**, so change it in Kept, press **Test webhook** there, then press **Remove previous now**. **Remove secret** switches the webhook off, and the previous secret stops working too. The fingerprint next to the switch is not the secret; it only tells you that a rotation happened.
+
+### Behind a proxy with SSO
+
+Kept cannot sign in to an SSO proxy. Route the path `/api/v1/webhook/kept/label` around the SSO: with Pangolin, a second resource with authentication bypassed; with Traefik, a router of its own (see [reverse proxy](/install/reverse-proxy/)). The signature is the authentication, so nothing else protects that path.
+
 ## Printing from Kept through the API
 
 Kept can also call Labelyard's API and print its labels there; this is the other way round and needs no plugin.
