@@ -44,6 +44,7 @@ export const WEBHOOK_STATUS: Schemas["WebhookStatus"] = {
   secret_set: false,
   secret_state: "not_set",
   fingerprint: null,
+  secret_changed_at: null,
   previous_valid_until: null,
   last_call: null,
 };
@@ -71,10 +72,11 @@ export function fakeWebhook(seed: Partial<Status> = {}) {
       state.secret_set = true;
       state.secret_state = "ok";
       state.fingerprint = rotated ? "b81f06ac" : "9e4b27d1";
+      state.secret_changed_at = Math.floor(Date.now() / 1000);
       return { fingerprint: state.fingerprint, previous_valid_until: state.previous_valid_until };
     },
     [`DELETE ${base}/secret`]: () => {
-      Object.assign(state, { secret_set: false, secret_state: "not_set", fingerprint: null, previous_valid_until: null, enabled: false });
+      Object.assign(state, { secret_set: false, secret_state: "not_set", fingerprint: null, secret_changed_at: null, previous_valid_until: null, enabled: false });
       return null;
     },
     [`DELETE ${base}/secret/previous`]: () => {

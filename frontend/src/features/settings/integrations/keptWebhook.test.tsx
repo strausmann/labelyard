@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
 import { INTEGRATION_TABS, firstTab } from "./tabs";
-import { useKeptWebhook, useSetKeptWebhookSecret } from "./keptWebhook";
+import { pollInterval, useKeptWebhook, useSetKeptWebhookSecret, type KeptWebhook } from "./keptWebhook";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 15_000 });
@@ -83,6 +83,16 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
     act(() => result.current.clear());
     expect(result.current.error).toBeNull();
     expect(result.current.result).toBeNull();
+  });
+
+  it("the state is re-read every minute only while a previous secret still works", () => {
+    const now = Date.UTC(2026, 11, 15, 15, 0, 0);
+    const at = (offsetS: number | null): KeptWebhook => ({ ...STATUS, secret_state: "ok", previous_valid_until: offsetS === null ? null : now / 1000 + offsetS });
+    expect(pollInterval(at(600), now)).toBe(60_000);
+    expect(pollInterval(at(-5), now)).toBe(false);
+    expect(pollInterval(at(0), now)).toBe(false);
+    expect(pollInterval(at(null), now)).toBe(false);
+    expect(pollInterval(undefined, now)).toBe(false);
   });
 
   it("kept lists the tabs connection and webhook and opens on connection", () => {

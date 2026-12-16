@@ -14,16 +14,26 @@ const TAB = "/settings/integrations/kept/webhook";
 const BASE = "/api/v1/integrations/kept/label-webhook";
 const keyHeader = () => ({ "X-Label-Hub-Key": mainKey() });
 
-/** Takes the screens named by `KEPT_WEBHOOK_SHOTS` (a directory): 1280 and 390 wide, light and dark. Off by default. */
-async function shoot(page: Page, name: string): Promise<void> {
+type Size = readonly [number, number];
+const BOTH: readonly Size[] = [
+  [1280, 900],
+  [390, 800],
+];
+
+/**
+ * Takes the screens named by `KEPT_WEBHOOK_SHOTS` (a directory) at each size, light and dark. Off by default. The colour
+ * transitions (150 ms) are given time to settle before every shot, so a dark shot never shows light buttons half way.
+ */
+async function shoot(page: Page, name: string, sizes: readonly Size[] = BOTH): Promise<void> {
   const dir = process.env.KEPT_WEBHOOK_SHOTS;
   if (!dir) return;
   const original = page.viewportSize()!;
-  for (const [width, height] of [[1280, 900], [390, 800]] as const) {
+  for (const [width, height] of sizes) {
     for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${dir}/${name}-${width}-${scheme}.png`, fullPage: false });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${dir}/${name}-${width}x${height}-${scheme}.png`, fullPage: false });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });
@@ -45,6 +55,18 @@ async function setSecret(page: Page): Promise<string> {
   await expect(shown).toBeVisible();
   const secret = (await shown.textContent())!;
   expect(secret).toMatch(/^[0-9a-f]{64}$/);
+  // The groups of the secret stay inside their box at desktop width: nothing is cut off at the right border.
+  const fits = await shown.evaluate((box) => {
+    const outer = box.getBoundingClientRect();
+    return {
+      noScroll: box.scrollWidth <= box.clientWidth,
+      groupsInside: [...box.children].every((child) => {
+        const r = child.getBoundingClientRect();
+        return r.left >= outer.left && r.right <= outer.right;
+      }),
+    };
+  });
+  expect(fits).toEqual({ noScroll: true, groupsInside: true });
   await shoot(page, "dialog-generate");
   await dialog.getByRole("checkbox", { name: "I copied the secret" }).check();
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -109,7 +131,7 @@ test.describe("Kept label webhook tab (#489)", () => {
     expect(await dialog.getByTestId("kept-secret").textContent()).not.toBe(first);
     await expect(dialog.getByText(/The previous secret works until/)).toBeVisible();
     await dialog.getByRole("button", { name: "Close without copying" }).click();
-    const previous = page.getByRole("status", { name: "Previous secret" });
+    const previous = page.getByRole("group", { name: "Previous secret" });
     await expect(previous).toContainText("min left");
     await shoot(page, "tab-rotated");
     await previous.getByRole("button", { name: "Remove previous now" }).click();
@@ -134,8 +156,31 @@ test.describe("Kept label webhook tab (#489)", () => {
     // Scrolled to the end of the dialog, the buttons are still in sight.
     await dialog.getByRole("button", { name: "Close without copying" }).scrollIntoViewIfNeeded();
     expect(await inside(done)).toBe(true);
-    await shoot(page, "dialog-390x500");
+    await shoot(page, "dialog-keyboard", [[390, 500]]);
     await dialog.getByRole("button", { name: "Close without copying" }).click();
     await expect(dialog).toHaveCount(0);
+  });
+
+  test("the German page and dialog", async ({ signedInPage: page, browser, request }) => {
+    const set = await request.put(`${MAIN.url}${BASE}/secret`, { headers: keyHeader(), data: { secret: "c".repeat(64) } });
+    expect(set.ok(), await set.text()).toBe(true);
+    const context = await browser.newContext({ baseURL: MAIN.url, locale: "de-DE", storageState: await page.context().storageState(), viewport: { width: 1280, height: 900 } });
+    try {
+      // The language is a choice kept in the browser (`lph.lang`), not read from the locale.
+      await context.addInitScript(() => localStorage.setItem("lph.lang", "de"));
+      const german = await context.newPage();
+      await german.goto(TAB);
+      await expect(german.getByRole("region", { name: "Kept-Labels empfangen" })).toBeVisible();
+      await expect(german.getByText(/Geändert /)).toBeVisible();
+      await shoot(german, "tab-german");
+      await german.getByRole("button", { name: "Geheimnis erneuern" }).click();
+      const ask = german.getByRole("alertdialog", { name: "Geheimnis erneuern?" });
+      await expect(ask).toBeVisible();
+      await ask.getByRole("button", { name: "Erneuern und neues Geheimnis anzeigen" }).click();
+      await expect(german.getByRole("dialog", { name: "Neues Geheimnis für den Kept-Webhook" }).getByTestId("kept-secret")).toBeVisible();
+      await shoot(german, "dialog-german");
+    } finally {
+      await context.close();
+    }
   });
 });

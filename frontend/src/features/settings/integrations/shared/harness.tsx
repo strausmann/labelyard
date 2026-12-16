@@ -14,7 +14,7 @@ export async function renderShared(ui: ReactNode, language: "en" | "de" = "en") 
   await initI18n(language);
   const root = createRootRoute({ component: () => <>{ui}</> });
   const page = (path: string) => createRoute({ getParentRoute: () => root, path, component: () => null });
-  const router = createRouter({ routeTree: root.addChildren([page("/"), page("/settings/rules"), page("/settings/webhook-log")]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const router = createRouter({ routeTree: root.addChildren([page("/"), page("/settings/rules"), page("/settings/webhook-log"), page("/settings/rules/$integration/$rule")]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const utils = render(
     <QueryClientProvider client={client}>

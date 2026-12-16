@@ -6,6 +6,7 @@ import { useSheetTypes } from "../../archive/api";
 import { useContentTypeLabel } from "../../lookup/apps";
 import type { ContentType } from "../../lookup/cart";
 import { typeLabel } from "../../sheets/typeLabel";
+import { useLogWords } from "../webhooklog/words";
 import { em, type Words } from "./ruleSummary";
 
 /** The enum choice as a person says it ("stock_entry" is "stock entry"); unknown values are shown as they are. */
@@ -106,25 +107,14 @@ export function useRuleWords(): Words {
   };
 }
 
-/** The recorded call as a person says it: when, which route, what became of it. */
+const RULE_OUTCOMES = new Set(["parked", "printed", "skipped", "duplicate", "rejected", "accepted"]);
+
+/**
+ * The recorded call's outcome as a person says it. One mapping serves the call log and this one (`useLogWords`); this view
+ * keeps to the outcomes the rules pages know and leaves any other word as the hub wrote it.
+ */
 export function useOutcomeName(): (outcome: string | null) => string {
   const { t } = useLingui();
-  return (outcome) => {
-    switch (outcome) {
-      case "parked":
-        return t`Parked`;
-      case "printed":
-        return t`Printed`;
-      case "skipped":
-        return t`Skipped`;
-      case "duplicate":
-        return t`Duplicate`;
-      case "rejected":
-        return t`Rejected`;
-      case "accepted":
-        return t`Accepted`;
-      default:
-        return outcome ?? t`Unknown`;
-    }
-  };
+  const { outcome: word } = useLogWords();
+  return (outcome) => (outcome !== null && RULE_OUTCOMES.has(outcome) ? word(outcome) : (outcome ?? t`Unknown`));
 }

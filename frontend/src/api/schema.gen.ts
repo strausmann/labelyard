@@ -9586,6 +9586,8 @@ export interface components {
             last_call: components["schemas"]["LastCall"] | null;
             /** Previous Valid Until */
             previous_valid_until: number | null;
+            /** Secret Changed At */
+            secret_changed_at?: number | null;
             /** Secret Set */
             secret_set: boolean;
             /**

@@ -69,6 +69,24 @@ async def test_put_secret_answers_fingerprint_only(
     assert status["secret_state"] == "ok"
 
 
+async def test_status_tells_when_the_secret_was_changed(hub: Hub) -> None:
+    admin = await _admin(hub)
+    before = (await hub.client.get(URL, headers=admin)).json()
+    assert before["secret_changed_at"] is None
+    await _put_secret(hub, admin)
+    first = (await hub.client.get(URL, headers=admin)).json()["secret_changed_at"]
+    assert isinstance(first, int)
+    assert abs(first - datetime.now(UTC).timestamp()) < 30
+    await _put_secret(hub, admin, SECOND_SECRET)
+    second = (await hub.client.get(URL, headers=admin)).json()["secret_changed_at"]
+    assert second >= first
+    # Enabling the webhook touches another row: the change time is the secret's own.
+    await hub.client.put(URL, json={"enabled": True}, headers=admin)
+    assert (await hub.client.get(URL, headers=admin)).json()["secret_changed_at"] == second
+    await hub.client.delete(f"{URL}/secret", headers=admin)
+    assert (await hub.client.get(URL, headers=admin)).json()["secret_changed_at"] is None
+
+
 async def test_a_refused_secret_does_not_echo_it(hub: Hub) -> None:
     admin = await _admin(hub)
     bad = "short secret with spaces"

@@ -28,8 +28,10 @@ from app.integrations.kept.webhook_secret import (
     KeptSecretError,
     KeptWebhookSecrets,
 )
+from app.models.app_setting import AppSetting
 from app.models.webhook_call import WebhookCall
 from app.settings_store import SecretState
+from app.settings_store.registry import KEPT_WEBHOOK_SECRET_KEY
 
 router = APIRouter(prefix="/api/v1/integrations/kept/label-webhook", tags=["integrations"])
 
@@ -55,6 +57,7 @@ class WebhookStatus(BaseModel):
     secret_set: bool
     secret_state: SecretState
     fingerprint: str | None
+    secret_changed_at: int | None = None
     previous_valid_until: int | None
     last_call: LastCall | None
 
@@ -159,6 +162,17 @@ async def _last_call(session: AsyncSession) -> LastCall | None:
     return LastCall(received_at=received.isoformat(), outcome=row.outcome, reason=row.reason)
 
 
+async def _secret_changed_at(session: AsyncSession) -> int | None:
+    """When the current secret was written (Unix seconds): its settings row's ``updated_at``."""
+    row = await session.get(AppSetting, KEPT_WEBHOOK_SECRET_KEY)
+    if row is None:
+        return None
+    changed = row.updated_at
+    if changed.tzinfo is None:
+        changed = changed.replace(tzinfo=UTC)
+    return int(changed.timestamp())
+
+
 async def _status(request: Request, session: AsyncSession) -> WebhookStatus:
     service = _secrets(request)
     store = request.app.state.settings_store
@@ -170,6 +184,7 @@ async def _status(request: Request, session: AsyncSession) -> WebhookStatus:
         secret_set=state != "not_set",
         secret_state=state,
         fingerprint=service.fingerprint(),
+        secret_changed_at=await _secret_changed_at(session) if state != "not_set" else None,
         previous_valid_until=service.previous_valid_until(),
         last_call=await _last_call(session),
     )

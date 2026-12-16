@@ -99,10 +99,32 @@ describe("the Kept Label webhook tab, the page", () => {
     }
   });
 
-  it("an unreadable stored secret is said so and offers a new one", async () => {
-    await open({ status: { secret_set: true, secret_state: "undecryptable", fingerprint: null } });
-    expect(screen.getByText(/stored secret cannot be opened/)).toBeVisible();
+  it("an unreadable stored secret is said so, offers a new one and cannot be switched on", async () => {
+    await open({ status: { secret_set: true, secret_state: "undecryptable", fingerprint: null, enabled: true } });
+    expect(screen.getAllByText(/stored secret cannot be opened/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Generate and set secret" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Receive Kept labels" })).toBeDisabled();
+    // The state text does not claim that labels are accepted.
+    expect(screen.queryByText(/Labelyard accepts labels from Kept/)).toBeNull();
+  });
+
+  it("the secret block names the fingerprint and when the secret was changed", async () => {
+    const changed = Date.UTC(2026, 11, 14, 18, 20) / 1000;
+    await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "9e4b27d1", secret_changed_at: changed } });
+    const connect = screen.getByRole("region", { name: "Connect Kept" });
+    expect(within(connect).getByText(/Fingerprint/).parentElement).toHaveTextContent(/9e4b27d1 · Changed .*14 Dec 2026/);
+  });
+
+  it("no change time, no Changed text", async () => {
+    await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "9e4b27d1", secret_changed_at: null } });
+    expect(screen.queryByText(/Changed/)).toBeNull();
+  });
+
+  it("the Kept rules panel offers New rule, which opens the editor on a new Kept rule", async () => {
+    await open({ rules: keptSource({ rules: [keptRule()], preset: false }) });
+    const rules = await screen.findByRole("region", { name: "Rules for Kept" });
+    expect(within(rules).getByRole("link", { name: "Edit rules" })).toBeVisible();
+    expect(within(rules).getByRole("link", { name: /New rule/ })).toHaveAttribute("href", "/settings/rules/kept/new");
   });
 
   it("shows the last delivery and the last test from the recorded calls", async () => {
@@ -139,6 +161,9 @@ describe("the Kept Label webhook tab, the page", () => {
     expect(within(rules).getByText(/No rules yet\. Every Kept label waits in the print inbox\./)).toBeVisible();
     expect(within(rules).getAllByRole("listitem")).toHaveLength(3);
     expect(within(rules).queryByRole("button")).toBeNull();
+    // Nothing to edit yet: New rule is the one action.
+    expect(within(rules).queryByRole("link", { name: "Edit rules" })).toBeNull();
+    expect(within(rules).getByRole("link", { name: /New rule/ })).toBeVisible();
   });
 });
 
@@ -209,6 +234,13 @@ describe("the Kept Label webhook tab, the secret", () => {
     expect(data.setData).toHaveBeenCalledWith("text/plain", shown);
     // The tick stays a decision of the person: a failed copy does not set it.
     expect(within(box).getByRole("checkbox", { name: "I copied the secret" })).not.toBeChecked();
+  });
+
+  it("the tick is described by the sentence that says what closing without it costs", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Generate and set secret" }));
+    await secretIn();
+    expect(within(await dialog()).getByRole("checkbox", { name: "I copied the secret" })).toHaveAccessibleDescription(/loses the secret for good/);
   });
 
   it("a copy that worked sets the tick and enables Done", async () => {
@@ -298,18 +330,18 @@ describe("the Kept Label webhook tab, the secret", () => {
   it("the rotated state shows the previous secret countdown and remove previous", async () => {
     const until = Math.floor(Date.now() / 1000) + 29 * 60 + 30;
     const { calls } = await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "b81f06ac", previous_valid_until: until } });
-    const box = screen.getByRole("status", { name: "Previous secret" });
+    const box = screen.getByRole("group", { name: "Previous secret" });
     expect(within(box).getByText("30 min left")).toBeVisible();
     expect(within(box).getByRole("progressbar", { name: "Previous secret: 30 min left" })).toHaveAttribute("aria-valuenow", "30");
     expect(within(box).getByText(/valid until \d\d:\d\d/)).toBeVisible();
     await userEvent.click(within(box).getByRole("button", { name: "Remove previous now" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === `${BASE}/secret/previous`)).toBe(true));
-    await waitFor(() => expect(screen.queryByRole("status", { name: "Previous secret" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Previous secret" })).toBeNull());
   });
 
   it("a previous secret whose hour is over is not shown", async () => {
     await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "b81f06ac", previous_valid_until: Math.floor(Date.now() / 1000) - 5 } });
-    expect(screen.queryByRole("status", { name: "Previous secret" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Previous secret" })).toBeNull();
   });
 
   it("remove secret also switches the webhook off", async () => {
@@ -330,7 +362,7 @@ describe("the Kept Label webhook tab, the secret", () => {
 
 describe("the Kept Label webhook tab, German", () => {
   it("the German strings fit", async () => {
-    await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "9e4b27d1", previous_valid_until: Math.floor(Date.now() / 1000) + 1800 } }, "de");
+    await open({ status: { secret_set: true, secret_state: "ok", fingerprint: "9e4b27d1", secret_changed_at: Date.UTC(2026, 11, 14, 18, 20) / 1000, previous_valid_until: Math.floor(Date.now() / 1000) + 1800 } }, "de");
     const status = screen.getByRole("region", { name: "Kept-Labels empfangen" });
     expect(within(status).getByText("Letzte Lieferung")).toBeVisible();
     expect(within(status).getByText("Letzter Test")).toBeVisible();
@@ -339,7 +371,8 @@ describe("the Kept Label webhook tab, German", () => {
     expect(within(connect).getByRole("button", { name: "Geheimnis erneuern" })).toBeVisible();
     expect(within(connect).getByRole("button", { name: "Geheimnis entfernen" })).toBeVisible();
     expect(within(connect).getByText("Ein Geheimnis ist festgelegt")).toBeVisible();
-    expect(within(connect).getByRole("status", { name: "Vorheriges Geheimnis" })).toBeVisible();
+    expect(within(connect).getByText(/^Fingerabdruck/).parentElement).toHaveTextContent(/9e4b27d1 · Geändert .*14\. Dez/);
+    expect(within(connect).getByRole("group", { name: "Vorheriges Geheimnis" })).toBeVisible();
     expect(within(screen.getByRole("group", { name: "Einstellungen in Kept" })).getByText(/Leer lassen\./)).toBeVisible();
     expect(await screen.findByRole("region", { name: "Sonst" })).toBeVisible();
     expect(await screen.findByText("Wie in Kept gewählt")).toBeVisible();

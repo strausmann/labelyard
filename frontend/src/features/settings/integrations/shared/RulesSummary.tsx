@@ -6,14 +6,14 @@ import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { StatusBadge } from "../../../../shell/StatusBadge";
-import { PANEL, SECONDARY_BUTTON } from "../../../ui";
+import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../../ui";
 import type { LabelPrinter } from "../../grocyLabel";
 import type { IntegrationRules } from "../../rules/api";
 import { Sentence } from "../../rules/parts";
 import { ruleSummary } from "../../rules/ruleSummary";
 import { useRuleWords } from "../../rules/useRuleWords";
 
-/** What the summary says about its integration; the caller words it. */
+/** What the summary says about its integration; the caller words it. `newRule` (Kept) adds the link that opens the editor on a new rule. */
 export interface RulesSummaryTexts {
   title: string;
   /** Shown instead of the list while the integration has no rule; a node may carry examples. */
@@ -21,7 +21,7 @@ export interface RulesSummaryTexts {
 }
 
 /** The rules of one integration, read only and in order; they are edited on the rules page, which opens filtered to it. */
-export function RulesSummary({ source, printers, texts }: { source: IntegrationRules; printers: readonly LabelPrinter[] | null; texts: RulesSummaryTexts }) {
+export function RulesSummary({ source, printers, texts, newRule = false }: { source: IntegrationRules; printers: readonly LabelPrinter[] | null; texts: RulesSummaryTexts; newRule?: boolean }) {
   const { t } = useLingui();
   const words = useRuleWords();
   const count = source.rules.length;
@@ -33,9 +33,21 @@ export function RulesSummary({ source, printers, texts }: { source: IntegrationR
         <h3 id={heading} className="text-section font-bold">
           {texts.title}
         </h3>
-        <Link to="/settings/rules" search={{ integration: source.integration }} className={`${SECONDARY_BUTTON} shrink-0`}>
-          {t`Edit rules`}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {count > 0 || !newRule ? (
+            <Link to="/settings/rules" search={{ integration: source.integration }} className={`${SECONDARY_BUTTON} shrink-0`}>
+              {t`Edit rules`}
+            </Link>
+          ) : null}
+          {newRule ? (
+            <Link to="/settings/rules/$integration/$rule" params={{ integration: source.integration, rule: "new" }} className={`${PRIMARY_BUTTON} shrink-0`}>
+              <span aria-hidden="true" className="mr-1.5">
+                +
+              </span>
+              {t`New rule`}
+            </Link>
+          ) : null}
+        </div>
       </div>
       {count === 0 ? (
         texts.empty

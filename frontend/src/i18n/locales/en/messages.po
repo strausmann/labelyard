@@ -1303,7 +1303,6 @@ msgstr "Accept"
 msgid "Accept all changes ({0})"
 msgstr "Accept all changes ({0})"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Accepted"
 msgstr "Accepted"
@@ -2276,6 +2275,11 @@ msgstr "Certificate check"
 msgid "Change colour"
 msgstr "Change colour"
 
+#. placeholder {0}: dateTimeOf(status.secret_changed_at)
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Changed {0}"
+msgstr "Changed {0}"
+
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Changed fields"
 msgstr "Changed fields"
@@ -3240,7 +3244,6 @@ msgstr "Drying temperature field"
 msgid "Drying time field"
 msgstr "Drying time field"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Duplicate"
 msgstr "Duplicate"
@@ -5285,6 +5288,7 @@ msgstr "New code prefix (optional)"
 msgid "New key"
 msgstr "New key"
 
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "New rule"
 msgstr "New rule"
@@ -6588,7 +6592,6 @@ msgstr "Paper size"
 msgid "Paperless ASN"
 msgstr "Paperless ASN"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Parked"
 msgstr "Parked"
@@ -6959,7 +6962,6 @@ msgstr "printed"
 
 #: src/features/calibration/RunsTable.tsx
 #: src/features/settings/integrations/shared/LastCalls.tsx
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/CellPanel.tsx
 msgid "Printed"
@@ -7525,7 +7527,6 @@ msgstr "Refused by the server."
 msgid "Refused or does not fit"
 msgstr "Refused or does not fit"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Rejected"
 msgstr "Rejected"
@@ -8693,7 +8694,6 @@ msgctxt "sheet cell state"
 msgid "skipped"
 msgstr "skipped"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Skipped"
 msgstr "Skipped"
@@ -10666,6 +10666,10 @@ msgstr "The stored payload is run through the rules as they are now, as if Grocy
 msgid "The stored secret cannot be opened (the key that seals the hub's secrets was changed or lost). Set a new secret."
 msgstr "The stored secret cannot be opened (the key that seals the hub's secrets was changed or lost). Set a new secret."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The stored secret cannot be opened, so Labelyard refuses every call. Set a new secret first."
+msgstr "The stored secret cannot be opened, so Labelyard refuses every call. Set a new secret first."
+
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
 msgstr "the stored SNMP community cannot be read"
@@ -10986,6 +10990,10 @@ msgstr "This is not a valid web address."
 #: src/features/settings/rules/RuleTester.tsx
 msgid "This is not valid JSON. Check the text you pasted."
 msgstr "This is not valid JSON. Check the text you pasted."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "This is taking longer than expected. The hub may still save the secret, but it will not be shown here. If the page then shows a fingerprint, rotate the secret to get one you can copy."
+msgstr "This is taking longer than expected. The hub may still save the secret, but it will not be shown here. If the page then shows a fingerprint, rotate the secret to get one you can copy."
 
 #: src/features/lookup/ItemView.tsx
 msgid "This item cannot be shown"

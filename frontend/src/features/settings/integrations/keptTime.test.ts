@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { clockOf, minutesLeft } from "./keptTime";
+import { clockOf, dateTimeOf, minutesLeft } from "./keptTime";
 
 describe("the countdown of the previous secret", () => {
   const until = Date.UTC(2026, 11, 15, 15, 41, 0) / 1000;
@@ -20,5 +20,9 @@ describe("the countdown of the previous secret", () => {
     expect(clockOf(until, "de", "UTC")).toBe("15:41");
     // An unknown zone name falls back to the browser's own instead of throwing.
     expect(clockOf(until, "en", "Nowhere/Land")).toMatch(/^\d\d:\d\d$/);
+  });
+  it("names the day and the time of a change in both languages", () => {
+    expect(dateTimeOf(until, "en", "Europe/Berlin")).toMatch(/^Tue,? 15 Dec 2026,? 16:41$/);
+    expect(dateTimeOf(until, "de", "UTC")).toMatch(/^Di\.?,? 15\. Dez\.? 2026,? 15:41$/);
   });
 });

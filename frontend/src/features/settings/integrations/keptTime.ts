@@ -25,6 +25,26 @@ export function clockOf(untilSeconds: number, locale: string, timeZone: string):
   return new Intl.DateTimeFormat(locale.toLowerCase().startsWith("de") ? "de-DE" : "en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(untilSeconds * 1000));
 }
 
+/** Date and time of a Unix time ("Mon 14 Dec 2026, 18:20" / "Mo., 14. Dez. 2026, 18:20") in the hub's zone and the active language. */
+export function dateTimeOf(seconds: number, locale: string, timeZone: string): string {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+  return new Intl.DateTimeFormat(locale.toLowerCase().startsWith("de") ? "de-DE" : "en-GB", {
+    timeZone: zone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(seconds * 1000));
+}
+
 /** The time now, refreshed every minute while `active`: the countdown of the previous secret re-reads it, so it never stands still. */
 export function useMinuteClock(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -42,4 +62,12 @@ export function useClockOf(): (untilSeconds: number) => string {
   const info = useInfo();
   const timeZone = info.data?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (untilSeconds) => clockOf(untilSeconds, i18n.locale, timeZone);
+}
+
+/** `dateTimeOf` for the active language and the hub's time zone. */
+export function useDateTimeOf(): (seconds: number) => string {
+  const { i18n } = useLingui();
+  const info = useInfo();
+  const timeZone = info.data?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (seconds) => dateTimeOf(seconds, i18n.locale, timeZone);
 }

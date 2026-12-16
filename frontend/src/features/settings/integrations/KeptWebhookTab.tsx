@@ -16,7 +16,7 @@ import { isRulesChanged, usePrintRules, usePutDefault, useWebhookCalls, type Web
 import { ReloadNotice } from "../rules/parts";
 import { KeptSecretDialog, type SecretMode } from "./KeptSecretDialog";
 import { useDropPreviousSecret, useKeptWebhook, useRemoveKeptWebhookSecret, useSetKeptWebhookEnabled, type KeptWebhook } from "./keptWebhook";
-import { minutesLeft, OVERLAP_MINUTES, useClockOf, useMinuteClock } from "./keptTime";
+import { minutesLeft, OVERLAP_MINUTES, useClockOf, useDateTimeOf, useMinuteClock } from "./keptTime";
 import { DefaultDecisionPanel, useDefaultSheetTypes } from "./shared/DefaultDecisionPanel";
 import { LastCalls, useCallDetail } from "./shared/LastCalls";
 import { RulesSummary } from "./shared/RulesSummary";
@@ -58,7 +58,7 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
   const errorText = useErrorText();
   const setEnabled = useSetKeptWebhookEnabled();
   const calls = useWebhookCalls(KEPT, 20);
-  const detail = useCallDetail();
+  const detail = useCallDetail(true);
   const delivery = calls.data?.find((call) => call.outcome !== "test");
   const test = calls.data?.find((call) => call.outcome === "test");
   const line = (call: WebhookCallSummary | undefined, none: string) => (call ? { when: <RelativeTime iso={call.received_at} />, text: detail(call) } : { when: t`None yet`, text: none });
@@ -67,7 +67,7 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
   return (
     <section aria-labelledby="kept-switch-heading" className={`${PANEL} flex flex-col gap-4`}>
       <div className="flex items-start gap-3">
-        <Toggle checked={status.enabled} disabled={!status.secret_set || setEnabled.isPending} onChange={(value) => setEnabled.mutate(value)} labelledBy="kept-switch-heading" describedBy="kept-switch-text" />
+        <Toggle checked={status.enabled} disabled={status.secret_state !== "ok" || setEnabled.isPending} onChange={(value) => setEnabled.mutate(value)} labelledBy="kept-switch-heading" describedBy="kept-switch-text" />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 id="kept-switch-heading" className="text-section font-bold">
@@ -81,9 +81,11 @@ function StatusPanel({ status }: { status: KeptWebhook }) {
           <p className={HINT}>
             {!status.secret_set
               ? t`Set a secret first. The webhook can only be switched on once it has a secret.`
-              : status.enabled
-                ? t`On: Labelyard accepts labels from Kept that carry a valid signature.`
-                : t`Off: Labelyard refuses every call from Kept until you switch it on.`}
+              : status.secret_state !== "ok"
+                ? t`The stored secret cannot be opened, so Labelyard refuses every call. Set a new secret first.`
+                : status.enabled
+                  ? t`On: Labelyard accepts labels from Kept that carry a valid signature.`
+                  : t`Off: Labelyard refuses every call from Kept until you switch it on.`}
           </p>
           {setEnabled.isError ? (
             <p role="alert" className="font-bold text-bad">
@@ -154,7 +156,7 @@ function PreviousSecret({ until }: { until: number }) {
   if (left === 0) return null;
   const percent = Math.min(100, Math.round((left / OVERLAP_MINUTES) * 100));
   return (
-    <div role="status" aria-label={t`Previous secret`} className="flex flex-col gap-2 rounded-r2 border border-line bg-sunken p-3">
+    <div role="group" aria-label={t`Previous secret`} className="flex flex-col gap-2 rounded-r2 border border-line bg-sunken p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <b>{t`Previous secret`}</b>
         <Button isDisabled={drop.isPending} onPress={() => drop.mutate()} className={SECONDARY_BUTTON}>
@@ -183,6 +185,7 @@ function SecretBlock({ status, onOpen }: { status: KeptWebhook; onOpen: (mode: S
   const { t } = useLingui();
   const errorText = useErrorText();
   const remove = useRemoveKeptWebhookSecret();
+  const dateTimeOf = useDateTimeOf();
   const [removing, setRemoving] = useState(false);
   const unreadable = status.secret_state === "undecryptable";
   return (
@@ -198,6 +201,7 @@ function SecretBlock({ status, onOpen }: { status: KeptWebhook; onOpen: (mode: S
               </b>
               <span className="text-small text-ink-2">
                 {t`Fingerprint`} <code className="font-mono">{status.fingerprint ?? ""}</code>
+                {status.secret_changed_at != null ? <> · {t`Changed ${dateTimeOf(status.secret_changed_at)}`}</> : null}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -377,6 +381,7 @@ function RulesAndDefault() {
             }
           />
           <RulesSummary
+            newRule
             source={source}
             printers={list}
             texts={{
@@ -418,7 +423,7 @@ export function KeptWebhookTab() {
           <StatusPanel status={status} />
           <ConnectPanel status={status} />
           <RulesAndDefault />
-          <LastCalls integration={KEPT} empty={t`No calls yet. Deliveries from Kept and test results are listed here.`} />
+          <LastCalls rich integration={KEPT} empty={t`No calls yet. Deliveries from Kept and test results are listed here.`} />
         </>
       ) : null}
     </div>

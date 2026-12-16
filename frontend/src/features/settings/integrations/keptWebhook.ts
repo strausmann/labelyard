@@ -12,13 +12,20 @@ export type KeptWebhookRotation = components["schemas"]["RotationResult"];
 const BASE = "/api/v1/integrations/kept/label-webhook";
 export const keptWebhookKey = ["settings", "integrations", "kept", "label-webhook"] as const;
 
+/** How long to wait before reading the state again: a minute while a previous secret still works, else not at all. */
+export const pollInterval = (status: KeptWebhook | undefined, nowMs: number): number | false => {
+  const until = status?.previous_valid_until;
+  return until && until * 1000 > nowMs ? 60_000 : false;
+};
+
 /** The state of the Kept label webhook. The hub answers with a fingerprint of the secret, never the secret itself. */
 export const useKeptWebhook = () =>
   useQuery({
     queryKey: keptWebhookKey,
     queryFn: () => apiFetch<KeptWebhook>(BASE),
     // While a previous secret still works its end is near: re-read every minute, so the box goes when the hub stops accepting it.
-    refetchInterval: (query) => (query.state.data?.previous_valid_until ? 60_000 : false),
+    // Once its time has passed there is nothing left to wait for, whether or not the hub has cleared the field yet.
+    refetchInterval: (query) => pollInterval(query.state.data, Date.now()),
   });
 
 /** Switches the webhook on or off; the answer is the new state. */

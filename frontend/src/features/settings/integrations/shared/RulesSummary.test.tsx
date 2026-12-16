@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { mockApi } from "../../../test-api";
-import { keptRule, keptSource } from "./fixtures";
+import { GROCY_SOURCE, keptRule, keptSource } from "./fixtures";
 import { renderShared } from "./harness";
 import { RulesSummary } from "./RulesSummary";
 
@@ -28,5 +28,16 @@ describe("RulesSummary", () => {
     await renderShared(<RulesSummary source={keptSource()} printers={[]} texts={TEXTS} />);
     expect(await screen.findByText("No rules yet.")).toBeVisible();
     expect(screen.queryByRole("list", { name: "Rules for Kept" })).toBeNull();
+  });
+
+  it("New rule is for the integrations that ask for it: Kept gets it, Grocy's panel has none", async () => {
+    mockApi({});
+    const kept = await renderShared(<RulesSummary newRule source={keptSource({ rules: [keptRule()] })} printers={[]} texts={TEXTS} />);
+    expect(await screen.findByRole("link", { name: /New rule/ })).toHaveAttribute("href", "/settings/rules/kept/new");
+    expect(screen.getByRole("link", { name: "Edit rules" })).toBeVisible();
+    kept.unmount();
+    await renderShared(<RulesSummary source={GROCY_SOURCE} printers={[]} texts={{ title: "Rules for Grocy", empty: <p>none</p> }} />);
+    expect(await screen.findByRole("link", { name: "Edit rules" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /New rule/ })).toBeNull();
   });
 });

@@ -16022,6 +16022,17 @@
             ],
             "title": "Previous Valid Until"
           },
+          "secret_changed_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Changed At"
+          },
           "secret_set": {
             "title": "Secret Set",
             "type": "boolean"

@@ -32,31 +32,46 @@ const LINK_BUTTON =
  * holds it in its own state while it is shown and forgets it on Done, on close and on a failed save; the save hook keeps
  * no copy either. Render it only while it is open: an unmount ends everything it held.
  */
-export function KeptSecretDialog({ mode, status, onClose }: { mode: SecretMode; status: KeptWebhook; onClose: () => void }) {
+export function KeptSecretDialog({ mode, status, onClose, slowAfterMs = 10_000 }: { mode: SecretMode; status: KeptWebhook; onClose: () => void; slowAfterMs?: number }) {
   const { t } = useLingui();
   const clockOf = useClockOf();
   const { save, clear, error } = useSetKeptWebhookSecret();
   const [phase, setPhase] = useState<Phase>(mode === "rotate" ? { kind: "confirm" } : { kind: "saving" });
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
   const [ticked, setTicked] = useState(false);
+  const [slow, setSlow] = useState(false);
   const alive = useRef(true);
   const started = useRef(false);
+  /** Set by Close/Done: an answer that arrives after it is not shown. */
+  const left = useRef(false);
   const secretBox = useRef<HTMLDivElement>(null);
   const tickId = useId();
   const labelId = useId();
 
+  // A save that hangs gets a way out: after a while the dialog offers Close. Closing leaves no secret on the screen; a save
+  // that still arrives later is ignored here (the page shows its fingerprint, and a rotation gives a secret that can be copied).
+  useEffect(() => {
+    if (phase.kind !== "saving") return;
+    const timer = setTimeout(() => setSlow(true), slowAfterMs);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [phase.kind, slowAfterMs]);
+
   async function run() {
     const previousFingerprint = status.fingerprint;
+    left.current = false;
     setPhase({ kind: "saving" });
     setCopy("idle");
     setTicked(false);
     const secret = generateWebhookSecret();
     try {
       const answer = await save(secret);
-      if (alive.current) setPhase({ kind: "shown", secret, fingerprint: answer.fingerprint, previousUntil: answer.previous_valid_until, previousFingerprint });
+      if (alive.current && !left.current) setPhase({ kind: "shown", secret, fingerprint: answer.fingerprint, previousUntil: answer.previous_valid_until, previousFingerprint });
     } catch {
       // No secret on the screen: the one made for this attempt is dropped with it.
-      if (alive.current) setPhase({ kind: "error" });
+      if (alive.current && !left.current) setPhase({ kind: "error" });
     }
   }
 
@@ -77,6 +92,7 @@ export function KeptSecretDialog({ mode, status, onClose }: { mode: SecretMode; 
   }, []);
 
   function finish() {
+    left.current = true;
     setPhase({ kind: "closed" });
     clear();
     onClose();
@@ -136,6 +152,16 @@ export function KeptSecretDialog({ mode, status, onClose }: { mode: SecretMode; 
     return (
       <ModalDialog title={mode === "rotate" ? t`New secret for the Kept webhook` : t`Secret for the Kept webhook`} isOpen dismissable={false} onClose={() => undefined}>
         <p role="status">{t`Saving the secret…`}</p>
+        {slow ? (
+          <div className="flex flex-col gap-3">
+            <p>{t`This is taking longer than expected. The hub may still save the secret, but it will not be shown here. If the page then shows a fingerprint, rotate the secret to get one you can copy.`}</p>
+            <div className="flex justify-end">
+              <Button onPress={finish} className={SECONDARY_BUTTON}>
+                {t`Close`}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </ModalDialog>
     );
   }
@@ -197,7 +223,7 @@ export function KeptSecretDialog({ mode, status, onClose }: { mode: SecretMode; 
             event.clipboardData.setData("text/plain", secret);
             event.preventDefault();
           }}
-          className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-r2 border border-line-strong bg-sunken px-3 py-2 font-mono text-lg font-bold text-ink select-all sm:grid-cols-4"
+          className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-r2 border border-line-strong bg-sunken px-3 py-2 font-mono text-lg font-bold text-ink select-all sm:grid-cols-4 sm:gap-x-4 sm:text-base"
         >
           {groups.map((group, index) => (
             <span key={index}>{group}</span>
@@ -233,10 +259,12 @@ export function KeptSecretDialog({ mode, status, onClose }: { mode: SecretMode; 
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={tickId} className="flex min-h-11 items-center gap-3 font-bold">
-          <input id={tickId} type="checkbox" checked={ticked} onChange={(event) => setTicked(event.target.checked)} className="size-5 accent-accent" />
+          <input id={tickId} type="checkbox" aria-describedby={`${tickId}-hint`} checked={ticked} onChange={(event) => setTicked(event.target.checked)} className="size-5 accent-accent" />
           {t`I copied the secret`}
         </label>
-        <p className={HINT}>{t`Closing without this loses the secret for good. If that happens, rotate again.`}</p>
+        <p id={`${tickId}-hint`} className={HINT}>
+          {t`Closing without this loses the secret for good. If that happens, rotate again.`}
+        </p>
       </div>
       <div className={FOOTER}>
         <Button onPress={finish} className={LINK_BUTTON}>

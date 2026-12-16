@@ -17,7 +17,7 @@ vi.setConfig({ testTimeout: 15_000 });
 const SECRET_PATH = "PUT /api/v1/integrations/kept/label-webhook/secret";
 const STATUS = { ...WEBHOOK_STATUS, secret_set: true, secret_state: "ok" as const, fingerprint: "9e4b27d1" };
 
-const mount = async (mode: SecretMode, routes: Record<string, unknown> = {}) => {
+const mount = async (mode: SecretMode, routes: Record<string, unknown> = {}, slowAfterMs?: number) => {
   await initI18n("en");
   const onClose = vi.fn();
   const api = mockApi({ [SECRET_PATH]: { fingerprint: "b81f06ac", previous_valid_until: null }, "GET /api/v1/integrations/kept/label-webhook": STATUS, ...routes });
@@ -25,7 +25,7 @@ const mount = async (mode: SecretMode, routes: Record<string, unknown> = {}) => 
   const view = render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
-        <KeptSecretDialog mode={mode} status={STATUS} onClose={onClose} />
+        <KeptSecretDialog mode={mode} status={STATUS} onClose={onClose} slowAfterMs={slowAfterMs} />
       </I18nProvider>
     </QueryClientProvider>,
   );
@@ -80,5 +80,31 @@ describe("KeptSecretDialog", () => {
     unmount();
     expect(document.body.innerHTML).not.toContain(shown);
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  it("a save that hangs offers Close, which leaves no secret and ignores a late answer", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { onClose, calls } = await mount(
+      "set",
+      {
+        [SECRET_PATH]: async () => {
+          await gate;
+          return { fingerprint: "b81f06ac", previous_valid_until: null };
+        },
+      },
+      40,
+    );
+    expect(screen.getByText("Saving the secret…")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    const longer = await screen.findByText(/taking longer than expected/);
+    expect(longer).toHaveTextContent("will not be shown here");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const sent = (JSON.parse(calls.find((c) => c.method === "PUT")!.body!) as { secret: string }).secret;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId("kept-secret")).toBeNull();
+    expect(document.body.innerHTML).not.toContain(sent);
   });
 });

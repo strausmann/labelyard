@@ -1303,7 +1303,6 @@ msgstr "Übernehmen"
 msgid "Accept all changes ({0})"
 msgstr "Alle Änderungen übernehmen ({0})"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Accepted"
 msgstr "Angenommen"
@@ -2276,6 +2275,11 @@ msgstr "Zertifikatsprüfung"
 msgid "Change colour"
 msgstr "Farbe ändern"
 
+#. placeholder {0}: dateTimeOf(status.secret_changed_at)
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "Changed {0}"
+msgstr "Geändert {0}"
+
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Changed fields"
 msgstr "Geänderte Felder"
@@ -3240,7 +3244,6 @@ msgstr "Feld Trocknungstemperatur"
 msgid "Drying time field"
 msgstr "Feld Trocknungsdauer"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Duplicate"
 msgstr "Doppelt"
@@ -5285,6 +5288,7 @@ msgstr "Neues Code-Präfix (optional)"
 msgid "New key"
 msgstr "Neuer Schlüssel"
 
+#: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "New rule"
 msgstr "Neue Regel"
@@ -6588,7 +6592,6 @@ msgstr "Papierformat"
 msgid "Paperless ASN"
 msgstr "Paperless-ASN"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Parked"
 msgstr "Geparkt"
@@ -6959,7 +6962,6 @@ msgstr "gedruckt"
 
 #: src/features/calibration/RunsTable.tsx
 #: src/features/settings/integrations/shared/LastCalls.tsx
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 #: src/features/sheets/CellPanel.tsx
 msgid "Printed"
@@ -7525,7 +7527,6 @@ msgstr "Vom Server abgelehnt."
 msgid "Refused or does not fit"
 msgstr "Abgelehnt oder passt nicht"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Rejected"
 msgstr "Abgewiesen"
@@ -8693,7 +8694,6 @@ msgctxt "sheet cell state"
 msgid "skipped"
 msgstr "übersprungen"
 
-#: src/features/settings/rules/useRuleWords.ts
 #: src/features/settings/webhooklog/words.ts
 msgid "Skipped"
 msgstr "Übersprungen"
@@ -10666,6 +10666,10 @@ msgstr "Die gespeicherten Daten laufen mit den heutigen Regeln erneut durch, als
 msgid "The stored secret cannot be opened (the key that seals the hub's secrets was changed or lost). Set a new secret."
 msgstr "Das gespeicherte Geheimnis lässt sich nicht öffnen (der Schlüssel, der die Geheimnisse des Hubs versiegelt, wurde geändert oder ist verloren). Lege ein neues Geheimnis fest."
 
+#: src/features/settings/integrations/KeptWebhookTab.tsx
+msgid "The stored secret cannot be opened, so Labelyard refuses every call. Set a new secret first."
+msgstr "Das gespeicherte Geheimnis lässt sich nicht öffnen, deshalb weist Labelyard jeden Aufruf ab. Lege zuerst ein neues Geheimnis fest."
+
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
 msgstr "die gespeicherte SNMP-Community lässt sich nicht lesen"
@@ -10986,6 +10990,10 @@ msgstr "Das ist keine gültige Webadresse."
 #: src/features/settings/rules/RuleTester.tsx
 msgid "This is not valid JSON. Check the text you pasted."
 msgstr "Das ist kein gültiges JSON. Prüf den Text, den du eingefügt hast."
+
+#: src/features/settings/integrations/KeptSecretDialog.tsx
+msgid "This is taking longer than expected. The hub may still save the secret, but it will not be shown here. If the page then shows a fingerprint, rotate the secret to get one you can copy."
+msgstr "Das dauert länger als erwartet. Der Hub speichert das Geheimnis vielleicht trotzdem, hier wird es aber nicht mehr angezeigt. Zeigt die Seite danach einen Fingerabdruck, erneuere das Geheimnis, um eines zu bekommen, das du kopieren kannst."
 
 #: src/features/lookup/ItemView.tsx
 msgid "This item cannot be shown"
