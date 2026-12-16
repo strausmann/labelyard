@@ -293,5 +293,5 @@ async def test_rules(
         body.integration,
         properties=body.properties,
         payload=body.payload,
-        store=getattr(request.app.state, "settings_store", None),
+        store=request.app.state.settings_store,
     )

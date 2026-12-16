@@ -177,6 +177,8 @@ class TesterDecisionRead(BaseModel):
     cut: str
     copies: int
     summary: str
+    content_type: str | None = None
+    """The content type this decision draws the tested label with (a source that previews)."""
 
 
 class TesterWarningRead(BaseModel):

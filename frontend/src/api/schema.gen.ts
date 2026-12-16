@@ -9053,6 +9053,8 @@ export interface components {
         };
         /** TesterDecisionRead */
         TesterDecisionRead: {
+            /** Content Type */
+            content_type?: string | null;
             /** Copies */
             copies: number;
             /** Cut */

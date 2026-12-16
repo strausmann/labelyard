@@ -13,12 +13,15 @@ from typing import Any
 
 import pytest
 from app.inbox.kept_samples import KEPT_SAMPLES
-from app.models.inbox import InboxIdempotency, InboxItem
-from app.models.job import Job
-from app.models.webhook_call import WebhookCall
 
-from tests.integration.api.inbox_support import Hub, count
-from tests.integration.api.rules_support import BASE, TAPE, add_printer, decision, table_counts
+from tests.integration.api.inbox_support import Hub
+from tests.integration.api.rules_support import (
+    BASE,
+    TAPE,
+    add_printer,
+    add_sheet_type,
+    decision,
+)
 from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
@@ -154,26 +157,129 @@ async def test_tester_words_say_copies_as_chosen_in_kept(inbox_hub) -> None:
     assert "4 copies" not in d["summary"]
 
 
+async def _all_row_counts() -> dict[str, int]:
+    """The row count of EVERY table, so a write to any of them shows."""
+    import app.db.engine as engine_module
+    from sqlalchemy import text
+    from sqlmodel import SQLModel
+
+    async with engine_module.async_session() as s:
+        return {
+            name: int((await s.execute(text(f'SELECT count(*) FROM "{name}"'))).scalar_one())
+            for name in sorted(SQLModel.metadata.tables)
+        }
+
+
 async def test_tester_writes_nothing(inbox_hub) -> None:
     headers = await _admin(inbox_hub)
     await add_printer(TAPE)
     await _set_web(inbox_hub, WEB)
     await _default(inbox_hub, headers, target="print_now", printer=TAPE)
-
-    async def state() -> tuple[Any, ...]:
-        return (
-            await table_counts(),
-            await count(Job),
-            await count(InboxItem),
-            await count(WebhookCall),
-            await count(InboxIdempotency),
-        )
-
-    before = await state()
+    before = await _all_row_counts()
+    assert {"webhook_calls", "inbox_idempotency", "jobs"} <= set(before)
     for sample in KEPT_SAMPLES.values():
         body = await _test(inbox_hub, headers, sample)
         assert body["label"] is not None
-    assert await state() == before
+    after = await _all_row_counts()
+    # The tester's own request is logged by the access log, not by a table; the key lookup
+    # may touch last-used, never the row count.
+    assert after == before
+
+
+async def test_label_matches_the_executors_for_an_unplaced_thing(inbox_hub) -> None:
+    from app.integrations.kept.label import label_from_payload
+    from app.schemas.kept_label import KeptLabelPayload
+
+    headers = await _admin(inbox_hub)
+    await _set_web(inbox_hub, WEB)
+    await _default(inbox_hub, headers)
+    sample = copy.deepcopy(KEPT_SAMPLES["thing"])
+    sample["path"] = ["Home", "Unplaced"]
+    body = await _test(inbox_hub, headers, sample)
+    expected, lines = label_from_payload(
+        KeptLabelPayload.model_validate(sample), store=inbox_hub.app.state.settings_store
+    )
+    assert body["label"] == expected.model_dump(mode="json")
+    assert "Unplaced" not in " ".join(lines)
+
+
+async def _rule_with(hub: Hub, headers: dict[str, str], decisions: list[dict[str, Any]]) -> None:
+    response = await hub.client.post(
+        f"{BASE}/kept/rules",
+        json={
+            "version": 0,
+            "rule": {
+                "name": "Things",
+                "conditions": [{"property": "kind", "op": "is", "value": "thing"}],
+                "outcome": {"kind": "print", "decisions": decisions},
+            },
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+
+
+async def test_blocked_if_any_print_now_decision_needs_the_address(inbox_hub) -> None:
+    headers = await _admin(inbox_hub)
+    await add_printer(TAPE)
+    await _set_web(inbox_hub, "")
+    plain = {"kind": "content_type", "content_type": "qr_one_line"}
+    # parked with one layout first, printed now with another second: each decision has its own
+    # content type, and the print now one decides the refusal
+    await _rule_with(
+        inbox_hub,
+        headers,
+        [
+            {"target": "inbox", "layout": plain},
+            {"target": "print_now", "printer": TAPE, "layout": L3},
+        ],
+    )
+    body = await _test(inbox_hub, headers, KEPT_SAMPLES["thing"])
+    assert body["label_blocked"] == "web_address_required"
+    assert [d["content_type"] for d in body["decisions"]] == ["qr_one_line", "qr_three_lines"]
+    assert body["label_content_type"] == "qr_three_lines"  # the first print now decision's
+
+
+async def test_a_page_printer_is_never_blocked(inbox_hub) -> None:
+    headers = await _admin(inbox_hub)
+    await add_printer("page-a", backend="ipp")
+    await add_sheet_type("sheet-a")
+    await _set_web(inbox_hub, "")
+    await _rule_with(
+        inbox_hub,
+        headers,
+        [{"target": "print_now", "printer": "page-a", "sheet_type": "sheet-a", "layout": L3}],
+    )
+    body = await _test(inbox_hub, headers, KEPT_SAMPLES["thing"])
+    assert body["label"]["qr_payload"] is None
+    assert body["label_blocked"] is None
+    # the same decision on a tape printer is blocked
+    await add_printer(TAPE)
+    await _rule_with_replaced(inbox_hub, headers)
+    assert (await _test(inbox_hub, headers, KEPT_SAMPLES["thing"]))["label_blocked"] == (
+        "web_address_required"
+    )
+
+
+async def _rule_with_replaced(hub: Hub, headers: dict[str, str]) -> None:
+    current = (await hub.client.get(BASE, headers=headers)).json()
+    kept = next(i for i in current["integrations"] if i["integration"] == "kept")
+    version = kept["version"]
+    rule_id = kept["rules"][0]["id"]
+    response = await hub.client.patch(
+        f"{BASE}/kept/rules/{rule_id}",
+        json={
+            "version": version,
+            "rule": {
+                "outcome": {
+                    "kind": "print",
+                    "decisions": [{"target": "print_now", "printer": TAPE, "layout": L3}],
+                }
+            },
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
 
 
 async def test_tester_is_admin_only(inbox_hub) -> None:

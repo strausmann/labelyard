@@ -31,7 +31,7 @@ from app.inbox.rules import (
     source_of,
     unreachable_rules,
 )
-from app.inbox.sources import MAX_PROPERTY_TEXT, PreviewResult, RuleSource
+from app.inbox.sources import MAX_PROPERTY_TEXT, RuleSource
 from app.integrations.links import SettingsLike
 from app.models.printer import Printer, is_page_printer
 from app.repositories import printers as printers_repo
@@ -209,11 +209,32 @@ async def run_test(
         for rule in sorted(rule_set.rules, key=lambda r: r.position)
         if rule.id in broken
     )
-    # The label is answered for a tested payload only (a properties sample has no body to draw)
-    # and only when a decision prints it: a skip, or a body the source cannot read, has none.
-    preview = PreviewResult(None, None, None, None)
+    # The label is answered for a tested payload only (a properties sample has no body to draw).
+    # Each decision is previewed on its own: its layout fits its own content type, and a print now
+    # to a tape printer is refused without a QR code exactly like the executor does (a page
+    # printer is not; no printer means the first tape printer).
+    label = None
+    label_content_type: str | None = None
+    blocked = False
     if source.preview is not None and properties is None and resolved:
-        preview = source.preview(payload, resolved[0], store)
+        previews = [source.preview(payload, d, store) for d in resolved]
+        label = previews[0].label
+        first_now: str | None = None
+        for index, (d, preview) in enumerate(zip(resolved, previews, strict=True)):
+            decisions[index].content_type = preview.content_type
+            if d.target != "print_now":
+                continue
+            if first_now is None:
+                first_now = preview.content_type
+            printer = (
+                await printers_repo.get_by_slug(session, d.printer)
+                if d.printer is not None
+                else None
+            )
+            on_page = printer is not None and is_page_printer(printer)
+            if preview.blocked is not None and not on_page and (d.printer is None or printer):
+                blocked = True
+        label_content_type = first_now or previews[0].content_type
     return TesterResultRead(
         integration=integration,
         properties=props,
@@ -225,7 +246,7 @@ async def run_test(
         outcome="print" if isinstance(outcome, PrintOutcome) else "skip",
         decisions=decisions,
         warnings=warnings,
-        label=preview.label,
-        label_content_type=preview.content_type,
-        label_blocked="web_address_required" if preview.blocked == "web_address_required" else None,
+        label=label,
+        label_content_type=label_content_type,
+        label_blocked="web_address_required" if blocked else None,
     )

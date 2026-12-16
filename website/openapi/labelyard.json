@@ -14438,6 +14438,17 @@
       },
       "TesterDecisionRead": {
         "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
           "copies": {
             "title": "Copies",
             "type": "integer"
