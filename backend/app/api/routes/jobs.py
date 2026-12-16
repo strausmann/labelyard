@@ -740,6 +740,14 @@ async def _retry_deferred_sheet(
     printer and the sheet type are checked again first; a refusal creates no row.
     """
     payload = job.payload
+    if payload.get("source", "grocy") != "grocy":
+        # A label of another integration has no Grocycode to rebuild its reference from.
+        raise _retry_rejected(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "job-not-retryable",
+            "Job payload cannot be re-rendered",
+            "The label of this job could not be built; send it again from its source",
+        )
     printer = await printers_repo.get(session, job.printer_id)
     if printer is None:
         raise _printer_unavailable(job.printer_id)

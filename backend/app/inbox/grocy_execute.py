@@ -3,10 +3,8 @@
 
 """Execute the decisions of a rule set for one Grocy label (P3 spec 7, 9; Task 15).
 
-``choose`` and ``decide`` are tolerant versions of the pure engine for the receiver path: a stored
-rule the engine cannot evaluate is skipped (the row id is logged, never a value) so one corrupt row
-never turns a label into a 5xx. ``prepare`` runs the checks of every ``print_now`` decision before
-anything is stored, so a 503 or 403 means nothing was parked or printed. ``run`` parks the
+The source-neutral parts (rule choice, ``prepare``, the targets) live in ``app.inbox.execute``
+and are imported here. ``run`` parks the
 ``inbox`` decisions in one write transaction (no plugin call, no Grocy call: the snapshot is the
 payload) and then hands the print jobs on.
 """
@@ -18,27 +16,32 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Request, status
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import AuthContext, check_printer_access
-from app.inbox.default_printer import resolve_default_printer_id
+from app.auth.dependencies import AuthContext
 from app.inbox.events import inbox_summary, publish_changed
+from app.inbox.execute import (
+    ExecutionResult,
+    Outcome,
+    PageTarget,
+    PreparedDecision,
+    RefusalTexts,
+    TapeTarget,
+    choose,
+    combine,
+    decide,
+    error,
+    prepare,
+)
 from app.inbox.idempotency import DuplicateWindow
 from app.inbox.rules import (
-    PrintOutcome,
     ResolvedDecision,
-    Rule,
-    RuleSet,
-    RuleValidationError,
-    SkipOutcome,
-    first_failing_condition,
     load_rule_set,
-    resolve,
 )
 from app.inbox.safe_log import log_failure
 from app.inbox.service import (
@@ -53,9 +56,6 @@ from app.inbox.service import (
 from app.inbox.snapshot import to_snapshot
 from app.inbox.sources import RULE_SOURCES
 from app.models.inbox import InboxItem
-from app.models.printer import Printer, is_page_printer
-from app.repositories import printers as printers_repo
-from app.repositories import sheet_types as types_repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType
 from app.schemas.grocy_label import (
@@ -76,181 +76,28 @@ that follows a rule change is a new request, and it lives in memory (a restart e
 """
 DEFAULT_CONTENT_TYPE = ContentType.QR_TWO_LINES
 
-Outcome = Literal["printed", "parked", "mixed", "skipped", "duplicate", "rejected"]
+GROCY_TEXTS = RefusalTexts(
+    # Never names the printer or the key: Grocy forwards the message to its user.
+    printer_code="grocy_label_printer_unavailable",
+    printer_text="The printer for this Grocy label is not available.",
+    sheet_code="grocy_label_sheet_type_unavailable",
+    sheet_text="The sheet type for Grocy labels is not set, unknown or archived in Labelyard.",
+)
+
+__all__ = [  # the source-neutral names this module used to define, now in ``execute``
+    "ExecutionResult",
+    "Outcome",
+    "PageTarget",
+    "PreparedDecision",
+    "TapeTarget",
+    "choose",
+    "combine",
+    "decide",
+]
 
 
 def _error(http_status: int, code: str, message: str) -> HTTPException:
-    return HTTPException(
-        status_code=http_status, detail={"error_code": code, "error_message": message}
-    )
-
-
-def _unavailable() -> HTTPException:
-    # Never names the printer: Grocy forwards the message to its user.
-    return _error(
-        status.HTTP_503_SERVICE_UNAVAILABLE,
-        "grocy_label_printer_unavailable",
-        "The printer for this Grocy label is not available.",
-    )
-
-
-def _sheet_type_unavailable() -> HTTPException:
-    # No key in the message: Grocy forwards it to its user.
-    return _error(
-        status.HTTP_503_SERVICE_UNAVAILABLE,
-        "grocy_label_sheet_type_unavailable",
-        "The sheet type for Grocy labels is not set, unknown or archived in Labelyard.",
-    )
-
-
-@dataclass(frozen=True)
-class TapeTarget:
-    """A tape printer: its ``PrintService`` prints the label (R-281-11)."""
-
-    service: Any
-
-
-@dataclass(frozen=True)
-class PageTarget:
-    """A page printer and the sheet type its labels go onto (R-281-13)."""
-
-    printer: Printer
-    sheet_type: str
-
-
-@dataclass(frozen=True)
-class PreparedDecision:
-    """A resolved decision with what executing it needs, checked beforehand."""
-
-    decision: ResolvedDecision
-    rule_id: UUID | None
-    target: TapeTarget | PageTarget | None = None
-    """The print target of a ``print_now`` decision, after every check."""
-    intended_printer_id: UUID | None = None
-    """The printer an ``inbox`` decision names, when it exists (informational)."""
-
-
-@dataclass(frozen=True)
-class ExecutionResult:
-    outcome: Outcome
-    item_ids: list[UUID]
-    job_ids: list[UUID]
-
-    @property
-    def job_id(self) -> UUID | None:
-        return self.job_ids[0] if self.job_ids else None
-
-
-# --- choosing ---------------------------------------------------------------------------------
-
-
-def choose(rule_set: RuleSet, properties: dict[str, Any]) -> Rule | None:
-    """The first enabled rule whose conditions all hold; an unreadable rule is skipped."""
-    # The real guard against a corrupt row is ``load_rule_set(..., skip_corrupt=True)``: an
-    # unreadable rule never gets here. This only covers a rule that loads but cannot be evaluated.
-    source = RULE_SOURCES[rule_set.integration]
-    for rule in sorted(rule_set.rules, key=lambda r: r.position):
-        if not rule.enabled:
-            continue
-        try:
-            failing = first_failing_condition(source, rule, properties)
-        except (RuleValidationError, TypeError, ValueError):  # a stored operator the type lacks
-            logger.warning("print rule %s cannot be evaluated and was skipped", rule.id)
-            continue
-        if failing is None:
-            return rule
-    return None
-
-
-def decide(
-    rule_set: RuleSet, properties: dict[str, Any]
-) -> tuple[UUID | None, list[ResolvedDecision], bool]:
-    """``(winning rule id, resolved decisions, skipped)``; the default when no rule matches."""
-    rule = choose(rule_set, properties)
-    outcome: SkipOutcome | PrintOutcome = (
-        rule.outcome if rule is not None else PrintOutcome(decisions=[rule_set.default])
-    )
-    return (
-        rule.id if rule is not None else None,
-        resolve(outcome, rule_set.default),
-        isinstance(outcome, SkipOutcome),
-    )
-
-
-def combine(*, printed: bool, parked: bool, duplicate: bool) -> Outcome:
-    """The answer's ``outcome``: what happened in this call."""
-    if printed and parked:
-        return "mixed"
-    if printed:
-        return "printed"
-    if parked:
-        return "parked"
-    return "duplicate" if duplicate else "rejected"
-
-
-# --- preparing ---------------------------------------------------------------------------------
-
-
-async def _print_target(
-    request: Request, session: AsyncSession, auth: AuthContext, decision: ResolvedDecision
-) -> TapeTarget | PageTarget:
-    """The decision's target, after the access check (R-281-8, 2; R-281-14)."""
-    printer: Printer | None = None
-    if decision.printer is not None:
-        printer = await printers_repo.get_by_slug(session, decision.printer)
-        if printer is None:
-            raise _unavailable()  # before the access check: reveals nothing about printers
-        printer_id: UUID = printer.id
-    else:
-        printer_id = UUID(await resolve_default_printer_id(session))
-    check_printer_access(auth, printer_id, default_printer=True)
-    if printer is not None and not printer.enabled:
-        raise _unavailable()
-    if printer is not None and is_page_printer(printer):
-        # Checked at request time: the rule set knows no other entities (R-281-14).
-        known = (
-            None
-            if decision.sheet_type is None
-            else await types_repo.get_by_key(session, decision.sheet_type)
-        )
-        if decision.sheet_type is None or known is None or known.archived_at is not None:
-            raise _sheet_type_unavailable()
-        return PageTarget(printer=printer, sheet_type=decision.sheet_type)
-    service = request.app.state.printer_runtime.print_service_for(printer_id)
-    if service is None:
-        raise _unavailable()
-    return TapeTarget(service=service)
-
-
-async def prepare(
-    request: Request,
-    session: AsyncSession,
-    auth: AuthContext,
-    decisions: list[ResolvedDecision],
-    *,
-    rule_id: UUID | None = None,
-) -> list[PreparedDecision]:
-    """Run the checks of every ``print_now`` decision first; the first failure raises.
-
-    Nothing has been stored yet, so a 503 or 403 leaves no line and no job behind.
-    """
-    prepared: list[PreparedDecision] = []
-    for decision in decisions:
-        if decision.target == "print_now":
-            target = await _print_target(request, session, auth, decision)
-            prepared.append(PreparedDecision(decision, rule_id, target=target))
-            continue
-        printer = (
-            await printers_repo.get_by_slug(session, decision.printer)
-            if decision.printer is not None
-            else None
-        )
-        prepared.append(
-            PreparedDecision(
-                decision, rule_id, intended_printer_id=printer.id if printer is not None else None
-            )
-        )
-    return prepared
+    return error(http_status, code, message)
 
 
 # --- running -----------------------------------------------------------------------------------
@@ -635,7 +482,7 @@ async def process_label(
     if skipped:
         await session.commit()
         return LabelResult("skipped", [], [])
-    prepared = await prepare(request, session, auth, decisions, rule_id=rule_id)
+    prepared = await prepare(request, session, auth, decisions, rule_id=rule_id, texts=GROCY_TEXTS)
     source_ip = request.client.host if request.client else None
     await session.commit()  # no read transaction stays open behind the job insert
 
