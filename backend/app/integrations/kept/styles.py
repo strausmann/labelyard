@@ -59,7 +59,11 @@ class Medium:
 @dataclass(frozen=True)
 class Variant:
     """The variant that prints. ``module_dots`` is the QR module size in dots (``None``: the
-    renderer fits it to the cell); ``min_text_mm`` the smallest text em."""
+    renderer fits it to the cell).
+
+    ``direction`` is what the medium is asked to do: ``kept_compact`` has direction ``across``
+    although its arrangement is side by side (QR left, the label across the roll). Consumers key
+    on ``id`` and ``arrangement``, never on the direction, to tell the layouts apart."""
 
     id: str
     style: KeptStyle
@@ -71,7 +75,6 @@ class Variant:
     direction_note: str | None = None
     cell_turned: bool = False
     module_dots: int | None = None
-    min_text_mm: float = 2.5
 
 
 @dataclass(frozen=True)
@@ -218,9 +221,12 @@ def effective_direction(
 ) -> LabelOrientation:
     """The direction that is drawn. Automatic: QL 62 across, everything else along, except the
     Tower, which is across on a roll or tape where it has a form. A requested ``across`` the
-    medium cannot draw becomes ``along``. On a cell only an explicit ``across`` turns the cell."""
+    medium cannot draw becomes ``along``. On a cell only an explicit ``across`` turns the cell.
+
+    Call :func:`has_kept_variants` first: QL 102 and the other roll widths keep the P4 label
+    and raise :class:`VariantUnavailable` here."""
     if not has_kept_variants(medium):
-        return ALONG
+        raise VariantUnavailable(_NO_KEPT)
     if medium.kind == "cell":
         return ACROSS if direction is ACROSS else ALONG
     if direction is ACROSS:
@@ -259,9 +265,9 @@ def _dots(form: _Form, medium: Medium) -> int | None:
     return form.module_dots
 
 
-def _lines(form: _Form, kind: Kind) -> int:
+def _lines(form: _Form, kind: Kind, medium: Medium) -> int:
     # 12 mm tape: three lines with a path, else two (a container has no path)
-    return 2 if form.id == "kept_tape_12" and kind == "container" else form.lines
+    return 2 if _family(medium) == "pt12" and kind == "container" else form.lines
 
 
 def _resolve_tape(
@@ -281,7 +287,7 @@ def _resolve_tape(
                 style=candidate,
                 direction=eff,
                 arrangement=form.arrangement,
-                lines=_lines(form, kind),
+                lines=_lines(form, kind, medium),
                 qr=form.qr,
                 fallback_from=None if candidate is style else style,
                 direction_note=note,

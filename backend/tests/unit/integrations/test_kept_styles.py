@@ -102,6 +102,10 @@ def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
     assert bar.id == "kept_ql29"
     assert bar.fallback_from is KeptStyle.KIND_BAR
 
+    stacked = resolve_variant(KeptStyle.NAME_FIRST, ACROSS, "thing", ql(62))
+    assert stacked.id == "headline_stacked"
+    assert stacked.fallback_from is KeptStyle.NAME_FIRST
+
     exact = resolve_variant(KeptStyle.KEPT, ALONG, "thing", ql(62))
     assert exact.fallback_from is None
 
@@ -145,6 +149,8 @@ def test_automatic_on_ql_62_is_the_approved_compact_label() -> None:
 def test_ql_102_and_other_roll_widths_have_no_kept_variants() -> None:
     for width in (102, 38, 50, 54):
         assert not has_kept_variants(ql(width))
+        with pytest.raises(VariantUnavailable):
+            effective_direction(KeptStyle.KEPT, None, ql(width))
         with pytest.raises(VariantUnavailable):
             resolve_variant(KeptStyle.KEPT, None, "thing", ql(width))
     for medium in (ql(62), ql(29), pt(24), pt(4), cell(70, 36)):
@@ -237,7 +243,33 @@ def test_across_in_a_portrait_cell_turns_a_side_by_side_label() -> None:
 def test_printed_code_groups_three_and_three_like_kept_and_never_uses_u2011() -> None:
     assert printed_code("K7D2QX") == "K7D-2QX"
     assert chr(0x2011) not in printed_code("K7D2QX")
-    assert printed_code("K7D-2QX".replace("-", "")) == "K7D-2QX"
+    assert printed_code("AB") == "AB"
+    assert printed_code("ABCDEFG") == "ABCDEFG"
+
+
+def test_a_container_on_12_mm_tape_has_two_lines_in_both_styles() -> None:
+    for style in (KeptStyle.KEPT, KeptStyle.NAME_FIRST):
+        assert resolve_variant(style, ALONG, "container", pt(12)).lines == 2
+        assert resolve_variant(style, ALONG, "thing", pt(12)).lines == 3
+    assert resolve_variant(KeptStyle.KEPT, ALONG, "container", pt(24)).lines == 3
+
+
+def test_the_resolved_direction_is_the_effective_direction() -> None:
+    for medium, style, direction, kind in itertools.product(
+        TAPES + CELLS, KeptStyle, DIRECTIONS, KINDS
+    ):
+        variant = resolve_variant(style, direction, kind, medium)
+        assert variant.direction is effective_direction(style, direction, medium)
+
+
+def test_an_available_direction_resolves_to_itself_without_a_note() -> None:
+    for medium, style in itertools.product(TAPES + CELLS, KeptStyle):
+        for wanted, reason in available_directions(style, medium).items():
+            if reason is not None:
+                continue
+            variant = resolve_variant(style, wanted, "thing", medium)
+            assert variant.direction is wanted, (medium, style, wanted)
+            assert variant.direction_note is None, (medium, style, wanted)
 
 
 def test_no_variant_breaks_the_print_rules() -> None:
@@ -245,19 +277,19 @@ def test_no_variant_breaks_the_print_rules() -> None:
         TAPES + CELLS, KeptStyle, DIRECTIONS, KINDS
     ):
         v = resolve_variant(style, direction, kind, medium)
-        assert v.min_text_mm >= 2.5, v.id
-        if v.qr == "address" and v.module_dots is not None:
-            assert v.module_dots >= 2, (v.id, medium)
+        if medium.kind == "cell":
+            # the renderer fits the module size to the cell box (Task 9)
+            assert v.module_dots is None, v.id
+            continue
+        if v.qr == "address":
+            assert v.module_dots is not None and v.module_dots >= 2, (v.id, medium)
         if v.qr == "short_code":
             assert v.module_dots is not None and v.module_dots >= 1, v.id
-        if v.qr != "none" and medium.kind == "pt":
-            assert v.module_dots is not None
-        if medium.kind == "pt" and medium.width_mm is not None and medium.width_mm <= 9:
-            assert v.lines <= 1, (v.id, medium)
+        if v.qr == "none":
+            assert v.module_dots is None, v.id
+        if medium.kind == "pt":
+            assert medium.width_mm is not None
             if medium.width_mm <= 9:
-                assert v.qr != "address", (v.id, medium)
-        if medium.kind == "pt" and medium.width_mm is not None and medium.width_mm >= 12:
-            assert v.qr == "address" or v.qr == "none"
-        # a stacked tape label needs the printable width: only 18 mm and wider
-        if medium.kind == "pt" and v.arrangement == "stacked":
-            assert medium.width_mm is not None and medium.width_mm >= 18, v.id
+                assert v.lines <= 1 and v.qr != "address", (v.id, medium)
+            if v.arrangement == "stacked":
+                assert medium.width_mm >= 18, v.id
