@@ -50,3 +50,23 @@ describe("the log words of the Kept webhook", () => {
     expect(en.labelNow({ final_status: { items: [], jobs: [] }, reason: "signature_mismatch" } as never)).toBe("The signature does not match. Check the secret in Kept.");
   });
 });
+
+const KEPT_CODES = ["kept_label_disabled", "invalid_signature", "json_required", "body_too_large", "delivery_id_invalid", "kept_label_invalid", "kept_copies_too_many", "web_address_required", "kept_rules_changed", "kept_delivery_incomplete", "rate_limit_exceeded", "kept_label_failed", "kept_label_printer_unavailable", "kept_label_sheet_type_unavailable", "admission_busy", "rate_limited", "storage_failed", "inbox_full"];
+
+describe("the words of a Kept delivery reason", () => {
+  it("every code the route can answer is a sentence in en and de, an unknown code gets the generic sentence", async () => {
+    const en = await words("en");
+    const english = Object.fromEntries(KEPT_CODES.map((code) => [code, en.keptReason(code)]));
+    const englishGeneric = en.keptReason("some_new_code");
+    const de = await words("de");
+    for (const code of KEPT_CODES) {
+      expect(english[code], code).not.toBe(code);
+      expect(de.keptReason(code), code).not.toBe(code);
+      expect(de.keptReason(code), code).not.toBe(english[code]);
+    }
+    expect(englishGeneric).not.toBe("some_new_code");
+    expect(englishGeneric).toMatch(/not handled/);
+    expect(de.keptReason("some_new_code")).not.toBe(englishGeneric);
+    expect(de.keptReason("some_new_code")).not.toBe("some_new_code");
+  });
+});

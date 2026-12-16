@@ -4436,6 +4436,10 @@ msgstr "Kept deliveries are refused until you set a new secret. The webhook is s
 msgid "Kept in the history with who restored it."
 msgstr "Kept in the history with who restored it."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "Kept must send the label as JSON."
+msgstr "Kept must send the label as JSON."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Kept only in this browser. Print adds the label to the print inbox."
 msgstr "Kept only in this browser. Print adds the label to the print inbox."
@@ -4637,6 +4641,10 @@ msgstr "Labels print with current data from the source. If the source does not a
 #: src/i18n/messages.ts
 msgid "Labelyard"
 msgstr "Labelyard"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Labelyard could not handle this label. Send it again from Kept."
+msgstr "Labelyard could not handle this label. Send it again from Kept."
 
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Labelyard could not reach its server."
@@ -5867,6 +5875,10 @@ msgstr "Not confirmed — the label counter does not answer, and IPP is not trie
 #: src/features/printers/printConfirmation.ts
 msgid "Not confirmed — the label counter does not answer; a test print checks again"
 msgstr "Not confirmed — the label counter does not answer; a test print checks again"
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first."
+msgstr "Not every part of this label could be handled, and a part may already have printed. Check the printer first."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "Not every part of this label could be handled, and a part may already have printed. Check the printer first. Try again in Kept sends the label again as a new print: set the copies to what is missing."
@@ -9910,6 +9922,10 @@ msgstr "The job was interrupted while it was printing. Check the printout before
 msgid "The jobs could not be loaded."
 msgstr "The jobs could not be loaded."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "The Kept label webhook is switched off, so the label was refused. Switch it on first."
+msgstr "The Kept label webhook is switched off, so the label was refused. Switch it on first."
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "The Kept location, for example Home"
 msgstr "The Kept location, for example Home"
@@ -9972,6 +9988,10 @@ msgstr "The label could not be drawn."
 #: src/features/settings/webhooklog/words.ts
 msgid "The label data from Kept could not be read."
 msgstr "The label data from Kept could not be read."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The label from Kept is too large, so nothing was done."
+msgstr "The label from Kept is too large, so nothing was done."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label from this cell: {name}. Its code is printed in its public form."
@@ -10828,6 +10848,10 @@ msgid "The signature does not match. Check the secret in Kept."
 msgstr "The signature does not match. Check the secret in Kept."
 
 #: src/features/settings/webhooklog/words.ts
+msgid "The signature is missing or not valid. Check the secret in Kept."
+msgstr "The signature is missing or not valid. Check the secret in Kept."
+
+#: src/features/settings/webhooklog/words.ts
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "The signature is too old or too new. Check that both clocks are right."
 
@@ -11311,6 +11335,10 @@ msgstr "This label is {length} mm long; this tape holds at most {max} mm. Shorte
 msgid "This label is longer than this tape allows. Shorten the text."
 msgstr "This label is longer than this tape allows. Shorten the text."
 
+#: src/features/settings/webhooklog/words.ts
+msgid "This label was not handled. Open the call log for details."
+msgstr "This label was not handled. Open the call log for details."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."
 msgstr "This layout is not available on sheet type {typeName}."
@@ -11576,6 +11604,10 @@ msgstr "Too many attempts. Wait a minute and try again."
 #: src/features/settings/webhooklog/words.ts
 msgid "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
 msgstr "Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "Too many labels arrived at once. Try again in a moment."
+msgstr "Too many labels arrived at once. Try again in a moment."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Too many pages are being drawn right now. Try again in a moment."
