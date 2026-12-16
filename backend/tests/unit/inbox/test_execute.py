@@ -284,3 +284,61 @@ async def test_the_sheet_item_carries_the_source_hint_and_actor(
     assert captured["actor"] == source
     assert [h.source_app for h in captured["item_hints"]] == [source]
     assert captured["source_app"] == source
+
+
+class _RecordingStore:
+    def __init__(self) -> None:
+        self.saved: list[Any] = []
+
+    async def save_queued(self, job: Any) -> None:
+        self.saved.append(job)
+
+
+def _sheet_labels(store: _RecordingStore, monkeypatch: pytest.MonkeyPatch) -> GrocySheetLabels:
+    async def no_task(*_a: Any, **_kw: Any) -> None:
+        return None
+
+    sheets = GrocySheetLabels(
+        cast(Any, None), SimpleNamespace(), cast(Any, store), None, SimpleNamespace()
+    )
+    monkeypatch.setattr(sheets, "_complete", no_task)
+    monkeypatch.setattr(sheets, "_publish_failed", lambda *_a, **_kw: None)
+    return sheets
+
+
+@pytest.mark.parametrize(("kwargs", "want"), [({}, "grocy"), ({"source": "kept"}, "kept")])
+@pytest.mark.asyncio
+async def test_accept_stores_the_source_in_the_payload(
+    kwargs: dict[str, Any], want: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _RecordingStore()
+    sheets = _sheet_labels(store, monkeypatch)
+    printer: Any = SimpleNamespace(id=uuid4())
+    await sheets.accept(
+        printer,
+        sheet_type="acme",
+        raw=RawLabelData(title="T", primary_id="1", qr_payload="x"),
+        content_type=ContentType.QR_TWO_LINES,
+        ref="r",
+        api_key_id=None,
+        source_ip=None,
+        **kwargs,
+    )
+    (job,) = store.saved
+    assert job.payload["source"] == want
+    assert job.payload["label_data"]["source_app"] == want
+
+
+@pytest.mark.parametrize(("kwargs", "want"), [({}, "grocy"), ({"source": "kept"}, "kept")])
+@pytest.mark.asyncio
+async def test_record_failed_stores_the_source_in_the_payload(
+    kwargs: dict[str, Any], want: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _RecordingStore()
+    sheets = _sheet_labels(store, monkeypatch)
+    await sheets.record_failed(
+        uuid4(), "code", message="m", api_key_id=None, source_ip=None, **kwargs
+    )
+    (job,) = store.saved
+    assert job.payload["source"] == want
+    assert job.payload["label_data"] == {"source_app": want}

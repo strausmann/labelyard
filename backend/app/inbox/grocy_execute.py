@@ -4,9 +4,8 @@
 """Execute the decisions of a rule set for one Grocy label (P3 spec 7, 9; Task 15).
 
 The source-neutral parts (rule choice, ``prepare``, the targets) live in ``app.inbox.execute``
-and are imported here. ``run`` parks the
-``inbox`` decisions in one write transaction (no plugin call, no Grocy call: the snapshot is the
-payload) and then hands the print jobs on.
+and are imported here. ``run`` parks the ``inbox`` decisions in one write transaction (no plugin
+call, no Grocy call: the snapshot is the payload) and then hands the print jobs on.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request, status
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,12 +31,14 @@ from app.inbox.execute import (
     PreparedDecision,
     RefusalTexts,
     TapeTarget,
-    choose,
-    combine,
-    decide,
     error,
     prepare,
 )
+from app.inbox.execute import (
+    choose as choose,  # re-exported: the Grocy unit tests import it from here
+)
+from app.inbox.execute import combine as combine
+from app.inbox.execute import decide as decide
 from app.inbox.idempotency import DuplicateWindow
 from app.inbox.rules import (
     ResolvedDecision,
@@ -83,22 +84,6 @@ GROCY_TEXTS = RefusalTexts(
     sheet_code="grocy_label_sheet_type_unavailable",
     sheet_text="The sheet type for Grocy labels is not set, unknown or archived in Labelyard.",
 )
-
-__all__ = [  # the source-neutral names this module used to define, now in ``execute``
-    "ExecutionResult",
-    "Outcome",
-    "PageTarget",
-    "PreparedDecision",
-    "TapeTarget",
-    "choose",
-    "combine",
-    "decide",
-]
-
-
-def _error(http_status: int, code: str, message: str) -> HTTPException:
-    return error(http_status, code, message)
-
 
 # --- running -----------------------------------------------------------------------------------
 
@@ -435,7 +420,7 @@ _CONTENT_ERROR_MESSAGES = {
 def require_enabled(request: Request) -> None:
     """The first gate of the Grocy label webhook: it answers 503 until it is switched on."""
     if not request.app.state.settings_store.get(ENABLED_KEY):
-        raise _error(
+        raise error(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "grocy_label_disabled",
             "The Grocy label printer webhook is switched off in Labelyard.",

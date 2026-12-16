@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 from app.models.api_key import ApiKey
 from app.models.job import Job, JobState
+from app.models.printer import Printer
 from app.printer_backends.mock_backend import MockPrinterBackend
 from sqlalchemy import select
 from sqlmodel import col
@@ -98,6 +99,7 @@ async def test_a_failed_kept_sheet_job_is_not_retryable_with_a_fixed_error(
     assert resp.status_code == 422, resp.text  # a refusal, never a 500
     detail = resp.json()["detail"]
     assert detail["type"] == "job-not-retryable"
+    assert detail["detail"] == "A label from another integration is sent again from there"
     assert qr_payload not in resp.text  # a fixed sentence, no label content
 
 
@@ -114,3 +116,29 @@ async def test_a_failed_grocy_sheet_job_still_retries(
         resp = await rig.client.post(f"/api/v1/jobs/{job.id}/retry", headers=rig.key)
         assert resp.status_code == 201, resp.text
         await _until(lambda: _used(code, 6))
+
+
+async def test_the_guard_answers_before_the_printer_and_sheet_type_checks(
+    _tape_backend: MockPrinterBackend,  # noqa: F811
+) -> None:
+    """A Kept job whose printer is now disabled still gets the guard's sentence, not the
+    printer's refusal: the source is read first."""
+    seeded = await _seed_base()
+    async with running(_tape_backend, seeded=seeded) as rig:
+        job = await _failed_sheet_job(
+            rig.page_id,
+            rig.token,
+            source="kept",
+            qr_payload="https://kept.example.invalid/t/ABC",
+            app_source="kept",
+        )
+        async with _factory()() as s:
+            printer = await s.get(Printer, rig.page_id)
+            assert printer is not None
+            printer.enabled = False
+            await s.commit()
+        resp = await rig.client.post(f"/api/v1/jobs/{job.id}/retry", headers=rig.key)
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"]["detail"] == (
+        "A label from another integration is sent again from there"
+    )

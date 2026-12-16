@@ -62,7 +62,6 @@ from app.sheets.print_service import ItemHint
 _log = logging.getLogger(__name__)
 
 SOURCE = "grocy"
-ACTOR = "grocy"
 DEFERRED_KIND = "sheet_page"
 STOP_BUDGET_S = 2.0
 """How long a stop or a re-wire waits for the tasks and their end writes."""
@@ -193,7 +192,7 @@ class GrocySheetLabels:
                 retry_of=retry_of,
                 source=source,
             ),
-            name=f"grocy-sheet-{job_id}",
+            name=f"sheet-label-{job_id}",
         )
         self._tasks[task] = (job_id, printer.id)
         task.add_done_callback(lambda done: self._tasks.pop(done, None))
@@ -296,7 +295,7 @@ class GrocySheetLabels:
                             request=SheetPrintRequest(items=[item], placements=[placement]),
                             lookup=cast(AppLookupService, _NoLookup()),
                             queue=self._queue,
-                            actor=ACTOR if source == SOURCE else source,
+                            actor=source,
                             api_key_id=api_key_id,
                             source_ip=source_ip,
                             language=None if language is None else str(language),
@@ -327,7 +326,7 @@ class GrocySheetLabels:
         else:
             code, message, detail = "internal_error", _FAILED_FALLBACK, None
             # The type only: a database error quotes its parameters, the label data (266-13).
-            _log.error("Grocy sheet label %s failed (%s)", job_id, type(exc).__name__)
+            _log.error("Sheet label %s failed (%s)", job_id, type(exc).__name__)
         # Only a row that changed is announced: a job the user cancelled stays cancelled.
         if await self._store.mark_failed_code(job_id, code, message, _plain(detail)):
             self._publish_failed(printer_id, job_id, code)
@@ -368,9 +367,7 @@ class GrocySheetLabels:
                 for job_id, printer_id in tasks.values():
                     await self._end_interrupted(job_id, printer_id)
         except Exception as exc:  # TimeoutError, a locked database: the stop goes on
-            _log.warning(
-                "Grocy sheet label(s) left for the start-up recovery (%s)", type(exc).__name__
-            )
+            _log.warning("Sheet label(s) left for the start-up recovery (%s)", type(exc).__name__)
 
     async def _end_interrupted(self, job_id: UUID, printer_id: UUID) -> None:
         """A row that was not handed off yet ends ``failed`` ``deferred_interrupted`` and frees

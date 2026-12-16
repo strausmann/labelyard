@@ -729,6 +729,20 @@ _SHEET_LABEL_GONE = (
 )
 
 
+_LABEL_NOT_BUILT = "The label of this job could not be built; send it again from its source"
+_OTHER_INTEGRATION_LABEL = "A label from another integration is sent again from there"
+
+
+def _not_retryable(detail: str) -> HTTPException:
+    """The fixed 422 of a sheet job that has no label this route can print again."""
+    return _retry_rejected(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "job-not-retryable",
+        "Job payload cannot be re-rendered",
+        detail,
+    )
+
+
 async def _retry_deferred_sheet(
     request: Request, session: AsyncSession, queue: Any, job: Job, auth: AuthContext | None
 ) -> JobRead:
@@ -742,12 +756,7 @@ async def _retry_deferred_sheet(
     payload = job.payload
     if payload.get("source", "grocy") != "grocy":
         # A label of another integration has no Grocycode to rebuild its reference from.
-        raise _retry_rejected(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "job-not-retryable",
-            "Job payload cannot be re-rendered",
-            "The label of this job could not be built; send it again from its source",
-        )
+        raise _not_retryable(_OTHER_INTEGRATION_LABEL)
     printer = await printers_repo.get(session, job.printer_id)
     if printer is None:
         raise _printer_unavailable(job.printer_id)
@@ -773,12 +782,7 @@ async def _retry_deferred_sheet(
         if not is_grocycode(raw.qr_payload):
             raise ValueError("no Grocycode")
     except (ValidationError, ValueError):
-        raise _retry_rejected(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "job-not-retryable",
-            "Job payload cannot be re-rendered",
-            "The label of this job could not be built; send it again from its source",
-        ) from None
+        raise _not_retryable(_LABEL_NOT_BUILT) from None
     await session.commit()  # no read transaction stays open behind the job insert
     new_id = await request.app.state.grocy_sheet_labels.accept(
         printer,
