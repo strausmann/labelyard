@@ -110,7 +110,7 @@ There is **no size choice**: the size follows the medium (M4, M9). The mockup's 
 |---|---|---|
 | Kept style | QR left; code bold, name, path to its right | QR on top; code bold, name, path below, left aligned |
 | Name first / Headline | Headline on QL 62: name 7 mm across the top (the whole width), below it the QR code with the code (bold) over the path to its right. Name first on QL 29 and tape (the mockup's drawing): the name on top (up to two lines, one on 12 mm tape), the **path left and the code right** on the bottom row, the QR code at the right end | name large on top, QR below it, code and path last |
-| Kind bar | black bar on top with the kind symbol and the code in white, QR left of name and path below it | black bar on top, QR below it, name and path last |
+| Kind bar | black bar on top (7.5 mm) with the kind symbol at its left and the code in white at its right; below the bar the QR code at the left with the name and the path (brand and model) to its right, as the mockup draws it. The code appears only in the bar | black bar on top, QR below it, name and path last; the code only in the bar |
 | Tower | (not offered: the Tower is stacked by nature) | QR on top, name, path and code centred below |
 
 ### 5.3 Fallback

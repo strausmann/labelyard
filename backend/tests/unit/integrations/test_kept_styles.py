@@ -298,3 +298,23 @@ def test_no_variant_breaks_the_print_rules() -> None:
                 assert v.lines <= (2 if medium.width_mm == 9 else 1), (v.id, medium)
             if v.arrangement == "stacked":
                 assert medium.width_mm >= 18, v.id
+
+
+def test_the_lines_and_module_sizes_of_the_stacked_bar_and_tower_forms_are_pinned() -> None:
+    """``lines`` is what the renderers draw: code, name and path (the Kind bar's code sits in
+    its bar), the QR code at the module size of the table (spec 5.2)."""
+    rows = [
+        ("kept_stacked", KeptStyle.KEPT, ql(62), ACROSS, 12),
+        ("kind_bar", KeptStyle.KIND_BAR, ql(62), None, 6),
+        ("kind_bar_stacked", KeptStyle.KIND_BAR, ql(62), ACROSS, 10),
+        ("tower", KeptStyle.TOWER, ql(62), None, 12),
+        ("tower_ql29", KeptStyle.TOWER, ql(29), None, 8),
+        ("kept_stacked_tape", KeptStyle.KEPT, pt(24), ACROSS, 4),
+        ("kept_stacked_tape", KeptStyle.KEPT, pt(18), ACROSS, 3),
+        ("kind_bar_stacked_tape", KeptStyle.KIND_BAR, pt(24), ACROSS, 4),
+        ("tower_tape", KeptStyle.TOWER, pt(18), None, 3),
+    ]
+    for variant_id, style, medium, direction, dots in rows:
+        v = resolve_variant(style, direction, "thing", medium)
+        assert (v.id, v.lines, v.qr, v.module_dots) == (variant_id, 3, "address", dots)
+        assert v.arrangement == ("side_by_side" if v.id == "kind_bar" else "stacked")

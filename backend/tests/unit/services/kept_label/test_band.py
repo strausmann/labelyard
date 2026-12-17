@@ -46,7 +46,7 @@ class TestToPtBand:
             to_pt_band(Image.new("1", (width, 300), 1), 128)
 
 
-STYLES = [KeptStyle.KEPT, KeptStyle.NAME_FIRST]
+STYLES = list(KeptStyle)  # Kept style, Name first, Headline, Kind bar, Tower
 
 
 @pytest.mark.parametrize(("tape", "dots"), [(24, 4), (18, 3)])

@@ -33,7 +33,7 @@ from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation
 from app.schemas.tape_geometry import TAPE_GEOMETRY
-from app.services.kept_label import kind_bar, name_first, ql, stacked
+from app.services.kept_label import kind_bar, name_first, ql, stacked, tower
 from app.services.kept_label.band import to_pt_band
 from app.services.kept_label.plain import plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
@@ -53,6 +53,8 @@ _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "kept_stacked": stacked.render_kept_stacked,
     "kind_bar": kind_bar.render_kind_bar,
     "kind_bar_stacked": kind_bar.render_kind_bar_stacked,
+    "tower": tower.render_tower,
+    "tower_ql29": tower.render_tower_ql29,
 }
 
 #: The stacked tape forms, drawn upright (the printable dots wide) and turned into the band here:
@@ -61,6 +63,7 @@ _UPRIGHT_TAPE: Final[dict[str, Callable[[KeptFacts, str, int], Image.Image]]] = 
     "kept_stacked_tape": stacked.render_kept_stacked_tape,
     "name_first_stacked_tape": name_first.render_name_first_stacked_tape,
     "kind_bar_stacked_tape": kind_bar.render_kind_bar_stacked_tape,
+    "tower_tape": tower.render_tower_tape,
 }
 
 
@@ -130,7 +133,7 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
         )
     drawer = _QL_DRAWERS.get(variant.id) if medium.kind == "ql" else None
     if drawer is None:
-        # The other variants arrive with the following tasks.
+        # The sheet cell variants arrive with the sheet task.
         raise UnsupportedTapeError(tape_mm=medium.width_mm or 0, layout=variant.id)
     return RenderedKept(drawer(facts, qr_payload or ""), variant)
 

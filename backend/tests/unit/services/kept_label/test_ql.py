@@ -273,8 +273,10 @@ class TestTheEntryPointsOfThePrintPaths:
                 call(62, no_facts())
 
     def test_a_variant_drawn_by_a_later_task_is_refused_not_faked(self) -> None:
+        # the sheet cell variants arrive with the sheet task
+        cell = Medium("cell", cell_w_hmm=7000, cell_h_hmm=3600)
         with pytest.raises(UnsupportedTapeError):
-            render_kept_label(facts(style=KeptStyle.TOWER), ADDRESS, QL62)
+            render_kept_label(facts(style=KeptStyle.KEPT), ADDRESS, cell)
 
 
 @pytest.mark.parametrize(

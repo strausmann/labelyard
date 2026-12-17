@@ -28,12 +28,11 @@ from app.services.kept_label.stacked import (
     TAPE_DOTS,
     Block,
     StackSpec,
-    compact,
     flow,
     name_lines,
     path_lines,
     qr_block,
-    text_block,
+    text_blocks,
 )
 from app.services.kept_label.symbols import symbol_for
 from app.services.kept_label.tape import TAPE_MAX_LENGTH_PX, px
@@ -148,20 +147,17 @@ def _stacked(
     path = path_lines(facts, path_face, text_w, spec.path_lines)
 
     def build(count: int) -> list[Block]:
-        return compact(
-            [
-                bar_block(facts, bar_px, spec.code, spec.pad_x),
-                qr_block(qr, width, left, spec.pad_y),
-                text_block(
-                    name_lines(facts, name_face, text_w, count),
-                    name_face,
-                    x=spec.pad_x,
-                    width=width,
-                    gap=spec.gap,
-                ),
-                text_block(path, path_face, x=spec.pad_x, width=width, gap=spec.line_gap),
-            ]
-        )
+        return [
+            bar_block(facts, bar_px, spec.code, spec.pad_x),
+            qr_block(qr, width, left, spec.pad_y),
+            *text_blocks(
+                [(name_lines(facts, name_face, text_w, count), name_face), (path, path_face)],
+                x=spec.pad_x,
+                width=width,
+                first_gap=spec.gap,
+                gap=spec.line_gap,
+            ),
+        ]
 
     return flow(
         width, build, name_lines=spec.name_lines, top=0, bottom=spec.pad_y, max_length=max_length

@@ -124,6 +124,27 @@ def text_block(
     return Block(step * len(lines), paint, gap)
 
 
+def text_blocks(
+    parts: list[tuple[list[str], ImageFont.FreeTypeFont]],
+    *,
+    x: int,
+    width: int,
+    first_gap: int,
+    gap: int,
+    centred: bool = False,
+) -> list[Block]:
+    """The text blocks of ``parts`` (lines and their face) one below the other: the blank above
+    the first one that has any lines is ``first_gap``, above the others ``gap``."""
+    blocks: list[Block] = []
+    for lines, face in parts:
+        block = text_block(
+            lines, face, x=x, width=width, centred=centred, gap=gap if blocks else first_gap
+        )
+        if block is not None:
+            blocks.append(block)
+    return blocks
+
+
 def name_lines(facts: KeptFacts, face: ImageFont.FreeTypeFont, width: int, count: int) -> list[str]:
     """The name wrapped to at most ``count`` lines of ``width`` (the last ends in ``…``)."""
     if not facts.name:
@@ -145,10 +166,6 @@ def path_lines(
         return draw.wrap(draw.printable(facts.brand_model, face), face, width, max_lines)
     text = draw.third_text(facts, face, width, last_steps=last_steps)
     return [text] if text else []
-
-
-def compact(blocks: list[Block | None]) -> list[Block]:
-    return [block for block in blocks if block is not None]
 
 
 def flow(
@@ -192,22 +209,20 @@ def kept_blocks(
     path = path_lines(facts, path_face, text_w, spec.path_lines)
 
     def build(count: int) -> list[Block]:
-        return compact(
-            [
-                qr_block(qr, width, left),
-                text_block(
-                    [printed_code(facts.code)], code_face, x=spec.pad_x, width=width, gap=spec.gap
-                ),
-                text_block(
-                    name_lines(facts, name_face, text_w, count),
-                    name_face,
-                    x=spec.pad_x,
-                    width=width,
-                    gap=spec.line_gap,
-                ),
-                text_block(path, path_face, x=spec.pad_x, width=width, gap=spec.line_gap),
-            ]
-        )
+        return [
+            qr_block(qr, width, left),
+            *text_blocks(
+                [
+                    ([printed_code(facts.code)], code_face),
+                    (name_lines(facts, name_face, text_w, count), name_face),
+                    (path, path_face),
+                ],
+                x=spec.pad_x,
+                width=width,
+                first_gap=spec.gap,
+                gap=spec.line_gap,
+            ),
+        ]
 
     return build
 

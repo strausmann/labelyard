@@ -13,11 +13,14 @@ from typing import Any
 import pytest
 from app.integrations.kept.glyphs import PATH_SEPARATOR
 from app.integrations.kept.styles import Medium
+from app.schemas.content_type import ContentType
 from app.schemas.kept_style import KeptStyle
+from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.kept_label import render_kept_label
 from app.services.kept_label.tape import TAPE_MAX_LENGTH_PX
+from app.services.layout_engine import LayoutEngine
 from app.services.ql_layout import (
     ACROSS_MAX_LENGTH_PX,
     ALONG_MAX_LENGTH_PX,
@@ -149,3 +152,152 @@ class TestKeptStackedOnTape:
             image = _upright(_pt(tape), KEPT, name=name)
             ink = ink_box(image)
             assert ink[0] >= 0 and ink[2] <= width and decode(image) == [ADDRESS]
+
+
+STYLES = list(KeptStyle)
+MEDIA = [QL62, _pt(24), _pt(18)]
+MEDIA_IDS = ["ql62", "pt24", "pt18"]
+#: What each style draws when across is chosen (spec 5.2: every style has a stacked form).
+STACKED_IDS = {
+    ("ql", KEPT): "kept_stacked",
+    ("ql", KeptStyle.NAME_FIRST): "headline_stacked",
+    ("ql", KeptStyle.HEADLINE): "headline_stacked",
+    ("ql", KeptStyle.KIND_BAR): "kind_bar_stacked",
+    ("ql", KeptStyle.TOWER): "tower",
+    ("pt", KEPT): "kept_stacked_tape",
+    ("pt", KeptStyle.NAME_FIRST): "name_first_stacked_tape",
+    ("pt", KeptStyle.HEADLINE): "name_first_stacked_tape",
+    ("pt", KeptStyle.KIND_BAR): "kind_bar_stacked_tape",
+    ("pt", KeptStyle.TOWER): "tower_tape",
+}
+
+
+@pytest.mark.parametrize("medium", MEDIA, ids=MEDIA_IDS)
+@pytest.mark.parametrize("style", STYLES)
+def test_every_style_has_a_stacked_form_on_ql62_and_tape_24_and_18(
+    style: KeptStyle, medium: Medium
+) -> None:
+    rendered = render_kept_label(facts(style=style, orientation=ACROSS), ADDRESS, medium)
+    assert rendered.variant.arrangement == "stacked"
+    assert rendered.variant.id == STACKED_IDS[(medium.kind, style)]
+    assert rendered.variant.direction is ACROSS and decode(rendered.image) == [ADDRESS]
+
+
+def test_across_on_12_mm_tape_is_replaced_by_along_and_says_so() -> None:
+    for style in STYLES:
+        rendered = render_kept_label(facts(style=style, orientation=ACROSS), ADDRESS, _pt(12))
+        assert rendered.variant.direction is LabelOrientation.ALONG
+        assert rendered.variant.arrangement == "side_by_side"
+        assert rendered.variant.direction_note == "tape_too_narrow_for_across"
+        assert rendered.image.height == TAPE_GEOMETRY[12].printable_px  # the along band
+
+
+def test_the_direction_is_part_of_the_answer() -> None:
+    ids = {
+        direction: render_kept_label(facts(style=KEPT, orientation=direction), ADDRESS, QL62)
+        for direction in (None, ACROSS, LabelOrientation.ALONG)
+    }
+    assert [r.variant.id for r in ids.values()] == ["kept_compact", "kept_stacked", "kept_large"]
+    assert len({r.image.size for r in ids.values()}) == 3
+    for tape in (24, 18):
+        stacked = render_kept_label(facts(style=KEPT, orientation=ACROSS), ADDRESS, _pt(tape))
+        side = render_kept_label(
+            facts(style=KEPT, orientation=LabelOrientation.ALONG), ADDRESS, _pt(tape)
+        )
+        assert stacked.variant.id != side.variant.id
+        assert stacked.image.height == side.image.height == TAPE_GEOMETRY[tape].printable_px
+
+
+def test_other_content_types_keep_the_50_mm_across_cap() -> None:
+    long = LabelData(
+        source_app="manual",
+        title="Cordless drill with a very long name " * 12,
+        primary_id="K7D-2QX",
+        secondary=("More text " * 30,),
+        qr_payload=ADDRESS,
+    )
+    image = LayoutEngine().render(62, ContentType.QR_THREE_LINES, long, orientation=ACROSS)
+    assert image.size[0] == 696 and image.height <= ACROSS_MAX_LENGTH_PX
+    stacked = _draw(QL62, KEPT, name="Cordless drill with a very long name " * 6)
+    assert stacked.height > ACROSS_MAX_LENGTH_PX  # the Kept label is not cut there
+
+
+#: (id, medium, style, module dots): the stacked and Tower variants of this task.
+NEW = [
+    ("kept_stacked", QL62, KEPT, 12),
+    ("kept_stacked_tape", _pt(24), KEPT, 4),
+    ("kept_stacked_tape", _pt(18), KEPT, 3),
+    ("kind_bar", QL62, KeptStyle.KIND_BAR, 6),
+    ("kind_bar_stacked", QL62, KeptStyle.KIND_BAR, 10),
+    ("kind_bar_stacked_tape", _pt(24), KeptStyle.KIND_BAR, 4),
+    ("kind_bar_stacked_tape", _pt(18), KeptStyle.KIND_BAR, 3),
+    ("tower", QL62, KeptStyle.TOWER, 12),
+    ("tower_ql29", Medium("ql", width_mm=29), KeptStyle.TOWER, 8),
+    ("tower_tape", _pt(24), KeptStyle.TOWER, 4),
+    ("tower_tape", _pt(18), KeptStyle.TOWER, 3),
+]
+
+
+def test_the_style_table_matches_what_is_drawn() -> None:
+    """``Variant.lines`` and ``module_dots`` say what the renderer draws (the table is the one
+    source the lookup and the tester read)."""
+    from app.integrations.kept.styles import resolve_variant
+
+    for vid, medium, style, dots in NEW:
+        direction = (
+            ACROSS if medium.kind == "pt" or vid in {"kept_stacked", "kind_bar_stacked"} else None
+        )
+        v = resolve_variant(style, direction, "thing", medium)
+        assert (v.id, v.lines, v.module_dots) == (vid, 3, dots)
+
+
+@pytest.mark.parametrize("variant", NEW, ids=[f"{v[0]}-{v[1].width_mm}" for v in NEW])
+class TestWorstCase:
+    @pytest.mark.parametrize("label", [*sorted(WORST_NAMES), "huge", "controls", "empty"])
+    @pytest.mark.parametrize("kind", ["thing", "container", "place"])
+    def test_worst_case_names_on_every_kind(
+        self, variant: tuple[Any, ...], label: str, kind: str
+    ) -> None:
+        vid, medium, style, dots = variant
+        names = {
+            **WORST_NAMES,
+            "huge": "word " * 2000,
+            "controls": "Box\x00\x07\u200b\u202e one\ttwo\nthree " * 8,
+            "empty": "",
+        }
+        extra: dict[str, Any] = {"kind": kind, "name": names[label]}
+        if kind == "container":
+            extra.update(place_path=(), brand_model="IKEA SAMLA 22 l " * 8)
+        direction = (
+            ACROSS if medium.kind == "pt" or vid in {"kept_stacked", "kind_bar_stacked"} else None
+        )
+        rendered = render_kept_label(
+            facts(style=style, orientation=direction, **extra), ADDRESS, medium
+        )
+        assert rendered.variant.id == vid
+        image = rendered.image
+        upright = image.transpose(UNTURN) if medium.kind == "pt" else image
+        assert decode(upright) == [ADDRESS]
+        box = qr_ink(upright, dots)
+        assert (box[2] - box[0], box[3] - box[1]) == (29 * dots, 29 * dots), "QR never shrinks"
+        assert_whole_dots(upright, box, dots)
+        ink = ink_box(image)
+        assert ink[0] >= 0 and ink[2] <= image.width and ink[3] <= image.height
+        if medium.kind == "pt":
+            assert image.height == TAPE_GEOMETRY[medium.width_mm or 0].printable_px
+            assert image.width <= TAPE_MAX_LENGTH_PX
+        else:
+            assert max(image.size) <= max(KEPT_ACROSS_MAX_LENGTH_PX, 696)
+
+    def test_an_address_too_long_for_the_box_is_refused_never_shrunk(
+        self, variant: tuple[Any, ...]
+    ) -> None:
+        from app.printer_backends.exceptions import QrPayloadTooLongError
+
+        vid, medium, style, _ = variant
+        direction = (
+            ACROSS if medium.kind == "pt" or vid in {"kept_stacked", "kind_bar_stacked"} else None
+        )
+        too_long = ADDRESS + "/a-much-longer-path-that-needs-version-four"
+        with pytest.raises(QrPayloadTooLongError):
+            render_kept_label(facts(style=style, orientation=direction), too_long, medium)
