@@ -19,6 +19,7 @@ from app.integrations.kept.lines import classic_lines, fit_content_type, line_ma
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.services.kept_label.draw import Face, font, printable
 from app.services.ql_layout import ACROSS_TAPES_MM
 
 #: The rc.2 defaults of the Classic style when the facts carry no ``classic`` block.
@@ -54,16 +55,28 @@ def plain_request(facts: KeptFacts, data: LabelData) -> tuple[ContentType, Label
     return ContentType(fit_content_type("qr_three_lines", lines)), generic
 
 
+def _drawable(lines: tuple[str, str, str]) -> tuple[str, str, str]:
+    """The lines with every run the generic fonts cannot draw (emoji, Arabic) replaced by ``?``
+    and invisible format characters dropped, as the Kept renderers do (``draw.printable``): the
+    Classic label never prints an empty missing-glyph box. Identity with rc.2 holds wherever
+    rc.2's output was legible (the fonts cover the text); the generic layouts use the same
+    font files, so coverage is checked once, at a nominal size."""
+    face = font(Face.NAME, 40)
+    first, second, third = (printable(line, face) for line in lines)
+    return first, second, third
+
+
 def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicRender:
     """The generic request that draws the Classic label (the 1.9.0-rc.2 label, spec M11).
 
     The lines are those of :func:`classic_lines` (a thing says ``In <last step>``) through the
-    rc.2 line map; the content type is the stored one, fitted to the lines the item has; the
+    rc.2 line map (undrawable characters shown as ``?``); the content type is the stored one,
+    fitted to the lines the item has; the
     preset is the stored one (``compact`` when none). The direction is ``facts.orientation`` on a
     tape that has an across layout (QL 62 and 102) and the generic default (along) elsewhere, so
     an ``across`` stored for P-touch tape draws along instead of raising.
     """
-    lines = classic_lines(facts)
+    lines = _drawable(classic_lines(facts))
     fields = line_map(facts.kind).apply(lines)
     generic = data.model_copy(update={**fields, "kept": None})
     stored = facts.classic

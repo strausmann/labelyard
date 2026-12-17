@@ -381,7 +381,11 @@ def test_classic_lines_do_not_clean_a_container_twice() -> None:
 
 @pytest.mark.parametrize("tape", [62, 24])
 @pytest.mark.parametrize("kind", ["container", "place", "thing"])
-@pytest.mark.parametrize("name", ["Cordless drill", "Büro", *WORST_NAMES.values()])
+# Emoji and Arabic names are not here: by ruling Classic substitutes "?" for them where rc.2
+# printed an empty box (test_classic_never_prints_empty_boxes...); identity holds where legible.
+@pytest.mark.parametrize(
+    "name", ["Cordless drill", "Büro", WORST_NAMES["wide_letters"], WORST_NAMES["one_long_word"]]
+)
 def test_classic_matches_the_frozen_rc2_mapping_over_the_name_grid(
     name: str, kind: Any, tape: int
 ) -> None:
@@ -563,3 +567,36 @@ def test_classic_variants_carry_the_address_and_no_module_size() -> None:
 
 
 _Callback = Callable[..., Image.Image]
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("Tool box \N{TOOLBOX}", "Tool box ?"),
+        ("صندوق الأدوات", "? ?"),
+        ("Drill\u200b bit\ufe0f", "Drill bit"),
+    ],
+    ids=["emoji", "arabic", "invisible"],
+)
+@pytest.mark.parametrize("tape", [62, 24])
+def test_classic_never_prints_empty_boxes_for_characters_the_font_lacks(
+    name: str, shown: str, tape: int
+) -> None:
+    """Ruling (controller, 2026-12-17): same ``draw.printable`` substitution as the other styles.
+    The label equals the one drawn from the already substituted text (a ``?`` is a glyph, a box is
+    not), and differs from rc.2, which printed the box."""
+    kept = classic_facts("thing", name=name)
+    # facts clean invisible characters themselves; the substituted name is the reference input
+    drawn = classic_image(tape, kept)
+    substituted = classic_image(tape, classic_facts("thing", name=shown))
+    assert drawn.tobytes() == substituted.tobytes()
+    if "?" in shown:
+        rc2_box = rc2.rc2_label(
+            tape,
+            "thing",
+            name=name,
+            place_path=("UG", "Büro"),
+            code=CODE,
+            qr=ADDRESS,
+        )
+        assert drawn.tobytes() != rc2_box.tobytes()
