@@ -72,6 +72,17 @@ Findings (both resolved by four prints in a row on 2026-11-09):
 
 The preview images are the approved spike output. The golden images in `backend/tests/fixtures/ql_layout/` share their dimensions (696 × 198, 234 and 307 px) but differ in the text area, so they are not a substitute.
 
+## Kept labels
+
+The Kept label is drawn from the item's facts by `backend/app/services/kept_label/`; the variant follows the medium (`resolve_variant`). Every QR code has whole-dot modules at the size below and is refused, never shrunk, when the address needs more modules than its box holds. Text is at least 2.7 mm em. 1.9.0 P5b, [#551](https://github.com/strausmann/labelyard/issues/551).
+
+| Medium | Variant | QR code | Status | Evidence |
+|---|---|---|---|---|
+| QL 62 mm across (the automatic choice) | `kept_compact`: code (bold), name on two lines, path | 6 dots per module, version 3, quiet zone 2 modules along the feed | **Printed** (the QR geometry; the Kept line layout is new, so Calculated) | the compact preset, 2026-11-09, [#258](https://github.com/strausmann/labelyard/issues/258); decoded from the bitmap by `test_kept_compact_is_62_wide_with_qr_at_6_dots_per_module` |
+| QL 62 mm along | `kept_large`: band 696 dots high, length follows the content, at most 200 mm | 14 dots per module (the existing along layout draws 18) | **Calculated** | `test_kept_large_is_along_with_14_dots_per_module_and_its_length_follows_the_content` |
+| QL 29 mm along | `kept_ql29`: band 306 dots high | 8 dots per module (box 22.4 mm) | **Calculated** — the 29 mm roll has no generic layout | `test_kept_ql29_fits_306_dots_at_8_dots_per_module_and_is_not_refused_by_the_geometry_lookup` |
+| QL 102 mm and the other rolls (38, 50, 54 mm) | the plain label: the P4 label, its refusals included (QL 38, 50, 54 answer `unsupported_tape`) | as before | **Printed** (as P4) | `test_the_plain_label_equals_the_p4_label` |
+
 ## Text
 
 | Medium | Font size | Status | Evidence |

@@ -15,7 +15,7 @@ import sys
 
 import pytest
 from app.integrations.kept.label import build_kept_facts
-from app.printer_backends.exceptions import ContentTypeDataMismatchError, UnsupportedTapeError
+from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.content_type import ContentType, has_qr, is_spool_label, spool_kind
 from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import LabelData
@@ -66,10 +66,14 @@ def test_every_content_type_match_has_a_kept_case() -> None:
     assert spool_kind(ContentType.KEPT_LABEL) is None
     with pytest.raises(ValueError, match="no QL text layout"):
         _fields(ContentType.KEPT_LABEL, data, 3)
-    # PT tape reaches the engine's own match, QL rolls reach the QL layout above it
+    # the engine dispatches the type before its geometry lookup; the facts alone carry no
+    # address, so the variants that carry one answer a data mismatch (the print paths ask first)
     for tape_mm in (24, 62):
-        with pytest.raises((UnsupportedTapeError, ValueError)):
+        with pytest.raises(ContentTypeDataMismatchError) as caught:
             LayoutEngine().render(tape_mm, ContentType.KEPT_LABEL, data)
+        assert caught.value.missing_fields == ("qr_payload",)
+    addressed = data.model_copy(update={"qr_payload": "https://k.example.invalid/l/K7D2QX"})
+    assert LayoutEngine().render(62, ContentType.KEPT_LABEL, addressed).width == 696
 
 
 def test_the_schema_modules_import_in_either_order() -> None:

@@ -71,6 +71,10 @@ DOTS_PER_MM: Final = 300 / 25.4
 QL62_PRINTABLE_PX: Final = 696
 """``brother_ql`` ``label_type_specs['62']['dots_printable'][0]`` at 300 dpi."""
 
+QL29_PRINTABLE_PX: Final = 306
+"""``brother_ql`` label ``"29"`` ``dots_printable[0]`` at 300 dpi: the band of a Kept label on the
+29 mm roll (``TAPE_GEOMETRY`` has no entry for it; the Kept renderer draws it itself)."""
+
 QL102_PRINTABLE_PX: Final = 1164
 """``brother_ql`` label ``"102"`` ``dots_printable[0]`` at 300 dpi (QL-1110NWB, #259)."""
 
@@ -473,7 +477,7 @@ def _fields(
             # The engine draws the spool labels itself, before any QL layout is resolved.
             raise ValueError("the spool labels have no QL text layout")
         case ContentType.KEPT_LABEL:
-            # Placeholder until the Kept renderer (Task 5): it draws its own variants.
+            # The engine draws the Kept label itself (``services.kept_label``), before any layout.
             raise ValueError("the Kept label has no QL text layout")
 
 
