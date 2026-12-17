@@ -43,19 +43,65 @@ Aus einem Skript löst `GET /api/v1/lookup/kept/{id}` einen Eintrag auf und `GET
 
 ## Die Etiketten
 
-Alle drei Arten drucken auf der QL-Endlosrolle mit 62 mm, im Layout `compact` und mit dem Inhaltstyp **QR-Code mit drei Zeilen**, etwa 62 × 17 mm (der Stil Classic; eine Installation ohne frühere Kept-Einstellungen startet mit dem Stil `kept`).
+Ein Kept-Etikett wird aus den Fakten des Eintrags gezeichnet (Art, Kurzcode, Name, Ortspfad, Marke und Modell), nicht aus drei festen Zeilen. Welches Etikett druckt, hängt vom gewählten **Stil**, von der **Richtung** und vom eingelegten Medium ab; die Größe ergibt sich aus dem Medium, es gibt keine Größe zu wählen. Der QR-Code ist `<öffentliche Webadresse>/l/<Code>`.
 
-| Art | Zeile 1 (groß) | Zeile 2 (mittel) | Zeile 3 (klein) | Kopien |
-|---|---|---|---|---|
-| **Behälter** | Der Name | Marke und Modell. Ein führendes „Box " und eine Größe in Klammern wie „(14 × 18 × 10 cm)" entfallen. | `Kept 7KQ-4MZ` | 2 |
-| **Ort** | Der Name | Der Pfad des Orts | `Kept 3PD-8RX` | 1 |
-| **Ding** | Der Name | Der volle Ortspfad, z. B. `UG › Büro`; zwei Zeilen, wenn das Ding keinen Ort hat | `Kept 9AB-CDE` | 1 |
+### Die sechs Stile
 
-Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Behälteretikett mit Absicht: Kisten wandern, und der QR-Code öffnet immer den aktuellen Ort in Kept. Ein Ding zeigt seinen Ort, weil man danach sucht; Marke und Modell druckt es nicht. Fehlt einer Zeile der Inhalt (eine Kiste ohne Marke und Modell, ein Ding ohne Ort, ein Eintrag ohne Code), rückt die nächste auf, und das Etikett hat zwei oder eine Zeile.
+| Stil | So sieht es aus |
+|---|---|
+| **Kept-Stil** | Der Standard einer neuen Installation. QR-Code, Kurzcode fett, Name und Ortspfad. |
+| **Name first** | Der Name steht vorn und groß, QR-Code und Code in der unteren Zeile. |
+| **Headline** | Ein breiter Name oben, darunter QR-Code mit Code und Pfad. Auf einem schmalen Medium wird er als Name first gezeichnet. |
+| **Kind bar** | Ein schwarzer Balken mit dem Symbol der Art und dem Code in Weiß, darunter QR-Code, Name und Pfad. |
+| **Tower** | Immer gestapelt: oben der QR-Code, darunter Name, Pfad und Code, zentriert. |
+| **Classic** | Das Etikett der Version 1.9.0-rc.2, unverändert: der Inhaltstyp und das Layout, die du gespeichert hast. |
 
-Ohne Öffentliche Webadresse druckt Labelyard kein Kept-Etikett und antwortet mit `web_address_required` (422), das Etikett nennt die Einstellung.
+Der Pfad ist der volle Ortspfad ohne den Standort selbst, zum Beispiel `UG › Büro`; ein zu langer Pfad wird vorn gekürzt, weil die letzten Schritte am meisten zählen. Ein Ding ohne Ort druckt nur Name und Code. Ein Behälter druckt Marke und Modell in der dritten Zeile und lässt den Ort mit Absicht weg: Kisten wandern, und der QR-Code öffnet immer den aktuellen Ort in Kept. Die neuen Stile zeigen den ganzen Pfad; nur Classic behält „In <Ort>".
 
-Stil, Richtung und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.style`, `.orientation` (`auto`, `across` oder `along`) und `.copies`). Der Stil **Classic** ist das Etikett der Version 1.9.0-rc.2: Er zeichnet mit den beiden Werten `.classic_content_type` und `.classic_layout_preset` (früher `.content_type` und `.layout_preset`), die kein anderer Stil liest. Eine Installation, die Kept schon benutzte, stellt das Update auf Classic um, mit dem gespeicherten Inhaltstyp, Layout und der gespeicherten Richtung, sodass sich kein gedrucktes Etikett ändert; eine neue Installation startet mit dem Stil `kept`. Druckregeln und der Standard der Kept-Quelle werden im selben Schritt auf Classic umgestellt. Der Druckdialog startet mit den Einstellungen: Stil, Richtung und Anzahl der Kopien sind für die Art des Eintrags vorgewählt (zwei Kopien für eine Kiste, eine für einen Ort oder ein Ding), und du kannst jeden Wert für diesen Druck ändern. Unter der Vorschau zeigt der Dialog, woher jede Zeile des Etiketts kommt, sodass du ein Etikett prüfen kannst, ohne Kept zu öffnen. Fehlt die öffentliche Webadresse, sagt der Dialog das, bevor du Drucken drückst: Er nennt die Einstellung, verlinkt sie und bietet keinen Druck an, bis die Adresse gesetzt ist.
+Der Kurzcode wird in zwei Dreiergruppen mit einem gewöhnlichen Bindestrich gedruckt (`7KQ-4MZ`).
+
+### Richtung: nebeneinander oder gestapelt
+
+Die Richtung bestimmt, wo der QR-Code sitzt. **Along** setzt ihn links neben den Text (nebeneinander), **across** über den Text (gestapelt). **Automatisch** ist der Standard und heißt „so, wie es das Medium selbst vorsieht": across auf einer QL-62-Rolle (das kompakte Etikett aus rc.2), along auf jedem anderen Medium. Der Tower ist von Natur aus gestapelt; wählst du ihn, steht auf Rolle und Band across.
+
+| Medium | Was die Richtung bewirkt |
+|---|---|
+| **QL-62-Rolle** | Along: so hoch, wie die Rolle breit ist, so lang, wie der Inhalt braucht (höchstens 200 mm). Across: gestapelt, 62 mm breit, so lang, wie der Inhalt braucht. |
+| **QL-29-Rolle** | Nur along; across gibt es nur für den Tower. |
+| **P-touch 24 und 18 mm** | Along: ein Streifen. Across: gestapelt, der QR-Code über die Bandbreite, darunter der Text. |
+| **P-touch 12 mm und schmaler** | Nur along. Across ist gesperrt: „Dieses Band ist für ein Across-Etikett zu schmal". |
+| **Bogenzelle** | Automatisch und along zeichnen das Etikett für die Zelle, wie sie ist. Nur ein ausdrückliches across dreht das Etikett in der Zelle um 90 Grad. |
+
+Wo die gewünschte Richtung nicht druckbar ist, druckt der Hub die andere und sagt es; eine gespeicherte Richtung lässt einen Druck nie scheitern. Druckdialog, Eingang und Regeltester zeigen **Gezeichnet als** mit Stil, Anordnung und Größe und den Grund, wenn ein Stil als ein anderer gezeichnet wird, etwa „Tower ist auf diesem Band nicht verfügbar, gezeichnet als Kept-Stil".
+
+### Classic
+
+Classic ist das Etikett von rc.2 und druckt auf QL 62, QL 102, P-touch 12, 18 und 24 mm und in Bogenzellen. Der QR-Code trägt dort, wo er gezeichnet wird, die Adresse. Auf einer QL-29-Rolle und auf 9, 6 und 3,5 mm Band lässt sich Classic nicht zeichnen (rc.2 lehnte die Rolle ab, und sein Adress-Code passt nicht auf diese Bänder): Dort zeichnet der Hub den Kept-Stil, und der Dialog sagt „Classic ist auf diesem Band nicht verfügbar". Across auf P-touch-Band oder in einer Zelle gibt es für Classic ebenfalls nicht; es zeichnet along bzw. ungedreht.
+
+### Schmale Bänder
+
+Auf 9 und 6 mm Band passt die volle Adresse nicht als QR-Code; der QR-Code trägt dort den **nackten Kurzcode** (`7KQ4MZ`). Kepts eigener Scanner liest ihn, eine Handykamera zeigt ihn als einfachen Text, statt Kept zu öffnen. Ein solches Etikett druckt ohne öffentliche Webadresse. Auf 3,5 mm Band gibt es keinen QR-Code, nur Text. Ab 12 mm Band trägt der Code die Adresse und öffnet auf dem Handy Kept.
+
+### Bogenzellen
+
+In einer Bogenzelle zeichnet der Kept-Stil drei Zeilen ab 25 mm Zellenhöhe, zwei Zeilen ab 21 mm und nur QR-Code und Code ab 10 mm (die Größe des A4-Bogens mit 189 Etiketten). Headline und Kind bar brauchen eine Zelle von mindestens 70 × 36 mm, der Tower eine Hochformat-Zelle von mindestens 60 × 80 mm; in einer kleineren Zelle werden sie als Kept-Stil gezeichnet. Classic zeichnet in jeder Zelle, die der Bogen annimmt. Auf einem Bogentyp ohne QR-Code wird das Etikett ohne ihn gezeichnet.
+
+### Was ein Update ändert
+
+Eine Installation, die die Kept-Integration eingerichtet hatte, druckt weiter das Etikett von rc.2. Das Update hat ihre Einstellungen, Regeln und Standards auf den Stil **Classic** umgestellt, mit dem Inhaltstyp, Layout und der Richtung, die jeweils gespeichert waren; ein Nachdruck sieht aus wie das Etikett, das schon auf dem Behälter klebt. Eine neue Installation startet mit dem Kept-Stil. Die neuen Stile sind eine Auswahl entfernt. Zeilen, die schon im Eingang liegen, behalten ihr Layout und drucken wie gespeichert; die Auswahl zeigt es als „Früheres Layout", bis du einen Stil wählst.
+
+### Wo du wählst
+
+- **Einstellungen > Integrationen > Kept > Etikettenformat.** Wähle eine Art (Behälter, Ort, Ding), einen Stil aus den sechs Karten, die Richtung und die Anzahl der Kopien. Eine Vorschau zeigt das Etikett für das Band deines Druckers, **Speichern** legt es ab. Classic zeigt seine zwei zusätzlichen Einstellungen, Inhaltstyp und Layout.
+- **Der Druck-Eingang.** Eine Kept-Zeile hat eine Stil-Auswahl und eine Richtungs-Steuerung. Die Wahl eines Stils wird mit der Zeile gespeichert; die Größe wird nie gespeichert, sodass dieselbe Zeile auf Rolle, Band und Bogen richtig druckt. **Ändert sich der Stil einer Zeile, wird eine wiederholte Lieferung von Kept zu einer neuen Eingangszeile, statt in die alte einzufließen.**
+- **Der Druckdialog.** Stil, Richtung und Kopien sind aus den Einstellungen für die Art des Eintrags vorgewählt und lassen sich für diesen Druck ändern.
+- **Eine Druckregel.** Eine Entscheidung für Kept-Etiketten wählt Stil und Richtung. Eine neue Entscheidung beginnt ohne Layout und erbt: Ihr erster Eintrag heißt „Wie der Standard der Integration (Classic)", wenn der Standard ein Layout hat, sonst „Das Format der Art". Eine Regel ohne Richtung zeichnet „wie die Art".
+
+Die Einstellungen sind `integrations.kept.label.<Art>.style` (`kept`, `name_first`, `headline`, `kind_bar`, `tower` oder `classic`), `.orientation` (`auto`, `across` oder `along`) und `.copies`. Classic zeichnet mit `.classic_content_type` und `.classic_layout_preset` (früher `.content_type` und `.layout_preset`), die kein anderer Stil liest.
+
+### Kopien und die Webadresse
+
+Eine Kiste bekommt zwei Kopien, eine für jede Seite; ein Ort und ein Ding bekommen eine. Ohne Öffentliche Webadresse druckt Labelyard kein Kept-Etikett, das die Adresse braucht, und antwortet mit `web_address_required` (422), das die Einstellung nennt. Das gilt auch, wenn du einen Kept-Eintrag über die API in den Druck-Eingang legst. Der Druckdialog sagt das, bevor du Drucken drückst, und bietet keinen Druck an, bis die Adresse gesetzt ist. Etiketten mit nacktem Kurzcode auf 9 und 6 mm Band und reine Textetiketten brauchen sie nicht.
 
 Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken" an.
 
@@ -90,7 +136,7 @@ Kept schickt für jedes Etikett eine Anfrage, signiert mit `Kept-Signature`. Der
 - **Mit Webadresse** hat jedes Etikett seinen QR-Code.
 - **Ohne sie** wird ein Etikett auf einem Rollen- oder Banddrucker mit QR-Layout mit `422 web_address_required` abgelehnt. Ein Etikett auf einem Bogentyp ohne QR-Code druckt als Text. Ein Etikett, das im Eingang wartet, behält keinen Code, bis es gedruckt wird; Labelyard baut ihn dann aus der Adresse, wie sie in diesem Moment gilt.
 - **Kopien** sind die Zahl, die du in Kept gewählt hast. Eine Regel kann sie nicht ändern. Mehr als 10 Kopien werden abgelehnt (`422 kept_copies_too_many`).
-- Die Zeilen entstehen nach denselben Regeln wie bei Etiketten, die du aus Labelyard druckst (siehe [Die Etiketten](#die-etiketten)). Die Lieferung enthält nur Name, Marke, Modell und Ortspfad; das Etikett wird allein daraus gedruckt, und Labelyard fragt Kept nach nichts.
+- Das Etikett wird aus denselben Fakten und Stilen gezeichnet wie bei Etiketten, die du aus Labelyard druckst (siehe [Die Etiketten](#die-etiketten)). Die Lieferung enthält nur Name, Marke, Modell und Ortspfad; das Etikett wird allein daraus gedruckt, und Labelyard fragt Kept nach nichts. Stil und Richtung kommen aus der Regel, die das Etikett wählt, oder aus dem Standard des Kept-Reiters.
 
 ### Regeln und Standard
 
