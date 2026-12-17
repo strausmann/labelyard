@@ -499,3 +499,31 @@ def test_classic_rows_is_idempotent_on_migrated_rows() -> None:
     assert first[f"{_P}container.classic_content_type"] == "qr_two_lines"
     assert first[f"{_P}container.classic_layout_preset"] == "small_qr"
     assert second[f"{_P}thing.classic_content_type"] == "qr_one_line"
+
+
+async def test_downgrade_turns_the_kept_style_layouts_of_parked_lines_into_rc2_layouts(
+    tmp_path: Path,
+) -> None:
+    """rc.2 reads ``layout["content_type"]`` of every Kept line; a ``kept_style`` line left in
+    place would answer 422 on every print until someone changed it (whole-branch review M4)."""
+    db = await _fresh(tmp_path)
+    _store(db, {"integrations.kept.web_url": "https://hub.example.invalid"})
+    await migrate(db, _REV)
+    classic = _insert_line(
+        db,
+        "kept",
+        {"kind": "kept_style", "style": "classic", "classic": {"content_type": "qr_one_line"}},
+    )
+    tower = _insert_line(db, "kept", {"kind": "kept_style", "style": "tower"})
+    old = _insert_line(db, "kept", _layout("qr_only"))
+    other = _insert_line(db, "grocy", _layout("qr_two_lines"))
+    await migrate(db, f"-{_PREV}")
+
+    def layout_of(line: str) -> Any:
+        ((value,),) = _rows(db, f"SELECT layout FROM inbox_items WHERE id = '{line}'")
+        return json.loads(str(value))
+
+    assert layout_of(classic) == _layout("qr_one_line")
+    assert layout_of(tower) == _layout("qr_three_lines")  # a style rc.2 does not know
+    assert layout_of(old) == _layout("qr_only")
+    assert layout_of(other) == _layout("qr_two_lines")

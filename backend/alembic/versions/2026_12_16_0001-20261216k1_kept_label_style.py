@@ -32,7 +32,8 @@ test pins it to the table in the spec.
 Way back: ``classic_content_type`` and ``classic_layout_preset`` become ``content_type`` and
 ``layout_preset`` again, ``style`` is dropped, a stored direction ``auto`` is dropped (the
 1.9.0-rc.2 key does not know it), and the Kept rule and default layouts of style Classic become
-``content_type`` layouts again (any other style becomes ``qr_three_lines``).
+``content_type`` layouts again (any other style becomes ``qr_three_lines``), as do the layouts of
+the parked Kept lines (rc.2 reads ``layout["content_type"]`` of every one).
 """
 
 import json
@@ -252,6 +253,21 @@ def _store_the_rc2_preset(bind: sa.engine.Connection) -> None:
     )
 
 
+def _rewrite_lines(bind: sa.engine.Connection, convert: Any) -> None:
+    """The layouts of the parked Kept lines: rc.2 reads ``layout["content_type"]`` of every one."""
+    lines = bind.execute(sa.text("SELECT id, layout FROM inbox_items WHERE source_app = 'kept'"))
+    for line_id, layout in lines.all():
+        old = json.loads(layout) if isinstance(layout, str) else layout
+        new = convert(old)
+        if new != old:
+            bind.execute(
+                sa.text("UPDATE inbox_items SET layout = :layout WHERE id = :id").bindparams(
+                    sa.bindparam("layout", type_=sa.JSON())
+                ),
+                {"layout": new, "id": line_id},
+            )
+
+
 def upgrade() -> None:
     """Upgrade data: a configured install moves to Classic, nothing it prints changes."""
     bind = op.get_bind()
@@ -280,3 +296,4 @@ def downgrade() -> None:
             rows[_key(kind, "orientation")] = None
     _write(bind, rows)
     _rewrite_decisions(bind, content_type_layout)
+    _rewrite_lines(bind, content_type_layout)
