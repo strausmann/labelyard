@@ -62,7 +62,7 @@ The short code is printed in two groups of three with an ordinary hyphen (`7KQ-4
 
 ### Direction: side by side or stacked
 
-The direction decides where the QR code sits. **Along** puts it to the left of the text (side by side), **across** puts it above the text (stacked). **Automatic** is the default and means "the medium's own": on a QL 62 roll the compact side-by-side label you know from rc.2, along on every other medium. Only an explicit **across** draws the stacked forms on a QL 62 roll. The Tower is stacked by nature, so Automatic draws it stacked on a roll or tape.
+The direction decides where the QR code sits. **Along** puts it to the left of the text (side by side), **across** puts it above the text (stacked). **Automatic** is the default and means "the medium's own": on a QL 62 roll the compact side-by-side label you know from rc.2, along on every other medium. Only an explicit **across** draws the stacked forms on a QL 62 roll. The Tower is stacked by nature, so Automatic draws it stacked on a roll or on tape of 18 mm and wider; on 12 mm tape and narrower it has no form and the Kept style is drawn.
 
 | Medium | What the direction does |
 |---|---|
@@ -85,7 +85,7 @@ On 9 and 6 mm tape the full address does not fit as a QR code, so the QR code ho
 
 ### Sheet cells
 
-In a sheet cell the Kept style draws three lines from a cell height of 25 mm (and a width of at least 38 mm), two lines from 21 mm, and only the QR code and the code below that; a cell under 10 mm is refused. Headline and Kind bar need a cell of at least 70 × 36 mm, the Tower a portrait cell of at least 60 × 80 mm; in a smaller cell they are drawn as the Kept style. Name first has no form of its own in a cell: it is drawn as Headline, so it needs 70 × 36 mm too, otherwise it is drawn as the Kept style. Classic draws in any cell the sheet accepts. On a sheet type that cannot print a QR code the label is drawn without it.
+In a sheet cell the Kept style draws three lines from a cell height of 25 mm (and a width of at least 38 mm), two lines from 21 mm (also at least 38 mm wide), and only the QR code and the code below that; a cell under 10 mm is refused. Headline and Kind bar need a cell of at least 70 × 36 mm, the Tower a portrait cell of at least 60 × 80 mm; in a smaller cell they are drawn as the Kept style. Name first has no form of its own in a cell: it is drawn as Headline, so it needs 70 × 36 mm too, otherwise it is drawn as the Kept style. Classic draws in any cell the sheet accepts. On a sheet type that cannot print a QR code the label is drawn without it.
 
 ### What an update changes
 

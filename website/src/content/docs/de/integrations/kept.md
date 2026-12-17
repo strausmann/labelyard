@@ -62,7 +62,7 @@ Der Kurzcode wird in zwei Dreiergruppen mit einem gewöhnlichen Bindestrich gedr
 
 ### Richtung: nebeneinander oder gestapelt
 
-Die Richtung bestimmt, wo der QR-Code sitzt. **Längs** setzt ihn links neben den Text (nebeneinander), **Quer** über den Text (gestapelt). **Automatisch** ist der Standard und heißt „so, wie es das Medium selbst vorsieht“: auf einer QL-62-Rolle das kompakte Etikett aus rc.2 (nebeneinander), auf jedem anderen Medium längs. Nur ein ausdrückliches **Quer** zeichnet auf der QL-62-Rolle die gestapelten Formen. Der Turm ist von Natur aus gestapelt; Automatisch zeichnet ihn auf Rolle und Band gestapelt.
+Die Richtung bestimmt, wo der QR-Code sitzt. **Längs** setzt ihn links neben den Text (nebeneinander), **Quer** über den Text (gestapelt). **Automatisch** ist der Standard und heißt „so, wie es das Medium selbst vorsieht“: auf einer QL-62-Rolle das kompakte Etikett aus rc.2 (nebeneinander), auf jedem anderen Medium längs. Nur ein ausdrückliches **Quer** zeichnet auf der QL-62-Rolle die gestapelten Formen. Der Turm ist von Natur aus gestapelt; Automatisch zeichnet ihn auf Rolle und auf Band ab 18 mm gestapelt; auf Band von 12 mm und schmaler hat er keine Form, dort wird der Kept-Stil gezeichnet.
 
 | Medium | Was die Richtung bewirkt |
 |---|---|
@@ -85,18 +85,18 @@ Auf 9 und 6 mm Band passt die volle Adresse nicht als QR-Code; der QR-Code träg
 
 ### Bogenzellen
 
-In einer Bogenzelle zeichnet der Kept-Stil drei Zeilen ab 25 mm Zellenhöhe (und mindestens 38 mm Breite), zwei Zeilen ab 21 mm und darunter nur QR-Code und Code; eine Zelle unter 10 mm wird abgelehnt. Überschrift und Art-Balken brauchen eine Zelle von mindestens 70 × 36 mm, der Turm eine Hochformat-Zelle von mindestens 60 × 80 mm; in einer kleineren Zelle werden sie als Kept-Stil gezeichnet. Name zuerst hat in einer Zelle keine eigene Form: Es wird als Überschrift gezeichnet, braucht also ebenfalls 70 × 36 mm, sonst wird es als Kept-Stil gezeichnet. Klassisch zeichnet in jeder Zelle, die der Bogen annimmt. Auf einem Bogentyp ohne QR-Code wird das Etikett ohne ihn gezeichnet.
+In einer Bogenzelle zeichnet der Kept-Stil drei Zeilen ab 25 mm Zellenhöhe (und mindestens 38 mm Breite), zwei Zeilen ab 21 mm (ebenfalls mindestens 38 mm breit) und darunter nur QR-Code und Code; eine Zelle unter 10 mm wird abgelehnt. Überschrift und Art-Balken brauchen eine Zelle von mindestens 70 × 36 mm, der Turm eine Hochformat-Zelle von mindestens 60 × 80 mm; in einer kleineren Zelle werden sie als Kept-Stil gezeichnet. Name zuerst hat in einer Zelle keine eigene Form: Es wird als Überschrift gezeichnet, braucht also ebenfalls 70 × 36 mm, sonst wird es als Kept-Stil gezeichnet. Klassisch zeichnet in jeder Zelle, die der Bogen annimmt. Auf einem Bogentyp ohne QR-Code wird das Etikett ohne ihn gezeichnet.
 
 ### Was ein Update ändert
 
-Eine Installation, die die Kept-Integration eingerichtet hatte, druckt weiter das Etikett von rc.2. Das Update hat ihre Einstellungen, Regeln und Standards auf den Stil **Klassisch** umgestellt, mit dem Inhaltstyp, Layout und der Richtung, die jeweils gespeichert waren; ein Nachdruck sieht aus wie das Etikett, das schon auf dem Behälter klebt. Eine neue Installation startet mit dem Kept-Stil. Die neuen Stile sind eine Auswahl entfernt. Zeilen, die schon im Eingang liegen, behalten ihr Layout und drucken wie gespeichert; die Auswahl zeigt es als „Früheres Layout", bis du einen Stil wählst.
+Eine Installation, die die Kept-Integration eingerichtet hatte, druckt weiter das Etikett von rc.2. Das Update hat ihre Einstellungen, Regeln und Standards auf den Stil **Klassisch** umgestellt, mit dem Inhaltstyp, Layout und der Richtung, die jeweils gespeichert waren; ein Nachdruck sieht aus wie das Etikett, das schon auf dem Behälter klebt. Eine neue Installation startet mit dem Kept-Stil. Die neuen Stile sind eine Auswahl entfernt. Zeilen, die schon im Eingang liegen, behalten ihr Layout und drucken wie gespeichert; die Auswahl zeigt es als „Früheres Layout“, bis du einen Stil wählst.
 
 ### Wo du wählst
 
 - **Einstellungen > Integrationen > Kept > Etikettenformat.** Wähle eine Art (Behälter, Ort, Ding), einen Stil aus den sechs Karten, die Richtung und die Anzahl der Kopien. Eine Vorschau zeigt das Etikett für das Band deines Druckers, **Speichern** legt es ab. Klassisch zeigt seine zwei zusätzlichen Einstellungen, Inhaltstyp und Layout.
 - **Der Druck-Eingang.** Eine Kept-Zeile hat eine Stil-Auswahl und eine Richtungs-Steuerung. Die Wahl eines Stils wird mit der Zeile gespeichert; die Größe wird nie gespeichert, sodass dieselbe Zeile auf Rolle, Band und Bogen richtig druckt. **Ändert sich der Stil einer Zeile, wird eine wiederholte Lieferung von Kept zu einer neuen Eingangszeile, statt in die alte einzufließen.**
 - **Der Druckdialog.** Stil, Richtung und Kopien sind aus den Einstellungen für die Art des Eintrags vorgewählt und lassen sich für diesen Druck ändern. Ein Bogendrucker hat dort keine Stil- oder Richtungswahl: Er folgt der Einstellung der Art.
-- **Eine Druckregel.** Eine Entscheidung für Kept-Etiketten wählt Stil und Richtung. Eine neue Entscheidung beginnt ohne Layout und erbt: Ihr erster Eintrag heißt „Wie die Vorgabe der Integration“, danach in Klammern der Stil der tatsächlichen Vorgabe, wenn die Vorgabe ein Layout hat, sonst „Das Format der Art“. Eine Regel ohne Richtung zeichnet „wie die Art".
+- **Eine Druckregel.** Eine Entscheidung für Kept-Etiketten wählt Stil und Richtung. Eine neue Entscheidung beginnt ohne Layout und erbt: Ihr erster Eintrag heißt „Wie die Vorgabe der Integration“, danach in Klammern der Stil der tatsächlichen Vorgabe, wenn die Vorgabe ein Layout hat, sonst „Das Format der Art“. Eine Regel ohne Richtung zeichnet „wie die Art“.
 
 Die Einstellungen sind `integrations.kept.label.<Art>.style` (`kept`, `name_first`, `headline`, `kind_bar`, `tower` oder `classic`), `.orientation` (`auto`, `across` oder `along`) und `.copies`. Klassisch zeichnet mit `.classic_content_type` und `.classic_layout_preset` (früher `.content_type` und `.layout_preset`), die kein anderer Stil liest.
 
@@ -104,7 +104,7 @@ Die Einstellungen sind `integrations.kept.label.<Art>.style` (`kept`, `name_firs
 
 Ein Behälter bekommt zwei Kopien, eine für jede Seite; ein Ort und ein Ding bekommen eine. Ohne öffentliche Webadresse druckt Labelyard kein Kept-Etikett, das die Adresse braucht, und antwortet mit `web_address_required` (422), das die Einstellung nennt; Drucken, Druckprüfung und Vorschau werden abgelehnt. Einen Kept-Eintrag in den Druck-Eingang zu legen funktioniert weiterhin: Die Zeile wartet, und die Abfrage des Eintrags meldet `label_blocked: web_address_required`. Der Druckdialog sagt das, bevor du Drucken drückst, und bietet keinen Druck an, bis die Adresse gesetzt ist. Etiketten mit nacktem Kurzcode auf 9 und 6 mm Band und reine Textetiketten brauchen sie nicht.
 
-Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken" an.
+Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken“ an.
 
 Ein API-Schlüssel von Labelyard erlaubt standardmäßig 60 Anfragen pro Minute, und ein Druckaufruf ist eine Anfrage. Ein Massendruck von Kept-Etiketten aus einem Skript bleibt unter diesem Limit oder nimmt einen Schlüssel mit höherem (siehe [API-Schlüssel](/de/admin/api-keys/)).
 
