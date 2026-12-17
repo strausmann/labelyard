@@ -14,11 +14,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
+from PIL import ImageFont
+
 from app.integrations.kept.label import kept_lines
 from app.integrations.kept.lines import classic_lines, fit_content_type, line_map
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.services.fonts import load_truetype
 from app.services.kept_label.draw import Face, font, printable
 from app.services.ql_layout import ACROSS_TAPES_MM
 
@@ -55,14 +58,36 @@ def plain_request(facts: KeptFacts, data: LabelData) -> tuple[ContentType, Label
     return ContentType(fit_content_type("qr_three_lines", lines)), generic
 
 
-def _drawable(lines: tuple[str, str, str]) -> tuple[str, str, str]:
-    """The lines with every run the generic fonts cannot draw (emoji, Arabic) replaced by ``?``
+def _faces(tape_mm: int) -> tuple[ImageFont.FreeTypeFont, ...] | None:
+    """The faces the generic layout draws the first, second and third line in, on ``tape_mm``:
+    QL 62 and 102 draw the name line in IBM Plex Mono Bold and the others in Atkinson (bold,
+    then regular; ``ql_layout._font``); P-touch tape draws every line in DejaVu Sans
+    (``LayoutEngine._load_font``). ``None`` where DejaVu is missing (the bitmap fallback)."""
+    if tape_mm in ACROSS_TAPES_MM:
+        return (font(Face.CODE, 40), font(Face.NAME, 40), font(Face.PATH, 40))
+    try:
+        dejavu = load_truetype("DejaVuSans.ttf", 40)
+    except OSError:
+        return None
+    return (dejavu, dejavu, dejavu)
+
+
+def _drawable(lines: tuple[str, str, str], tape_mm: int) -> tuple[str, str, str]:
+    """The lines with every run the face that draws them lacks (emoji, Arabic) replaced by ``?``
     and invisible format characters dropped, as the Kept renderers do (``draw.printable``): the
-    Classic label never prints an empty missing-glyph box. Identity with rc.2 holds wherever
-    rc.2's output was legible (the fonts cover the text); the generic layouts use the same
-    font files, so coverage is checked once, at a nominal size."""
-    face = font(Face.NAME, 40)
-    first, second, third = (printable(line, face) for line in lines)
+    Classic label never prints an empty missing-glyph box (controller ruling 2026-12-17).
+
+    Each line is checked against the exact face the generic render uses for it on this medium
+    (:func:`_faces`), so text rc.2 printed legibly (Cyrillic, Greek, Vietnamese in Atkinson;
+    arrows and check marks in DejaVu) stays as it was. The lines collapse upward when one is
+    empty, so the face follows the position among the lines that exist."""
+    faces = _faces(tape_mm)
+    if faces is None:
+        return lines
+    shown = iter(
+        printable(line, face) for line, face in zip([x for x in lines if x], faces, strict=False)
+    )
+    first, second, third = (next(shown) if line else "" for line in lines)
     return first, second, third
 
 
@@ -76,7 +101,7 @@ def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicR
     tape that has an across layout (QL 62 and 102) and the generic default (along) elsewhere, so
     an ``across`` stored for P-touch tape draws along instead of raising.
     """
-    lines = _drawable(classic_lines(facts))
+    lines = _drawable(classic_lines(facts), tape_mm)
     fields = line_map(facts.kind).apply(lines)
     generic = data.model_copy(update={**fields, "kept": None})
     stored = facts.classic

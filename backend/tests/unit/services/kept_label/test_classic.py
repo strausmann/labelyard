@@ -570,17 +570,19 @@ _Callback = Callable[..., Image.Image]
 
 
 @pytest.mark.parametrize(
-    ("name", "shown"),
+    ("tape", "name", "shown"),
     [
-        ("Tool box \N{TOOLBOX}", "Tool box ?"),
-        ("صندوق الأدوات", "? ?"),
-        ("Drill\u200b bit\ufe0f", "Drill bit"),
+        (62, "Tool box \N{TOOLBOX}", "Tool box ?"),
+        (24, "Tool box \N{TOOLBOX}", "Tool box ?"),
+        # Plex Mono (the QL name line) has no Arabic; DejaVu (tape) has, so tape keeps it
+        (62, "صندوق الأدوات", "? ?"),
+        (62, "Drill\u200b bit\ufe0f", "Drill bit"),
+        (24, "Drill\u200b bit\ufe0f", "Drill bit"),
     ],
-    ids=["emoji", "arabic", "invisible"],
+    ids=["emoji-62", "emoji-24", "arabic-62", "invisible-62", "invisible-24"],
 )
-@pytest.mark.parametrize("tape", [62, 24])
 def test_classic_never_prints_empty_boxes_for_characters_the_font_lacks(
-    name: str, shown: str, tape: int
+    tape: int, name: str, shown: str
 ) -> None:
     """Ruling (controller, 2026-12-17): same ``draw.printable`` substitution as the other styles.
     The label equals the one drawn from the already substituted text (a ``?`` is a glyph, a box is
@@ -600,3 +602,67 @@ def test_classic_never_prints_empty_boxes_for_characters_the_font_lacks(
             qr=ADDRESS,
         )
         assert drawn.tobytes() != rc2_box.tobytes()
+
+
+#: Text rc.2 printed legibly in the face that draws it: it must stay byte-identical (a coverage
+#: check against the wrong face turned these into "?").
+LEGIBLE_NAMES: Final = {
+    "cyrillic": "Ящик для инструментов",
+    "greek": "Εργαλεία γκαράζ",
+    "vietnamese": "Hộp đựng dụng cụ",
+}
+
+
+@pytest.mark.parametrize("tape", [62, 24, 12])
+@pytest.mark.parametrize("kind", ["container", "place", "thing"])
+@pytest.mark.parametrize("name", LEGIBLE_NAMES.values(), ids=LEGIBLE_NAMES.keys())
+def test_classic_keeps_text_rc2_printed_legibly_in_the_face_that_draws_it(
+    name: str, kind: Any, tape: int
+) -> None:
+    if tape == 62 and name == LEGIBLE_NAMES["greek"]:
+        pytest.skip("Plex Mono (the QL name line) has no Greek: rc.2 printed boxes, see below")
+    kept = build_kept_facts(
+        kind,
+        name=name,
+        brand=None,
+        model=None,
+        place_path=("UG", name if tape != 62 else "Büro"),
+        code=CODE,
+        style=CLASSIC,
+        orientation=None,
+    )
+    ref = rc2.rc2_label(
+        tape,
+        kind,
+        name=kept.name,
+        place_path=kept.place_path,
+        code=CODE,
+        qr=ADDRESS,
+    )
+    assert classic_image(tape, kept).tobytes() == ref.tobytes()
+
+
+@pytest.mark.parametrize("tape", [24, 12])
+def test_classic_keeps_dejavu_symbols_on_p_touch_tape(tape: int) -> None:
+    name = "Box \u2192 \u2713"
+    kept = classic_facts("loose_thing", name=name)
+    ref = rc2.rc2_label(tape, "thing", name=name, code=CODE, qr=ADDRESS)
+    assert classic_image(tape, kept).tobytes() == ref.tobytes()
+
+
+def test_classic_checks_each_line_against_the_face_that_draws_it() -> None:
+    from app.services.kept_label.plain import classic_request
+
+    name = "Ящик \U0001f9f0"
+    kept = classic_facts("thing", name=name)
+    for tape in (62, 24):
+        request = classic_request(kept, data(kept), tape)
+        assert request.data.primary_id == "Ящик ?"
+
+
+def test_greek_on_the_ql_name_line_is_substituted_because_plex_mono_lacks_it() -> None:
+    from app.services.kept_label.plain import classic_request
+
+    kept = classic_facts("thing", name=LEGIBLE_NAMES["greek"])
+    assert classic_request(kept, data(kept), 62).data.primary_id == "? ?"
+    assert classic_request(kept, data(kept), 24).data.primary_id == LEGIBLE_NAMES["greek"]
