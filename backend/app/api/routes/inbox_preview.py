@@ -65,7 +65,8 @@ from app.services.spool_label.orientation import spool_label_orientation
 from app.services.tape_status import read_tape_status
 from app.sheets import cell_label
 from app.sheets import type_service as ts
-from app.sheets.cell_render import content_box, map_content_type
+from app.sheets.cell_render import content_box, kept_cell_drops_qr, map_content_type
+from app.sheets.geometry import Geometry
 from app.sheets.print_service import RenderTimeoutApiError, RenderUnavailableApiError
 
 _log = logging.getLogger(__name__)
@@ -111,10 +112,12 @@ class Medium:
         tape_mm: int | None = None,
         cell_mm: tuple[float, float] | None = None,
         allow_qr: bool = True,
+        geometry: Geometry | None = None,
     ) -> None:
         self.printer = printer
         self.tape_mm = tape_mm
         self.cell_mm = cell_mm
+        self.geometry = geometry  # the sheet's: the Kept label chooses its variant by the cell
         self.allow_qr = allow_qr  # a sheet type without QR draws a QR layout as text (spec 12.5)
 
     def drawn_kind(self, kind: ContentType) -> ContentType:
@@ -136,8 +139,14 @@ async def resolve_medium(
                 raise SheetTypeRequiredError
             kind = await ts.get_type(session, sheet_type)
             version = await ts.current_version(session, kind.id)
-            box = content_box(ts.version_geometry(version), _FIRST_CELL)
-            return Medium(printer, cell_mm=(box.w / 100, box.h / 100), allow_qr=kind.allow_qr)
+            geometry = ts.version_geometry(version)
+            box = content_box(geometry, _FIRST_CELL)
+            return Medium(
+                printer,
+                cell_mm=(box.w / 100, box.h / 100),
+                allow_qr=kind.allow_qr,
+                geometry=geometry,
+            )
     row = await session.get(PrinterStatusCache, printer.id)
     width = read_tape_status((row.parsed if row is not None else None) or {}).get("loaded_tape_mm")
     if width is None:
@@ -214,8 +223,22 @@ def _draw_tape(
     return out.getvalue()
 
 
-def _draw_cell(label: dict[str, Any], kind: ContentType, w_mm: float, h_mm: float) -> bytes:
-    return cell_label.render_cell_preview(label, str(kind), w_mm, h_mm)
+def _draw_cell(
+    label: dict[str, Any],
+    kind: ContentType,
+    w_mm: float,
+    h_mm: float,
+    geometry: Geometry | None = None,
+) -> bytes:
+    return cell_label.render_cell_preview(label, str(kind), w_mm, h_mm, geometry)
+
+
+def _for_cell(label: dict[str, Any], kind: ContentType, medium: Medium) -> dict[str, Any]:
+    """The label as the sheet print draws it: a Kept label on a sheet type without a QR code
+    has no address (``resolve_items``'s rule), so the preview draws the same cell."""
+    if kept_cell_drops_qr(kind, medium.allow_qr):
+        return {**label, "qr_payload": None}
+    return label
 
 
 def _too_many_previews() -> HTTPException:
@@ -290,10 +313,11 @@ async def draw_label_response(
             assert medium.cell_mm is not None
             png = await render_slots.render_bounded(
                 _draw_cell,
-                shown,
+                _for_cell(shown, kind, medium),
                 kind,
                 medium.cell_mm[0],
                 medium.cell_mm[1],
+                medium.geometry,
                 label="inbox cell preview",
                 owner=owner,
             )
@@ -417,7 +441,13 @@ async def _verdict(
         if medium.tape_mm is None:
             assert medium.cell_mm is not None
             return await verdict_of(
-                partial(_draw_cell, label.model_dump(mode="json"), drawn, *medium.cell_mm),
+                partial(
+                    _draw_cell,
+                    _for_cell(label.model_dump(mode="json"), drawn, medium),
+                    drawn,
+                    *medium.cell_mm,
+                    medium.geometry,
+                ),
                 drawn,
                 qr_too_long="The QR payload does not fit the cell.",
                 run=run,

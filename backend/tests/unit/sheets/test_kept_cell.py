@@ -289,3 +289,68 @@ def test_a_rounded_cell_prints_the_variant_of_the_cell_through_the_job_path() ->
     bare = DEFAULT_CELL_RENDERER.render(**args).image
     assert with_cell.tobytes() != bare.tobytes()
     assert decode(with_cell) == [ADDRESS]
+
+
+# ---------------------------------------------------------------------------- preview = print
+
+PREVIEW_CASES = [
+    ("a4_24", (7000, 3600), None, True),
+    ("a4_24_no_qr", (7000, 3600), None, False),
+    ("letter_30", (6670, 2540), None, True),
+    ("a4_40", (4570, 2540), None, True),
+    ("a4_65", (3810, 2120), None, True),
+    ("a4_65_rounded", (3810, 2120), 1000, True),
+    ("a4_65_rounded_no_qr", (3810, 2120), 1000, False),
+    ("a4_189", (2540, 1000), None, True),
+    ("portrait", (6350, 8890), None, True),
+]
+
+
+async def _print_image(g: Geometry, allow_qr: bool) -> Image.Image:
+    box = content_box(g, 1)
+    resolved = await resolve_items(
+        [_item()], MagicMock(), source_app="kept", allow_qr_for=[allow_qr]
+    )
+    return DEFAULT_CELL_RENDERER.render(
+        box_w_mm=box.w / 100,
+        box_h_mm=box.h / 100,
+        dpi=300,
+        content_type=ContentType.KEPT_LABEL,
+        data=resolved[0].label,
+        geometry=g,
+    ).image
+
+
+@pytest.mark.parametrize(("name", "cell", "radius", "allow_qr"), PREVIEW_CASES)
+async def test_the_inbox_cell_preview_draws_the_cell_the_print_draws(
+    name: str, cell: tuple[int, int], radius: int | None, allow_qr: bool
+) -> None:
+    """The inbox preview (``_for_cell`` + ``_draw_cell`` with the medium's geometry, as the route
+    calls them) and the print (``resolve_items`` + the renderer) give the same picture, on the
+    rounded cell near a threshold and on a sheet type without a QR code."""
+    from app.api.routes.inbox_preview import Medium, _draw_cell, _for_cell
+
+    g = _geometry(*cell, radius)
+    box = content_box(g, 1)
+    medium = Medium(MagicMock(), cell_mm=(box.w / 100, box.h / 100), allow_qr=allow_qr, geometry=g)
+    label = LabelData(source_app="kept", kept=FACTS, qr_payload=ADDRESS).model_dump(mode="json")
+    shown = _for_cell(label, ContentType.KEPT_LABEL, medium)
+    assert medium.cell_mm is not None
+    png = _draw_cell(shown, ContentType.KEPT_LABEL, *medium.cell_mm, medium.geometry)
+    previewed = Image.open(io.BytesIO(png)).convert("L")
+    printed = (await _print_image(g, allow_qr)).convert("L")
+    assert previewed.size == printed.size, name
+    assert previewed.tobytes() == printed.tobytes(), name
+    assert (decode(previewed) == [ADDRESS]) is allow_qr, name
+
+
+async def test_the_preview_without_the_geometry_would_draw_another_cell() -> None:
+    """The counter-test's premise: the rounded cell differs with and without the geometry."""
+    g = _geometry(3810, 2120, 1000)
+    box = content_box(g, 1)
+    label = LabelData(source_app="kept", kept=FACTS, qr_payload=ADDRESS).model_dump(mode="json")
+    from app.api.routes.inbox_preview import _draw_cell
+
+    with_cell = _draw_cell(label, ContentType.KEPT_LABEL, box.w / 100, box.h / 100, g)
+    bare = _draw_cell(label, ContentType.KEPT_LABEL, box.w / 100, box.h / 100)
+    assert with_cell != bare

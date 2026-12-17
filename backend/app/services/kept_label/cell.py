@@ -83,7 +83,35 @@ def render_kept_cell(
     qr_mask: int | None = None,
 ) -> Image.Image:
     """The Kept label of ``facts`` in a content box of ``box_w_mm`` x ``box_h_mm`` at ``dpi``,
-    1-bit, exactly the box.
+    1-bit, exactly the box (:func:`draw_kept_cell` without the ``truncated`` flag)."""
+    return draw_kept_cell(
+        facts,
+        qr_payload,
+        box_w_mm,
+        box_h_mm,
+        dpi,
+        direction,
+        allow_qr=allow_qr,
+        geometry=geometry,
+        qr_mask=qr_mask,
+    )[0]
+
+
+def draw_kept_cell(
+    facts: KeptFacts,
+    qr_payload: str | None,
+    box_w_mm: float,
+    box_h_mm: float,
+    dpi: int,
+    direction: LabelOrientation | None,
+    *,
+    allow_qr: bool,
+    geometry: Geometry | None,
+    qr_mask: int | None = None,
+) -> tuple[Image.Image, bool]:
+    """The Kept label of ``facts`` and whether text was shortened to fit (the sheet answer's
+    ``truncated``): a line ending in ``…`` or a line left out for want of room. Classic reports
+    what the generic layout reports, as rc.2 did.
 
     ``allow_qr`` false (a sheet type without a QR code) or no ``qr_payload`` draws the same
     variant without the QR code: the text takes its room and no web address is needed.
@@ -107,9 +135,9 @@ def render_kept_cell(
         "kind_bar_cell": _kind_bar,
         "tower_cell": _tower,
     }[variant.id]
-    painter(canvas, facts, code, variant, dpi, qr_mask)
+    truncated = painter(canvas, facts, code, variant, dpi, qr_mask)
     image = draw.finish(canvas)
-    return image.transpose(TURN) if variant.cell_turned else image
+    return (image.transpose(TURN) if variant.cell_turned else image), truncated
 
 
 # ---------------------------------------------------------------------------- Classic
@@ -117,15 +145,16 @@ def render_kept_cell(
 
 def _classic(
     facts: KeptFacts, code: str | None, box_w_mm: float, box_h_mm: float, dpi: int
-) -> Image.Image:
+) -> tuple[Image.Image, bool]:
     """The rc.2 cell: the generic renderer draws the lines of the facts as the content type the
     facts' Classic block names (``map_content_type`` for a sheet without a QR code)."""
     from app.sheets.cell_render import DEFAULT_CELL_RENDERER
 
     content_type, data = classic_cell_request(facts, code)
-    return DEFAULT_CELL_RENDERER.render(
+    cell = DEFAULT_CELL_RENDERER.render(
         box_w_mm=box_w_mm, box_h_mm=box_h_mm, dpi=dpi, content_type=content_type, data=data
-    ).image
+    )
+    return cell.image, cell.truncated
 
 
 # ---------------------------------------------------------------------------- helpers
@@ -196,6 +225,11 @@ def _paint_lines(
             y += draw.line_height(face)
 
 
+def _rows_cut(rows: list[_Row]) -> bool:
+    """Whether a drawn line ends in ``…``: text was shortened to fit."""
+    return any(draw.ELLIPSIS in text for lines, _, _ in rows for text in lines)
+
+
 def _rows_height(rows: list[_Row]) -> int:
     total = 0
     for lines, face, gap in rows:
@@ -214,7 +248,7 @@ def _side_by_side(
     variant: Variant,
     dpi: int,
     mask: int | None,
-) -> None:
+) -> bool:
     """``kept_cell_3`` / ``kept_cell_2``: the QR code left, the code (bold), the name and the
     path to its right; sizes follow the cell's height (the mockup's 70 x 36 and 25.4 cells)."""
     u = _Unit(dpi)
@@ -242,6 +276,16 @@ def _side_by_side(
         room=h,
     )
     draw.paint_block(pen, text_x, _centre_y(h, draw.block_height(block)), block)
+    name_face = draw.font(draw.Face.NAME, sizes[1])
+    path_face = draw.font(draw.Face.PATH, sizes[2])
+    drawn = {line.face for line in block}
+    lost_name = variant.lines >= 2 and bool(facts.name) and name_face not in drawn
+    lost_third = (
+        variant.lines >= 3
+        and bool(draw.third_text(facts, path_face, max(1, w - text_x)))
+        and path_face not in drawn
+    )
+    return lost_name or lost_third or any(draw.ELLIPSIS in line.text for line in block)
 
 
 def _qr_and_code(
@@ -251,8 +295,14 @@ def _qr_and_code(
     variant: Variant,  # noqa: ARG001
     dpi: int,
     mask: int | None,
-) -> None:
-    """``qr_and_code`` (the ASN cell, from 10 mm): the QR code and the grouped code, no name."""
+) -> bool:
+    """``qr_and_code`` (the ASN cell, from 10 mm): the QR code and the grouped code, no name.
+
+    The QR code here is drawn at the finest module the cell allows (2 dots at 300 dpi, 0.17 mm).
+    That is **below** ``sheet_min_module_px`` (0.25 mm), the floor the spool layouts keep, and it
+    is deliberate: spec 5.4 draws the A4 189-up ASN size with this variant, "marginal, print at
+    600 dpi or test it first" (``print-feasibility.md``). Do not apply the floor here: the cell
+    would be refused, and the 10 mm cell is the one the variant exists for."""
     u = _Unit(dpi)
     w, h = canvas.size
     pen = ImageDraw.Draw(canvas)
@@ -269,8 +319,9 @@ def _qr_and_code(
     while draw.text_width(code, face) > room and size > u.em(_MIN_EM_MM):
         size -= 1
         face = draw.font(draw.Face.CODE, size)
-    code = draw.ellipsize(code, face, room)
-    draw.text_line(pen, (text_x, _centre_y(h, draw.line_height(face))), code, face)
+    shown = draw.ellipsize(code, face, room)
+    draw.text_line(pen, (text_x, _centre_y(h, draw.line_height(face))), shown, face)
+    return shown != code
 
 
 def _headline(
@@ -280,7 +331,7 @@ def _headline(
     variant: Variant,  # noqa: ARG001
     dpi: int,
     mask: int | None,
-) -> None:
+) -> bool:
     """``headline_cell``: the name large across the top, below it the QR code at the left with
     the code and the path beside it."""
     u = _Unit(dpi)
@@ -309,6 +360,8 @@ def _headline(
     if qr is not None:
         canvas.paste(qr, (0, row_y))
     _paint_lines(pen, text_x, row_y + _centre_y(row_h, _rows_height(code_rows)), code_rows)
+    lost_name = bool(facts.name) and not names
+    return lost_name or _rows_cut([(names, name_face, 0), *code_rows])
 
 
 def _kind_bar(
@@ -318,7 +371,7 @@ def _kind_bar(
     variant: Variant,  # noqa: ARG001
     dpi: int,
     mask: int | None,
-) -> None:
+) -> bool:
     """``kind_bar_cell``: the black bar with the kind symbol and the code across the top; below
     it the QR code at the left with the name and the path (or brand and model) to its right."""
     u = _Unit(dpi)
@@ -347,9 +400,12 @@ def _kind_bar(
         ]
         if _rows_height(rows) <= room:
             break
+    lost_third = False
     if _rows_height(rows) > room:
+        lost_third = bool(third)
         rows = [(rows[0][0][:1], name_face, 0)]
     _paint_lines(pen, text_x, top + _centre_y(room, _rows_height(rows)), rows)
+    return lost_third or _rows_cut(rows)
 
 
 def _tower(
@@ -359,7 +415,7 @@ def _tower(
     variant: Variant,  # noqa: ARG001
     dpi: int,
     mask: int | None,
-) -> None:
+) -> bool:
     """``tower_cell`` (a portrait cell of 60 x 80 mm): the QR code centred on top, then the
     name, the path and the code, centred."""
     u = _Unit(dpi)
@@ -384,9 +440,12 @@ def _tower(
         ]
         if top + _rows_height(rows) <= h:
             break
+    lost_third = False
     if top + _rows_height(rows) > h:  # no room for the path: name and code only
+        lost_third = bool(third)
         rows = [rows[0], rows[2]]
     y = _centre_y(h, top + _rows_height(rows))
     if qr is not None:
         canvas.paste(qr, ((w - qr.width) // 2, y))
     _paint_lines(pen, 0, y + top, rows, centred_in=w)
+    return lost_third or _rows_cut(rows)

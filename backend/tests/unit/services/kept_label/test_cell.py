@@ -29,7 +29,7 @@ from app.sheets.geometry import Geometry
 from PIL import Image
 
 from tests.unit.services.kept_label import rc2_reference as rc2
-from tests.unit.services.kept_label.conftest import ADDRESS, data, decode, facts
+from tests.unit.services.kept_label.conftest import ADDRESS, CODE, data, decode, facts
 
 ALONG: Final = LabelOrientation.ALONG
 ACROSS: Final = LabelOrientation.ACROSS
@@ -398,6 +398,13 @@ def classic_facts(item: str, wanted: str | None, **more: Any) -> KeptFacts:
 def rc2_sheet_cell(
     item: str, wanted: str, g: Geometry, *, allow_qr: bool = True, dpi: int = DPI
 ) -> Image.Image:
+    """The rc.2 sheet cell's image (:func:`rc2_sheet_flags` has its flags too)."""
+    return rc2_sheet_flags(item, wanted, g, allow_qr=allow_qr, dpi=dpi)[0]
+
+
+def rc2_sheet_flags(
+    item: str, wanted: str, g: Geometry, *, allow_qr: bool = True, dpi: int = DPI
+) -> tuple[Image.Image, bool, bool]:
     """What the rc.2 sheet drew: the frozen line mapping through the generic cell layout, the
     content type mapped for the sheet type, no preset, no turn."""
     _, lines, _kind = ITEMS[item]
@@ -406,11 +413,12 @@ def rc2_sheet_cell(
     assert fitted == FITTED[(wanted, len(present))]  # hand-written table agrees
     fields = rc2.LineMap().apply(lines)
     label = LabelData(source_app="kept", qr_payload=ADDRESS if allow_qr else None, **fields)
-    shown, _ = map_content_type(ContentType(fitted), allow_qr)
+    shown, mapped = map_content_type(ContentType(fitted), allow_qr)
     box = content_box(g, 1)
-    return DEFAULT_CELL_RENDERER.render(
+    cell = DEFAULT_CELL_RENDERER.render(
         box_w_mm=box.w / 100, box_h_mm=box.h / 100, dpi=dpi, content_type=shown, data=label
-    ).image
+    )
+    return cell.image, cell.truncated, mapped
 
 
 @pytest.mark.parametrize("cell", [A4_24, LETTER_30, A4_40, A4_65, A4_189, PORTRAIT])
@@ -474,3 +482,85 @@ def test_a_classic_cell_draws_undrawable_characters_as_a_question_mark() -> None
     emoji = draw(classic_facts("thing", None, name="Tool box \N{TOOLBOX}"), g)
     plain = draw(classic_facts("thing", None, name="Tool box ?"), g)
     assert emoji.tobytes() == plain.tobytes()
+
+
+def _kept_flags(kept: KeptFacts, g: Geometry, *, allow_qr: bool = True) -> tuple[bool, bool]:
+    """``(truncated, mapped)`` as the sheet pipeline reads them for a Kept item."""
+    box = content_box(g, 1)
+    cell = RasterCellRenderer().render(
+        box_w_mm=box.w / 100,
+        box_h_mm=box.h / 100,
+        dpi=DPI,
+        content_type=ContentType.KEPT_LABEL,
+        data=data(kept, qr_payload=ADDRESS if allow_qr else None),
+        geometry=g,
+    )
+    return cell.truncated, map_content_type(ContentType.KEPT_LABEL, allow_qr)[1]
+
+
+@pytest.mark.parametrize("allow_qr", [True, False])
+@pytest.mark.parametrize("cell", [A4_24, A4_40, A4_65, A4_189])
+@pytest.mark.parametrize("name", ["Cordless drill", "W" * 60, "Akkuschrauber-Set mit zwei Akkus"])
+def test_a_classic_cell_reports_what_rc2_reported(
+    name: str, cell: tuple[int, int], allow_qr: bool
+) -> None:
+    """``truncated`` (text shortened) and ``mapped`` ("drawn as text, no QR on this sheet") are
+    rc.2's, from the frozen reference."""
+    g = geometry(*cell)
+    ITEMS["_long"] = (
+        {"name": name, "place_path": ("UG", "Büro")},
+        rc2.rc2_lines(
+            "thing", name=name, brand=None, model=None, place_path=("UG", "Büro"), code=CODE
+        ),
+        "thing",
+    )
+    try:
+        _, want_truncated, want_mapped = rc2_sheet_flags(
+            "_long", "qr_three_lines", g, allow_qr=allow_qr
+        )
+    finally:
+        del ITEMS["_long"]
+    kept = classic_facts("thing", "qr_three_lines", name=name)
+    assert _kept_flags(kept, g, allow_qr=allow_qr) == (want_truncated, want_mapped)
+    assert want_mapped is (not allow_qr)
+
+
+def test_the_classic_flag_cases_are_not_vacuous() -> None:
+    g = geometry(*A4_65)
+    assert _kept_flags(classic_facts("thing", "qr_three_lines", name="W" * 60), g)[0] is True
+    assert _kept_flags(classic_facts("thing", "qr_three_lines", name="Drill"), g)[0] is False
+
+
+@pytest.mark.parametrize(("name", "cell", "style", "variant_id"), MOCKUP_CELLS)
+def test_a_kept_cell_reports_truncated_when_a_line_is_cut(
+    name: str, cell: tuple[int, int], style: KeptStyle, variant_id: str
+) -> None:
+    g = geometry(*cell)
+    short = facts(name="Drill", place_path=("Kept", "Shelf"), style=style)
+    long = facts(name="W" * 60, place_path=("A" * 60,) * 4, style=style)
+    assert _kept_flags(short, g)[0] is False, name
+    # the ASN cell has no name or path to shorten: its code always fits
+    assert _kept_flags(long, g)[0] is (variant_id != "qr_and_code"), name
+
+
+@pytest.mark.parametrize("style", [KeptStyle.KEPT, KeptStyle.HEADLINE, KeptStyle.KIND_BAR])
+def test_every_kept_cell_is_mapped_on_a_sheet_without_a_qr_code(style: KeptStyle) -> None:
+    g = geometry(*A4_24)
+    kept = facts(style=style)
+    assert _kept_flags(kept, g, allow_qr=False)[1] is True
+    assert _kept_flags(kept, g, allow_qr=True)[1] is False
+
+
+def test_the_189_up_cell_is_exempt_from_the_sheets_qr_module_floor() -> None:
+    """Spec 5.4 draws the A4 189-up ASN size with the QR and code variant at 2 dots per module
+    (300 dpi), below ``sheet_min_module_px`` (the spool layouts' 0.25 mm floor): marginal by
+    decision (print-feasibility.md), accepted by the check and drawn."""
+    from app.sheets.cell_render import qr_version, sheet_min_module_px
+
+    g = geometry(*A4_189)
+    box = content_box(g, 1)
+    modules = 17 + 4 * (qr_version(ADDRESS) or 0) + 8  # symbol plus four quiet modules a side
+    dots = round(box.h / 100 / 25.4 * DPI) // modules
+    assert dots < sheet_min_module_px(DPI)
+    assert variant_of(facts(), g) == ("qr_and_code", False)
+    assert decode(draw(facts(), g)) == [ADDRESS]

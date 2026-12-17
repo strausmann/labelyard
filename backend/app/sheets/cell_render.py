@@ -162,6 +162,12 @@ def content_box(g: Geometry, n: int) -> BoxHmm:
     )
 
 
+def kept_cell_drops_qr(content_type: ContentType, allow_qr: bool) -> bool:
+    """Whether a Kept label on this sheet type is drawn without its QR code: the one rule the
+    print (``resolve_items``) and the previews share, so they draw the same cell."""
+    return content_type is ContentType.KEPT_LABEL and not allow_qr
+
+
 def box_fits_a_line(box: BoxHmm) -> bool:
     """Whether a content box can hold anything: both sides reach the minimum cap height.
 
@@ -174,7 +180,13 @@ def box_fits_a_line(box: BoxHmm) -> bool:
 
 
 def map_content_type(ct: ContentType, allow_qr: bool) -> tuple[ContentType, bool]:
-    """Content type to draw on a type with ``allow_qr``, and whether it was mapped (spec 12.5)."""
+    """Content type to draw on a type with ``allow_qr``, and whether it was mapped (spec 12.5).
+
+    The Kept label keeps its content type (it draws its own text-only form), but a sheet type
+    without a QR code still counts as a mapping: the cell is "drawn as text, no QR on this
+    sheet", as rc.2's Classic QR layouts were."""
+    if ct is ContentType.KEPT_LABEL:
+        return ct, not allow_qr
     if allow_qr:
         return ct, False
     mapped = _MAPPED_WITHOUT_QR.get(ct, ct)
@@ -565,11 +577,11 @@ def _kept_cell(
     is drawn when ``data.qr_payload`` is set (a sheet type without a QR code has it removed
     before, ``resolve_items``)."""
     from app.integrations.kept.styles import VariantUnavailable
-    from app.services.kept_label.cell import render_kept_cell
+    from app.services.kept_label.cell import draw_kept_cell
 
     assert data.kept is not None  # check_required ran first
     try:
-        image = render_kept_cell(
+        image, truncated = draw_kept_cell(
             data.kept,
             data.qr_payload,
             box_w_mm,
@@ -584,7 +596,7 @@ def _kept_cell(
         raise ContentTypeDataMismatchError(
             content_type=str(ContentType.KEPT_LABEL), missing_fields=("label_size",)
         ) from None
-    return CellImage(image, False)
+    return CellImage(image, truncated)
 
 
 SHEET_TOWER_TURN: Final = Image.Transpose.ROTATE_90

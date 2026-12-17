@@ -116,6 +116,7 @@ from app.sheets.cell_render import (
     build_qr_preview,
     check_required,
     content_box,
+    kept_cell_drops_qr,
     load_cell_font,
     map_content_type,
     qr_edge_px,
@@ -576,10 +577,9 @@ async def resolve_items(
             # the job row stores it whole (R10-6).
             result = _capped_lookup_label(result, index)
         if (
-            item.content_type is ContentType.KEPT_LABEL
-            and allow_qr_for is not None
+            allow_qr_for is not None
             and index < len(allow_qr_for)
-            and not allow_qr_for[index]
+            and kept_cell_drops_qr(item.content_type, allow_qr_for[index])
         ):
             # A sheet type that cannot draw a QR code draws the Kept label without it (spec 5.4):
             # the cell draws the code when the label has an address, so the label has none.
