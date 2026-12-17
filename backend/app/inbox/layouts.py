@@ -87,6 +87,10 @@ def _validate_content_type(layout: Mapping[str, Any]) -> dict[str, Any]:
         member = ContentType(layout["content_type"])
     except ValueError:
         raise InvalidLayoutError from None
+    if member is ContentType.KEPT_LABEL:
+        # Reachable only through a ``kept_style`` layout: the Kept label is drawn from the facts,
+        # with the kind's defaults, the layout rule and the address check of that path.
+        raise InvalidLayoutError
     return {"kind": "content_type", "content_type": member.value}
 
 

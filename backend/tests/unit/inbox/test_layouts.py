@@ -49,3 +49,20 @@ def test_non_printer_default_cut_is_refused() -> None:
         with pytest.raises(CutNotSupportedError) as exc:
             validate_cut(bad)
         assert (exc.value.status, exc.value.error_code) == (422, "cut_not_supported")
+
+
+def test_the_kept_label_is_reachable_only_through_a_kept_style_layout() -> None:
+    """A ``content_type`` layout of ``kept_label`` would print the facts untouched: no kind
+    defaults, no layout rule, no address check (whole-branch review M2). Kept or any other
+    source: refused."""
+    from app.inbox.rules import Decision
+
+    layout = {"kind": "content_type", "content_type": "kept_label"}
+    with pytest.raises(InvalidLayoutError):
+        validate_layout(layout)
+    with pytest.raises(InvalidLayoutError):
+        Decision(target="inbox", layout=layout)
+    assert validate_layout({"kind": "kept_style", "style": "kept"}) == {
+        "kind": "kept_style",
+        "style": "kept",
+    }
