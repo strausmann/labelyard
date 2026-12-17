@@ -7167,8 +7167,12 @@ msgstr "Port"
 #~ msgstr "Portrait: QR code on top, name, path and code centred below."
 
 #: src/features/lookup/keptStyle.tsx
-msgid "Portrait: QR code on top, name, path and code centred below. Always across."
-msgstr "Portrait: QR code on top, name, path and code centred below. Always across."
+#~ msgid "Portrait: QR code on top, name, path and code centred below. Always across."
+#~ msgstr "Portrait: QR code on top, name, path and code centred below. Always across."
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Portrait: QR code on top, name, path and code centred below. Always stacked."
+msgstr "Portrait: QR code on top, name, path and code centred below. Always stacked."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"

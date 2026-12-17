@@ -7167,8 +7167,12 @@ msgstr "Port"
 #~ msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code."
 
 #: src/features/lookup/keptStyle.tsx
-msgid "Portrait: QR code on top, name, path and code centred below. Always across."
-msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code. Immer quer."
+#~ msgid "Portrait: QR code on top, name, path and code centred below. Always across."
+#~ msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code. Immer quer."
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Portrait: QR code on top, name, path and code centred below. Always stacked."
+msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code. Immer gestapelt."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"

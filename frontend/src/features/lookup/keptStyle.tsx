@@ -100,7 +100,7 @@ export function useKeptStyleDescriptions(): Record<KeptStyle, string> {
     name_first: t`The name leads, large. QR code, code and path sit below it or beside it.`,
     headline: t`The name across the whole width, the QR code and the small lines under it.`,
     kind_bar: t`A black bar with a symbol for the kind and the code, then QR code and name.`,
-    tower: t`Portrait: QR code on top, name, path and code centred below. Always across.`,
+    tower: t`Portrait: QR code on top, name, path and code centred below. Always stacked.`,
     classic: t`The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code.`,
   };
 }
