@@ -59,3 +59,35 @@ def test_without_the_facts_the_generic_rule_applies() -> None:
     bare = LabelData(source_app="kept", qr_payload=ADDRESS)
     with pytest.raises(UnsupportedTapeError):
         _tape_layout(PRINTER, 24, KEPT, ACROSS, None, bare)
+
+
+# --- the answer names the variant the drawing uses (whole-branch review I2) ---------------------
+
+
+@pytest.mark.parametrize(
+    ("cell", "radius"),
+    [((7000, 3600), None), ((6670, 2540), None), ((2500, 1000), None), ((3810, 2120), 1000)],
+    ids=["70x36", "66.7x25.4", "25x10", "rounded_38x21"],
+)
+def test_the_preview_and_the_check_name_the_variant_the_cell_drawing_uses(
+    cell: tuple[int, int], radius: int | None
+) -> None:
+    """``kept_medium`` took the content box (the cell minus its inset); the drawing takes the
+    cell. On a 70 x 36 cell the box is 68 x 34, a size the drawing never sees."""
+    from app.api.routes.inbox_preview import Medium, kept_answer
+    from app.services.kept_label.cell import cell_variant
+    from app.sheets.geometry import Geometry
+    from app.sheets.cell_render import content_box
+    from unittest.mock import MagicMock
+
+    w, h = cell
+    g = Geometry("A4", 21000, 29700, w, h, 1, 1, w, h, 0, 0, radius, "rectangle")
+    box = content_box(g, 1)
+    medium = Medium(MagicMock(), cell_mm=(box.w / 100, box.h / 100), allow_qr=True, geometry=g)
+    data = label(style=KeptStyle.HEADLINE)
+    assert data.kept is not None
+    answer = kept_answer(KEPT, data, medium)
+    assert answer is not None and answer[0] is not None
+    drawn = cell_variant(data.kept, None, box.w / 100, box.h / 100, g)
+    assert answer[0].id == drawn.id
+    assert answer[0].fallback_from == (str(drawn.fallback_from) if drawn.fallback_from else None)

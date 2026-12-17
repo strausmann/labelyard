@@ -65,6 +65,7 @@ from app.schemas.print_request import RawLabelData
 from app.services import render_slots
 from app.services.errors import WebAddressRequiredError
 from app.services.kept_label import kept_label_direction
+from app.services.kept_label.cell import medium_of_cell
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 from app.services.print_service import content_type_for_data
@@ -137,13 +138,15 @@ class Medium:
         return parse_media_kind(self.media_raw) == "die_cut"
 
     def kept_medium(self) -> KeptMedium:
-        """The medium as the Kept variants see it: the tape's width, or the first cell."""
+        """The medium as the Kept variants see it: the tape's width, or the first cell.
+
+        The cell is the one the drawing sees (``cell.medium_of_cell``: the sheet's own cell size,
+        not the content box, which is the cell minus its inset), so the answer names the variant
+        that is drawn."""
         if self.tape_mm is not None:
             return medium_for_tape(self.tape_mm)
         assert self.cell_mm is not None
-        return KeptMedium(
-            "cell", cell_w_hmm=round(self.cell_mm[0] * 100), cell_h_hmm=round(self.cell_mm[1] * 100)
-        )
+        return medium_of_cell(self.cell_mm[0], self.cell_mm[1], self.geometry)
 
     def drawn_kind(self, kind: ContentType) -> ContentType:
         """The layout this medium draws for ``kind``: a sheet type without QR maps it to text."""
