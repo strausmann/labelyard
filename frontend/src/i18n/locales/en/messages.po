@@ -362,21 +362,6 @@ msgstr "{0} rules"
 msgid "{0} selected"
 msgstr "{0} selected"
 
-#. placeholder {0}: styleNames[style]
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "{0}, across"
-#~ msgstr "{0}, across"
-
-#. placeholder {0}: styleNames[style]
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "{0}, along"
-#~ msgstr "{0}, along"
-
-#. placeholder {0}: styleNames[style]
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "{0}, automatic direction"
-#~ msgstr "{0}, automatic direction"
-
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
@@ -1405,10 +1390,6 @@ msgstr "Access denied — check username/password or key"
 msgid "Across"
 msgstr "Across"
 
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "Across (stacked)"
-#~ msgstr "Across (stacked)"
-
 #: src/features/calibration/LiveFit.tsx
 msgid "Across {across}, down {down}."
 msgstr "Across {across}, down {down}."
@@ -1648,10 +1629,6 @@ msgstr "All vendors ({0})"
 #: src/features/lookup/keptStyle.tsx
 msgid "Along"
 msgstr "Along"
-
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "Along (side by side)"
-#~ msgstr "Along (side by side)"
 
 #. placeholder {0}: also.join(", ")
 #. placeholder {0}: install.data.also_updated.join(", ")
@@ -2085,10 +2062,6 @@ msgstr "Bottom margin"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "bottom of the print first"
-
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "Box"
-#~ msgstr "Box"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
@@ -2625,20 +2598,8 @@ msgid "Classic keeps the choices of version 1.9.0-rc.2. It is not available on Q
 msgstr "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
-#~ msgstr "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
-
-#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Classic settings"
 msgstr "Classic settings"
-
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "Classic: content"
-#~ msgstr "Classic: content"
-
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "Classic: layout"
-#~ msgstr "Classic: layout"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgctxt "public web address"
@@ -4828,10 +4789,6 @@ msgstr "Label shape"
 msgid "Label size"
 msgstr "Label size"
 
-#: src/features/settings/integrations/LabelsTab.tsx
-#~ msgid "Label style"
-#~ msgstr "Label style"
-
 #: src/features/settings/rules/useRuleWords.ts
 msgid "label type"
 msgstr "label type"
@@ -6141,10 +6098,6 @@ msgstr "None yet"
 msgid "not accepting jobs"
 msgstr "not accepting jobs"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "Not available on this tape"
-#~ msgstr "Not available on this tape"
-
 #: src/features/lookup/keptStyle.tsx
 msgid "Not available on this tape."
 msgstr "Not available on this tape."
@@ -6632,10 +6585,6 @@ msgstr "On the back of the liner"
 #: src/features/overview/OverviewPage.tsx
 msgid "On the printer's page, press Test print. The hub checks the printer first."
 msgstr "On the printer's page, press Test print. The hub checks the printer first."
-
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "On this roll only Tower runs across"
-#~ msgstr "On this roll only Tower runs across"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "On this sheet all crossings lie on one line, so the readings cannot be fitted. Enter the values directly in the form below, then save them."
@@ -7162,14 +7111,6 @@ msgstr "Plain liner"
 msgid "Port"
 msgstr "Port"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "Portrait: QR code on top, name, path and code centred below."
-#~ msgstr "Portrait: QR code on top, name, path and code centred below."
-
-#: src/features/lookup/keptStyle.tsx
-#~ msgid "Portrait: QR code on top, name, path and code centred below. Always across."
-#~ msgstr "Portrait: QR code on top, name, path and code centred below. Always across."
-
 #: src/features/lookup/keptStyle.tsx
 msgid "Portrait: QR code on top, name, path and code centred below. Always stacked."
 msgstr "Portrait: QR code on top, name, path and code centred below. Always stacked."
@@ -7227,11 +7168,6 @@ msgstr "Preview of {name}"
 #: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Previous layout"
 msgstr "Previous layout"
-
-#. placeholder {0}: contentLabel(String(line.layout.content_type) as ContentType)
-#: src/features/inbox/KeptLayoutSelect.tsx
-#~ msgid "Previous layout ({0})"
-#~ msgstr "Previous layout ({0})"
 
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "Previous layout ({previousName})"
@@ -9989,10 +9925,6 @@ msgstr "The catalog has no newer version of this type."
 msgid "The cell could not be resolved."
 msgstr "The cell could not be resolved."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "The cell is too small"
-#~ msgstr "The cell is too small"
-
 #: src/features/sheets/SheetDetail.tsx
 msgid "The cells could not be marked."
 msgstr "The cells could not be marked."
@@ -10503,10 +10435,6 @@ msgstr "The label needs the public web address of Kept for its QR code. Set it u
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label of decision {number}"
 msgstr "The label of decision {number}"
-
-#: src/features/settings/KeptLabelFields.tsx
-#~ msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
-#~ msgstr "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
 
 #: src/features/lookup/keptStyle.tsx
 msgid "The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code."
@@ -11427,10 +11355,6 @@ msgstr "The stored secret cannot be opened, so Labelyard refuses every call. Set
 msgid "the stored SNMP community cannot be read"
 msgstr "the stored SNMP community cannot be read"
 
-#: src/features/settings/rules/KeptDecisionLayout.tsx
-#~ msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
-#~ msgstr "The style set for its kind in Settings › Integrations › Kept › Label format."
-
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The suggested values do not make a valid sheet: the labels would overlap or leave the page. Nothing was changed."
 msgstr "The suggested values do not make a valid sheet: the labels would overlap or leave the page. Nothing was changed."
@@ -11442,10 +11366,6 @@ msgstr "The tape is empty. Put in a new tape and retry."
 #: src/features/printers/printErrorText.ts
 msgid "The tape is empty. Put in a new tape and try again."
 msgstr "The tape is empty. Put in a new tape and try again."
-
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "The tape is too narrow for across"
-#~ msgstr "The tape is too narrow for across"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The test could not be run."
@@ -12051,10 +11971,6 @@ msgstr "This sheet type leaves room for {codes} of the 4 page codes on this prin
 msgid "This tape does not carry that layout; the label uses {0} instead."
 msgstr "This tape does not carry that layout; the label uses {0} instead."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "This tape has no across layout"
-#~ msgstr "This tape has no across layout"
-
 #: src/features/lookup/keptStyle.tsx
 msgid "This tape has no across layout."
 msgstr "This tape has no across layout."
@@ -12222,10 +12138,6 @@ msgstr "Top-edge mark"
 #: src/features/lookup/keptStyle.tsx
 msgid "Tower"
 msgstr "Tower"
-
-#: src/features/settings/integrations/KeptLabelFormat.tsx
-#~ msgid "Tower is always across"
-#~ msgstr "Tower is always across"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
