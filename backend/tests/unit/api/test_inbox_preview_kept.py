@@ -74,11 +74,12 @@ def test_the_preview_and_the_check_name_the_variant_the_cell_drawing_uses(
 ) -> None:
     """``kept_medium`` took the content box (the cell minus its inset); the drawing takes the
     cell. On a 70 x 36 cell the box is 68 x 34, a size the drawing never sees."""
+    from unittest.mock import MagicMock
+
     from app.api.routes.inbox_preview import Medium, kept_answer
     from app.services.kept_label.cell import cell_variant
-    from app.sheets.geometry import Geometry
     from app.sheets.cell_render import content_box
-    from unittest.mock import MagicMock
+    from app.sheets.geometry import Geometry
 
     w, h = cell
     g = Geometry("A4", 21000, 29700, w, h, 1, 1, w, h, 0, 0, radius, "rectangle")
