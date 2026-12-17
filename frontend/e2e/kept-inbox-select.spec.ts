@@ -132,7 +132,11 @@ test.describe("the layout of a Kept line (#551)", () => {
     await editor.getByRole("button", { name: /Style/ }).click();
     await page.getByRole("option", { name: /^Headline/ }).click();
     await expect(editor.getByRole("button", { name: /Content type/ })).toHaveCount(0);
-    await direction.getByRole("radio", { name: "Along", exact: true }).click({ force: true });
+    // The wide style list is drawn over the direction group until it has closed: a click on Along that comes while it still
+    // fades out lands on one of its options (CI hit the Kind bar), so the test waits for the list and the choice to be gone.
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect.poll(async () => (await stored(page, BOX)).layout).toMatchObject({ style: "headline", orientation: "auto" });
+    await direction.locator("label", { has: page.getByRole("radio", { name: "Along", exact: true }) }).click();
     await expect.poll(async () => (await stored(page, BOX)).layout).toEqual({ kind: "kept_style", style: "headline", orientation: "along" });
 
     // The other line keeps its own layout.
