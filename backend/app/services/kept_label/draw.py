@@ -266,3 +266,20 @@ def build_code_qr(code: str, dots: int) -> BareQr:
             length=len(code.encode("utf-8")), max_bytes=max_payload_bytes(21 * dots, dots)
         )
     return bare
+
+
+def build_tape_qr(payload: str, dots: int) -> Image.Image:
+    """The QR symbol of ``payload`` on P-touch tape at exactly ``dots`` dots per module (no quiet
+    zone): the smallest version that holds it, **refused** (``QrPayloadTooLongError``) when that
+    is more than version 3 (29 modules, the 37-character address), never drawn smaller. The QL
+    helper ``build_qr`` asks for 4 dots at least; tape runs at 4, 3 and 2."""
+    edge = QR_MODULES * dots
+    bare = build_bare_qr(payload, edge, dots)
+    if bare is None:
+        raise QrPayloadTooLongError(
+            length=len(payload.encode("utf-8")), max_bytes=max_payload_bytes(edge, dots)
+        )
+    if bare.module_px > dots:  # a shorter payload: a smaller symbol, same module size
+        bare = build_bare_qr(payload, bare.modules * dots, dots)
+        assert bare is not None and bare.module_px == dots
+    return bare.image

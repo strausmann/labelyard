@@ -74,13 +74,20 @@ The preview images are the approved spike output. The golden images in `backend/
 
 ## Kept labels
 
-The Kept label is drawn from the item's facts by `backend/app/services/kept_label/`; the variant follows the medium (`resolve_variant`). Every QR code has whole-dot modules at the size below and is refused, never shrunk, when the address needs more modules than its box holds. Text is at least 2.7 mm em. 1.9.0 P5b, [#551](https://github.com/strausmann/labelyard/issues/551).
+The Kept label is drawn from the item's facts by `backend/app/services/kept_label/`; the variant follows the medium (`resolve_variant`). Every QR code has whole-dot modules at the size below and is refused, never shrunk, when the address needs more modules than its box holds. Text is at least 2.7 mm em on rolls and 2.5 mm em on tape (18 dots at 180 dpi). 1.9.0 P5b, [#551](https://github.com/strausmann/labelyard/issues/551).
 
 | Medium | Variant | QR code | Status | Evidence |
 |---|---|---|---|---|
 | QL 62 mm across (the automatic choice) | `kept_compact`: code (bold), name on two lines, path | 6 dots per module, version 3, quiet zone 2 modules along the feed | **Printed** (the QR geometry; the Kept line layout is new, so Calculated) | the compact preset, 2026-11-09, [#258](https://github.com/strausmann/labelyard/issues/258); decoded from the bitmap by `test_kept_compact_is_62_wide_with_qr_at_6_dots_per_module` |
 | QL 62 mm along | `kept_large`: band 696 dots high, length follows the content, at most 200 mm | 14 dots per module (the existing along layout draws 18) | **Calculated** | `test_kept_large_is_along_with_14_dots_per_module_and_its_length_follows_the_content` |
 | QL 29 mm along | `kept_ql29`: band 306 dots high | 8 dots per module (box 22.4 mm) | **Calculated** — the 29 mm roll has no generic layout | `test_kept_ql29_fits_306_dots_at_8_dots_per_module_and_is_not_refused_by_the_geometry_lookup` |
+| P-touch 24 mm TZe | `kept_tape`: code, name (two lines), path; band 128 dots high | 4 dots per module, version 3 (116 dots, 6 dots margin) | **Calculated** — geometry scaled from the printed 12 mm | `test_18_and_24_mm_use_the_modules_of_spec_5_2` |
+| P-touch 18 mm TZe | `kept_tape`: band 112 dots high | 3 dots per module, version 3 (87 dots, 12 dots margin) | **Calculated** | `test_18_and_24_mm_use_the_modules_of_spec_5_2` |
+| P-touch 12 mm TZe | `kept_tape_12`: code, name, path (three lines with a path, else two; a container has two) in 2.5 mm text | 2 dots per module, version 3 (58 dots, the geometry printed 2026-12-09) | **Calculated** — the QR geometry is the printed one, the Kept text lines are new | `test_12_mm_with_and_without_a_path_has_three_or_two_lines` |
+| P-touch 9 mm TZe | `kept_tape_9_short`: code and name on one line | the bare short code, version 1, 2 dots per module (42 of 50 dots) | **Decided** — the address would need 58 dots | `test_9_mm_qr_decodes_to_the_bare_code_at_2_dots_per_module` |
+| P-touch 9 mm TZe | `text_only_9` (Name first): code and name, no QR code | none | **Decided** | `test_name_first_on_9_mm_is_text_only` |
+| P-touch 6 mm TZe | `one_line_short_6`: the name; the code lives in the QR code | the bare short code, version 1, 1 dot per module (21 of 32 dots) | **Decided** — decoded from the rendered bitmap, not printed yet | `test_6_mm_qr_is_version_1_at_1_dot_per_module_and_decodes` |
+| P-touch 3.5 mm TZe | `text_only_3_5`: code and name, text from the front | none | **Decided** (ADR 0071) | `test_3_5_mm_has_no_qr_and_the_text_starts_at_the_front` |
 | Any medium, characters the font lacks | Arabic, emoji and other characters outside Plex Mono and Atkinson print as one `?` per run | **Limit** — the repo ships no broader fallback face (DejaVu covers no emoji), so a coverage check replaces them instead of printing an empty box | `test_characters_the_font_lacks_never_print_as_empty_boxes` |
 | QL 102 mm and the other rolls (38, 50, 54 mm) | the plain label: the P4 label, its refusals included (QL 38, 50, 54 answer `unsupported_tape`) | as before | **Printed** (as P4) | `test_the_plain_label_equals_the_p4_label` |
 
@@ -105,5 +112,7 @@ Print these when the hardware is at hand, then move the row above to **Printed**
 
 - 9 mm TZe with a full Spoolman link — does a phone read it?
 - 6 mm TZe with the short code — do Spoolman and a scanner read it?
+- Kept labels on 6 mm TZe: does a one-dot QR code (version 1, bare short code) read with Kept's scanner and a phone camera?
+- Kept labels on 9 mm TZe: does the bare short code at 2 dots per module read with Kept's scanner?
 - 18 mm and 24 mm TZe with `qr_two_lines` — do the scaled values hold?
 - QL 12 mm DK roll ([#381](https://github.com/strausmann/labelyard/issues/381)).

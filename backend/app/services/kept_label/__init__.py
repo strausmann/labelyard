@@ -34,6 +34,7 @@ from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation
 from app.services.kept_label import ql
 from app.services.kept_label.plain import plain_request
+from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
 from app.services.ql_layout import ACROSS_TAPES_MM
 
 #: Roll widths of the QL series; every other width is P-touch tape (the QL 12 mm roll has no
@@ -93,9 +94,13 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
         raise ContentTypeDataMismatchError(
             content_type=str(ContentType.KEPT_LABEL), missing_fields=("qr_payload",)
         )
+    if medium.kind == "pt" and variant.id in TAPE_VARIANTS:
+        return RenderedKept(
+            render_tape(facts, qr_payload or "", variant, medium.width_mm or 0), variant
+        )
     drawer = _QL_DRAWERS.get(variant.id) if medium.kind == "ql" else None
     if drawer is None:
-        # P-touch tape and the other variants arrive with the following tasks.
+        # The other variants arrive with the following tasks.
         raise UnsupportedTapeError(tape_mm=medium.width_mm or 0, layout=variant.id)
     return RenderedKept(drawer(facts, qr_payload or ""), variant)
 
