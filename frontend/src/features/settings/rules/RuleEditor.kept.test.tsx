@@ -121,6 +121,23 @@ describe("the rule editor with the Kept source", () => {
   });
 });
 
+describe("a migrated Classic rule in the old editor", () => {
+  it("names the stored style in the layout select instead of calling the rule unconfigured, and saves it unchanged", async () => {
+    const fake = fakeKeptRules();
+    const classic = { kind: "kept_style", style: "classic", classic: { content_type: "qr_two_lines" } };
+    const stored = fake.state.rules[0]!;
+    fake.state.rules[0] = { ...stored, outcome: { kind: "print", decisions: [{ ...(stored.outcome as { decisions: any[] }).decisions[0], layout: classic }] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const api = mockApi(fake.routes);
+    await renderApp({ path: `/settings/rules/kept/${KEPT_RULE_IDS.things}` });
+    await screen.findByRole("heading", { level: 2 });
+    expect(within(decisionCard(1)).getByRole("button", { name: /Layout$/ })).toHaveTextContent("Classic (rc.2)");
+    await userEvent.type(screen.getByRole("textbox", { name: "Name (optional)" }), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
+    expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)!.rule.outcome.decisions[0].layout).toEqual(classic);
+  });
+});
+
 describe("the rule list with the Kept source", () => {
   it("lists Kept as its own group and says the copies come from Kept", async () => {
     await openKept("/settings/rules");

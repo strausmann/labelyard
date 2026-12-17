@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { i18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -175,5 +176,20 @@ describe("content types per app (#346, #493, #503)", () => {
       expect(contentTypesFor(app)).not.toContain("spool_classic");
       expect(defaultContentTypeFor(app)).toBe("qr_two_lines");
     }
+  });
+});
+
+describe("the names of the Kept label", () => {
+  it("the Kept label and its styles are named for people, in both languages", async () => {
+    const { initI18n } = await import("../../i18n");
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nProvider, { i18n }, children);
+    await initI18n("en");
+    const type = renderHook(() => apps.useContentTypeLabel(), { wrapper }).result.current;
+    const style = renderHook(() => apps.useKeptStyleLabel(), { wrapper }).result.current;
+    expect(type("kept_label")).toBe("Kept label");
+    expect(["kept", "name_first", "headline", "kind_bar", "tower", "classic"].map(style)).toEqual(["Kept style", "Name first", "Headline", "Kind bar", "Tower", "Classic (rc.2)"]);
+    await initI18n("de");
+    const german = renderHook(() => apps.useContentTypeLabel(), { wrapper }).result.current;
+    expect(german("kept_label")).toBe("Kept-Etikett");
   });
 });

@@ -309,7 +309,11 @@ async def test_an_item_added_without_layout_or_copies_takes_the_defaults_of_its_
         assert added.status_code == 200, added.text
         inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
     line = inbox.json()["items"][0]
-    assert line["layout"] == {"kind": "kept_style", "style": "kept"}  # the kind's own style
+    assert line["layout"] == {
+        "kind": "kept_style",
+        "style": "kept",
+        "orientation": "auto",
+    }  # the kind's own style
     assert line["copies"] == copies
 
 

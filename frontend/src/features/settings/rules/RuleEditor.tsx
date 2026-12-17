@@ -11,7 +11,7 @@ import { ApiError } from "../../../api/client";
 import { NotFoundPage } from "../../../pages/placeholders";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../../ui";
 import { useSheetTypes } from "../../archive/api";
-import { useContentTypeLabel } from "../../lookup/apps";
+import { useContentTypeLabel, useKeptStyleLabel } from "../../lookup/apps";
 import type { ContentType } from "../../lookup/cart";
 import { typeLabel } from "../../sheets/typeLabel";
 import { useAdminPrinters } from "../api";
@@ -280,7 +280,11 @@ function DecisionCard({
   const sourceName = source.display_name;
   const printerName = printers?.find((p) => p.slug === decision.printer)?.name ?? decision.printer;
   const defaultPrinter = source.default.printer ? (printers?.find((p) => p.slug === source.default.printer)?.name ?? source.default.printer) : null;
-  const defaultLayout = typeof source.default.layout?.content_type === "string" ? contentType(source.default.layout.content_type as ContentType) : null;
+  const styleName = useKeptStyleLabel();
+  const keptName = (layout: Record<string, unknown> | null | undefined) => (layout?.kind === "kept_style" && typeof layout.style === "string" ? styleName(layout.style) : null);
+  const defaultLayout = typeof source.default.layout?.content_type === "string" ? contentType(source.default.layout.content_type as ContentType) : keptName(source.default.layout);
+  // A Kept style layout has no control here yet (Task 16): the select names it instead of calling the rule unconfigured.
+  const ownKept = keptName(decision.keptLayout);
   const printerOptions = labelPrinterOptions(
     printers,
     decision.printer,
@@ -289,7 +293,7 @@ function DecisionCard({
     { tape: t`Tape printers`, page: t`Page printers` },
   );
   const layoutOptions = [
-    { id: "", label: defaultLayout ? t`Integration default (${defaultLayout})` : t`Integration default` },
+    { id: "", label: ownKept ?? (defaultLayout ? t`Integration default (${defaultLayout})` : t`Integration default`) },
     ...source.layouts.map((l) => ({ id: l, label: contentType(l as ContentType) })),
   ];
   const typeOptions = sheetTypes.map((s) => ({ id: s.key, label: typeLabel(s), description: s.key }));

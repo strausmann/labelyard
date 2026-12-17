@@ -1349,6 +1349,10 @@ msgstr "Access denied — check username/password or key"
 msgid "Across"
 msgstr "Across"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Across (stacked)"
+msgstr "Across (stacked)"
+
 #: src/features/calibration/LiveFit.tsx
 msgid "Across {across}, down {down}."
 msgstr "Across {across}, down {down}."
@@ -1583,6 +1587,10 @@ msgstr "All vendors ({0})"
 #: src/features/layout/LayoutPicker.tsx
 msgid "Along"
 msgstr "Along"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Along (side by side)"
+msgstr "Along (side by side)"
 
 #. placeholder {0}: also.join(", ")
 #. placeholder {0}: install.data.also_updated.join(", ")
@@ -1862,6 +1870,10 @@ msgstr "At this position the sheet code would leave the page. Make the offset sm
 msgid "Authentication"
 msgstr "Authentication"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Automatic"
+msgstr "Automatic"
+
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
 msgid "Automatic"
@@ -2004,6 +2016,10 @@ msgstr "Bottom margin"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "bottom of the print first"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Box"
+msgstr "Box"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
@@ -2502,6 +2518,18 @@ msgstr "Chosen automatically"
 msgid "Chosen place"
 msgstr "Chosen place"
 
+#: src/features/lookup/apps.ts
+msgid "Classic (rc.2)"
+msgstr "Classic (rc.2)"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Classic: content"
+msgstr "Classic: content"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Classic: layout"
+msgstr "Classic: layout"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgctxt "public web address"
 msgid "Clear"
@@ -2633,6 +2661,7 @@ msgid "Columns"
 msgstr "Columns"
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Compact"
 msgstr "Compact"
 
@@ -3101,6 +3130,7 @@ msgid "Different device detected at this address. Sheet printing and the calibra
 msgstr "Different device detected at this address. Sheet printing and the calibration page are held until an admin confirms."
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Direction"
 msgstr "Direction"
 
@@ -3949,6 +3979,10 @@ msgstr "Header name"
 msgid "Header value"
 msgstr "Header value"
 
+#: src/features/lookup/apps.ts
+msgid "Headline"
+msgstr "Headline"
+
 #: src/features/settings/System.tsx
 msgid "Health"
 msgstr "Health"
@@ -4440,6 +4474,10 @@ msgstr "Kept deliveries are refused until you set a new secret. The webhook is s
 msgid "Kept in the history with who restored it."
 msgstr "Kept in the history with who restored it."
 
+#: src/features/lookup/apps.ts
+msgid "Kept label"
+msgstr "Kept label"
+
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept must send the label as JSON."
 msgstr "Kept must send the label as JSON."
@@ -4459,6 +4497,10 @@ msgstr "Kept sent more than 120 labels in a minute. Try again in a moment."
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept sent no usable delivery ID."
 msgstr "Kept sent no usable delivery ID."
+
+#: src/features/lookup/apps.ts
+msgid "Kept style"
+msgstr "Kept style"
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Kept, as it no longer matches: {keptCodes}"
@@ -4500,6 +4542,10 @@ msgstr "kind"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Kind"
 msgstr "Kind"
+
+#: src/features/lookup/apps.ts
+msgid "Kind bar"
+msgstr "Kind bar"
 
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
@@ -4569,6 +4615,10 @@ msgstr "Label shape"
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Label size"
 msgstr "Label size"
+
+#: src/features/settings/integrations/LabelsTab.tsx
+msgid "Label style"
+msgstr "Label style"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "label type"
@@ -5311,6 +5361,10 @@ msgstr "Name (optional)"
 #: src/features/settings/PrinterForm.tsx
 msgid "Name and host are required."
 msgstr "Name and host are required."
+
+#: src/features/lookup/apps.ts
+msgid "Name first"
+msgstr "Name first"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Name on the label"
@@ -6825,6 +6879,7 @@ msgstr "place"
 
 #: src/features/archive/MarginPlacement.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/KeptLabelFields.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Place"
 msgstr "Place"
@@ -7461,18 +7516,22 @@ msgid "QR code and a list"
 msgstr "QR code and a list"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code and code"
 msgstr "QR code and code"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code only"
 msgstr "QR code only"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code and title"
 msgstr "QR code, code and title"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code, title and detail"
 msgstr "QR code, code, title and detail"
 
@@ -8867,6 +8926,10 @@ msgstr "Slug"
 msgid "Small QR"
 msgstr "Small QR"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Small QR code"
+msgstr "Small QR code"
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "snapshot"
 msgstr "snapshot"
@@ -8984,6 +9047,7 @@ msgid "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHO
 msgstr "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHOOK_KEY} characters."
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Standard"
 msgstr "Standard"
 
@@ -9093,6 +9157,10 @@ msgstr "Stored layout (kept as it is)"
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Stored now"
 msgstr "Stored now"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Style"
+msgstr "Style"
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Success"
@@ -10020,6 +10088,10 @@ msgstr "The label needs the public web address of Kept for its QR code. Set it u
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label of decision {number}"
 msgstr "The label of decision {number}"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
+msgstr "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
@@ -11111,6 +11183,7 @@ msgid "thing"
 msgstr "thing"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/KeptLabelFields.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Thing"
 msgstr "Thing"
@@ -11668,6 +11741,10 @@ msgstr "top of the print first"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Top-edge mark"
 msgstr "Top-edge mark"
+
+#: src/features/lookup/apps.ts
+msgid "Tower"
+msgstr "Tower"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx

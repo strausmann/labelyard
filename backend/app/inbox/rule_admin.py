@@ -170,7 +170,8 @@ async def _check_decision(
     """
     layout = decision.layout
     if layout is None:
-        if inherits_from is None:
+        # A source of styles has a default without a layout: the kind's own style (the preset).
+        if inherits_from is None and source.layout_kind != "kept_style":
             raise _refuse(RuleValidationError("The default needs a layout."), f"{field}.layout")
     elif not _offers(source, layout):
         raise _refuse(LayoutNotOfferedError(), f"{field}.layout")

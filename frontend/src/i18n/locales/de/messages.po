@@ -1349,6 +1349,10 @@ msgstr "Zugriff verweigert — Benutzername/Passwort oder Schlüssel prüfen"
 msgid "Across"
 msgstr "Quer"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Across (stacked)"
+msgstr "Quer (gestapelt)"
+
 #: src/features/calibration/LiveFit.tsx
 msgid "Across {across}, down {down}."
 msgstr "Quer {across}, abwärts {down}."
@@ -1583,6 +1587,10 @@ msgstr "Alle Hersteller ({0})"
 #: src/features/layout/LayoutPicker.tsx
 msgid "Along"
 msgstr "Längs"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Along (side by side)"
+msgstr "Längs (nebeneinander)"
 
 #. placeholder {0}: also.join(", ")
 #. placeholder {0}: install.data.also_updated.join(", ")
@@ -1862,6 +1870,10 @@ msgstr "An dieser Stelle läge der Bogencode außerhalb der Seite. Verkleinere d
 msgid "Authentication"
 msgstr "Anmeldung"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Automatic"
+msgstr "Automatisch"
+
 #: src/features/archive/IdPositionControls.tsx
 msgctxt "margin band"
 msgid "Automatic"
@@ -2004,6 +2016,10 @@ msgstr "Unterer Rand"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "Unterkante des Drucks zuerst"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Box"
+msgstr "Kiste"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
@@ -2502,6 +2518,18 @@ msgstr "Automatisch gewählt"
 msgid "Chosen place"
 msgstr "Gewählte Stelle"
 
+#: src/features/lookup/apps.ts
+msgid "Classic (rc.2)"
+msgstr "Klassisch (rc.2)"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Classic: content"
+msgstr "Klassisch: Inhalt"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Classic: layout"
+msgstr "Klassisch: Anordnung"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgctxt "public web address"
 msgid "Clear"
@@ -2633,6 +2661,7 @@ msgid "Columns"
 msgstr "Spalten"
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Compact"
 msgstr "Kompakt"
 
@@ -3101,6 +3130,7 @@ msgid "Different device detected at this address. Sheet printing and the calibra
 msgstr "An dieser Adresse wurde ein anderes Gerät erkannt. Bogendruck und Kalibrierseite sind gesperrt, bis ein Admin bestätigt."
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Direction"
 msgstr "Richtung"
 
@@ -3949,6 +3979,10 @@ msgstr "Header-Name"
 msgid "Header value"
 msgstr "Header-Wert"
 
+#: src/features/lookup/apps.ts
+msgid "Headline"
+msgstr "Überschrift"
+
 #: src/features/settings/System.tsx
 msgid "Health"
 msgstr "Zustand"
@@ -4440,6 +4474,10 @@ msgstr "Lieferungen von Kept werden abgewiesen, bis du ein neues Geheimnis festl
 msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
 
+#: src/features/lookup/apps.ts
+msgid "Kept label"
+msgstr "Kept-Etikett"
+
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept must send the label as JSON."
 msgstr "Kept muss das Etikett als JSON senden."
@@ -4459,6 +4497,10 @@ msgstr "Kept hat mehr als 120 Etiketten in einer Minute geschickt. Versuch es gl
 #: src/features/settings/webhooklog/words.ts
 msgid "Kept sent no usable delivery ID."
 msgstr "Kept hat keine brauchbare Liefer-ID gesendet."
+
+#: src/features/lookup/apps.ts
+msgid "Kept style"
+msgstr "Kept-Stil"
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Kept, as it no longer matches: {keptCodes}"
@@ -4500,6 +4542,10 @@ msgstr "Art"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Kind"
 msgstr "Art"
+
+#: src/features/lookup/apps.ts
+msgid "Kind bar"
+msgstr "Art-Balken"
 
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
@@ -4569,6 +4615,10 @@ msgstr "Etikettenform"
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Label size"
 msgstr "Etikettengröße"
+
+#: src/features/settings/integrations/LabelsTab.tsx
+msgid "Label style"
+msgstr "Etikettenstil"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "label type"
@@ -5311,6 +5361,10 @@ msgstr "Name (optional)"
 #: src/features/settings/PrinterForm.tsx
 msgid "Name and host are required."
 msgstr "Name und Host sind erforderlich."
+
+#: src/features/lookup/apps.ts
+msgid "Name first"
+msgstr "Name zuerst"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Name on the label"
@@ -6825,6 +6879,7 @@ msgstr "Stelle"
 
 #: src/features/archive/MarginPlacement.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/KeptLabelFields.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Place"
 msgstr "Stelle"
@@ -7461,18 +7516,22 @@ msgid "QR code and a list"
 msgstr "QR-Code und eine Liste"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code and code"
 msgstr "QR-Code und Code"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code only"
 msgstr "Nur QR-Code"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code and title"
 msgstr "QR-Code, Code und Titel"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code, title and detail"
 msgstr "QR-Code, Code, Titel und Detail"
 
@@ -8867,6 +8926,10 @@ msgstr "Slug"
 msgid "Small QR"
 msgstr "Kleiner QR-Code"
 
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Small QR code"
+msgstr "Kleiner QR-Code"
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "snapshot"
 msgstr "Schnappschuss"
@@ -8984,6 +9047,7 @@ msgid "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHO
 msgstr "Spoolman und Grocy senden diesen Schlüssel mit ihren Webhooks. Mindestens {MIN_WEBHOOK_KEY} Zeichen."
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/KeptLabelFields.tsx
 msgid "Standard"
 msgstr "Standard"
 
@@ -9093,6 +9157,10 @@ msgstr "Gespeichertes Layout (bleibt unverändert)"
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Stored now"
 msgstr "Jetzt gespeichert"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "Style"
+msgstr "Stil"
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Success"
@@ -10020,6 +10088,10 @@ msgstr "Das Etikett braucht für seinen QR-Code die öffentliche Webadresse von 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The label of decision {number}"
 msgstr "Das Etikett von Entscheidung {number}"
+
+#: src/features/settings/KeptLabelFields.tsx
+msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
+msgstr "Das Etikett jeder Art von Kept-Eintrag: Stil und Richtung. Klassisch ist das Etikett der Version 1.9.0-rc.2."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
@@ -11111,6 +11183,7 @@ msgid "thing"
 msgstr "Ding"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/KeptLabelFields.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Thing"
 msgstr "Ding"
@@ -11668,6 +11741,10 @@ msgstr "Oberkante des Drucks zuerst"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Top-edge mark"
 msgstr "Markierung an der Oberkante"
+
+#: src/features/lookup/apps.ts
+msgid "Tower"
+msgstr "Turm"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx

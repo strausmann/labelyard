@@ -10,28 +10,47 @@ import { useSaveSettings, type SettingView } from "../api";
 import { useSettingsDraft, type DraftValue } from "../draft";
 import { SaveFeedback, useErrorText } from "../feedback";
 import { GrocyLabelSettings } from "../GrocyLabelSettings";
+import { KEPT_LABEL_KEYS, KeptLabelFields } from "../KeptLabelFields";
 import { WithSettings } from "../sections";
 import { SPOOLMAN_LABEL_KEYS, SpoolmanLabelFields } from "../SpoolmanLabelFields";
 import type { IntegrationApp } from "./apps";
 import { ACTION_BAR } from "./styles";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
-/** What an integration prints: Grocy's label settings, Spoolman's spool label fields. The other integrations have no Labels tab. */
+/** What an integration prints: Grocy's label settings, Spoolman's spool label fields, Kept's style per kind. The other integrations have no Labels tab. */
 export function LabelsTab({ app }: { app: IntegrationApp }) {
   return (
     <WithSettings>
-      {(views) => (app === "grocy" ? <GrocyLabelSettings views={views} /> : app === "spoolman" ? <SpoolmanLabels views={views} /> : null)}
+      {(views) => (app === "grocy" ? <GrocyLabelSettings views={views} /> : app === "spoolman" ? <SpoolmanLabels views={views} /> : app === "kept" ? <KeptLabels views={views} /> : null)}
     </WithSettings>
   );
 }
 
 function SpoolmanLabels({ views }: { views: SettingView[] }) {
   const { t } = useLingui();
+  return (
+    <LabelsForm views={views} keys={SPOOLMAN_LABEL_KEYS} id="spoolman-label-heading" heading={t`Label fields`}>
+      {(draft) => <SpoolmanLabelFields draft={draft} />}
+    </LabelsForm>
+  );
+}
+
+function KeptLabels({ views }: { views: SettingView[] }) {
+  const { t } = useLingui();
+  return (
+    <LabelsForm views={views} keys={KEPT_LABEL_KEYS} id="kept-label-heading" heading={t`Label style`}>
+      {(draft) => <KeptLabelFields draft={draft} />}
+    </LabelsForm>
+  );
+}
+
+function LabelsForm({ views, keys, id, heading, children }: { views: SettingView[]; keys: readonly string[]; id: string; heading: string; children: (draft: ReturnType<typeof useSettingsDraft>) => React.ReactNode }) {
+  const { t } = useLingui();
   const errorText = useErrorText();
   const draft = useSettingsDraft(views);
   const save = useSaveSettings();
   const [saved, setSaved] = useState(false);
-  const { values, invalid } = draft.payload(SPOOLMAN_LABEL_KEYS);
+  const { values, invalid } = draft.payload(keys);
   const dirty = Object.keys(values).length > 0;
   const canSave = dirty && invalid.length === 0;
 
@@ -54,11 +73,11 @@ function SpoolmanLabels({ views }: { views: SettingView[] }) {
   const edited = { ...draft, set: (key: string, value: DraftValue) => (setSaved(false), draft.set(key, value)) };
 
   return (
-    <div role="group" aria-labelledby="spoolman-label-heading" className={`${PANEL} flex flex-col gap-5`}>
-      <h3 id="spoolman-label-heading" className="text-section font-bold">
-        {t`Label fields`}
+    <div role="group" aria-labelledby={id} className={`${PANEL} flex flex-col gap-5`}>
+      <h3 id={id} className="text-section font-bold">
+        {heading}
       </h3>
-      <SpoolmanLabelFields draft={edited} />
+      {children(edited)}
       <div className={ACTION_BAR}>
         <Button isDisabled={!canSave || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
           {t`Save`}

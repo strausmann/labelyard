@@ -229,6 +229,7 @@ def test_a_parked_line_stores_the_kept_style_layout_and_the_facts() -> None:
     assert park_layout(chosen, facts(), kind_defaults) == {
         "kind": "kept_style",
         "style": "classic",
+        "orientation": "across",  # the kind's direction, frozen
         "classic": {"content_type": "qr_only", "layout_preset": "compact"},
     }
     stored = {"kind": "content_type", "content_type": "qr_two_lines"}
@@ -409,3 +410,27 @@ def test_a_classic_webhook_label_is_the_rc2_label() -> None:
         wanted="qr_two_lines",
     )
     assert drawn.tobytes() == want.tobytes()
+
+
+def test_an_absent_orientation_is_the_kinds_direction_and_only_auto_is_automatic() -> None:
+    along = KeptDefaults(KeptStyle.KEPT, ALONG)
+    absent = apply_kept_layout(facts(), {"kind": "kept_style", "style": "tower"}, along)
+    assert absent.orientation is ALONG
+    auto = apply_kept_layout(
+        facts(), {"kind": "kept_style", "style": "tower", "orientation": "auto"}, along
+    )
+    assert auto.orientation is None
+    chosen = apply_kept_layout(
+        facts(), {"kind": "kept_style", "style": "tower", "orientation": "across"}, along
+    )
+    assert chosen.orientation is ACROSS
+
+
+def test_a_parked_layout_freezes_the_direction_it_prints_with() -> None:
+    """``auto`` is written out, so a later change of the kind's direction does not move the line."""
+    kind_defaults = KeptDefaults(KeptStyle.KEPT, None)
+    assert park_layout(None, facts(), kind_defaults) == {
+        "kind": "kept_style",
+        "style": "kept",
+        "orientation": "auto",
+    }

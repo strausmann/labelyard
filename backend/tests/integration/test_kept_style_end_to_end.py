@@ -345,3 +345,23 @@ async def test_a_line_with_a_stored_generic_layout_still_prints_as_stored(rig: R
     assert printed.status_code == 202, printed.text
     (job,) = rig.jobs[:1]
     assert job.payload["content_type"] == "qr_two_lines"
+
+
+async def test_the_kept_default_without_a_layout_saves_back_unchanged(inbox_hub: Hub) -> None:
+    """The rules read gives the preset default with no layout; the editor sends it back (I2)."""
+    headers = await inbox_hub.make_key("admin")
+    kept = await _kept_read(inbox_hub, headers)
+    assert kept["default"]["layout"] is None
+    saved = await inbox_hub.client.put(
+        f"{BASE}/kept/default",
+        json={"version": kept["version"], "decision": kept["default"]},
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["default"]["layout"] is None
+    grocy = await inbox_hub.client.put(
+        f"{BASE}/grocy/default",
+        json={"version": 0, "decision": decision(layout=None)},
+        headers=headers,
+    )
+    assert grocy.status_code == 422, grocy.text  # a generic source still needs a layout

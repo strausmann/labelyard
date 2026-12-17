@@ -29,7 +29,7 @@ export const INTEGRATION_TABS: Record<IntegrationApp, readonly TabDef[]> = {
   snipeit: [CONNECTION],
   grocy: [CONNECTION, LABELS],
   spoolman: [CONNECTION, LABELS],
-  kept: [CONNECTION, WEBHOOK],
+  kept: [CONNECTION, LABELS, WEBHOOK],
   paperless: [CONNECTION],
 };
 

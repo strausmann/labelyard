@@ -395,7 +395,11 @@ async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> No
     (line,) = await items()
     assert (line.source_app, line.origin, line.origin_detail) == ("kept", "webhook", "kept")
     assert line.item_ref == "K7D2QX"
-    assert line.layout == {"kind": "kept_style", "style": "kept"}  # the kind's own style
+    assert line.layout == {
+        "kind": "kept_style",
+        "style": "kept",
+        "orientation": "auto",
+    }  # the kind's own style
     assert snapshot_of(line).get("qr_payload") is None  # a parked line never holds a code
     assert await jobs() == []
 

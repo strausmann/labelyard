@@ -429,9 +429,11 @@ def _default_layout(defaults: LabelDefaults, found: LabelData | None) -> dict[st
     style and direction (``kept_style``, 1.9.0 P5b); any other item the kind's generic type."""
     if found is None or found.kept is None:
         return {"kind": "content_type", "content_type": defaults.classic_content_type}
-    layout: dict[str, Any] = {"kind": "kept_style", "style": defaults.style}
-    if defaults.orientation != "auto":
-        layout["orientation"] = defaults.orientation
+    layout: dict[str, Any] = {
+        "kind": "kept_style",
+        "style": defaults.style,
+        "orientation": defaults.orientation,
+    }
     if defaults.style == "classic":
         layout["classic"] = {
             "content_type": defaults.classic_content_type,

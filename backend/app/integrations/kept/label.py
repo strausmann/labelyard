@@ -175,6 +175,10 @@ def _classic_of(
     )
 
 
+_KIND_DIRECTION: Final = object()
+"""Marks a layout that names no ``orientation``: the kind's direction stays."""
+
+
 def apply_kept_layout(
     facts: KeptFacts,
     layout: Mapping[str, Any] | None,
@@ -182,10 +186,11 @@ def apply_kept_layout(
 ) -> KeptFacts:
     """The facts as they print: **the layout wins over the facts** (one rule, every print path).
 
-    A ``kept_style`` layout replaces the style and the direction (no ``orientation``, or
-    ``auto``, is automatic); no layout at all prints in the kind's ``defaults``; a layout of any
-    other kind (a parked legacy line) or a style this version does not know leaves the facts as
-    they are.
+    A ``kept_style`` layout replaces the style; its ``orientation`` replaces the direction (only an
+    explicit ``auto`` is automatic: a layout **without** the key keeps the kind's direction, as
+    the layouts the migration wrote for rc.2 rules do); no layout at all prints in the kind's
+    ``defaults``; a layout of any other kind (a parked legacy line) or a style this version does
+    not know leaves the facts as they are.
 
     The Classic values (:class:`ClassicLayout`) follow the style: a ``classic`` layout takes its
     ``classic`` block (or the defaults' when it has none), no layout and a Classic default take
@@ -203,8 +208,14 @@ def apply_kept_layout(
         return facts
     try:
         style = KeptStyle(str(layout.get("style")))
-        wanted = layout.get("orientation")
-        orientation = None if wanted in (None, "auto") else LabelOrientation(wanted)
+        wanted = layout.get("orientation", _KIND_DIRECTION)
+        orientation = (
+            defaults.orientation
+            if wanted is _KIND_DIRECTION
+            else None
+            if wanted in (None, "auto")
+            else LabelOrientation(wanted)
+        )
         classic = _classic_of(layout, style, defaults)
     except ValueError:
         return facts
@@ -413,8 +424,8 @@ def park_layout(
         return None
     applied = apply_kept_layout(kept, layout, defaults)
     stored: dict[str, Any] = {"kind": "kept_style", "style": applied.style.value}
-    if applied.orientation is not None:
-        stored["orientation"] = applied.orientation.value
+    # ``auto`` is written out: an absent key means the kind's direction, which may change later.
+    stored["orientation"] = applied.orientation.value if applied.orientation else "auto"
     if applied.classic is not None:
         classic: dict[str, Any] = {"content_type": applied.classic.content_type}
         if applied.classic.layout_preset is not None:

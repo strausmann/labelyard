@@ -433,3 +433,59 @@ async def test_a_thing_of_another_style_keeps_the_full_place_path(tmp_path: Path
     payload = KeptLabelPayload.model_validate(body(kind="thing"))
     _label, lines = label_from_payload(payload, store=store)
     assert lines[1] == "Garage \u203a Shelf 2"
+
+
+# --- the migrated layout keeps the kind's direction (Task 13 review I1) ---------------------------
+
+
+async def test_a_migrated_rule_on_an_along_kind_prints_along(tmp_path: Path) -> None:
+    """rc.2 rule layouts carried a content type only; the direction came from the kind's setting.
+    The migration writes ``kept_style`` layouts without ``orientation``: absent means the kind's
+    direction, so an ``along`` container still draws the rc.2 along band."""
+    from app.integrations.kept.label import label_from_payload, print_form
+    from app.schemas.kept_label import KeptLabelPayload
+    from app.schemas.label_data import LabelData
+    from app.services.layout_engine import LayoutEngine
+
+    from tests.unit.integrations.test_kept_label_payload import body
+    from tests.unit.services.kept_label import rc2_reference as rc2
+
+    store = await _migrated(
+        tmp_path,
+        {
+            _key("container", "orientation"): "along",
+            _key("container", "content_type"): "qr_two_lines",
+        },
+    )
+    payload = KeptLabelPayload.model_validate(
+        body(
+            kind="container",
+            name="Cable box",
+            details={"brand": "Acme", "model": "CB-14"},
+            path=["Home", "Garage"],
+        )
+    )
+    label, _lines = label_from_payload(payload, store=store)
+    migrated_rule = {
+        "kind": "kept_style",
+        "style": "classic",
+        "classic": {"content_type": "qr_two_lines"},
+    }
+    form, printed = print_form(migrated_rule, label, store)
+    assert printed.kept is not None and printed.kept.orientation is LabelOrientation.ALONG
+    drawn = LayoutEngine().render(62, form, LabelData(source_app="kept", **printed.model_dump()))
+    want = rc2.rc2_label(
+        62,
+        "container",
+        name="Cable box",
+        brand="Acme",
+        model="CB-14",
+        code=payload.short_code,
+        qr=str(printed.qr_payload),
+        wanted="qr_two_lines",
+        orientation=LabelOrientation.ALONG,
+    )
+    assert drawn.tobytes() == want.tobytes()
+    # An explicit ``auto`` is automatic whatever the kind says.
+    _form, auto = print_form({**migrated_rule, "orientation": "auto"}, label, store)
+    assert auto.kept is not None and auto.kept.orientation is None

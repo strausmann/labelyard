@@ -215,6 +215,8 @@ export function useContentTypeLabel(): (type: ContentType) => string {
         return t`Spool label, ID and name`;
       case "qr_with_listing":
         return t`QR code and a list`;
+      case "kept_label":
+        return t`Kept label`;
       default:
         return type;
     }
@@ -236,4 +238,27 @@ export function safeHref(url: string | null | undefined): string | null {
 export function tapeMmOf(tapeLoaded: string | null | undefined): number {
   const match = /^\s*(\d+)\s*mm/i.exec(tapeLoaded ?? "");
   return match ? Number(match[1]) : 12;
+}
+
+/** The name of a Kept label style (the stored id of a `kept_style` layout or of the `style` setting). */
+export function useKeptStyleLabel(): (style: string) => string {
+  const { t } = useMacroLingui();
+  return (style) => {
+    switch (style) {
+      case "kept":
+        return t`Kept style`;
+      case "name_first":
+        return t`Name first`;
+      case "headline":
+        return t`Headline`;
+      case "kind_bar":
+        return t`Kind bar`;
+      case "tower":
+        return t`Tower`;
+      case "classic":
+        return t`Classic (rc.2)`;
+      default:
+        return style;
+    }
+  };
 }
