@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -188,6 +189,48 @@ last of 30 deliveries sent at once (measured)."""
 
 ADMISSION_RETRY_AFTER_S = 2
 
+EARLY_TAPE_READ_S = 0.8
+"""The longest the address check waits for a printer's loaded tape. The read is an early hint: a
+tape that cannot be read leaves the decision to the deferred job (ADR 0090), so it must not keep
+the admission place for the seconds an SNMP query takes against a printer that does not answer
+(a place held that long turns the next deliveries into 429s). A read that ran out of time counts
+as unknown."""
+
+EARLY_TAPE_MEMORY_S = 15.0
+"""How long a printer whose read ran out of time is not asked again. Without it every delivery
+would spend ``EARLY_TAPE_READ_S`` on the same silent printer."""
+
+
+def _silent_printers(request: Request) -> dict[object, float]:
+    """The printers whose early tape read timed out, with when they are asked again."""
+    state = request.app.state
+    memory: dict[object, float] | None = getattr(state, "kept_silent_printers", None)
+    if memory is None:
+        memory = state.kept_silent_printers = {}
+    return memory
+
+
+async def early_tape_mm(request: Request, service: Any, seen: dict[int, int | None]) -> int | None:
+    """The tape loaded in ``service``'s printer for the address check, or ``None`` when unknown.
+
+    At most one read per printer and delivery (``seen``), bounded by ``EARLY_TAPE_READ_S``, and
+    a printer that was silent a moment ago is not asked at all (``EARLY_TAPE_MEMORY_S``)."""
+    if id(service) in seen:
+        return seen[id(service)]
+    memory = _silent_printers(request)
+    printer = getattr(service, "_printer_id", None) or id(service)
+    now = time.monotonic()
+    tape_mm: int | None = None
+    if memory.get(printer, 0.0) <= now:
+        memory.pop(printer, None)
+        try:
+            async with asyncio.timeout(EARLY_TAPE_READ_S):
+                tape_mm = await service.loaded_tape_mm()
+        except TimeoutError:
+            memory[printer] = time.monotonic() + EARLY_TAPE_MEMORY_S
+    seen[id(service)] = tape_mm
+    return tape_mm
+
 
 @asynccontextmanager
 async def admission(request: Request) -> AsyncIterator[None]:
@@ -327,15 +370,16 @@ async def _prepared(
     async def check_web_address() -> None:
         if label.qr_payload is not None:
             return
+        seen: dict[int, int | None] = {}
         for p in prepared:
             if not isinstance(p.target, TapeTarget):
                 continue
             content_type, printed = _form_of(request, p.decision, label, lines, defaults)
             if content_type is ContentType.KEPT_LABEL:
                 # The variant that prints depends on the tape: read it now, before anything is
-                # reserved. A tape that cannot be read skips the check and the deferred job
-                # decides at the tape it then finds (ADR 0090).
-                tape_mm = await p.target.service.loaded_tape_mm()
+                # reserved. A tape that cannot be read in time skips the check and the deferred
+                # job decides at the tape it then finds (ADR 0090).
+                tape_mm = await early_tape_mm(request, p.target.service, seen)
                 needed = tape_mm is not None and needs_web_address(
                     content_type, printed.kept, tape_mm
                 )

@@ -311,3 +311,64 @@ async def test_classic_on_12_mm_tape_never_uses_the_bare_code_in_a_print() -> No
     with pytest.raises(WebAddressRequiredError):
         await service.submit_print_job(_request())
     assert service._store.save_queued.await_count == 0
+
+
+# --- the early read does not hold the admission slot (whole-branch review I3) ------------
+
+
+async def test_a_silent_printer_neither_holds_the_admission_slot_nor_is_read_per_decision(
+    _tape_backend: MockPrinterBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No web address, a printer that does not answer its status query, a rule with two tape
+    decisions, three deliveries at once. The address check is an early hint (a tape that cannot
+    be read leaves the decision to the deferred job, ADR 0090), so it may not keep the one
+    admission place for seconds: every delivery answers 202 within the budget, none gets a 429
+    that the tape read caused, the tape is read at most once per delivery, and the jobs still
+    fail ``web_address_required`` on the 12 mm tape they then find."""
+    import asyncio
+    import time
+
+    from tests.helpers.kept_rig import _job, gate_preflight
+
+    _tape_backend._loaded_tape_mm = 12
+    release = gate_preflight(_tape_backend)
+    early_reads = 0
+    real = PrintService.loaded_tape_mm
+
+    async def counted(self: PrintService) -> int | None:
+        nonlocal early_reads
+        early_reads += 1
+        return await real(self)
+
+    monkeypatch.setattr(PrintService, "loaded_tape_mm", counted)
+
+    async def send(i: int) -> tuple[Any, float]:
+        started = time.monotonic()
+        answer = await rig.send(
+            body(code=f"K7D{i}2Q", name=f"Silent {i}"),
+            t=now_t(),
+            delivery=f"silent-{i}",
+        )
+        return answer, time.monotonic() - started
+
+    async with kept_rig(_tape_backend) as rig:  # no web address
+        try:
+            await set_rules(NO_LAYOUT, [([], outcome(_print_kept(), _print_kept()))])
+            async with asyncio.timeout(8):
+                answers = await asyncio.gather(*(send(i) for i in range(1, 4)))
+            assert [a.status_code for a, _ in answers] == [202, 202, 202], [
+                a.text for a, _ in answers
+            ]
+            assert all(took < 3.0 for _, took in answers), [round(t, 2) for _, t in answers]
+            assert 1 <= early_reads <= 3
+            job_ids = [j for a, _ in answers for j in a.json()["job_ids"]]
+            assert len(job_ids) == 6
+        finally:
+            release.set()
+
+        async def all_failed() -> bool:
+            return [(await _job(j)).state for j in job_ids] == ["failed"] * len(job_ids)
+
+        await until(all_failed, timeout=30.0)
+        errors = [(await _job(j)).error or "" for j in job_ids]
+    assert all("web_address_required" in e for e in errors), errors
