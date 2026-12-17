@@ -116,7 +116,8 @@ def generic_kept_lines(
     Classic style keeps the rc.2 wording ``In <last step>`` in line 2 (ADR 0091 restates the full
     path for every other style). The Classic renderer draws the same wording from
     :func:`~app.integrations.kept.lines.classic_lines`; this is the one place the generic bridge
-    gets it (P5b, until the executor draws Kept labels itself).
+    gets it: for an item without facts (a thing whose short ID is still missing) and for a parked
+    generic line. The executor draws a Kept label from the facts (``print_form``).
     """
     lines = kept_lines(kind, name=name, brand=brand, model=model, place_path=place_path, code=code)
     if style is KeptStyle.CLASSIC and kind == "thing":

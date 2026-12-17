@@ -140,7 +140,7 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
         )
     drawer = _QL_DRAWERS.get(variant.id) if medium.kind == "ql" else None
     if drawer is None:
-        # The sheet cell variants arrive with the sheet task.
+        # A cell is drawn by ``kept_label.cell``; this function draws rolls and tape.
         raise UnsupportedTapeError(tape_mm=medium.width_mm or 0, layout=variant.id)
     return RenderedKept(drawer(facts, qr_payload or ""), variant)
 

@@ -80,7 +80,7 @@ class ContentType(StrEnum):
     Needs ``qr_payload`` and ``swatch``."""
 
     KEPT_LABEL = "kept_label"
-    """Kept label (1.9.0 P5b, #551): a thing, place or box drawn in one of the five Kept styles,
+    """Kept label (1.9.0 P5b, #551): a thing, place or box drawn in one of the six Kept styles,
     in the variant the medium allows. Needs the item's ``kept`` facts and **not** a QR payload: on
     narrow tape the label carries the bare short code, and a label without a web address prints
     without a QR code."""
