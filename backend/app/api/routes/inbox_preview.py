@@ -44,7 +44,7 @@ from app.models.inbox import InboxItem
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_status_cache import PrinterStatusCache
 from app.printer_backends.exceptions import NoTapeLoadedError, UnsupportedTapeError
-from app.schemas.content_type import ContentType, has_qr, spool_kind
+from app.schemas.content_type import ContentType, has_qr, is_kept_label, spool_kind
 from app.schemas.inbox import (
     InboxCheckRequest,
     InboxCheckResponse,
@@ -56,6 +56,7 @@ from app.schemas.label_layout import LabelOrientation, QlLayoutPreset, parse_lay
 from app.schemas.print_request import RawLabelData
 from app.services import render_slots
 from app.services.errors import WebAddressRequiredError
+from app.services.kept_label import kept_label_direction
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 from app.services.print_service import content_type_for_data
@@ -193,12 +194,17 @@ def _tape_layout(
     kind: ContentType,
     orientation: LabelOrientation | None = None,
     preset: QlLayoutPreset | None = None,
+    label: LabelData | None = None,
 ) -> tuple[LabelOrientation, QlLayoutPreset | None]:
     """The orientation and preset a print on this tape draws (the print service's rule).
 
     The caller's choice comes first, then the printer's stored default, then the tape default; a
-    spool label takes its tape's own direction whatever is asked.
+    spool label takes its tape's own direction whatever is asked, and so does a Kept label: its
+    facts and the tape decide (``kept_label_direction``), never ``resolve_layout``, which refuses
+    ``across`` on QL 29 and P-touch tape where the print draws along or the band (1.9.0 P5b).
     """
+    if is_kept_label(kind) and label is not None and label.kept is not None:
+        return kept_label_direction(tape_mm, label), None
     spool = spool_kind(kind)
     if spool is not None:
         return spool_label_orientation(tape_mm, spool) or LabelOrientation.ALONG, None
@@ -297,7 +303,12 @@ async def draw_label_response(
     try:
         if medium.tape_mm is not None:
             orientation, preset = _tape_layout(
-                medium.printer, medium.tape_mm, kind, orientation, preset
+                medium.printer,
+                medium.tape_mm,
+                kind,
+                orientation,
+                preset,
+                LabelData.model_validate(shown),
             )
             png = await render_slots.render_bounded(
                 _draw_tape,
@@ -454,7 +465,7 @@ async def _verdict(
             )
         try:
             orientation, preset = _tape_layout(
-                medium.printer, medium.tape_mm, drawn, orientation, preset
+                medium.printer, medium.tape_mm, drawn, orientation, preset, label
             )
         except UnsupportedTapeError as exc:
             return (

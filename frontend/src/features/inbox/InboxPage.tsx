@@ -101,6 +101,9 @@ function useFlagText(): (result: InboxCheckResult) => string {
         // #346: a DK width only the spool label has; the other layouts follow with #258.
         const tapeMm = Number(result.error_detail?.tape_mm);
         if (result.error_detail?.spool_label_only === true && Number.isFinite(tapeMm)) {
+          if (tapeMm === 29) {
+            return t`Only the spool label and the Kept label print on ${tapeMm} mm tape. Remove this label or load 62 mm tape.`;
+          }
           return t`Only the spool label prints on ${tapeMm} mm tape. Remove this label or load 62 mm tape.`;
         }
         return result.error_message ?? t`This label cannot be drawn.`;

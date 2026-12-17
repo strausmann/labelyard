@@ -82,3 +82,25 @@ async def test_a_kept_label_on_a_medium_without_variants_gets_the_plain_verdict(
     """QL 102 keeps the P4 label: it is drawn, so it is ok."""
     out = await check_items(_req(_kept_item(), tape_mm=102), _kept_lookups())
     assert out.results[0].ok
+
+
+async def test_the_refusal_of_another_label_on_29_mm_names_the_kept_label_too() -> None:
+    lookups = _FakeLookups(
+        data=lambda identifier: LabelData(
+            source_app="snipeit", kept=facts(), qr_payload=ADDRESS, primary_id=identifier, title="T"
+        )
+    )
+    out = await check_items(_req(_kept_item(), _item("A1"), tape_mm=29), lookups)
+    assert out.results[1].error_message == (
+        "Only the spool label and the Kept label print on 29 mm tape; this layout needs 62 mm tape."
+    )
+
+
+async def test_the_refusal_on_38_mm_keeps_its_old_text() -> None:
+    from tests.unit.services.test_render_check import _swatch_lookups
+
+    items = [_item("7", content_type=ContentType.SPOOL_SWATCH, app="spoolman"), _item("A1")]
+    out = await check_items(_req(*items, tape_mm=38), _swatch_lookups())
+    assert out.results[1].error_message == (
+        "Only the spool label prints on 38 mm tape; this layout needs 62 mm tape."
+    )

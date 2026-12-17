@@ -6429,6 +6429,14 @@ msgid "Only the newest items were searched. To open an older one, enter its ID i
 msgstr "Nur die neuesten Einträge wurden durchsucht. Einen älteren öffnest du, indem du oben im Suchfeld seine ID eingibst."
 
 #: src/features/printers/printErrorText.ts
+msgid "Only the spool label and the Kept label print on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
+msgstr "Auf {tapeMm}-mm-Band drucken nur das Spulenetikett und das Kept-Etikett. Nimm die anderen Etiketten aus dem Druck-Eingang oder leg 62-mm-Band ein."
+
+#: src/features/inbox/InboxPage.tsx
+msgid "Only the spool label and the Kept label print on {tapeMm} mm tape. Remove this label or load 62 mm tape."
+msgstr "Auf {tapeMm}-mm-Band drucken nur das Spulenetikett und das Kept-Etikett. Nimm dieses Etikett heraus oder leg 62-mm-Band ein."
+
+#: src/features/printers/printErrorText.ts
 msgid "Only the spool label prints on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
 msgstr "Auf {tapeMm}-mm-Band druckt nur das Spulenetikett. Nimm die anderen Etiketten aus dem Druck-Eingang oder leg 62-mm-Band ein."
 

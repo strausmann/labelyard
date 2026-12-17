@@ -22,6 +22,7 @@ from app.printer_backends.exceptions import (
     ContentTypeDataMismatchError,
     QrPayloadTooLongError,
     UnsupportedTapeError,
+    only_labels_phrase,
 )
 from app.schemas.content_type import ContentType, has_qr, is_kept_label, is_spool_label
 from app.schemas.label_data import LabelData
@@ -181,7 +182,7 @@ async def verdict_of(
             # #346: a DK width only the spool label has (until #258).
             return (
                 "unsupported_tape",
-                f"Only the spool label prints on {exc.tape_mm} mm tape; this layout needs "
+                f"{only_labels_phrase(exc.tape_mm)} on {exc.tape_mm} mm tape; this layout needs "
                 "62 mm tape.",
                 {"tape_mm": exc.tape_mm, "spool_label_only": True, "layout": "spool_classic"},
             )
