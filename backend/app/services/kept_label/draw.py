@@ -59,6 +59,29 @@ def font(face: Face, size_px: int) -> ImageFont.FreeTypeFont:
     return loaded
 
 
+@lru_cache(maxsize=512)
+def _renderable(face: ImageFont.FreeTypeFont, char: str) -> bool:
+    """Whether ``face`` has a glyph for ``char``: its mask is not the font's missing-glyph box
+    (the repo ships no broader fallback face, so coverage is checked, not guessed)."""
+    if char.isspace():
+        return True
+    missing = face.getmask("\uffff")
+    mask = face.getmask(char)
+    return bool(mask.size != missing.size or bytes(mask) != bytes(missing))
+
+
+def printable(text: str, face: ImageFont.FreeTypeFont) -> str:
+    """``text`` with every run of characters ``face`` cannot draw (Arabic, emoji, ...) replaced
+    by one ``?``: a visible substitute instead of an empty box. Do this before measuring."""
+    out: list[str] = []
+    for char in text:
+        if _renderable(face, char):
+            out.append(char)
+        elif not out or out[-1] != "?":
+            out.append("?")
+    return "".join(out)
+
+
 def text_width(text: str, face: ImageFont.FreeTypeFont) -> int:
     """The width of ``text`` in whole dots, rounded up."""
     return int(face.getlength(text) + 0.999)
@@ -176,15 +199,18 @@ def compose_text(
     third = ""
     if lines >= 3:
         if facts.kind == "container":
-            third = ellipsize(facts.brand_model or "", path_face, width)
+            third = ellipsize(printable(facts.brand_model or "", path_face), path_face, width)
         else:
-            third = fit_path(facts.place_path[-12:], lambda s: int(path_face.getlength(s)), width)
+            steps = [printable(step, path_face) for step in facts.place_path[-12:]]
+            third = fit_path(steps, lambda s: int(path_face.getlength(s)), width)
     for count in range(name_lines, 0, -1):
         block = [code]
         if lines >= 2 and facts.name:
             block += [
                 TextLine(t, name_face, gap if i == 0 else 0)
-                for i, t in enumerate(wrap(facts.name, name_face, width, count))
+                for i, t in enumerate(
+                    wrap(printable(facts.name, name_face), name_face, width, count)
+                )
             ]
         if third:
             block.append(TextLine(third, path_face, gap))

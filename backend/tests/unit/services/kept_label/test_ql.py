@@ -275,3 +275,38 @@ class TestTheEntryPointsOfThePrintPaths:
     def test_a_variant_drawn_by_a_later_task_is_refused_not_faked(self) -> None:
         with pytest.raises(UnsupportedTapeError):
             render_kept_label(facts(style=KeptStyle.TOWER), ADDRESS, QL62)
+
+
+@pytest.mark.parametrize(
+    ("name", "step"),
+    [
+        ("صندوق الأدوات", "Shelf"),
+        ("Tool box \N{TOOLBOX}", "\N{TOOLBOX} Shelf"),
+    ],
+    ids=["arabic", "emoji"],
+)
+@pytest.mark.parametrize("tape_mm", [62, 29])
+def test_characters_the_font_lacks_never_print_as_empty_boxes(
+    name: str, step: str, tape_mm: int, drawn: list
+) -> None:
+    _render(tape_mm, name=name, place_path=("Basement", step))
+    for text, font_file in drawn:
+        face = draw.font(draw.Face.CODE if font_file.startswith("IBMPlex") else draw.Face.NAME, 40)
+        notdef = face.getmask("￿")
+        for char in text:
+            mask = face.getmask(char)
+            assert char.isspace() or mask.size != notdef.size or bytes(mask) != bytes(notdef), (
+                f"{char!r} is drawn as the missing-glyph box"
+            )
+    assert any("?" in text for text, _ in drawn)  # the visible substitute
+
+
+def test_the_engine_follows_kept_variant_for_whatever_orientation_it_is_given() -> None:
+    label = data(facts(orientation=ALONG))
+    assert kept_variant_for(62, label).id == "kept_large"
+    for asked in (ACROSS, ALONG, None):
+        image = ENGINE.render(62, ContentType.KEPT_LABEL, label, orientation=asked)
+        assert image.height == 696 and image.width != 696  # the along band, kept_large
+    compact = data(facts(orientation=None))
+    image = ENGINE.render(62, ContentType.KEPT_LABEL, compact, orientation=ALONG)
+    assert image.width == 696  # kept_compact: the facts decide, not the argument
