@@ -237,9 +237,10 @@ def test_apply_kept_layout_wins_over_the_facts() -> None:
     assert result.model_copy(update={"style": facts.style, "orientation": facts.orientation}) == (
         facts
     )
-    # no orientation (or auto) in the layout means automatic, not the facts' or the default
-    auto = apply_kept_layout(facts, {"kind": "kept_style", "style": "kind_bar"}, defaults)
-    assert (auto.style, auto.orientation) == (KeptStyle.KIND_BAR, None)
+    # no orientation in the layout keeps the kind's direction (the layouts the migration wrote for
+    # rc.2 rules carry none), not the facts' own; only an explicit ``auto`` is automatic
+    kinds = apply_kept_layout(facts, {"kind": "kept_style", "style": "kind_bar"}, defaults)
+    assert (kinds.style, kinds.orientation) == (KeptStyle.KIND_BAR, defaults.orientation)
     auto = apply_kept_layout(
         facts, {"kind": "kept_style", "style": "kind_bar", "orientation": "auto"}, defaults
     )
