@@ -44,8 +44,9 @@ from app.services.ql_layout import (
 
 #: Quiet zone of the QL codes in modules, all round.
 QUIET_MODULES: Final = 2
-#: Variants drawn on P-touch tape here and the widths that carry them.
-TAPE_VARIANTS: Final = {"name_first_tape": (24, 18, 12), "name_first_stacked_tape": (24, 18)}
+#: Side by side variants drawn on P-touch tape here and the widths that carry them (the stacked
+#: tape form is ``render_name_first_stacked_tape``, band-turned by ``render_kept_label``).
+TAPE_VARIANTS: Final = {"name_first_tape": (24, 18, 12)}
 
 
 @dataclass(frozen=True)
@@ -338,6 +339,4 @@ def render_name_first_tape(
     """The Name first strip ``variant_id`` on P-touch ``tape_mm`` (see ``TAPE_VARIANTS``)."""
     if tape_mm not in TAPE_VARIANTS.get(variant_id, ()):
         raise UnsupportedTapeError(tape_mm=tape_mm, layout=variant_id)
-    if variant_id == "name_first_stacked_tape":
-        return render_name_first_stacked_tape(facts, qr_payload, tape_mm)
     return _tape_side(facts, qr_payload, tape_mm)

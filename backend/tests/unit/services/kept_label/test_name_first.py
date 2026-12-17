@@ -224,7 +224,7 @@ class TestNameFirstTape:
         for variant_id in TAPE_VARIANTS:
             for width in TAPE_VARIANTS[variant_id]:
                 style = NF
-                direction = ACROSS if "stacked" in variant_id else LabelOrientation.ALONG
+                direction = LabelOrientation.ALONG
                 assert resolve_variant(style, direction, "thing", _pt(width)).id == variant_id
 
 

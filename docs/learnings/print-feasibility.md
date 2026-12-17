@@ -74,7 +74,7 @@ The preview images are the approved spike output. The golden images in `backend/
 
 ## Kept labels
 
-The Kept label is drawn from the item's facts by `backend/app/services/kept_label/`; the variant follows the medium (`resolve_variant`). Every QR code has whole-dot modules at the size below and is refused, never shrunk, when the address needs more modules than its box holds. Text is at least 2.7 mm em on rolls and 2.5 mm em on tape (18 dots at 180 dpi). 1.9.0 P5b, [#551](https://github.com/strausmann/labelyard/issues/551).
+The Kept label is drawn from the item's facts by `backend/app/services/kept_label/`; the variant follows the medium (`resolve_variant`). Every QR code has whole-dot modules at the size below and is refused, never shrunk, when the address needs more modules than its box holds. Text is at least 2.5 mm em everywhere (18 dots at 180 dpi on tape); the other QL variants use 2.7 mm, and the Tower on QL 29 draws its path at 2.5 mm, as the mockup does. 1.9.0 P5b, [#551](https://github.com/strausmann/labelyard/issues/551).
 
 | Medium | Variant | QR code | Status | Evidence |
 |---|---|---|---|---|
