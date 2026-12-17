@@ -73,6 +73,8 @@ class _Stack:
     pad_y: int
     gap: int
     code_gap: int
+    path_lines: int = 1
+    """Lines a container's brand and model may take (a path stays one line, cut at the front)."""
 
 
 #: QL 29 (300 dpi): name 6.2 mm, path 3 mm, code 3.4 mm; 90 mm long, the text column 61.15 mm.
@@ -102,8 +104,8 @@ STACKED_DOTS: Final = 10
 #: Stacked tape (180 dpi): the name at 2.6 / 2.5 mm on up to three lines (long words are cut
 #: inside the word), the code 3.4 / 3.2 mm, the path 2.5 mm.
 STACKED_TAPE: Final = {
-    24: _Stack(px(2.6), px(3.4), MIN_EM_PX, 3, 4, 8, 8, 4),
-    18: _Stack(MIN_EM_PX, px(3.2), MIN_EM_PX, 3, 3, 8, 7, 3),
+    24: _Stack(px(2.6), px(3.4), MIN_EM_PX, 3, 4, 8, 8, 4, 2),
+    18: _Stack(MIN_EM_PX, px(3.2), MIN_EM_PX, 3, 3, 8, 7, 3, 2),
 }
 
 
@@ -282,10 +284,15 @@ def _stacked(
     code_face = draw.font(draw.Face.CODE, spec.code)
     path_face = draw.font(draw.Face.PATH, spec.path)
     name = _name_lines(facts, name_face, text_w, spec.name_lines)
-    path = draw.third_text(facts, path_face, text_w)
+    if facts.kind == "container" and facts.brand_model and spec.path_lines > 1:
+        path = draw.wrap(
+            draw.printable(facts.brand_model, path_face), path_face, text_w, spec.path_lines
+        )
+    else:
+        path = [t] if (t := draw.third_text(facts, path_face, text_w)) else []
     height = spec.pad_y + _lines_height(name, name_face) + (spec.gap if name else 0) + qr_box
     height += spec.gap + draw.line_height(code_face)
-    height += spec.code_gap + draw.line_height(path_face) if path else 0
+    height += spec.code_gap + len(path) * draw.line_height(path_face) if path else 0
     height = min(height + spec.pad_y, max_length)
     canvas = Image.new("L", (width, height), 255)
     pen = ImageDraw.Draw(canvas)
@@ -294,10 +301,10 @@ def _stacked(
     canvas.paste(qr, (left, y + (qr_box - qr.height) // 2))
     y += qr_box + spec.gap
     draw.text_line(pen, (spec.pad_x, y), printed_code(facts.code), code_face)
-    if path:
-        draw.text_line(
-            pen, (spec.pad_x, y + draw.line_height(code_face) + spec.code_gap), path, path_face
-        )
+    y += draw.line_height(code_face) + spec.code_gap
+    for text in path:
+        draw.text_line(pen, (spec.pad_x, y), text, path_face)
+        y += draw.line_height(path_face)
     return draw.finish(canvas)
 
 

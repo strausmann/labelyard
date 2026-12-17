@@ -118,7 +118,7 @@ _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
     },
     ("ql29", ALONG): {
         _K: _f("kept_ql29", _SIDE, 3, "address", 8),
-        _N: _f("name_first_ql29", _SIDE, 2, "address", 8),
+        _N: _f("name_first_ql29", _SIDE, 3, "address", 8),
     },
     ("ql29", ACROSS): {_T: _f("tower_ql29", _STACK, 3, "address", 8)},
     ("pt_wide", ALONG): {

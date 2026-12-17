@@ -310,6 +310,22 @@ class TestStacked:
         assert box[2] - box[0] == 29 * 10
 
 
+class TestStackedContainer:
+    @pytest.mark.parametrize("width", (24, 18))
+    def test_brand_and_model_wrap_over_two_lines_on_stacked_tape(
+        self, width: int, drawn: list[tuple[str, int]]
+    ) -> None:
+        container = {"kind": "container", "place_path": (), "brand_model": "IKEA SAMLA 22 l"}
+        image = _draw(_pt(width), NF, ACROSS, **container)
+        texts = [t for t, _ in drawn]
+        assert texts[-2:] == ["IKEA SAMLA", "22 l"] or (
+            len(texts) >= 4 and "".join(texts[2:]).replace(" ", "") == "IKEASAMLA22l"
+        )
+        assert "…" not in "".join(texts[2:])
+        short = _draw(_pt(width), NF, ACROSS, **{**container, "brand_model": "IKEA"})
+        assert image.height > short.height and decode(image) == [ADDRESS]
+
+
 class TestEngine:
     def test_name_first_and_headline_are_the_same_drawing_on_pt_24_and_18(self) -> None:
         for width in (24, 18):

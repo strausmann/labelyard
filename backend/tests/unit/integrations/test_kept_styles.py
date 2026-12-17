@@ -251,6 +251,7 @@ def test_a_container_on_12_mm_tape_has_three_lines_like_a_thing_in_both_styles()
     for style in (KeptStyle.KEPT, KeptStyle.NAME_FIRST):
         assert resolve_variant(style, ALONG, "container", pt(12)).lines == 3
         assert resolve_variant(style, ALONG, "thing", pt(12)).lines == 3
+    assert resolve_variant(KeptStyle.NAME_FIRST, ALONG, "thing", ql(29)).lines == 3
     assert resolve_variant(KeptStyle.KEPT, ALONG, "thing", pt(9)).lines == 2
     assert resolve_variant(KeptStyle.NAME_FIRST, ALONG, "thing", pt(9)).lines == 2
     assert resolve_variant(KeptStyle.KEPT, ALONG, "thing", pt(6)).lines == 1
