@@ -104,3 +104,54 @@ async def test_the_refusal_on_38_mm_keeps_its_old_text() -> None:
     assert out.results[1].error_message == (
         "Only the spool label prints on 38 mm tape; this layout needs 62 mm tape."
     )
+
+
+# --- the check carries the chosen style and answers the variant (whole-branch review M8) ----------
+
+
+def _styled(layout: dict[str, object] | None, identifier: str = "A1"):
+    from app.schemas.label_data import KeptLayout
+    from app.schemas.render_check import RenderCheckItem, RenderCheckLookup
+
+    return RenderCheckItem(
+        content_type=ContentType.KEPT_LABEL,
+        lookup=RenderCheckLookup(app="snipeit", identifier=identifier),
+        kept_layout=KeptLayout.model_validate(layout) if layout else None,
+    )
+
+
+async def test_the_check_answers_the_variant_and_the_directions_of_a_kept_label() -> None:
+    out = await check_items(_req(_styled(None), tape_mm=62), _kept_lookups())
+    result = out.results[0]
+    assert result.variant is not None and result.directions is not None
+    assert result.variant.style == "kept"
+    assert result.directions.across.available and result.directions.along.available
+
+
+async def test_the_chosen_style_is_checked_not_the_kinds() -> None:
+    """Two items of the same lookup with different looks are two checks, each with its own
+    variant (the look is part of the dedupe key)."""
+    request = _req(
+        _styled(None),
+        _styled({"kind": "kept_style", "style": "tower", "orientation": "across"}),
+        _styled({"kind": "kept_style", "style": "tower", "orientation": "across"}),
+        tape_mm=62,
+    )
+    out = await check_items(request, _kept_lookups())
+    styles = [r.variant.style if r.variant else None for r in out.results]
+    assert styles == ["kept", "tower", "tower"]
+    assert out.results[1].variant is not None and out.results[1].variant.arrangement == "stacked"
+
+
+async def test_a_style_without_a_form_on_the_tape_says_what_is_drawn_instead() -> None:
+    out = await check_items(
+        _req(_styled({"kind": "kept_style", "style": "tower"}), tape_mm=12), _kept_lookups()
+    )
+    variant = out.results[0].variant
+    assert variant is not None
+    assert variant.style == "kept" and variant.fallback_from == "tower"
+
+
+async def test_a_label_that_is_no_kept_label_has_no_variant() -> None:
+    out = await check_items(_req(_item(), tape_mm=62), _FakeLookups())
+    assert (out.results[0].variant, out.results[0].directions) == (None, None)

@@ -16,7 +16,8 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Protocol
 
-from app.integrations.kept.label import needs_web_address
+from app.integrations.kept.answer import variant_answer
+from app.integrations.kept.label import needs_web_address, with_kept_layout
 from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.printer_backends.exceptions import (
@@ -26,7 +27,8 @@ from app.printer_backends.exceptions import (
     only_labels_phrase,
 )
 from app.schemas.content_type import ContentType, is_kept_label, is_spool_label
-from app.schemas.label_data import LabelData
+from app.schemas.inbox import KeptDirectionsRead, KeptVariantRead
+from app.schemas.label_data import KeptLayout, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.render_check import (
     RenderCheckItem,
@@ -53,9 +55,11 @@ from app.services.spool_label.orientation import SPOOL_QL_DOTS
 
 _log = logging.getLogger(__name__)
 
-_Key = tuple[str, str, ContentType]
+_Key = tuple[str, str, ContentType, str | None]
 # (code, message, detail) of a failed item; None for an item that fits.
 _Verdict = tuple[str, str, dict[str, object] | None] | None
+# The verdict and, for a Kept label with facts, the variant and directions of its tape.
+_Answer = tuple[_Verdict, KeptVariantRead | None, KeptDirectionsRead | None]
 
 
 Runner = Callable[[Callable[[], object]], Awaitable[object]]
@@ -70,7 +74,8 @@ class _Lookups(Protocol):
 
 
 def _key(item: RenderCheckItem) -> _Key:
-    return (item.lookup.app, item.lookup.identifier, item.content_type)
+    layout = item.kept_layout.model_dump_json() if item.kept_layout is not None else None
+    return (item.lookup.app, item.lookup.identifier, item.content_type, layout)
 
 
 def distinct_lookup_count(request: RenderCheckRequest) -> int:
@@ -209,9 +214,13 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
     gate = lookup_gate()
     deadline = BatchDeadline()  # one deadline over every lookup of the request (#405)
 
-    async def _gated(app: str, identifier: str, content_type: ContentType) -> LabelData:
+    async def _gated(
+        app: str, identifier: str, content_type: ContentType, layout: KeptLayout | None
+    ) -> LabelData:
         async with gate:
             found = await lookups.lookup(app, identifier)
+        # The look the dialog chose replaces the kind's, as in the print (``_resolve_label_data``).
+        found = with_kept_layout(found, layout, bound_settings())
         # ADR 0033: checked with the code a print carries (it can be longer than the internal one).
         return printable_label(
             app,
@@ -221,35 +230,56 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
             needs_qr=needs_web_address(content_type, found.kept, request.tape_mm),
         )
 
-    async def _checked(key: _Key) -> _Verdict:
-        app, identifier, content_type = key
+    async def _checked(key: _Key, layout: KeptLayout | None) -> _Answer:
+        app, identifier, content_type, _ = key
         try:
-            data = await deadline.run(_gated(app, identifier, content_type))
+            data = await deadline.run(_gated(app, identifier, content_type, layout))
         except LookupDeadlineError:
-            return (LOOKUP_TIMEOUT_CODE, LOOKUP_TIMEOUT_MESSAGE, None)
+            return ((LOOKUP_TIMEOUT_CODE, LOOKUP_TIMEOUT_MESSAGE, None), None, None)
         except UnknownAppError:  # before LookupFailedError: it is the subclass
-            return ("integration_unknown_app", "The requested integration is not available.", None)
+            return (
+                ("integration_unknown_app", "The requested integration is not available.", None),
+                None,
+                None,
+            )
         except LookupRefusedError as refused:  # before LookupFailedError: it is the subclass
-            return (refused.code, refused.message, refused.detail() or None)
+            return ((refused.code, refused.message, refused.detail() or None), None, None)
         except LookupFailedError:
             return (
-                "integration_lookup_failed",
-                "The integration failed or could not be reached.",
+                (
+                    "integration_lookup_failed",
+                    "The integration failed or could not be reached.",
+                    None,
+                ),
+                None,
                 None,
             )
         except AppLookupNotFoundError:
             return (
-                "integration_item_not_found",
-                "The integration has no item with this identifier.",
+                (
+                    "integration_item_not_found",
+                    "The integration has no item with this identifier.",
+                    None,
+                ),
+                None,
                 None,
             )
         except IntegrationNotConfiguredError:
             return (
-                "integration_not_configured",
-                "The requested integration is not configured.",
+                (
+                    "integration_not_configured",
+                    "The requested integration is not configured.",
+                    None,
+                ),
+                None,
                 None,
             )
-        return await check_label(
+        variant, directions = (
+            variant_answer(data.kept, medium_for_tape(request.tape_mm))
+            if is_kept_label(content_type) and data.kept is not None
+            else (None, None)
+        )
+        verdict = await check_label(
             content_type,
             data,
             tape_mm=request.tape_mm,
@@ -258,29 +288,37 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
             engine=engine,
             from_lookup=True,
         )
+        return verdict, variant, directions
 
-    async def _verdict(key: _Key) -> _Verdict:
+    async def _verdict(key: _Key, layout: KeptLayout | None) -> _Answer:
         # Whatever else goes wrong in one item stays that item's verdict: an exception that
         # escaped would leave the sibling lookups running and holding the shared bound.
         try:
-            return await _checked(key)
+            return await _checked(key, layout)
         except Exception as exc:
             # The type at ERROR, the traceback at DEBUG only: an unexpected exception's text and
             # its chained causes may quote label data (review M-2, like grocy_sheet._fail).
             _log.error("render check failed unexpectedly (%s)", type(exc).__name__)
             _log.debug("render check failure", exc_info=exc)
-            return ("render_failed", "The label could not be drawn.", None)
+            return (("render_failed", "The label could not be drawn.", None), None, None)
 
-    distinct = list(dict.fromkeys(_key(item) for item in request.items))
+    layouts = {_key(item): item.kept_layout for item in request.items}
+    distinct = list(layouts)
     verdicts = dict(
-        zip(distinct, await asyncio.gather(*[_verdict(k) for k in distinct]), strict=True)
+        zip(
+            distinct,
+            await asyncio.gather(*[_verdict(k, layouts[k]) for k in distinct]),
+            strict=True,
+        )
     )
 
     results: list[RenderCheckResult] = []
     for index, item in enumerate(request.items):
-        verdict = verdicts[_key(item)]
+        verdict, variant, directions = verdicts[_key(item)]
         if verdict is None:
-            results.append(RenderCheckResult(index=index, ok=True))
+            results.append(
+                RenderCheckResult(index=index, ok=True, variant=variant, directions=directions)
+            )
         else:
             code, message, detail = verdict
             results.append(
@@ -290,6 +328,8 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
                     error_code=code,
                     error_message=message,
                     error_detail=detail,
+                    variant=variant,
+                    directions=directions,
                 )
             )
     return RenderCheckResponse(results=results)

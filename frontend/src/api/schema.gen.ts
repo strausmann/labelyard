@@ -7526,6 +7526,7 @@ export interface components {
          */
         RenderCheckItem: {
             content_type: components["schemas"]["ContentType"];
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             lookup: components["schemas"]["RenderCheckLookup"];
         };
         /**
@@ -7563,6 +7564,7 @@ export interface components {
          * @description Verdict for the item at ``index`` of the request.
          */
         RenderCheckResult: {
+            directions?: components["schemas"]["KeptDirectionsRead"] | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Detail */
@@ -7575,6 +7577,7 @@ export interface components {
             index: number;
             /** Ok */
             ok: boolean;
+            variant?: components["schemas"]["KeptVariantRead"] | null;
         };
         /**
          * ReprintHint

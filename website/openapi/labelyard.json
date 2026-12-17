@@ -10657,6 +10657,16 @@
           "content_type": {
             "$ref": "#/components/schemas/ContentType"
           },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lookup": {
             "$ref": "#/components/schemas/RenderCheckLookup"
           }
@@ -10756,6 +10766,16 @@
       "RenderCheckResult": {
         "description": "Verdict for the item at ``index`` of the request.",
         "properties": {
+          "directions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptDirectionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error_code": {
             "anyOf": [
               {
@@ -10797,6 +10817,16 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptVariantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
