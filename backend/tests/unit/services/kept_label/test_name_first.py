@@ -318,9 +318,7 @@ class TestStackedContainer:
         container = {"kind": "container", "place_path": (), "brand_model": "IKEA SAMLA 22 l"}
         image = _draw(_pt(width), NF, ACROSS, **container)
         texts = [t for t, _ in drawn]
-        assert texts[-2:] == ["IKEA SAMLA", "22 l"] or (
-            len(texts) >= 4 and "".join(texts[2:]).replace(" ", "") == "IKEASAMLA22l"
-        )
+        assert texts[-2:] == ["IKEA SAMLA", "22 l"]
         assert "…" not in "".join(texts[2:])
         short = _draw(_pt(width), NF, ACROSS, **{**container, "brand_model": "IKEA"})
         assert image.height > short.height and decode(image) == [ADDRESS]
