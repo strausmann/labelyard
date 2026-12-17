@@ -32,6 +32,7 @@ P5b makes the label **follow the medium**. An admin chooses a **style** per kind
 | **M8** | The five styles are Kept style, Name first, Headline, Kind bar and Tower (the inbox select); the fallback between the related styles Name first and Headline stays (section 5.3). |
 | **M9** | The Settings per-kind default is the style choice plus the direction (size follows the medium); stored values migrate to the Kept style. The rule editor for Kept decisions shows **only** the Kept styles and the direction, not the generic layouts. |
 | **M10** | The code is shown "like Kept": the 3 + 3 grouping with a hyphen, no underscore. Kept uses a non-breaking hyphen (U+2011); the printer fonts are checked in section 6. |
+| **M11** | *(2026-12-17, replaces the migration target of M9)* A **sixth style, Classic**, keeps the 1.9.0-rc.2 label (QR left, name, line 2 = place path or brand and model, `Kept <code>`), because rc.2 labels are already stuck on containers and reprints must look the same. Classic is offered for **every kind**, only **where rc.2 printed it** (QL 62, QL 102, sheet cells); on QL 29 and P-touch tape it has no form and falls back (section 5.3). Stored rc.2 Kept defaults and Kept rules **migrate to Classic**, keeping their content type and preset, so an update changes no printed label (section 9.2). |
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -115,7 +116,7 @@ There is **no size choice**: the size follows the medium (M4, M9). The mockup's 
 
 ### 5.3 Fallback
 
-`resolve_variant(style, direction, kind, medium) -> Variant` is a pure function. Order within the requested direction: the requested style, then its neighbour (`name_first` and `headline` stand in for each other, the name leads in both), then `kept`, then `name_first`, then `tower` (where it is the only design in that direction, as on QL 29 across and on tape across), then the **plain** label: what the P4 label does today on that medium, from the same facts through the old three-line map and the generic `qr_*` layouts, **including its refusals** (QL 38, 50 and 54 mm have no generic layout and answer `unsupported_tape` as before; QL 102 prints the P4 label). If the direction has no variant at all on the medium, the **other direction** is used and the answer says so. `Variant.fallback_from` names the style that was asked for and `Variant.direction_note` why the direction changed, so the dialog and the tester can say "Tower is not available on 9 mm tape, drawn as Kept style". A test pins that **every supported medium resolves for every style and both directions** and that no resolution ends on a variant that breaks a rule of print-feasibility (module size, text size).
+`resolve_variant(style, direction, kind, medium) -> Variant` is a pure function. **Classic (M11)** resolves to `classic` on QL 62, QL 102 and sheet cells (the plain renderer with the `classic_*` content type and preset); elsewhere it continues with the order below as if the Kept style had been asked, with `fallback_from == classic`; Classic is never itself a fallback target. Order within the requested direction: the requested style, then its neighbour (`name_first` and `headline` stand in for each other, the name leads in both), then `kept`, then `name_first`, then `tower` (where it is the only design in that direction, as on QL 29 across and on tape across), then the **plain** label: what the P4 label does today on that medium, from the same facts through the old three-line map and the generic `qr_*` layouts, **including its refusals** (QL 38, 50 and 54 mm have no generic layout and answer `unsupported_tape` as before; QL 102 prints the P4 label). If the direction has no variant at all on the medium, the **other direction** is used and the answer says so. `Variant.fallback_from` names the style that was asked for and `Variant.direction_note` why the direction changed, so the dialog and the tester can say "Tower is not available on 9 mm tape, drawn as Kept style". A test pins that **every supported medium resolves for every style and both directions** and that no resolution ends on a variant that breaks a rule of print-feasibility (module size, text size).
 
 ### 5.4 Sheet cells
 
@@ -178,11 +179,11 @@ Per kind, from the stored rows only (a kind with no stored row keeps the default
 
 | Old stored value | New value |
 |---|---|
-| any `content_type` (`qr_three_lines`, `qr_two_lines`, `qr_one_line`, `qr_only`) | style `kept` (the four types all drew QR left, which is the Kept family; B5) |
-| `layout_preset` (`compact`, `small_qr`, `standard`) | dropped: the presets were variants of one across label, the medium decides the size now |
+| any `content_type` (`qr_three_lines`, `qr_two_lines`, `qr_one_line`, `qr_only`) | style `classic` (M11) and the content type kept as `classic_content_type` |
+| `layout_preset` (`compact`, `small_qr`, `standard`) | kept as `classic_layout_preset` (Classic draws the rc.2 label with it) |
 | `orientation = across` or `along` | kept as stored (`auto` where nothing was stored) |
 
-The old `content_type` and `layout_preset` rows are deleted. The same migration rewrites **the layouts stored for the Kept source** (M9): in `print_rules` and `integration_print_defaults` every layout `{"kind": "content_type", ...}` of source `kept` becomes `{"kind": "kept_style", "style": "kept"}`. **Parked lines** (the inbox lines of source `kept`) keep the layout and the fields they were created with and print through the generic renderer as before; their select shows the stored value as "Previous layout" until a style is chosen, and a refresh from Kept does not change the layout. The migration carries its **own frozen copy** of this mapping and imports nothing from `app` (as `20261213i2` does); a test pins the migration to the same table. Downgrade writes `content_type` and `layout_preset` back from the defaults and drops `style`.
+*(Changed 2026-12-17, M11: the target was style `kept` with the preset dropped; an update would have changed every printed Kept label.)* The old `content_type` and `layout_preset` rows are renamed to the two `classic_*` keys, which only Classic reads and the Settings page shows when Classic is chosen; a fresh install has style `kept` and the P4 defaults in the `classic_*` keys. The same migration rewrites **the layouts stored for the Kept source** (M9): in `print_rules` and `integration_print_defaults` every layout `{"kind": "content_type", "content_type": X, ...}` of source `kept` becomes `{"kind": "kept_style", "style": "classic", "classic": {"content_type": X}}` (plus `orientation` where stored). **Parked lines** (the inbox lines of source `kept`) keep the layout and the fields they were created with and print through the generic renderer as before; their select shows the stored value as "Previous layout" until a style is chosen, and a refresh from Kept does not change the layout. The migration carries its **own frozen copy** of this mapping and imports nothing from `app` (as `20261213i2` does); a test pins the migration to the same table. Downgrade writes `content_type` and `layout_preset` back from the defaults and drops `style`; the `classic_*` keys become `content_type` and `layout_preset` again.
 
 ### 9.3 API
 
@@ -241,7 +242,7 @@ Next free on the milestone branch: **0089 / D80** (P4 holds 0079, 0080 and 0082 
 
 | ADR / label | Decision | Relations |
 |---|---|---|
-| **0089 / D80** | A Kept label's style and direction are set per kind and the hub picks the variant for the medium by a pure function with a fixed fallback; the per-kind content type and layout preset are replaced, the Kept rules and defaults are migrated | Related: 0071, 0081, 0087 |
+| **0089 / D80** | A Kept label's style and direction are set per kind and the hub picks the variant for the medium by a pure function with a fixed fallback; the per-kind content type and layout preset are replaced, the Kept rules and defaults are migrated to Classic, the rc.2 label as a sixth style (M11) | Related: 0071, 0081, 0087 |
 | **0090 / D81** | The QR of a Kept label holds the address from 12 mm tape, QL rolls and sheet cells up, and the bare short code on 9 and 6 mm tape; the web address is needed only where the address is printed | **Supersedes 0088** (restated completely) |
 | **0091 / D82** | A Kept label shows the full place path without the location (Kept's form); `In <last step>` is dropped | Related: 0081 |
 
@@ -264,7 +265,7 @@ Next free on the milestone branch: **0089 / D80** (P4 holds 0079, 0080 and 0082 
 
 | # | Question | Answer |
 |---|---|---|
-| Q1 | Four styles or five | Five: Kept style, Name first, Headline, Kind bar, Tower; the fallback between related styles stays (M8) |
+| Q1 | Four styles or five | Five: Kept style, Name first, Headline, Kind bar, Tower; the fallback between related styles stays (M8) | *(2026-12-17: plus Classic, the rc.2 label, as a sixth style, M11.)*
 | Q2 | Code form | Like Kept: 3 + 3 with a hyphen, no underscore (M10). Kept's hyphen is U+2011; the QL fonts have no glyph for it, so the printed code uses the ASCII hyphen (section 6, B3) |
 | Q3a | Settings default | The style choice plus the direction; the size follows the medium; stored values migrate to the Kept style (M9, section 9.2) |
 | Q3b | Rule editor | Only the Kept styles and the direction, not the generic layouts (M9, section 9.4) |
