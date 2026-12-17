@@ -19,10 +19,14 @@ KeptKind = Literal["container", "place", "thing"]
 
 
 class KeptStyle(StrEnum):
-    """The five styles the print inbox and the settings offer, in the order they are listed."""
+    """The six styles the print inbox and the settings offer, in the order they are listed.
+
+    ``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be
+    reprinted identically (spec M11)."""
 
     KEPT = "kept"
     NAME_FIRST = "name_first"
     HEADLINE = "headline"
     KIND_BAR = "kind_bar"
     TOWER = "tower"
+    CLASSIC = "classic"

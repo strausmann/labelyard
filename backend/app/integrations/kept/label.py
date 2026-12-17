@@ -11,6 +11,7 @@ serves the lookup, the print dialog and the webhook.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 from app.integrations.kept.lines import (
@@ -25,7 +26,7 @@ from app.integrations.kept.lines import (
 from app.integrations.links import SettingsLike, stored_code_link
 from app.schemas.kept_label import KeptLabelPayload
 from app.schemas.kept_style import KeptStyle
-from app.schemas.label_data import KeptFacts, LabelDefaults, LabelSource
+from app.schemas.label_data import ClassicLayout, KeptFacts, LabelDefaults, LabelSource
 from app.schemas.label_layout import LabelOrientation
 from app.schemas.print_request import QR_PAYLOAD_MAX, RawLabelData
 from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
@@ -41,6 +42,19 @@ UNPLACED_STEP: Final = "Unplaced"
 
 #: The style the facts start with; the kind's default and a layout replace it at print time.
 DEFAULT_STYLE: Final = KeptStyle.KEPT
+
+#: What the Classic style draws with when nothing was stored: the 1.9.0-rc.2 defaults.
+CLASSIC_DEFAULT: Final = ClassicLayout(content_type="qr_three_lines", layout_preset="compact")
+
+
+@dataclass(frozen=True)
+class KeptDefaults:
+    """The defaults of a kind at print time: its style and direction, and the content type and
+    preset the Classic style would use (spec M11)."""
+
+    style: KeptStyle
+    orientation: LabelOrientation | None
+    classic: ClassicLayout = CLASSIC_DEFAULT
 
 
 def place_path_of(path: Sequence[str], kind: Kind | None = None) -> list[str]:
@@ -83,6 +97,7 @@ def build_kept_facts(
     code: str,
     style: KeptStyle,
     orientation: LabelOrientation | None,
+    classic: ClassicLayout | None = None,
 ) -> KeptFacts:
     """The facts of an item of ``kind``: the one place the lookup and the webhook build them.
 
@@ -90,7 +105,8 @@ def build_kept_facts(
     no place (left off on purpose); a place carries its path; a thing its full path and no brand
     or model (ADR 0091). ``KeptFacts`` bounds and cleans every text, so nothing here cuts.
     ``style`` and ``orientation`` are the defaults at this moment; a layout replaces them at
-    print time (:func:`apply_kept_layout`).
+    print time (:func:`apply_kept_layout`). ``classic`` is stored as given (the callers pass the
+    kind's Classic values when the style is Classic).
     """
     brand_model = container_lines(name, brand, model, code)[1] if kind == "container" else None
     return KeptFacts(
@@ -101,13 +117,30 @@ def build_kept_facts(
         brand_model=brand_model,
         style=style,
         orientation=orientation,
+        classic=classic,
+    )
+
+
+def _classic_of(
+    layout: Mapping[str, Any] | None, style: KeptStyle, defaults: KeptDefaults
+) -> ClassicLayout | None:
+    """The Classic values that go with ``style``: none for any other style; for Classic the
+    layout's ``classic`` block (a missing preset takes the default's), else the defaults'."""
+    if style is not KeptStyle.CLASSIC:
+        return None
+    block = layout.get("classic") if layout is not None else None
+    if not isinstance(block, Mapping):
+        return defaults.classic
+    preset = block.get("layout_preset") or defaults.classic.layout_preset
+    return ClassicLayout.model_validate(
+        {"content_type": block.get("content_type"), "layout_preset": preset}
     )
 
 
 def apply_kept_layout(
     facts: KeptFacts,
     layout: Mapping[str, Any] | None,
-    defaults: tuple[KeptStyle, LabelOrientation | None],
+    defaults: KeptDefaults,
 ) -> KeptFacts:
     """The facts as they print: **the layout wins over the facts** (one rule, every print path).
 
@@ -115,19 +148,29 @@ def apply_kept_layout(
     ``auto``, is automatic); no layout at all prints in the kind's ``defaults``; a layout of any
     other kind (a parked legacy line) or a style this version does not know leaves the facts as
     they are.
+
+    The Classic values (:class:`ClassicLayout`) follow the style: a ``classic`` layout takes its
+    ``classic`` block (or the defaults' when it has none), no layout and a Classic default take
+    the defaults', any other style drops them.
     """
     if layout is None:
-        style, orientation = defaults
-        return facts.model_copy(update={"style": style, "orientation": orientation})
+        return facts.model_copy(
+            update={
+                "style": defaults.style,
+                "orientation": defaults.orientation,
+                "classic": _classic_of(None, defaults.style, defaults),
+            }
+        )
     if layout.get("kind") != "kept_style":
         return facts
     try:
         style = KeptStyle(str(layout.get("style")))
         wanted = layout.get("orientation")
         orientation = None if wanted in (None, "auto") else LabelOrientation(wanted)
+        classic = _classic_of(layout, style, defaults)
     except ValueError:
         return facts
-    return facts.model_copy(update={"style": style, "orientation": orientation})
+    return facts.model_copy(update={"style": style, "orientation": orientation, "classic": classic})
 
 
 def build_kept_label(

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The plain Kept label is the P4 label (1.9.0 P5b, #551, spec 5.3, plan Task 5)."""
+"""The plain Kept label: the plain lines through the generic layout (1.9.0 P5b, #551, spec 5.3)."""
 
 from __future__ import annotations
 
@@ -35,8 +35,9 @@ KINDS: dict[str, dict[str, Any]] = {
 }
 
 
-def _p4_label(tape_mm: int, kept: KeptFacts) -> Image.Image:
-    """What P4 printed: the facts through the old three-line map and the generic layout."""
+def _plain_label(tape_mm: int, kept: KeptFacts) -> Image.Image:
+    """The plain label: today's lines (``kept_lines``) through the generic layout. This proves the
+    plain label only, never the P4 or rc.2 label (the frozen reference is ``rc2_reference``)."""
     lines = kept_lines(
         kept.kind,
         name=kept.name,
@@ -51,20 +52,26 @@ def _p4_label(tape_mm: int, kept: KeptFacts) -> Image.Image:
 
 @pytest.mark.parametrize("changes", KINDS.values(), ids=KINDS.keys())
 @pytest.mark.parametrize("tape_mm", [102, 62])
-def test_the_plain_label_equals_the_p4_label(tape_mm: int, changes: dict[str, Any]) -> None:
+def test_the_plain_label_is_the_plain_lines_through_the_generic_layout(
+    tape_mm: int, changes: dict[str, Any]
+) -> None:
     kept = facts(**changes)
     label = data(kept)
     plain = render_plain(
-        kept, label, lambda content_type, generic: ENGINE.render(tape_mm, content_type, generic)
+        kept,
+        label,
+        lambda content_type, generic, orientation, preset: ENGINE.render(
+            tape_mm, content_type, generic, orientation=orientation, preset=preset
+        ),
     )
-    assert plain.tobytes() == _p4_label(tape_mm, kept).tobytes()
-    assert plain.size == _p4_label(tape_mm, kept).size
+    assert plain.tobytes() == _plain_label(tape_mm, kept).tobytes()
+    assert plain.size == _plain_label(tape_mm, kept).size
 
 
 def test_ql_102_prints_the_plain_label_through_the_engine() -> None:
     kept = facts()
     image = ENGINE.render(102, ContentType.KEPT_LABEL, data(kept))
-    assert image.tobytes() == _p4_label(102, kept).tobytes()
+    assert image.tobytes() == _plain_label(102, kept).tobytes()
     assert image.width == 1164  # the P4 across label of the 102 mm roll
 
 

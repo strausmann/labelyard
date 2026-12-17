@@ -92,14 +92,18 @@ class LayoutEngine:
         if is_kept_label(content_type):
             # Dispatched before the geometry lookup, as the spool labels are: QL 29 has no
             # ``TAPE_GEOMETRY`` entry and must still be drawn. ``orientation`` and ``preset``
-            # do not apply: the facts carry the direction (``kept_variant_for``).
+            # of this call do not apply: the facts carry the direction (``kept_variant_for``);
+            # the generic render below gets the ones the Kept renderer asks for (the Classic
+            # style stores its own content type, preset and orientation).
             self._validate_data(content_type, data)
             assert data.kept is not None  # _validate_data checked it
             return render_kept(
                 tape_mm,
                 data.kept,
                 data,
-                lambda generic_type, generic: self.render(tape_mm, generic_type, generic),
+                lambda generic_type, generic, orientation, preset: self.render(
+                    tape_mm, generic_type, generic, orientation=orientation, preset=preset
+                ),
             )
         kind = spool_kind(content_type)
         if kind is None:

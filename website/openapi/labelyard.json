@@ -2713,6 +2713,43 @@
         "title": "CheckStatus",
         "type": "object"
       },
+      "ClassicLayout": {
+        "additionalProperties": false,
+        "description": "The two stored choices of the Classic style: what the rc.2 label took from the settings.\n\nThe literals are spelled here because a schema cannot import the registry; the 422 and the\nengine's ``QlLayoutPreset(...)`` conversion read the same words. ``None`` preset is\n``compact``.",
+        "properties": {
+          "content_type": {
+            "enum": [
+              "qr_three_lines",
+              "qr_two_lines",
+              "qr_one_line",
+              "qr_only"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "layout_preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "compact",
+                  "small_qr",
+                  "standard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Preset"
+          }
+        },
+        "required": [
+          "content_type"
+        ],
+        "title": "ClassicLayout",
+        "type": "object"
+      },
       "Condition": {
         "additionalProperties": false,
         "description": "One comparison of a payload property; all conditions of a rule must hold.",
@@ -6271,6 +6308,16 @@
             ],
             "title": "Brand Model"
           },
+          "classic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -6363,13 +6410,14 @@
         "type": "object"
       },
       "KeptStyle": {
-        "description": "The five styles the print inbox and the settings offer, in the order they are listed.",
+        "description": "The six styles the print inbox and the settings offer, in the order they are listed.\n\n``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be\nreprinted identically (spec M11).",
         "enum": [
           "kept",
           "name_first",
           "headline",
           "kind_bar",
-          "tower"
+          "tower",
+          "classic"
         ],
         "title": "KeptStyle",
         "type": "string"

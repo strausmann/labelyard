@@ -3996,6 +3996,23 @@ export interface components {
             status: "ok" | "fail" | "skipped" | "stale";
         };
         /**
+         * ClassicLayout
+         * @description The two stored choices of the Classic style: what the rc.2 label took from the settings.
+         *
+         *     The literals are spelled here because a schema cannot import the registry; the 422 and the
+         *     engine's ``QlLayoutPreset(...)`` conversion read the same words. ``None`` preset is
+         *     ``compact``.
+         */
+        ClassicLayout: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "qr_three_lines" | "qr_two_lines" | "qr_one_line" | "qr_only";
+            /** Layout Preset */
+            layout_preset?: ("compact" | "small_qr" | "standard") | null;
+        };
+        /**
          * Condition
          * @description One comparison of a payload property; all conditions of a rule must hold.
          */
@@ -5524,6 +5541,7 @@ export interface components {
         KeptFacts: {
             /** Brand Model */
             brand_model?: string | null;
+            classic?: components["schemas"]["ClassicLayout"] | null;
             /** Code */
             code: string;
             /**
@@ -5565,10 +5583,13 @@ export interface components {
         };
         /**
          * KeptStyle
-         * @description The five styles the print inbox and the settings offer, in the order they are listed.
+         * @description The six styles the print inbox and the settings offer, in the order they are listed.
+         *
+         *     ``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be
+         *     reprinted identically (spec M11).
          * @enum {string}
          */
-        KeptStyle: "kept" | "name_first" | "headline" | "kind_bar" | "tower";
+        KeptStyle: "kept" | "name_first" | "headline" | "kind_bar" | "tower" | "classic";
         /**
          * LabelOrientation
          * @description How the label content runs on endless tape.

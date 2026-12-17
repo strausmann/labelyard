@@ -11,10 +11,29 @@ layout draws them. Because that layout is the generic one, its refusals stay too
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Final
+
 from app.integrations.kept.label import kept_lines
-from app.integrations.kept.lines import fit_content_type, line_map
+from app.integrations.kept.lines import classic_lines, fit_content_type, line_map
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
+from app.services.ql_layout import ACROSS_TAPES_MM
+
+#: The rc.2 defaults of the Classic style when the facts carry no ``classic`` block.
+CLASSIC_DEFAULT_CONTENT_TYPE: Final = "qr_three_lines"
+
+
+@dataclass(frozen=True)
+class ClassicRender:
+    """What the generic layout is asked to draw for the Classic style: the rc.2 request, with the
+    stored content type, preset and orientation (``None``: the layout's own default)."""
+
+    content_type: ContentType
+    data: LabelData
+    orientation: LabelOrientation | None
+    preset: QlLayoutPreset | None
 
 
 def plain_request(facts: KeptFacts, data: LabelData) -> tuple[ContentType, LabelData]:
@@ -33,3 +52,22 @@ def plain_request(facts: KeptFacts, data: LabelData) -> tuple[ContentType, Label
     fields = line_map(facts.kind).apply(lines)
     generic = data.model_copy(update={**fields, "kept": None})
     return ContentType(fit_content_type("qr_three_lines", lines)), generic
+
+
+def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicRender:
+    """The generic request that draws the Classic label (the 1.9.0-rc.2 label, spec M11).
+
+    The lines are those of :func:`classic_lines` (a thing says ``In <last step>``) through the
+    rc.2 line map; the content type is the stored one, fitted to the lines the item has; the
+    preset is the stored one (``compact`` when none). The direction is ``facts.orientation`` on a
+    tape that has an across layout (QL 62 and 102) and the generic default (along) elsewhere, so
+    an ``across`` stored for P-touch tape draws along instead of raising.
+    """
+    lines = classic_lines(facts)
+    fields = line_map(facts.kind).apply(lines)
+    generic = data.model_copy(update={**fields, "kept": None})
+    stored = facts.classic
+    wanted = stored.content_type if stored else CLASSIC_DEFAULT_CONTENT_TYPE
+    preset = QlLayoutPreset((stored.layout_preset if stored else None) or QlLayoutPreset.COMPACT)
+    orientation = facts.orientation if tape_mm in ACROSS_TAPES_MM else None
+    return ClassicRender(ContentType(fit_content_type(wanted, lines)), generic, orientation, preset)

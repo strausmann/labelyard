@@ -281,6 +281,11 @@ def test_no_variant_breaks_the_print_rules() -> None:
         TAPES + CELLS, KeptStyle, DIRECTIONS, KINDS
     ):
         v = resolve_variant(style, direction, kind, medium)
+        if v.id.startswith("classic"):
+            # the generic layout decides the module size, as in rc.2 (the narrow tapes and QL 29
+            # fall back to the Kept style and are checked below)
+            assert v.module_dots is None, v.id
+            continue
         if medium.kind == "cell":
             # the renderer fits the module size to the cell box (Task 9)
             assert v.module_dots is None, v.id

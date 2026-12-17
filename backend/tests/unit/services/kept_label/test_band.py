@@ -46,7 +46,8 @@ class TestToPtBand:
             to_pt_band(Image.new("1", (width, 300), 1), 128)
 
 
-STYLES = list(KeptStyle)  # Kept style, Name first, Headline, Kind bar, Tower
+# Classic has no stacked form (the rc.2 label); test_classic.py covers it.
+STYLES = [s for s in KeptStyle if s is not KeptStyle.CLASSIC]
 
 
 @pytest.mark.parametrize(("tape", "dots"), [(24, 4), (18, 3)])

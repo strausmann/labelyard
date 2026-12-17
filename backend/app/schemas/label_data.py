@@ -24,8 +24,9 @@ LayoutEngine, NOT here.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.kept_style import KeptKind, KeptStyle
 from app.schemas.label_data_item import LabelDataItem
@@ -105,6 +106,20 @@ class LabelDefaults(BaseModel):
     can say where each line comes from without holding the rules itself."""
 
 
+class ClassicLayout(BaseModel):
+    """The two stored choices of the Classic style: what the rc.2 label took from the settings.
+
+    The literals are spelled here because a schema cannot import the registry; the 422 and the
+    engine's ``QlLayoutPreset(...)`` conversion read the same words. ``None`` preset is
+    ``compact``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    content_type: Literal["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"]
+    layout_preset: Literal["compact", "small_qr", "standard"] | None = None
+
+
 class KeptFacts(BaseModel):
     """What a Kept label is drawn from: the item's own facts, not text lines.
 
@@ -132,6 +147,15 @@ class KeptFacts(BaseModel):
     style: KeptStyle
     orientation: LabelOrientation | None = None
     """``None`` is automatic."""
+    classic: ClassicLayout | None = None
+    """The content type and preset of the Classic style; valid only with style ``classic``.
+    ``None`` with that style is the rc.2 default: ``qr_three_lines``, ``compact``."""
+
+    @model_validator(mode="after")
+    def _classic_only_with_classic(self) -> KeptFacts:
+        if self.classic is not None and self.style is not KeptStyle.CLASSIC:
+            raise ValueError("a classic block needs the classic style")
+        return self
 
     @field_validator("code", mode="before")
     @classmethod

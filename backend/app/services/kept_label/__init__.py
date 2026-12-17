@@ -30,12 +30,13 @@ from app.integrations.kept.styles import (
 )
 from app.printer_backends.exceptions import ContentTypeDataMismatchError, UnsupportedTapeError
 from app.schemas.content_type import ContentType
+from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import KeptFacts, LabelData
-from app.schemas.label_layout import LabelOrientation
+from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.kept_label import kind_bar, name_first, ql, stacked, tower
 from app.services.kept_label.band import to_pt_band
-from app.services.kept_label.plain import plain_request
+from app.services.kept_label.plain import classic_request, plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
 from app.services.ql_layout import ACROSS_TAPES_MM
 
@@ -67,6 +68,13 @@ _UPRIGHT_TAPE: Final[dict[str, Callable[[KeptFacts, str, int], Image.Image]]] = 
 }
 
 
+#: The engine's generic render, as the Kept renderer calls it: content type, data, and the
+#: orientation and preset to draw with (``None``: the layout's own defaults).
+GenericRender = Callable[
+    [ContentType, LabelData, LabelOrientation | None, QlLayoutPreset | None], Image.Image
+]
+
+
 @dataclass(frozen=True)
 class RenderedKept:
     """A drawn Kept label and the variant that was drawn."""
@@ -91,11 +99,14 @@ def kept_variant_for(tape_mm: int, data: LabelData) -> Variant:
 
 def kept_label_direction(tape_mm: int, data: LabelData) -> LabelOrientation:
     """The direction ``data`` is drawn in on ``tape_mm``: what the backend must be told. A
-    medium without Kept variants keeps its P4 direction (QL 62 and 102 across, the rest along)."""
+    medium without Kept variants keeps its P4 direction (QL 62 and 102 across, the rest along);
+    its Classic label follows the stored ``along`` as rc.2 did."""
     facts = _facts_of(data)
     medium = medium_for_tape(tape_mm)
     if not has_kept_variants(medium):
         across = tape_mm in ACROSS_TAPES_MM
+        if across and facts.style is KeptStyle.CLASSIC and facts.orientation is not None:
+            return facts.orientation
         return LabelOrientation.ACROSS if across else LabelOrientation.ALONG
     return effective_direction(facts.style, facts.orientation, medium)
 
@@ -109,6 +120,8 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
     ``QrPayloadTooLongError``; the QR code never shrinks.
     """
     variant = resolve_variant(facts.style, facts.orientation, facts.kind, medium)
+    if variant.id.startswith("classic"):
+        raise AssertionError("classic is drawn by render_kept")
     if variant.qr == "address" and not qr_payload:
         raise ContentTypeDataMismatchError(
             content_type=str(ContentType.KEPT_LABEL), missing_fields=("qr_payload",)
@@ -142,24 +155,42 @@ def render_kept(
     tape_mm: int,
     facts: KeptFacts,
     data: LabelData,
-    render_generic: Callable[[ContentType, LabelData], Image.Image],
+    render_generic: GenericRender,
 ) -> Image.Image:
     """The engine's entry: the Kept variant for the tape, or the plain P4 label (drawn by
-    ``render_generic``, the engine's own generic render) where the medium has no Kept variants."""
+    ``render_generic``, the engine's own generic render) where the medium has no Kept variants.
+
+    The Classic style is drawn by the generic render too, on every medium where it has a form
+    (``classic*`` variants, and QL 102, which has no Kept variants); where Classic falls back
+    (QL 29, the narrow tapes) the Kept style's variant is drawn."""
     medium = medium_for_tape(tape_mm)
     if not has_kept_variants(medium):
-        return render_plain(facts, data, render_generic)
+        return render_plain(facts, data, render_generic, tape_mm)
+    if facts.style is KeptStyle.CLASSIC:
+        variant = resolve_variant(facts.style, facts.orientation, facts.kind, medium)
+        if variant.id.startswith("classic"):
+            return render_plain(facts, data, render_generic, tape_mm)
     return render_kept_label(facts, data.qr_payload, medium).image
 
 
 def render_plain(
     facts: KeptFacts,
     data: LabelData,
-    render_generic: Callable[[ContentType, LabelData], Image.Image],
+    render_generic: GenericRender,
+    tape_mm: int | None = None,
 ) -> Image.Image:
-    """The plain label: the P4 label of ``facts`` through the generic layouts and their refusals."""
+    """The plain label: the P4 label of ``facts`` through the generic layouts and their refusals.
+
+    The Classic style takes its own request (``tape_mm`` is then required): the rc.2 lines, the
+    stored content type, preset and orientation."""
+    if facts.style is KeptStyle.CLASSIC:
+        assert tape_mm is not None, "the Classic request needs the tape width"
+        request = classic_request(facts, data, tape_mm)
+        return render_generic(
+            request.content_type, request.data, request.orientation, request.preset
+        )
     content_type, generic = plain_request(facts, data)
-    return render_generic(content_type, generic)
+    return render_generic(content_type, generic, None, None)
 
 
 def _facts_of(data: LabelData) -> KeptFacts:

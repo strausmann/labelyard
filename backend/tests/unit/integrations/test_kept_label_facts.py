@@ -15,6 +15,7 @@ import pytest
 import respx
 from app.config import get_settings
 from app.integrations.kept.label import (
+    KeptDefaults,
     apply_kept_layout,
     build_kept_facts,
     build_kept_label,
@@ -228,7 +229,7 @@ def test_the_worst_case_facts_fit_the_cell_label_cap(kind: str, char: str) -> No
 
 def test_apply_kept_layout_wins_over_the_facts() -> None:
     facts = _facts(style=KeptStyle.KEPT, orientation=LabelOrientation.ALONG)
-    defaults = (KeptStyle.HEADLINE, LabelOrientation.ACROSS)
+    defaults = KeptDefaults(KeptStyle.HEADLINE, LabelOrientation.ACROSS)
     chosen = {"kind": "kept_style", "style": "tower", "orientation": "across"}
     result = apply_kept_layout(facts, chosen, defaults)
     assert (result.style, result.orientation) == (KeptStyle.TOWER, LabelOrientation.ACROSS)
@@ -245,7 +246,7 @@ def test_apply_kept_layout_wins_over_the_facts() -> None:
     assert auto.orientation is None
     # no layout: the kind's defaults at print time
     fallback = apply_kept_layout(facts, None, defaults)
-    assert (fallback.style, fallback.orientation) == defaults
+    assert (fallback.style, fallback.orientation) == (defaults.style, defaults.orientation)
     # an unknown layout kind (a parked legacy line) leaves the facts alone
     legacy = {"kind": "content_type", "content_type": "qr_two_lines"}
     assert apply_kept_layout(facts, legacy, defaults) == facts

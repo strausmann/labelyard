@@ -154,7 +154,8 @@ class TestKeptStackedOnTape:
             assert ink[0] >= 0 and ink[2] <= width and decode(image) == [ADDRESS]
 
 
-STYLES = list(KeptStyle)
+# Classic has no stacked form (the rc.2 label); test_classic.py covers it.
+STYLES = [s for s in KeptStyle if s is not KeptStyle.CLASSIC]
 MEDIA = [QL62, _pt(24), _pt(18)]
 MEDIA_IDS = ["ql62", "pt24", "pt18"]
 #: What each style draws when across is chosen (spec 5.2: every style has a stacked form).

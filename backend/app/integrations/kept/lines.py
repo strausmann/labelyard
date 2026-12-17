@@ -19,13 +19,16 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from app.integrations.kept.codes import printed_code
 from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
 from app.integrations.kept.path import fit_path
 from app.schemas.kept_style import KeptKind
 from app.sheets.text import strip_invisible
+
+if TYPE_CHECKING:
+    from app.schemas.label_data import KeptFacts
 
 Kind = KeptKind
 
@@ -151,6 +154,27 @@ def thing_lines(
     # Cut at the front, by characters: the last steps say most about where a thing is.
     where = fit_path(_steps(place_path), len, LINE_MAX, last_steps=PATH_MAX)
     return _bounded(name), where, _code_line(code)
+
+
+def classic_lines(facts: KeptFacts) -> tuple[str, str, str]:
+    """The three lines of the Classic style, the 1.9.0-rc.2 label (spec M11).
+
+    A container ``(name, brand and model, Kept <code>)``, a place ``(name, path, Kept <code>)``,
+    a thing ``(name, In <last step>, Kept <code>)``: the pre-ADR-0091 wording, kept for the
+    labels already stuck on containers; the other styles show the full path. ``brand_model`` is
+    read as it is (the facts cleaned it when they were built). A thing outside any place has no
+    line 2. The facts' own cleaning (invisible characters, NFC) and the 12-step path cut are the
+    only differences to rc.2, for hostile input.
+    """
+    name = _bounded(facts.name)
+    code_line = _code_line(facts.code)
+    if facts.kind == "container":
+        return name, facts.brand_model or "", code_line
+    if facts.kind == "place":
+        return place_lines(name, facts.place_path, facts.code)
+    steps = _steps(facts.place_path)
+    where = _bounded(f"In {steps[-1]}") if steps else ""
+    return name, where, code_line
 
 
 def _present(lines: tuple[str, str, str]) -> list[str]:

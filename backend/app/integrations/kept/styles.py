@@ -91,12 +91,13 @@ _NEIGHBOUR: Final = {
     KeptStyle.NAME_FIRST: KeptStyle.HEADLINE,
     KeptStyle.HEADLINE: KeptStyle.NAME_FIRST,
 }
-_K, _N, _H, _B, _T = (
+_K, _N, _H, _B, _T, _C = (
     KeptStyle.KEPT,
     KeptStyle.NAME_FIRST,
     KeptStyle.HEADLINE,
     KeptStyle.KIND_BAR,
     KeptStyle.TOWER,
+    KeptStyle.CLASSIC,
 )
 _SIDE: Final[Arrangement] = "side_by_side"
 _STACK: Final[Arrangement] = "stacked"
@@ -109,8 +110,12 @@ def _f(id_: str, arr: Arrangement, lines: int, qr: QrContent, dots: int | None) 
 #: The rows of spec 5.2: (family, direction) -> style -> form. A style missing from a row has
 #: no form there and falls back (spec 5.3).
 _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
-    ("ql62", ALONG): {_K: _f("kept_large", _SIDE, 3, "address", 14)},
+    ("ql62", ALONG): {
+        _K: _f("kept_large", _SIDE, 3, "address", 14),
+        _C: _f("classic_along", _SIDE, 3, "address", None),
+    },
     ("ql62", ACROSS): {
+        _C: _f("classic", _SIDE, 3, "address", None),
         _K: _f("kept_compact", _SIDE, 3, "address", 6),
         _H: _f("headline", _SIDE, 3, "address", 6),
         _B: _f("kind_bar", _SIDE, 3, "address", 6),
@@ -122,6 +127,7 @@ _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
     },
     ("ql29", ACROSS): {_T: _f("tower_ql29", _STACK, 3, "address", 8)},
     ("pt_wide", ALONG): {
+        _C: _f("classic_tape", _SIDE, 3, "address", None),
         _K: _f("kept_tape", _SIDE, 3, "address", _BY_WIDTH),
         _N: _f("name_first_tape", _SIDE, 3, "address", _BY_WIDTH),
     },
@@ -132,6 +138,7 @@ _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
         _T: _f("tower_tape", _STACK, 3, "address", _BY_WIDTH),
     },
     ("pt12", ALONG): {
+        _C: _f("classic_tape", _SIDE, 3, "address", None),
         _K: _f("kept_tape_12", _SIDE, 3, "address", 2),
         _N: _f("name_first_tape", _SIDE, 3, "address", 2),
     },
@@ -151,6 +158,8 @@ _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
 
 #: Chosen ``across`` on QL 62 draws the stacked forms; no direction keeps the compact ones.
 _QL62_STACKED: Final[dict[KeptStyle, _Form]] = {
+    # Classic has no stacked form: a Classic request never leaves Classic on QL 62.
+    _C: _f("classic", _SIDE, 3, "address", None),
     _K: _f("kept_stacked", _STACK, 3, "address", 12),
     _H: _f("headline_stacked", _STACK, 3, "address", 10),
     _B: _f("kind_bar_stacked", _STACK, 3, "address", 10),
@@ -162,6 +171,12 @@ _ACROSS_NARROW: Final = "tape_too_narrow_for_across"
 _ACROSS_QL29: Final = "ql29_across_tower_only"
 _TOWER_STACKED: Final = "tower_is_stacked"
 _CELL_SMALL: Final = "cell_too_small"
+_CLASSIC_TAPE_ACROSS: Final = "tape_has_no_across_layout"
+_CLASSIC_CELL_TURN: Final = "classic_cell_is_not_turned"
+
+#: The media where Classic is not drawn: rc.2 refused QL 29, and its address QR does not scan on
+#: the narrow tapes (maintainer decision 2026-12-17). Classic continues as the Kept style there.
+_CLASSIC_FALLBACK_FAMILIES: Final = frozenset({"ql29", "pt9", "pt6", "pt35"})
 
 
 def has_kept_variants(medium: Medium) -> bool:
@@ -187,6 +202,14 @@ def _family(medium: Medium) -> str:
     return "pt35"
 
 
+def _asked(style: KeptStyle, medium: Medium) -> KeptStyle:
+    """The style the choice continues with: Classic becomes the Kept style where it is not drawn
+    (QL 29 and the narrow tapes); every other case is the style itself."""
+    if style is _C and medium.kind != "cell" and _family(medium) in _CLASSIC_FALLBACK_FAMILIES:
+        return _K
+    return style
+
+
 def _tower_has_form(medium: Medium) -> bool:
     return medium.kind != "cell" and (_T in _ROWS.get((_family(medium), ACROSS), {}))
 
@@ -194,6 +217,8 @@ def _tower_has_form(medium: Medium) -> bool:
 def _across_reason(style: KeptStyle, medium: Medium) -> str | None:
     """Why ``across`` is not drawn on a roll or tape (``None``: it is)."""
     family = _family(medium)
+    if style is _C:
+        return None if family == "ql62" else _CLASSIC_TAPE_ACROSS
     if family == "ql29" and style is not _T:
         return _ACROSS_QL29
     if family in ("pt12", "pt9", "pt6", "pt35"):
@@ -218,7 +243,8 @@ def effective_direction(
     if not has_kept_variants(medium):
         raise VariantUnavailable(_NO_KEPT)
     if medium.kind == "cell":
-        return ACROSS if direction is ACROSS else ALONG
+        return ACROSS if direction is ACROSS and style is not _C else ALONG
+    style = _asked(style, medium)
     if direction is ACROSS:
         return ALONG if _across_reason(style, medium) else ACROSS
     if direction is ALONG:
@@ -235,7 +261,10 @@ def available_directions(style: KeptStyle, medium: Medium) -> dict[LabelOrientat
     if medium.kind == "cell":
         too_small = min(_canvas(medium, False)) < _CELL_MIN_HMM
         reason = _CELL_SMALL if too_small else None
+        if style is _C:
+            return {ALONG: None, ACROSS: _CLASSIC_CELL_TURN}
         return {ALONG: reason, ACROSS: reason}
+    style = _asked(style, medium)
     along = _TOWER_STACKED if style is _T and _tower_has_form(medium) else None
     return {ALONG: along, ACROSS: _across_reason(style, medium)}
 
@@ -255,7 +284,10 @@ def _dots(form: _Form, medium: Medium) -> int | None:
     return form.module_dots
 
 
-def _resolve_tape(style: KeptStyle, direction: LabelOrientation | None, medium: Medium) -> Variant:
+def _resolve_tape(
+    requested: KeptStyle, direction: LabelOrientation | None, medium: Medium
+) -> Variant:
+    style = _asked(requested, medium)
     eff = effective_direction(style, direction, medium)
     note = _across_reason(style, medium) if direction is ACROSS and eff is ALONG else None
     family = _family(medium)
@@ -272,7 +304,7 @@ def _resolve_tape(style: KeptStyle, direction: LabelOrientation | None, medium: 
                 arrangement=form.arrangement,
                 lines=form.lines,
                 qr=form.qr,
-                fallback_from=None if candidate is style else style,
+                fallback_from=None if candidate is requested else requested,
                 direction_note=note,
                 module_dots=_dots(form, medium),
             )
@@ -306,6 +338,18 @@ def _cell_form(candidate: KeptStyle, canvas: tuple[int, int]) -> _Form | None:
 
 
 def _resolve_cell(style: KeptStyle, direction: LabelOrientation | None, medium: Medium) -> Variant:
+    if style is _C:
+        # The rc.2 cell label: never turned, and the cell's own fit check decides (no Kept
+        # threshold), so a small cell is not refused here.
+        return Variant(
+            id="classic_cell",
+            style=_C,
+            direction=ALONG,
+            arrangement=_SIDE,
+            lines=3,
+            qr="address",
+            direction_note=_CLASSIC_CELL_TURN if direction is ACROSS else None,
+        )
     turned = direction is ACROSS
     canvas = _canvas(medium, turned)
     if min(canvas) < _CELL_MIN_HMM:
