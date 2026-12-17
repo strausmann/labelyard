@@ -22,7 +22,8 @@ import { usePrintErrorText } from "../printers/printErrorText";
 import { unsupportedRoll } from "../printers/roll";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
-import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine } from "./api";
+import { INBOX_KEY, lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine, type InboxRead } from "./api";
+import type { KeptStyleLayout } from "../lookup/keptStyle";
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { InboxSheetSection } from "./InboxSheetSection";
 import { useLinkedSheetPrinter } from "./linkedSheetPrinter";
@@ -165,6 +166,23 @@ export function InboxPage() {
     setActionError(null);
     work.catch((failure: unknown) => setActionError(inboxErrorText(failure)));
   };
+  // The layouts of Kept lines are saved one after the other, each against the version the previous save left: a style and
+  // then a direction chosen in a hurry are two requests, and the second must not name the version the first replaced.
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  const saveKeptLayout = (line: InboxLine, layout: KeptStyleLayout): Promise<boolean> => {
+    setActionError(null);
+    const saved = saveChain.current.then(async () => {
+      const version = client.getQueryData<InboxRead>(INBOX_KEY)?.items.find((l) => l.id === line.id)?.version ?? line.version;
+      await mutations.setLayout({ id: line.id, version }, layout);
+      return true;
+    });
+    const outcome = saved.catch((failure: unknown) => {
+      setActionError(inboxErrorText(failure));
+      return false;
+    });
+    saveChain.current = outcome;
+    return outcome;
+  };
 
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
@@ -299,6 +317,8 @@ export function InboxPage() {
       : selected && pagePrinter && sheetType !== null
         ? { printer: selected.id, sheetType, tape: null }
         : null;
+  // The editor of a Kept line draws for the chosen tape printer once its tape is known, or for a page printer's sheet type.
+  const keptPreviewPrinter = selected ? (pagePrinter ? (sheetType !== null ? selected.id : null) : tapeKnown ? selected.id : null) : null;
   const pendingIds = useMemo(() => refreshFlow.pending.map((i) => i.item_id), [refreshFlow.pending]);
   const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
   useFocusAfterDecision(diffItem?.item_id ?? null, pendingIds, lineIds);
@@ -498,7 +518,12 @@ export function InboxPage() {
                         readOnly={readOnly}
                         tabbable={line.id === tabStop}
                         flag={flag && !flag.ok ? flagText(flag) : null}
-                        layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
+                        layouts={cartItem === null || line.source_app === "kept" ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
+                        keptEditor={
+                          line.kind === "label" && line.source_app === "kept"
+                            ? { printerKey: keptPreviewPrinter, tape: loadedTape, sheetType, verdict: flag, onChange: (layout) => saveKeptLayout(line, layout) }
+                            : null
+                        }
                         claimed={claimedIds.has(line.id)}
                         refreshed={refreshFlow.badges.get(line.id) ?? null}
                         onOpenChanges={() => {

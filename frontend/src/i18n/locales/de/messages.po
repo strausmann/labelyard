@@ -280,6 +280,7 @@ msgstr "{0} · {mm} mm"
 #. placeholder {1}: n(rect.h_mm)
 #. placeholder {1}: variant.height_mm
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{0} × {1} mm"
 msgstr "{0} × {1} mm"
@@ -545,14 +546,17 @@ msgstr "{days, plural, one {Läuft in # Tag ab} other {Läuft in # Tagen ab}}"
 msgid "{dpi} dpi"
 msgstr "{dpi} dpi"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{drawnStyle}, across"
 msgstr "{drawnStyle}, quer"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{drawnStyle}, along"
 msgstr "{drawnStyle}, längs"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{drawnStyle}, automatic direction"
 msgstr "{drawnStyle}, automatische Richtung"
@@ -613,6 +617,10 @@ msgstr "{free} frei"
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "{freeAfter} free afterwards"
 msgstr "{freeAfter} danach frei"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "{from} is not available on this tape. Drawn as {drawnStyle}."
+msgstr "{from} ist auf diesem Band nicht verfügbar. Gezeichnet als {drawnStyle}."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{head}: “{actual}” does not."
@@ -1145,7 +1153,7 @@ msgstr "2 Einlegen"
 msgid "64 characters, letters a to f and digits."
 msgstr "64 Zeichen: Buchstaben a bis f und Ziffern."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "A black bar with a symbol for the kind and the code, then QR code and name."
 msgstr "Ein schwarzer Balken mit einem Symbol für die Art und dem Code, darunter QR-Code und Name."
 
@@ -1272,6 +1280,10 @@ msgstr "Das Geheimnis ist für die alte URL gespeichert. Gib es erneut ein, um e
 msgid "A secret is set"
 msgstr "Ein Geheimnis ist festgelegt"
 
+#: src/features/lookup/ItemView.tsx
+msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
+msgstr "Ein Etikett auf dem Bogen folgt dem Standard seiner Art. Den Stil wählen Sie je Zeile im Druckeingang."
+
 #: src/features/archive/ImportDialog.tsx
 msgid "A sheet type with the key {existingKey} already exists. Add this geometry to it as a new version, or keep both and import this one under a new key."
 msgstr "Einen Bogentyp mit dem Schlüssel {existingKey} gibt es schon. Füge diese Maße als neue Version hinzu, oder behalte beide und importiere diesen unter einem neuen Schlüssel."
@@ -1389,7 +1401,7 @@ msgstr "Zugriff verweigert — Benutzername/Passwort oder Schlüssel prüfen"
 #: src/features/calibration/ReadingsHelper.tsx
 #: src/features/calibration/RestoreDialog.tsx
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Across"
 msgstr "Quer"
 
@@ -1633,7 +1645,7 @@ msgid "All vendors ({0})"
 msgstr "Alle Hersteller ({0})"
 
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Along"
 msgstr "Längs"
 
@@ -1793,6 +1805,10 @@ msgstr "API-Schlüssel"
 msgid "Applies to every chosen cell."
 msgstr "Gilt für jede gewählte Zelle."
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
+msgstr "Gilt nur für diese Zeile. Der Standard je Art steht unter Einstellungen › Integrationen › Kept › Etikettenformat."
+
 #: src/features/calibration/SuggestionCard.tsx
 msgid "Apply as new version"
 msgstr "Als neue Version übernehmen"
@@ -1919,7 +1935,7 @@ msgstr "An dieser Stelle läge der Bogencode außerhalb der Seite. Verkleinere d
 msgid "Authentication"
 msgstr "Anmeldung"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Automatic"
 msgstr "Automatisch"
 
@@ -2489,6 +2505,10 @@ msgstr "Wähle einen Drucker und ein Fach, um das ID-Etikett zu drucken."
 msgid "Choose a printer and a tray to print the sheet code."
 msgstr "Wähle einen Drucker und ein Fach, um den Bogencode zu drucken."
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Choose a printer to see the label."
+msgstr "Wählen Sie einen Drucker, um das Etikett zu sehen."
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Choose a recorded call first."
 msgstr "Wähle zuerst einen aufgezeichneten Aufruf."
@@ -2584,13 +2604,17 @@ msgstr "Gewählte Stelle"
 msgid "Christmas decorations"
 msgstr "Weihnachtsdeko"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Classic"
 msgstr "Klassisch"
 
 #: src/features/lookup/apps.ts
 msgid "Classic (rc.2)"
 msgstr "Klassisch (rc.2)"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Classic is not turned in a sheet cell."
+msgstr "Klassisch wird in einer Bogenzelle nicht gedreht."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style."
@@ -2743,6 +2767,7 @@ msgid "Columns"
 msgstr "Spalten"
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Compact"
 msgstr "Kompakt"
@@ -2831,6 +2856,8 @@ msgstr "enthält"
 msgid "Content"
 msgstr "Inhalt"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Content type"
 msgstr "Inhaltstyp"
@@ -3209,6 +3236,10 @@ msgstr "Stanzetiketten"
 msgid "Die-cut labels loaded — put in a continuous roll"
 msgstr "Stanzetiketten eingelegt – lege eine Endlosrolle ein"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Die-cut rolls are not supported."
+msgstr "Rollen mit Stanzetiketten werden nicht unterstützt."
+
 #: src/features/printers/model.ts
 msgid "Different device"
 msgstr "Anderes Gerät"
@@ -3222,9 +3253,17 @@ msgid "Different device detected at this address. Sheet printing and the calibra
 msgstr "An dieser Adresse wurde ein anderes Gerät erkannt. Bogendruck und Kalibrierseite sind gesperrt, bis ein Admin bestätigt."
 
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Direction"
 msgstr "Richtung"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Direction changed"
+msgstr "Richtung geändert"
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Direction does not apply to a die-cut roll: the die fixes width and length."
+msgstr "Die Richtung gilt nicht für eine Rolle mit Stanzetiketten: die Stanzung legt Breite und Länge fest."
 
 #: src/features/settings/Printers.tsx
 msgid "Disable"
@@ -3401,6 +3440,8 @@ msgstr "Das Rendern der Seite hat zu lange gedauert."
 msgid "Drawing the sheet…"
 msgstr "Der Bogen wird gezeichnet …"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Drawn as"
 msgstr "Gezeichnet als"
@@ -4085,7 +4126,7 @@ msgid "Header value"
 msgstr "Header-Wert"
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Headline"
 msgstr "Überschrift"
 
@@ -4165,6 +4206,7 @@ msgstr "Wie lange abgeschlossene Aufträge im Verlauf bleiben."
 msgid "How many labels a print from Labelyard makes. A label sent from Kept brings its own number."
 msgstr "Wie viele Etiketten ein Druck aus Labelyard erzeugt. Ein von Kept gesendetes Etikett bringt seine eigene Anzahl mit."
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "How many lines sit beside the QR code."
 msgstr "Wie viele Zeilen neben dem QR-Code stehen."
@@ -4496,6 +4538,10 @@ msgstr "Er gibt den Schlüssel einmal aus. Füg ihn oben ein, um dich anzumelden
 msgid "It reaches outside the page. Keep it inside the sheet."
 msgstr "Er ragt über die Seite hinaus. Lass ihn innerhalb des Bogens."
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "It was parked before Kept styles existed and prints as stored. Choose a style to change it; a refresh from Kept does not change the layout."
+msgstr "Sie wurde zurückgestellt, bevor es Kept-Stile gab, und druckt wie gespeichert. Wählen Sie einen Stil, um das zu ändern; ein Abgleich mit Kept ändert das Layout nicht."
+
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "It will probably become <0>{hintCode}</0>."
 msgstr "Er bekommt voraussichtlich die Nummer <0>{hintCode}</0>."
@@ -4576,6 +4622,10 @@ msgstr "Gespeicherte Daten behalten"
 msgid "Keep them"
 msgstr "Behalten"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Keeps printing as stored. Read-only: it cannot be chosen again."
+msgstr "Druckt weiter wie gespeichert. Nur lesbar: Sie lässt sich nicht erneut wählen."
+
 #: src/features/lookup/apps.ts
 msgid "Kept"
 msgstr "Kept"
@@ -4617,7 +4667,7 @@ msgid "Kept sent no usable delivery ID."
 msgstr "Kept hat keine brauchbare Liefer-ID gesendet."
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Kept style"
 msgstr "Kept-Stil"
 
@@ -4663,7 +4713,7 @@ msgid "Kind"
 msgstr "Art"
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Kind bar"
 msgstr "Art-Balken"
 
@@ -4724,6 +4774,14 @@ msgstr "Etikettenhöhe"
 msgid "Label height (mm)"
 msgstr "Etikettenhöhe (mm)"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Label layout for {name}"
+msgstr "Etikettenlayout für {name}"
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Label layout of {name}: {text}"
+msgstr "Etikettenlayout von {name}: {text}"
+
 #: src/features/settings/PrinterForm.tsx
 msgid "Label layout on {layoutWidth} mm tape"
 msgstr "Etikettenlayout auf {layoutWidth}-mm-Band"
@@ -4769,6 +4827,10 @@ msgstr "Etikettenbreite"
 #: src/features/archive/TypeForm.tsx
 msgid "Label width (mm)"
 msgstr "Etikettenbreite (mm)"
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Label: {text}"
+msgstr "Etikett: {text}"
 
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/settings/integrations/tabs.ts
@@ -4845,6 +4907,10 @@ msgstr "Labelyard erzeugt das Geheimnis in deinem Browser und zeigt es einmal an
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Labelyard on your home network? In Kept, Admin › Sign-up › Allow private addresses must be on."
 msgstr "Läuft Labelyard in deinem Heimnetz? Dann muss in Kept unter Admin › Registrierung „Private Adressen erlauben“ an sein."
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Labelyard prints Kept labels on continuous rolls. Load a continuous roll or choose another printer."
+msgstr "Labelyard druckt Kept-Etiketten auf Endlosrollen. Legen Sie eine Endlosrolle ein oder wählen Sie einen anderen Drucker."
 
 #: src/features/settings/sections.tsx
 msgid "Language"
@@ -4961,6 +5027,8 @@ msgstr "Layout {0}"
 msgid "Layout of {name}"
 msgstr "Layout von {name}"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Layout preset"
 msgstr "Layout-Vorgabe"
@@ -5497,7 +5565,7 @@ msgid "Name and host are required."
 msgstr "Name und Host sind erforderlich."
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Name first"
 msgstr "Name zuerst"
 
@@ -6036,8 +6104,12 @@ msgid "not accepting jobs"
 msgstr "nimmt keine Aufträge an"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Not available on this tape"
-msgstr "Auf diesem Band nicht verfügbar"
+#~ msgid "Not available on this tape"
+#~ msgstr "Auf diesem Band nicht verfügbar"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Not available on this tape."
+msgstr "Auf diesem Band nicht verfügbar."
 
 #: src/features/printers/PrinterDetail.tsx
 msgid "Not calibrated"
@@ -6497,6 +6569,10 @@ msgstr "An"
 msgid "on {printerName}"
 msgstr "auf {printerName}"
 
+#: src/features/lookup/keptStyle.tsx
+msgid "On 9 mm and 6 mm tape the full address does not fit. A phone camera shows the code as text; type the code into Kept or Labelyard to open the item."
+msgstr "Auf 9-mm- und 6-mm-Band passt die vollständige Adresse nicht. Eine Handykamera zeigt den Code als Text; geben Sie den Code in Kept oder Labelyard ein, um den Gegenstand zu öffnen."
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "On a calibration page the fit takes all three in. A pitch error only shows on a check print made with the correction of another sheet type; then the readings helper suggests the new pitch or margin."
 msgstr "Auf einer Kalibrierseite nimmt die Berechnung alle drei auf. Ein Fehler im Rastermaß zeigt sich erst auf einem Kontrolldruck mit der Korrektur eines anderen Bogentyps; dann schlägt der Messwert-Helfer das neue Rastermaß oder den neuen Rand vor."
@@ -6520,8 +6596,8 @@ msgid "On the printer's page, press Test print. The hub checks the printer first
 msgstr "Drück auf der Seite des Druckers auf Testdruck. Der Hub prüft zuerst den Drucker."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "On this roll only Tower runs across"
-msgstr "Auf dieser Rolle läuft nur Turm quer"
+#~ msgid "On this roll only Tower runs across"
+#~ msgstr "Auf dieser Rolle läuft nur Turm quer"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "On this sheet all crossings lie on one line, so the readings cannot be fitted. Enter the values directly in the form below, then save them."
@@ -7052,7 +7128,7 @@ msgstr "Port"
 #~ msgid "Portrait: QR code on top, name, path and code centred below."
 #~ msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Portrait: QR code on top, name, path and code centred below. Always across."
 msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code. Immer quer."
 
@@ -7104,6 +7180,23 @@ msgstr "Vorschau für"
 #: src/features/lookup/ItemPreview.tsx
 msgid "Preview of {name}"
 msgstr "Vorschau von {name}"
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Previous layout"
+msgstr "Früheres Layout"
+
+#. placeholder {0}: contentLabel(String(line.layout.content_type) as ContentType)
+#: src/features/inbox/KeptLayoutSelect.tsx
+#~ msgid "Previous layout ({0})"
+#~ msgstr ""
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Previous layout ({previousName})"
+msgstr "Früheres Layout ({previousName})"
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "Previous layout: {previousName}"
+msgstr "Früheres Layout: {previousName}"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Previous secret"
@@ -7330,6 +7423,14 @@ msgstr "Gedruckt"
 msgctxt "resolve an unconfirmed cell"
 msgid "Printed"
 msgstr "Gedruckt"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Printed across."
+msgstr "Quer gedruckt."
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Printed along."
+msgstr "Längs gedruckt."
 
 #: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/webhooklog/words.ts
@@ -7650,6 +7751,10 @@ msgstr "Den Bogen andersherum einlegen"
 msgid "Put the sheet of run #{first} back into the tray. The new crosses land beside the earlier ones."
 msgstr "Leg den Bogen von Lauf #{first} wieder ins Fach. Die neuen Kreuze landen neben den früheren."
 
+#: src/features/lookup/keptStyle.tsx
+msgid "QL 29 prints across for the Tower only."
+msgstr "QL 29 druckt nur den Turm quer."
+
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
 msgid "QR"
@@ -7675,31 +7780,35 @@ msgstr "QR-Code und eine Liste"
 msgid "QR code and code"
 msgstr "QR-Code und Code"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "QR code left, the code in bold, the name and the place path, as Kept draws its own label."
 msgstr "QR-Code links, der Code fett, der Name und der Ortspfad, wie Kept sein eigenes Etikett zeichnet."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "QR code on the left"
 msgstr "QR-Code links"
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "QR code on top"
 msgstr "QR-Code oben"
 
 #: src/features/lookup/apps.ts
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "QR code only"
 msgstr "Nur QR-Code"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "QR code with one line"
 msgstr "QR-Code mit einer Zeile"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "QR code with three lines"
 msgstr "QR-Code mit drei Zeilen"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "QR code with two lines"
 msgstr "QR-Code mit zwei Zeilen"
@@ -9061,6 +9170,10 @@ msgstr "Wird als Text angezeigt. Felder namens token, key, secret, signature ode
 msgid "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: {layout}."
 msgstr "Als Anhaltspunkt auf einer {tapeMm}-mm-Rolle gezeigt; die wirkliche Größe bestimmt der Bogen oder das Band. Layout: {layout}."
 
+#: src/features/lookup/keptStyle.tsx
+msgid "side by side"
+msgstr "nebeneinander"
+
 #: src/shell/SignIn.tsx
 msgid "Sign in"
 msgstr "Anmelden"
@@ -9119,6 +9232,7 @@ msgstr "Slug"
 msgid "Small QR"
 msgstr "Kleiner QR-Code"
 
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Small QR code"
 msgstr "Kleiner QR-Code"
@@ -9239,7 +9353,12 @@ msgstr "Spoolman"
 msgid "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHOOK_KEY} characters."
 msgstr "Spoolman und Grocy senden diesen Schlüssel mit ihren Webhooks. Mindestens {MIN_WEBHOOK_KEY} Zeichen."
 
+#: src/features/lookup/keptStyle.tsx
+msgid "stacked"
+msgstr "übereinander"
+
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/lookup/keptStyle.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Standard"
 msgstr "Standard"
@@ -9351,9 +9470,15 @@ msgstr "Gespeichertes Layout (bleibt unverändert)"
 msgid "Stored now"
 msgstr "Jetzt gespeichert"
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Style"
 msgstr "Stil"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "Style changed"
+msgstr "Stil geändert"
 
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Success"
@@ -9792,8 +9917,8 @@ msgid "The cell could not be resolved."
 msgstr "Die Zelle konnte nicht geklärt werden."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "The cell is too small"
-msgstr "Die Zelle ist zu klein"
+#~ msgid "The cell is too small"
+#~ msgstr "Die Zelle ist zu klein"
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "The cells could not be marked."
@@ -9923,6 +10048,10 @@ msgstr "Die Daten konnten nicht aktualisiert werden. Die Liste ist unverändert.
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "The decision could not be saved. Try again."
 msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal."
+
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "The default of its kind"
+msgstr "Der Standard ihrer Art"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "The default tray must be one of the enabled trays."
@@ -10262,6 +10391,10 @@ msgstr "Das Etikett konnte nicht gezeichnet werden."
 msgid "The label data from Kept could not be read."
 msgstr "Die Etikett-Daten von Kept ließen sich nicht lesen."
 
+#: src/features/lookup/keptStyle.tsx
+msgid "The label does not fit this cell."
+msgstr "Das Etikett passt nicht in diese Zelle."
+
 #: src/features/settings/webhooklog/words.ts
 msgid "The label from Kept is too large, so nothing was done."
 msgstr "Das Etikett von Kept ist zu groß, deshalb wurde nichts getan."
@@ -10294,7 +10427,7 @@ msgstr "Das Etikett von Entscheidung {number}"
 #~ msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
 #~ msgstr "Das Etikett jeder Art von Kept-Eintrag: Stil und Richtung. Klassisch ist das Etikett der Version 1.9.0-rc.2."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code."
 msgstr "Das Etikett der Version 1.9.0-rc.2: QR-Code, Name, eine Orts- oder Markenzeile, „Kept“ und der Code."
 
@@ -10443,7 +10576,7 @@ msgstr "Der Rand konnte auf diesem Drucker nicht geprüft werden."
 msgid "The measurements are the same as in the current version. Change something first."
 msgstr "Die Maße sind dieselben wie in der aktuellen Version. Ändere zuerst etwas."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "the medium decides"
 msgstr "das Medium entscheidet"
 
@@ -10451,7 +10584,7 @@ msgstr "das Medium entscheidet"
 msgid "The middle of that gap (dash-dot line). The printed line should lie here."
 msgstr "Die Mitte dieser Lücke (Strich-Punkt-Linie). Hier sollte die gedruckte Linie liegen."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "The name across the whole width, the QR code and the small lines under it."
 msgstr "Der Name über die ganze Breite, darunter der QR-Code und die kleinen Zeilen."
 
@@ -10467,7 +10600,7 @@ msgstr "Der Name in der Titelleiste, die Sprache für neue Besucher und die Adre
 msgid "The name is required."
 msgstr "Der Name ist erforderlich."
 
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "The name leads, large. QR code, code and path sit below it or beside it."
 msgstr "Der Name führt, groß. QR-Code, Code und Pfad stehen darunter oder daneben."
 
@@ -10880,6 +11013,10 @@ msgstr "Der QR-Code passt nicht auf dieses Band: {length} von höchstens {max} B
 msgid "The QR code does not fit this tape."
 msgstr "Der QR-Code passt nicht auf dieses Band."
 
+#: src/features/lookup/keptStyle.tsx
+msgid "The QR code holds the short code, not the web address."
+msgstr "Der QR-Code enthält den Kurzcode, nicht die Webadresse."
+
 #: src/features/lookup/ItemView.tsx
 msgid "The QR code of a {appName} label is that address, so no label can be printed before it is set. Ask an admin to set the public web address of {appName}."
 msgstr "Der QR-Code eines {appName}-Etiketts ist diese Adresse, deshalb lässt sich vorher kein Etikett drucken. Bitte einen Admin, die öffentliche Webadresse von {appName} zu setzen."
@@ -11144,6 +11281,7 @@ msgstr "Die Signatur stimmt nicht. Prüfe das Geheimnis in Kept."
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen."
 
+#: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "The size of the label and its QR code on the roll."
 msgstr "Die Größe des Etiketts und seines QR-Codes auf der Rolle."
@@ -11213,8 +11351,8 @@ msgid "The tape is empty. Put in a new tape and try again."
 msgstr "Das Band ist leer. Lege ein neues ein und versuche es erneut."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "The tape is too narrow for across"
-msgstr "Das Band ist zu schmal für quer"
+#~ msgid "The tape is too narrow for across"
+#~ msgstr "Das Band ist zu schmal für quer"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The test could not be run."
@@ -11245,6 +11383,10 @@ msgstr "Der obere und der untere Rand unterscheiden sich ({0} und {1}). Miss den
 #: src/features/archive/errors.ts
 msgid "The top margin"
 msgstr "Der obere Rand"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "The Tower always stands across."
+msgstr "Der Turm steht immer quer."
 
 #: src/features/jobs/RetryError.tsx
 msgid "The tray this job used is not available any more. Print the labels again as a new page."
@@ -11645,6 +11787,10 @@ msgstr "Dieses Layout gibt es für den Bogentyp {typeName} nicht."
 msgid "This line is no longer in the print inbox."
 msgstr "Diese Zeile ist nicht mehr im Druck-Eingang."
 
+#: src/features/inbox/KeptLayoutSelect.tsx
+msgid "This line keeps its old layout."
+msgstr "Diese Zeile behält ihr altes Layout."
+
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
 msgstr "Dieses Protokoll nennt deine Drucker und Fächer. Es ist nie Teil eines Exports, des Katalogs oder eines vorausgefüllten Feedback-Issues. Andere Werkzeuge lesen es über die API: {LOG_API}."
@@ -11813,8 +11959,16 @@ msgid "This tape does not carry that layout; the label uses {0} instead."
 msgstr "Dieses Band trägt das Layout nicht; das Etikett nutzt stattdessen {0}."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "This tape has no across layout"
-msgstr "Dieses Band hat kein Layout quer"
+#~ msgid "This tape has no across layout"
+#~ msgstr "Dieses Band hat kein Layout quer"
+
+#: src/features/lookup/keptStyle.tsx
+msgid "This tape has no across layout."
+msgstr "Dieses Band hat kein Querlayout."
+
+#: src/features/lookup/keptStyle.tsx
+msgid "This tape is too narrow for an across label."
+msgstr "Dieses Band ist zu schmal für ein quer gedrucktes Etikett."
 
 #: src/features/printers/printErrorText.ts
 msgid "This tape width cannot print this label. Load another tape."
@@ -11972,13 +12126,13 @@ msgid "Top-edge mark"
 msgstr "Markierung an der Oberkante"
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/lookup/keptStyle.tsx
 msgid "Tower"
 msgstr "Turm"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Tower is always across"
-msgstr "Turm ist immer quer"
+#~ msgid "Tower is always across"
+#~ msgstr "Turm ist immer quer"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx

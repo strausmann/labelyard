@@ -193,7 +193,7 @@ describe("the Kept Label format tab (P5b-2)", () => {
     const direction = within(card).getByRole("radiogroup", { name: "Direction" });
     await waitFor(() => expect(within(direction).getByRole("radio", { name: "Along" })).toBeDisabled());
     expect(within(direction).getByRole("radio", { name: "Along" })).toBeChecked();
-    expect(within(direction).getByText("Tower is always across")).toBeVisible();
+    expect(within(direction).getByText("The Tower always stands across.")).toBeVisible();
     expect(within(direction).getByRole("radio", { name: "Across" })).toBeEnabled();
     expect(within(direction).getByRole("radio", { name: "Automatic" })).toBeEnabled();
   });
@@ -215,7 +215,7 @@ describe("the Kept Label format tab (P5b-2)", () => {
     await userEvent.click(within(card).getByRole("radio", { name: "Tower" }));
     expect(await within(card).findByText("Tower is not drawn on this tape: the hub draws it as Kept style.")).toBeVisible();
     expect(within(card).getByText("Drawn like Kept style for this printer.")).toBeVisible();
-    expect(await within(card).findByText("The tape is too narrow for across")).toBeVisible();
+    expect(await within(card).findByText("This tape is too narrow for an across label.")).toBeVisible();
     expect(within(card).getByText("Kept style, along")).toBeVisible();
   });
 

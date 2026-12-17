@@ -4,14 +4,15 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { RelativeTime } from "../../shell/RelativeTime";
 import { useDebounced } from "../layout/ql";
-import { useAppName, useContentTypeLabel, useIsLookupApp, useKeptStyleLabel } from "../lookup/apps";
+import { useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import { MAX_COPIES, type ContentType } from "../lookup/cart";
 import { SECONDARY_BUTTON } from "../ui";
 import type { InboxLine } from "./api";
+import { KeptLayoutChip, KeptLayoutPanel, type KeptEditorProps } from "./KeptLayoutSelect";
 
 /** A line shows "Expires in N days" as a badge from this many days on; further away it is plain text. */
 export const EXPIRY_BADGE_DAYS = 3;
@@ -30,8 +31,10 @@ export interface InboxLineViewProps {
   tabbable: boolean;
   /** What is wrong with this line for the chosen printer, in words, or null. */
   flag: string | null;
-  /** The layouts this line can switch to; null: it has no choice (a manual or image line). */
+  /** The layouts this line can switch to; null: it has no choice (a manual or image line, or a Kept line: it has `keptEditor`). */
   layouts: readonly ContentType[] | null;
+  /** A Kept line chooses a style and a direction instead of a generic layout; null for every other line. */
+  keptEditor?: KeptEditorProps | null;
   /** Another device holds this line while it prints. */
   claimed: boolean;
   /** What the last refresh found out about this line; null when there is none (or the change is decided). */
@@ -100,15 +103,14 @@ function Copies({ line, name, onCopies, onError }: { line: InboxLine; name: stri
   );
 }
 
-const KEPT_STYLE_VALUE = "__kept_style";
-
 /** One line of the print inbox. Upstream text (title, ids, origin) is rendered as text only. */
-export function InboxLineView({ line, selected, readOnly, tabbable, flag, layouts, claimed, refreshed = null, onOpenChanges, onToggle, onFocusRow, onCopies, onLayout, onRemove, onError }: InboxLineViewProps) {
+export function InboxLineView({ line, selected, readOnly, tabbable, flag, layouts, keptEditor = null, claimed, refreshed = null, onOpenChanges, onToggle, onFocusRow, onCopies, onLayout, onRemove, onError }: InboxLineViewProps) {
   const { t } = useLingui();
   const appName = useAppName();
   const isLookupApp = useIsLookupApp();
   const contentLabel = useContentTypeLabel();
-  const styleLabel = useKeptStyleLabel();
+  const panelId = useId();
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const isImage = line.kind === "image";
   const name = line.title ?? line.snapshot?.title ?? line.item_ref ?? t`Untitled`;
   const flagId = `inbox-flag-${line.id}`;
@@ -121,9 +123,8 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const height = line.image?.height_px ?? 0;
   const days = line.expires_in_days;
   const stored = line.layout?.kind === "content_type" ? String(line.layout.content_type) : null;
-  // A Kept line carries a style, not a content type: the select shows it as the current entry (the real control is Task 16).
-  const keptStyle = line.layout?.kind === "kept_style" ? styleLabel(String(line.layout.style)) : null;
   const options = layouts !== null && !readOnly && !isImage ? layouts : null;
+  const keptEdit = keptEditor !== null && !readOnly && !isImage ? keptEditor : null;
   const base = selected ? "bg-info-soft" : isImage ? "bg-sunken" : "bg-surface";
   const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" || refreshed === "ambiguous" || refreshed === "too_broad" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
   const tone = `${edge} ${base}`;
@@ -219,22 +220,18 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               {flag}
             </span>
           )}
+          {keptEdit && <KeptLayoutChip line={line} name={name} open={layoutOpen} onToggle={() => setLayoutOpen((v) => !v)} panelId={panelId} />}
           {options && (
             <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small" data-no-toggle>
               <span>{t`Layout`}</span>
               <select
-                value={stored ?? (keptStyle !== null ? KEPT_STYLE_VALUE : "")}
+                value={stored ?? ""}
                 aria-label={t`Layout of ${name}`}
                 // min-w-0 below sm: the row's text column is about 220 px wide at 320 px, narrower than the 15 rem the select keeps from sm up.
                 className="h-11 min-w-0 max-w-full flex-1 rounded-r2 border border-line-strong bg-sunken px-3 text-ink sm:min-w-60 sm:max-w-72"
                 onChange={(e) => onLayout(e.target.value as ContentType)}
               >
-                {stored === null && keptStyle === null && <option value="" disabled />}
-                {keptStyle !== null && (
-                  <option value={KEPT_STYLE_VALUE} disabled>
-                    {keptStyle}
-                  </option>
-                )}
+                {stored === null && <option value="" disabled />}
                 {options.map((c) => (
                   <option key={c} value={c}>
                     {contentLabel(c)}
@@ -261,6 +258,7 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
           </Button>
         </div>
       )}
+      {keptEdit && layoutOpen && <KeptLayoutPanel line={line} name={name} editor={keptEdit} panelId={panelId} />}
     </li>
   );
 }

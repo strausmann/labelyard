@@ -206,17 +206,4 @@ describe("InboxLineView", () => {
     await renderLine({ claimed: true });
     expect(screen.getByText("Printing on another device")).toBeVisible();
   });
-
-  it("shows the stored Kept style as the current entry of the layout select", async () => {
-    const line = inboxLine("1", { title: "Drill", source_app: "kept", item_ref: "K7D2QX", layout: { kind: "kept_style", style: "tower" } });
-    await renderLine({}, line);
-    const select = screen.getByRole("combobox", { name: "Layout of Drill" }) as HTMLSelectElement;
-    expect(select.selectedOptions[0]).toHaveTextContent("Tower");
-  });
-
-  it("names the Classic style as the rc.2 label", async () => {
-    const line = inboxLine("1", { title: "Box", source_app: "kept", item_ref: "K7D2QX", layout: { kind: "kept_style", style: "classic", classic: { content_type: "qr_two_lines" } } });
-    await renderLine({}, line);
-    expect((screen.getByRole("combobox", { name: "Layout of Box" }) as HTMLSelectElement).selectedOptions[0]).toHaveTextContent("Classic (rc.2)");
-  });
 });

@@ -22,7 +22,7 @@ export type PropertyRead = Schemas["PropertyRead"];
 export const printRulesKey = ["print-rules"] as const;
 
 /** `GET /api/v1/print-rules` answers the whole page: every integration with its vocabulary, default and rules. */
-export const usePrintRules = () => useQuery({ queryKey: printRulesKey, queryFn: () => apiFetch<PrintRules>("/api/v1/print-rules") });
+export const usePrintRules = (enabled = true) => useQuery({ queryKey: printRulesKey, queryFn: () => apiFetch<PrintRules>("/api/v1/print-rules"), enabled });
 
 const base = (integration: string) => `/api/v1/print-rules/${encodeURIComponent(integration)}`;
 

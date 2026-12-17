@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../../api/client";
+import { apiFetch, apiFetchWithHeaders } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
 import { PRESETS, useDebounced, type LayoutOptions, type Orientation, type Preset } from "../layout/ql";
 import { isSpoolLabel, KEPT_STYLES, LOOKUP_CONTENT_TYPES, type KeptStyle } from "./apps";
+import { readKeptAnswer, type KeptStyleLayout } from "./keptStyle";
 import { MAX_COPIES, submitBatch, type CartItem, type ContentType, type LookupApp } from "./cart";
 
 export type LookupResult = components["schemas"]["LookupResult"];
@@ -103,8 +104,11 @@ const secondaryOf = (item: LookupResult): string[] => {
 /**
  * The label as a PNG, drawn from what the lookup returned. The print itself looks the item
  * up again on the server, so the preview is a close picture, not a promise.
+ *
+ * A Kept label (`kept`: the style and direction a person chose, sent as `kept_layout`) also answers the variant the hub
+ * drew and what each direction does on the tape; they are read as they are (`variant`, `directions`).
  */
-export function usePreviewImage(item: LookupResult, contentType: ContentType, tapeMm: number, enabled = true, layout?: LayoutOptions) {
+export function usePreviewImage(item: LookupResult, contentType: ContentType, tapeMm: number, enabled = true, layout?: LayoutOptions, kept?: KeptStyleLayout) {
   // A run of clicks on the layout choice asks for one preview, not one per click.
   // The spool label is one fixed across image: no orientation or preset ever travels with it (#346).
   const wanted = JSON.stringify(isSpoolLabel(contentType) ? null : (layout ?? null));
@@ -113,15 +117,16 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
   const swatch = swatchOf(item);
   const ownLines = labelDefaultsOf(item) !== null;
   const query = useQuery({
-    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null), ownLines],
-    queryFn: () =>
-      apiFetch<Blob>("/api/v1/render/preview", {
+    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null), ownLines, JSON.stringify(kept ?? null)],
+    queryFn: async () => {
+      const { data: blob, headers } = await apiFetchWithHeaders<Blob>("/api/v1/render/preview", {
         method: "POST",
         as: "blob",
         json: {
           content_type: contentType,
           tape_mm: tapeMm,
           ...asked,
+          ...(kept ? { kept_layout: kept } : {}),
           // An item that brings its own label (Kept: name, brand and model, code) is drawn from the hub's lookup: the
           // name and id this page holds would put the id first, which is not the label a print draws.
           data: ownLines
@@ -136,7 +141,9 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
           // is only the public link and is null without a web address.
           item: { app: item.app, id: item.id },
         },
-      }).then(toDataUrl),
+      });
+      return { url: await toDataUrl(blob), ...readKeptAnswer(headers) };
+    },
     retry: false,
     staleTime: 60_000,
     // Not while the choice is still moving (the debounce has not caught up): that request would be a wrong one.
@@ -145,7 +152,9 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
     placeholderData: keepPreviousData,
   });
   return {
-    url: query.data ?? null,
+    url: query.data?.url ?? null,
+    variant: query.data?.variant ?? null,
+    directions: query.data?.directions ?? null,
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,

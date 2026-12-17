@@ -4,10 +4,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
-import { Button, Label, Radio, RadioGroup, Text } from "react-aria-components";
+import { Button, Label, Radio, RadioGroup } from "react-aria-components";
 import { apiFetchWithHeaders } from "../../../api/client";
-import type { components } from "../../../api/schema.gen";
 import { KEPT_STYLES, type KeptStyle } from "../../lookup/apps";
+import { KeptDirectionControl, readKeptAnswer, useKeptStyleDescriptions, useKeptStyleNames, type KeptDirection } from "../../lookup/keptStyle";
 import { MAX_COPIES } from "../../lookup/cart";
 import { PREVIEW_DEBOUNCE_MS, toDataUrl } from "../../lookup/api";
 import { LabelPreview } from "../../lookup/LabelPreview";
@@ -30,14 +30,7 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
 /** The settings of the Kept label per kind (style, direction, Classic's two values, copies): saved on the Label format tab. */
 export const KEPT_LABEL_KEYS: readonly string[] = KINDS.flatMap((kind) => FIELDS.map((field) => keyOf(kind, field)));
 
-type Direction = "auto" | "across" | "along";
-const DIRECTIONS: readonly Direction[] = ["auto", "across", "along"];
-
-/** The names of the six styles as the cards and the summary say them. */
-function useStyleNames(): Record<KeptStyle, string> {
-  const { t } = useLingui();
-  return { kept: t`Kept style`, name_first: t`Name first`, headline: t`Headline`, kind_bar: t`Kind bar`, tower: t`Tower`, classic: t`Classic` };
-}
+type Direction = KeptDirection;
 
 /** A drawing of what the style looks like: blocks, not the real label (the real one is the preview). */
 function StyleThumb({ style }: { style: KeptStyle }) {
@@ -114,24 +107,6 @@ function useSample(kind: Kind) {
   return samples[kind];
 }
 
-type Variant = components["schemas"]["KeptVariantRead"];
-type Directions = components["schemas"]["KeptDirectionsRead"];
-
-/** A JSON header of the preview answer, or `null` when it is missing or not what this build knows. */
-function jsonHeader<T>(headers: Headers, name: string, ok: (value: unknown) => value is T): T | null {
-  const raw = headers.get(name);
-  if (raw === null) return null;
-  try {
-    const value: unknown = JSON.parse(raw);
-    return ok(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
-const isVariant = (v: unknown): v is Variant => isObject(v) && typeof v.style === "string" && (v.direction === "across" || v.direction === "along");
-const isDirections = (v: unknown): v is Directions => isObject(v) && isObject(v.across) && isObject(v.along);
-
 /**
  * The label drawn by the hub's own preview route for the choice as it stands (saved or not): no item is looked up and
  * nothing is printed. The sample facts are invented; the style, the direction and the tape are the person's. The
@@ -145,11 +120,7 @@ function useStylePreview(body: Record<string, unknown> | null) {
     queryKey: ["kept-style-preview", settled],
     queryFn: async () => {
       const { data, headers } = await apiFetchWithHeaders<Blob>("/api/v1/render/preview", { method: "POST", as: "blob", json: JSON.parse(settled) });
-      return {
-        url: await toDataUrl(data),
-        variant: jsonHeader(headers, "X-Labelyard-Variant", isVariant),
-        directions: jsonHeader(headers, "X-Labelyard-Directions", isDirections),
-      };
+      return { url: await toDataUrl(data), ...readKeptAnswer(headers) };
     },
     retry: false,
     staleTime: 60_000,
@@ -164,27 +135,6 @@ function useStylePreview(body: Record<string, unknown> | null) {
     isError: query.isError,
     error: query.error,
     isRefreshing: query.isPlaceholderData,
-  };
-}
-
-/** What the hub's reason key for an unavailable direction says, in words. */
-function useReasonText(): (reason: string | null | undefined) => string {
-  const { t } = useLingui();
-  return (reason) => {
-    switch (reason) {
-      case "tower_is_stacked":
-        return t`Tower is always across`;
-      case "tape_too_narrow_for_across":
-        return t`The tape is too narrow for across`;
-      case "ql29_across_tower_only":
-        return t`On this roll only Tower runs across`;
-      case "tape_has_no_across_layout":
-        return t`This tape has no across layout`;
-      case "cell_too_small":
-        return t`The cell is too small`;
-      default:
-        return t`Not available on this tape`;
-    }
   };
 }
 
@@ -209,8 +159,8 @@ function useMediumOptions(): Option[] {
  */
 export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
   const { t } = useLingui();
-  const styleNames = useStyleNames();
-  const reasonText = useReasonText();
+  const styleNames = useKeptStyleNames();
+  const styleDescriptions = useKeptStyleDescriptions();
   const [kind, setKind] = useState<Kind>("container");
   const [mediumId, setMediumId] = useState<string | null>(null);
   const mediums = useMediumOptions();
@@ -245,19 +195,6 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
   if (!styleView) return null;
 
   const saved = KINDS.map((k) => `${kindNames[k]}: ${styleNames[(draft.view(keyOf(k, "style"))?.value as KeptStyle) ?? "kept"]}`).join(" · ");
-  const styleDescriptions: Record<KeptStyle, string> = {
-    kept: t`QR code left, the code in bold, the name and the place path, as Kept draws its own label.`,
-    name_first: t`The name leads, large. QR code, code and path sit below it or beside it.`,
-    headline: t`The name across the whole width, the QR code and the small lines under it.`,
-    kind_bar: t`A black bar with a symbol for the kind and the code, then QR code and name.`,
-    tower: t`Portrait: QR code on top, name, path and code centred below. Always across.`,
-    classic: t`The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code.`,
-  };
-  const directionNames: Record<Direction, [string, string]> = {
-    auto: [t`Automatic`, t`the medium decides`],
-    across: [t`Across`, t`QR code on top`],
-    along: [t`Along`, t`QR code on the left`],
-  };
   // What is drawn is the hub's answer; until it has one (or for a tape that keeps the plain label) the choice is named.
   const variant = preview.variant;
   const drawnStyle = variant ? styleNames[variant.style as KeptStyle] ?? variant.style : styleNames[style];
@@ -266,7 +203,6 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
   const size = variant?.width_mm != null && variant.height_mm != null ? t`${variant.width_mm} × ${variant.height_mm} mm` : null;
   const fellBack = variant?.fallback_from ? (styleNames[variant.fallback_from as KeptStyle] ?? variant.fallback_from) : null;
   const directions = preview.directions;
-  const directionOff = (d: Direction) => (d === "auto" || !directions ? null : directions[d].available ? null : (directions[d].reason ?? ""));
   const contentTypes: Option[] = [
     { id: "qr_three_lines", label: t`QR code with three lines` },
     { id: "qr_two_lines", label: t`QR code with two lines` },
@@ -350,29 +286,13 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
         </div>
       ) : null}
 
-      <RadioGroup value={direction} onChange={(v) => draft.set(keyOf(kind, "orientation"), v)} orientation="horizontal" className="flex flex-col gap-2">
-        <Label className="text-section font-bold">{t`Direction`}</Label>
-        <Text slot="description" className={HINT}>
-          {t`Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide.`}
-        </Text>
-        <div className="grid grid-cols-3 overflow-hidden rounded-r2 border border-line-strong bg-sunken">
-          {DIRECTIONS.map((d) => (
-            <Radio
-              key={d}
-              value={d}
-              isDisabled={directionOff(d) !== null}
-              aria-label={directionNames[d][0]}
-              aria-describedby={`kept-direction-${d}`}
-              className={`press group flex min-h-14 min-w-0 cursor-default flex-col justify-center px-3 py-2 text-left transition-colors duration-150 not-last:border-r not-last:border-line-strong data-[selected]:bg-accent-soft data-[selected]:shadow-[inset_0_0_0_2px_var(--color-accent)] ${FOCUS}`}
-            >
-              <span className="font-bold group-data-[disabled]:opacity-60">{directionNames[d][0]}</span>
-              <span id={`kept-direction-${d}`} className="text-small text-ink-2">
-                {directionOff(d) !== null ? reasonText(directionOff(d)) : directionNames[d][1]}
-              </span>
-            </Radio>
-          ))}
-        </div>
-      </RadioGroup>
+      <KeptDirectionControl
+        value={direction}
+        onChange={(d) => draft.set(keyOf(kind, "orientation"), d)}
+        directions={directions}
+        hint={t`Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide.`}
+        headingClass="text-section font-bold"
+      />
 
       <section aria-labelledby="kept-preview-heading" className="flex flex-col gap-3">
         <h4 id="kept-preview-heading" className="text-section font-bold">
