@@ -99,11 +99,15 @@ def line_height(face: ImageFont.FreeTypeFont) -> int:
 
 
 def text_line(
-    pen: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, face: ImageFont.FreeTypeFont
+    pen: ImageDraw.ImageDraw,
+    xy: tuple[int, int],
+    text: str,
+    face: ImageFont.FreeTypeFont,
+    fill: int = 0,
 ) -> None:
-    """Draw one line with its top-left corner at ``xy``. Every text of a Kept label goes
-    through here."""
-    pen.text(xy, text, font=face, fill=0, anchor="la")
+    """Draw one line with its top-left corner at ``xy``, black (``fill`` 0) or, on a solid bar,
+    white (255). Every text of a Kept label goes through here."""
+    pen.text(xy, text, font=face, fill=fill, anchor="la")
 
 
 def _fitting_prefix(text: str, face: ImageFont.FreeTypeFont, width: int, suffix: str = "") -> int:
@@ -180,13 +184,16 @@ def paint_block(pen: ImageDraw.ImageDraw, x: int, y: int, lines: list[TextLine])
         y += line_height(line.face)
 
 
-def third_text(facts: KeptFacts, face: ImageFont.FreeTypeFont, width: int) -> str:
-    """The third line of a Kept label: the path of a place or thing (cut at the front) or the
-    brand and model of a container, at most ``width`` wide; empty when there is nothing to show."""
+def third_text(
+    facts: KeptFacts, face: ImageFont.FreeTypeFont, width: int, *, last_steps: int | None = None
+) -> str:
+    """The third line of a Kept label: the path of a place or thing (cut at the front; only its
+    ``last_steps`` final steps when given) or the brand and model of a container, at most
+    ``width`` wide; empty when there is nothing to show."""
     if facts.kind == "container":
         return ellipsize(printable(facts.brand_model or "", face), face, width)
     steps = [printable(step, face) for step in facts.place_path[-12:]]
-    return fit_path(steps, lambda s: int(face.getlength(s)), width)
+    return fit_path(steps, lambda s: int(face.getlength(s)), width, last_steps=last_steps)
 
 
 def compose_text(

@@ -12,8 +12,8 @@ code below it, the code and the path last. Name first and Headline are drawn the
 
 The numbers are the mockup page's (``p5b-01``). The QR code never shrinks: an address that does not
 fit its version 3 box is refused before any text is laid out. Stacked tape is drawn upright, the
-band's width the printable dots and its length by content; the engine turns it into the band
-(plan Task 8).
+width the printable dots and its length by content; ``render_kept_label`` turns it into the
+band (``band``).
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from app.services.kept_label.tape import (
 )
 from app.services.ql_layout import (
     ALONG_MAX_LENGTH_PX,
+    KEPT_ACROSS_MAX_LENGTH_PX,
     QL29_PRINTABLE_PX,
     QL62_PRINTABLE_PX,
     QR_MODULES,
@@ -317,7 +318,7 @@ def render_headline_stacked(facts: KeptFacts, qr_payload: str) -> Image.Image:
     )
     box = (QR_MODULES + 2 * QUIET_MODULES) * STACKED_DOTS
     return _stacked(
-        facts, qr, STACKED_QL, QL62_PRINTABLE_PX, STACKED_QL.pad_x, box, ALONG_MAX_LENGTH_PX
+        facts, qr, STACKED_QL, QL62_PRINTABLE_PX, STACKED_QL.pad_x, box, KEPT_ACROSS_MAX_LENGTH_PX
     )
 
 

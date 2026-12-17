@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-import zxingcpp
 from app.integrations.kept.glyphs import PATH_SEPARATOR
 from app.integrations.kept.styles import Medium, resolve_variant
 from app.printer_backends.exceptions import QrPayloadTooLongError, UnsupportedTapeError
@@ -38,6 +37,7 @@ from tests.unit.services.kept_label.conftest import (
     decode,
     facts,
     ink_box,
+    qr_ink,
 )
 
 ENGINE = LayoutEngine()
@@ -56,6 +56,9 @@ def _draw(
     rendered = render_kept_label(
         facts(style=style, orientation=direction, **changes), ADDRESS, medium
     )
+    if medium.kind == "pt" and rendered.variant.arrangement == "stacked":
+        # a stacked tape label is the band (see test_band); read upright here
+        return rendered.image.transpose(Image.Transpose.ROTATE_270)
     return rendered.image
 
 
@@ -73,26 +76,7 @@ VARIANTS = [
 VARIANT_IDS = [f"{v[0]}-{v[1].kind}{v[1].width_mm}" for v in VARIANTS]
 
 
-def _qr_ink(image: Image.Image, dots: int) -> tuple[int, int, int, int]:
-    """The ink box of the QR symbol, found by decoding and cropped with its quiet zone (two
-    modules) so that any text near the code shows up as ink beyond the symbol."""
-    gray = image.convert("L")
-    framed = Image.new("L", (gray.width + 40, gray.height + 40), 255)
-    framed.paste(gray, (20, 20))
-    found = zxingcpp.read_barcodes(framed, formats=zxingcpp.barcode_formats_from_str("QRCode"))
-    assert len(found) == 1, "the QR code does not decode"
-    corners = found[0].position
-    xs = [corners.top_left.x, corners.bottom_right.x, corners.top_right.x, corners.bottom_left.x]
-    ys = [corners.top_left.y, corners.bottom_right.y, corners.top_right.y, corners.bottom_left.y]
-    cx, cy = (min(xs) + max(xs)) // 2 - 20, (min(ys) + max(ys)) // 2 - 20
-    half = 29 * dots // 2 + 2 * dots
-    area = (
-        max(cx - half, 0),
-        max(cy - half, 0),
-        min(cx + half, image.width),
-        min(cy + half, image.height),
-    )
-    return ink_box(image, area)
+_qr_ink = qr_ink
 
 
 def _ink_rows(image: Image.Image, left: int, right: int) -> list[tuple[int, int]]:

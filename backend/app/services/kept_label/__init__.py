@@ -32,7 +32,9 @@ from app.printer_backends.exceptions import ContentTypeDataMismatchError, Unsupp
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation
-from app.services.kept_label import name_first, ql
+from app.schemas.tape_geometry import TAPE_GEOMETRY
+from app.services.kept_label import name_first, ql, stacked
+from app.services.kept_label.band import to_pt_band
 from app.services.kept_label.plain import plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
 from app.services.ql_layout import ACROSS_TAPES_MM
@@ -48,6 +50,14 @@ _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "headline": name_first.render_headline,
     "headline_stacked": name_first.render_headline_stacked,
     "name_first_ql29": name_first.render_name_first_ql29,
+    "kept_stacked": stacked.render_kept_stacked,
+}
+
+#: The stacked tape forms, drawn upright (the printable dots wide) and turned into the band here:
+#: the tape backend takes only a band whose height equals the head's pins (``band``).
+_UPRIGHT_TAPE: Final[dict[str, Callable[[KeptFacts, str, int], Image.Image]]] = {
+    "kept_stacked_tape": stacked.render_kept_stacked_tape,
+    "name_first_stacked_tape": name_first.render_name_first_stacked_tape,
 }
 
 
@@ -101,6 +111,13 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
         return RenderedKept(
             render_tape(facts, qr_payload or "", variant, medium.width_mm or 0), variant
         )
+    upright = _UPRIGHT_TAPE.get(variant.id) if medium.kind == "pt" else None
+    if upright is not None:
+        tape_mm = medium.width_mm or 0
+        if tape_mm not in stacked.TAPE_DOTS:
+            raise UnsupportedTapeError(tape_mm=tape_mm, layout=variant.id)
+        stacked_tape = upright(facts, qr_payload or "", tape_mm)
+        return RenderedKept(to_pt_band(stacked_tape, TAPE_GEOMETRY[tape_mm].printable_px), variant)
     if medium.kind == "pt" and variant.id in name_first.TAPE_VARIANTS:
         return RenderedKept(
             name_first.render_name_first_tape(

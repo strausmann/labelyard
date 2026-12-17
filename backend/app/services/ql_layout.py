@@ -99,6 +99,10 @@ ALONG_MAX_LENGTH_MM: Final = 200
 ALONG_MAX_LENGTH_PX: Final = round(ALONG_MAX_LENGTH_MM * DOTS_PER_MM)
 """An along label grows with its longest line up to 200 mm; longer lines get an ellipsis.
 The image is never allocated beyond this length (696 x 2362 px)."""
+KEPT_ACROSS_MAX_LENGTH_PX: Final = ALONG_MAX_LENGTH_PX
+"""A stacked (across) Kept label grows with its content up to 200 mm, not up to
+``ACROSS_MAX_LENGTH_PX``: the Kept renderer applies this itself (the QR code is never shrunk to
+fit); ``render_across`` keeps the 50 mm cap for every other content type (1.9.0 P5b, #551)."""
 
 # Work bounds. Label data from an integration lookup is not capped by the request schema,
 # so the renderer bounds the measuring work itself (#258 security review).
