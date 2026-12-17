@@ -48,7 +48,7 @@ async def _preview(hub: Hub, tape_mm: int, kept: dict[str, Any] | None, **extra:
         return await client.post("/api/v1/render/preview", json=body, headers=h(keys.read))
 
 
-def _answer(r) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+def _answer(r: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     return json.loads(r.headers["x-labelyard-variant"]), json.loads(
         r.headers["x-labelyard-directions"]
     )
