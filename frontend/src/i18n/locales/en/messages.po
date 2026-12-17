@@ -4624,10 +4624,6 @@ msgstr "Kept › Location settings › Label webhook › Set up a webhook."
 msgid "Kept deliveries are refused until you set a new secret. The webhook is switched off with it, and the previous secret, if there is one, stops working too."
 msgstr "Kept deliveries are refused until you set a new secret. The webhook is switched off with it, and the previous secret, if there is one, stops working too."
 
-#: src/features/inbox/InboxLine.tsx
-msgid "Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label."
-msgstr "Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label."
-
 #: src/features/calibration/RestoreDialog.tsx
 msgid "Kept in the history with who restored it."
 msgstr "Kept in the history with who restored it."
@@ -11799,6 +11795,10 @@ msgstr "This label was not handled. Open the call log for details."
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."
 msgstr "This layout is not available on sheet type {typeName}."
+
+#: src/features/inbox/InboxLine.tsx
+msgid "This line holds no Kept data, so it has no Kept style. It prints its generic label."
+msgstr "This line holds no Kept data, so it has no Kept style. It prints its generic label."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "This line is no longer in the print inbox."

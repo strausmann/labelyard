@@ -4862,6 +4862,7 @@ export interface components {
             expires_in_days: number;
             /**
              * Has Kept Facts
+             * @description Whether a Kept line has, or will get at print time, the facts a style and a direction apply to: the stored snapshot carries them, or the line is refreshable (the print looks the item up again and builds them, so a line parked before styles existed or while its short ID was pending qualifies). False for a stored-only Kept line without stored facts, and for every other integration.
              * @default false
              */
             has_kept_facts: boolean;

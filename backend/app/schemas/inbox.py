@@ -242,9 +242,16 @@ class InboxItemRead(BaseModel):
     image: InboxImageRead | None
     snapshot_at: datetime
     snapshot_complete: bool
-    has_kept_facts: bool = False
-    """Whether a Kept line carries the facts a style and a direction apply to. A thing parked while
-    its short ID was pending has none: it prints its generic label and offers no style."""
+    has_kept_facts: bool = Field(
+        default=False,
+        description=(
+            "Whether a Kept line has, or will get at print time, the facts a style and a direction "
+            "apply to: the stored snapshot carries them, or the line is refreshable (the print "
+            "looks the item up again and builds them, so a line parked before styles existed or "
+            "while its short ID was pending qualifies). False for a stored-only Kept line "
+            "without stored facts, and for every other integration."
+        ),
+    )
     refreshable: bool
     version: int
     origin: str
@@ -332,9 +339,8 @@ def item_read(
         image=image,
         snapshot_at=item.snapshot_at,
         snapshot_complete=item.snapshot_complete,
-        has_kept_facts=(
-            item.source_app == "kept" and snapshot is not None and snapshot.get("kept") is not None
-        ),
+        has_kept_facts=item.source_app == "kept"
+        and ((snapshot is not None and snapshot.get("kept") is not None) or item.refreshable),
         refreshable=item.refreshable,
         version=item.version,
         origin=item.origin,

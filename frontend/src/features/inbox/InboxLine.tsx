@@ -125,7 +125,7 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const stored = line.layout?.kind === "content_type" ? String(line.layout.content_type) : null;
   const options = layouts !== null && !readOnly && !isImage ? layouts : null;
   const keptEdit = keptEditor !== null && !readOnly && !isImage && line.has_kept_facts ? keptEditor : null;
-  // A Kept line parked while its short ID was pending has no facts: no style to choose, it prints its generic label.
+  // A stored-only Kept line without stored facts has none and cannot get any: no style to choose, it prints its generic label.
   const keptWithoutFacts = keptEditor !== null && !readOnly && !isImage && line.source_app === "kept" && !line.has_kept_facts;
   const base = selected ? "bg-info-soft" : isImage ? "bg-sunken" : "bg-surface";
   const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" || refreshed === "ambiguous" || refreshed === "too_broad" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
@@ -222,7 +222,7 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               {flag}
             </span>
           )}
-          {keptWithoutFacts && <span className="text-small text-ink-2">{t`Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label.`}</span>}
+          {keptWithoutFacts && <span className="text-small text-ink-2">{t`This line holds no Kept data, so it has no Kept style. It prints its generic label.`}</span>}
           {keptEdit && <KeptLayoutChip line={line} name={name} open={layoutOpen} onToggle={() => setLayoutOpen((v) => !v)} panelId={panelId} />}
           {options && (
             <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small" data-no-toggle>

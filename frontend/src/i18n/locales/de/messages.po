@@ -4624,10 +4624,6 @@ msgstr "Kept › Standort-Einstellungen › Etikett-Webhook › Webhook einricht
 msgid "Kept deliveries are refused until you set a new secret. The webhook is switched off with it, and the previous secret, if there is one, stops working too."
 msgstr "Lieferungen von Kept werden abgewiesen, bis du ein neues Geheimnis festlegst. Der Webhook wird damit ausgeschaltet, und ein vorheriges Geheimnis funktioniert ebenfalls nicht mehr."
 
-#: src/features/inbox/InboxLine.tsx
-msgid "Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label."
-msgstr "Kept hat diesem Ding noch keine Kurz-ID gegeben, deshalb hat es keinen Kept-Stil. Es druckt sein allgemeines Etikett."
-
 #: src/features/calibration/RestoreDialog.tsx
 msgid "Kept in the history with who restored it."
 msgstr "Bleibt im Verlauf, zusammen mit dem, der wiederhergestellt hat."
@@ -11799,6 +11795,10 @@ msgstr "Dieses Etikett wurde nicht verarbeitet. Details stehen im Aufrufprotokol
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."
 msgstr "Dieses Layout gibt es für den Bogentyp {typeName} nicht."
+
+#: src/features/inbox/InboxLine.tsx
+msgid "This line holds no Kept data, so it has no Kept style. It prints its generic label."
+msgstr "Diese Zeile enthält keine Kept-Daten, deshalb hat sie keinen Kept-Stil. Sie druckt ihr allgemeines Etikett."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "This line is no longer in the print inbox."

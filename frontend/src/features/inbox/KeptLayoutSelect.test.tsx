@@ -35,6 +35,7 @@ const answer = (v: object | null, d: object | null) => () => {
 };
 
 const keptLine = (layout: Record<string, unknown> | null, id = "1") => inboxLine(id, { title: "Drill", source_app: "kept", item_ref: "K7D2QX", layout });
+const NOTE = "This line holds no Kept data, so it has no Kept style. It prints its generic label.";
 const tower = { kind: "kept_style", style: "tower", orientation: "auto" };
 
 interface Options {
@@ -121,16 +122,26 @@ describe("the select of a Kept line (mockup P5b-4)", () => {
     expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
   });
 
-  it("a Kept line parked without facts (its short ID was pending) shows a note and no style editor", async () => {
-    await renderKept({ line: inboxLine("3", { title: "Fresh Thing", source_app: "kept", item_ref: "thing-id", layout: { kind: "content_type", content_type: "qr_three_lines" }, has_kept_facts: false }) });
-    expect(screen.getByText("Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label.")).toBeVisible();
+  it("a stored-only Kept line without stored facts shows a note and no style editor", async () => {
+    await renderKept({ line: inboxLine("3", { title: "Fresh Thing", source_app: "kept", item_ref: "thing-id", refreshable: false, layout: { kind: "content_type", content_type: "qr_three_lines" }, has_kept_facts: false }) });
+    expect(screen.getByText(NOTE)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
     expect(screen.queryByRole("group", { name: /^Label layout for/ })).toBeNull();
   });
 
+  it("a Kept line parked before styles existed (an rc.2 snapshot without Kept data, refreshable) keeps its editor and prints the chosen style", async () => {
+    const rc2 = inboxLine("4", { title: "Drill", source_app: "kept", item_ref: "K7D2QX", refreshable: true, snapshot: { title: "Drill", primary_id: "Cordless drill" }, layout: { kind: "content_type", content_type: "qr_three_lines" }, has_kept_facts: true });
+    const { onChange } = await renderKept({ line: rc2 });
+    expect(screen.queryByText(NOTE)).toBeNull();
+    const panel = await openEditor();
+    await userEvent.click(within(panel).getByRole("button", { name: /Style/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Headline/ }));
+    expect(onChange).toHaveBeenCalledWith({ kind: "kept_style", style: "headline", orientation: "auto" });
+  });
+
   it("a Kept line with facts shows no such note (counter-test)", async () => {
     await renderKept();
-    expect(screen.queryByText(/has no Kept style/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
     expect(screen.getByRole("button", { name: /^Label layout of Drill:/ })).toBeVisible();
   });
 

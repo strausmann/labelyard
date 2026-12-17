@@ -175,7 +175,9 @@ def test_every_kind_round_trips_through_json(kind: str) -> None:
 # -- the inbox read says whether a Kept line has facts (the style editor needs them) --------
 
 
-def _line(snapshot: dict[str, Any] | None, source_app: str = "kept") -> Any:
+def _line(
+    snapshot: dict[str, Any] | None, source_app: str = "kept", refreshable: bool = True
+) -> Any:
     from datetime import UTC, datetime, timedelta
 
     from app.models.inbox import InboxItem
@@ -191,7 +193,7 @@ def _line(snapshot: dict[str, Any] | None, source_app: str = "kept") -> Any:
         snapshot=snapshot,
         snapshot_at=now,
         snapshot_complete=True,
-        refreshable=True,
+        refreshable=refreshable,
         version=1,
         origin="ui",
         origin_detail=None,
@@ -202,15 +204,26 @@ def _line(snapshot: dict[str, Any] | None, source_app: str = "kept") -> Any:
     )
 
 
-def test_the_inbox_read_says_whether_a_kept_line_has_facts() -> None:
+def test_the_inbox_read_says_whether_a_kept_line_has_or_can_get_facts() -> None:
     from app.schemas.inbox import item_read
 
     with_facts = to_snapshot(LabelData(source_app="kept", **RAW.model_dump()))
     pending = to_snapshot(
         LabelData(source_app="kept", **RAW.model_copy(update={"kept": None}).model_dump())
     )
+    # An rc.2 line: the snapshot has no ``kept`` key at all.
+    rc2 = {k: v for k, v in dict(with_facts).items() if k != "kept"}
+    assert "kept" not in rc2
     assert item_read(_line(dict(with_facts))).has_kept_facts is True
-    assert item_read(_line(dict(pending))).has_kept_facts is False
-    # A line with no snapshot, and a line of another integration, have none either.
-    assert item_read(_line(None)).has_kept_facts is False
+    # Refreshable: the print looks the item up again and gets facts.
+    assert item_read(_line(dict(pending))).has_kept_facts is True
+    assert item_read(_line(rc2)).has_kept_facts is True
+    assert item_read(_line(None)).has_kept_facts is True
+    # Stored only and without stored facts: it really has none.
+    assert item_read(_line(dict(pending), refreshable=False)).has_kept_facts is False
+    assert item_read(_line(rc2, refreshable=False)).has_kept_facts is False
+    assert item_read(_line(None, refreshable=False)).has_kept_facts is False
+    # Stored facts alone are enough (counter-test).
+    assert item_read(_line(dict(with_facts), refreshable=False)).has_kept_facts is True
+    # Another integration never has Kept facts.
     assert item_read(_line(dict(with_facts), source_app="grocy")).has_kept_facts is False
