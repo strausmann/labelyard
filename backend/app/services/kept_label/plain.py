@@ -78,9 +78,11 @@ def _drawable(lines: tuple[str, str, str], tape_mm: int) -> tuple[str, str, str]
     Classic label never prints an empty missing-glyph box (controller ruling 2026-12-17).
 
     Each line is checked against the exact face the generic render uses for it on this medium
-    (:func:`_faces`), so text rc.2 printed legibly (Cyrillic, Greek, Vietnamese in Atkinson;
-    arrows and check marks in DejaVu) stays as it was. The lines collapse upward when one is
-    empty, so the face follows the position among the lines that exist."""
+    (:func:`_faces`), so text rc.2 printed legibly stays as it was. Coverage differs per face:
+    Atkinson is Latin only; Plex Mono Bold adds Cyrillic and Vietnamese (no Greek, no Arabic);
+    DejaVu Sans covers Greek, Cyrillic, Vietnamese, Arabic and arrows and check marks. The lines
+    collapse upward when one is empty, so the face follows the position among the lines that
+    exist."""
     faces = _faces(tape_mm)
     if faces is None:
         return lines
