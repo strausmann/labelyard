@@ -68,10 +68,11 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(group).toBeVisible();
     // The e2e hub gets its Kept address, token and web address from the environment: the fields are locked.
     await expect(group.getByRole("textbox", { name: "Public web address" })).toHaveValue("https://kept.example.invalid");
-    // Kept has two tabs since 1.9.0 P5a: the connection and the label webhook.
+    // Kept has three tabs since 1.9.0 P5b: the connection, the label format (style and direction per kind) and the label webhook.
     const tabs = page.getByRole("navigation", { name: "Integration tabs" });
-    await expect(tabs.getByRole("link")).toHaveCount(2);
+    await expect(tabs.getByRole("link")).toHaveCount(3);
     await expect(tabs.getByRole("link", { name: "Connection" })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Label format" })).toBeVisible();
     await expect(tabs.getByRole("link", { name: "Label webhook" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Kept", exact: true })).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Kept \//, includeHidden: true })).toHaveCount(0);
@@ -147,7 +148,7 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(page.getByRole("heading", { level: 1, name: BOX_NAME })).toBeVisible();
   });
 
-  test("a box added from the list gets the hub's defaults of its kind: two copies, the three-line layout", async ({ signedInPage: page }) => {
+  test("a box added from the list gets the hub's defaults of its kind: two copies, the Kept style in automatic direction", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await clearInbox(page.request);
     try {
@@ -156,10 +157,11 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
       await page.getByRole("checkbox", { name: /Select Cordless Drill/ }).check();
       await page.getByRole("button", { name: /Add 2 to the print inbox/ }).click();
       await expect(page.getByText("Added 2 to the print inbox.")).toBeVisible();
-      const inbox = (await (await page.request.get("/api/v1/inbox")).json()) as { items: { item_ref: string; copies: number; layout: { content_type: string } }[] };
+      // A fresh hub defaults to the Kept style, direction automatic (P5b M11; an upgraded install is migrated to Classic).
+      const inbox = (await (await page.request.get("/api/v1/inbox")).json()) as { items: { item_ref: string; copies: number; layout: { kind: string; style: string; orientation: string } }[] };
       const byRef = Object.fromEntries(inbox.items.map((l) => [l.item_ref, l]));
       expect(byRef[BOX]?.copies).toBe(2);
-      expect(byRef[BOX]?.layout.content_type).toBe("qr_three_lines");
+      expect(byRef[BOX]?.layout).toEqual({ kind: "kept_style", style: "kept", orientation: "auto" });
       expect(inbox.items.filter((l) => l.copies === 1)).toHaveLength(1); // the drill: one copy
     } finally {
       await clearInbox(page.request);
