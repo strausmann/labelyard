@@ -323,3 +323,12 @@ def test_the_lines_and_module_sizes_of_the_stacked_bar_and_tower_forms_are_pinne
         v = resolve_variant(style, direction, "thing", medium)
         assert (v.id, v.lines, v.qr, v.module_dots) == (variant_id, 3, "address", dots)
         assert v.arrangement == ("side_by_side" if v.id == "kind_bar" else "stacked")
+
+
+def test_a_12_mm_width_is_p_touch_tape_even_though_the_ql_has_a_12_mm_roll() -> None:
+    """The tape width carries no printer family, so the QL 12 mm DK roll draws the P-touch 12 mm
+    forms, as every generic layout does (#381); spec section 3 and the learnings say so."""
+    from app.integrations.kept.styles import QL_ROLL_WIDTHS, medium_for_tape
+
+    assert 12 not in QL_ROLL_WIDTHS
+    assert medium_for_tape(12).kind == "pt"

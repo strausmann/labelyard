@@ -48,7 +48,7 @@ P5b makes the label **follow the medium**. An admin chooses a **style** per kind
 **Non-goals**
 
 - A style or variant editor, user-defined layouts, colours, logos. The layout catalogue is P6.
-- QL 12 mm DK roll and QL die-cut sizes (the medium itself is an open check, [#381](https://github.com/strausmann/labelyard/issues/381)); they keep the P4 label.
+- QL die-cut sizes (they keep the P4 label). The QL 12 mm DK roll is not told apart from P-touch 12 mm tape: the tape width does not carry the printer family, so it draws the P-touch 12 mm forms, as every generic layout does until the medium itself is checked ([#381](https://github.com/strausmann/labelyard/issues/381)); a test pins this.
 - Person fields (D72), a layout per printer, rolls other than QL 62 and QL 29 (they print the P4 label), die-cut labels.
 - Changing what any other integration prints.
 
@@ -103,7 +103,7 @@ There is **no size choice**: the size follows the medium (M4, M9). The mockup's 
 | **PT tape 12 and below across** | not possible: the code `K7D-2QX` at 2.5 mm needs about 74 dots, 12 mm tape has 70, and 9, 6 and 3.5 mm have 50, 32 and 24 | | | |
 | **Sheet cell, turned or portrait** | by the canvas of the turned cell, section 5.4 | | | `tower_cell` (portrait cells from 60 × 80) |
 
-**Not possible, as the mockup page marks it:** full-address QR on 6 mm and 3.5 mm tape (fewer than one dot per module) and on 9 mm (1 dot/module; the short code replaces it, M3); three lines on 9 mm tape and below (2 mm text); name and QR on a cell smaller than 38 × 21 mm (QR and code only); the QL 12 mm roll. Every other roll width (QL 38, 50, 54, 102) keeps the P4 label (plain).
+**Not possible, as the mockup page marks it:** full-address QR on 6 mm and 3.5 mm tape (fewer than one dot per module) and on 9 mm (1 dot/module; the short code replaces it, M3); three lines on 9 mm tape and below (2 mm text); name and QR on a cell smaller than 38 × 21 mm (QR and code only). Every other roll width (QL 38, 50, 54, 102) keeps the P4 label (plain).
 
 **Classic (M11, the rc.2 label)**
 
