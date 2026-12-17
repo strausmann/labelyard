@@ -7,6 +7,10 @@
 
 import { DESIGN, LABEL_CSS, prepare, labelHtml, stackedHtml } from "./p5blib.mjs";
 import { qrSvg } from "./p5blib.mjs";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const RENDERS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "renders.json"), "utf8"));
 
 // ---------- the six styles, in the order every list shows them (Classic last) ----------
 export const STYLES = [
@@ -41,6 +45,7 @@ export const MED = {
   pt24: { printer: "Tape printer 1 (P-touch, 24 mm tape)", short: "24 mm tape", name: "24 mm tape", kind: "tape" },
   pt12: { printer: "Tape printer 1 (P-touch, 12 mm tape)", short: "12 mm tape", name: "12 mm tape", kind: "tape" },
   pt9: { printer: "Tape printer 1 (P-touch, 9 mm tape)", short: "9 mm tape", name: "9 mm tape", kind: "tape" },
+  cellp: { printer: "Office page printer · sheet 3 × 3 (63.5 × 88.9 mm cells)", short: "this sheet cell", name: "63.5 × 88.9 mm sheet cell", kind: "sheet" },
   cell: { printer: "Office page printer · sheet L4736 (24 cells)", short: "this sheet cell", name: "70 × 36 mm sheet cell", kind: "sheet" },
 };
 
@@ -51,21 +56,6 @@ const txt = (s, { em, b = false, mono = false, lines = 1, al = "" } = {}) => `<d
 const at = (x, y, w, h, html, extra = "", cls = "") => `<div class="a ${cls}" style="left:${S(x)};top:${S(y)};${w != null ? `width:${S(w)};` : ""}${h != null ? `height:${S(h)};` : ""}${extra}">${html}</div>`;
 const col = (x, y, w, h, items, { just = "center", al = "left", gap = 0.5 } = {}) => at(x, y, w, h, items.join(""), `justify-content:${just};text-align:${al};gap:${S(gap)}`, "col");
 
-// What the 1.8 label (rc.2) draws: line 1 the name, line 2 the place ("In <place>") or brand and model, line 3 "Kept <code>".
-export const CDATA = {
-  thing: { word: "Thing", name: "Akkuschrauber 18 V", meta: "In Regal 2", code: "K7D2QX" },
-  container: { word: "Container", name: "Kiste Weihnachtsdeko", meta: "IKEA SAMLA 22 l", code: "B4N9TW" },
-  place: { word: "Place", name: "Regal 2", meta: "Keller", code: "R2H6VC" },
-};
-DESIGN.classic = (k, o) => {
-  const d = o.d[k], L = o.lines ?? 3, x = o.m + o.qr.mm + o.gap, y = (o.h - o.qr.mm) / 2;
-  const items = [];
-  if (L >= 1) items.push(txt(d.name, { em: o.f2, b: true }));
-  if (L >= 2) items.push(txt(d.meta, { em: o.f3 }));
-  if (L >= 3) items.push(txt(`Kept ${grouped(d.code)}`, { em: o.f1 }));
-  const q = `<div class="a" style="left:${S(o.m)};top:${S(y)};width:${S(o.qr.mm)};height:${S(o.qr.mm)}">${qrSvg("kept:" + d.code, o.qr.n, o.qr.q)}</div>`;
-  return q + (items.length ? col(x, o.m2 ?? o.m, o.w - x - o.m, o.h - 2 * (o.m2 ?? o.m), items, { gap: 0.4 }) : "");
-};
 
 const QLP = 58.93, QLX = 1.53;
 const mk = (medium, dpi, c) => { const o = { sep: "-", ...c.o }; return prepare({ medium, dpi, ...c, o }); };
@@ -106,16 +96,6 @@ const P = {
   kept_cell: () => sheet(70, 36, { design: "kept", qrTarget: 24, qrQ: 3, em: [6, 4.6, 3], o: { m: 3, gap: 3, f1: 6, f2: 4.6, f3: 3, nl: 2, tg: 0.7 } }),
   headline_cell: () => sheet(70, 36, { design: "headline", qrTarget: 14, qrQ: 3, em: [6, 3.8, 2.8], o: { m: 3, gap: 2, f1: 3.8, f2: 6, f3: 2.8, nl: 2 } }),
   kind_bar_cell: () => sheet(70, 36, { design: "band", qrTarget: 22, qrQ: 3, em: [4.6, 5, 3], o: { m: 3, m2: 2.5, gap: 3, f1: 4.6, f2: 5, f3: 3, nl: 2, bh: 7 } }),
-  // Classic, the rc.2 label. Presets and content types change the proportions; the numbers are indicative (see the page notes).
-  classic: (type = "qr_three_lines", preset = "compact") => {
-    const lines = { qr_three_lines: 3, qr_two_lines: 2, qr_one_line: 1, qr_only: 0 }[type];
-    const g = { compact: { h: 17, q: 13, f2: 4.2, f3: 2.9, f1: 2.1 }, small_qr: { h: 17, q: 10, f2: 4.6, f3: 3.2, f1: 2.4 }, standard: { h: 24, q: 20, f2: 5.6, f3: 3.8, f1: 2.8 } }[preset];
-    return withData(ql({ design: "classic", full: { w: 62, h: g.h }, print: { x: QLX, y: 0, w: QLP, h: g.h }, qrTarget: g.q, qrQ: 2, em: [g.f1, g.f2, g.f3], o: { m: 1.8, gap: 2, f1: g.f1, f2: g.f2, f3: g.f3, lines } }), CDATA);
-  },
-  classic_large: () => withData(ql({ design: "classic", full: { w: 90, h: 62 }, print: { x: 0, y: QLX, w: 90, h: QLP }, qrTarget: 40, qrQ: 2, em: [3.8, 6.4, 4.6], o: { m: 3, gap: 3.5, f1: 3.8, f2: 6.4, f3: 4.6, lines: 3 } }), CDATA),
-  classic_tape24: () => withData(pt(24, 18.06, 72, { design: "classic", qrTarget: 17.9, qrQ: 1, em: [3, 4, 3], o: { m: 1.5, m2: 0.6, gap: 2, f1: 3, f2: 4, f3: 3, lines: 3 } }), CDATA),
-  classic_tape12: () => withData(pt(12, 9.88, 58, { design: "classic", qrTarget: 9.8, qrQ: 1, em: [2.5, 3.1, 2.5], o: { m: 0.6, m2: 0.3, gap: 1.6, f1: 2.5, f2: 3.1, f3: 2.5, lines: 2 } }), CDATA),
-  classic_cell: () => withData(sheet(70, 36, { design: "classic", qrTarget: 24, qrQ: 3, em: [3.4, 5.4, 3.8], o: { m: 3, gap: 3, f1: 3.4, f2: 5.4, f3: 3.8, lines: 3 } }), CDATA),
 };
 const draw1 = (id, ...args) => (k) => { const c = P[id](...args); return labelHtml(c, k); };
 const drawS = (sp, med) => (k) => stackedHtml(stk(sp, med), k);
@@ -142,12 +122,19 @@ const V = {
   kept_cell: { title: "Kept style", size: "70 × 36 mm cell", box: [70, 36], make: draw1("kept_cell") },
   headline_cell: { title: "Headline", size: "70 × 36 mm cell", box: [70, 36], make: draw1("headline_cell") },
   kind_bar_cell: { title: "Kind bar", size: "70 × 36 mm cell", box: [70, 36], make: draw1("kind_bar_cell") },
-  classic_cell: { title: "Classic", size: "70 × 36 mm cell", box: [70, 36], make: draw1("classic_cell") },
-  classic_large: { title: "Classic, along", size: "90 × 62 mm, the length follows the content", box: [90, 62], make: draw1("classic_large") },
-  classic_tape24: { title: "Classic", size: "72 × 24 mm tape", box: [72, 24], make: draw1("classic_tape24") },
-  classic_tape12: { title: "Classic, two lines", size: "58 × 12 mm tape", box: [58, 12], make: draw1("classic_tape12") },
 };
-const classicV = (type, preset) => { const h = { compact: 17, small_qr: 17, standard: 24 }[preset]; return { title: `Classic, ${presetLabel(preset).toLowerCase()}`, size: `62 × ${h} mm`, box: [62, h], make: (k) => labelHtml(P.classic(type, preset), k) }; };
+// Classic is never drawn by the mockup: these are real renders from the hub (src/render_hub.py, LayoutEngine.render / render_kept_cell).
+const KINDKEY = { thing: "thing", container: "container", place: "place" };
+const PX = (key) => { const b = Buffer.from(RENDERS[key].split(",")[1], "base64"); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+export const hubV = (title, size, dpi, keyOf) => ({ title, size, box: null, hub: { dpi, keyOf }, make: (k) => { const key = keyOf(k), [w, h] = PX(key), f = 25.4 / dpi; return `<img class="hub" src="${RENDERS[key]}" alt="" style="width:calc(var(--u) * ${(w * f).toFixed(3)});height:calc(var(--u) * ${(h * f).toFixed(3)})">`; }, boxOf: (k) => { const [w, h] = PX(keyOf(k)); return [(w * 25.4) / dpi, (h * 25.4) / dpi]; } });
+const mm = (px, dpi) => Math.round(((px * 25.4) / dpi) * 10) / 10;
+const classicV = (med, dir, type, preset) => {
+  const t = type, p = preset;
+  if (med === "ql62") { const d = dir === "along" ? "along" : "across"; const [w, h] = PX(`classic-62-${d}-thing-${t}-${p}`); return hubV(`Classic, ${presetLabel(p)}`, `${mm(w, 300)} × ${mm(h, 300)} mm`, 300, (k) => `classic-62-${d}-${k}-${t}-${p}`); }
+  if (med === "pt24") { const [w, h] = PX(`classic-24-along-thing-${t}-compact`); return hubV("Classic", `${mm(w, 180)} × ${mm(h, 180)} mm on 24 mm tape`, 180, (k) => `classic-24-along-${k}-${t}-compact`); }
+  if (med === "pt12") { const [w, h] = PX(`classic-12-along-thing-${t}-compact`); return hubV("Classic", `${mm(w, 180)} × ${mm(h, 180)} mm on 12 mm tape`, 180, (k) => `classic-12-along-${k}-${t}-compact`); }
+  const [w, h] = PX("cell-a4_24-classic-thing"); return hubV("Classic", "70 × 36 mm cell", 300, (k) => `cell-a4_24-classic-${k}`);
+};
 
 // ---------- what a style resolves to on a medium (spec 5.2, 5.3, 5.5) ----------
 // dir: auto | across | along. Returns the variant, the style it was drawn for (fallbackFrom), and why the direction changed.
@@ -170,7 +157,7 @@ export function resolve(style, dir, med, { type = "qr_three_lines", preset = "co
   const fb = (to) => { id = to; from = styleName(style); };
   switch (med) {
     case "ql62":
-      if (style === "classic") id = d === "along" ? "classic_large" : "classic";
+      if (style === "classic") id = "classic";
       else if (style === "kept") id = d === "along" ? "kept_large" : d === "across" ? "kept_stacked" : "kept_compact";
       else if (S_ === "name_first") { if (d === "along") fb("kept_large"); else id = d === "across" ? "headline_stacked" : "headline"; }
       else if (style === "kind_bar") { if (d === "along") fb("kept_large"); else id = d === "across" ? "kind_bar_stacked" : "kind_bar"; }
@@ -183,7 +170,7 @@ export function resolve(style, dir, med, { type = "qr_three_lines", preset = "co
       else fb("kept_ql29");
       break;
     case "pt24":
-      if (style === "classic") id = "classic_tape24";
+      if (style === "classic") id = "classic";
       else if (style === "kept") id = d === "across" ? "kept_stacked_tape24" : "kept_tape24";
       else if (S_ === "name_first") id = "name_first_tape24";
       else if (style === "tower") id = "tower_tape24";
@@ -191,7 +178,7 @@ export function resolve(style, dir, med, { type = "qr_three_lines", preset = "co
       break;
     case "pt12":
       if (style === "kept") id = "kept_tape12";
-      else if (style === "classic") id = "classic_tape12";
+      else if (style === "classic") id = "classic";
       else if (S_ === "name_first") id = "name_first_tape12";
       else fb("kept_tape12");
       break;
@@ -204,16 +191,16 @@ export function resolve(style, dir, med, { type = "qr_three_lines", preset = "co
       if (style === "kept") id = "kept_cell";
       else if (S_ === "name_first") id = "headline_cell";
       else if (style === "kind_bar") id = "kind_bar_cell";
-      else if (style === "classic") id = "classic_cell";
+      else if (style === "classic") id = "classic";
       else fb("kept_cell");
   }
-  const v = id === "classic" ? classicV(type, preset) : V[id];
+  const v = id === "classic" ? classicV(med, direction, type, preset) : V[id];
   return { id, ...v, fallbackFrom: from, dirNote, direction: direction === "auto" ? (style === "tower" ? "across" : "auto") : direction, avail: av, med };
 }
 export const fallbackText = (r, style) => (r.fallbackFrom ? `${styleName(style)} is not available on ${MED[r.med].name}. Drawn as ${r.title}.` : "");
 
 // ---------- UI pieces ----------
-export const drawn = (r, k, { big = false } = {}) => `<span class="thl${big ? " bigl" : ""}" style="--w:${r.box[0]};--h:${r.box[1]}"><span class="lbwrap">${r.make(k)}</span></span>`;
+export const drawn = (r, k, { big = false } = {}) => { const b = r.boxOf ? r.boxOf(k) : r.box; return `<span class="thl${big ? " bigl" : ""}" style="--w:${b[0]};--h:${b[1]}"><span class="lbwrap">${r.make(k)}</span></span>`; };
 
 export function styleCard({ s, on, med, kind = "thing", type, preset, badge = "", prefix = "sc", lang = "en" }) {
   const r = resolve(s.id, "auto", med, { type, preset });
@@ -247,6 +234,7 @@ export const STYLE_LISTBOX = (on, { up = false } = {}) => `<div class="listbox s
 export const P5B2CSS = `
 ${LABEL_CSS.split("\n").filter((l) => /^\.lb/.test(l)).join("\n")}
 .lbwrap{display:inline-block;line-height:0}
+.hub{display:block;background:#fff;box-shadow:0 0 0 1px var(--line-strong),0 1px 4px rgba(0,0,0,.14);image-rendering:auto}
 .lb.flow{height:auto;overflow:hidden}.lb .pa{outline:1px dashed #A9BEE6;outline-offset:-1px}.lb .qr svg{width:100%;height:100%;display:block}.lb .qr{flex:none}.lb .bar{display:flex}
 .thl{display:inline-block;line-height:0;--u:min(calc(var(--tw,180px) / var(--w)),calc(var(--th,84px) / var(--h)))}
 .bigl{--tw:min(310px,calc(100vw - 96px));--th:420px;--u:min(5px,calc(var(--tw) / var(--w)),calc(var(--th) / var(--h)))}
@@ -276,3 +264,6 @@ ${LABEL_CSS.split("\n").filter((l) => /^\.lb/.test(l)).join("\n")}
 .classicbox{padding:14px 16px;border-radius:var(--r-2);background:var(--sunken);border:1px solid var(--line)}
 `;
 export { qrSvg };
+
+/** A real render of a Kept cell (src/render_hub.py): key like "cell-portrait-across-thing". */
+export const cellImg = (key, kind = "thing") => { const k = key.replace("thing", "%K"); return hubV("Kept style, turned in the cell", "", 300, (kk) => k.replace("%K", kk)); };

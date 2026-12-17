@@ -12,11 +12,11 @@ const TXT = {
     kinds: ["Thing", "Container", "Place"], kindsNow: "Saved", style: "Style", direction: "Direction",
     directionHint: "Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide.",
     classicH: "Classic settings", classicHint: "Classic keeps the choices of Labelyard 1.8. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style.",
-    previewH: "Preview", previewFor: "Preview for", drawnAs: "Drawn as", scale: "Shown 5 px to the millimetre. The QR codes are drawn, not scannable.",
+    previewH: "Preview", previewFor: "Preview for", drawnAs: "Drawn as", scale: "Shown 5 px to the millimetre. The QR codes are drawn, not scannable.", scaleReal: "Classic is the hub's own render (the real label as it prints), shown 5 px to the millimetre. The other styles are drawings.",
     copies: "Copies", copiesHint: "How many labels a print from Labelyard makes. A label sent from Kept brings its own number.", save: "Save", cancel: "Cancel",
     migrated: "Your label setting was carried over as Classic.", migratedText: "Nothing prints differently until you choose another style. The content type and the layout preset below are the ones you had.",
     shortQr: "The QR code holds the short code, not the web address.", shortQrText: "On 9 mm and 6 mm tape the full address does not fit. A phone camera shows the code as text; open the item by typing the code in Kept or Labelyard.",
-    dirNoteH: "Direction changed", fallbackH: "Style changed", sizeNote: "Proportions of the Classic presets are indicative.",
+    dirNoteH: "Direction changed", fallbackH: "Style changed",
   },
   de: {
     settings: "Einstellungen", integrations: "Integrationen", kept: "Kept", tabConn: "Verbindung", tabFmt: "Label-Format", tabHook: "Label-Webhook", connected: "Verbunden", openPage: "Kept-Seite öffnen",
@@ -24,11 +24,11 @@ const TXT = {
     kinds: ["Ding", "Behälter", "Ort"], kindsNow: "Gespeichert", style: "Stil", direction: "Richtung",
     directionHint: "Quer setzt den QR-Code über den Inhalt, längs links daneben. Automatisch überlässt es dem Medium.",
     classicH: "Einstellungen für Klassisch", classicHint: "Klassisch behält die Auswahl von Labelyard 1.8. Es ist auf QL-29-Rollen und auf P-touch-Band ab 9 mm abwärts nicht verfügbar; dort wird es als Kept-Stil gezeichnet.",
-    previewH: "Vorschau", previewFor: "Vorschau für", drawnAs: "Gezeichnet als", scale: "5 px je Millimeter. Die QR-Codes sind gezeichnet und nicht lesbar.",
+    previewH: "Vorschau", previewFor: "Vorschau für", drawnAs: "Gezeichnet als", scale: "5 px je Millimeter. Die QR-Codes sind gezeichnet und nicht lesbar.", scaleReal: "Klassisch ist die echte Ausgabe des Hubs (das Label, wie es druckt), 5 px je Millimeter. Die anderen Stile sind Zeichnungen.",
     copies: "Kopien", copiesHint: "Wie viele Labels ein Druck aus Labelyard macht. Ein Label aus Kept bringt seine eigene Zahl mit.", save: "Speichern", cancel: "Abbrechen",
     migrated: "Deine Label-Einstellung wurde als Klassisch übernommen.", migratedText: "Es druckt nichts anders, bis du einen anderen Stil wählst. Inhaltstyp und Layout-Voreinstellung unten sind die, die du hattest.",
     shortQr: "Der QR-Code enthält den Kurzcode, nicht die Webadresse.", shortQrText: "Auf 9-mm- und 6-mm-Band passt die volle Adresse nicht. Eine Handykamera zeigt den Code als Text; öffne den Eintrag, indem du den Code in Kept oder Labelyard eingibst.",
-    dirNoteH: "Richtung geändert", fallbackH: "Stil geändert", sizeNote: "Die Proportionen der Voreinstellungen von Klassisch sind angenähert.",
+    dirNoteH: "Richtung geändert", fallbackH: "Stil geändert",
   },
 };
 const KIND_IDS = ["thing", "container", "place"];
@@ -47,7 +47,7 @@ function page({ kind = "thing", style = "classic", dir = "auto", med = "ql62", t
   if (fb) notes.push(note("warn", t.fallbackH, fb, "warn"));
   if (r.dirNote) notes.push(note("warn", t.dirNoteH, r.dirNote, "warn"));
   if (med === "pt9" && r.id === "kept_tape9_short") notes.push(note("info", t.shortQr, t.shortQrText, "info"));
-  const preview = `<section class="col g12" aria-labelledby="pv-h"><h3 class="section" id="pv-h">${t.previewH}</h3>${field(t.previewFor, select(MED[med].printer))}<div class="paper2">${drawn(r, k, { big: true })}</div><p class="resolved"><span class="muted">${t.drawnAs}</span> <b>${r.title}</b> <span class="muted">· ${r.size}</span></p>${notes.join("")}<p class="small muted">${t.scale}${style === "classic" ? " " + t.sizeNote : ""}</p></section>`;
+  const preview = `<section class="col g12" aria-labelledby="pv-h"><h3 class="section" id="pv-h">${t.previewH}</h3>${field(t.previewFor, select(MED[med].printer))}<div class="paper2">${drawn(r, k, { big: true })}</div><p class="resolved"><span class="muted">${t.drawnAs}</span> <b>${r.title}</b> <span class="muted">· ${r.size}</span></p>${notes.join("")}<p class="small muted">${style === "classic" ? t.scaleReal : t.scale}</p></section>`;
   const copies = field(t.copies, copiesFocus ? input("1", { unit: "×", focus: true, caret: true, kb: true }) : stepper("1", "×"), t.copiesHint);
   return `<div class="col g16 p5tab">${crumbs}${head}${tabs}
   <div class="panel col g24 fmt"><header class="col g4"><h3 class="section" style="font-size:20px">${t.h}</h3><p class="muted">${t.lead}</p></header>
@@ -73,14 +73,15 @@ const NOTES = {
   tape: ["The active printer holds 9 mm tape. Classic cannot be drawn there, so the preview is the Kept style with a short-code QR (spec 8) and the page says so, with the reason for the QR change. Across is disabled because the tape is too narrow. Choosing Classic is allowed; the note only tells what will print."],
   types: ["The Content type list open on a phone with the on-screen keyboard height (390 × 500): the select, its four options and the Save bar stay in view."],
   copies: ["The copies field focused on a phone: with the on-screen keyboard open the field and the Save bar stay visible."],
+  classic2: ["Classic with another content type and preset (“QR code with two lines”, “Small QR code”) for a container: the preview is the hub's real render of that combination, not a drawing."],
   german: ["German strings to check text length: “Label-Format”, “Klassisch”, “Layout-Voreinstellung”. Item names in the preview are data and stay as they are."],
 };
 
 export default {
   file: "p5b-02-kept-settings-style",
   title: "P5b-2 Kept label format in Settings",
-  views: ["migrated", "kept", "tower", "tape", "types", "copies", "german"],
-  viewSpecs: [{ id: "migrated" }, { id: "kept" }, { id: "tower" }, { id: "tape" }, { id: "types", kb: true }, { id: "copies", kb: true }, { id: "german" }],
+  views: ["migrated", "kept", "tower", "tape", "types", "copies", "german", "classic2"],
+  viewSpecs: [{ id: "migrated" }, { id: "kept" }, { id: "tower" }, { id: "tape" }, { id: "types", kb: true }, { id: "copies", kb: true }, { id: "german" }, { id: "classic2" }],
   css: P5CSS + P5B2CSS + `.fmt{max-width:60rem}.p5tab{max-width:60rem}.savebar{max-width:60rem;margin:0}@media(max-width:1023px){.savebar{margin:0 -16px}}.fmt .seg .opt{min-width:5.5rem}`,
   body: () =>
     settingsFrame3(
@@ -91,6 +92,7 @@ export default {
         tape: page({ kind: "thing", style: "classic", med: "pt9", summary: SUM }),
         types: page({ kind: "thing", style: "classic", banner: false, open: "type", summary: SUM }),
         copies: page({ kind: "thing", style: "kept", copiesFocus: true, summary: ["Thing: Kept style", "Container: Classic", "Place: Classic"] }),
+        classic2: page({ kind: "container", style: "classic", type: "qr_two_lines", preset: "small_qr", summary: ["Thing: Classic", "Container: Classic", "Place: Classic"] }),
         german: page({ kind: "thing", style: "classic", banner: true, lang: "de", summary: ["Ding: Klassisch", "Behälter: Klassisch", "Ort: Klassisch"] }),
       }, NOTES),
       { active: "Integrations" },

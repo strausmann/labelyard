@@ -201,4 +201,6 @@ Mockups for the Kept label styles per medium, awaiting the maintainer's approval
 - P5b-4 [Inbox layout select](./p5b-04-kept-inbox-select.html): every direction state of spec 5.5 (Tower fixed, narrow tape, QL 29, turned cell, die-cut hidden) and the read-only "Previous layout" entry.
 - P5b-5 [Rule editor](./p5b-05-kept-rule-editor.html): the six styles and the direction instead of the generic layouts; a migrated rule shows Classic with its stored values.
 
-Rebuild: `node ../docs/designs/1.9.0/src/build.mjs p5b-0` and `shoot.mjs p5b-02 p5b-03 p5b-04 p5b-05` from `frontend/`, then `quantize.py`.
+Classic and the turned sheet cell are **real renders from the hub** (`src/render_hub.py` runs `LayoutEngine.render` with `kept_label` and `render_kept_cell`; the PNGs are in `renders/`, embedded through `src/renders.json`); the other styles are drawings. Maintainer decisions of 2026-12-17: fresh installs default to the Kept style and migrated installs show Classic; Name first and Headline stay as two entries with the note; the rule editor only hints about the medium; the tab Label format sits between Connection and Label webhook.
+
+Rebuild: `PYTHONPATH=. python ../docs/designs/1.9.0/src/render_hub.py` from `backend/` (hub virtualenv), then `node ../docs/designs/1.9.0/src/build.mjs p5b-0` and `shoot.mjs p5b-02 p5b-03 p5b-04 p5b-05` from `frontend/`, then `quantize.py`.
