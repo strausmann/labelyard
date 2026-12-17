@@ -65,14 +65,7 @@ async def test_the_stored_cell_label_round_trips_and_is_readable() -> None:
     assert LabelData.model_validate(record["label_data"]).kept == FACTS
 
 
-def test_a_sheet_item_asking_for_kept_label_is_refused_cleanly_before_any_lookup() -> None:
-    """Until the Kept cell renderer (Task 9) a sheet has no way to draw it: a 422, no KeyError."""
-    import pytest
-    from pydantic import ValidationError
-
-    for kwargs in (
-        {"data": SheetRawLabelData(kept=FACTS)},
-        {"lookup": {"app": "kept", "identifier": "7KQ4MZ"}},
-    ):
-        with pytest.raises(ValidationError, match="kept_label cannot be drawn on a sheet"):
-            SheetItem(content_type=ContentType.KEPT_LABEL, **kwargs)
+def test_a_sheet_item_may_ask_for_kept_label_now() -> None:
+    """The Kept cell renderer exists (Task 9): the 422 placeholder of Task 4 is gone."""
+    item = SheetItem(content_type=ContentType.KEPT_LABEL, data=SheetRawLabelData(kept=FACTS))
+    assert item.content_type is ContentType.KEPT_LABEL

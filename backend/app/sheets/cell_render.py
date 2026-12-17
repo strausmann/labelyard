@@ -358,9 +358,11 @@ class CellRenderer(Protocol):
         content_type: ContentType,
         data: LabelData,
         qr_mask: int | None = None,
+        geometry: Geometry | None = None,
     ) -> CellImage:
         """Draw ``data`` as ``content_type`` into a 1-bit image of exactly the box at ``dpi``;
-        ``qr_mask`` as ``build_qr``'s ``mask``."""
+        ``qr_mask`` as ``build_qr``'s ``mask``. ``geometry`` is the sheet's, so a renderer that
+        chooses by the cell (the Kept label) knows the cell and not only its content box."""
         ...
 
 
@@ -421,12 +423,15 @@ class RasterCellRenderer:
         content_type: ContentType,
         data: LabelData,
         qr_mask: int | None = None,
+        geometry: Geometry | None = None,
     ) -> CellImage:
         check_required(content_type, data)
         if box_w_mm <= 0 or box_h_mm <= 0:  # defensive: the caller refuses these first
             raise ContentTypeDataMismatchError(
                 content_type=str(content_type), missing_fields=("label_size",)
             )
+        if content_type is ContentType.KEPT_LABEL:
+            return _kept_cell(box_w_mm, box_h_mm, dpi, data, qr_mask, geometry)
         width, height = box_px(box_w_mm, box_h_mm, dpi)
         kind = spool_kind(content_type)
         if kind == "swatch":
@@ -543,6 +548,43 @@ class RasterCellRenderer:
                 draw.text((x, y + cap), text, font=font, fill=0, anchor="ls")
             y += pitch(size)
         return truncated
+
+
+def _kept_cell(
+    box_w_mm: float,
+    box_h_mm: float,
+    dpi: int,
+    data: LabelData,
+    qr_mask: int | None,
+    geometry: Geometry | None,
+) -> CellImage:
+    """The Kept label in a cell (1.9.0 P5b): the variant of the cell, drawn by
+    ``kept_label.cell``; it does not use ``_FRACTIONS`` (Classic hands over to them there).
+
+    A cell below 10 mm has no variant: ``label_size``, as every other layout answers. The QR code
+    is drawn when ``data.qr_payload`` is set (a sheet type without a QR code has it removed
+    before, ``resolve_items``)."""
+    from app.integrations.kept.styles import VariantUnavailable
+    from app.services.kept_label.cell import render_kept_cell
+
+    assert data.kept is not None  # check_required ran first
+    try:
+        image = render_kept_cell(
+            data.kept,
+            data.qr_payload,
+            box_w_mm,
+            box_h_mm,
+            dpi,
+            data.kept.orientation,
+            allow_qr=bool(data.qr_payload),
+            geometry=geometry,
+            qr_mask=qr_mask,
+        )
+    except VariantUnavailable:
+        raise ContentTypeDataMismatchError(
+            content_type=str(ContentType.KEPT_LABEL), missing_fields=("label_size",)
+        ) from None
+    return CellImage(image, False)
 
 
 SHEET_TOWER_TURN: Final = Image.Transpose.ROTATE_90

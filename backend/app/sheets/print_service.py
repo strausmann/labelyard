@@ -106,6 +106,7 @@ from app.settings_store import SettingsStore
 from app.sheets import cell_label
 from app.sheets import sheet_service as ss
 from app.sheets.cell_render import (
+    DEFAULT_CELL_RENDERER,
     PREVIEW_QR_MASK,
     BoxHmm,
     CellImage,
@@ -574,6 +575,15 @@ async def resolve_items(
             # A raw item is capped by the schema; a lookup's answer is capped here, before
             # the job row stores it whole (R10-6).
             result = _capped_lookup_label(result, index)
+        if (
+            item.content_type is ContentType.KEPT_LABEL
+            and allow_qr_for is not None
+            and index < len(allow_qr_for)
+            and not allow_qr_for[index]
+        ):
+            # A sheet type that cannot draw a QR code draws the Kept label without it (spec 5.4):
+            # the cell draws the code when the label has an address, so the label has none.
+            result = result.model_copy(update={"qr_payload": None})
         # #503: a spool layout for a looked-up spool without spool data is drawn as spool_basic, as
         # a tape print draws it; data the client sent itself is never replaced.
         hint = None if item_hints is None else item_hints[index]
@@ -829,7 +839,13 @@ def _qr_fits_at(payload: str, w_mm: float, h_mm: float, dpi: int) -> bool:
     return modules is not None and qr_edge_px(w_mm, h_mm, dpi) >= modules + 8
 
 
-def _render_cell(renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi: int) -> CellImage:
+def _render_cell(
+    renderer: CellRenderer,
+    box: BoxHmm,
+    job: _CellJob,
+    render_dpi: int,
+    geometry: Geometry | None = None,
+) -> CellImage:
     """One cell at preview resolution (150 dpi, never more).
 
     The text is drawn by the renderer. A QR is drawn by ``build_qr_preview``: the symbol of the
@@ -841,6 +857,8 @@ def _render_cell(renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi:
     w_mm, h_mm = box.w / 100, box.h / 100
     if is_spool_label(job.content_type):
         return _spool_preview_cell(renderer, box, job, render_dpi)
+    if job.content_type is ContentType.KEPT_LABEL:
+        return _kept_preview_cell(renderer, box, job, render_dpi, geometry)
 
     def draw(data: LabelData) -> CellImage:
         return renderer.render(
@@ -1004,6 +1022,22 @@ def _spool_preview_cell(
     return CellImage(small, cell.truncated)
 
 
+def _kept_preview_cell(
+    renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi: int, geometry: Geometry | None
+) -> CellImage:
+    """The Kept label cell as the job draws it (same call, with the sheet's geometry so the
+    variant follows the cell, not its content box), reduced to the preview's resolution."""
+    cell = renderer.render(
+        box_w_mm=box.w / 100,
+        box_h_mm=box.h / 100,
+        dpi=render_dpi,
+        content_type=job.content_type,
+        data=job.data,
+        geometry=geometry,
+    )
+    return CellImage(downscale_to_preview(cell.image, box), cell.truncated)
+
+
 def _draw_page(
     renderer: CellRenderer,
     geometry: Geometry,
@@ -1018,7 +1052,9 @@ def _draw_page(
     truncated: set[int] = set()
     for job in jobs:
         try:
-            image = _render_cell(renderer, content_box(geometry, job.cell), job, render_dpi)
+            image = _render_cell(
+                renderer, content_box(geometry, job.cell), job, render_dpi, geometry
+            )
         except ContentTypeDataMismatchError as exc:
             if job.item_index is None:
                 raise
@@ -1538,6 +1574,23 @@ def check_item_fits(
     box = content_box(geometry, cell)
     if not box_fits_a_line(box):  # a label too small to hold a line (or a negative box)
         raise ItemContentMismatchError(index, ("label_size",))
+    if content_type is ContentType.KEPT_LABEL:
+        # 1.9.0 P5b: the variant of the cell and its QR code, by drawing it once (the same call
+        # as the job, the preview's fixed mask): a cell below 10 mm has no variant, a symbol the
+        # cell cannot hold is refused before anything is reserved.
+        try:
+            DEFAULT_CELL_RENDERER.render(
+                box_w_mm=box.w / 100,
+                box_h_mm=box.h / 100,
+                dpi=render_dpi,
+                content_type=content_type,
+                data=item.label,
+                qr_mask=PREVIEW_QR_MASK,
+                geometry=geometry,
+            )
+        except ContentTypeDataMismatchError as exc:
+            raise ItemContentMismatchError(index, exc.missing_fields) from None
+        return
     kind = spool_kind(content_type)
     if kind == "swatch":
         # #346: the tier from the hmm box, then the tier's QR box at the job's resolution.

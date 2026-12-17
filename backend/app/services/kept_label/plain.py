@@ -111,3 +111,24 @@ def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicR
     preset = QlLayoutPreset((stored.layout_preset if stored else None) or QlLayoutPreset.COMPACT)
     orientation = facts.orientation if tape_mm in ACROSS_TAPES_MM else None
     return ClassicRender(ContentType(fit_content_type(wanted, lines)), generic, orientation, preset)
+
+
+def classic_cell_request(facts: KeptFacts, qr_payload: str | None) -> tuple[ContentType, LabelData]:
+    """The generic request that draws the Classic label on a sheet cell (the rc.2 sheet mapping).
+
+    The lines are those of :func:`classic_lines` through the rc.2 line map, each with the runs the
+    cell's font cannot draw replaced by ``?`` (the Classic rule on every medium); the content type
+    is the stored one fitted to the lines the item has, and a sheet without a QR code (no
+    ``qr_payload``) draws its text type (``map_content_type``). No preset: a cell has none."""
+    from app.sheets.cell_render import load_cell_font, map_content_type
+
+    face = load_cell_font(40)
+    lines = classic_lines(facts)
+    shown = iter(printable(line, face) for line in lines if line)
+    first, second, third = (next(shown) if line else "" for line in lines)
+    fields = line_map(facts.kind).apply((first, second, third))
+    data = LabelData(source_app="kept", qr_payload=qr_payload, **fields)
+    stored = facts.classic
+    wanted = stored.content_type if stored else CLASSIC_DEFAULT_CONTENT_TYPE
+    fitted = ContentType(fit_content_type(wanted, (first, second, third)))
+    return map_content_type(fitted, qr_payload is not None)[0], data
