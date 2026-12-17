@@ -18,13 +18,13 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.schemas.label_data import KeptFacts, LabelData
-from app.schemas.label_data_item import LabelDataItem
 from app.schemas.print_request import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
     RAW_SECONDARY_MAX,
     RAW_TEXT_MAX,
     RawLabelData,
+    label_from_raw,
 )
 from app.schemas.sheet_print import SheetRawLabelData
 
@@ -110,35 +110,29 @@ def to_snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabel
     )
 
 
-def normalised_json(snapshot: RawLabelData) -> str:
-    """The stored form: absent and ``None`` fields are the same, keys sorted."""
-    dumped = snapshot.model_dump(mode="json", exclude_none=True)
+def _stored_form(snapshot: RawLabelData, *, exclude: set[str] | None = None) -> str:
+    """Absent and ``None`` fields are the same, keys sorted: the one dump the stored form and
+    the hash share."""
+    dumped = snapshot.model_dump(mode="json", exclude_none=True, exclude=exclude)
     return json.dumps(dumped, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def normalised_json(snapshot: RawLabelData) -> str:
+    """The stored form of a snapshot (``kept`` included)."""
+    return _stored_form(snapshot)
 
 
 def snapshot_hash(snapshot: RawLabelData) -> str:
     """The hash of the label's content. The ``kept`` facts are left out (decided, 1.9.0 P5b):
 
     the lines they come from are in the hash already, so identical items still merge, and a hash
-    stored before the facts existed stays valid (no migration). The facts are in the stored form
-    (:func:`normalised_json`), only not in this hash.
+    stored before the facts existed stays valid (no migration).
     """
-    dumped = snapshot.model_dump(mode="json", exclude_none=True, exclude={"kept"})
-    text = json.dumps(dumped, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_stored_form(snapshot, exclude={"kept"}).encode("utf-8")).hexdigest()
 
 
 def snapshot_to_label(snapshot: RawLabelData, *, source_app: str) -> LabelData:
-    return LabelData(
-        source_app=source_app,
-        title=snapshot.title,
-        primary_id=snapshot.primary_id,
-        qr_payload=snapshot.qr_payload,
-        secondary=snapshot.secondary,
-        items=tuple(LabelDataItem(item=i.item, qr_payload=i.qr_payload) for i in snapshot.items),
-        swatch=snapshot.swatch,
-        kept=snapshot.kept,
-    )
+    return label_from_raw(snapshot, source_app=source_app)
 
 
 def snapshot_to_sheet_data(snapshot: RawLabelData) -> SheetRawLabelData:

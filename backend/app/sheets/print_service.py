@@ -64,7 +64,7 @@ from app.repositories import sheets as repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_label, spool_kind
 from app.schemas.label_data import LabelData, name_and_other
-from app.schemas.print_request import PrintLookupRequest
+from app.schemas.print_request import PrintLookupRequest, label_from_raw
 from app.schemas.sheet_print import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
@@ -537,15 +537,8 @@ async def resolve_items(
     def raw_label(index: int, item: SheetItem) -> LabelData:
         assert item.data is not None  # the schema: exactly one of data and lookup
         raw = item.data
-        return LabelData(
-            source_app=source_app if item_hints is None else item_hints[index].source_app,
-            title=raw.title,
-            primary_id=raw.primary_id,
-            qr_payload=raw.qr_payload,
-            secondary=raw.secondary,
-            items=raw.items,
-            swatch=raw.swatch,
-            kept=raw.kept,
+        return label_from_raw(
+            raw, source_app=source_app if item_hints is None else item_hints[index].source_app
         )
 
     results: list[LabelData | BaseException] = [

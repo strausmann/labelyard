@@ -106,21 +106,17 @@ class LabelDefaults(BaseModel):
 
 
 class KeptFacts(BaseModel):
-    """What a Kept label is drawn from (1.9.0 P5b, #551): the item's own facts, not text lines.
+    """What a Kept label is drawn from: the item's own facts, not text lines.
 
-    The renderer picks the variant for the medium and lays these out; the lines of the label
-    (``title``, ``primary_id``, ``secondary``) stay beside them for the generic content types
-    and for parked legacy lines. Every text is bounded here, so a hostile or huge payload is
-    cut and never refused: each name and path step to ``LINE_MAX`` characters, the path to
-    ``PATH_MAX`` steps and ``TEXT_MAX`` characters in all. That keeps the label a sheet cell
-    stores (4 KiB as compact JSON) within its cap, whatever Kept sends.
-
-    ``style`` and ``orientation`` are the defaults at the moment the facts were built; a
-    ``kept_style`` layout of a line or a rule replaces them at print time (the layout wins).
+    The renderer picks the variant for the medium and lays these out. Every text is cut to a
+    bound, never refused. ``style`` and ``orientation`` are the defaults when the facts were
+    built; a ``kept_style`` layout of a line or a rule replaces them when the label prints.
     """
 
-    # The ``app.integrations.kept`` helpers are imported inside the validators: importing that
-    # package runs plugin discovery, which imports this module.
+    # Bounds: names and path steps to LINE_MAX characters, the path to PATH_MAX steps and TEXT_MAX
+    # characters in all (see app.integrations.kept.lines), so a sheet cell's stored label (4 KiB
+    # as compact JSON) stays within its cap. The Kept helpers are imported inside the validators:
+    # importing app.integrations runs plugin discovery, which imports this module.
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

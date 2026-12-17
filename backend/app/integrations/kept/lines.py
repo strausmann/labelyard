@@ -16,6 +16,7 @@ the webhook (P5a) and the lookup both call these functions, and the frontend hol
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
@@ -24,6 +25,7 @@ from app.integrations.kept.codes import printed_code
 from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
 from app.integrations.kept.path import fit_path
 from app.schemas.kept_style import KeptKind
+from app.sheets.text import strip_invisible
 
 Kind = KeptKind
 
@@ -56,14 +58,21 @@ def _bounded(text: str | None) -> str:
     return clean if len(clean) <= LINE_MAX else clean[: LINE_MAX - 1].rstrip() + ELLIPSIS
 
 
-#: Control characters (``Cc``) and the bidirectional controls: neither belongs on a label.
-_UNPRINTABLE: Final = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+#: Control characters (``Cc``): a space on a label, never a glyph.
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def clean_line(text: str | None) -> str:
-    """``text`` as one printed line: control characters turned to spaces, white space collapsed,
-    cut to :data:`LINE_MAX` characters ending in an ellipsis. The facts of a label use it."""
-    return _bounded(_UNPRINTABLE.sub(" ", text or ""))
+    """``text`` as one printed line, by the repo's text standard (``sheets.text``, #204).
+
+    The bidi controls and invisible format characters go (one definition,
+    :func:`~app.sheets.text.strip_invisible`), control characters become spaces, white space is
+    collapsed, the text is NFC-normalised **after** every removal, and it is cut to
+    :data:`LINE_MAX` characters ending in an ellipsis. The facts of a label use it; it is
+    idempotent.
+    """
+    cleaned = _CONTROL.sub(" ", strip_invisible(text or ""))
+    return _bounded(unicodedata.normalize("NFC", " ".join(cleaned.split())))
 
 
 def join_path(steps: Sequence[str]) -> str:

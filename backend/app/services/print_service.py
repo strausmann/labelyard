@@ -44,7 +44,7 @@ from app.printer_backends.snmp_helper import parse_media_kind
 from app.schemas.content_type import ContentType, has_qr, is_spool_label, spool_kind
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, LayoutDefault, QlLayoutPreset
-from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData
+from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData, label_from_raw
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.batch_dispatch import BatchItemMeta
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
@@ -509,15 +509,7 @@ class PrintService:
         failing the job. ``None`` keeps the tape default exactly as before.
         """
         layout_options = _layout_wish(options)
-        label = LabelData(
-            source_app=source_app,
-            title=raw.title,
-            primary_id=raw.primary_id,
-            qr_payload=raw.qr_payload,
-            secondary=raw.secondary,
-            items=raw.items,
-            kept=raw.kept,
-        )
+        label = label_from_raw(raw, source_app=source_app)
         job_id = uuid4()
         await self._store.save_queued(
             Job(
@@ -760,16 +752,7 @@ class PrintService:
         """Resolve label data from raw request data or lookup service."""
         if request.data is not None:
             raw = request.data
-            return LabelData(
-                source_app=source_app,
-                title=raw.title,
-                primary_id=raw.primary_id,
-                qr_payload=raw.qr_payload,
-                secondary=raw.secondary,
-                items=raw.items,
-                swatch=raw.swatch,
-                kept=raw.kept,
-            )
+            return label_from_raw(raw, source_app=source_app)
         assert request.lookup is not None
         if self._lookup_service is None:
             msg = "lookup_service is required for lookup-based PrintRequest"

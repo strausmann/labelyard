@@ -15,7 +15,7 @@ from typing import Annotated, Final, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.content_type import ContentType
-from app.schemas.label_data import KeptFacts
+from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.spool_swatch import SpoolSwatch
@@ -98,6 +98,18 @@ class RawLabelData(BaseModel):
     """Spool data of the ``spool_swatch`` label (#346); bounded by the model itself."""
     kept: KeptFacts | None = None
     """The facts of a ``kept_label`` (1.9.0 P5b, #551); bounded by the model itself."""
+
+
+def label_from_raw(raw: RawLabelData, *, source_app: str) -> LabelData:
+    """The label of ``raw`` for ``source_app``: **every** field of the raw data, by name.
+
+    The one copy of raw data into a ``LabelData``. Built from ``RawLabelData.model_fields``, so a
+    field added to the raw data reaches every print path without anyone remembering to add it
+    to a hand-written list (``kept`` was once the field a copy forgot).
+    """
+    return LabelData(
+        source_app=source_app, **{name: getattr(raw, name) for name in RawLabelData.model_fields}
+    )
 
 
 class PrintRequest(BaseModel):

@@ -144,6 +144,9 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
     if data.swatch is not None:
         # #346: the swatch label's data; the client sends it back as ``data.swatch``.
         extra["swatch"] = data.swatch.model_dump(mode="json")
+    # ``kept`` is deliberately NOT answered: Kept prints through the server-side lookup (the print
+    # request names ``item``/``lookup``, the server builds the facts), so a client never sends
+    # facts back and a client-chosen value never reaches the label. Pinned by a test.
     if data.label_defaults is not None:
         # The print format the integration wants for this item (Kept): one rule on the server.
         extra["label_defaults"] = data.label_defaults.model_dump(mode="json")

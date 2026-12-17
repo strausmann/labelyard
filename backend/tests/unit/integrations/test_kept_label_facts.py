@@ -160,7 +160,7 @@ def test_facts_refuse_a_bad_code_and_unknown_fields() -> None:
 
 
 def test_a_name_is_bounded_and_stripped_of_control_characters() -> None:
-    facts = _facts(name="Drill\x00\n\t \x07 case‮" + "x" * 200)
+    facts = _facts(name="Drill\x00\n\t \x07 case" + chr(0x202E) + "x" * 200)
     assert len(facts.name) <= LINE_MAX
     assert facts.name.endswith("…")
     assert not any(ord(c) < 32 or ord(c) == 127 for c in facts.name)
@@ -251,3 +251,137 @@ def test_apply_kept_layout_wins_over_the_facts() -> None:
     assert apply_kept_layout(facts, legacy, defaults) == facts
     # so does a kept_style layout with a style this version does not know
     assert apply_kept_layout(facts, {"kind": "kept_style", "style": "rainbow"}, defaults) == facts
+
+
+# -- the text standard of the repo (sheets.text, #204) ------------------------------------
+
+#: One character of each class the repo's text cleaner drops, by code point.
+_INVISIBLE_AND_BIDI = {
+    name: chr(code)
+    for name, code in {
+        "ALM": 0x061C,
+        "LRM": 0x200E,
+        "RLM": 0x200F,
+        "LRE": 0x202A,
+        "RLE": 0x202B,
+        "PDF": 0x202C,
+        "LRO": 0x202D,
+        "RLO": 0x202E,
+        "LRI": 0x2066,
+        "RLI": 0x2067,
+        "FSI": 0x2068,
+        "PDI": 0x2069,
+        "ZWSP": 0x200B,
+        "WJ": 0x2060,
+        "BOM": 0xFEFF,
+        "TAG": 0xE0041,
+        "TAG_CANCEL": 0xE007F,
+    }.items()
+}
+
+
+@pytest.mark.parametrize("char", list(_INVISIBLE_AND_BIDI.values()), ids=list(_INVISIBLE_AND_BIDI))
+def test_invisible_and_bidi_characters_never_reach_the_facts(char: str) -> None:
+    facts = _facts(
+        name=f"Dr{char}ill",
+        place_path=[f"U{char}G", f"B{char}üro"],
+        kind="container",
+        brand="Ac" + char + "me",
+        model="X" + char,
+    )
+    assert facts.name == "Drill"
+    assert facts.brand_model == "Acme X"
+    # a container carries no path; check the path on a thing as well
+    thing = _facts(place_path=[f"U{char}G", f"B{char}üro"])
+    assert thing.place_path == ("UG", "Büro")
+    assert char not in thing.name + "".join(thing.place_path)
+
+
+def test_the_cleaner_is_nfc_normalised_after_every_removal_and_idempotent() -> None:
+    from app.integrations.kept.lines import clean_line
+
+    rlm, alm, rlo, wj = chr(0x200F), chr(0x061C), chr(0x202E), chr(0x2060)
+    tag = chr(0xE0041)
+    acute = chr(0x0301)
+    # a tag character between a letter and its combining mark must not keep them apart
+    assert clean_line("e" + tag + acute) == chr(0xE9)
+    assert clean_line("e" + acute) == chr(0xE9)
+    # a zero-width joiner holds an emoji sequence together and stays
+    family = chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467)
+    assert clean_line(family) == family
+    # control characters and a line separator are spaces, never glued words
+    assert clean_line("a" + chr(0) + "b" + chr(0x2028) + "c\td") == "a b c d"
+    samples = [
+        "x" + rlm + " y" + alm + rlo + "z",
+        ("e" + tag + acute) * 40,
+        "  a" + chr(7) + "  b " + wj + "w" * 100,
+        family * 30,
+        "",
+    ]
+    for sample in samples:
+        once = clean_line(sample)
+        assert clean_line(once) == once
+        assert len(once) <= LINE_MAX
+    assert clean_line(None) == ""
+
+
+# -- the two branches that build no (or special) facts -------------------------------------
+
+
+async def test_a_thing_with_a_pending_short_id_has_lines_and_no_facts(kept: FakeKept) -> None:
+    """No short ID yet means nothing to put in the facts; the label is still built from lines."""
+    from tests.helpers.fake_kept import PENDING
+
+    plugin = KeptPlugin()
+    plugin.bind(SettingsStore(SecretBox(KEY)))
+    label = await plugin.lookup(PENDING)
+    assert label.kept is None
+    assert label.primary_id == "Fresh Thing"
+    assert label.title  # the place path line is still there
+    assert label.qr_payload == f"{BASE}/t/{PENDING}"
+
+
+async def test_an_unplaced_thing_has_equal_facts_from_the_lookup_and_the_webhook(
+    kept: FakeKept,
+) -> None:
+    """Kept's API flags the Unplaced area, the webhook names it by its literal step."""
+    from tests.helpers.fake_kept import DRILL
+
+    kept.things[DRILL]["path"] = [
+        {"id": "0199b0a2-0000-7000-8000-0000000000aa", "name": "Unplaced", "isUnplaced": True}
+    ]
+    plugin = KeptPlugin()
+    plugin.bind(SettingsStore(SecretBox(KEY)))
+    looked_up = await plugin.lookup(DRILL_CODE)
+    raw, _lines = label_from_payload(
+        KeptLabelPayload.model_validate(
+            body(
+                short_code=DRILL_CODE,
+                kind="thing",
+                name="Cordless Drill",
+                path=["Home", "Unplaced"],
+                details={"brand": "Acme", "model": "DR-18"},
+            )
+        ),
+        store=None,
+    )
+    assert looked_up.kept is not None and raw.kept is not None
+    assert looked_up.kept.place_path == ()
+    assert looked_up.kept == raw.kept
+
+
+async def test_the_lookup_answer_does_not_carry_the_facts(
+    kept: FakeKept, plugin: KeptPlugin
+) -> None:
+    """Pinned: Kept prints through the server-side lookup, so a client never sends facts back.
+
+    The facts are in ``LabelData`` (the server builds them again at print time); the lookup
+    route's ``extra`` does not answer them. Task 13 or 16 changes this only on purpose.
+    """
+    from app.api.routes.lookup import _label_data_to_result
+
+    label = await plugin.lookup(DRILL_CODE)
+    assert label.kept is not None
+    result = _label_data_to_result("kept", DRILL_CODE, label)
+    assert "kept" not in result.extra
+    assert "kept" not in result.model_dump(mode="json")

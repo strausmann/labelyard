@@ -43,7 +43,6 @@ from app.integrations.details import RawField, build_fields
 from app.integrations.kept.codes import (
     KeptRef,
     canonical_form,
-    fold_short_code,
     parse_reference,
     printed_code,
 )
@@ -360,7 +359,7 @@ class KeptPlugin(StoreBoundPlugin):
                 style=DEFAULT_STYLE,
                 orientation=None,
             )
-            if item.code and fold_short_code(item.code)
+            if item.code
             else None
         )
         raw = build_kept_label(

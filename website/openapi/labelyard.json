@@ -6258,7 +6258,7 @@
       },
       "KeptFacts": {
         "additionalProperties": false,
-        "description": "What a Kept label is drawn from (1.9.0 P5b, #551): the item's own facts, not text lines.\n\nThe renderer picks the variant for the medium and lays these out; the lines of the label\n(``title``, ``primary_id``, ``secondary``) stay beside them for the generic content types\nand for parked legacy lines. Every text is bounded here, so a hostile or huge payload is\ncut and never refused: each name and path step to ``LINE_MAX`` characters, the path to\n``PATH_MAX`` steps and ``TEXT_MAX`` characters in all. That keeps the label a sheet cell\nstores (4 KiB as compact JSON) within its cap, whatever Kept sends.\n\n``style`` and ``orientation`` are the defaults at the moment the facts were built; a\n``kept_style`` layout of a line or a rule replaces them at print time (the layout wins).",
+        "description": "What a Kept label is drawn from: the item's own facts, not text lines.\n\nThe renderer picks the variant for the medium and lays these out. Every text is cut to a\nbound, never refused. ``style`` and ``orientation`` are the defaults when the facts were\nbuilt; a ``kept_style`` layout of a line or a rule replaces them when the label prints.",
         "properties": {
           "brand_model": {
             "anyOf": [

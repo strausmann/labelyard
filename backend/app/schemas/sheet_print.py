@@ -98,6 +98,14 @@ class SheetItem(_Body):
     ref: str | None = Field(default=None, max_length=TEXT_MAX)
 
     @model_validator(mode="after")
+    def _no_kept_label_yet(self) -> Self:
+        # Placeholder until the Kept sheet renderer (Task 9): a clean 422 here, before any
+        # lookup, instead of a KeyError in the cell renderer.
+        if self.content_type is ContentType.KEPT_LABEL:
+            raise ValueError("kept_label cannot be drawn on a sheet yet")
+        return self
+
+    @model_validator(mode="after")
     def _one_data_source(self) -> Self:
         if (self.data is None) == (self.lookup is None):
             raise ValueError("exactly one of data or lookup must be set")
