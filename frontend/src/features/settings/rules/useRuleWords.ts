@@ -138,6 +138,7 @@ export function useRuleWords(): Words {
   const styleNames = useKeptStyleNames();
   const directionNames = useDirectionNames();
   const classicOptions = useClassicOptions();
+  const kindDirection = t`like the kind`;
   const defaultPrinter = t`default printer`;
   const inbox = t`inbox`;
   return {
@@ -170,7 +171,7 @@ export function useRuleWords(): Words {
       const preset = classicOptions.presets.find((o) => o.id === presetId)?.label ?? presetId;
       return t`style ${em(name)} (${em(type)}, ${em(preset)})`;
     },
-    withDirection: (direction) => t`direction ${em(directionNames[direction])}`,
+    withDirection: (direction) => (direction === null ? t`direction ${em(kindDirection)}` : t`direction ${em(directionNames[direction])}`),
     copies: (count) => t`${count} copies`,
     copiesFromSource: (source) => t`copies as chosen in ${source}`,
   };

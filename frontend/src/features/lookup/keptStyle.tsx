@@ -63,6 +63,9 @@ export function keptChoiceOf(layout: Record<string, unknown> | null | undefined)
   return { style, direction, classic };
 }
 
+/** Whether a stored layout names a direction; one that does not leaves it to the kind (the hub applies the kind's). */
+export const keptDirectionOf = (layout: Record<string, unknown> | null | undefined): KeptDirection | null => KEPT_DIRECTIONS.find((d) => d === layout?.orientation) ?? null;
+
 /** A JSON header of an answer, or `null` when it is missing or not what this build knows. */
 function jsonHeader<T>(headers: Headers, name: string, ok: (value: unknown) => value is T): T | null {
   const raw = headers.get(name);
@@ -199,6 +202,7 @@ export function KeptDirectionControl({
   directions,
   towerFixed = false,
   fixedAcross = false,
+  inherit = false,
   hint,
   headingClass = LABEL,
   isDisabled = false,
@@ -209,6 +213,8 @@ export function KeptDirectionControl({
   towerFixed?: boolean;
   /** The style is the Tower and no medium is asked (a rule): Across is shown as fixed, the other two as off. */
   fixedAcross?: boolean;
+  /** No direction is chosen: the kind's applies, so no choice is shown as made. */
+  inherit?: boolean;
   hint?: string;
   headingClass?: string;
   isDisabled?: boolean;
@@ -219,7 +225,7 @@ export function KeptDirectionControl({
   const subs: Record<KeptDirection, string> = { auto: t`the medium decides`, across: t`QR code on top`, along: t`QR code on the left` };
   const off = (d: KeptDirection): string | null => (d === "auto" || !directions ? null : directions[d].available ? null : (directions[d].reason ?? ""));
   const fixed = fixedAcross || (towerFixed && directions !== null && directions.across.available && directions.along.reason === "tower_is_stacked");
-  const shown: KeptDirection = fixed ? "across" : value;
+  const shown = fixed ? "across" : inherit ? "" : value;
   const disabled = (d: KeptDirection) => isDisabled || (fixed ? d !== "across" : off(d) !== null);
   const reasons = [...new Set((fixed ? (["along"] as const) : (["across", "along"] as const)).flatMap((d) => (off(d) === null ? [] : [reasonText(off(d))])))];
   return (

@@ -148,7 +148,7 @@ describe("the rule tester with the Kept source", () => {
     await within(panel).findByRole("img", { name: "Label preview" });
     expect(previews(calls)[0]!.kept_layout).toEqual(KEPT_MIGRATED_LAYOUT);
     expect(await within(panel).findByText(/Drawn as/)).toHaveTextContent("Drawn as Classic, across");
-    expect(happens(panel)).toHaveTextContent("Print in the inbox, style Classic (QR code with two lines, Compact), direction Automatic, copies as chosen in Kept");
+    expect(happens(panel)).toHaveTextContent("Print in the inbox, style Classic (QR code with two lines, Compact), direction like the kind, copies as chosen in Kept");
   });
 
   it("a decision without a layout is drawn in the kind's style and names none", async () => {

@@ -3263,6 +3263,7 @@ msgid "Direction"
 msgstr "Direction"
 
 #. placeholder {0}: em(directionNames[direction])
+#. placeholder {0}: em(kindDirection)
 #: src/features/settings/rules/useRuleWords.ts
 msgid "direction {0}"
 msgstr "direction {0}"
@@ -3759,6 +3760,10 @@ msgstr "Export version {0}"
 #: src/features/settings/webhooklog/words.ts
 msgid "Failed"
 msgstr "Failed"
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Falls back to the kind's format where the default names none."
+msgstr "Falls back to the kind's format where the default names none."
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "Feed mark printed"
@@ -5164,6 +5169,14 @@ msgstr "light"
 #: src/shell/ThemeSwitch.tsx
 msgid "Light theme"
 msgstr "Light theme"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "like the kind"
+msgstr "like the kind"
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Like the kind: the hub applies the direction set for its kind."
+msgstr "Like the kind: the hub applies the direction set for its kind."
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Like turning a page: the top edge stays on top. You now see the liner."
@@ -8493,6 +8506,15 @@ msgstr "Run test"
 msgid "S1, S2 … number the gaps between columns (solid lines)."
 msgstr "S1, S2 … number the gaps between columns (solid lines)."
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Same as the integration default"
+msgstr "Same as the integration default"
+
+#. placeholder {0}: names[inherited.style]
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Same as the integration default ({0})"
+msgstr "Same as the integration default ({0})"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Same device"
 msgstr "Same device"
@@ -10097,7 +10119,6 @@ msgid "The decision could not be saved. Try again."
 msgstr "The decision could not be saved. Try again."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
-#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "The default of its kind"
 msgstr "The default of its kind"
 
@@ -10141,6 +10162,10 @@ msgstr "The fingerprint tells secrets apart. It is not the secret."
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "The fit failed."
 msgstr "The fit failed."
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The format set for its kind in Settings › Integrations › Kept › Label format."
+msgstr "The format set for its kind in Settings › Integrations › Kept › Label format."
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "The free strips of the print decide where the code goes on the back."
@@ -10413,6 +10438,10 @@ msgstr "The key was refused. Check the API key."
 #: src/features/settings/AccessKeys.tsx
 msgid "The keys could not be loaded."
 msgstr "The keys could not be loaded."
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The kind's format"
+msgstr "The kind's format"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label as it was stored: {name}."
@@ -11395,8 +11424,8 @@ msgid "the stored SNMP community cannot be read"
 msgstr "the stored SNMP community cannot be read"
 
 #: src/features/settings/rules/KeptDecisionLayout.tsx
-msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
-msgstr "The style set for its kind in Settings › Integrations › Kept › Label format."
+#~ msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
+#~ msgstr "The style set for its kind in Settings › Integrations › Kept › Label format."
 
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The suggested values do not make a valid sheet: the labels would overlap or leave the page. Nothing was changed."

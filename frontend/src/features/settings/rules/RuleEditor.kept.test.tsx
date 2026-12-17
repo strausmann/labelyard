@@ -141,7 +141,7 @@ describe("a Kept decision names a style and a direction", () => {
     await userEvent.click(styleButton(card));
     const names = (await screen.findAllByRole("option")).map((o) => o.textContent ?? "");
     expect(names).toHaveLength(7);
-    expect(names[0]).toMatch(/^The default of its kind/);
+    expect(names[0]).toMatch(/^The kind's format/);
     expect(names.slice(1).map((n) => n.replace(/(Kept style|Name first|Headline|Kind bar|Tower|Classic).*/, "$1"))).toEqual(["Kept style", "Name first", "Headline", "Kind bar", "Tower", "Classic"]);
     expect(names.join(" ")).not.toMatch(/QR code with (one|two|three) lines?|QR code only/);
     await userEvent.keyboard("{Escape}");
@@ -159,7 +159,7 @@ describe("a Kept decision names a style and a direction", () => {
   it("a new decision names no layout until a style is chosen: the kind's style prints", async () => {
     const { calls } = await openKept();
     const card = decisionCard(1);
-    expect(styleButton(card)).toHaveTextContent("The default of its kind");
+    expect(styleButton(card)).toHaveTextContent("The kind's format");
     // Without a style there is nowhere to keep a direction.
     expect(directionsOf(card).every((d) => d.disabled)).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
@@ -167,6 +167,27 @@ describe("a Kept decision names a style and a direction", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
     expect(layoutOf(calls, "POST", "/kept/rules")).toBeNull();
+  });
+
+  it("names the kind's format when the integration default has no layout", async () => {
+    await openKept();
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("The kind's format");
+    await userEvent.click(styleButton(card));
+    expect((await screen.findAllByRole("option"))[0]).toHaveTextContent("The format set for its kind in Settings › Integrations › Kept › Label format.");
+  });
+
+  it("names what a decision without a layout inherits when the integration default has one", async () => {
+    const fake = fakeKeptRules();
+    fake.state.default = { ...fake.state.default, layout: KEPT_MIGRATED_LAYOUT };
+    mockApi(fake.routes);
+    await renderApp({ path: "/settings/rules/kept/new" });
+    await screen.findByRole("heading", { level: 2 });
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("Same as the integration default (Classic)");
+    expect(styleButton(card)).not.toHaveTextContent("kind's format");
+    await userEvent.click(styleButton(card));
+    expect((await screen.findAllByRole("option"))[0]).toHaveTextContent("Falls back to the kind's format where the default names none.");
   });
 
   it("saves the chosen style and direction as a kept_style layout", async () => {
@@ -256,7 +277,11 @@ describe("a migrated Classic rule", () => {
     expect(within(card).getByRole("button", { name: /Layout preset$/ })).toHaveTextContent("Compact");
     expect(within(card).getByText("Migrated: Classic")).toBeVisible();
     expect(within(card).getAllByText("Stored with the rule before the update.")).toHaveLength(2);
-    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Classic (QR code with two lines, Compact), direction Automatic");
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Classic (QR code with two lines, Compact), direction like the kind");
+    // The stored layout has no direction: the hub applies the kind's, so no choice is shown as made.
+    const group = within(card).getByRole("radiogroup", { name: "Direction" });
+    expect(within(group).getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
+    expect(within(card).getByText("Like the kind: the hub applies the direction set for its kind.")).toBeVisible();
   });
 
   it("test_a_migrated_rule_saved_unchanged_keeps_its_classic_content_type_and_preset", async () => {
@@ -266,6 +291,17 @@ describe("a migrated Classic rule", () => {
     await vi.waitFor(() => expect(sent(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toBeDefined());
     // The layout goes back exactly as the migration wrote it: not qr_three_lines, no preset added.
     expect(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toEqual(KEPT_MIGRATED_LAYOUT);
+    // Byte for byte: no key added, none reordered.
+    expect(JSON.stringify(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`))).toBe(JSON.stringify(KEPT_MIGRATED_LAYOUT));
+  });
+
+  it("choosing a style on a rule without a direction keeps the direction like the kind's", async () => {
+    const { calls } = await open();
+    await pick(decisionCard(1), "Style", "Headline");
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Headline, direction like the kind");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toBeDefined());
+    expect(JSON.stringify(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`))).toBe(JSON.stringify({ kind: "kept_style", style: "headline" }));
   });
 
   it("changing the preset keeps the stored content type", async () => {
@@ -311,6 +347,19 @@ describe("a stored layout this editor has no control for", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
     expect(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toEqual(layout);
+  });
+
+  it.each([
+    ["Classic with preset and direction", { kind: "kept_style", style: "classic", orientation: "along", classic: { content_type: "qr_one_line", layout_preset: "standard" } }],
+    ["Tower across", { kind: "kept_style", style: "tower", orientation: "across" }],
+    ["Name first automatic", { kind: "kept_style", style: "name_first", orientation: "auto" }],
+    ["Kind bar without a direction", { kind: "kept_style", style: "kind_bar" }],
+  ])("%s saved unchanged is byte-identical", async (_name, layout) => {
+    const api = await withLayout(layout);
+    await userEvent.type(screen.getByRole("textbox", { name: "Name (optional)" }), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
+    expect(JSON.stringify(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`))).toBe(JSON.stringify(layout));
   });
 
   it("a style chosen over a previous layout replaces it", async () => {

@@ -3,7 +3,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { KEPT_STYLES } from "../../lookup/apps";
-import { keptChoiceOf, KeptDirectionControl, keptStyleLayout, useClassicOptions, useKeptStyleOptions, type KeptClassic, type KeptDirection } from "../../lookup/keptStyle";
+import { keptChoiceOf, keptDirectionOf, KeptDirectionControl, keptStyleLayout, useClassicOptions, useKeptStyleNames, useKeptStyleOptions, type KeptClassic, type KeptDirection } from "../../lookup/keptStyle";
 import { HINT, LABEL, SelectField } from "../controls";
 import type { IntegrationRules } from "./api";
 
@@ -13,8 +13,8 @@ import type { IntegrationRules } from "./api";
  * no disabled states here (only the Tower is fixed): the hub resolves style and direction for the medium when it prints.
  *
  * The layout is the stored object itself until a person chooses something, so opening and saving a rule never rewrites it
- * (a migrated Classic rule keeps its content type and its missing preset). `undefined` names no layout: the kind's own
- * style prints.
+ * (a migrated Classic rule keeps its content type and its missing preset). `undefined` names no layout: the decision takes
+ * the integration default's layout, and where that names none either, the kind's own format prints.
  */
 export type KeptLayoutValue = Record<string, unknown> | undefined;
 
@@ -34,8 +34,17 @@ export function KeptStyleField({ source, layout, onChange, errorMessage }: { sou
   const { t } = useLingui();
   const styles = useKeptStyleOptions();
   const { fresh } = useClassic(source);
+  const names = useKeptStyleNames();
   const choice = keptChoiceOf(layout);
   const previous = layout !== undefined && choice === null;
+  // What a decision without a layout actually takes (`resolve`): the integration default's layout first, then the kind's.
+  const inherited = source.default.layout ? keptChoiceOf(source.default.layout as Record<string, unknown>) : null;
+  const inheritedLabel = source.default.layout
+    ? inherited
+      ? t`Same as the integration default (${names[inherited.style]})`
+      : t`Same as the integration default`
+    : t`The kind's format`;
+  const inheritedHint = source.default.layout ? t`Falls back to the kind's format where the default names none.` : t`The format set for its kind in Settings › Integrations › Kept › Label format.`;
   const offered = styles.filter((s) => source.styles === undefined || source.styles.length === 0 || source.styles.includes(s.id));
   const pick = (id: string) => {
     if (id === KIND_DEFAULT) return onChange(undefined);
@@ -43,7 +52,10 @@ export function KeptStyleField({ source, layout, onChange, errorMessage }: { sou
     if (!style) return;
     // The Tower is always across; the other styles keep the direction that was chosen.
     const direction: KeptDirection = style === "tower" ? "across" : (choice?.direction ?? "auto");
-    onChange({ ...keptStyleLayout(style, direction, style === "classic" ? (choice?.classic ?? fresh) : undefined) });
+    const next: Record<string, unknown> = { ...keptStyleLayout(style, direction, style === "classic" ? (choice?.classic ?? fresh) : undefined) };
+    // A layout that left the direction to the kind keeps doing so (except the Tower, which is across).
+    if (layout !== undefined && choice !== null && keptDirectionOf(layout) === null && style !== "tower") delete next.orientation;
+    onChange(next);
   };
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -53,7 +65,7 @@ export function KeptStyleField({ source, layout, onChange, errorMessage }: { sou
         value={previous ? PREVIOUS : (choice?.style ?? KIND_DEFAULT)}
         options={[
           ...(previous ? [{ id: PREVIOUS, label: t`Previous layout`, description: t`Keeps printing as stored. Read-only: it cannot be chosen again.` }] : []),
-          { id: KIND_DEFAULT, label: t`The default of its kind`, description: t`The style set for its kind in Settings › Integrations › Kept › Label format.` },
+          { id: KIND_DEFAULT, label: inheritedLabel, description: inheritedHint },
           ...offered,
         ]}
         disabledIds={previous ? [PREVIOUS] : undefined}
@@ -77,6 +89,7 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
   // A stored layout this build does not know has nothing to choose until a style replaces it.
   if (layout !== undefined && choice === null) return null;
   const classic = choice?.style === "classic" ? choice.classic : null;
+  const direction = keptDirectionOf(layout);
   const stored = migrated ? t`Stored with the rule before the update.` : null;
   // The stored object is spread, so a key the person did not touch (the direction of a migrated rule) stays as it is.
   const setClassic = (next: KeptClassic) => onChange({ ...layout, classic: next });
@@ -101,7 +114,8 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
       ) : null}
       <div className="flex flex-col gap-1.5">
         <KeptDirectionControl
-          value={choice?.direction ?? "auto"}
+          value={direction ?? "auto"}
+          inherit={choice !== null && direction === null && choice.style !== "tower"}
           directions={null}
           fixedAcross={choice?.style === "tower"}
           isDisabled={choice === null}
@@ -111,7 +125,9 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
         <p className={`${HINT} m-0`}>
           {choice === null
             ? t`Choose a style to set the direction. Without one the direction of the kind is used.`
-            : t`If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across.`}
+            : direction === null && choice.style !== "tower"
+              ? t`Like the kind: the hub applies the direction set for its kind.`
+              : t`If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across.`}
         </p>
       </div>
     </>

@@ -3263,6 +3263,7 @@ msgid "Direction"
 msgstr "Richtung"
 
 #. placeholder {0}: em(directionNames[direction])
+#. placeholder {0}: em(kindDirection)
 #: src/features/settings/rules/useRuleWords.ts
 msgid "direction {0}"
 msgstr "Richtung {0}"
@@ -3759,6 +3760,10 @@ msgstr "Version {0} exportieren"
 #: src/features/settings/webhooklog/words.ts
 msgid "Failed"
 msgstr "Fehlgeschlagen"
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Falls back to the kind's format where the default names none."
+msgstr "Greift auf das Format der Art zurück, wo die Vorgabe keins nennt."
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "Feed mark printed"
@@ -4644,7 +4649,7 @@ msgstr "Behalten"
 #: src/features/inbox/KeptLayoutSelect.tsx
 #: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Keeps printing as stored. Read-only: it cannot be chosen again."
-msgstr "Druckt weiter wie gespeichert. Nur lesbar: Sie lässt sich nicht erneut wählen."
+msgstr "Druckt weiter wie gespeichert. Nur lesbar: Es lässt sich nicht erneut wählen."
 
 #: src/features/lookup/apps.ts
 msgid "Kept"
@@ -5164,6 +5169,14 @@ msgstr "Hell"
 #: src/shell/ThemeSwitch.tsx
 msgid "Light theme"
 msgstr "Helles Design"
+
+#: src/features/settings/rules/useRuleWords.ts
+msgid "like the kind"
+msgstr "wie die Art"
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Like the kind: the hub applies the direction set for its kind."
+msgstr "Wie die Art: Der Hub wendet die Richtung an, die für ihre Art eingestellt ist."
 
 #: src/features/sheets/backSide/ActivateBackSide.tsx
 msgid "Like turning a page: the top edge stays on top. You now see the liner."
@@ -8493,6 +8506,15 @@ msgstr "Test ausführen"
 msgid "S1, S2 … number the gaps between columns (solid lines)."
 msgstr "S1, S2 … nummerieren die Lücken zwischen den Spalten (durchgezogene Linien)."
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Same as the integration default"
+msgstr "Wie die Vorgabe der Integration"
+
+#. placeholder {0}: names[inherited.style]
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Same as the integration default ({0})"
+msgstr "Wie die Vorgabe der Integration ({0})"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Same device"
 msgstr "Gleiches Gerät"
@@ -10097,9 +10119,8 @@ msgid "The decision could not be saved. Try again."
 msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
-#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "The default of its kind"
-msgstr "Der Standard ihrer Art"
+msgstr "Das Format der Art"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "The default tray must be one of the enabled trays."
@@ -10141,6 +10162,10 @@ msgstr "Der Fingerabdruck hilft, Geheimnisse zu unterscheiden. Er ist nicht das 
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "The fit failed."
 msgstr "Die Berechnung ist fehlgeschlagen."
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The format set for its kind in Settings › Integrations › Kept › Label format."
+msgstr "Das Format, das für ihre Art unter Einstellungen › Integrationen › Kept › Etikettenformat eingestellt ist."
 
 #: src/features/archive/IdPlacementSection.tsx
 msgid "The free strips of the print decide where the code goes on the back."
@@ -10413,6 +10438,10 @@ msgstr "Der Schlüssel wurde abgelehnt. Prüfe den API-Schlüssel."
 #: src/features/settings/AccessKeys.tsx
 msgid "The keys could not be loaded."
 msgstr "Die Schlüssel konnten nicht geladen werden."
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The kind's format"
+msgstr "Das Format der Art"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label as it was stored: {name}."
@@ -11395,8 +11424,8 @@ msgid "the stored SNMP community cannot be read"
 msgstr "die gespeicherte SNMP-Community lässt sich nicht lesen"
 
 #: src/features/settings/rules/KeptDecisionLayout.tsx
-msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
-msgstr "Der Stil, der für ihre Art unter Einstellungen › Integrationen › Kept › Etikettenformat gesetzt ist."
+#~ msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
+#~ msgstr "Der Stil, der für ihre Art unter Einstellungen › Integrationen › Kept › Etikettenformat gesetzt ist."
 
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The suggested values do not make a valid sheet: the labels would overlap or leave the page. Nothing was changed."

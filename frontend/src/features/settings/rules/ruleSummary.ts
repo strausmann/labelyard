@@ -8,7 +8,7 @@
  * `em()` markers instead of markup, so a name or a value from the data is only ever text (React escapes it).
  */
 
-import { keptChoiceOf, type KeptClassic, type KeptDirection } from "../../lookup/keptStyle";
+import { keptChoiceOf, keptDirectionOf, type KeptClassic, type KeptDirection } from "../../lookup/keptStyle";
 import type { KeptStyle } from "../../lookup/apps";
 import type { LabelPrinter } from "../grocyLabel";
 import type { Condition, Decision, IntegrationRules, Outcome } from "./api";
@@ -64,8 +64,8 @@ export interface Words {
   withLayout(layout: string): string;
   /** "style Classic (QR code with two lines, Compact)": the style of a Kept decision, with Classic's two values. */
   withStyle(style: KeptStyle, classic: KeptClassic | null): string;
-  /** "direction Across". */
-  withDirection(direction: KeptDirection): string;
+  /** "direction Across", or "direction like the kind" when the layout names none. */
+  withDirection(direction: KeptDirection | null): string;
   copies(count: number): string;
   /** "copies as chosen in Kept": the sender, not the rule, sets the number. */
   copiesFromSource(source: string): string;
@@ -107,7 +107,7 @@ export function decisionText(d: Decision, printers: readonly PrinterRef[] | null
   if (layout) parts.push(words.withLayout(words.layout(layout)));
   // A source of styles (Kept) names a style and a direction; a layout this build does not know says nothing.
   const kept = keptChoiceOf(d.layout);
-  if (kept) parts.push(words.withStyle(kept.style, kept.classic), words.withDirection(kept.direction));
+  if (kept) parts.push(words.withStyle(kept.style, kept.classic), words.withDirection(keptDirectionOf(d.layout)));
   if (copiesFrom !== undefined) parts.push(words.copiesFromSource(copiesFrom));
   else if (d.copies > 1) parts.push(words.copies(d.copies));
   return parts.join(", ");
