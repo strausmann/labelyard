@@ -69,7 +69,7 @@ test.describe("Kept label format (#551)", () => {
       await expect(card.getByText("Drawn like Kept style for this printer.")).toBeVisible();
       const direction = card.getByRole("radiogroup", { name: "Direction" });
       await expect(direction.getByRole("radio", { name: "Across", exact: true })).toBeDisabled();
-      await expect(direction.getByText("The tape is too narrow for across")).toBeVisible();
+      await expect(direction.getByText("This tape is too narrow for an across label.")).toBeVisible();
       await expect(direction.getByRole("radio", { name: "Along", exact: true })).toBeEnabled();
       await card.locator("label", { has: page.getByRole("radio", { name: "Along", exact: true }) }).click();
       await expect(card.getByText(/Kept style, along · [\d.]+ × [\d.]+ mm/)).toBeVisible();

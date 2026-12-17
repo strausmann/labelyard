@@ -86,15 +86,16 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
-  test("a container preselects two copies and the compact layout, and the preview shows the three line sources", async ({ signedInPage: page }) => {
+  test("a container preselects two copies and the Kept style in automatic direction, and the preview shows the three line sources", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await useQl(page);
     await page.goto(`/lookup/kept/${BOX}`);
     await expect(page.getByRole("heading", { level: 1, name: BOX_NAME })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open in Kept" })).toHaveAttribute("href", `https://kept.example.invalid/l/${BOX}`);
-    await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Across" })).toBeChecked();
-    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_three_lines");
+    // Since 1.9.0 P5b a Kept label offers a style and a direction, not the generic layout choices.
+    await expect(page.getByRole("button", { name: "Style" })).toHaveText("Kept style");
+    await expect(page.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveCount(0);
     await expect(copies(page)).toHaveValue("2");
     await expect(page.getByText("Two labels: one for each side of the box.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Print 2 labels" })).toBeVisible();
@@ -125,7 +126,8 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await page.goto(`/lookup/kept/${encodeURIComponent(PLACE)}`);
     await expect(page.getByRole("heading", { level: 1, name: "Shelf 2" })).toBeVisible();
     await expect(copies(page)).toHaveValue("1");
-    await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveCount(0);
     await expect(page.getByText("Two labels: one for each side of the box.")).toHaveCount(0);
     await expect(page.getByRole("img", { name: "Label preview" })).toBeVisible();
     await shot(page, "t20-kept-print-place-desktop-light.png");
