@@ -19,8 +19,10 @@ from typing import Literal
 from app.inbox.claims import ClaimedLine
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
+from app.integrations.kept.label import KeptDefaults, apply_kept_layout, needs_web_address
 from app.integrations.links import WEB_ADDRESS_ONLY_APPS, bound_settings, stored_code_link
 from app.schemas.content_type import ContentType, has_qr
+from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
@@ -161,13 +163,24 @@ async def resolve_line(
         link = stored_code_link(line.source_app, line.item_ref, bound_settings())
         if link is not None:
             return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
-        # A text layout draws no code and prints without the address.
-        layout = line.layout or {}
-        if refuse_without_address and has_qr(
-            ContentType(layout.get("content_type", ContentType.QR_ONLY))
-        ):
+        # A text layout draws no code and prints without the address; a Kept style layout asks
+        # whether a variant of that style needs it (the printer's tape is not known here).
+        if refuse_without_address and _line_needs_address(line, label):
             raise WebAddressRequiredError("web address required")
     return resolved
+
+
+def _line_needs_address(line: ClaimedLine, label: LabelData) -> bool:
+    """Whether the line's layout draws a code that needs the web address.
+
+    A ``kept_style`` layout is asked of the Kept variants: with no tape known, an address is
+    needed when the variant of that style on any tape needs it (ADR 0090). Any other layout is
+    its content type's own (``has_qr``)."""
+    layout = line.layout or {}
+    if layout.get("kind") == "kept_style" and label.kept is not None:
+        applied = apply_kept_layout(label.kept, layout, KeptDefaults(KeptStyle.KEPT, None))
+        return needs_web_address(ContentType.KEPT_LABEL, applied, None)
+    return has_qr(ContentType(layout.get("content_type", ContentType.QR_ONLY)))
 
 
 async def _resolve_line(

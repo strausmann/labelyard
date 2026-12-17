@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Protocol
 
+from app.integrations.kept.label import needs_web_address
 from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.printer_backends.exceptions import (
@@ -24,7 +25,7 @@ from app.printer_backends.exceptions import (
     UnsupportedTapeError,
     only_labels_phrase,
 )
-from app.schemas.content_type import ContentType, has_qr, is_kept_label, is_spool_label
+from app.schemas.content_type import ContentType, is_kept_label, is_spool_label
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.render_check import (
@@ -213,7 +214,11 @@ async def check_items(request: RenderCheckRequest, lookups: _Lookups) -> RenderC
             found = await lookups.lookup(app, identifier)
         # ADR 0033: checked with the code a print carries (it can be longer than the internal one).
         return printable_label(
-            app, identifier, found, bound_settings(), needs_qr=has_qr(content_type)
+            app,
+            identifier,
+            found,
+            bound_settings(),
+            needs_qr=needs_web_address(content_type, found.kept, request.tape_mm),
         )
 
     async def _checked(key: _Key) -> _Verdict:

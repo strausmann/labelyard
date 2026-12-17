@@ -62,6 +62,7 @@ from app.integrations.kept.label import (
     decision_content_type,
     label_defaults_for,
     label_from_payload,
+    needs_web_address,
 )
 from app.integrations.registry import IntegrationRegistry
 from app.repositories.write_lock import write_transaction
@@ -310,12 +311,23 @@ async def _prepared(
     await session.commit()  # no read transaction stays open behind the writes
 
     async def check_web_address() -> None:
+        if label.qr_payload is not None:
+            return
         for p in prepared:
-            if (
-                isinstance(p.target, TapeTarget)
-                and label.qr_payload is None
-                and has_qr(_content_type_of(p.decision, lines, defaults))
-            ):
+            if not isinstance(p.target, TapeTarget):
+                continue
+            content_type = _content_type_of(p.decision, lines, defaults)
+            if content_type is ContentType.KEPT_LABEL:
+                # The variant that prints depends on the tape: read it now, before anything is
+                # reserved. A tape that cannot be read skips the check and the deferred job
+                # decides at the tape it then finds (ADR 0090).
+                tape_mm = await p.target.service.loaded_tape_mm()
+                needed = tape_mm is not None and needs_web_address(
+                    content_type, label.kept, tape_mm
+                )
+            else:
+                needed = has_qr(content_type)
+            if needed:
                 raise WebAddressRequiredError("web address required")
 
     from app.api.routes.lookup import answered  # imported late: the routes import this module

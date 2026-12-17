@@ -46,6 +46,16 @@ class Medium:
     cell_h_hmm: int | None = None
 
 
+#: Roll widths of the QL series; every other width is P-touch tape (the QL 12 mm roll has no
+#: Kept variant, and 12 mm is the tape).
+QL_ROLL_WIDTHS: Final = frozenset({29, 38, 50, 54, 62, 102})
+
+
+def medium_for_tape(tape_mm: int) -> Medium:
+    """The medium of a tape width: a QL roll, else P-touch tape (4 is the 3.5 mm tape)."""
+    return Medium("ql" if tape_mm in QL_ROLL_WIDTHS else "pt", width_mm=tape_mm)
+
+
 @dataclass(frozen=True)
 class Variant:
     """The variant that prints. ``module_dots`` is the QR module size in dots (``None``: the

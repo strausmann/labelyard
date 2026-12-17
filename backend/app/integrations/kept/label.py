@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from app.integrations.kept.codes import fold_short_code
 from app.integrations.kept.lines import (
     Kind,
     container_lines,
@@ -23,7 +24,14 @@ from app.integrations.kept.lines import (
     place_lines,
     thing_lines,
 )
+from app.integrations.kept.styles import (
+    Variant,
+    VariantUnavailable,
+    medium_for_tape,
+    resolve_variant,
+)
 from app.integrations.links import SettingsLike, stored_code_link
+from app.schemas.content_type import ContentType, has_qr
 from app.schemas.kept_label import KeptLabelPayload
 from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import ClassicLayout, KeptFacts, LabelDefaults, LabelSource
@@ -218,6 +226,85 @@ def label_defaults_for(
         note="place_left_off" if kind == "container" else None,
         kind=kind,
     )
+
+
+#: The tapes the address check looks at when no tape is known (a QL roll, the QL 29 roll, every
+#: P-touch width, and 102 mm, which prints the plain label).
+_ALL_TAPES_MM: Final = (62, 29, 102, 24, 18, 12, 9, 6, 4)
+
+#: What the plain label (a medium without Kept variants) is drawn with when the Classic style
+#: stored nothing: the rc.2 default.
+_PLAIN_CONTENT_TYPE: Final = ContentType.QR_THREE_LINES
+
+
+def qr_payload_for(variant: Variant, code: str, settings: SettingsLike | None) -> str | None:
+    """What the QR code of ``variant`` holds (ADR 0090): the address, the bare code or nothing.
+
+    ``address`` is the item's ``/l/<code>`` under the web address (``None`` while none is set);
+    ``short_code`` is the 6-character code folded from ``code``, never text a caller made up
+    (``None`` when ``code`` is none); ``none`` has no code at all. The payload's own ``label_url``
+    is not an input.
+    """
+    if variant.qr == "address":
+        return stored_code_link("kept", code, settings)
+    if variant.qr == "short_code":
+        return fold_short_code(code)
+    return None
+
+
+def _classic_content_type(kept: KeptFacts) -> ContentType:
+    """The generic content type the Classic style (and the plain label) draws with."""
+    if kept.style is KeptStyle.CLASSIC and kept.classic is not None:
+        return ContentType(kept.classic.content_type)
+    return _PLAIN_CONTENT_TYPE
+
+
+def _kept_needs_address(kept: KeptFacts, tape_mm: int) -> bool:
+    medium = medium_for_tape(tape_mm)
+    try:
+        variant = resolve_variant(kept.style, kept.orientation, kept.kind, medium)
+    except VariantUnavailable:
+        # QL 102 and the other roll widths draw the plain P4 label (Classic: the stored type).
+        return has_qr(_classic_content_type(kept))
+    if variant.id.startswith("classic"):
+        # Classic draws the generic layout of its stored content type: a text type has no QR.
+        return has_qr(_classic_content_type(kept))
+    return variant.qr == "address"
+
+
+def needs_web_address(
+    content_type: ContentType, kept: KeptFacts | None, tape_mm: int | None
+) -> bool:
+    """Whether a label of ``content_type`` on ``tape_mm`` cannot print without a web address.
+
+    For a Kept label this is the variant that prints on the tape: the address (QL 62 and 29,
+    P-touch 12 mm and wider, every Classic form that draws a QR code); the bare code on 9 and
+    6 mm tape and the text-only 3.5 mm need none. A medium without Kept variants (QL 102) follows
+    the plain content type. ``tape_mm=None`` asks whether **any** tape needs it. Every other
+    content type follows :func:`has_qr`. A Kept label without facts needs nothing: the renderer
+    refuses the missing facts.
+    """
+    if content_type is not ContentType.KEPT_LABEL:
+        return has_qr(content_type)
+    if kept is None:
+        return False
+    if tape_mm is None:
+        return any(_kept_needs_address(kept, t) for t in _ALL_TAPES_MM)
+    return _kept_needs_address(kept, tape_mm)
+
+
+def needs_web_address_on_cell(
+    content_type: ContentType, kept: KeptFacts | None, *, allow_qr: bool
+) -> bool:
+    """:func:`needs_web_address` for a sheet cell: every cell form carries the address, and a
+    sheet type without QR draws the label as text (no address needed)."""
+    if content_type is not ContentType.KEPT_LABEL:
+        return allow_qr and has_qr(content_type)
+    if kept is None or not allow_qr:
+        return False
+    if kept.style is KeptStyle.CLASSIC:
+        return has_qr(_classic_content_type(kept))
+    return True
 
 
 def decision_content_type(

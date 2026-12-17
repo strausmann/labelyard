@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from app.schemas.grocy_label import (
     grocy_label_type,
@@ -75,6 +75,19 @@ class PreviewResult:
     blocked: str | None
 
 
+class PreviewHook(Protocol):
+    """A source's preview: the sample, the winning decision, the settings and the tape (mm) of the
+    printer the decision prints on (``None``: not known)."""
+
+    def __call__(
+        self,
+        document: Any,
+        decision: ResolvedDecision | None,
+        store: SettingsLike | None,
+        tape_mm: int | None = None,
+    ) -> PreviewResult: ...
+
+
 @dataclass(frozen=True)
 class RuleSource:
     """An integration registered with the rule set."""
@@ -87,10 +100,9 @@ class RuleSource:
     presets: tuple[Any, ...] = ()
     copies_from_source: bool = False
     """The sender chooses the copies (Kept's print dialog); a decision's ``copies`` is ignored."""
-    preview: Callable[[Any, ResolvedDecision | None, SettingsLike | None], PreviewResult] | None = (
-        None
-    )
-    """The label a sample would print under the winning decision; ``None`` for a source without."""
+    preview: PreviewHook | None = None
+    """The label a sample would print under the winning decision on the tape of the printer it
+    prints on (``None``: not known); ``None`` for a source without."""
 
     def property(self, name: str) -> PropertyDef | None:
         return next((p for p in self.properties if p.name == name), None)
@@ -181,18 +193,28 @@ def _kept_properties(document: Any) -> dict[str, Any]:
 
 
 def _kept_preview(
-    document: Any, decision: ResolvedDecision | None, store: SettingsLike | None
+    document: Any,
+    decision: ResolvedDecision | None,
+    store: SettingsLike | None,
+    tape_mm: int | None = None,
 ) -> PreviewResult:
-    """The label a Kept payload would print under ``decision``; ``blocked`` when it cannot."""
+    """The label a Kept payload would print under ``decision``; ``blocked`` when it cannot.
+
+    ``tape_mm`` is the tape of the printer the decision prints on: the variant that prints there
+    decides whether the web address is needed (ADR 0090); not known, any tape counts."""
     from pydantic import ValidationError
 
     from app.integrations.kept.label import (
+        KeptDefaults,
+        apply_kept_layout,
         decision_content_type,
         label_defaults_for,
         label_from_payload,
+        needs_web_address,
     )
-    from app.schemas.content_type import ContentType, has_qr
+    from app.schemas.content_type import ContentType
     from app.schemas.kept_label import KeptLabelPayload
+    from app.schemas.kept_style import KeptStyle
 
     try:
         payload = (
@@ -208,12 +230,19 @@ def _kept_preview(
         lines,
         label_defaults_for(store, payload.kind, lines),
     )
+    facts = (
+        apply_kept_layout(
+            label.kept, decision.layout if decision else None, KeptDefaults(KeptStyle.KEPT, None)
+        )
+        if label.kept is not None
+        else None
+    )
     # Only a print now needs the code: a parked line stores none and builds it when it prints.
     blocked = (
         "web_address_required"
         if decision is not None
         and decision.target == "print_now"
-        and has_qr(ContentType(content_type))
+        and needs_web_address(ContentType(content_type), facts, tape_mm)
         and label.qr_payload is None
         else None
     )

@@ -26,6 +26,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image
 
+from app.integrations.kept.label import needs_web_address
 from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.models.job import Job, JobState
@@ -34,6 +35,7 @@ from app.printer_backends.exceptions import (
     MediaTypeMismatchError,
     NoTapeLoadedError,
     PrinterDisabledError,
+    PrinterError,
     PrinterReportedError,
     QrPayloadTooLongError,
     SpoolLabelOnlyTapeError,
@@ -44,7 +46,6 @@ from app.printer_backends.exceptions import (
 from app.printer_backends.snmp_helper import parse_media_kind
 from app.schemas.content_type import (
     ContentType,
-    has_qr,
     is_kept_label,
     is_spool_label,
     spool_kind,
@@ -55,6 +56,7 @@ from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData, 
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.batch_dispatch import BatchItemMeta
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
+from app.services.errors import WebAddressRequiredError
 from app.services.kept_label import kept_label_direction, medium_for_tape
 from app.services.kept_label.batch import kept_label_for_batch
 from app.services.layout_engine import LayoutEngine
@@ -116,6 +118,7 @@ _DEFERRED_FAILURE_MESSAGES: dict[str, str] = {
     "unsupported_tape": "The loaded tape is not supported.",
     "content_type_data_mismatch": "The label data does not fit the content type.",
     "qr_payload_too_long": "The QR code content is too long for the loaded tape.",
+    "web_address_required": "A web address is required for this label.",
     "tape_label_too_long": "The label is longer than the loaded tape allows.",
     "snmp_query_failed": "The printer did not answer the status query.",
 }
@@ -264,8 +267,10 @@ class PrintService:
             ContentTypeDataMismatchError (422): data missing required fields.
         """
 
-        async def resolve(_tape_mm: int) -> LabelData:
-            label_data = await self._resolve_label_data(request, source_app=source_app)
+        async def resolve(tape_mm: int) -> LabelData:
+            label_data = await self._resolve_label_data(
+                request, source_app=source_app, tape_mm=tape_mm
+            )
             return label_transform(label_data) if label_transform else label_data
 
         return await self._submit_label(
@@ -328,6 +333,20 @@ class PrintService:
             detect_confirmation=True,
             drawn_dpi=tape_band.dpi,  # M3: drawn at the model's pins, never scaled again
         )
+
+    async def loaded_tape_mm(self) -> int | None:
+        """The width of the tape loaded now, or ``None`` when it cannot be read.
+
+        One fresh preflight. Every error of the read (printer disabled or offline, an unreadable
+        status, no tape, a die-cut roll) answers ``None``: a caller that wants to know early
+        (the Kept webhook's address check) skips its check and the deferred job decides at the
+        tape it then finds (1.9.0 P5b, ADR 0090).
+        """
+        try:
+            tape_mm, _ = await self._loaded_tape_mm()
+        except PrinterError:
+            return None
+        return tape_mm
 
     async def _loaded_tape_mm(self) -> tuple[int, dict[str, Any]]:
         """enabled check → one preflight → the loaded tape width and its roll record."""
@@ -665,6 +684,14 @@ class PrintService:
             if not self._printer_enabled:
                 raise PrinterDisabledError(self._printer_id, self._printer_slug)
             tape_mm, roll = await self._read_roll()
+            if (
+                is_kept_label(requested)
+                and label.qr_payload is None
+                and needs_web_address(requested, label.kept, tape_mm)
+            ):
+                # The tape was unknown when the delivery was accepted: the variant that prints
+                # on it carries the address and there is none (ADR 0090).
+                raise WebAddressRequiredError("web address required")
             options = PrintOptions()
             if requested_options is not None:
                 options = options.model_copy(
@@ -783,9 +810,12 @@ class PrintService:
         )
 
     async def _resolve_label_data(
-        self, request: PrintRequest, *, source_app: str = "manual"
+        self, request: PrintRequest, *, source_app: str = "manual", tape_mm: int | None = None
     ) -> LabelData:
-        """Resolve label data from raw request data or lookup service."""
+        """Resolve label data from raw request data or lookup service.
+
+        ``tape_mm`` is the tape the label prints on: whether the lookup's label needs the web
+        address depends on the variant that prints there (``needs_web_address``)."""
         if request.data is not None:
             raw = request.data
             return label_from_raw(raw, source_app=source_app)
@@ -806,7 +836,7 @@ class PrintService:
             request.lookup.identifier,
             found,
             bound_settings(),
-            needs_qr=has_qr(request.content_type),
+            needs_qr=needs_web_address(request.content_type, found.kept, tape_mm),
         )
 
     def _first_kept_direction(self, tape_mm: int, request: PrintRequest) -> LabelOrientation:
@@ -923,8 +953,10 @@ class PrintService:
         async def _gated(req: PrintRequest, meta: BatchItemMeta | None) -> LabelData:
             async with lookups:
                 if meta is None:
-                    return await self._resolve_label_data(req)
-                return await self._resolve_label_data(req, source_app=meta.source_app)
+                    return await self._resolve_label_data(req, tape_mm=tape_mm)
+                return await self._resolve_label_data(
+                    req, source_app=meta.source_app, tape_mm=tape_mm
+                )
 
         async def _prepare_one(
             req: PrintRequest, opts: PrintOptions, meta: BatchItemMeta | None

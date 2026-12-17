@@ -43,7 +43,7 @@ gets a higher one. The hub does not change the print path for Kept.
 
 ## Receiving labels (P5a, #489)
 
-`POST /api/v1/webhook/kept/label` takes the labels Kept sends on Print (ADR 0085 to 0088). The
+`POST /api/v1/webhook/kept/label` takes the labels Kept sends on Print (ADR 0085 to 0087 and 0090). The
 route (`app/api/routes/kept_label.py`) is public and authenticated by its signature alone
 (`signature.py`: `Kept-Signature`, HMAC-SHA256 over the raw body, five-minute window); the secret
 lives in `webhook_secret.py` (sealed, rotation keeps the previous one for 60 minutes). A delivery
@@ -53,8 +53,12 @@ copies (at most 10).
 
 - The lines come from `lines.py` (shared with the lookup through `label.py`); the QR is
   `<web address>/l/<code>`, built by the server from the web address. The
-  payload's `label_url` is never read; without a web address a roll or tape QR label is refused
-  with 422 `web_address_required`, a sheet without QR prints text, and a parked line keeps no code.
+  payload's `label_url` is never read. The QR holds the address from 12 mm tape, QL rolls and
+  cells up and the bare short code on 9 and 6 mm tape (ADR 0090); a web address is needed only
+  where the variant that prints carries it: the webhook reads the loaded tape before it reserves
+  and answers 422 `web_address_required` (a tape it cannot read leaves the decision to the
+  deferred job, which fails with the same code), a sheet without QR prints text, and a parked line
+  keeps no code.
 - Kept's **Header name** is ignored and must stay empty.
 - Kept's **Try again** is a new print: Kept reuses an `Idempotency-Key` (and so the delivery id) only when it got no answer at all, so after any answer a retry is a new delivery and prints the label again from the start. A repeat is recognised only with the same `Idempotency-Key` through Kept's print API. The `kept_delivery_incomplete` answer therefore tells the person to check the printer and set the copies to what is missing.
 - At most `ADMISSION` (1) delivery works at a time (`kept_execute.admission`, taken after the signature check and before the first database access, because the first query checks a pooled connection out and the request keeps it). A burst of 30 all writing at once starved one SQLite writer past its 5 s busy timeout (`database is locked`, a 500); fewer at a time also shortened the slowest answer (SQLite takes one writer at a time anyway). A delivery waits at most `ADMISSION_WAIT_S` (1.5 s) for a place, holding no connection and no lock while it waits, then answers `429 rate_limit_exceeded` with `Retry-After: 2`, call-log reason `admission_busy`, and stores nothing and takes no cap token.

@@ -33,6 +33,7 @@ from app.inbox.rules import (
 from app.inbox.sources import RuleSource, declared_properties
 from app.integrations.links import SettingsLike
 from app.models.printer import Printer, is_page_printer
+from app.models.printer_status_cache import PrinterStatusCache
 from app.repositories import printers as printers_repo
 from app.repositories import sheet_types as sheet_types_repo
 from app.schemas.print_rules import (
@@ -43,6 +44,14 @@ from app.schemas.print_rules import (
     TesterWarningRead,
     TesterWinnerRead,
 )
+from app.services.tape_status import read_tape_status
+
+
+async def _cached_tape_mm(session: AsyncSession, printer: Printer) -> int | None:
+    """The tape width in the printer's cached status, ``None`` when none is known."""
+    row = await session.get(PrinterStatusCache, printer.id)
+    width = read_tape_status((row.parsed if row is not None else None) or {}).get("loaded_tape_mm")
+    return width if isinstance(width, int) else None
 
 
 def _words(
@@ -204,7 +213,23 @@ async def run_test(
     label_content_type: str | None = None
     blocked = False
     if source.preview is not None and properties is None and resolved:
-        previews = [source.preview(payload, d, store) for d in resolved]
+        # The printer of a print now, and the tape it holds (the cached status, nothing asks the
+        # printer): the variant that prints on that tape decides whether the address is needed.
+        printers = [
+            await printers_repo.get_by_slug(session, d.printer)
+            if d.target == "print_now" and d.printer is not None
+            else None
+            for d in resolved
+        ]
+        tapes = [
+            await _cached_tape_mm(session, printer)
+            if printer is not None and not is_page_printer(printer)
+            else None
+            for printer in printers
+        ]
+        previews = [
+            source.preview(payload, d, store, tape) for d, tape in zip(resolved, tapes, strict=True)
+        ]
         label = previews[0].label
         first_now: str | None = None
         for index, (d, preview) in enumerate(zip(resolved, previews, strict=True)):
@@ -213,11 +238,7 @@ async def run_test(
                 continue
             if first_now is None:
                 first_now = preview.content_type
-            printer = (
-                await printers_repo.get_by_slug(session, d.printer)
-                if d.printer is not None
-                else None
-            )
+            printer = printers[index]
             on_page = printer is not None and is_page_printer(printer)
             if preview.blocked is not None and not on_page and (d.printer is None or printer):
                 blocked = True

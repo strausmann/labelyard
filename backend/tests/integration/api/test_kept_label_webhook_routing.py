@@ -289,7 +289,7 @@ def _plain(value: Any) -> Any:
 
 async def test_place_and_container_labels_equal_the_shared_builder(_tape_backend) -> None:
     """Parity beyond the thing: the stored place (tape) and container (sheet) labels are the ones
-    the lookup builds, line for line, with the QR under the web address (ADR 0088)."""
+    the lookup builds, line for line, with the QR under the web address (ADR 0090)."""
     from app.integrations.kept.label import build_kept_label, kept_lines
 
     rules = [

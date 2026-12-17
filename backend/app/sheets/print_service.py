@@ -44,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
+from app.integrations.kept.label import needs_web_address_on_cell
 from app.integrations.links import (
     WEB_ADDRESS_ONLY_APPS,
     bound_settings,
@@ -471,6 +472,22 @@ def _drawn_content_type(
     return map_content_type(content_type, allow_qr_for[index])[0]
 
 
+def _needs_address_on_sheet(
+    content_type: ContentType, label: LabelData, allow_qr_for: Sequence[bool] | None, index: int
+) -> bool:
+    """Whether item ``index`` draws a code that needs the web address on the sheet it lands on.
+
+    A Kept label asks its cell variant: every cell form carries the address, and a sheet type
+    without QR (``allow_qr`` false) draws it as text, which needs none. Any other layout is
+    drawn as the sheet maps it (``map_content_type``) and asks :func:`has_qr`."""
+    allow_qr = (
+        allow_qr_for[index] if allow_qr_for is not None and index < len(allow_qr_for) else True
+    )
+    if content_type is ContentType.KEPT_LABEL:
+        return needs_web_address_on_cell(content_type, label.kept, allow_qr=allow_qr)
+    return has_qr(_drawn_content_type(content_type, allow_qr_for, index))
+
+
 def _web_address_app(item: SheetItem, hints: Sequence[ItemHint] | None, index: int) -> str | None:
     """The app of an item whose code is its web address: the lookup's, or the one a print inbox
     line comes from (a raw item with a hint)."""
@@ -558,7 +575,7 @@ async def resolve_items(
         if (
             _web_address_app(item, item_hints, index) in WEB_ADDRESS_ONLY_APPS
             and result.qr_payload is None
-            and has_qr(_drawn_content_type(item.content_type, allow_qr_for, index))
+            and _needs_address_on_sheet(item.content_type, result, allow_qr_for, index)
         ):
             # The lookup is shared by every item that names it; the refusal is the first item
             # that draws a code (a text item of the same lookup prints without the address).

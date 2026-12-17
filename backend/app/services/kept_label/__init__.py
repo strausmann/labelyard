@@ -28,6 +28,9 @@ from app.integrations.kept.styles import (
     has_kept_variants,
     resolve_variant,
 )
+from app.integrations.kept.styles import (
+    medium_for_tape as medium_for_tape,  # re-exported: the print paths import it from here
+)
 from app.printer_backends.exceptions import ContentTypeDataMismatchError, UnsupportedTapeError
 from app.schemas.content_type import ContentType
 from app.schemas.kept_style import KeptStyle
@@ -39,10 +42,6 @@ from app.services.kept_label.band import to_pt_band
 from app.services.kept_label.plain import classic_request, plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
 from app.services.ql_layout import ACROSS_TAPES_MM
-
-#: Roll widths of the QL series; every other width is P-touch tape (the QL 12 mm roll has no
-#: Kept variant, and 12 mm is the tape).
-QL_ROLL_WIDTHS: Final = frozenset({29, 38, 50, 54, 62, 102})
 
 _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "kept_compact": ql.render_compact,
@@ -81,11 +80,6 @@ class RenderedKept:
 
     image: Image.Image
     variant: Variant
-
-
-def medium_for_tape(tape_mm: int) -> Medium:
-    """The medium of a tape width: a QL roll, else P-touch tape (4 is the 3.5 mm tape)."""
-    return Medium("ql" if tape_mm in QL_ROLL_WIDTHS else "pt", width_mm=tape_mm)
 
 
 def kept_variant_for(tape_mm: int, data: LabelData) -> Variant:

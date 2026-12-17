@@ -133,6 +133,8 @@ async def test_without_a_web_address_every_print_path_answers_web_address_requir
     # A read works, and says in advance that a print will be refused.
     assert looked.status_code == 200
     assert looked.json()["extra"]["label_blocked"] == "web_address_required"
+    # ...and which variants: only those that draw the address (the bare code prints without one).
+    assert looked.json()["extra"]["label_blocked_for"] == "address"
     for refused in (printed, preview):
         assert refused.status_code == 422, refused.text
         body = refused.json()
@@ -148,11 +150,25 @@ async def test_without_a_web_address_every_print_path_answers_web_address_requir
     assert methods == {"GET"}
 
 
+async def test_the_lookup_answer_names_which_variants_need_the_address(hub: Hub) -> None:
+    """The lookup stays an advice: it says the variants that draw the address are blocked, and the
+    print dialog blocks only where the chosen printer's variant is one of them (ADR 0090)."""
+    async with hub.running() as (client, keys):
+        looked = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
+    extra = looked.json()["extra"]
+    assert looked.status_code == 200
+    assert (extra["label_blocked"], extra["label_blocked_for"]) == (
+        "web_address_required",
+        "address",
+    )
+
+
 async def test_with_a_web_address_the_lookup_is_not_blocked(hub: Hub) -> None:
     hub.web("kept")
     async with hub.running() as (client, keys):
         r = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
     assert "label_blocked" not in r.json()["extra"]
+    assert "label_blocked_for" not in r.json()["extra"]
 
 
 async def _lookup_then_print(client, keys, identifier: str) -> tuple[dict, int]:

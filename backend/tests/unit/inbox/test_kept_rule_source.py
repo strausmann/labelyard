@@ -10,6 +10,7 @@ import json
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from app.inbox.execute import choose
 from app.inbox.kept_execute import binding_of
 from app.inbox.rules import (
@@ -220,3 +221,33 @@ def test_a_parked_decision_is_never_blocked_by_a_missing_web_address() -> None:
         "inbox", None, None, {"kind": "content_type", "content_type": "qr_three_lines"}, "x", 1
     )
     assert _KEPT.preview(_delivery("thing"), parked, _Store()).blocked is None
+
+
+def test_the_preview_and_the_tester_block_by_the_printers_tape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Kept label asks the variant of the printer's tape (ADR 0090): 9 and 6 mm tape carry the
+    bare code and are not blocked without a web address, 12 mm and wider are; no tape known means
+    any tape, which blocks."""
+    assert _KEPT.preview is not None
+    monkeypatch.setattr(
+        "app.integrations.kept.label.decision_content_type", lambda *_a: "kept_label"
+    )
+    decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)
+    blocked = {
+        tape: _KEPT.preview(_delivery("thing"), decision, _Store(), tape).blocked
+        for tape in (4, 6, 9, 12, 24, 62, None)
+    }
+    assert blocked == {
+        4: None,
+        6: None,
+        9: None,
+        12: "web_address_required",
+        24: "web_address_required",
+        62: "web_address_required",
+        None: "web_address_required",
+    }
+    with_web = _KEPT.preview(
+        _delivery("thing"), decision, _Store(**{"integrations.kept.web_url": WEB}), 24
+    )
+    assert with_web.blocked is None

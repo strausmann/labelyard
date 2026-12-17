@@ -242,6 +242,10 @@ async def lookup(
     if url is None and app in WEB_ADDRESS_ONLY_APPS:
         # Task 20 explains it before the operator presses Print; the print itself answers 422.
         result.extra["label_blocked"] = "web_address_required"
+        # Only the variants that draw the address are blocked: the bare code on 9 and 6 mm tape
+        # and the text-only 3.5 mm print without one (ADR 0090). The dialog asks the variant of
+        # the chosen printer's tape.
+        result.extra["label_blocked_for"] = "address"
     defaults = result.extra.get("label_defaults")
     if isinstance(defaults, dict):
         # The QR row of the sources shows the address a print carries: the public one.

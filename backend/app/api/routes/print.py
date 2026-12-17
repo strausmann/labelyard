@@ -21,10 +21,11 @@ from app.api.tape_guard import require_tape_printer
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out, check_printer_access
 from app.auth.scope_deps import require_print, require_read
 from app.db.session import get_session
+from app.integrations.kept.label import needs_web_address
 from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
-from app.schemas.content_type import ContentType, has_qr
+from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX, PrintRequest, RawLabelData
@@ -300,7 +301,11 @@ async def render_preview(
             looked_up = await _lookup_service.lookup(item.app, item.id)
             # 422 web_address_required for an app whose code is its web address and none is set.
             return printable_label(
-                item.app, item.id, looked_up, settings, needs_qr=has_qr(body.content_type)
+                item.app,
+                item.id,
+                looked_up,
+                settings,
+                needs_qr=needs_web_address(body.content_type, looked_up.kept, body.tape_mm),
             )
 
         found = await answered(_printable())
