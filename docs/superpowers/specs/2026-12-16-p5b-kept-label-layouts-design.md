@@ -86,9 +86,9 @@ There is **no size choice**: the size follows the medium (M4, M9). The mockup's 
 | **QL 62 along** | `kept_large` height 62, length follows the content (the mockup draws 90 mm), 14 dots/module (the mockup's geometry, Calculated; the existing along layout draws 18 dots/module, `ALONG_MODULE_PX` in `ql_layout.py`) | falls back to `kept_large` | falls back | falls back |
 | **QL 29 along (default)** | `kept_ql29` height 29, 8 dots (new medium) | `name_first_ql29` 90 × 29, 8 dots; `headline` falls to `name_first` | falls back to `kept_ql29` | falls back |
 | **PT tape 24 / 18** | `kept_tape` 3 lines, 4 / 3 dots/module (Calculated from 12 mm) | `name_first_tape` 24: name 5.4 mm on up to two lines, QR right | falls back to `kept_tape` | falls back |
-| **PT tape 12** | `kept_tape_12` 2 dots/module; 3 lines with a path, else 2 | `name_first_tape` | falls back | falls back |
-| **PT tape 9** | `kept_tape_9_short`: QR with the bare short code, 2 dots/module (Decided, ADR 0071 precedent) | `text_only_9`: no QR, 2.5 mm text | falls back | falls back |
-| **PT tape 6** | `one_line_short_6`: one line (the name) and a short-code QR, 1 dot/module (Calculated, print test) | same | falls back | falls back |
+| **PT tape 12** | `kept_tape_12` 2 dots/module; three lines (code, name, path or, for a container, brand and model), two when there is no third | `name_first_tape` | falls back | falls back |
+| **PT tape 9** | `kept_tape_9_short`: QR with the bare short code, 2 dots/module (Decided, ADR 0071 precedent), two lines: code over name (2 x 24 dots fit 50) | `text_only_9`: no QR, the name large (3.2 mm) over the path (or brand and model) and the code, as the mockup draws it | falls back | falls back |
+| **PT tape 6** | `one_line_short_6`: one line, the name (3.2 mm) and the code (2.5 mm), and a short-code QR, 1 dot/module (Calculated, print test) | same | falls back | falls back |
 | **PT tape 3.5** | `text_only_3_5`: one line, no QR, text from the front (ADR 0071) | same | falls back | falls back |
 | **Sheet cell, landscape** | by cell size, section 5.4 | `headline_cell` (from 70 × 36); `name_first` falls to `headline` | `kind_bar_cell` (from 70 × 36) | falls back |
 
@@ -152,7 +152,7 @@ All three kinds: **code**, **name**, **line 3**. Line 3 is the place path for a 
 
 - **Path form (M5):** the steps of Kept's `path` **without the first element** (the location), joined with ` › `, unchanged `place_path_of` (`UG › Büro`; for a thing outside any place the "Unplaced" step goes as today). `thing_lines` no longer prints `In <last step>`; the P4 mockup p4-06 for a thing is superseded by this page.
 - **Kept style:** the full path, bounded to `PATH_MAX` steps and `LINE_MAX` characters as today, cut at the **front** with `…` by pixel width when it does not fit one line (the last steps matter most). Name: up to two lines, then `…`.
-- **Other styles (proposal B4, for the maintainer):** the same full path in the same form on one line, cut at the front; **Tower on QL 29** and every variant the matrix gives only one text line to the path show **the last two steps**; variants without room for a third line (9 mm and below, `kept_small`) drop the path and keep code and name.
+- **Other styles (proposal B4, for the maintainer):** the same full path in the same form on one line, cut at the front; **Tower on QL 29** and every variant the matrix gives only one text line to the path show **the last two steps**; variants without room for a third line (`kept_small`, and the Kept style on 9 mm tape, which has code and name) drop the path and keep code and name; the text-only 9 mm label draws the path next to the code, as the mockup does.
 - **Bounds (the sheet cell label is capped at 4 KiB as compact JSON, `CELL_LABEL_MAX_BYTES`):** each path step is cut to `LINE_MAX` (60) characters and the joined path to `TEXT_MAX` (200) characters with `…`, in `KeptFacts` itself, so a hostile payload is cut, never refused, and the worst case (12 steps, a 60-character multi-byte name, a long brand and model) fits the cap.
 - Container line 3 (`brand model`) keeps P4's cleaning (leading "Box " and trailing size dropped).
 
@@ -254,7 +254,7 @@ Next free on the milestone branch: **0089 / D80** (P4 holds 0079, 0080 and 0082 
 | B4 | Path form of the non-Kept styles (section 7) |
 | B5 | Every old content type migrates to style `kept` |
 | B6 | Fallback order (section 5.3) and the cell thresholds between the mockup cells (section 5.4) |
-| B7 | The 6 mm one-line variant prints the name; the code lives in the QR |
+| B7 | The 6 mm one-line variant prints the name and the code, as the mockup draws it; the code is in the QR as well (the maintainer approved the mockups as drawn: where this text and a mockup disagree on line content, the mockup wins) |
 | B8 | `kept_label` carries facts, not pre-mapped lines (spool-label pattern); the old line map stays for legacy lines and the generic types |
 | B9 | `orientation` (`auto|across|along`) is part of the stored `kept_style` layout; the resolved variant is never stored on a line |
 | B10 | The across length cap of the QL 62 roll (50 mm, `ACROSS_MAX_LENGTH_PX`) is raised to 200 mm for `kept_label` only (maintainer, 2026-12-16); other content types keep 50 mm |

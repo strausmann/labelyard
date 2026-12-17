@@ -136,8 +136,8 @@ _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
         _N: _f("name_first_tape", _SIDE, 3, "address", 2),
     },
     ("pt9", ALONG): {
-        _K: _f("kept_tape_9_short", _SIDE, 1, "short_code", 2),
-        _N: _f("text_only_9", _SIDE, 1, "none", None),
+        _K: _f("kept_tape_9_short", _SIDE, 2, "short_code", 2),
+        _N: _f("text_only_9", _SIDE, 2, "none", None),
     },
     ("pt6", ALONG): {
         _K: _f("one_line_short_6", _SIDE, 1, "short_code", 1),
@@ -255,14 +255,7 @@ def _dots(form: _Form, medium: Medium) -> int | None:
     return form.module_dots
 
 
-def _lines(form: _Form, kind: Kind, medium: Medium) -> int:
-    # 12 mm tape: three lines with a path, else two (a container has no path)
-    return 2 if _family(medium) == "pt12" and kind == "container" else form.lines
-
-
-def _resolve_tape(
-    style: KeptStyle, direction: LabelOrientation | None, kind: Kind, medium: Medium
-) -> Variant:
+def _resolve_tape(style: KeptStyle, direction: LabelOrientation | None, medium: Medium) -> Variant:
     eff = effective_direction(style, direction, medium)
     note = _across_reason(style, medium) if direction is ACROSS and eff is ALONG else None
     family = _family(medium)
@@ -277,7 +270,7 @@ def _resolve_tape(
                 style=candidate,
                 direction=eff,
                 arrangement=form.arrangement,
-                lines=_lines(form, kind, medium),
+                lines=form.lines,
                 qr=form.qr,
                 fallback_from=None if candidate is style else style,
                 direction_note=note,
@@ -334,7 +327,10 @@ def _resolve_cell(style: KeptStyle, direction: LabelOrientation | None, medium: 
 
 
 def resolve_variant(
-    style: KeptStyle, direction: LabelOrientation | None, kind: Kind, medium: Medium
+    style: KeptStyle,
+    direction: LabelOrientation | None,
+    kind: Kind,  # noqa: ARG001 (the signature callers use; no variant depends on the kind now)
+    medium: Medium,
 ) -> Variant:
     """The one variant that prints for ``style`` and ``direction`` on ``medium`` (pure).
 
@@ -344,4 +340,4 @@ def resolve_variant(
         raise VariantUnavailable(_NO_KEPT)
     if medium.kind == "cell":
         return _resolve_cell(style, direction, medium)
-    return _resolve_tape(style, direction, kind, medium)
+    return _resolve_tape(style, direction, medium)

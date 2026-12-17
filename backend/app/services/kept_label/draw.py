@@ -180,6 +180,15 @@ def paint_block(pen: ImageDraw.ImageDraw, x: int, y: int, lines: list[TextLine])
         y += line_height(line.face)
 
 
+def third_text(facts: KeptFacts, face: ImageFont.FreeTypeFont, width: int) -> str:
+    """The third line of a Kept label: the path of a place or thing (cut at the front) or the
+    brand and model of a container, at most ``width`` wide; empty when there is nothing to show."""
+    if facts.kind == "container":
+        return ellipsize(printable(facts.brand_model or "", face), face, width)
+    steps = [printable(step, face) for step in facts.place_path[-12:]]
+    return fit_path(steps, lambda s: int(face.getlength(s)), width)
+
+
 def compose_text(
     facts: KeptFacts,
     *,
@@ -201,13 +210,7 @@ def compose_text(
     code = TextLine(printed_code(facts.code), font(Face.CODE, code_px))
     name_face = font(Face.NAME, name_px)
     path_face = font(Face.PATH, path_px)
-    third = ""
-    if lines >= 3:
-        if facts.kind == "container":
-            third = ellipsize(printable(facts.brand_model or "", path_face), path_face, width)
-        else:
-            steps = [printable(step, path_face) for step in facts.place_path[-12:]]
-            third = fit_path(steps, lambda s: int(path_face.getlength(s)), width)
+    third = third_text(facts, path_face, width) if lines >= 3 else ""
     for count in range(name_lines, 0, -1):
         block = [code]
         if lines >= 2 and facts.name:

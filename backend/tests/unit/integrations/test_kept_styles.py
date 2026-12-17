@@ -247,10 +247,13 @@ def test_printed_code_groups_three_and_three_like_kept_and_never_uses_u2011() ->
     assert printed_code("ABCDEFG") == "ABCDEFG"
 
 
-def test_a_container_on_12_mm_tape_has_two_lines_in_both_styles() -> None:
+def test_a_container_on_12_mm_tape_has_three_lines_like_a_thing_in_both_styles() -> None:
     for style in (KeptStyle.KEPT, KeptStyle.NAME_FIRST):
-        assert resolve_variant(style, ALONG, "container", pt(12)).lines == 2
+        assert resolve_variant(style, ALONG, "container", pt(12)).lines == 3
         assert resolve_variant(style, ALONG, "thing", pt(12)).lines == 3
+    assert resolve_variant(KeptStyle.KEPT, ALONG, "thing", pt(9)).lines == 2
+    assert resolve_variant(KeptStyle.NAME_FIRST, ALONG, "thing", pt(9)).lines == 2
+    assert resolve_variant(KeptStyle.KEPT, ALONG, "thing", pt(6)).lines == 1
     assert resolve_variant(KeptStyle.KEPT, ALONG, "container", pt(24)).lines == 3
 
 
@@ -290,6 +293,7 @@ def test_no_variant_breaks_the_print_rules() -> None:
         if medium.kind == "pt":
             assert medium.width_mm is not None
             if medium.width_mm <= 9:
-                assert v.lines <= 1 and v.qr != "address", (v.id, medium)
+                assert v.qr != "address", (v.id, medium)
+                assert v.lines <= (2 if medium.width_mm == 9 else 1), (v.id, medium)
             if v.arrangement == "stacked":
                 assert medium.width_mm >= 18, v.id

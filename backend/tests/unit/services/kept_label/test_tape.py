@@ -29,6 +29,7 @@ from PIL import Image
 from tests.unit.services.kept_label.conftest import (
     ADDRESS,
     CODE,
+    PATH_TEXT,
     PRINTED,
     WORST_NAMES,
     assert_whole_dots,
@@ -141,6 +142,12 @@ class TestNarrow:
         image = render_kept_label(facts(), None, _pt(9)).image
         assert decode(image) == [CODE]
 
+    def test_the_gap_between_the_qr_and_the_text_on_24_mm_is_four_modules(self) -> None:
+        image = _render(24)
+        qr = ink_box(image, (0, 0, 122, image.height))
+        text = ink_box(image, (qr[2] + 1, 0, image.width, image.height))
+        assert text[0] - qr[2] >= 4 * 4  # 4 modules of 4 dots
+
     def test_the_full_address_on_9_mm_would_not_decode_to_the_bare_code(self) -> None:
         # Counter-test: the symbol of the address at 2 dots is a different payload (and version 3
         # needs 58 dots of the 50): the bare code is what makes the 9 mm tape readable.
@@ -154,11 +161,19 @@ class TestNarrow:
         assert (box[2] - box[0], box[3] - box[1]) == (21, 21)
         assert_whole_dots(image, box, 1)
 
-    def test_6_mm_prints_the_name_and_the_code_lives_in_the_qr(
+    def test_6_mm_prints_the_name_large_and_the_code_after_it_as_drawn(
         self, drawn: list[tuple[str, int]]
     ) -> None:
         _render(6)
-        assert [text for text, _ in drawn] == ["Cordless drill"]
+        assert sorted(drawn) == sorted([("Cordless drill", 23), (PRINTED, 18)])  # 3.2 and 2.5 mm
+
+    def test_9_mm_kept_style_has_two_lines_code_over_name_as_drawn(
+        self, drawn: list[tuple[str, int]]
+    ) -> None:
+        image = _render(9)
+        assert [text for text, _ in drawn] == [PRINTED, "Cordless drill"]
+        box = ink_box(image)
+        assert box[1] >= 1 and image.height - box[3] >= 1  # 2 x 24 dots fit the 50
 
     def test_3_5_mm_has_no_qr_and_the_text_starts_at_the_front(self) -> None:
         image = _render(4)
@@ -172,12 +187,33 @@ class TestNarrow:
         assert decode(image) == []
         assert ink_box(image)[0] <= 4
 
-    @pytest.mark.parametrize("width", (9, 4))
-    def test_text_only_tapes_print_the_code_and_the_name(
-        self, width: int, drawn: list[tuple[str, int]]
+    def test_3_5_mm_prints_the_code_and_the_name_on_one_line(
+        self, drawn: list[tuple[str, int]]
     ) -> None:
-        _render(width, style=KeptStyle.NAME_FIRST)
+        _render(4, style=KeptStyle.NAME_FIRST)
         assert [text for text, _ in drawn] == [PRINTED, "Cordless drill"]
+
+    def test_text_only_9_mm_has_the_name_large_over_the_path_and_the_code(
+        self, drawn: list[tuple[str, int]]
+    ) -> None:
+        image = _render(9, style=KeptStyle.NAME_FIRST)
+        assert drawn == [("Cordless drill", 23), (PATH_TEXT, 18), (PRINTED, 18)]
+        box = ink_box(image)
+        assert box[1] >= 1 and image.height - box[3] >= 1
+        assert 23 / (180 / 25.4) >= 3.1  # the name is about 3.2 mm em
+
+    def test_text_only_9_mm_of_a_container_shows_brand_and_model_before_the_code(
+        self, drawn: list[tuple[str, int]]
+    ) -> None:
+        _render(
+            9,
+            style=KeptStyle.NAME_FIRST,
+            kind="container",
+            name="Cable box",
+            brand_model="Acme CB-14",
+            place_path=(),
+        )
+        assert [text for text, _ in drawn] == ["Cable box", "Acme CB-14", PRINTED]
 
 
 class TestTwelve:
@@ -191,8 +227,16 @@ class TestTwelve:
         _render(12, place_path=())
         assert [text for text, _ in drawn] == [PRINTED, "Cordless drill"]
 
-    def test_a_container_has_two_lines(self, drawn: list[tuple[str, int]]) -> None:
+    def test_a_container_prints_brand_and_model_as_the_third_line_as_drawn(
+        self, drawn: list[tuple[str, int]]
+    ) -> None:
         _render(12, kind="container", name="Cable box", brand_model="Acme CB-14", place_path=())
+        assert [text for text, _ in drawn] == [PRINTED, "Cable box", "Acme CB-14"]
+
+    def test_a_container_without_brand_and_model_has_two_lines(
+        self, drawn: list[tuple[str, int]]
+    ) -> None:
+        _render(12, kind="container", name="Cable box", brand_model=None, place_path=())
         assert [text for text, _ in drawn] == [PRINTED, "Cable box"]
 
     def test_three_lines_fit_inside_the_70_dots(self) -> None:
@@ -228,10 +272,9 @@ class TestText:
         image = _render(width)
         shown = [text for text, _ in drawn if text.startswith(CODE[:3])]
         assert not any(NON_BREAKING_HYPHEN in text for text, _ in drawn)
-        if width == 6:  # the code lives in the QR code only (B7), as the bare ASCII code
-            assert shown == [] and decode(image) == [CODE]
-        else:
-            assert shown == [PRINTED] and "-" in shown[0]
+        assert shown == [PRINTED] and "-" in shown[0]
+        if width in (9, 6):  # the QR code holds the bare ASCII code
+            assert decode(image) == [CODE]
 
     @pytest.mark.parametrize("width", WIDTHS)
     def test_characters_the_font_lacks_print_as_a_question_mark(
