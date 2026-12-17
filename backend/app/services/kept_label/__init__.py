@@ -33,7 +33,7 @@ from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation
 from app.schemas.tape_geometry import TAPE_GEOMETRY
-from app.services.kept_label import name_first, ql, stacked
+from app.services.kept_label import kind_bar, name_first, ql, stacked
 from app.services.kept_label.band import to_pt_band
 from app.services.kept_label.plain import plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
@@ -51,6 +51,8 @@ _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "headline_stacked": name_first.render_headline_stacked,
     "name_first_ql29": name_first.render_name_first_ql29,
     "kept_stacked": stacked.render_kept_stacked,
+    "kind_bar": kind_bar.render_kind_bar,
+    "kind_bar_stacked": kind_bar.render_kind_bar_stacked,
 }
 
 #: The stacked tape forms, drawn upright (the printable dots wide) and turned into the band here:
@@ -58,6 +60,7 @@ _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
 _UPRIGHT_TAPE: Final[dict[str, Callable[[KeptFacts, str, int], Image.Image]]] = {
     "kept_stacked_tape": stacked.render_kept_stacked_tape,
     "name_first_stacked_tape": name_first.render_name_first_stacked_tape,
+    "kind_bar_stacked_tape": kind_bar.render_kind_bar_stacked_tape,
 }
 
 
