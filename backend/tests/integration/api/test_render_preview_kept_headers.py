@@ -65,17 +65,27 @@ async def test_tower_on_a_ql_62_roll_is_stacked_and_says_along_is_not_drawn(hub:
     assert directions["along"] == {"available": False, "reason": "tower_is_stacked"}
 
 
-async def test_the_size_is_the_size_of_the_image_that_was_drawn(hub: Hub) -> None:
+async def test_the_size_on_a_ql_62_roll_is_the_image_at_300_dpi(hub: Hub) -> None:
     from io import BytesIO
 
     from PIL import Image
 
-    r = await _preview(hub, 62, _facts("kept", "across"))
+    r = await _preview(hub, 62, _facts("kept"))
     variant, _ = _answer(r)
-    width, height = Image.open(BytesIO(r.content)).size
-    assert variant["width_mm"] == pytest.approx(width / 300 * 25.4, abs=0.06)
-    assert variant["height_mm"] == pytest.approx(height / 300 * 25.4, abs=0.06)
-    assert 0 < variant["height_mm"] < variant["width_mm"] <= 62.5
+    # The pixels are pinned, so a change of the drawing or of the dpi shows here.
+    assert Image.open(BytesIO(r.content)).size == (696, 272)
+    assert (variant["width_mm"], variant["height_mm"]) == (58.9, 23.0)
+
+
+async def test_the_size_on_p_touch_12_mm_tape_is_the_image_at_180_dpi(hub: Hub) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    r = await _preview(hub, 12, _facts("kept"))
+    variant, _ = _answer(r)
+    assert Image.open(BytesIO(r.content)).size == (275, 70)
+    assert (variant["width_mm"], variant["height_mm"]) == (38.8, 9.9)
 
 
 async def test_tower_on_p_touch_12_mm_tape_names_what_the_tape_cannot_do(hub: Hub) -> None:

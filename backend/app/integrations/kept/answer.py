@@ -16,6 +16,7 @@ from app.integrations.kept.styles import (
     Medium,
     VariantUnavailable,
     available_directions,
+    medium_dpi,
     resolve_variant,
 )
 from app.schemas.inbox import KeptDirectionRead, KeptDirectionsRead, KeptVariantRead
@@ -35,6 +36,22 @@ def answer_headers(
         VARIANT_HEADER: variant.model_dump_json() if variant is not None else "null",
         DIRECTIONS_HEADER: directions.model_dump_json(),
     }
+
+
+def sized(
+    variant: KeptVariantRead | None, medium: Medium, size_px: tuple[int, int]
+) -> KeptVariantRead | None:
+    """``variant`` with the size in millimetres of the image that was drawn: the pixels at the
+    tape's dpi, or the cell itself."""
+    if variant is None:
+        return None
+    dpi = medium_dpi(medium)
+    if dpi is None:
+        assert medium.cell_w_hmm is not None and medium.cell_h_hmm is not None
+        width, height = medium.cell_w_hmm / 100, medium.cell_h_hmm / 100
+    else:
+        width, height = size_px[0] / dpi * 25.4, size_px[1] / dpi * 25.4
+    return variant.model_copy(update={"width_mm": round(width, 1), "height_mm": round(height, 1)})
 
 
 def variant_answer(

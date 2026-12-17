@@ -56,6 +56,17 @@ def medium_for_tape(tape_mm: int) -> Medium:
     return Medium("ql" if tape_mm in QL_ROLL_WIDTHS else "pt", width_mm=tape_mm)
 
 
+#: The resolution a tape label is drawn at: QL rolls 300 dpi, P-touch tape 180 dpi (one source for
+#: the size a preview reports).
+QL_DPI: Final = 300
+PT_DPI: Final = 180
+
+
+def medium_dpi(medium: Medium) -> int | None:
+    """The dpi the label is drawn at on a tape (``None`` for a sheet cell: the cell is the size)."""
+    return {"ql": QL_DPI, "pt": PT_DPI}.get(medium.kind)
+
+
 @dataclass(frozen=True)
 class Variant:
     """The variant that prints. ``module_dots`` is the QR module size in dots (``None``: the

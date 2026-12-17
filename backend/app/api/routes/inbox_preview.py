@@ -22,6 +22,7 @@ from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.inbox_body import body_openapi_extra, capped_json
@@ -33,7 +34,7 @@ from app.db.session import get_session
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.service import InboxItemNotFoundError, InboxLineError, lines_by_id
 from app.inbox.snapshot import snapshot_to_label
-from app.integrations.kept.answer import answer_headers, variant_answer
+from app.integrations.kept.answer import answer_headers, sized, variant_answer
 from app.integrations.kept.label import needs_web_address, needs_web_address_on_cell, print_form
 from app.integrations.kept.styles import Medium as KeptMedium
 from app.integrations.kept.styles import medium_for_tape
@@ -236,13 +237,18 @@ def kept_answer(
     return variant_answer(label.kept, medium.kept_medium(), hidden=medium.die_cut)
 
 
-def _variant_headers(kind: ContentType, label: LabelData, medium: Medium) -> dict[str, str]:
+def _variant_headers(
+    kind: ContentType, label: LabelData, medium: Medium, png: bytes
+) -> dict[str, str]:
     """The answer of a preview names the variant and the directions in two JSON headers (the
     body is the PNG): ``X-Labelyard-Variant`` and ``X-Labelyard-Directions``."""
     answer = kept_answer(kind, label, medium)
     if answer is None:
         return {}
-    return answer_headers(*answer)
+    variant, directions = answer
+    with Image.open(io.BytesIO(png)) as drawn:
+        size_px = drawn.size
+    return answer_headers(sized(variant, medium.kept_medium(), size_px), directions)
 
 
 def _kept_answer_of(
@@ -419,7 +425,7 @@ async def draw_label_response(
         raise RenderFailedError from None
 
     headers = {"Cache-Control": "no-store"}
-    headers.update(_variant_headers(kind, shown_label, medium))
+    headers.update(_variant_headers(kind, shown_label, medium, png))
     if withheld:
         headers[QR_WITHHELD_HEADER] = "withheld"
     if fallback is not None:

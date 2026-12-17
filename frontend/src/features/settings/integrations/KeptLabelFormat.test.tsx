@@ -198,6 +198,17 @@ describe("the Kept Label format tab (P5b-2)", () => {
     expect(within(direction).getByRole("radio", { name: "Automatic" })).toBeEnabled();
   });
 
+  it("a saved direction the tape cannot draw now survives a style save: only the style is sent", async () => {
+    const stored = kept().map((v) => (v.key === key("container", "orientation") ? { ...v, value: "along" } : v));
+    const after = stored.map((v) => (v.key === key("container", "style") ? { ...v, value: "tower" } : v));
+    const { card, calls } = await open({ "GET /api/v1/settings": stored, "PUT /api/v1/settings": () => after, "POST /api/v1/render/preview": answer() });
+    await waitFor(() => expect(within(card).getByRole("radio", { name: "Along" })).toBeDisabled());
+    await userEvent.click(within(card).getByRole("radio", { name: "Tower" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(puts(calls)).toEqual([{ values: { [key("container", "style")]: "tower" } }]));
+    await waitFor(() => expect(within(card).getByRole("radio", { name: "Along" })).toBeChecked());
+  });
+
   it("a style the tape cannot draw says what it is drawn as, on its card and under the preview", async () => {
     const fallback = { ...VARIANT, id: "kept_tape_12", style: "kept", direction: "along", arrangement: "side_by_side", fallback_from: "tower", width_mm: 40, height_mm: 10 };
     const { card } = await open({ "POST /api/v1/render/preview": answer(fallback, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }) });

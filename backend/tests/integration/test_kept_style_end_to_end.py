@@ -235,6 +235,9 @@ async def test_a_kept_style_line_prints_refreshes_and_previews(rig: Rig) -> None
     assert _png_size(preview)[0] > 0
     on_tape = json.loads(preview.headers["x-labelyard-variant"])
     assert (on_tape["style"], on_tape["fallback_from"]) == ("kept", "tower")  # no Tower on 12 mm
+    # The size of the picture, at the 180 dpi of P-touch tape (327 x 70 dots for this item).
+    assert _png_size(preview) == (327, 70)
+    assert (on_tape["width_mm"], on_tape["height_mm"]) == (46.1, 9.9)
 
     # A refresh with a changed candidate draws the line's layout, not a generic one.
     from app.schemas.label_data import LabelData

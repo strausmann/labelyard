@@ -25,10 +25,11 @@ from app.integrations.kept.answer import (
     DIRECTIONS_HEADER,
     VARIANT_HEADER,
     answer_headers,
+    sized,
     variant_answer,
 )
 from app.integrations.kept.label import needs_web_address
-from app.integrations.kept.styles import QL_ROLL_WIDTHS, medium_for_tape
+from app.integrations.kept.styles import medium_for_tape
 from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
@@ -38,7 +39,6 @@ from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX, PrintRequest, RawLabelData
 from app.schemas.print_response import PrintJobResponse
 from app.schemas.render_check import RenderCheckRequest, RenderCheckResponse
-from app.schemas.tape_geometry import GEOMETRY_DPI
 from app.services import render_slots
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_service import AppLookupService
@@ -401,14 +401,7 @@ async def render_preview(
         # functions), with the size of the image that was drawn: no rule lives in the client.
         medium = medium_for_tape(body.tape_mm)
         variant, directions = variant_answer(label_data.kept, medium)
-        if variant is not None:
-            dpi = 300 if body.tape_mm in QL_ROLL_WIDTHS else GEOMETRY_DPI
-            variant = variant.model_copy(
-                update={
-                    "width_mm": round(width_px / dpi * 25.4, 1),
-                    "height_mm": round(height_px / dpi * 25.4, 1),
-                }
-            )
+        variant = sized(variant, medium, (width_px, height_px))
         headers.update(answer_headers(variant, directions))
     return Response(content=png_bytes, media_type="image/png", headers=headers or None)
 
