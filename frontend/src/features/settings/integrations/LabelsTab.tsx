@@ -5,15 +5,16 @@ import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Button } from "react-aria-components";
 import { PRIMARY_BUTTON } from "../../../shell/SignIn";
+import { SECONDARY_BUTTON } from "../../ui";
 import { PANEL } from "../../ui";
 import { useSaveSettings, type SettingView } from "../api";
 import { useSettingsDraft, type DraftValue } from "../draft";
 import { SaveFeedback, useErrorText } from "../feedback";
 import { GrocyLabelSettings } from "../GrocyLabelSettings";
-import { KEPT_LABEL_KEYS, KeptLabelFields } from "../KeptLabelFields";
 import { WithSettings } from "../sections";
 import { SPOOLMAN_LABEL_KEYS, SpoolmanLabelFields } from "../SpoolmanLabelFields";
 import type { IntegrationApp } from "./apps";
+import { KEPT_LABEL_KEYS, KeptLabelFormat } from "./KeptLabelFormat";
 import { ACTION_BAR } from "./styles";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
@@ -38,13 +39,13 @@ function SpoolmanLabels({ views }: { views: SettingView[] }) {
 function KeptLabels({ views }: { views: SettingView[] }) {
   const { t } = useLingui();
   return (
-    <LabelsForm views={views} keys={KEPT_LABEL_KEYS} id="kept-label-heading" heading={t`Label style`}>
-      {(draft) => <KeptLabelFields draft={draft} />}
+    <LabelsForm views={views} keys={KEPT_LABEL_KEYS} id="kept-label-heading" heading={t`Label format`} cancel>
+      {(draft) => <KeptLabelFormat draft={draft} />}
     </LabelsForm>
   );
 }
 
-function LabelsForm({ views, keys, id, heading, children }: { views: SettingView[]; keys: readonly string[]; id: string; heading: string; children: (draft: ReturnType<typeof useSettingsDraft>) => React.ReactNode }) {
+function LabelsForm({ views, keys, id, heading, cancel, children }: { views: SettingView[]; keys: readonly string[]; id: string; heading: string; cancel?: boolean; children: (draft: ReturnType<typeof useSettingsDraft>) => React.ReactNode }) {
   const { t } = useLingui();
   const errorText = useErrorText();
   const draft = useSettingsDraft(views);
@@ -82,6 +83,11 @@ function LabelsForm({ views, keys, id, heading, children }: { views: SettingView
         <Button isDisabled={!canSave || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
           {t`Save`}
         </Button>
+        {cancel ? (
+          <Button isDisabled={!dirty || save.isPending} onPress={() => (draft.clear(), setSaved(false), save.reset())} className={SECONDARY_BUTTON}>
+            {t`Cancel`}
+          </Button>
+        ) : null}
       </div>
       <SaveFeedback error={save.isError ? errorText(save.error) : null} saved={saved} />
       {guard}

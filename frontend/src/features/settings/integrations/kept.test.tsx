@@ -42,7 +42,7 @@ describe("Kept in the integration settings (1.9.0 P4, #173)", () => {
     await open("/settings/integrations/kept");
     const group = await screen.findByRole("group", { name: "Kept" });
     expect(within(group).getByRole("textbox", { name: "Address the hub uses" })).toHaveValue("https://kept.example.invalid");
-    expect(within(screen.getByRole("navigation", { name: "Integration tabs" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Connection", "Labels", "Label webhook"]);
+    expect(within(screen.getByRole("navigation", { name: "Integration tabs" })).getAllByRole("link").map((l) => l.textContent)).toEqual(["Connection", "Label format", "Label webhook"]);
   });
 
   it("the token field is sealed: the saved token is never shown", async () => {

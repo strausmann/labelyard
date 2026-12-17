@@ -240,6 +240,10 @@ export function tapeMmOf(tapeLoaded: string | null | undefined): number {
   return match ? Number(match[1]) : 12;
 }
 
+/** The six styles of a Kept label, in the order every list offers them (the hub's `KeptStyle`). */
+export const KEPT_STYLES = ["kept", "name_first", "headline", "kind_bar", "tower", "classic"] as const;
+export type KeptStyle = (typeof KEPT_STYLES)[number];
+
 /** The name of a Kept label style (the stored id of a `kept_style` layout or of the `style` setting). */
 export function useKeptStyleLabel(): (style: string) => string {
   const { t } = useMacroLingui();

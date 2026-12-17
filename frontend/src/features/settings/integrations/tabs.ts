@@ -19,6 +19,7 @@ export interface TabDef {
 
 const CONNECTION: TabDef = { id: "connection", label: msg`Connection`, component: ConnectionTab };
 const LABELS: TabDef = { id: "labels", label: msg`Labels`, component: LabelsTab };
+const KEPT_LABELS: TabDef = { id: "labels", label: msg`Label format`, component: LabelsTab };
 const WEBHOOK: TabDef = { id: "webhook", label: msg`Label webhook`, component: KeptWebhookTab };
 
 /**
@@ -29,7 +30,7 @@ export const INTEGRATION_TABS: Record<IntegrationApp, readonly TabDef[]> = {
   snipeit: [CONNECTION],
   grocy: [CONNECTION, LABELS],
   spoolman: [CONNECTION, LABELS],
-  kept: [CONNECTION, LABELS, WEBHOOK],
+  kept: [CONNECTION, KEPT_LABELS, WEBHOOK],
   paperless: [CONNECTION],
 };
 

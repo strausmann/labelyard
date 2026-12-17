@@ -270,6 +270,11 @@ msgstr "{0, plural, one {This type has no sheets. Nothing is selected: tick the 
 msgid "{0, plural, one {Un-mark # cell} other {Un-mark # cells}}"
 msgstr "{0, plural, one {Un-mark # cell} other {Un-mark # cells}}"
 
+#. placeholder {0}: p.name
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{0} · {mm} mm"
+msgstr "{0} · {mm} mm"
+
 #. placeholder {0}: n(rect.w_mm)
 #. placeholder {1}: n(rect.h_mm)
 #: src/features/archive/MarginPlacement.tsx
@@ -352,6 +357,21 @@ msgstr "{0} rules"
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{0} selected"
 msgstr "{0} selected"
+
+#. placeholder {0}: styleNames[style]
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{0}, across"
+msgstr "{0}, across"
+
+#. placeholder {0}: styleNames[style]
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{0}, along"
+msgstr "{0}, along"
+
+#. placeholder {0}: styleNames[style]
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{0}, automatic direction"
+msgstr "{0}, automatic direction"
 
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
@@ -1106,6 +1126,10 @@ msgstr "2 Load"
 msgid "64 characters, letters a to f and digits."
 msgstr "64 characters, letters a to f and digits."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "A black bar with a symbol for the kind and the code, then QR code and name."
+msgstr "A black bar with a symbol for the kind and the code, then QR code and name."
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "A cell that may have printed becomes unconfirmed: look at the sheet and settle it. Only a cell that certainly did not print is freed. The release is recorded on the job."
 msgstr "A cell that may have printed becomes unconfirmed: look at the sheet and settle it. Only a cell that certainly did not print is freed. The release is recorded on the job."
@@ -1346,12 +1370,13 @@ msgstr "Access denied — check username/password or key"
 #: src/features/calibration/ReadingsHelper.tsx
 #: src/features/calibration/RestoreDialog.tsx
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Across"
 msgstr "Across"
 
 #: src/features/settings/KeptLabelFields.tsx
-msgid "Across (stacked)"
-msgstr "Across (stacked)"
+#~ msgid "Across (stacked)"
+#~ msgstr "Across (stacked)"
 
 #: src/features/calibration/LiveFit.tsx
 msgid "Across {across}, down {down}."
@@ -1364,6 +1389,10 @@ msgstr "Across at {name} (mm)"
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Across at {name}: where the ink lies"
 msgstr "Across at {name}: where the ink lies"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide."
+msgstr "Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Across: + = the ink lies to the right of the middle of the gap, − = to the left."
@@ -1585,12 +1614,13 @@ msgid "All vendors ({0})"
 msgstr "All vendors ({0})"
 
 #: src/features/layout/LayoutPicker.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Along"
 msgstr "Along"
 
 #: src/features/settings/KeptLabelFields.tsx
-msgid "Along (side by side)"
-msgstr "Along (side by side)"
+#~ msgid "Along (side by side)"
+#~ msgstr "Along (side by side)"
 
 #. placeholder {0}: also.join(", ")
 #. placeholder {0}: install.data.also_updated.join(", ")
@@ -1870,7 +1900,7 @@ msgstr "At this position the sheet code would leave the page. Make the offset sm
 msgid "Authentication"
 msgstr "Authentication"
 
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Automatic"
 msgstr "Automatic"
 
@@ -1988,6 +2018,10 @@ msgstr "Black"
 msgid "Blue"
 msgstr "Blue"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Bosch GSR 18V"
+msgstr "Bosch GSR 18V"
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Both secrets work until then. Change the secret in Kept, press Test webhook there, then remove the previous one."
 msgstr "Both secrets work until then. Change the secret in Kept, press Test webhook there, then remove the previous one."
@@ -2018,8 +2052,8 @@ msgid "bottom of the print first"
 msgstr "bottom of the print first"
 
 #: src/features/settings/KeptLabelFields.tsx
-msgid "Box"
-msgstr "Box"
+#~ msgid "Box"
+#~ msgstr "Box"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
@@ -2162,6 +2196,7 @@ msgstr "Can't be read with the current secret key — enter it again"
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
+#: src/features/settings/integrations/LabelsTab.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
@@ -2263,6 +2298,10 @@ msgstr "Cell → item"
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Cell to item"
 msgstr "Cell to item"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Cellar"
+msgstr "Cellar"
 
 #: src/features/jobs/PageJobInfo.tsx
 #: src/features/sheets/print/SheetChoice.tsx
@@ -2477,6 +2516,10 @@ msgstr "Choose at least one value."
 msgid "Choose cells"
 msgstr "Choose cells"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Choose how a Kept label looks, for each kind. The label follows the roll, tape or sheet cell it is printed on: you choose the style and the direction, and Labelyard picks the size."
+msgstr "Choose how a Kept label looks, for each kind. The label follows the roll, tape or sheet cell it is printed on: you choose the style and the direction, and Labelyard picks the size."
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Choose one tray as the default."
 msgstr "Choose one tray as the default."
@@ -2518,17 +2561,33 @@ msgstr "Chosen automatically"
 msgid "Chosen place"
 msgstr "Chosen place"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Christmas decorations"
+msgstr "Christmas decorations"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Classic"
+msgstr "Classic"
+
 #: src/features/lookup/apps.ts
 msgid "Classic (rc.2)"
 msgstr "Classic (rc.2)"
 
-#: src/features/settings/KeptLabelFields.tsx
-msgid "Classic: content"
-msgstr "Classic: content"
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
+msgstr "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Classic settings"
+msgstr "Classic settings"
 
 #: src/features/settings/KeptLabelFields.tsx
-msgid "Classic: layout"
-msgstr "Classic: layout"
+#~ msgid "Classic: content"
+#~ msgstr "Classic: content"
+
+#: src/features/settings/KeptLabelFields.tsx
+#~ msgid "Classic: layout"
+#~ msgstr "Classic: layout"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgctxt "public web address"
@@ -2661,7 +2720,7 @@ msgid "Columns"
 msgstr "Columns"
 
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Compact"
 msgstr "Compact"
 
@@ -2734,6 +2793,7 @@ msgid "container"
 msgstr "container"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Container"
 msgstr "Container"
@@ -2747,6 +2807,10 @@ msgstr "contains"
 #: src/features/sheets/CellPanel.tsx
 msgid "Content"
 msgstr "Content"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Content type"
+msgstr "Content type"
 
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/shell/BootstrapKeyCreated.tsx
@@ -2779,6 +2843,7 @@ msgstr "copies"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/integrations/shared/CopiesFromSource.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
@@ -2848,6 +2913,10 @@ msgstr "Copy lines"
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Copy secret"
 msgstr "Copy secret"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Cordless drill"
+msgstr "Cordless drill"
 
 #: src/features/archive/geometryRows.ts
 #: src/features/sheets/GeometryDiagram.tsx
@@ -3130,7 +3199,7 @@ msgid "Different device detected at this address. Sheet printing and the calibra
 msgstr "Different device detected at this address. Sheet printing and the calibration page are held until an admin confirms."
 
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Direction"
 msgstr "Direction"
 
@@ -3308,6 +3377,10 @@ msgstr "Drawing the page took too long."
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Drawing the sheet…"
 msgstr "Drawing the sheet…"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Drawn as"
+msgstr "Drawn as"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
@@ -3617,6 +3690,7 @@ msgid "Feed variance"
 msgstr "Feed variance"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RuleTester.tsx
@@ -3889,6 +3963,10 @@ msgstr "Gap S of reading {n}"
 msgid "Gap Z of reading {n}"
 msgstr "Gap Z of reading {n}"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Garage"
+msgstr "Garage"
+
 #: src/features/settings/sections.tsx
 #: src/shell/labels.ts
 msgid "General"
@@ -3980,6 +4058,7 @@ msgid "Header value"
 msgstr "Header value"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Headline"
 msgstr "Headline"
 
@@ -4055,6 +4134,14 @@ msgstr "How it takes paper"
 msgid "How long finished jobs stay in the history."
 msgstr "How long finished jobs stay in the history."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "How many labels a print from Labelyard makes. A label sent from Kept brings its own number."
+msgstr "How many labels a print from Labelyard makes. A label sent from Kept brings its own number."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "How many lines sit beside the QR code."
+msgstr "How many lines sit beside the QR code."
+
 #: src/shell/SignIn.tsx
 msgid "How the first sign-in works"
 msgstr "How the first sign-in works"
@@ -4100,6 +4187,10 @@ msgstr "Idle"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "If the sheet has no gap between the rows, the Z line sits on the cut. Peel off every other label (checkerboard) only if the cut is hard to see."
 msgstr "If the sheet has no gap between the rows, the Z line sits on the cut. Peel off every other label (checkerboard) only if the cut is hard to see."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "IKEA SAMLA 22 l"
+msgstr "IKEA SAMLA 22 l"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Image"
@@ -4499,6 +4590,7 @@ msgid "Kept sent no usable delivery ID."
 msgstr "Kept sent no usable delivery ID."
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Kept style"
 msgstr "Kept style"
 
@@ -4544,8 +4636,13 @@ msgid "Kind"
 msgstr "Kind"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Kind bar"
 msgstr "Kind bar"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Kind of item"
+msgstr "Kind of item"
 
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
@@ -4586,6 +4683,11 @@ msgstr "Label counter — IPP is not tried: the printer did not finish a test pr
 msgid "Label fields"
 msgstr "Label fields"
 
+#: src/features/settings/integrations/LabelsTab.tsx
+#: src/features/settings/integrations/tabs.ts
+msgid "Label format"
+msgstr "Label format"
+
 #: src/features/archive/geometryRows.ts
 msgid "Label height"
 msgstr "Label height"
@@ -4617,8 +4719,8 @@ msgid "Label size"
 msgstr "Label size"
 
 #: src/features/settings/integrations/LabelsTab.tsx
-msgid "Label style"
-msgstr "Label style"
+#~ msgid "Label style"
+#~ msgstr "Label style"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "label type"
@@ -4831,6 +4933,10 @@ msgstr "layout {0}"
 #: src/features/inbox/InboxLine.tsx
 msgid "Layout of {name}"
 msgstr "Layout of {name}"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Layout preset"
+msgstr "Layout preset"
 
 #: src/features/archive/TypeForm.tsx
 msgid "Leave empty if unknown."
@@ -5302,6 +5408,7 @@ msgid "Model"
 msgstr "Model"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RuleTester.tsx
@@ -5363,6 +5470,7 @@ msgid "Name and host are required."
 msgstr "Name and host are required."
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Name first"
 msgstr "Name first"
 
@@ -6879,7 +6987,7 @@ msgstr "place"
 
 #: src/features/archive/MarginPlacement.tsx
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Place"
 msgstr "Place"
@@ -6904,6 +7012,10 @@ msgstr "Plain liner"
 #: src/features/settings/PrinterForm.tsx
 msgid "Port"
 msgstr "Port"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Portrait: QR code on top, name, path and code centred below."
+msgstr "Portrait: QR code on top, name, path and code centred below."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"
@@ -6940,9 +7052,14 @@ msgstr "Pressure advance field"
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Preview"
 msgstr "Preview"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Preview for"
+msgstr "Preview for"
 
 #: src/features/inbox/InboxPage.tsx
 #: src/features/lookup/ItemPreview.tsx
@@ -7516,22 +7633,43 @@ msgid "QR code and a list"
 msgstr "QR code and a list"
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code and code"
 msgstr "QR code and code"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code left, the code in bold, the name and the place path, as Kept draws its own label."
+msgstr "QR code left, the code in bold, the name and the place path, as Kept draws its own label."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code on the left"
+msgstr "QR code on the left"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code on top"
+msgstr "QR code on top"
+
 #: src/features/lookup/apps.ts
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "QR code only"
 msgstr "QR code only"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code with one line"
+msgstr "QR code with one line"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code with three lines"
+msgstr "QR code with three lines"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "QR code with two lines"
+msgstr "QR code with two lines"
+
 #: src/features/lookup/apps.ts
-#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code and title"
 msgstr "QR code, code and title"
 
 #: src/features/lookup/apps.ts
-#: src/features/settings/KeptLabelFields.tsx
 msgid "QR code, code, title and detail"
 msgstr "QR code, code, title and detail"
 
@@ -7701,6 +7839,10 @@ msgstr "Rectangle"
 #: src/features/printers/model.ts
 msgid "Red"
 msgstr "Red"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Reference roll · {REFERENCE_TAPE_MM} mm"
+msgstr "Reference roll · {REFERENCE_TAPE_MM} mm"
 
 #: src/features/inbox/refresh/DiffView.tsx
 #: src/features/inbox/refresh/RefreshBar.tsx
@@ -8254,6 +8396,10 @@ msgstr "Saved — enter a new value to replace"
 msgid "Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again."
 msgstr "Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Saved: {saved}"
+msgstr "Saved: {saved}"
+
 #: src/features/archive/IdPlacementSection.tsx
 #: src/features/archive/MarginPlacement.tsx
 msgid "Saved."
@@ -8735,6 +8881,14 @@ msgstr "Sheets last printed from {sheetsLabel}; this correction applies to {tray
 msgid "Sheets with free cells"
 msgstr "Sheets with free cells"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Shelf 2"
+msgstr "Shelf 2"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Shelf 3"
+msgstr "Shelf 3"
+
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Shelf, room (places only)"
 msgstr "Shelf, room (places only)"
@@ -8926,7 +9080,7 @@ msgstr "Slug"
 msgid "Small QR"
 msgstr "Small QR"
 
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Small QR code"
 msgstr "Small QR code"
 
@@ -9047,7 +9201,7 @@ msgid "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHO
 msgstr "Spoolman and Grocy send this key with their webhooks. At least {MIN_WEBHOOK_KEY} characters."
 
 #: src/features/layout/LayoutPicker.tsx
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Standard"
 msgstr "Standard"
 
@@ -9158,7 +9312,7 @@ msgstr "Stored layout (kept as it is)"
 msgid "Stored now"
 msgstr "Stored now"
 
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Style"
 msgstr "Style"
 
@@ -9869,6 +10023,10 @@ msgstr "The hub does not know this app."
 msgid "the hub does not know this printer model"
 msgstr "the hub does not know this printer model"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The hub draws this preview from an invented item; the size comes from the tape or roll."
+msgstr "The hub draws this preview from an invented item; the size comes from the tape or roll."
+
 #. placeholder {0}: address.host
 #. placeholder {1}: address.port
 #: src/features/printers/TestPrintButton.tsx
@@ -10090,8 +10248,12 @@ msgid "The label of decision {number}"
 msgstr "The label of decision {number}"
 
 #: src/features/settings/KeptLabelFields.tsx
-msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
-msgstr "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
+#~ msgid "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
+#~ msgstr "The label of each kind of Kept item: its style and direction. Classic is the label of version 1.9.0-rc.2."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code."
+msgstr "The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The label on cell {cell}"
@@ -10238,9 +10400,17 @@ msgstr "The margin could not be checked on this printer."
 msgid "The measurements are the same as in the current version. Change something first."
 msgstr "The measurements are the same as in the current version. Change something first."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "the medium decides"
+msgstr "the medium decides"
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The middle of that gap (dash-dot line). The printed line should lie here."
 msgstr "The middle of that gap (dash-dot line). The printed line should lie here."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The name across the whole width, the QR code and the small lines under it."
+msgstr "The name across the whole width, the QR code and the small lines under it."
 
 #: src/features/archive/TypeForm.tsx
 msgid "The name in addresses and exports. It cannot be changed later."
@@ -10253,6 +10423,10 @@ msgstr "The name in the title bar, the language new visitors see, and the addres
 #: src/features/settings/PrinterForm.tsx
 msgid "The name is required."
 msgstr "The name is required."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The name leads, large. QR code, code and path sit below it or beside it."
+msgstr "The name leads, large. QR code, code and path sit below it or beside it."
 
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "The name your proxy expects, for example X-Access-Key."
@@ -10927,6 +11101,10 @@ msgstr "The signature does not match. Check the secret in Kept."
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "The signature is too old or too new. Check that both clocks are right."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The size of the label and its QR code on the roll."
+msgstr "The size of the label and its QR code on the roll."
+
 #: src/features/settings/PrinterForm.tsx
 msgid "The slug uses lowercase letters, digits and dashes, 3 to 64 characters."
 msgstr "The slug uses lowercase letters, digits and dashes, 3 to 64 characters."
@@ -11183,7 +11361,7 @@ msgid "thing"
 msgstr "thing"
 
 #: src/features/lookup/ItemView.tsx
-#: src/features/settings/KeptLabelFields.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Thing"
 msgstr "Thing"
@@ -11743,6 +11921,7 @@ msgid "Top-edge mark"
 msgstr "Top-edge mark"
 
 #: src/features/lookup/apps.ts
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Tower"
 msgstr "Tower"
 

@@ -6,7 +6,7 @@ import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
 import { PRESETS, useDebounced, type LayoutOptions, type Orientation, type Preset } from "../layout/ql";
-import { isSpoolLabel, LOOKUP_CONTENT_TYPES } from "./apps";
+import { isSpoolLabel, KEPT_STYLES, LOOKUP_CONTENT_TYPES, type KeptStyle } from "./apps";
 import { MAX_COPIES, submitBatch, type CartItem, type ContentType, type LookupApp } from "./cart";
 
 export type LookupResult = components["schemas"]["LookupResult"];
@@ -42,6 +42,8 @@ const LABEL_KINDS: readonly string[] = ["container", "place", "thing"];
 
 /** How the integration wants the item printed to start with (`extra.label_defaults`, the server's one rule). */
 export interface LabelDefaults {
+  /** The style of the kind's Kept label; a style this build does not know makes the whole set unusable. */
+  style: KeptStyle;
   contentType: ContentType;
   preset: Preset;
   /** `null` is the hub's `auto`: no direction of the kind's own, so the printer's stored default or the tape decides. */
@@ -71,13 +73,14 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
   const raw = item.extra?.label_defaults;
   if (raw === null || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
-  // P5b: the dialog still starts from the Classic values until its style choice is built. `auto` is no direction:
+  // P5b: the dialog still starts from the Classic values until its own style choice is built. `auto` is no direction:
   // a migrated install stores across or along (so it starts as rc.2 did), a new one leaves it to the printer and tape.
   const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.classic_content_type);
   const preset = PRESETS.find((p) => p === d.classic_layout_preset);
   const orientation = d.orientation === "along" || d.orientation === "across" ? d.orientation : d.orientation === "auto" ? null : undefined;
   const copies = d.copies;
-  if (!contentType || !preset || orientation === undefined) return null;
+  const style = KEPT_STYLES.find((k) => k === d.style);
+  if (!style || !contentType || !preset || orientation === undefined) return null;
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;
   const kind = LABEL_KINDS.find((k) => k === d.kind);
   const sources = Array.isArray(d.sources)
@@ -86,7 +89,7 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
         return r && typeof r.line === "string" && typeof r.source === "string" ? [{ line: r.line, source: r.source, value: typeof r.value === "string" ? r.value : null }] : [];
       })
     : [];
-  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null };
+  return { style, contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null };
 }
 
 /** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
