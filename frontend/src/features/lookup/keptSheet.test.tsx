@@ -26,6 +26,7 @@ const ITEM = {
       copies: 1,
       medium: "A4 sheet",
       kind: "container",
+      has_facts: true,
     },
   },
 };

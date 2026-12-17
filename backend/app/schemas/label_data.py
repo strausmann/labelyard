@@ -108,6 +108,9 @@ class LabelDefaults(BaseModel):
     kind: str
     """``container``, ``place`` or ``thing``: the label rules the item follows, so the print dialog
     can say where each line comes from without holding the rules itself."""
+    has_facts: bool = False
+    """Whether the hub built Kept facts for the item. A thing whose short ID is still pending has
+    none: a style and a direction mean nothing for it and it prints its generic label."""
 
 
 class ClassicLayout(BaseModel):

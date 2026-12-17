@@ -42,7 +42,20 @@ async def test_lookup_result_carries_label_defaults_for_the_items_kind(
     defaults = r.json()["extra"]["label_defaults"]
     assert defaults.pop("sources")  # what each line holds: its own test below
     defaults.pop("note")  # the container remark: its own test below
-    assert defaults == {**DEFAULTS, "kind": kind, "copies": copies}
+    assert defaults == {**DEFAULTS, "kind": kind, "copies": copies, "has_facts": True}
+
+
+async def test_the_lookup_of_a_thing_with_a_pending_short_id_says_it_has_no_facts(
+    hub: Hub,
+) -> None:
+    """The route answers the hub's own flag: the dialog never has to guess it from line 3."""
+    from tests.helpers.fake_kept import PENDING
+
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        r = await client.get(f"/api/v1/lookup/kept/{PENDING}", headers=h(keys.read))
+    assert r.status_code == 200, r.text
+    assert r.json()["extra"]["label_defaults"]["has_facts"] is False
 
 
 async def test_the_result_names_the_item_not_its_second_line(hub: Hub) -> None:

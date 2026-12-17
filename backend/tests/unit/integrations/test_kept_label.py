@@ -186,6 +186,7 @@ async def test_defaults_per_kind(
         "copies": copies,
         "medium": "QL 62 mm continuous",
         "kind": kind,
+        "has_facts": True,
     }
 
 

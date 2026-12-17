@@ -596,7 +596,7 @@ async def _drive(
     )
     on_rule(rule_id)
     label, lines = label_from_payload(payload, store=settings)
-    defaults = label_defaults_for(settings, payload.kind, lines)
+    defaults = label_defaults_for(settings, payload.kind, lines, has_facts=label.kept is not None)
     parks = [d for d in decisions if d.target == "inbox"]
     prints = [d for d in decisions if d.target == "print_now"]
     copies = copies_for_line(payload)

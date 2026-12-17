@@ -4789,6 +4789,11 @@
             "title": "Expires In Days",
             "type": "integer"
           },
+          "has_kept_facts": {
+            "default": false,
+            "title": "Has Kept Facts",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",

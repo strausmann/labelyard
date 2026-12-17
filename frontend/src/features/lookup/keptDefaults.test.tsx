@@ -60,6 +60,7 @@ const defaults = (kind: Kind, over: Record<string, unknown> = {}) => ({
   copies: kind === "container" ? 2 : 1,
   medium: "QL 62 mm continuous",
   kind,
+  has_facts: true,
   ...over,
 });
 const keptItem = (kind: Kind, extra: Record<string, unknown> = {}, id = "7KQ4MZ") => ({
@@ -225,9 +226,8 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P5b, #55
   });
 
   describe("a thing whose short ID is still pending has no facts and prints its generic label", () => {
-    // The hub gives such a thing no short code: line 3 holds nothing, and it builds no Kept facts for it.
-    const pendingSources = SOURCES.thing.map((row) => (row.line === "line_3" ? { ...row, value: null } : row));
-    const pending = () => keptItem("thing", { label_defaults: defaults("thing", { sources: pendingSources }) });
+    // The hub says so itself (`has_facts: false`): the sources still list the code line, so nothing is derived from them.
+    const pending = () => keptItem("thing", { label_defaults: defaults("thing", { has_facts: false }) });
 
     it("offers no style and no direction, and draws the generic layout of the Classic defaults", async () => {
       const { calls } = await open(pending());
@@ -253,6 +253,13 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P5b, #55
       await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/inbox/items")).toBe(true));
       const parked = JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/items")!.body!).items[0] as Record<string, unknown>;
       expect(parked.layout ?? null).not.toMatchObject({ kind: "kept_style" });
+    });
+
+    it("an answer without the flag is treated as no facts, never as facts", async () => {
+      const withoutFlag = { ...defaults("thing"), has_facts: undefined }; // JSON drops it, as an old hub would
+      await open(keptItem("thing", { label_defaults: withoutFlag }));
+      expect(await screen.findByRole("combobox", { name: "Layout" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
     });
 
     it("a thing with its short ID keeps the Kept style (counter-test)", async () => {

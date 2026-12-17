@@ -128,7 +128,7 @@ def test_label_defaults_carry_the_style_the_orientation_and_the_classic_values()
             _key("container", "classic_layout_preset"): "small_qr",
         }
     )
-    defaults = label_defaults_for(store, "container", _THREE_LINES)
+    defaults = label_defaults_for(store, "container", _THREE_LINES, has_facts=True)
     assert defaults.style == "classic"
     assert defaults.orientation == "auto"
     assert (defaults.classic_content_type, defaults.classic_layout_preset) == (
@@ -142,16 +142,16 @@ def test_label_defaults_carry_the_style_the_orientation_and_the_classic_values()
 
 def test_the_classic_content_type_is_fitted_to_the_lines_the_item_has() -> None:
     two_lines = ("Cable box", "Kept K7D-2QX", "")
-    defaults = label_defaults_for(None, "container", two_lines)
+    defaults = label_defaults_for(None, "container", two_lines, has_facts=True)
     assert defaults.classic_content_type == "qr_two_lines"
     asked_fewer = _Store({_key("container", "classic_content_type"): "qr_one_line"})
-    assert label_defaults_for(asked_fewer, "container", _THREE_LINES).classic_content_type == (
-        "qr_one_line"
-    )
+    assert label_defaults_for(
+        asked_fewer, "container", _THREE_LINES, has_facts=True
+    ).classic_content_type == ("qr_one_line")
 
 
 def test_a_migrated_layout_prints_through_its_classic_content_type() -> None:
-    defaults = label_defaults_for(None, "container", _THREE_LINES)
+    defaults = label_defaults_for(None, "container", _THREE_LINES, has_facts=True)
     classic = validate_layout(
         {"kind": "kept_style", "style": "classic", "classic": {"content_type": "qr_two_lines"}}
     )
@@ -329,7 +329,7 @@ async def test_a_migrated_rule_still_prints_the_rc2_label_at_this_commit(tmp_pat
     assert Decision.model_validate(stored_default).layout == migrated
 
     lines = ("Cable box", "Acme CB-14", "Kept K7D-2QX")
-    defaults = label_defaults_for(None, "container", lines)
+    defaults = label_defaults_for(None, "container", lines, has_facts=True)
     resolved = ResolvedDecision("print_now", "tape-1", None, migrated, "printer_default", 1)
     kept_type = ContentType(decision_content_type(migrated, lines, defaults))
     assert kept_type is ContentType.QR_TWO_LINES  # an item without facts: its generic label
@@ -404,7 +404,7 @@ async def test_a_migrated_thing_prints_the_rc2_label_through_the_production_line
     payload = KeptLabelPayload.model_validate(body(kind="thing"))  # path Home / Garage / Shelf 2
     label, lines = label_from_payload(payload, store=store)
     assert lines[1] == "In Shelf 2"
-    defaults = label_defaults_for(store, "thing", lines)
+    defaults = label_defaults_for(store, "thing", lines, has_facts=True)
     content_type = decision_content_type(None, lines, defaults)
     assert content_type == (wanted if install == "settings" else "qr_three_lines")
     drawn = LayoutEngine().render(
@@ -455,7 +455,7 @@ async def test_an_unmatched_delivery_of_a_migrated_install_prints_the_rc2_preset
     payload = KeptLabelPayload.model_validate(body(kind="thing"))
     label, lines = label_from_payload(payload, store=store)
     form, printed = print_form(layout, label, store)
-    defaults = label_defaults_for(store, "thing", lines)
+    defaults = label_defaults_for(store, "thing", lines, has_facts=True)
     content_type = decision_content_type(layout, lines, defaults)
     assert content_type == "qr_three_lines"
     drawn = LayoutEngine().render(

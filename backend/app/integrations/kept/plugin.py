@@ -356,13 +356,15 @@ class KeptPlugin(StoreBoundPlugin):
         return LabelData(
             source_app="kept",
             item_name=item.title,
-            label_defaults=self._label_defaults(kind, lines),
+            label_defaults=self._label_defaults(kind, lines, has_facts=raw.kept is not None),
             **raw.model_dump(),
         )
 
-    def _label_defaults(self, kind: Kind, lines: tuple[str, str, str]) -> LabelDefaults:
+    def _label_defaults(
+        self, kind: Kind, lines: tuple[str, str, str], *, has_facts: bool
+    ) -> LabelDefaults:
         """The print format of ``kind`` from the settings (:func:`label_defaults_for`)."""
-        return label_defaults_for(self._store, kind, lines)
+        return label_defaults_for(self._store, kind, lines, has_facts=has_facts)
 
     # -- details ------------------------------------------------------------------------
 

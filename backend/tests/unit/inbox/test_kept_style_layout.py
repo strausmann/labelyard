@@ -207,7 +207,9 @@ def test_a_line_with_a_stored_generic_layout_still_prints_as_stored() -> None:
 
 
 def test_the_decisions_content_type_follows_the_layout_and_the_facts() -> None:
-    defaults = label_defaults_for(None, "thing", ("Drill", "Garage", "Kept K7D-2QX"))
+    defaults = label_defaults_for(
+        None, "thing", ("Drill", "Garage", "Kept K7D-2QX"), has_facts=True
+    )
     lines = ("Drill", "Garage", "Kept K7D-2QX")
     stored = {"kind": "content_type", "content_type": "qr_two_lines"}
     assert decision_content_type(stored, lines, defaults, facts()) == "qr_two_lines"
@@ -353,7 +355,7 @@ async def test_lookup_webhook_tester_and_cart_print_the_same_label_for_the_same_
     assert {f for f, _ in forms} == {ContentType.KEPT_LABEL}
     drawn = {_drawn(f, label) for f, label in forms}
     assert len(drawn) == 1
-    defaults = label_defaults_for(store, "container", lines)
+    defaults = label_defaults_for(store, "container", lines, has_facts=True)
     assert decision_content_type(None, lines, defaults, cart.kept) == "kept_label"
 
 
@@ -372,7 +374,9 @@ def test_a_line_added_without_a_layout_takes_the_kinds_style_and_direction() -> 
         label__thing__classic_content_type="qr_two_lines",
         label__thing__classic_layout_preset="small_qr",
     )
-    defaults = label_defaults_for(store, "thing", ("Drill", "Garage", "Kept K7D-2QX"))
+    defaults = label_defaults_for(
+        store, "thing", ("Drill", "Garage", "Kept K7D-2QX"), has_facts=True
+    )
     found = LabelData(source_app="kept", kept=facts())
     assert _default_layout(defaults, found) == {
         "kind": "kept_style",

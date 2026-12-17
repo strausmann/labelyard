@@ -121,6 +121,19 @@ describe("the select of a Kept line (mockup P5b-4)", () => {
     expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
   });
 
+  it("a Kept line parked without facts (its short ID was pending) shows a note and no style editor", async () => {
+    await renderKept({ line: inboxLine("3", { title: "Fresh Thing", source_app: "kept", item_ref: "thing-id", layout: { kind: "content_type", content_type: "qr_three_lines" }, has_kept_facts: false }) });
+    expect(screen.getByText("Kept has not given this thing its short ID yet, so it has no Kept style. It prints its generic label.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Label layout for/ })).toBeNull();
+  });
+
+  it("a Kept line with facts shows no such note (counter-test)", async () => {
+    await renderKept();
+    expect(screen.queryByText(/has no Kept style/)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Label layout of Drill:/ })).toBeVisible();
+  });
+
   it("the chip names the stored style and direction, and a click opens the editor", async () => {
     await renderKept({ line: keptLine({ kind: "kept_style", style: "name_first", orientation: "along" }) });
     const chip = screen.getByRole("button", { name: "Label layout of Drill: Name first · Along" });

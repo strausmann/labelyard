@@ -270,7 +270,7 @@ def kept_defaults_of(store: SettingsLike | None, kind: Kind) -> KeptDefaults:
 
 
 def label_defaults_for(
-    store: SettingsLike | None, kind: Kind, lines: tuple[str, str, str]
+    store: SettingsLike | None, kind: Kind, lines: tuple[str, str, str], *, has_facts: bool
 ) -> LabelDefaults:
     """The print format of ``kind`` from the settings: one rule, no copy in the client.
 
@@ -291,6 +291,7 @@ def label_defaults_for(
         ),
         note="place_left_off" if kind == "container" else None,
         kind=kind,
+        has_facts=has_facts,
     )
 
 

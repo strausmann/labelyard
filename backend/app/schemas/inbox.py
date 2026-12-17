@@ -242,6 +242,9 @@ class InboxItemRead(BaseModel):
     image: InboxImageRead | None
     snapshot_at: datetime
     snapshot_complete: bool
+    has_kept_facts: bool = False
+    """Whether a Kept line carries the facts a style and a direction apply to. A thing parked while
+    its short ID was pending has none: it prints its generic label and offers no style."""
     refreshable: bool
     version: int
     origin: str
@@ -329,6 +332,9 @@ def item_read(
         image=image,
         snapshot_at=item.snapshot_at,
         snapshot_complete=item.snapshot_complete,
+        has_kept_facts=(
+            item.source_app == "kept" and snapshot is not None and snapshot.get("kept") is not None
+        ),
         refreshable=item.refreshable,
         version=item.version,
         origin=item.origin,

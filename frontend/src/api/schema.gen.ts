@@ -4861,6 +4861,11 @@ export interface components {
             /** Expires In Days */
             expires_in_days: number;
             /**
+             * Has Kept Facts
+             * @default false
+             */
+            has_kept_facts: boolean;
+            /**
              * Id
              * Format: uuid
              */

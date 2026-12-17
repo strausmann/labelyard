@@ -343,6 +343,32 @@ async def test_a_thing_with_a_pending_short_id_has_lines_and_no_facts(kept: Fake
     assert label.qr_payload == f"{BASE}/t/{PENDING}"
 
 
+async def test_the_lookup_says_whether_the_item_has_facts_for_every_kind(kept: FakeKept) -> None:
+    """``label_defaults.has_facts`` is the hub's own statement (not a client guess from line 3):
+    true for a box, a place and a thing with its short ID, false for a thing whose ID is pending."""
+    from tests.helpers.fake_kept import PENDING
+
+    plugin = KeptPlugin()
+    plugin.bind(SettingsStore(SecretBox(KEY)))
+    answers = {
+        "container": await plugin.lookup(BOX_CODE),
+        "place": await plugin.lookup(SHELF_CODE),
+        "thing": await plugin.lookup(DRILL_CODE),
+        "pending thing": await plugin.lookup(PENDING),
+    }
+    assert {
+        name: a.label_defaults.has_facts for name, a in answers.items() if a.label_defaults
+    } == {
+        "container": True,
+        "place": True,
+        "thing": True,
+        "pending thing": False,
+    }
+    for name, answer in answers.items():
+        assert answer.label_defaults is not None
+        assert (answer.kept is not None) is answer.label_defaults.has_facts, name
+
+
 async def test_an_unplaced_thing_has_equal_facts_from_the_lookup_and_the_webhook(
     kept: FakeKept,
 ) -> None:

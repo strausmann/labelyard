@@ -233,7 +233,10 @@ def _kept_preview(
     label, lines = label_from_payload(payload, store=store)
     layout = decision.layout if decision else None
     content_type = decision_content_type(
-        layout, lines, label_defaults_for(store, payload.kind, lines), label.kept
+        layout,
+        lines,
+        label_defaults_for(store, payload.kind, lines, has_facts=label.kept is not None),
+        label.kept,
     )
     facts = (
         apply_kept_layout(label.kept, layout, kept_defaults_of(store, payload.kind))

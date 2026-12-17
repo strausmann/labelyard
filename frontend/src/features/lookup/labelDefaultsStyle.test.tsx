@@ -10,7 +10,7 @@ const item = (over: Record<string, unknown> = {}): LookupResult =>
     id: "7KQ4MZ",
     name: "Box",
     url: null,
-    extra: { label_defaults: { style: "tower", orientation: "auto", classic_content_type: "qr_three_lines", classic_layout_preset: "compact", copies: 2, kind: "container", sources: [], ...over } },
+    extra: { label_defaults: { style: "tower", orientation: "auto", classic_content_type: "qr_three_lines", classic_layout_preset: "compact", copies: 2, kind: "container", has_facts: true, sources: [], ...over } },
   }) as unknown as LookupResult;
 
 describe("labelDefaultsOf reads the style and the direction", () => {

@@ -170,3 +170,47 @@ def test_every_kind_round_trips_through_json(kind: str) -> None:
         orientation=None,
     )
     assert KeptFacts.model_validate_json(facts.model_dump_json()) == facts
+
+
+# -- the inbox read says whether a Kept line has facts (the style editor needs them) --------
+
+
+def _line(snapshot: dict[str, Any] | None, source_app: str = "kept") -> Any:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.inbox import InboxItem
+
+    now = datetime(2026, 12, 17, tzinfo=UTC)
+    return InboxItem(
+        id=UUID("aaaaaaaa-0000-4000-8000-000000000001"),
+        kind="label",
+        source_app=source_app,
+        item_ref="3FHT9Z",
+        layout=None,
+        copies=1,
+        snapshot=snapshot,
+        snapshot_at=now,
+        snapshot_complete=True,
+        refreshable=True,
+        version=1,
+        origin="ui",
+        origin_detail=None,
+        intended_printer_id=None,
+        created_at=now,
+        expires_at=now + timedelta(days=10),
+        snapshot_hash="h",
+    )
+
+
+def test_the_inbox_read_says_whether_a_kept_line_has_facts() -> None:
+    from app.schemas.inbox import item_read
+
+    with_facts = to_snapshot(LabelData(source_app="kept", **RAW.model_dump()))
+    pending = to_snapshot(
+        LabelData(source_app="kept", **RAW.model_copy(update={"kept": None}).model_dump())
+    )
+    assert item_read(_line(dict(with_facts))).has_kept_facts is True
+    assert item_read(_line(dict(pending))).has_kept_facts is False
+    # A line with no snapshot, and a line of another integration, have none either.
+    assert item_read(_line(None)).has_kept_facts is False
+    assert item_read(_line(dict(with_facts), source_app="grocy")).has_kept_facts is False
