@@ -216,6 +216,20 @@ class TestNarrow:
         assert [text for text, _ in drawn] == ["Cable box", "Acme CB-14", PRINTED]
 
 
+class TestRightMargin:
+    @pytest.mark.parametrize("width", (6, 4))
+    def test_one_line_strips_end_with_the_margin_not_a_gap(self, width: int) -> None:
+        image = _render(width)
+        assert image.width - ink_box(image)[2] <= 2 + 1  # margin_px 2, one dot of side bearing
+        long = _render(width, name="Cordless drill " * 20)  # the ellipsized strip too
+        assert long.width - ink_box(long)[2] <= 2 + 1
+
+    @pytest.mark.parametrize("width", (9, 12, 18, 24))
+    def test_text_strips_end_with_their_margin(self, width: int) -> None:
+        image = _render(width)
+        assert image.width - ink_box(image)[2] <= 6 + 1  # the largest margin_px of the strips
+
+
 class TestTwelve:
     def test_12_mm_with_and_without_a_path_has_three_or_two_lines(
         self, drawn: list[tuple[str, int]]

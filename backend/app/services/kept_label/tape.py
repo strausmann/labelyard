@@ -132,16 +132,21 @@ def _one_line(
     name_face = draw.font(draw.Face.NAME, spec.name_px)
     text_x = spec.margin_px if qr is None else spec.margin_px + qr.width + spec.gap_px
     code = printed_code(facts.code)
-    code_w = draw.text_width(code, code_face) + spec.gap_px
-    room = min(px(TEXT_MAX_MM), TAPE_MAX_LENGTH_PX - text_x - spec.margin_px) - code_w
+    code_w = draw.text_width(code, code_face)
+    room = min(px(TEXT_MAX_MM), TAPE_MAX_LENGTH_PX - text_x - spec.margin_px) - code_w - spec.gap_px
     name = draw.ellipsize(draw.printable(facts.name, name_face), name_face, max(room, 0))
-    name_w = draw.text_width(name, name_face) + (spec.gap_px if name else 0)
-    length = min(text_x + code_w + name_w + spec.margin_px, TAPE_MAX_LENGTH_PX)
+    name_w = draw.text_width(name, name_face)
+    # the gap sits between the two texts only: the right margin is ``margin_px``
+    gap = spec.gap_px if name else 0
+    length = min(text_x + code_w + gap + name_w + spec.margin_px, TAPE_MAX_LENGTH_PX)
     canvas = Image.new("L", (length, height), 255)
     if qr is not None:
         _paste_centred(canvas, qr, spec.margin_px)
     pen = ImageDraw.Draw(canvas)
-    code_x, name_x = (text_x + name_w, text_x) if name_first else (text_x, text_x + code_w)
+    if name_first:
+        code_x, name_x = text_x + name_w + gap, text_x
+    else:
+        code_x, name_x = text_x, text_x + code_w + gap
     draw.text_line(pen, (code_x, (height - draw.line_height(code_face)) // 2), code, code_face)
     if name:
         draw.text_line(pen, (name_x, (height - draw.line_height(name_face)) // 2), name, name_face)
