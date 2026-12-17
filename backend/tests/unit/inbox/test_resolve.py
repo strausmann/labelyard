@@ -616,3 +616,33 @@ async def test_the_tape_is_read_only_for_a_line_that_has_no_address(
     resolved = await call()
     assert resolved.label is not None and resolved.label.qr_payload is not None
     assert reads == []  # an address is set: no preflight
+
+
+async def test_two_concurrent_address_less_lines_read_the_tape_once() -> None:
+    import asyncio
+
+    from app.inbox.resolve import read_once
+
+    reads: list[int] = []
+
+    async def slow_read() -> int | None:
+        reads.append(1)
+        await asyncio.sleep(0.05)  # the other line asks while this one is still reading
+        return 9
+
+    read_tape = read_once(slow_read)
+    deadline = BatchDeadline(30)
+    results = await asyncio.gather(
+        *(
+            resolve_line(
+                _kept_style_line(),
+                freshness="snapshot",
+                lookup=FakeLookup(),
+                deadline=deadline,
+                read_tape=read_tape,
+            )
+            for _ in range(2)
+        )
+    )
+    assert all(r.label is not None for r in results)
+    assert reads == [1]

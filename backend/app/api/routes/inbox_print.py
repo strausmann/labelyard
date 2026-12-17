@@ -52,7 +52,7 @@ from app.inbox.claims import (
     release_claim,
 )
 from app.inbox.layouts import InboxApiError
-from app.inbox.resolve import ResolvedLine, resolve_line
+from app.inbox.resolve import ResolvedLine, read_once, resolve_line
 from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxLineError
 from app.inbox.snapshot import to_snapshot
@@ -338,12 +338,7 @@ async def print_inbox(
             charge_lookup_fan_out(auth, wanted)
         # A Kept style line needs the address only where the variant on this printer's tape draws
         # it (ADR 0090); the tape is read once, and only for a line that has no address to print.
-        tape: list[int | None] = []
-
-        async def read_tape() -> int | None:
-            if not tape:
-                tape.append(await target.service.loaded_tape_mm())
-            return tape[0]
+        read_tape = read_once(target.service.loaded_tape_mm)
 
         built = _build(
             await resolve_all(lines, freshness, read_tape=read_tape),

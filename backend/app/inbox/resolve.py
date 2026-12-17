@@ -11,6 +11,7 @@ upstream value is clipped and never answered with a 500.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
@@ -181,6 +182,21 @@ async def resolve_line(
         if refuse_without_address and _line_needs_address(line, label, tape_mm):
             raise WebAddressRequiredError("web address required")
     return resolved
+
+
+def read_once(read: Callable[[], Awaitable[int | None]]) -> Callable[[], Awaitable[int | None]]:
+    """``read`` shared by every line of one request: lines resolve concurrently, so the first
+    caller reads and the others wait for its answer (exactly one read per request)."""
+    lock = asyncio.Lock()
+    done: list[int | None] = []
+
+    async def once() -> int | None:
+        async with lock:
+            if not done:
+                done.append(await read())
+            return done[0]
+
+    return once
 
 
 def _line_needs_address(line: ClaimedLine, label: LabelData, tape_mm: int | None = None) -> bool:
