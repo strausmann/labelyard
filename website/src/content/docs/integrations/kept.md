@@ -70,7 +70,7 @@ The direction decides where the QR code sits. **Along** puts it to the left of t
 | **QL 29 roll** | Along only; across is offered for the Tower alone. |
 | **P-touch 24 and 18 mm** | Along: a strip. Across: stacked, the QR code across the tape width, text below. |
 | **P-touch 12 mm and narrower** | Along only. Across is disabled: "This tape is too narrow for an across label". |
-| **QL 102 roll** | No Kept variants: the plain three-line label prints, and the style and direction have no effect. QL 38, 50 and 54 mm rolls refuse a Kept label as before. |
+| **QL 102 roll** | No Kept variants: Classic prints its stored rc.2 label (content type, preset and direction); every other style prints the plain three-line label, and the direction does not change it. QL 38, 50 and 54 mm rolls refuse a Kept label as before. |
 | **Sheet cell** | Automatic and along draw the label for the cell as it is. Only an explicit across turns the label by 90 degrees in the cell. |
 
 Where the direction you asked for cannot be printed, the hub prints the other one and says so; a stored direction never fails a print. The print dialog, the inbox and the rule tester show **Drawn as** with the style, the arrangement and the size, and the reason where a style is drawn as another, for example "Tower is not available on this tape, drawn as Kept style".

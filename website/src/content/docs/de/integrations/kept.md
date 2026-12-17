@@ -68,7 +68,7 @@ Die Richtung bestimmt, wo der QR-Code sitzt. **Längs** setzt ihn links neben de
 |---|---|
 | **QL-62-Rolle** | Automatisch: das kompakte Etikett, nebeneinander, wie in rc.2. Längs: das große Etikett, so hoch, wie die Rolle breit ist, so lang, wie der Inhalt braucht (höchstens 200 mm). Quer: gestapelt, 62 mm breit, so lang, wie der Inhalt braucht. |
 | **QL-29-Rolle** | Nur längs; quer gibt es nur für den Turm. |
-| **QL-102-Rolle** | Keine Kept-Varianten: Es druckt das schlichte Etikett mit drei Zeilen, Stil und Richtung wirken nicht. Die Rollen QL 38, 50 und 54 mm lehnen ein Kept-Etikett wie bisher ab. |
+| **QL-102-Rolle** | Keine Kept-Varianten: Klassisch druckt sein gespeichertes rc.2-Etikett (Inhaltstyp, Voreinstellung und Richtung); jeder andere Stil druckt das schlichte Etikett mit drei Zeilen, und die Richtung ändert es nicht. Die Rollen QL 38, 50 und 54 mm lehnen ein Kept-Etikett wie bisher ab. |
 | **P-touch 24 und 18 mm** | Längs: ein Streifen. Quer: gestapelt, der QR-Code über die Bandbreite, darunter der Text. |
 | **P-touch 12 mm und schmaler** | Nur längs. Quer ist gesperrt: „Dieses Band ist zu schmal für ein quer gedrucktes Etikett.“ |
 | **Bogenzelle** | Automatisch und längs zeichnen das Etikett für die Zelle, wie sie ist. Nur ein ausdrückliches Quer dreht das Etikett in der Zelle um 90 Grad. |
