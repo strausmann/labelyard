@@ -29,7 +29,7 @@ All three kinds print on the QL 62 mm continuous roll, across, with the `compact
 
 The place is left off a container label on purpose: boxes move, and the QR code opens the current
 place in Kept. The cleaning rules are pure functions in `lines.py`; the webhook (P5a) calls the
-same ones. An empty line collapses upward and `content_type_for(lines)` names the content type that draws what is left (three, two or one line); a path is joined with `join_path`. Without a web address a print is refused with 422 `web_address_required`. The defaults (content type, preset, orientation, copies per kind) are the runtime
+same ones. An empty line collapses upward and `content_type_for(lines)` names the content type that draws what is left (three, two or one line); a path is joined with `join_path`. Without a web address a print is refused with 422 `web_address_required`. The defaults (style, direction, the Classic content type and preset, copies per kind) are the runtime
 settings `integrations.kept.label.<kind>.*` and reach the web app as
 `extra["label_defaults"]` of the lookup, together with the item's `kind` (`container`, `place` or `thing`); the client holds no copy.
 The print dialog preselects them and shows where each line comes from; without a web address the lookup adds `extra["label_blocked"] = "web_address_required"` and the dialog explains it instead of failing a print.

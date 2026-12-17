@@ -243,7 +243,7 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
 ) -> None:
     lines = ("Box", "Acme Stackbox", "Kept 7KQ-4MZ")
     defaults = label_defaults_for(store, "container", lines)
-    assert (defaults.content_type, defaults.copies, defaults.kind) == (
+    assert (defaults.classic_content_type, defaults.copies, defaults.kind) == (
         "qr_three_lines",
         2,
         "container",
@@ -255,7 +255,7 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
         ("line_2", "brand_model"),
         ("line_3", "code"),
     ]
-    assert label_defaults_for(None, "thing", ("a", "", "c")).content_type == "qr_two_lines"
+    assert label_defaults_for(None, "thing", ("a", "", "c")).classic_content_type == "qr_two_lines"
     assert label_defaults_for(store, "place", lines).note is None
 
 
@@ -331,7 +331,7 @@ def test_a_loose_item_prints_with_two_lines(kind: str) -> None:
     _raw, lines = label_from_payload(payload, store=WEB_SETTINGS)
     assert lines[1] == "" and "Unplaced" not in " ".join(lines)
     defaults = label_defaults_for(None, payload.kind, lines)
-    assert defaults.content_type == "qr_two_lines"
+    assert defaults.classic_content_type == "qr_two_lines"
 
 
 def test_only_a_final_unplaced_step_of_a_thing_goes() -> None:
@@ -413,8 +413,8 @@ async def test_a_loose_item_looks_up_and_prints_the_same_as_the_webhook(
     for field in ("title", "primary_id", "secondary"):
         assert getattr(raw, field) == getattr(looked_up, field)
     assert looked_up.label_defaults is not None
-    assert looked_up.label_defaults.content_type == content_type
-    assert label_defaults_for(store, payload.kind, lines).content_type == content_type
+    assert looked_up.label_defaults.classic_content_type == content_type
+    assert label_defaults_for(store, payload.kind, lines).classic_content_type == content_type
     assert "Unplaced" not in repr(looked_up)
 
 

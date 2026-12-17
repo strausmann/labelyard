@@ -43,7 +43,7 @@ From a script, `GET /api/v1/lookup/kept/{id}` resolves an item and `GET /api/v1/
 
 ## The labels
 
-All three kinds print on the QL 62 mm continuous roll with the `compact` layout and the content type **QR code with three lines**, about 62 × 17 mm.
+All three kinds print on the QL 62 mm continuous roll with the `compact` layout and the content type **QR code with three lines**, about 62 × 17 mm (the Classic style; an installation without earlier Kept settings starts on the style `kept`).
 
 | Kind | Line 1 (large) | Line 2 (medium) | Line 3 (small) | Copies |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ A box gets two copies, one for each side. The place is left off a container labe
 
 Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting. The print dialog says so before you press Print: it names the setting, links to it and offers no print until the address is set.
 
-Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`). The print dialog starts from them: the layout, the arrangement and the number of copies are preselected for the kind of item (two copies for a box, one for a place or a thing), and you can change every one of them for this print. Under the preview the dialog lists where each line of the label comes from, so you can check a label without opening Kept.
+Style, direction and copies per kind are settings (`integrations.kept.label.<kind>.style`, `.orientation` (`auto`, `across` or `along`) and `.copies`). The style **Classic** is the label of version 1.9.0-rc.2: it draws with the two values `.classic_content_type` and `.classic_layout_preset` (formerly `.content_type` and `.layout_preset`), which no other style reads. An installation that already used Kept is moved to Classic by the update, with the content type, layout and direction it had stored, so no printed label changes; a new installation starts on the style `kept`. Print rules and the default of the Kept source are moved to Classic in the same step. The print dialog starts from the settings: the style, the direction and the number of copies are preselected for the kind of item (two copies for a box, one for a place or a thing), and you can change every one of them for this print. Under the preview the dialog lists where each line of the label comes from, so you can check a label without opening Kept.
 
 Labelyard never marks a label as printed in Kept, so Kept still offers the item under "print unprinted".
 

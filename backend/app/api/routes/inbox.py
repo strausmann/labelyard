@@ -441,7 +441,9 @@ def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], i
                 "The item needs a layout: the integration has no default for it.",
                 {"item_index": p.index},
             )
-        layout = validate_layout({"kind": "content_type", "content_type": defaults.content_type})
+        layout = validate_layout(
+            {"kind": "content_type", "content_type": defaults.classic_content_type}
+        )
     copies = p.item.copies
     if copies is None:
         copies = defaults.copies if defaults is not None else 1

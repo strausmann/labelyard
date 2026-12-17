@@ -24,12 +24,21 @@ from app.schemas.print_request import RawLabelData
 from app.settings_store.registry import (
     GROCY_LABEL_CONTENT_TYPES,
     GROCY_LABEL_TYPES,
-    KEPT_LABEL_CONTENT_TYPES,
 )
 
 if TYPE_CHECKING:
     from app.inbox.rules import ResolvedDecision
     from app.integrations.links import SettingsLike
+
+KEPT_RULE_CONTENT_TYPES: tuple[str, ...] = (
+    "qr_three_lines",
+    "qr_only",
+    "qr_one_line",
+    "qr_two_lines",
+)
+"""The generic content types a Kept rule may still name until the rule editor offers styles
+instead (P5b Task 13 removes this constant). A literal, so the settings' ``classic_*`` choices
+and this list may part ways; ``preset_default`` takes the first, the three-line label."""
 
 PropertyType = Literal["enum", "text", "number", "bool"]
 
@@ -274,10 +283,7 @@ RULE_SOURCES: dict[str, RuleSource] = {
             PropertyDef("params", "text", "Params", can_be_blank=True, max_text=MAX_JOINED_TEXT),
         ),
         # ``preset_default`` takes the first type, so the three-line label leads the list.
-        content_types=(
-            "qr_three_lines",
-            *(c for c in KEPT_LABEL_CONTENT_TYPES if c != "qr_three_lines"),
-        ),
+        content_types=KEPT_RULE_CONTENT_TYPES,
         extract_properties=_kept_properties,
         copies_from_source=True,
         preview=_kept_preview,

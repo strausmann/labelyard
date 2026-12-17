@@ -53,8 +53,9 @@ const SOURCES: Record<Kind, { line: string; source: string; value: string | null
 };
 const defaults = (kind: Kind, over: Record<string, unknown> = {}) => ({
   sources: SOURCES[kind],
-  content_type: "qr_three_lines",
-  layout_preset: "compact",
+  style: "classic",
+  classic_content_type: "qr_three_lines",
+  classic_layout_preset: "compact",
   orientation: "across",
   copies: kind === "container" ? 2 : 1,
   medium: "QL 62 mm continuous",
@@ -108,7 +109,7 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173
 
   it("the defaults come from extra.label_defaults and not from a constant", async () => {
     // Every value differs from what a constant for Kept would say (qr_three_lines, compact, one or two copies).
-    const odd = defaults("thing", { content_type: "qr_two_lines", layout_preset: "standard", copies: 3 });
+    const odd = defaults("thing", { classic_content_type: "qr_two_lines", classic_layout_preset: "standard", copies: 3 });
     const { calls } = await open(keptItem("thing", { label_defaults: odd }));
     expect(await screen.findByRole("radio", { name: "Standard" })).toBeChecked();
     expect(screen.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_two_lines");
@@ -163,9 +164,9 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173
   });
 
   it.each([
-    ["an unknown content type", { content_type: "fancy" }],
+    ["an unknown content type", { classic_content_type: "fancy" }],
     ["copies out of range", { copies: 99 }],
-    ["a preset the hub does not know", { layout_preset: "huge" }],
+    ["a preset the hub does not know", { classic_layout_preset: "huge" }],
   ])("%s in the defaults is ignored: the start is the one of an item the hub gave no defaults", async (_name, bad) => {
     await open(keptItem("container", { label_defaults: defaults("container", bad) }));
     // The printer's own stored layout, one copy, and the generic start (the client holds no Kept layout).

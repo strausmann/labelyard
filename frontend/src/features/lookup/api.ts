@@ -70,9 +70,11 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
   const raw = item.extra?.label_defaults;
   if (raw === null || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
-  const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.content_type);
-  const preset = PRESETS.find((p) => p === d.layout_preset);
-  const orientation = d.orientation === "across" || d.orientation === "along" ? d.orientation : undefined;
+  // P5b: the dialog still starts from the Classic values until its style choice is built (the style and `auto` have
+  // no place in it yet): `auto` starts across, as the single rc.2 default did.
+  const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.classic_content_type);
+  const preset = PRESETS.find((p) => p === d.classic_layout_preset);
+  const orientation = d.orientation === "along" ? "along" : d.orientation === "across" || d.orientation === "auto" ? "across" : undefined;
   const copies = d.copies;
   if (!contentType || !preset || !orientation) return null;
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;

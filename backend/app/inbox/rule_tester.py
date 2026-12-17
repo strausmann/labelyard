@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.inbox.layouts import classic_content_type_of
 from app.inbox.rules import (
     IntegrationNotFoundError,
     PrintOutcome,
@@ -70,15 +71,26 @@ def _words(
             action += f", sheet type {decision.sheet_type}"
     else:
         action = "Park in the inbox" + (f" for {printer.name}" if printer is not None else "")
-    layout = decision.layout.get("content_type") if decision.layout else None
+    layout = classic_content_type_of(decision.layout)
     parts = [action]
     if layout:
         parts.append(f"layout {layout}")
+    elif decision.layout and decision.layout.get("kind") == "kept_style":
+        parts.append(f"style {decision.layout.get('style')}")
     if copies_chosen_in is not None:
         parts.append(f"copies as chosen in {copies_chosen_in}")
     else:
         parts.append(f"{decision.copies} {'copy' if decision.copies == 1 else 'copies'}")
     return ", ".join(parts)
+
+
+def _layout_offered(source: RuleSource, layout: dict[str, Any] | None) -> bool:
+    """Whether the source offers ``layout``: one of its content types, or (Kept) a style."""
+    if layout is None:
+        return False
+    if layout.get("kind") == "kept_style":
+        return source.key == "kept"
+    return layout.get("content_type") in source.content_types
 
 
 async def _decision_checks(
@@ -108,10 +120,7 @@ async def _decision_checks(
                 warnings.append(
                     TesterWarningRead(code="sheet_type_unavailable", decision_index=index)
                 )
-        if (
-            decision.layout is None
-            or decision.layout.get("content_type") not in source.content_types
-        ):
+        if not _layout_offered(source, decision.layout):
             warnings.append(TesterWarningRead(code="layout_unknown", decision_index=index))
         decisions.append(
             TesterDecisionRead(

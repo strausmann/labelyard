@@ -207,7 +207,7 @@ def test_the_preview_follows_the_kinds_stored_default_without_a_decision_layout(
     store = _Store(
         **{
             "integrations.kept.web_url": WEB,
-            "integrations.kept.label.thing.content_type": "qr_two_lines",
+            "integrations.kept.label.thing.classic_content_type": "qr_two_lines",
         }
     )
     decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)

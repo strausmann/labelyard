@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from app.inbox.layouts import classic_content_type_of
 from app.integrations.kept.codes import fold_short_code
 from app.integrations.kept.lines import (
     Kind,
@@ -47,9 +48,6 @@ from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_
 #: ``isUnplaced`` flag (the lookup, which reads Kept's API, uses that flag instead).
 UNPLACED_STEP: Final = "Unplaced"
 
-
-#: The style the facts start with; the kind's default and a layout replace it at print time.
-DEFAULT_STYLE: Final = KeptStyle.KEPT
 
 #: What the Classic style draws with when nothing was stored: the 1.9.0-rc.2 defaults.
 CLASSIC_DEFAULT: Final = ClassicLayout(content_type="qr_three_lines", layout_preset="compact")
@@ -200,25 +198,48 @@ def build_kept_label(
     return RawLabelData(**line_map(kind).apply(lines), qr_payload=qr_payload, kept=kept)
 
 
+def _setting(store: SettingsLike | None, kind: Kind, field: str) -> Any:
+    """The stored value of one per-kind key; a missing store or no value is the registry default."""
+    key = kept_label_key(kind, field)
+    value = store.get(key) if store is not None else None
+    return SETTINGS[key].default if value is None or value == "" else value
+
+
+def kept_defaults_of(store: SettingsLike | None, kind: Kind) -> KeptDefaults:
+    """The defaults of ``kind`` at print time, read from the settings: its style, its direction
+    (``auto`` is ``None``) and the two values the Classic style draws with.
+
+    The one reader of the per-kind keys; the lookup, the webhook and the inbox all go through it.
+    """
+    wanted = str(_setting(store, kind, "orientation"))
+    return KeptDefaults(
+        style=KeptStyle(str(_setting(store, kind, "style"))),
+        orientation=None if wanted == "auto" else LabelOrientation(wanted),
+        classic=ClassicLayout.model_validate(
+            {
+                "content_type": str(_setting(store, kind, "classic_content_type")),
+                "layout_preset": str(_setting(store, kind, "classic_layout_preset")),
+            }
+        ),
+    )
+
+
 def label_defaults_for(
     store: SettingsLike | None, kind: Kind, lines: tuple[str, str, str]
 ) -> LabelDefaults:
     """The print format of ``kind`` from the settings: one rule, no copy in the client.
 
-    The content type follows the lines the item has (:func:`fit_content_type`): a container
-    without brand and model has two. An admin who asked for fewer lines than the item has keeps
-    the setting.
+    The Classic content type follows the lines the item has (:func:`fit_content_type`): a
+    container without brand and model has two. An admin who asked for fewer lines than the item
+    has keeps the setting.
     """
-
-    def setting(field: str) -> Any:
-        key = kept_label_key(kind, field)
-        return store.get(key) if store is not None else SETTINGS[key].default
-
+    classic = kept_defaults_of(store, kind).classic
     return LabelDefaults(
-        content_type=fit_content_type(str(setting("content_type")), lines),
-        layout_preset=str(setting("layout_preset")),
-        orientation=str(setting("orientation")),
-        copies=int(setting("copies")),
+        style=str(_setting(store, kind, "style")),
+        classic_content_type=fit_content_type(classic.content_type, lines),
+        classic_layout_preset=classic.layout_preset or "compact",
+        orientation=str(_setting(store, kind, "orientation")),
+        copies=int(_setting(store, kind, "copies")),
         medium=KEPT_LABEL_MEDIUM,
         sources=tuple(
             LabelSource(line=n, source=o, value=v) for n, o, v in line_sources(kind, lines)
@@ -294,12 +315,15 @@ def needs_web_address_on_cell(
 def decision_content_type(
     layout: dict[str, Any] | None, lines: tuple[str, str, str], defaults: LabelDefaults
 ) -> str:
-    """The content type a decision prints with: its layout, else the kind's default, fitted.
+    """The content type a decision prints with: its layout, else the kind's Classic type, fitted.
 
     One rule for the executor and the rule tester's preview, so they cannot show different types.
+    A stored ``content_type`` layout wins (P5a); a ``kept_style`` layout of style Classic prints
+    through its ``classic.content_type``, as rc.2 did. Until the Kept renderer takes the generic
+    path over (P5b Task 13), every other case uses the kind's Classic content type.
     """
-    wanted = layout.get("content_type") if layout else None
-    return fit_content_type(wanted if isinstance(wanted, str) else defaults.content_type, lines)
+    wanted = classic_content_type_of(layout)
+    return fit_content_type(wanted or defaults.classic_content_type, lines)
 
 
 def label_from_payload(
@@ -311,6 +335,7 @@ def label_from_payload(
     the payload's ``label_url`` is never read (spec 8.3).
     """
     steps = place_path_of(payload.path, payload.kind)
+    defaults = kept_defaults_of(store, payload.kind)
     lines = kept_lines(
         payload.kind,
         name=payload.name,
@@ -326,8 +351,9 @@ def label_from_payload(
         model=payload.details.model,
         place_path=steps,
         code=payload.short_code,
-        style=DEFAULT_STYLE,
-        orientation=None,
+        style=defaults.style,
+        orientation=defaults.orientation,
+        classic=defaults.classic if defaults.style is KeptStyle.CLASSIC else None,
     )
     qr = stored_code_link("kept", payload.short_code, store)
     return build_kept_label(payload.kind, lines, qr_payload=qr, kept=facts), lines

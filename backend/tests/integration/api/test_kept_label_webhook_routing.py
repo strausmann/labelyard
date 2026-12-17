@@ -547,13 +547,35 @@ async def test_print_now_container_on_a_roll_uses_the_kept_options(_tape_backend
             rig,
             {
                 "integrations.kept.label.container.orientation": "along",
-                "integrations.kept.label.container.layout_preset": "compact",
+                "integrations.kept.label.container.classic_layout_preset": "compact",
             },
         )
         resp = await rig.send(body("container", code="C2D2QX", name="Box"), t=now_t())
         assert resp.status_code == 202, resp.text
         (job,) = await jobs()
     assert job.payload["deferred_options"]["orientation"] == "along"
+
+
+async def test_the_p5a_executor_reads_the_new_defaults(_tape_backend) -> None:
+    """The generic path P5b bridges prints through the kind's direction (``auto`` is none) and
+    its Classic preset: the keys the migration writes, as rc.2 read ``orientation`` and
+    ``layout_preset``."""
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, [([cond("kind", "is", "container")], outcome(print_now("ql-1")))])
+        await set_store(
+            rig,
+            {
+                "integrations.kept.label.container.style": "classic",
+                "integrations.kept.label.container.orientation": "auto",
+                "integrations.kept.label.container.classic_layout_preset": "small_qr",
+            },
+        )
+        resp = await rig.send(body("container", code="C3D2QX", name="Box"), t=now_t())
+        assert resp.status_code == 202, resp.text
+        (job,) = await jobs()
+    options = job.payload["deferred_options"]
+    assert options["layout_preset"] == "small_qr"
+    assert options.get("orientation") is None
 
 
 @pytest.mark.parametrize("connected", [False, True])

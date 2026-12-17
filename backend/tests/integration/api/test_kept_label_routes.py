@@ -20,9 +20,10 @@ pytestmark = pytest.mark.asyncio
 __all__ = ["hub"]
 
 DEFAULTS = {
-    "content_type": "qr_three_lines",
-    "layout_preset": "compact",
-    "orientation": "across",
+    "style": "kept",
+    "classic_content_type": "qr_three_lines",
+    "classic_layout_preset": "compact",
+    "orientation": "auto",
     "medium": "QL 62 mm continuous",
 }
 
@@ -179,7 +180,7 @@ async def _lookup_then_print(client, keys, identifier: str) -> tuple[dict, int]:
     printed = await client.post(
         "/api/v1/print",
         json={
-            "content_type": defaults["content_type"],
+            "content_type": defaults["classic_content_type"],
             "lookup": {"app": "kept", "identifier": identifier},
         },
         headers=h(keys.admin),
@@ -204,10 +205,10 @@ async def test_items_with_fewer_lines_print_with_their_own_defaults(hub: Hub) ->
             "no_code": await _lookup_then_print(client, keys, PENDING),
         }
     assert {name: status for name, (_d, status) in got.items()} == dict.fromkeys(got, 202)
-    assert got["container_no_brand"][0]["content_type"] == "qr_two_lines"
-    assert got["unplaced_thing"][0]["content_type"] == "qr_two_lines"
-    assert got["top_level_place"][0]["content_type"] == "qr_two_lines"
-    assert got["no_code"][0]["content_type"] == "qr_two_lines"
+    assert got["container_no_brand"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["unplaced_thing"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["top_level_place"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["no_code"][0]["classic_content_type"] == "qr_two_lines"
 
 
 async def test_a_print_with_a_web_address_stores_three_lines_and_no_defaults(hub: Hub) -> None:

@@ -425,8 +425,13 @@ async def _print_accept(
         )
         return sheet_job
     assert isinstance(target, TapeTarget)
+    # The generic path P5b bridges until the Kept renderer takes over (Task 13): the direction
+    # (``auto`` is none) and the Classic preset print the rc.2 label.
     options = PrintOptions.model_validate(
-        {"orientation": defaults.orientation, "layout_preset": defaults.layout_preset}
+        {
+            "orientation": None if defaults.orientation == "auto" else defaults.orientation,
+            "layout_preset": defaults.classic_layout_preset,
+        }
     )
     job: UUID = await target.service.accept_deferred_job(
         label,

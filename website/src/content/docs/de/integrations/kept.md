@@ -43,7 +43,7 @@ Aus einem Skript löst `GET /api/v1/lookup/kept/{id}` einen Eintrag auf und `GET
 
 ## Die Etiketten
 
-Alle drei Arten drucken auf der QL-Endlosrolle mit 62 mm, im Layout `compact` und mit dem Inhaltstyp **QR-Code mit drei Zeilen**, etwa 62 × 17 mm.
+Alle drei Arten drucken auf der QL-Endlosrolle mit 62 mm, im Layout `compact` und mit dem Inhaltstyp **QR-Code mit drei Zeilen**, etwa 62 × 17 mm (der Stil Classic; eine Installation ohne frühere Kept-Einstellungen startet mit dem Stil `kept`).
 
 | Art | Zeile 1 (groß) | Zeile 2 (mittel) | Zeile 3 (klein) | Kopien |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Eine Kiste bekommt zwei Kopien, eine für jede Seite. Der Ort fehlt auf dem Beh�
 
 Ohne Öffentliche Webadresse druckt Labelyard kein Kept-Etikett und antwortet mit `web_address_required` (422), das Etikett nennt die Einstellung.
 
-Format und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.content_type`, `.layout_preset`, `.orientation`, `.copies`); der Druckdialog startet damit: Layout, Anordnung und Anzahl der Kopien sind für die Art des Eintrags vorgewählt (zwei Kopien für eine Kiste, eine für einen Ort oder ein Ding), und du kannst jeden Wert für diesen Druck ändern. Unter der Vorschau zeigt der Dialog, woher jede Zeile des Etiketts kommt, sodass du ein Etikett prüfen kannst, ohne Kept zu öffnen. Fehlt die öffentliche Webadresse, sagt der Dialog das, bevor du Drucken drückst: Er nennt die Einstellung, verlinkt sie und bietet keinen Druck an, bis die Adresse gesetzt ist.
+Stil, Richtung und Kopien je Art sind Einstellungen (`integrations.kept.label.<Art>.style`, `.orientation` (`auto`, `across` oder `along`) und `.copies`). Der Stil **Classic** ist das Etikett der Version 1.9.0-rc.2: Er zeichnet mit den beiden Werten `.classic_content_type` und `.classic_layout_preset` (früher `.content_type` und `.layout_preset`), die kein anderer Stil liest. Eine Installation, die Kept schon benutzte, stellt das Update auf Classic um, mit dem gespeicherten Inhaltstyp, Layout und der gespeicherten Richtung, sodass sich kein gedrucktes Etikett ändert; eine neue Installation startet mit dem Stil `kept`. Druckregeln und der Standard der Kept-Quelle werden im selben Schritt auf Classic umgestellt. Der Druckdialog startet mit den Einstellungen: Stil, Richtung und Anzahl der Kopien sind für die Art des Eintrags vorgewählt (zwei Kopien für eine Kiste, eine für einen Ort oder ein Ding), und du kannst jeden Wert für diesen Druck ändern. Unter der Vorschau zeigt der Dialog, woher jede Zeile des Etiketts kommt, sodass du ein Etikett prüfen kannst, ohne Kept zu öffnen. Fehlt die öffentliche Webadresse, sagt der Dialog das, bevor du Drucken drückst: Er nennt die Einstellung, verlinkt sie und bietet keinen Druck an, bis die Adresse gesetzt ist.
 
 Labelyard markiert in Kept nie ein Etikett als gedruckt, Kept bietet den Eintrag also weiter unter „Ungedruckte drucken" an.
 

@@ -90,9 +90,13 @@ class LabelDefaults(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    content_type: str
-    layout_preset: str
+    style: str
+    """The style the kind prints in (``kept``, ``classic``, ...), a ``KeptStyle`` value."""
     orientation: str
+    """``auto``, ``across`` or ``along``: the direction; ``auto`` lets the medium decide."""
+    classic_content_type: str
+    classic_layout_preset: str
+    """What the Classic style draws with (the rc.2 label); the other styles do not read them."""
     copies: int
     medium: str
     sources: tuple[LabelSource, ...] = ()

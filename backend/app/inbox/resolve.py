@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.inbox.claims import ClaimedLine
+from app.inbox.layouts import generic_content_type_of
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
 from app.integrations.kept.label import KeptDefaults, apply_kept_layout, needs_web_address
@@ -210,7 +211,7 @@ def _line_needs_address(line: ClaimedLine, label: LabelData, tape_mm: int | None
     if layout.get("kind") == "kept_style" and label.kept is not None:
         applied = apply_kept_layout(label.kept, layout, KeptDefaults(KeptStyle.KEPT, None))
         return needs_web_address(ContentType.KEPT_LABEL, applied, tape_mm)
-    return has_qr(ContentType(layout.get("content_type", ContentType.QR_ONLY)))
+    return has_qr(generic_content_type_of(layout))
 
 
 async def _resolve_line(

@@ -47,14 +47,15 @@ from app.integrations.kept.codes import (
     printed_code,
 )
 from app.integrations.kept.label import (
-    DEFAULT_STYLE,
     build_kept_facts,
     build_kept_label,
+    kept_defaults_of,
     kept_lines,
     label_defaults_for,
 )
 from app.integrations.kept.lines import PATH_MAX, Kind, join_path
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
+from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import LabelData, LabelDefaults
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
@@ -348,6 +349,7 @@ class KeptPlugin(StoreBoundPlugin):
             kind, name=item.title, brand=brand, model=model, place_path=steps, code=item.code
         )
         # An item whose short ID is still pending has no code to print: no facts, the lines only.
+        defaults = kept_defaults_of(self._store, kind)
         facts = (
             build_kept_facts(
                 kind,
@@ -356,8 +358,9 @@ class KeptPlugin(StoreBoundPlugin):
                 model=model,
                 place_path=steps,
                 code=item.code,
-                style=DEFAULT_STYLE,
-                orientation=None,
+                style=defaults.style,
+                orientation=defaults.orientation,
+                classic=defaults.classic if defaults.style is KeptStyle.CLASSIC else None,
             )
             if item.code
             else None

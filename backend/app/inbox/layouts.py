@@ -4,7 +4,9 @@
 """Tagged layout references of inbox lines and the cut value (P3 spec 7.1, D21).
 
 A layout is stored as ``{"kind": "content_type", "content_type": "qr_two_lines"}`` so that
-P6's catalogue kind fits without a migration. P3 registers ``content_type`` only.
+P6's catalogue kind fits without a migration. P3 registers ``content_type`` only. 1.9.0 P5b adds
+the Kept kind ``kept_style`` (:data:`KEPT_STYLE_KIND`), handled by :func:`validate_layout` on its
+own: it is no content type, so it stays out of :data:`LAYOUT_KINDS`.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from app.schemas.content_type import ContentType
+from app.schemas.kept_style import KeptStyle
 
 
 class InboxApiError(Exception):
@@ -61,12 +64,80 @@ LAYOUT_KINDS: dict[str, LayoutKind] = {
     "content_type": LayoutKind("content_type", ContentType),
 }
 
+KEPT_STYLE_KIND = "kept_style"
+"""The layout of a Kept item: a style and a direction (1.9.0 P5b, spec 9.4)."""
+_KEPT_ORIENTATIONS: tuple[str, ...] = ("auto", "across", "along")
+_CLASSIC_CONTENT_TYPES: tuple[str, ...] = (
+    "qr_three_lines",
+    "qr_two_lines",
+    "qr_one_line",
+    "qr_only",
+)
+_CLASSIC_PRESETS: tuple[str, ...] = ("compact", "small_qr", "standard")
+
 CUT_VALUES: tuple[str, ...] = ("printer_default",)
+
+
+def _validate_kept_style(layout: Mapping[str, Any]) -> dict[str, Any]:
+    """``{style, orientation?, classic?: {content_type, layout_preset?}}``; ``classic`` only with
+    the Classic style, an unknown key or value is refused."""
+    if not set(layout) <= {"kind", "style", "orientation", "classic"}:
+        raise InvalidLayoutError
+    try:
+        style = KeptStyle(str(layout.get("style")))
+    except ValueError:
+        raise InvalidLayoutError from None
+    out: dict[str, Any] = {"kind": KEPT_STYLE_KIND, "style": style.value}
+    if "orientation" in layout:
+        if layout["orientation"] not in _KEPT_ORIENTATIONS:
+            raise InvalidLayoutError
+        out["orientation"] = layout["orientation"]
+    if "classic" in layout:
+        block = layout["classic"]
+        if style is not KeptStyle.CLASSIC or not isinstance(block, Mapping):
+            raise InvalidLayoutError
+        if not set(block) <= {"content_type", "layout_preset"}:
+            raise InvalidLayoutError
+        if block.get("content_type") not in _CLASSIC_CONTENT_TYPES:
+            raise InvalidLayoutError
+        classic: dict[str, Any] = {"content_type": block["content_type"]}
+        if block.get("layout_preset") is not None:
+            if block["layout_preset"] not in _CLASSIC_PRESETS:
+                raise InvalidLayoutError
+            classic["layout_preset"] = block["layout_preset"]
+        out["classic"] = classic
+    return out
+
+
+def classic_content_type_of(layout: Mapping[str, Any] | None) -> str | None:
+    """The content type a stored layout prints with on the generic path: a ``content_type``
+    layout's own, the Classic content type of a ``kept_style`` layout; ``None`` for anything else
+    (another style has none, a missing layout has none)."""
+    if not layout:
+        return None
+    if layout.get("kind") == KEPT_STYLE_KIND:
+        classic = layout.get("classic")
+        value = classic.get("content_type") if isinstance(classic, Mapping) else None
+    else:
+        value = layout.get("content_type")
+    return value if isinstance(value, str) else None
+
+
+def generic_content_type_of(layout: Mapping[str, Any]) -> ContentType:
+    """The content type of a stored line or decision layout on the generic path.
+
+    A ``kept_style`` layout of style Classic prints through its Classic content type, as rc.2
+    did; one without it (or of another style, which the generic path cannot draw until the Kept
+    renderer takes over) uses the rc.2 default, ``qr_three_lines``.
+    """
+    return ContentType(classic_content_type_of(layout) or ContentType.QR_THREE_LINES)
 
 
 def validate_layout(layout: Mapping[str, Any]) -> dict[str, Any]:
     """Return the normalised tagged layout or raise; nothing of the input is echoed."""
     kind = layout.get("kind")
+    if kind == KEPT_STYLE_KIND:
+        return _validate_kept_style(layout)
     if not isinstance(kind, str) or kind not in LAYOUT_KINDS:
         raise LayoutKindNotSupportedError
     if set(layout) != {"kind", "content_type"}:
