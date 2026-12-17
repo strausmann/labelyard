@@ -224,6 +224,44 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P5b, #55
     expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
   });
 
+  describe("a thing whose short ID is still pending has no facts and prints its generic label", () => {
+    // The hub gives such a thing no short code: line 3 holds nothing, and it builds no Kept facts for it.
+    const pendingSources = SOURCES.thing.map((row) => (row.line === "line_3" ? { ...row, value: null } : row));
+    const pending = () => keptItem("thing", { label_defaults: defaults("thing", { sources: pendingSources }) });
+
+    it("offers no style and no direction, and draws the generic layout of the Classic defaults", async () => {
+      const { calls } = await open(pending());
+      expect(await screen.findByRole("combobox", { name: "Layout" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
+      // The generic layout picker keeps its own Direction group; the Kept one (with an Automatic choice) is gone.
+      expect(screen.queryByRole("radio", { name: "Automatic" })).toBeNull();
+      await screen.findByRole("img", { name: "Label preview" });
+      const sent = previews(calls).at(-1)!;
+      expect(sent).toMatchObject({ content_type: "qr_three_lines", item: { app: "kept", id: "7KQ4MZ" } });
+      expect(sent).not.toHaveProperty("kept_layout");
+    });
+
+    it("prints and parks without a Kept layout", async () => {
+      const { calls } = await open(pending());
+      await screen.findByRole("img", { name: "Label preview" });
+      await userEvent.click(printButton());
+      await waitFor(() => expect(calls.some((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)).toBe(true));
+      const body = JSON.parse(calls.find((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)!.body!) as { items: Record<string, unknown>[] };
+      expect(body.items[0]).toMatchObject({ content_type: "qr_three_lines" });
+      expect(body.items[0]).not.toHaveProperty("kept_layout");
+      await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+      await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/inbox/items")).toBe(true));
+      const parked = JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/items")!.body!).items[0] as Record<string, unknown>;
+      expect(parked.layout ?? null).not.toMatchObject({ kind: "kept_style" });
+    });
+
+    it("a thing with its short ID keeps the Kept style (counter-test)", async () => {
+      await open(keptItem("thing"));
+      await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));
+      expect(screen.queryByRole("combobox", { name: "Layout" })).toBeNull();
+    });
+  });
+
   it.each([
     ["an unknown content type", { classic_content_type: "fancy" }],
     ["copies out of range", { copies: 99 }],

@@ -199,7 +199,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const defaults = labelDefaultsOf(item);
   // A Kept item prints as `kept_label`: a person chooses a style and a direction (the hub resolves the variant for the
   // tape), not a generic layout. Starts from the kind's defaults; every value stays editable.
-  const isKept = item.app === "kept" && defaults !== null;
+  const isKept = item.app === "kept" && defaults !== null && defaults.hasFacts;
   const [keptStyle, setKeptStyle] = useState<KeptStyle>(defaults?.style ?? "kept");
   const [keptDirection, setKeptDirection] = useState<KeptDirection>(defaults?.orientation ?? "auto");
   const [classicType, setClassicType] = useState<string>(defaults?.contentType ?? "qr_three_lines");

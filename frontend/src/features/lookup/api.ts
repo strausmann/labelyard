@@ -56,6 +56,11 @@ export interface LabelDefaults {
   sources: LabelSource[];
   /** A key for a remark the hub wants shown with the sources (`place_left_off`); unknown keys are not shown. */
   note: string | null;
+  /**
+   * Whether the hub built Kept facts for the item, so a style and a direction mean something. A thing whose short ID is
+   * still pending has none: line 3 (`Kept <code>`) is empty, and the item prints its generic label (spec 5.2, Task 13).
+   */
+  hasFacts: boolean;
 }
 
 export interface LabelSource {
@@ -90,7 +95,9 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
         return r && typeof r.line === "string" && typeof r.source === "string" ? [{ line: r.line, source: r.source, value: typeof r.value === "string" ? r.value : null }] : [];
       })
     : [];
-  return { style, contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null };
+  // The hub builds the facts exactly when the item has its short ID, and prints it as line 3 of the sources.
+  const hasFacts = sources.some((row) => row.line === "line_3" && row.source === "code" && row.value !== null);
+  return { style, contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null, hasFacts };
 }
 
 /** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
