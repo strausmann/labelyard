@@ -12,6 +12,7 @@ label never inks outside its box whatever the name holds.
 from __future__ import annotations
 
 import enum
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -72,9 +73,13 @@ def _renderable(face: ImageFont.FreeTypeFont, char: str) -> bool:
 
 def printable(text: str, face: ImageFont.FreeTypeFont) -> str:
     """``text`` with every run of characters ``face`` cannot draw (Arabic, emoji, ...) replaced
-    by one ``?``: a visible substitute instead of an empty box. Do this before measuring."""
+    by one ``?``: a visible substitute instead of an empty box. Invisible format characters
+    (zero width space and joiners, direction marks) and variation selectors are dropped, not
+    substituted. Do this before measuring."""
     out: list[str] = []
     for char in text:
+        if unicodedata.category(char) == "Cf" or char in "\ufe0e\ufe0f":
+            continue  # invisible format characters and variation selectors draw nothing
         if _renderable(face, char):
             out.append(char)
         elif not out or out[-1] != "?":

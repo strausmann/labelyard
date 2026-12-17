@@ -62,3 +62,13 @@ def test_the_text_of_a_huge_name_is_bounded_before_measuring() -> None:
 def test_finish_gives_a_one_bit_image() -> None:
     qr = draw.build_qr(ADDRESS, 6, quiet_across=4, quiet_along=2)
     assert draw.finish(qr).mode == "1" and ink_box(qr)
+
+
+def test_invisible_format_characters_are_dropped_not_substituted() -> None:
+    for invisible in ("​", "⁠", "‎", "‏", "‍", "️", "︎"):
+        assert draw.printable(f"a{invisible}b", FACE) == "ab"
+
+
+def test_an_emoji_zwj_sequence_is_one_question_mark() -> None:
+    family = "\U0001f468‍\U0001f469‍\U0001f467️"
+    assert draw.printable(f"x{family}y", FACE) == "x?y"
