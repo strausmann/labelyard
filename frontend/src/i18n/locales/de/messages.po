@@ -2539,6 +2539,10 @@ msgstr "Wähle einen Bogentyp."
 msgid "Choose a sheet type. {printerName} prints onto sheets."
 msgstr "Wähle einen Bogentyp. {printerName} druckt auf Bögen."
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Choose a style to set the direction. Without one the direction of the kind is used."
+msgstr "Wähle einen Stil, um die Richtung festzulegen. Ohne Stil gilt die Richtung der Art."
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Choose a value."
 msgstr "Wähle einen Wert."
@@ -2859,6 +2863,7 @@ msgstr "Inhalt"
 #: src/features/inbox/KeptLayoutSelect.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Content type"
 msgstr "Inhaltstyp"
 
@@ -3257,6 +3262,11 @@ msgstr "An dieser Adresse wurde ein anderes Gerät erkannt. Bogendruck und Kalib
 msgid "Direction"
 msgstr "Richtung"
 
+#. placeholder {0}: em(directionNames[direction])
+#: src/features/settings/rules/useRuleWords.ts
+msgid "direction {0}"
+msgstr "Richtung {0}"
+
 #: src/features/lookup/keptStyle.tsx
 msgid "Direction changed"
 msgstr "Richtung geändert"
@@ -3443,8 +3453,13 @@ msgstr "Der Bogen wird gezeichnet …"
 #: src/features/inbox/KeptLayoutSelect.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Drawn as"
 msgstr "Gezeichnet als"
+
+#: src/features/settings/rules/RuleTester.tsx
+msgid "Drawn for the {tapeMm} mm tape the printer reports."
+msgstr "Gezeichnet für das {tapeMm}-mm-Band, das der Drucker meldet."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
@@ -4253,6 +4268,10 @@ msgstr "ID"
 msgid "Idle"
 msgstr "Ruhend"
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across."
+msgstr "Kann das eingelegte Medium diese Richtung nicht drucken, wird die andere verwendet und das Aufrufprotokoll sagt es. Der Turm steht immer quer."
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "If the sheet has no gap between the rows, the Z line sits on the cut. Peel off every other label (checkerboard) only if the cut is hard to see."
 msgstr "Hat der Bogen keine Lücke zwischen den Zeilen, liegt die Z-Linie auf dem Schnitt. Zieh nur dann jedes zweite Etikett ab (Schachbrett), wenn der Schnitt schwer zu sehen ist."
@@ -4623,6 +4642,7 @@ msgid "Keep them"
 msgstr "Behalten"
 
 #: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Keeps printing as stored. Read-only: it cannot be chosen again."
 msgstr "Druckt weiter wie gespeichert. Nur lesbar: Sie lässt sich nicht erneut wählen."
 
@@ -5030,6 +5050,7 @@ msgstr "Layout von {name}"
 #: src/features/inbox/KeptLayoutSelect.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Layout preset"
 msgstr "Layout-Vorgabe"
 
@@ -5491,6 +5512,10 @@ msgstr "Aus den {0}-Etiketteneinstellungen übernommen"
 #: src/features/settings/integrations/shared/RulesSummary.tsx
 msgid "Migrated from Grocy label settings"
 msgstr "Aus den Grocy-Etiketteneinstellungen übernommen"
+
+#: src/features/settings/rules/RuleEditor.tsx
+msgid "Migrated: Classic"
+msgstr "Übernommen: Klassisch"
 
 #: src/features/sheets/SheetCodePanel.tsx
 msgctxt "back side"
@@ -7182,6 +7207,7 @@ msgid "Preview of {name}"
 msgstr "Vorschau von {name}"
 
 #: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Previous layout"
 msgstr "Früheres Layout"
 
@@ -9167,6 +9193,10 @@ msgid "Shown as text. Fields named token, key, secret, signature or password are
 msgstr "Wird als Text angezeigt. Felder namens token, key, secret, signature oder password werden ersetzt, bevor etwas gespeichert wird."
 
 #: src/features/settings/rules/RuleTester.tsx
+msgid "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size."
+msgstr "Als Anhaltspunkt auf einer {tapeMm}-mm-Rolle gezeigt; die wirkliche Größe bestimmt der Bogen oder das Band."
+
+#: src/features/settings/rules/RuleTester.tsx
 msgid "Shown on a {tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: {layout}."
 msgstr "Als Anhaltspunkt auf einer {tapeMm}-mm-Rolle gezeigt; die wirkliche Größe bestimmt der Bogen oder das Band. Layout: {layout}."
 
@@ -9470,11 +9500,28 @@ msgstr "Gespeichertes Layout (bleibt unverändert)"
 msgid "Stored now"
 msgstr "Jetzt gespeichert"
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "Stored with the rule before the update."
+msgstr "Vor dem Update mit der Regel gespeichert."
+
 #: src/features/inbox/KeptLayoutSelect.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Style"
 msgstr "Stil"
+
+#. placeholder {0}: em(name)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "style {0}"
+msgstr "Stil {0}"
+
+#. placeholder {0}: em(name)
+#. placeholder {1}: em(type)
+#. placeholder {2}: em(preset)
+#: src/features/settings/rules/useRuleWords.ts
+msgid "style {0} ({1}, {2})"
+msgstr "Stil {0} ({1}, {2})"
 
 #: src/features/lookup/keptStyle.tsx
 msgid "Style changed"
@@ -10050,6 +10097,7 @@ msgid "The decision could not be saved. Try again."
 msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
+#: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "The default of its kind"
 msgstr "Der Standard ihrer Art"
 
@@ -10882,6 +10930,10 @@ msgid "The printer did not confirm every label. Reprint the rest."
 msgstr "Der Drucker hat nicht jedes Etikett bestätigt. Druck den Rest neu."
 
 #: src/features/settings/rules/RuleTester.tsx
+msgid "The printer did not report its tape, so {tapeMm} mm is assumed."
+msgstr "Der Drucker hat sein Band nicht gemeldet, deshalb wird von {tapeMm} mm ausgegangen."
+
+#: src/features/settings/rules/RuleTester.tsx
 msgid "The printer did not report its tape, so {tapeMm} mm is assumed. Layout: {layout}."
 msgstr "Der Drucker hat sein Band nicht gemeldet, deshalb wird von {tapeMm} mm ausgegangen. Layout: {layout}."
 
@@ -11281,6 +11333,10 @@ msgstr "Die Signatur stimmt nicht. Prüfe das Geheimnis in Kept."
 msgid "The signature is too old or too new. Check that both clocks are right."
 msgstr "Die Signatur ist zu alt oder zu neu. Prüfe, ob beide Uhren richtig gehen."
 
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The six Kept styles. The label follows the loaded tape, roll or sheet cell."
+msgstr "Die sechs Kept-Stile. Das Etikett folgt dem eingelegten Band, der Rolle oder der Bogenzelle."
+
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "The size of the label and its QR code on the roll."
@@ -11337,6 +11393,10 @@ msgstr "Das gespeicherte Geheimnis lässt sich nicht öffnen, deshalb weist Labe
 #: src/features/printers/wiring.tsx
 msgid "the stored SNMP community cannot be read"
 msgstr "die gespeicherte SNMP-Community lässt sich nicht lesen"
+
+#: src/features/settings/rules/KeptDecisionLayout.tsx
+msgid "The style set for its kind in Settings › Integrations › Kept › Label format."
+msgstr "Der Stil, der für ihre Art unter Einstellungen › Integrationen › Kept › Etikettenformat gesetzt ist."
 
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The suggested values do not make a valid sheet: the labels would overlap or leave the page. Nothing was changed."

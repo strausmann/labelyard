@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiFetch } from "../../../api/client";
+import { ApiError, apiFetch, apiFetchWithHeaders } from "../../../api/client";
 import type { components } from "../../../api/schema.gen";
 import { toDataUrl } from "../../lookup/api";
+import { readKeptAnswer, type KeptStyleLayout } from "../../lookup/keptStyle";
 
 type Schemas = components["schemas"];
 export type PrintRules = Schemas["PrintRulesRead"];
@@ -109,16 +110,24 @@ export type TesterLabel = NonNullable<TesterResult["label"]>;
 /**
  * The label the tester answered, drawn by the existing preview route (`POST /api/v1/render/preview`) from the data as the
  * hub gave it: no item is looked up, nothing is printed or stored. Same answer shape as `usePreviewImage`, so the same
- * `LabelPreview` shows it.
+ * `LabelPreview` shows it. A Kept decision's own layout (`kept`) goes with it, so the hub draws the style and direction the
+ * decision names and answers the variant it drew in its two headers (`variant`, `directions`), read as they are.
  */
-export function useLabelDataPreview(label: TesterLabel | null, contentType: string | null, tapeMm: number, enabled: boolean) {
+export function useLabelDataPreview(label: TesterLabel | null, contentType: string | null, tapeMm: number, enabled: boolean, kept?: KeptStyleLayout) {
   const query = useQuery({
-    queryKey: ["tester-label-preview", contentType, tapeMm, JSON.stringify(label)],
-    queryFn: () => apiFetch<Blob>("/api/v1/render/preview", { method: "POST", as: "blob", json: { content_type: contentType, tape_mm: tapeMm, data: label } }).then(toDataUrl),
+    queryKey: ["tester-label-preview", contentType, tapeMm, JSON.stringify(label), JSON.stringify(kept ?? null)],
+    queryFn: async () => {
+      const { data, headers } = await apiFetchWithHeaders<Blob>("/api/v1/render/preview", {
+        method: "POST",
+        as: "blob",
+        json: { content_type: contentType, tape_mm: tapeMm, data: label, ...(kept ? { kept_layout: kept } : {}) },
+      });
+      return { url: await toDataUrl(data), ...readKeptAnswer(headers) };
+    },
     retry: false,
     staleTime: 60_000,
     enabled: enabled && label !== null && contentType !== null,
     placeholderData: keepPreviousData,
   });
-  return { url: query.data ?? null, isPending: query.isPending, isError: query.isError, error: query.error, isRefreshing: query.isPlaceholderData };
+  return { url: query.data?.url ?? null, variant: query.data?.variant ?? null, directions: query.data?.directions ?? null, isPending: query.isPending, isError: query.isError, error: query.error, isRefreshing: query.isPlaceholderData };
 }

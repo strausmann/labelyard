@@ -191,12 +191,14 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
  *
  * `towerFixed`: the Tower is stacked by nature (the hub names `tower_is_stacked` for Along), so where it is chosen Across
  * is shown as fixed and Automatic and Along are disabled. Without an answer from the hub every direction is enabled.
+ * `fixedAcross` says the same without asking the hub, for the rule editor, which knows no medium.
  */
 export function KeptDirectionControl({
   value,
   onChange,
   directions,
   towerFixed = false,
+  fixedAcross = false,
   hint,
   headingClass = LABEL,
   isDisabled = false,
@@ -205,6 +207,8 @@ export function KeptDirectionControl({
   onChange: (direction: KeptDirection) => void;
   directions: KeptDirections | null;
   towerFixed?: boolean;
+  /** The style is the Tower and no medium is asked (a rule): Across is shown as fixed, the other two as off. */
+  fixedAcross?: boolean;
   hint?: string;
   headingClass?: string;
   isDisabled?: boolean;
@@ -214,7 +218,7 @@ export function KeptDirectionControl({
   const reasonText = useKeptReasonText();
   const subs: Record<KeptDirection, string> = { auto: t`the medium decides`, across: t`QR code on top`, along: t`QR code on the left` };
   const off = (d: KeptDirection): string | null => (d === "auto" || !directions ? null : directions[d].available ? null : (directions[d].reason ?? ""));
-  const fixed = towerFixed && directions !== null && directions.across.available && directions.along.reason === "tower_is_stacked";
+  const fixed = fixedAcross || (towerFixed && directions !== null && directions.across.available && directions.along.reason === "tower_is_stacked");
   const shown: KeptDirection = fixed ? "across" : value;
   const disabled = (d: KeptDirection) => isDisabled || (fixed ? d !== "across" : off(d) !== null);
   const reasons = [...new Set((fixed ? (["along"] as const) : (["across", "along"] as const)).flatMap((d) => (off(d) === null ? [] : [reasonText(off(d))])))];

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
-import { mockApi } from "../../test-api";
-import { fakeKeptRules, fakeRules, KEPT_RULE_IDS } from "./testkit";
+import { apiErrorBody, mockApi, respond } from "../../test-api";
+import { fakeKeptRules, fakeRules, KEPT_MIGRATED_LAYOUT, KEPT_RULE_IDS } from "./testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 20_000 });
@@ -24,6 +24,13 @@ const decisionCard = (n: number) => screen.getByRole("group", { name: `Decision 
 const choose = async (scope: HTMLElement, field: string, option: string) => {
   await userEvent.click(within(scope).getByRole("button", { name: new RegExp(`${field}$`) }));
   await userEvent.click(await screen.findByRole("option", { name: option }));
+};
+/** Options with a description line are named by their label first. */
+const pick = async (scope: HTMLElement, field: string, option: string) => {
+  await userEvent.click(within(scope).getByRole("button", { name: new RegExp(`${field}$`) }));
+  await userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${option}`) }));
+  // The list leaves before the card is asked again: a closing popover has no root the name lookup can walk.
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 };
 const sent = (calls: { method: string; path: string; body: string | undefined }[], method: string, suffix: string) => {
   const call = calls.filter((c) => c.method === method && c.path.endsWith(suffix)).at(-1);
@@ -121,20 +128,197 @@ describe("the rule editor with the Kept source", () => {
   });
 });
 
-describe("a migrated Classic rule in the old editor", () => {
-  it("names the stored style in the layout select instead of calling the rule unconfigured, and saves it unchanged", async () => {
+const layoutOf = (calls: Parameters<typeof sent>[0], method: string, suffix: string) => sent(calls, method, suffix)!.rule.outcome.decisions[0].layout;
+const styleButton = (card: HTMLElement) => within(card).getByRole("button", { name: /Style$/ });
+const directionsOf = (card: HTMLElement) => within(within(card).getByRole("radiogroup", { name: "Direction" })).getAllByRole("radio").map((r) => ({ name: r.getAttribute("aria-label"), checked: (r as HTMLInputElement).checked, disabled: (r as HTMLInputElement).disabled }));
+
+describe("a Kept decision names a style and a direction", () => {
+  it("offers the six styles and the direction, and no generic content type", async () => {
+    await openKept();
+    const card = decisionCard(1);
+    // The generic Layout select is gone: a Kept decision has a Style.
+    expect(within(card).queryByRole("button", { name: /Layout$/ })).toBeNull();
+    await userEvent.click(styleButton(card));
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent ?? "");
+    expect(names).toHaveLength(7);
+    expect(names[0]).toMatch(/^The default of its kind/);
+    expect(names.slice(1).map((n) => n.replace(/(Kept style|Name first|Headline|Kind bar|Tower|Classic).*/, "$1"))).toEqual(["Kept style", "Name first", "Headline", "Kind bar", "Tower", "Classic"]);
+    expect(names.join(" ")).not.toMatch(/QR code with (one|two|three) lines?|QR code only/);
+    await userEvent.keyboard("{Escape}");
+    // The direction is three choices; the editor cannot know the tape, so none is disabled.
+    expect(within(card).getByRole("radiogroup", { name: "Direction" })).toBeVisible();
+    expect(directionsOf(card).map((d) => d.name)).toEqual(["Automatic", "Across", "Along"]);
+  });
+
+  it("says what the direction does when the medium cannot print it", async () => {
+    await openKept();
+    await pick(decisionCard(1), "Style", "Kept style");
+    expect(within(decisionCard(1)).getByText(/If the loaded medium cannot print this direction, the other one is used and the call log says so\. The Tower is always across\./)).toBeVisible();
+  });
+
+  it("a new decision names no layout until a style is chosen: the kind's style prints", async () => {
+    const { calls } = await openKept();
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("The default of its kind");
+    // Without a style there is nowhere to keep a direction.
+    expect(directionsOf(card).every((d) => d.disabled)).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.click(within(condition(1)).getByRole("radio", { name: "Thing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
+    expect(layoutOf(calls, "POST", "/kept/rules")).toBeNull();
+  });
+
+  it("saves the chosen style and direction as a kept_style layout", async () => {
+    const { calls } = await openKept();
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.click(within(condition(1)).getByRole("radio", { name: "Thing" }));
+    const card = decisionCard(1);
+    await pick(card, "Style", "Name first");
+    expect(styleButton(card)).toHaveTextContent("Name first");
+    expect(directionsOf(card).every((d) => !d.disabled)).toBe(true);
+    expect(directionsOf(card).find((d) => d.checked)?.name).toBe("Automatic");
+    await userEvent.click(within(card).getByRole("radio", { name: "Across" }));
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Name first, direction Across, copies as chosen in Kept");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
+    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "name_first", orientation: "across" });
+  });
+
+  it("the Tower is always across: the direction is fixed and saved as across", async () => {
+    const { calls } = await openKept();
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.click(within(condition(1)).getByRole("radio", { name: "Place" }));
+    const card = decisionCard(1);
+    await pick(card, "Style", "Tower");
+    expect(directionsOf(card)).toEqual([
+      { name: "Automatic", checked: false, disabled: true },
+      { name: "Across", checked: true, disabled: false },
+      { name: "Along", checked: false, disabled: true },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
+    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "tower", orientation: "across" });
+  });
+
+  it("Classic shows the content type and the preset, the other styles hide them", async () => {
+    const { calls } = await openKept();
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.click(within(condition(1)).getByRole("radio", { name: "Container" }));
+    const card = decisionCard(1);
+    await pick(card, "Style", "Headline");
+    expect(within(card).queryByRole("button", { name: /Content type$/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /Layout preset$/ })).toBeNull();
+    await pick(card, "Style", "Classic");
+    expect(within(card).getByRole("button", { name: /Content type$/ })).toHaveTextContent("QR code with three lines");
+    expect(within(card).getByRole("button", { name: /Layout preset$/ })).toHaveTextContent("Compact");
+    await pick(card, "Content type", "QR code only");
+    // Going to another style drops Classic's two values: coming back starts from the first of each again.
+    await pick(card, "Style", "Kind bar");
+    expect(within(card).queryByRole("button", { name: /Content type$/ })).toBeNull();
+    await pick(card, "Style", "Classic");
+    expect(within(card).getByRole("button", { name: /Content type$/ })).toHaveTextContent("QR code with three lines");
+    await pick(card, "Content type", "QR code only");
+    await pick(card, "Layout preset", "Small QR code");
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Classic (QR code only, Small QR code), direction Automatic");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
+    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "classic", orientation: "auto", classic: { content_type: "qr_only", layout_preset: "small_qr" } });
+  });
+
+  it("a stored style shows as chosen and a refusal of the layout stands under the Style field", async () => {
     const fake = fakeKeptRules();
-    const classic = { kind: "kept_style", style: "classic", classic: { content_type: "qr_two_lines" } };
+    const api = mockApi({
+      ...fake.routes,
+      "PATCH /api/v1/print-rules/kept/rules/*": () => respond(422, apiErrorBody("layout_not_offered", "This integration does not offer this layout.", { field: "rule.outcome.decisions[0].layout" })),
+    });
+    await renderApp({ path: `/settings/rules/kept/${KEPT_RULE_IDS.things}` });
+    await screen.findByRole("heading", { level: 2 });
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("Kept style");
+    expect(directionsOf(card).find((d) => d.checked)?.name).toBe("Automatic");
+    await pick(card, "Style", "Headline");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    expect(await within(card).findByText("This integration does not offer this layout.")).toBeVisible();
+    expect(api.calls.some((c) => c.method === "PATCH")).toBe(true);
+  });
+});
+
+describe("a migrated Classic rule", () => {
+  const open = () => openKept(`/settings/rules/kept/${KEPT_RULE_IDS.boxes}`);
+
+  it("shows Classic with its stored content type and preset, and says they came with the rule", async () => {
+    await open();
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("Classic");
+    expect(within(card).getByRole("button", { name: /Content type$/ })).toHaveTextContent("QR code with two lines");
+    // The stored layout has no preset: that is the compact one.
+    expect(within(card).getByRole("button", { name: /Layout preset$/ })).toHaveTextContent("Compact");
+    expect(within(card).getByText("Migrated: Classic")).toBeVisible();
+    expect(within(card).getAllByText("Stored with the rule before the update.")).toHaveLength(2);
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Classic (QR code with two lines, Compact), direction Automatic");
+  });
+
+  it("test_a_migrated_rule_saved_unchanged_keeps_its_classic_content_type_and_preset", async () => {
+    const { calls } = await open();
+    await userEvent.type(screen.getByRole("textbox", { name: "Name (optional)" }), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toBeDefined());
+    // The layout goes back exactly as the migration wrote it: not qr_three_lines, no preset added.
+    expect(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toEqual(KEPT_MIGRATED_LAYOUT);
+  });
+
+  it("changing the preset keeps the stored content type", async () => {
+    const { calls } = await open();
+    await pick(decisionCard(1), "Layout preset", "Standard");
+    // The note that the values were stored with the rule goes once one of them is changed.
+    expect(within(decisionCard(1)).queryByText("Migrated: Classic")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toBeDefined());
+    expect(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toEqual({ kind: "kept_style", style: "classic", classic: { content_type: "qr_two_lines", layout_preset: "standard" } });
+  });
+
+  it("a direction chosen on a migrated rule keeps the content type", async () => {
+    const { calls } = await open();
+    await userEvent.click(within(decisionCard(1)).getByRole("radio", { name: "Along" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toBeDefined());
+    expect(layoutOf(calls, "PATCH", `/rules/${KEPT_RULE_IDS.boxes}`)).toEqual({ kind: "kept_style", style: "classic", orientation: "along", classic: { content_type: "qr_two_lines" } });
+  });
+});
+
+describe("a stored layout this editor has no control for", () => {
+  const withLayout = async (layout: Record<string, unknown>) => {
+    const fake = fakeKeptRules();
     const stored = fake.state.rules[0]!;
-    fake.state.rules[0] = { ...stored, outcome: { kind: "print", decisions: [{ ...(stored.outcome as { decisions: any[] }).decisions[0], layout: classic }] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    fake.state.rules[0] = { ...stored, outcome: { kind: "print", decisions: [{ ...(stored.outcome as { decisions: any[] }).decisions[0], layout }] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
     const api = mockApi(fake.routes);
     await renderApp({ path: `/settings/rules/kept/${KEPT_RULE_IDS.things}` });
     await screen.findByRole("heading", { level: 2 });
-    expect(within(decisionCard(1)).getByRole("button", { name: /Layout$/ })).toHaveTextContent("Classic (rc.2)");
+    return api;
+  };
+
+  it.each([
+    ["an old content_type layout", { kind: "content_type", content_type: "qr_two_lines" }],
+    ["a style this build does not know", { kind: "kept_style", style: "mystery", orientation: "auto" }],
+  ])("%s is named as the previous layout, offers no direction and is saved as stored", async (_name, layout) => {
+    const api = await withLayout(layout);
+    const card = decisionCard(1);
+    expect(styleButton(card)).toHaveTextContent("Previous layout");
+    expect(within(card).queryByRole("radiogroup", { name: "Direction" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /Content type$/ })).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Name (optional)" }), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
-    expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)!.rule.outcome.decisions[0].layout).toEqual(classic);
+    expect(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toEqual(layout);
+  });
+
+  it("a style chosen over a previous layout replaces it", async () => {
+    const api = await withLayout({ kind: "kept_style", style: "mystery", orientation: "auto" });
+    await pick(decisionCard(1), "Style", "Headline");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
+    expect(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toEqual({ kind: "kept_style", style: "headline", orientation: "auto" });
   });
 });
 

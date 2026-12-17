@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button, Label, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { useContentTypeLabel } from "../../lookup/apps";
 import type { ContentType } from "../../lookup/cart";
+import { keptChoiceOf, KeptVariantNotes, useArrangementText, useDrawnAs, useDrawnSize, type KeptStyleLayout } from "../../lookup/keptStyle";
 import { StatusBadge } from "../../../shell/StatusBadge";
 import { tapeMmOfStatus } from "../../layout/ql";
 import { LabelPreview } from "../../lookup/LabelPreview";
@@ -341,10 +342,19 @@ function LabelBlock({ result, source }: { result: TesterResult; source: Integrat
   const tapeMm = !onTape ? REFERENCE_TAPE_MM : known ? tapeMmOfStatus(status.data) : guess;
   const ct = result.label_content_type ?? null;
   const drawn = ct !== null && blocked ? (TEXT_LAYOUT[ct] ?? null) : ct;
-  const picture = useLabelDataPreview(label === null ? null : blocked ? { ...label, qr_payload: null } : label, drawn, tapeMm, settled);
+  // A Kept decision names a style and a direction: the hub draws that, and says which variant it drew. Without the code
+  // the text layout is drawn instead, which is no variant of a style, so the layout is not sent.
+  const choice = keptChoiceOf(decision?.layout);
+  const keptLayout = !blocked && choice ? (decision?.layout as unknown as KeptStyleLayout) : undefined;
+  const picture = useLabelDataPreview(label === null ? null : blocked ? { ...label, qr_payload: null } : label, drawn, tapeMm, settled, keptLayout);
+  const drawnAs = useDrawnAs(picture.variant, choice?.style ?? "kept", choice?.direction ?? "auto");
+  const arrangement = useArrangementText(picture.variant);
+  const size = useDrawnSize(picture.variant);
   if (label === null || ct === null) return null;
   const name = source.display_name;
   const layout = drawn === null ? "" : contentType(drawn as ContentType);
+  // A source of styles names no generic layout: the line under the picture says which variant was drawn instead.
+  const styled = source.layout_kind === "kept_style" && !blocked;
   const number = drawnIndex + 1;
   return (
     <div className="flex flex-col gap-2">
@@ -362,13 +372,27 @@ function LabelBlock({ result, source }: { result: TesterResult; source: Integrat
       {drawn === null ? null : <LabelPreview preview={picture} />}
       {drawn === null ? null : (
         <p className="text-small text-ink-2">
-          {!onTape
-            ? t`Shown on a ${tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: ${layout}.`
-            : known
-              ? t`Drawn for the ${tapeMm} mm tape the printer reports. Layout: ${layout}.`
-              : t`The printer did not report its tape, so ${tapeMm} mm is assumed. Layout: ${layout}.`}
+          {styled
+            ? !onTape
+              ? t`Shown on a ${tapeMm} mm roll as a reference; the sheet or the tape decides the real size.`
+              : known
+                ? t`Drawn for the ${tapeMm} mm tape the printer reports.`
+                : t`The printer did not report its tape, so ${tapeMm} mm is assumed.`
+            : !onTape
+              ? t`Shown on a ${tapeMm} mm roll as a reference; the sheet or the tape decides the real size. Layout: ${layout}.`
+              : known
+                ? t`Drawn for the ${tapeMm} mm tape the printer reports. Layout: ${layout}.`
+                : t`The printer did not report its tape, so ${tapeMm} mm is assumed. Layout: ${layout}.`}
         </p>
       )}
+      {drawn !== null && picture.variant ? (
+        <p className="text-small text-ink-2">
+          {t`Drawn as`} <strong className="text-ink">{drawnAs}</strong>
+          {arrangement ? <> · {arrangement}</> : null}
+          {size ? <> · {size}</> : null}
+        </p>
+      ) : null}
+      {drawn !== null ? <KeptVariantNotes variant={picture.variant} /> : null}
       {drawn !== null && blocked ? <p className="text-small text-ink-2">{t`Not what a delivery prints: it would be refused until a web address is set. A text layout has no QR code and no third line.`}</p> : null}
     </div>
   );

@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../../test-utils";
 import { mockApi, pngResponse } from "../../test-api";
-import { fakeKeptRules, KEPT_CALL_IDS, TAPE_PRINTER, KEPT_SAMPLES, KEPT_TEST_PAYLOAD, keptTesterResult, webhookCall } from "./testkit";
+import { fakeKeptRules, KEPT_CALL_IDS, KEPT_MIGRATED_LAYOUT, KEPT_STYLE_LAYOUT, TAPE_PRINTER, KEPT_SAMPLES, KEPT_TEST_PAYLOAD, keptTesterResult, webhookCall } from "./testkit";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 20_000 });
@@ -36,6 +36,7 @@ const lastBody = (calls: Call[]) => JSON.parse(tests(calls).at(-1)!.body!) as Re
 const previews = (calls: Call[]) => calls.filter((c) => c.path === "/api/v1/render/preview").map((c) => JSON.parse(c.body!) as Record<string, any>); // eslint-disable-line @typescript-eslint/no-explicit-any
 const run = async () => userEvent.click(await screen.findByRole("button", { name: "Run test" }));
 const result = () => screen.findByRole("region", { name: "Result" });
+const happens = (panel: HTMLElement) => within(panel).getByRole("heading", { name: "What would happen" }).parentElement!;
 
 describe("the rule tester with the Kept source", () => {
   it("the tester offers a sample for each kind", async () => {
@@ -107,6 +108,67 @@ describe("the rule tester with the Kept source", () => {
     const writes = calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`);
     expect([...new Set(writes)].sort()).toEqual(["POST /api/v1/print-rules/test", "POST /api/v1/render/preview"]);
     expect(within(panel).getByText("Nothing was printed or stored")).toBeVisible();
+  });
+
+  const VARIANT = { id: "kept_compact", style: "kept", direction: "across", arrangement: "side_by_side", short_code_qr: false, width_mm: 58.9, height_mm: 23 };
+  const BOTH = { across: { available: true, reason: null }, along: { available: true, reason: null }, hidden: false };
+  /** The picture the hub draws, with the variant and the directions it answers in two headers. */
+  const drawn = (variant: object = VARIANT) => () =>
+    new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Labelyard-Variant": JSON.stringify(variant), "X-Labelyard-Directions": JSON.stringify(BOTH) } });
+
+  it("the tester shows the variant, the direction and the size the winning decision is drawn as", async () => {
+    const { calls } = await open({ "POST /api/v1/render/preview": drawn() });
+    await run();
+    const panel = await result();
+    await within(panel).findByRole("img", { name: "Label preview" });
+    // The decision's own layout goes with the picture, so the hub draws the label its style and direction describe.
+    await waitFor(() => expect(previews(calls)).toHaveLength(1));
+    expect(previews(calls)[0]!.kept_layout).toEqual(KEPT_STYLE_LAYOUT);
+    const line = await within(panel).findByText(/Drawn as/);
+    expect(line).toHaveTextContent("Drawn as Kept style, across · side by side · 58.9 × 23 mm");
+    // A style and a direction of the decision are named in the words of the rule, too.
+    expect(happens(panel)).toHaveTextContent("Print in the inbox, style Kept style, direction Automatic, copies as chosen in Kept");
+  });
+
+  it("says what the hub changed: the style it fell back to and the direction it printed instead", async () => {
+    await open({ "POST /api/v1/render/preview": drawn({ ...VARIANT, id: "kept_tape_12", direction: "along", fallback_from: "tower", direction_note: "tape_too_narrow_for_across" }) });
+    await run();
+    const panel = await result();
+    expect(await within(panel).findByText("Style changed")).toBeVisible();
+    expect(within(panel).getByText("Tower is not available on this tape. Drawn as Kept style.")).toBeVisible();
+    expect(within(panel).getByText("Direction changed")).toBeVisible();
+    expect(within(panel).getByText(/This tape is too narrow for an across label\. Printed along\./)).toBeVisible();
+  });
+
+  it("a migrated Classic decision is drawn with its stored content type", async () => {
+    const decisions = [{ ...keptTesterResult().decisions[0]!, layout: KEPT_MIGRATED_LAYOUT }];
+    const { calls } = await open({ "POST /api/v1/print-rules/test": keptTesterResult({ decisions }), "POST /api/v1/render/preview": drawn({ ...VARIANT, id: "classic", style: "classic" }) });
+    await run();
+    const panel = await result();
+    await within(panel).findByRole("img", { name: "Label preview" });
+    expect(previews(calls)[0]!.kept_layout).toEqual(KEPT_MIGRATED_LAYOUT);
+    expect(await within(panel).findByText(/Drawn as/)).toHaveTextContent("Drawn as Classic, across");
+    expect(happens(panel)).toHaveTextContent("Print in the inbox, style Classic (QR code with two lines, Compact), direction Automatic, copies as chosen in Kept");
+  });
+
+  it("a decision without a layout is drawn in the kind's style and names none", async () => {
+    const decisions = [{ ...keptTesterResult().decisions[0]!, layout: null }];
+    const { calls } = await open({ "POST /api/v1/print-rules/test": keptTesterResult({ decisions }), "POST /api/v1/render/preview": drawn() });
+    await run();
+    const panel = await result();
+    await within(panel).findByRole("img", { name: "Label preview" });
+    expect(previews(calls)[0]).not.toHaveProperty("kept_layout");
+    expect(await within(panel).findByText(/Drawn as/)).toBeVisible();
+    expect(happens(panel)).toHaveTextContent("Print in the inbox, copies as chosen in Kept");
+    expect(happens(panel)).not.toHaveTextContent("style");
+  });
+
+  it("a picture the hub answers without a variant says nothing about it", async () => {
+    await open();
+    await run();
+    const panel = await result();
+    await within(panel).findByRole("img", { name: "Label preview" });
+    expect(within(panel).queryByText(/Drawn as/)).toBeNull();
   });
 
   it("an inbox decision is drawn on the 62 mm reference and asks no printer", async () => {
@@ -210,7 +272,7 @@ describe("the rule tester with the Kept source", () => {
     await run();
     const panel = await result();
     const happens = within(panel).getByRole("heading", { name: "What would happen" }).parentElement!;
-    expect(happens).toHaveTextContent("Print in the inbox, layout QR code, code, title and detail, copies as chosen in Kept");
+    expect(happens).toHaveTextContent("Print in the inbox, style Kept style, direction Automatic, copies as chosen in Kept");
     // No "1 copy" for a source whose sender chooses the number.
     expect(happens).not.toHaveTextContent("1 copy");
     // The number that Kept sent is among the values the hub read.

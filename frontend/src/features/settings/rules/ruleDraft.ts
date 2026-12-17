@@ -34,8 +34,10 @@ export interface DecisionDraft {
   /** A content type; `""` is the integration's default. */
   layout: string;
   /**
-   * A stored layout of a kind this editor has no control for (a Kept `kept_style` layout): sent back as it is while
-   * `layout` is still `""`, so opening and saving a rule never rewrites it. Picking a content type replaces it.
+   * The layout of a source of styles (Kept: a `kept_style` layout, or one this editor does not know), or of any layout
+   * kind this editor has no content-type control for. It is the stored object itself until a person chooses something:
+   * it is sent back as it is while `layout` is `""`, so opening and saving a rule never rewrites it. `undefined` names
+   * no layout (the kind's style prints).
    */
   keptLayout?: Record<string, unknown>;
   copies: number;
@@ -74,9 +76,10 @@ function conditionDraft(source: IntegrationRules, c: Condition): ConditionDraft 
   return draft;
 }
 
-const decisionDraft = (d: Decision): DecisionDraft => {
+const decisionDraft = (d: Decision, styles: boolean): DecisionDraft => {
   const layout = d.layout as Record<string, unknown> | null | undefined;
-  const foreign = layout && layout.kind !== "content_type" ? layout : undefined;
+  // A source of styles keeps whatever layout is stored, an old content type included: it has no content-type control.
+  const foreign = layout && (styles || layout.kind !== "content_type") ? layout : undefined;
   return {
     id: freshId(),
     target: d.target,
@@ -94,7 +97,7 @@ export function draftFromRule(source: IntegrationRules, rule: RuleRead): RuleDra
     enabled: rule.enabled,
     conditions: rule.conditions.map((c) => conditionDraft(source, c)),
     kind: rule.outcome.kind,
-    decisions: rule.outcome.kind === "print" ? rule.outcome.decisions.map(decisionDraft) : [newDecision()],
+    decisions: rule.outcome.kind === "print" ? rule.outcome.decisions.map((d) => decisionDraft(d, source.layout_kind === "kept_style")) : [newDecision()],
   };
 }
 
