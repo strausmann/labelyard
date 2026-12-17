@@ -139,6 +139,15 @@ class KeptLayout(BaseModel):
     orientation: Literal["auto", "across", "along"] | None = None
     classic: ClassicLayout | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _no_explicit_null(cls, data: Any) -> Any:
+        """Absent is the kind's direction / no Classic block; an explicit ``null`` is no value."""
+        keys = ("orientation", "classic")
+        if isinstance(data, dict) and any(key in data and data[key] is None for key in keys):
+            raise ValueError("orientation and classic are absent or a value, never null")
+        return data
+
     @model_validator(mode="after")
     def _classic_only_with_classic(self) -> KeptLayout:
         if self.classic is not None and self.style is not KeptStyle.CLASSIC:

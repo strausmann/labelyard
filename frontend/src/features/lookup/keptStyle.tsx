@@ -38,8 +38,14 @@ export interface KeptStyleLayout {
 }
 
 /** The values the hub accepts for Classic (`KEPT_LABEL_CONTENT_TYPES`, `KEPT_LABEL_PRESETS`); the rules read names them too. */
-export const CLASSIC_CONTENT_TYPES: readonly string[] = ["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"];
-export const CLASSIC_PRESETS: readonly string[] = ["compact", "small_qr", "standard"];
+export type ClassicContentType = components["schemas"]["ClassicLayout"]["content_type"];
+export type ClassicPreset = NonNullable<components["schemas"]["ClassicLayout"]["layout_preset"]>;
+// An exhaustive record, typed from the generated schema: a value the hub adds (or drops) fails the build here, so the
+// fallback a non-admin key starts from cannot drift from what the hub accepts.
+const CONTENT_TYPE_SET: Record<ClassicContentType, true> = { qr_three_lines: true, qr_two_lines: true, qr_one_line: true, qr_only: true };
+const PRESET_SET: Record<ClassicPreset, true> = { compact: true, small_qr: true, standard: true };
+export const CLASSIC_CONTENT_TYPES = Object.keys(CONTENT_TYPE_SET) as ClassicContentType[];
+export const CLASSIC_PRESETS = Object.keys(PRESET_SET) as ClassicPreset[];
 
 /** The layout a choice is stored as: `classic` only with the Classic style, the direction always written out. */
 export function keptStyleLayout(style: KeptStyle, orientation: KeptDirection, classic?: KeptClassic): KeptStyleLayout {

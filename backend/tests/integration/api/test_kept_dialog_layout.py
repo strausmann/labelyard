@@ -190,3 +190,110 @@ async def test_a_layout_without_an_orientation_keeps_the_kinds_direction() -> No
         "kind": "kept_style",
         "style": "tower",
     }
+
+
+# The eight looks the 1.9.0 P5b review compared: every style, both explicit directions, Classic
+# with two content types and presets. The direction is always written out, so the kind's own
+# default (a setting) cannot differ between the two doors.
+_MATRIX: list[dict[str, Any]] = [
+    {"kind": "kept_style", "style": "kept", "orientation": "auto"},
+    {"kind": "kept_style", "style": "tower", "orientation": "across"},
+    {"kind": "kept_style", "style": "name_first", "orientation": "along"},
+    {"kind": "kept_style", "style": "name_first", "orientation": "across"},
+    {"kind": "kept_style", "style": "headline", "orientation": "auto"},
+    {"kind": "kept_style", "style": "kind_bar", "orientation": "across"},
+    {
+        "kind": "kept_style",
+        "style": "classic",
+        "orientation": "auto",
+        "classic": {"content_type": "qr_two_lines", "layout_preset": "compact"},
+    },
+    {
+        "kind": "kept_style",
+        "style": "classic",
+        "orientation": "along",
+        "classic": {"content_type": "qr_three_lines", "layout_preset": "standard"},
+    },
+]
+
+
+def _print_service(tape_mm: int, queued: list[Any]) -> PrintService:
+    """A print service on a printer with ``tape_mm`` loaded; every image it queues is kept."""
+    backend = AsyncMock()
+    backend.half_cut_supported = False
+    backend.preflight_check = AsyncMock(
+        return_value=PreflightStatus(
+            hr_printer_status="idle", loaded_tape_mm=tape_mm, error_flags=[]
+        )
+    )
+
+    async def _submit(_job_id: Any, _printer: Any, image: Any, **_kw: Any) -> None:
+        queued.append(image)
+
+    queue = MagicMock()
+    queue.submit_with_id = AsyncMock(side_effect=_submit)
+    store = MagicMock()
+    store.save_queued = AsyncMock()
+    return PrintService(
+        printer_id=UUID("bbbbbbbb-0000-0000-0000-000000000005"),
+        backend=backend,
+        queue=queue,
+        store=store,
+        engine=LayoutEngine(),
+    )
+
+
+@pytest.mark.parametrize("tape_mm", [62, 12])
+async def test_the_dialog_preview_is_the_label_the_print_draws(hub: Hub, tape_mm: int) -> None:
+    """The picture of ``POST /render/preview`` and the image a print of the same request queues
+    are the same pixels, for every look the dialog offers, on a QL 62 and a PT 12 roll.
+
+    Both doors read the lookup of one stub, so only the layout path can make them differ."""
+    import io
+
+    from app.api.routes import print as print_routes
+    from PIL import Image
+
+    stub = MagicMock(lookup=AsyncMock(return_value=_looked_up()))
+    hub.monkeypatch.setattr(print_routes, "_lookup_service", stub)
+    hub.monkeypatch.setenv("LABELYARD_KEPT_WEB_URL", "https://k.example.invalid/")
+    get_settings.cache_clear()
+    previews: list[Image.Image] = []
+    async with hub.running() as (client, keys):
+        for layout in _MATRIX:
+            r = await client.post(
+                "/api/v1/render/preview",
+                json={
+                    "content_type": "kept_label",
+                    "tape_mm": tape_mm,
+                    "data": {},
+                    "item": {"app": "kept", "id": BOX_CODE},
+                    "kept_layout": layout,
+                },
+                headers=h(keys.admin),
+            )
+            assert r.status_code == 200, (layout, r.text)
+            previews.append(Image.open(io.BytesIO(r.content)))
+
+    previous = links.bind_settings(_Settings())
+    try:
+        for layout, preview in zip(_MATRIX, previews, strict=True):
+            queued: list[Any] = []
+            svc = _print_service(tape_mm, queued)
+            svc._lookup_service = stub
+            await svc.submit_print_job(
+                PrintRequest(
+                    content_type=ContentType.KEPT_LABEL,
+                    lookup=PrintLookupRequest(app="kept", identifier=BOX_CODE),
+                    kept_layout=KeptLayout.model_validate(layout),
+                )
+            )
+            assert len(queued) == 1, layout
+            printed = queued[0]
+            assert printed.size == preview.size, (tape_mm, layout)
+            assert printed.convert("RGB").tobytes() == preview.convert("RGB").tobytes(), (
+                tape_mm,
+                layout,
+            )
+    finally:
+        links.bind_settings(previous)

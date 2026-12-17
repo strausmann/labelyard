@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.schemas.content_type import ContentType
-from app.schemas.kept_style import KeptStyle
-from app.settings_store.registry import KEPT_LABEL_CONTENT_TYPES, KEPT_LABEL_PRESETS
 
 
 class InboxApiError(Exception):
@@ -65,40 +65,19 @@ class LayoutKind:
 
 KEPT_STYLE_KIND = "kept_style"
 """The layout of a Kept item: a style and a direction (1.9.0 P5b, spec 9.4)."""
-_KEPT_ORIENTATIONS: tuple[str, ...] = ("auto", "across", "along")
 
 CUT_VALUES: tuple[str, ...] = ("printer_default",)
 
 
 def _validate_kept_style(layout: Mapping[str, Any]) -> dict[str, Any]:
-    """``{style, orientation?, classic?: {content_type, layout_preset?}}``; ``classic`` only with
-    the Classic style, an unknown key or value is refused."""
-    if not set(layout) <= {"kind", "style", "orientation", "classic"}:
-        raise InvalidLayoutError
+    """The one rule for a ``kept_style`` layout is :class:`~app.schemas.label_data.KeptLayout`
+    (the print and preview requests use it too); a stored line or decision takes its normal form."""
+    from app.schemas.label_data import KeptLayout  # deferred: schemas import the plugin registry
+
     try:
-        style = KeptStyle(str(layout.get("style")))
-    except ValueError:
+        return KeptLayout.model_validate(dict(layout)).as_layout()
+    except ValidationError:
         raise InvalidLayoutError from None
-    out: dict[str, Any] = {"kind": KEPT_STYLE_KIND, "style": style.value}
-    if "orientation" in layout:
-        if layout["orientation"] not in _KEPT_ORIENTATIONS:
-            raise InvalidLayoutError
-        out["orientation"] = layout["orientation"]
-    if "classic" in layout:
-        block = layout["classic"]
-        if style is not KeptStyle.CLASSIC or not isinstance(block, Mapping):
-            raise InvalidLayoutError
-        if not set(block) <= {"content_type", "layout_preset"}:
-            raise InvalidLayoutError
-        if block.get("content_type") not in KEPT_LABEL_CONTENT_TYPES:
-            raise InvalidLayoutError
-        classic: dict[str, Any] = {"content_type": block["content_type"]}
-        if block.get("layout_preset") is not None:
-            if block["layout_preset"] not in KEPT_LABEL_PRESETS:
-                raise InvalidLayoutError
-            classic["layout_preset"] = block["layout_preset"]
-        out["classic"] = classic
-    return out
 
 
 def _validate_content_type(layout: Mapping[str, Any]) -> dict[str, Any]:

@@ -411,6 +411,60 @@ describe("InboxPage previews and checks", () => {
     expect(calls.some((c) => c.path.startsWith("/api/v1/lookup") || c.path === "/api/v1/render/preview")).toBe(false);
   });
 
+  it("two Kept lines of different styles are drawn twice, each captioned from the hub's answer, not as a three-line layout", async () => {
+    const kept = (n: string, name: string, style: string, direction = "auto") => inboxLine(n, { title: name, source_app: "kept", item_ref: `K${n}`, layout: { kind: "kept_style", style, orientation: direction } });
+    const tower = kept("6", "Box Tower", "tower");
+    const plain = kept("7", "Box Plain", "kept", "along");
+    const variants: Record<string, object> = {
+      [tower.id]: { id: "tower", style: "tower", direction: "across", arrangement: "stacked", short_code_qr: false, width_mm: 29, height_mm: 42 },
+      [plain.id]: { id: "kept_compact", style: "kept", direction: "along", arrangement: "side_by_side", short_code_qr: false, width_mm: 46, height_mm: 9.9 },
+    };
+    server([tower, plain], {
+      "POST /api/v1/inbox/preview": (init: RequestInit) => {
+        const id = (JSON.parse(String(init.body)) as { item_id: string }).item_id;
+        return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Labelyard-Variant": JSON.stringify(variants[id]) } });
+      },
+    });
+    await renderApp({ path: "/inbox" });
+    const towerPreview = await screen.findByRole("region", { name: "Preview of Box Tower" }, APP_WAIT);
+    const plainPreview = await screen.findByRole("region", { name: "Preview of Box Plain" }, APP_WAIT);
+    expect(await within(towerPreview).findByText("Tower, across · 29 × 42 mm, for example Box Tower.", {}, APP_WAIT)).toBeVisible();
+    expect(await within(plainPreview).findByText("Kept style, along · 46 × 9.9 mm, for example Box Plain.", {}, APP_WAIT)).toBeVisible();
+    expect(screen.queryByText(/three lines|QR code, code and title/)).toBeNull();
+  });
+
+  it("two quick changes of a Kept line are saved one after the other, the second against the version the first left", async () => {
+    const line = inboxLine("8", { title: "Box Quick", source_app: "kept", item_ref: "K8", layout: { kind: "kept_style", style: "kept", orientation: "auto" } });
+    const versions: number[] = [];
+    let first = true;
+    const { calls } = server([line], {
+      "PATCH /api/v1/inbox/items/*": async (init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { layout: Line["layout"]; version: number };
+        versions.push(body.version);
+        // The first save is slow: a second request sent at once would still name the old version.
+        if (first) {
+          first = false;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        if (body.version !== line.version) return respond(409, apiErrorBody("inbox_item_changed", "changed"));
+        Object.assign(line, { layout: body.layout, version: line.version + 1 });
+        return line;
+      },
+    });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Label layout of Box Quick/ }, APP_WAIT));
+    const panel = await screen.findByRole("group", { name: "Label layout for Box Quick" });
+    await userEvent.click(within(panel).getByRole("button", { name: /Style/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Headline/ }));
+    await userEvent.click(within(panel).getByRole("radio", { name: "Along" }));
+    await waitFor(() => expect(versions).toHaveLength(2), APP_WAIT);
+    await waitFor(() => expect(line.version).toBe(3), APP_WAIT);
+    expect(versions).toEqual([1, 2]);
+    expect(line.layout).toMatchObject({ style: "headline", orientation: "along" });
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
+    expect(screen.queryByRole("alert", { name: /changed/i })).toBeNull();
+  });
+
   it("says how many layouts are not shown", async () => {
     const types = ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines", "text_one_line", "text_two_lines"];
     server(types.map((t, n) => inboxLine(String(n + 1), { title: `Item ${n + 1}`, layout: { kind: "content_type", content_type: t } })));
