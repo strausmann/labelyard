@@ -5617,6 +5617,26 @@ export interface components {
             outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "test";
         };
         /**
+         * KeptLayout
+         * @description The look a person chose for one Kept label: the wire form of a ``kept_style`` layout.
+         *
+         *     A lookup-based print or preview has no stored line to carry it, so the request does (the
+         *     print dialog of an item). ``orientation`` absent is the kind's direction; ``auto`` is
+         *     automatic. ``classic`` only with the Classic style. The layout wins over the facts.
+         */
+        KeptLayout: {
+            classic?: components["schemas"]["ClassicLayout"] | null;
+            /**
+             * Kind
+             * @default kept_style
+             * @constant
+             */
+            kind: "kept_style";
+            /** Orientation */
+            orientation?: ("auto" | "across" | "along") | null;
+            style: components["schemas"]["KeptStyle"];
+        };
+        /**
          * KeptStyle
          * @description The six styles the print inbox and the settings offer, in the order they are listed.
          *
@@ -6642,6 +6662,7 @@ export interface components {
         PrintRequest: {
             content_type: components["schemas"]["ContentType"];
             data?: components["schemas"]["RawLabelData-Input"] | null;
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             lookup?: components["schemas"]["PrintLookupRequest"] | null;
             /**
              * @default {
@@ -9733,6 +9754,7 @@ export interface components {
             content_type: components["schemas"]["ContentType"];
             data: components["schemas"]["RawLabelData-Input"];
             item?: components["schemas"]["PreviewItem"] | null;
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             layout_preset?: components["schemas"]["QlLayoutPreset"] | null;
             orientation?: components["schemas"]["LabelOrientation"] | null;
             /**

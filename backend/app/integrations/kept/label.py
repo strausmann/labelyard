@@ -40,6 +40,7 @@ from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import (
     ClassicLayout,
     KeptFacts,
+    KeptLayout,
     LabelData,
     LabelDefaults,
     LabelSource,
@@ -409,6 +410,20 @@ def print_form[L: (RawLabelData, LabelData)](
         return ContentType(_generic_type(layout, _lines_of(label), "qr_three_lines")), label
     applied = apply_kept_layout(kept, layout, kept_defaults_of(store, kept.kind))
     return ContentType.KEPT_LABEL, label.model_copy(update={"kept": applied})
+
+
+def with_kept_layout[L: (RawLabelData, LabelData)](
+    label: L, layout: KeptLayout | None, store: SettingsLike | None
+) -> L:
+    """``label`` with a chosen look applied to its Kept facts: the print dialog's lookup-based
+    print and preview, where no stored line carries the layout. No layout, or a label without
+    Kept facts, is returned as it is."""
+    if layout is None or label.kept is None:
+        return label
+    applied = apply_kept_layout(
+        label.kept, layout.as_layout(), kept_defaults_of(store, label.kept.kind)
+    )
+    return label.model_copy(update={"kept": applied})
 
 
 def park_layout(

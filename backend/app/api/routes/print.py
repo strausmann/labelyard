@@ -28,13 +28,13 @@ from app.integrations.kept.answer import (
     sized,
     variant_answer,
 )
-from app.integrations.kept.label import needs_web_address
+from app.integrations.kept.label import needs_web_address, with_kept_layout
 from app.integrations.kept.styles import medium_for_tape
 from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
 from app.schemas.content_type import ContentType, is_kept_label
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import KeptLayout, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX, PrintRequest, RawLabelData
 from app.schemas.print_response import PrintJobResponse
@@ -214,6 +214,9 @@ class _PreviewRequest(BaseModel):
     item: PreviewItem | None = None
     """An integration item (#247, ADR 0033): the server looks it up and draws the QR payload a
     print of it carries; ``data.qr_payload`` is then ignored. Omitted: ``data`` as sent."""
+    kept_layout: KeptLayout | None = None
+    """A Kept label's chosen style and direction (the print dialog): it replaces the style and
+    direction of the Kept facts, those of the item's kind or the ones in ``data.kept``."""
 
 
 def _render_refused(status_code: int, code: str, message: str) -> JSONResponse:
@@ -321,7 +324,9 @@ async def render_preview(
         item = body.item
 
         async def _printable() -> LabelData:
-            looked_up = await _lookup_service.lookup(item.app, item.id)
+            looked_up = with_kept_layout(
+                await _lookup_service.lookup(item.app, item.id), body.kept_layout, settings
+            )
             # 422 web_address_required for an app whose code is its web address and none is set.
             return printable_label(
                 item.app,
@@ -345,6 +350,9 @@ async def render_preview(
         items=body.data.items,
         swatch=body.data.swatch or (found.swatch if found else None),
         kept=body.data.kept or (found.kept if found else None),
+    )
+    label_data = with_kept_layout(
+        label_data, body.kept_layout, getattr(http.app.state, "settings_store", None)
     )
     # #503: what the print draws. A spool layout for an item the integration returns no spool data
     # for is drawn as ``spool_basic``; data sent without ``item`` is drawn as sent.

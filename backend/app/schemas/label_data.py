@@ -24,7 +24,7 @@ LayoutEngine, NOT here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -122,6 +122,32 @@ class ClassicLayout(BaseModel):
 
     content_type: Literal["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"]
     layout_preset: Literal["compact", "small_qr", "standard"] | None = None
+
+
+class KeptLayout(BaseModel):
+    """The look a person chose for one Kept label: the wire form of a ``kept_style`` layout.
+
+    A lookup-based print or preview has no stored line to carry it, so the request does (the
+    print dialog of an item). ``orientation`` absent is the kind's direction; ``auto`` is
+    automatic. ``classic`` only with the Classic style. The layout wins over the facts.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["kept_style"] = "kept_style"
+    style: KeptStyle
+    orientation: Literal["auto", "across", "along"] | None = None
+    classic: ClassicLayout | None = None
+
+    @model_validator(mode="after")
+    def _classic_only_with_classic(self) -> KeptLayout:
+        if self.classic is not None and self.style is not KeptStyle.CLASSIC:
+            raise ValueError("a classic block needs the classic style")
+        return self
+
+    def as_layout(self) -> dict[str, Any]:
+        """The stored layout shape (``apply_kept_layout`` reads it): unset keys stay absent."""
+        return self.model_dump(mode="json", exclude_none=True)
 
 
 class KeptFacts(BaseModel):

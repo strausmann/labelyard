@@ -15,7 +15,7 @@ from typing import Annotated, Final, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.content_type import ContentType
-from app.schemas.label_data import KeptFacts, LabelData
+from app.schemas.label_data import KeptFacts, KeptLayout, LabelData
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.spool_swatch import SpoolSwatch
@@ -132,6 +132,11 @@ class PrintRequest(BaseModel):
 
     lookup: PrintLookupRequest | None = None
     """Lookup-based label data (resolved via plugin)."""
+
+    kept_layout: KeptLayout | None = None
+    """A Kept item's chosen style and direction (the print dialog, 1.9.0 P5b): it replaces the
+    kind's defaults in the facts the lookup built, as a stored ``kept_style`` layout does for a
+    line. Ignored for a label that carries no Kept facts."""
 
     @model_validator(mode="after")
     def _exactly_one_data_source(self) -> Self:

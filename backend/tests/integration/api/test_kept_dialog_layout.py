@@ -1,0 +1,192 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The print dialog of a Kept item chooses a style and a direction (1.9.0 P5b, #551).
+
+A lookup-based print or preview has no stored line to carry a layout, so the request carries it
+as ``kept_layout``: the same ``kept_style`` shape a line stores. The layout wins over the facts
+(the kind's style and direction), as on every other print path.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID
+
+import pytest
+from app.config import get_settings
+from app.integrations import links
+from app.integrations.kept.label import build_kept_facts
+from app.printer_backends.snmp_helper import PreflightStatus
+from app.schemas.content_type import ContentType
+from app.schemas.kept_style import KeptStyle
+from app.schemas.label_data import KeptLayout, LabelData
+from app.schemas.label_layout import LabelOrientation
+from app.schemas.print_request import PrintLookupRequest, PrintRequest
+from app.services.layout_engine import LayoutEngine
+from app.services.print_service import PrintService
+from app.settings_store.registry import SETTINGS
+
+from tests.helpers.fake_kept import BOX_CODE
+from tests.helpers.web_url_hub import Hub, h, hub
+
+pytestmark = pytest.mark.asyncio
+
+__all__ = ["hub"]
+
+
+async def _preview(hub: Hub, kept_layout: dict[str, Any] | None, *, tape_mm: int = 62):
+    # A short address: the compact label's QR holds 42 bytes, the harness's own address more.
+    hub.monkeypatch.setenv("LABELYARD_KEPT_WEB_URL", "https://k.example.invalid/")
+    get_settings.cache_clear()
+    body: dict[str, Any] = {
+        "content_type": "kept_label",
+        "tape_mm": tape_mm,
+        "data": {},
+        "item": {"app": "kept", "id": BOX_CODE},
+    }
+    if kept_layout is not None:
+        body["kept_layout"] = kept_layout
+    async with hub.running() as (client, keys):
+        return await client.post("/api/v1/render/preview", json=body, headers=h(keys.admin))
+
+
+def _variant(r: Any) -> dict[str, Any]:
+    return json.loads(r.headers["x-labelyard-variant"])
+
+
+async def test_the_preview_of_an_item_draws_the_style_the_dialog_chose(hub: Hub) -> None:
+    default = await _preview(hub, None)
+    chosen = await _preview(hub, {"kind": "kept_style", "style": "tower"})
+    assert default.status_code == 200, default.text
+    assert chosen.status_code == 200, chosen.text
+    assert _variant(default)["style"] == "kept"  # the kind's style on a fresh install
+    assert _variant(chosen)["style"] == "tower"
+    assert chosen.content != default.content
+
+
+async def test_the_preview_of_an_item_draws_the_direction_the_dialog_chose(hub: Hub) -> None:
+    along = await _preview(hub, {"kind": "kept_style", "style": "kept", "orientation": "along"})
+    across = await _preview(hub, {"kind": "kept_style", "style": "kept", "orientation": "across"})
+    assert _variant(along)["direction"] == "along"
+    assert _variant(across)["direction"] == "across"
+
+
+async def test_the_preview_takes_classic_with_its_content_type(hub: Hub) -> None:
+    r = await _preview(
+        hub,
+        {
+            "kind": "kept_style",
+            "style": "classic",
+            "classic": {"content_type": "qr_two_lines", "layout_preset": "compact"},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert _variant(r)["style"] == "classic"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"kind": "kept_style", "style": "sparkle"},
+        {"kind": "kept_style", "style": "tower", "orientation": "sideways"},
+        {"kind": "kept_style", "style": "tower", "classic": {"content_type": "qr_only"}},
+        {"kind": "content_type", "content_type": "qr_only"},
+    ],
+)
+async def test_a_layout_this_version_does_not_know_is_refused_422(
+    hub: Hub, layout: dict[str, Any]
+) -> None:
+    r = await _preview(hub, layout)
+    assert r.status_code == 422, r.text
+
+
+class _Settings:
+    """The registry's defaults, and a web address for Kept."""
+
+    def get(self, key: str) -> Any:
+        if key == "integrations.kept.web_url":
+            return "https://k.example.invalid/"
+        if key == "integrations.kept.url":
+            return "https://kept.example.invalid"
+        return SETTINGS[key].default if key in SETTINGS else ""
+
+
+@pytest.fixture
+def bound() -> Iterator[None]:
+    previous = links.bind_settings(_Settings())
+    yield
+    links.bind_settings(previous)
+
+
+def _service() -> PrintService:
+    backend = AsyncMock()
+    backend.half_cut_supported = False
+    backend.preflight_check = AsyncMock(
+        return_value=PreflightStatus(hr_printer_status="idle", loaded_tape_mm=62, error_flags=[])
+    )
+    return PrintService(
+        printer_id=UUID("bbbbbbbb-0000-0000-0000-000000000005"),
+        backend=backend,
+        queue=MagicMock(),
+        store=MagicMock(),
+        engine=MagicMock(wraps=LayoutEngine()),
+    )
+
+
+def _looked_up() -> LabelData:
+    kept = build_kept_facts(
+        "container",
+        name="Box",
+        brand=None,
+        model=None,
+        place_path=["Garage"],
+        code=BOX_CODE,
+        style=KeptStyle.KEPT,
+        orientation=None,
+    )
+    return LabelData(
+        source_app="kept",
+        primary_id="Box",
+        title="Box",
+        qr_payload="https://kept.example.invalid/l/7KQ4MZ",
+        kept=kept,
+    )
+
+
+async def test_a_print_by_lookup_carries_the_chosen_style_and_direction(bound: None) -> None:
+    svc = _service()
+    svc._lookup_service = MagicMock(lookup=AsyncMock(return_value=_looked_up()))
+    request = PrintRequest(
+        content_type=ContentType.KEPT_LABEL,
+        lookup=PrintLookupRequest(app="kept", identifier=BOX_CODE),
+        kept_layout=KeptLayout(style=KeptStyle.TOWER, orientation="across"),
+    )
+    label = await svc._resolve_label_data(request, tape_mm=62)
+    assert label.kept is not None
+    assert (label.kept.style, label.kept.orientation) == (
+        KeptStyle.TOWER,
+        LabelOrientation.ACROSS,
+    )
+
+
+async def test_a_print_by_lookup_without_a_layout_keeps_the_kinds_look(bound: None) -> None:
+    svc = _service()
+    svc._lookup_service = MagicMock(lookup=AsyncMock(return_value=_looked_up()))
+    request = PrintRequest(
+        content_type=ContentType.KEPT_LABEL,
+        lookup=PrintLookupRequest(app="kept", identifier=BOX_CODE),
+    )
+    label = await svc._resolve_label_data(request, tape_mm=62)
+    assert label.kept is not None
+    assert label.kept.style is KeptStyle.KEPT
+
+
+async def test_a_layout_without_an_orientation_keeps_the_kinds_direction() -> None:
+    assert KeptLayout(style=KeptStyle.TOWER).model_dump(mode="json", exclude_none=True) == {
+        "kind": "kept_style",
+        "style": "tower",
+    }

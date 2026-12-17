@@ -6508,6 +6508,52 @@
         "title": "KeptLabelAccepted",
         "type": "object"
       },
+      "KeptLayout": {
+        "additionalProperties": false,
+        "description": "The look a person chose for one Kept label: the wire form of a ``kept_style`` layout.\n\nA lookup-based print or preview has no stored line to carry it, so the request does (the\nprint dialog of an item). ``orientation`` absent is the kind's direction; ``auto`` is\nautomatic. ``classic`` only with the Classic style. The layout wins over the facts.",
+        "properties": {
+          "classic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "const": "kept_style",
+            "default": "kept_style",
+            "title": "Kind",
+            "type": "string"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "across",
+                  "along"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation"
+          },
+          "style": {
+            "$ref": "#/components/schemas/KeptStyle"
+          }
+        },
+        "required": [
+          "style"
+        ],
+        "title": "KeptLayout",
+        "type": "object"
+      },
       "KeptStyle": {
         "description": "The six styles the print inbox and the settings offer, in the order they are listed.\n\n``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be\nreprinted identically (spec M11).",
         "enum": [
@@ -8728,6 +8774,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RawLabelData-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
               },
               {
                 "type": "null"
@@ -16426,6 +16482,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PreviewItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
               },
               {
                 "type": "null"

@@ -26,7 +26,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image
 
-from app.integrations.kept.label import needs_web_address
+from app.integrations.kept.label import needs_web_address, with_kept_layout
 from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.models.job import Job, JobState
@@ -818,7 +818,9 @@ class PrintService:
         address depends on the variant that prints there (``needs_web_address``)."""
         if request.data is not None:
             raw = request.data
-            return label_from_raw(raw, source_app=source_app)
+            return with_kept_layout(
+                label_from_raw(raw, source_app=source_app), request.kept_layout, bound_settings()
+            )
         assert request.lookup is not None
         if self._lookup_service is None:
             msg = "lookup_service is required for lookup-based PrintRequest"
@@ -830,6 +832,9 @@ class PrintService:
                 request.lookup.identifier,
             ),
         )
+        # The look the dialog chose replaces the kind's: the address check below asks about the
+        # variant that prints, which depends on the style.
+        found = with_kept_layout(found, request.kept_layout, bound_settings())
         # ADR 0033: the printed code follows the integration's web address once it is set.
         return printable_label(
             request.lookup.app,
