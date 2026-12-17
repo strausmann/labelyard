@@ -24,6 +24,15 @@ const kept = (stored: Partial<Record<(typeof KINDS)[number], string>> = { thing:
     settingView(`integrations.kept.label.${kind}.copies`, "int", { value: kind === "container" ? 2 : 1 }),
   ]),
 ];
+/** The preview answer of the hub: the picture and, for a Kept label, the variant and the directions of the tape. */
+const VARIANT = { id: "tower", style: "tower", direction: "across", arrangement: "stacked", short_code_qr: false, width_mm: 48.5, height_mm: 62 };
+const DIRECTIONS = { across: { available: true, reason: null }, along: { available: false, reason: "tower_is_stacked" }, hidden: false };
+const answer = (variant: object | null = VARIANT, directions: object | null = DIRECTIONS) => () => {
+  const headers = new Headers({ "Content-Type": "image/png" });
+  if (variant !== undefined && directions) headers.set("X-Labelyard-Variant", JSON.stringify(variant));
+  if (directions) headers.set("X-Labelyard-Directions", JSON.stringify(directions));
+  return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers });
+};
 const CONFIGURED = [{ name: "kept" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: true }];
 const key = (kind: string, field: string) => `integrations.kept.label.${kind}.${field}`;
 
@@ -161,9 +170,55 @@ describe("the Kept Label format tab (P5b-2)", () => {
     expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("is German too", async () => {
+  it("is German too: cards, the saved line, the direction hint and the copies buttons", async () => {
     const { card } = await open({}, "de");
-    expect(within(card).getByRole("radiogroup", { name: "Stil" })).toBeVisible();
-    expect(within(card).getByRole("radiogroup", { name: "Richtung" })).toBeVisible();
+    const styles = within(card).getByRole("radiogroup", { name: "Stil" });
+    expect(within(styles).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Kept-Stil", "Name zuerst", "Überschrift", "Art-Balken", "Turm", "Klassisch"]);
+    expect(within(card).getByText("Gespeichert: Ding: Klassisch · Behälter: Kept-Stil · Stelle: Klassisch")).toBeVisible();
+    const direction = within(card).getByRole("radiogroup", { name: "Richtung" });
+    expect(within(direction).getByText("Quer setzt den QR-Code über den Inhalt, längs setzt ihn nach links. Automatisch überlässt es dem Medium.")).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Weniger Kopien" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Mehr Kopien" })).toBeVisible();
+  });
+
+  it("the caption names the variant the hub drew, with its size", async () => {
+    const { card } = await open({ "POST /api/v1/render/preview": answer() });
+    expect(await within(card).findByText("Tower, across")).toBeVisible();
+    expect(within(card).getByText(/48\.5 × 62 mm/)).toBeVisible();
+  });
+
+  it("a direction the tape cannot draw is off, with the hub's reason, and a saved one stays shown as chosen", async () => {
+    const stored = kept().map((v) => (v.key === key("container", "orientation") ? { ...v, value: "along" } : v));
+    const { card } = await open({ "GET /api/v1/settings": stored, "POST /api/v1/render/preview": answer() });
+    const direction = within(card).getByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(direction).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(direction).getByRole("radio", { name: "Along" })).toBeChecked();
+    expect(within(direction).getByText("Tower is always across")).toBeVisible();
+    expect(within(direction).getByRole("radio", { name: "Across" })).toBeEnabled();
+    expect(within(direction).getByRole("radio", { name: "Automatic" })).toBeEnabled();
+  });
+
+  it("a style the tape cannot draw says what it is drawn as, on its card and under the preview", async () => {
+    const fallback = { ...VARIANT, id: "kept_tape_12", style: "kept", direction: "along", arrangement: "side_by_side", fallback_from: "tower", width_mm: 40, height_mm: 10 };
+    const { card } = await open({ "POST /api/v1/render/preview": answer(fallback, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }) });
+    await userEvent.click(within(card).getByRole("radio", { name: "Tower" }));
+    expect(await within(card).findByText("Tower is not drawn on this tape: the hub draws it as Kept style.")).toBeVisible();
+    expect(within(card).getByText("Drawn like Kept style for this printer.")).toBeVisible();
+    expect(await within(card).findByText("The tape is too narrow for across")).toBeVisible();
+    expect(within(card).getByText("Kept style, along")).toBeVisible();
+  });
+
+  it("Classic on a roll the hub does not draw it on says so from the hub's answer", async () => {
+    const fallback = { ...VARIANT, id: "kept_ql29", style: "kept", direction: "along", arrangement: "side_by_side", fallback_from: "classic" };
+    const { card } = await open({ "POST /api/v1/render/preview": answer(fallback) });
+    await userEvent.click(within(card).getByRole("radio", { name: "Classic" }));
+    expect(await within(card).findByText("Classic is not drawn on this tape: the hub draws it as Kept style.")).toBeVisible();
+    expect(within(card).getByText(/QL 29 rolls and on P-touch tape of 9 mm and narrower/)).toBeVisible();
+  });
+
+  it("a preview answer without the headers keeps the caption of the choice and every direction on", async () => {
+    const { card } = await open();
+    expect(await within(card).findByText("Kept style, automatic direction")).toBeVisible();
+    for (const name of ["Automatic", "Across", "Along"]) expect(within(card).getByRole("radio", { name })).toBeEnabled();
   });
 });

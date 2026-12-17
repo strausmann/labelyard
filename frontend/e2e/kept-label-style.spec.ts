@@ -37,6 +37,7 @@ async function shoot(page: Page, name: string, sizes: ReadonlyArray<readonly [nu
     for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: scheme });
+      if (name.endsWith("bottom")) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${dir}/${name}-${width}x${height}-${scheme}.png`, fullPage });
     }
@@ -63,13 +64,20 @@ test.describe("Kept label format (#551)", () => {
       await shoot(page, "t15-kept", [[1280, 900, true], [390, 800, true]]);
 
       await card.locator("label", { has: page.getByRole("radio", { name: "Tower", exact: true }) }).click();
-      await card.locator("label", { has: page.getByRole("radio", { name: "Across", exact: true }) }).click();
-      await expect(card.getByText("Tower, across")).toBeVisible();
+      // The test printer holds 12 mm P-touch tape: the hub says Tower is drawn as the Kept style there, and across is off.
+      await expect(card.getByText("Tower is not drawn on this tape: the hub draws it as Kept style.")).toBeVisible();
+      await expect(card.getByText("Drawn like Kept style for this printer.")).toBeVisible();
+      const direction = card.getByRole("radiogroup", { name: "Direction" });
+      await expect(direction.getByRole("radio", { name: "Across", exact: true })).toBeDisabled();
+      await expect(direction.getByText("The tape is too narrow for across")).toBeVisible();
+      await expect(direction.getByRole("radio", { name: "Along", exact: true })).toBeEnabled();
+      await card.locator("label", { has: page.getByRole("radio", { name: "Along", exact: true }) }).click();
+      await expect(card.getByText(/Kept style, along · [\d.]+ × [\d.]+ mm/)).toBeVisible();
       await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
       await shoot(page, "t15-tower", [[1280, 900, true], [390, 800, true]]);
       await card.getByRole("button", { name: "Save" }).click();
       await expect(page.getByRole("status").filter({ hasText: "Saved" }).first()).toBeVisible();
-      expect(await stored(page)).toMatchObject({ [STYLE]: "tower", [DIRECTION]: "across" });
+      expect(await stored(page)).toMatchObject({ [STYLE]: "tower", [DIRECTION]: "along" });
 
       await card.locator("label", { has: page.getByRole("radio", { name: "Classic", exact: true }) }).click();
       const classic = card.getByRole("group", { name: "Classic settings" });
@@ -78,6 +86,8 @@ test.describe("Kept label format (#551)", () => {
       await shoot(page, "t15-classic", [[1280, 900, true], [390, 800, true]]);
       await card.locator("label", { has: page.getByRole("radio", { name: "Headline", exact: true }) }).click();
       await expect(classic).toHaveCount(0);
+      // The sticky bar is checked in a viewport shot at the end of the page, not assumed from the full-page ones.
+      await shoot(page, "t15-bottom", [[1280, 900, false], [390, 800, false]]);
     } finally {
       await page.request.put(`${MAIN.url}/api/v1/settings`, { headers: KEY(), data: { values: before } });
     }

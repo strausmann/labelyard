@@ -11,7 +11,7 @@ const TXT = {
     h: "Label format", lead: "Choose how a Kept label looks, for each kind. The label follows the roll, tape or sheet cell it is printed on: you choose the style and the direction, and Labelyard picks the size.",
     kinds: ["Thing", "Container", "Place"], kindsNow: "Saved", style: "Style", direction: "Direction",
     directionHint: "Across puts the QR code above the content, along puts it to the left. Automatic lets the medium decide.",
-    classicH: "Classic settings", classicHint: "Classic keeps the choices of Labelyard 1.8. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style.",
+    classicH: "Classic settings", classicHint: "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style.",
     previewH: "Preview", previewFor: "Preview for", drawnAs: "Drawn as", scale: "Shown 5 px to the millimetre. The QR codes are drawn, not scannable.", scaleReal: "Classic is the hub's own render (the real label as it prints), shown 5 px to the millimetre. The other styles are drawings.",
     copies: "Copies", copiesHint: "How many labels a print from Labelyard makes. A label sent from Kept brings its own number.", save: "Save", cancel: "Cancel",
     migrated: "Your label setting was carried over as Classic.", migratedText: "Nothing prints differently until you choose another style. The content type and the layout preset below are the ones you had.",
@@ -23,7 +23,7 @@ const TXT = {
     h: "Label-Format", lead: "Lege fest, wie ein Kept-Label je Art aussieht. Das Label richtet sich nach der Rolle, dem Band oder der Bogenzelle, auf die gedruckt wird: Du wählst Stil und Richtung, die Größe wählt Labelyard.",
     kinds: ["Ding", "Behälter", "Ort"], kindsNow: "Gespeichert", style: "Stil", direction: "Richtung",
     directionHint: "Quer setzt den QR-Code über den Inhalt, längs links daneben. Automatisch überlässt es dem Medium.",
-    classicH: "Einstellungen für Klassisch", classicHint: "Klassisch behält die Auswahl von Labelyard 1.8. Es ist auf QL-29-Rollen und auf P-touch-Band ab 9 mm abwärts nicht verfügbar; dort wird es als Kept-Stil gezeichnet.",
+    classicH: "Einstellungen für Klassisch", classicHint: "Klassisch behält die Auswahl der Version 1.9.0-rc.2. Es ist auf QL-29-Rollen und auf P-touch-Band ab 9 mm abwärts nicht verfügbar; dort wird es als Kept-Stil gezeichnet.",
     previewH: "Vorschau", previewFor: "Vorschau für", drawnAs: "Gezeichnet als", scale: "5 px je Millimeter. Die QR-Codes sind gezeichnet und nicht lesbar.", scaleReal: "Klassisch ist die echte Ausgabe des Hubs (das Label, wie es druckt), 5 px je Millimeter. Die anderen Stile sind Zeichnungen.",
     copies: "Kopien", copiesHint: "Wie viele Labels ein Druck aus Labelyard macht. Ein Label aus Kept bringt seine eigene Zahl mit.", save: "Speichern", cancel: "Abbrechen",
     migrated: "Deine Label-Einstellung wurde als Klassisch übernommen.", migratedText: "Es druckt nichts anders, bis du einen anderen Stil wählst. Inhaltstyp und Layout-Voreinstellung unten sind die, die du hattest.",
@@ -64,9 +64,9 @@ function page({ kind = "thing", style = "classic", dir = "auto", med = "ql62", t
 const SUM = ["Thing: Classic", "Container: Classic", "Place: Classic"];
 const NOTES = {
   migrated: [
-    "The page every install shows first after the update: the stored 1.8 setting (content type “QR code with three lines”, preset “compact”) is migrated to the new Classic style, so nothing prints differently until the maintainer chooses another style. Direction Automatic is the 1.8 default across.",
+    "The page every install shows first after the update: the stored rc.2 setting (content type “QR code with three lines”, preset “compact”) is migrated to the new Classic style, so nothing prints differently until the maintainer chooses another style. Direction Automatic is the rc.2 default across.",
     "Six styles, always in this order: Kept style, Name first, Headline, Kind bar, Tower, Classic. Each card shows the label as it comes out on the active printer's medium (here the 62 mm roll). On a 62 mm roll Name first and Headline draw the same label (spec 5.3: they stand in for each other); the Headline card says so.",
-    "Choosing Classic reveals its two selects with the 1.8 choices: content type (four) and layout preset (three), with human labels. The tab sits between Connection and Label webhook; the kind selector switches the whole page between Thing, Container and Place.",
+    "Choosing Classic reveals its two selects with the rc.2 choices: content type (four) and layout preset (three), with human labels. The tab sits between Connection and Label webhook; the kind selector switches the whole page between Thing, Container and Place.",
   ],
   kept: ["A container with the Kept style and Automatic direction: the preview is the compact Kept label (QR left, code bold, name, path), the label the 62 mm roll draws when no direction is chosen. Classic's selects are gone."],
   tower: ["The Tower is stacked by nature: the direction control shows Across fixed, Automatic and Along disabled with the reason underneath (spec 5.5). The preview is the 62 × 64 mm portrait label."],

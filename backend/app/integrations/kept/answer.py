@@ -10,6 +10,8 @@ from the same pure functions the print uses (:func:`resolve_variant`,
 
 from __future__ import annotations
 
+from typing import Final
+
 from app.integrations.kept.styles import (
     Medium,
     VariantUnavailable,
@@ -19,6 +21,20 @@ from app.integrations.kept.styles import (
 from app.schemas.inbox import KeptDirectionRead, KeptDirectionsRead, KeptVariantRead
 from app.schemas.label_data import KeptFacts
 from app.schemas.label_layout import LabelOrientation
+
+VARIANT_HEADER: Final = "X-Labelyard-Variant"
+DIRECTIONS_HEADER: Final = "X-Labelyard-Directions"
+
+
+def answer_headers(
+    variant: KeptVariantRead | None, directions: KeptDirectionsRead
+) -> dict[str, str]:
+    """The two JSON headers a preview answers with (the body is the PNG): the variant that is
+    drawn (``null`` where the medium keeps the plain label) and what each direction does."""
+    return {
+        VARIANT_HEADER: variant.model_dump_json() if variant is not None else "null",
+        DIRECTIONS_HEADER: directions.model_dump_json(),
+    }
 
 
 def variant_answer(

@@ -276,8 +276,11 @@ msgid "{0} · {mm} mm"
 msgstr "{0} · {mm} mm"
 
 #. placeholder {0}: n(rect.w_mm)
+#. placeholder {0}: variant.width_mm
 #. placeholder {1}: n(rect.h_mm)
+#. placeholder {1}: variant.height_mm
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{0} × {1} mm"
 msgstr "{0} × {1} mm"
 
@@ -360,18 +363,18 @@ msgstr "{0} selected"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, across"
-msgstr "{0}, across"
+#~ msgid "{0}, across"
+#~ msgstr "{0}, across"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, along"
-msgstr "{0}, along"
+#~ msgid "{0}, along"
+#~ msgstr "{0}, along"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, automatic direction"
-msgstr "{0}, automatic direction"
+#~ msgid "{0}, automatic direction"
+#~ msgstr "{0}, automatic direction"
 
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
@@ -542,6 +545,18 @@ msgstr "{days, plural, one {Expires in # day} other {Expires in # days}}"
 msgid "{dpi} dpi"
 msgstr "{dpi} dpi"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, across"
+msgstr "{drawnStyle}, across"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, along"
+msgstr "{drawnStyle}, along"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, automatic direction"
+msgstr "{drawnStyle}, automatic direction"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "{emptyCount, plural, one {# printer reports material empty} other {# printers report material empty}}"
 msgstr "{emptyCount, plural, one {# printer reports material empty} other {# printers report material empty}}"
@@ -561,6 +576,10 @@ msgstr "{expiryDays, plural, one {Lines leave the print inbox # day after they w
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
 msgstr "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{fellBack} is not drawn on this tape: the hub draws it as {drawnStyle}."
+msgstr "{fellBack} is not drawn on this tape: the hub draws it as {drawnStyle}."
 
 #: src/shell/PrintToasts.tsx
 msgid "{finished} of {total} items"
@@ -2574,8 +2593,12 @@ msgid "Classic (rc.2)"
 msgstr "Classic (rc.2)"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
-msgstr "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
+msgid "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style."
+msgstr "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+#~ msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
+#~ msgstr "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Classic settings"
@@ -3385,6 +3408,10 @@ msgstr "Drawn as"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
 msgstr "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Drawn like {drawnStyle} for this printer."
+msgstr "Drawn like {drawnStyle} for this printer."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawn now from what was stored when the cell was reserved. No image is kept."
@@ -6008,6 +6035,10 @@ msgstr "None yet"
 msgid "not accepting jobs"
 msgstr "not accepting jobs"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Not available on this tape"
+msgstr "Not available on this tape"
+
 #: src/features/printers/PrinterDetail.tsx
 msgid "Not calibrated"
 msgstr "Not calibrated"
@@ -6487,6 +6518,10 @@ msgstr "On the back of the liner"
 #: src/features/overview/OverviewPage.tsx
 msgid "On the printer's page, press Test print. The hub checks the printer first."
 msgstr "On the printer's page, press Test print. The hub checks the printer first."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "On this roll only Tower runs across"
+msgstr "On this roll only Tower runs across"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "On this sheet all crossings lie on one line, so the readings cannot be fitted. Enter the values directly in the form below, then save them."
@@ -7014,8 +7049,12 @@ msgid "Port"
 msgstr "Port"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Portrait: QR code on top, name, path and code centred below."
-msgstr "Portrait: QR code on top, name, path and code centred below."
+#~ msgid "Portrait: QR code on top, name, path and code centred below."
+#~ msgstr "Portrait: QR code on top, name, path and code centred below."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Portrait: QR code on top, name, path and code centred below. Always across."
+msgstr "Portrait: QR code on top, name, path and code centred below. Always across."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"
@@ -9752,6 +9791,10 @@ msgstr "The catalog has no newer version of this type."
 msgid "The cell could not be resolved."
 msgstr "The cell could not be resolved."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The cell is too small"
+msgstr "The cell is too small"
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "The cells could not be marked."
 msgstr "The cells could not be marked."
@@ -11169,6 +11212,10 @@ msgstr "The tape is empty. Put in a new tape and retry."
 msgid "The tape is empty. Put in a new tape and try again."
 msgstr "The tape is empty. Put in a new tape and try again."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The tape is too narrow for across"
+msgstr "The tape is too narrow for across"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The test could not be run."
 msgstr "The test could not be run."
@@ -11765,6 +11812,10 @@ msgstr "This sheet type leaves room for {codes} of the 4 page codes on this prin
 msgid "This tape does not carry that layout; the label uses {0} instead."
 msgstr "This tape does not carry that layout; the label uses {0} instead."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "This tape has no across layout"
+msgstr "This tape has no across layout"
+
 #: src/features/printers/printErrorText.ts
 msgid "This tape width cannot print this label. Load another tape."
 msgstr "This tape width cannot print this label. Load another tape."
@@ -11924,6 +11975,10 @@ msgstr "Top-edge mark"
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Tower"
 msgstr "Tower"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Tower is always across"
+msgstr "Tower is always across"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx

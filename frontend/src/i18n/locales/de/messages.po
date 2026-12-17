@@ -276,8 +276,11 @@ msgid "{0} · {mm} mm"
 msgstr "{0} · {mm} mm"
 
 #. placeholder {0}: n(rect.w_mm)
+#. placeholder {0}: variant.width_mm
 #. placeholder {1}: n(rect.h_mm)
+#. placeholder {1}: variant.height_mm
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "{0} × {1} mm"
 msgstr "{0} × {1} mm"
 
@@ -360,18 +363,18 @@ msgstr "{0} ausgewählt"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, across"
-msgstr "{0}, quer"
+#~ msgid "{0}, across"
+#~ msgstr "{0}, quer"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, along"
-msgstr "{0}, längs"
+#~ msgid "{0}, along"
+#~ msgstr "{0}, längs"
 
 #. placeholder {0}: styleNames[style]
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "{0}, automatic direction"
-msgstr "{0}, automatische Richtung"
+#~ msgid "{0}, automatic direction"
+#~ msgstr "{0}, automatische Richtung"
 
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
@@ -542,6 +545,18 @@ msgstr "{days, plural, one {Läuft in # Tag ab} other {Läuft in # Tagen ab}}"
 msgid "{dpi} dpi"
 msgstr "{dpi} dpi"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, across"
+msgstr "{drawnStyle}, quer"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, along"
+msgstr "{drawnStyle}, längs"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{drawnStyle}, automatic direction"
+msgstr "{drawnStyle}, automatische Richtung"
+
 #: src/features/overview/OverviewPage.tsx
 msgid "{emptyCount, plural, one {# printer reports material empty} other {# printers report material empty}}"
 msgstr "{emptyCount, plural, one {# Drucker meldet das Material als leer} other {# Drucker melden das Material als leer}}"
@@ -561,6 +576,10 @@ msgstr "{expiryDays, plural, one {Zeilen verlassen den Druck-Eingang # Tag nach 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "{fallbackLabels, plural, one {The source did not answer. # label prints from its stored data, marked “snapshot”.} other {The source did not answer. # labels print from their stored data, marked “snapshot”.}}"
 msgstr "{fallbackLabels, plural, one {Die Quelle hat nicht geantwortet. # Etikett wird aus seinen gespeicherten Daten gedruckt und ist mit „Schnappschuss“ markiert.} other {Die Quelle hat nicht geantwortet. # Etiketten werden aus ihren gespeicherten Daten gedruckt und sind mit „Schnappschuss“ markiert.}}"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "{fellBack} is not drawn on this tape: the hub draws it as {drawnStyle}."
+msgstr "{fellBack} wird auf diesem Band nicht gezeichnet: Der Hub zeichnet es als {drawnStyle}."
 
 #: src/shell/PrintToasts.tsx
 msgid "{finished} of {total} items"
@@ -2574,8 +2593,12 @@ msgid "Classic (rc.2)"
 msgstr "Klassisch (rc.2)"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
-msgstr "Klassisch behält die Auswahl der Version 1.9.0-rc.2. Wo der Hub es auf einer Rolle oder einem Band nicht zeichnen kann, zeichnet er das Etikett im Kept-Stil."
+msgid "Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style."
+msgstr "Klassisch behält die Auswahl der Version 1.9.0-rc.2. Es ist auf QL-29-Rollen und auf P-touch-Band ab 9 mm abwärts nicht verfügbar; dort wird es im Kept-Stil gezeichnet."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+#~ msgid "Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style."
+#~ msgstr "Klassisch behält die Auswahl der Version 1.9.0-rc.2. Wo der Hub es auf einer Rolle oder einem Band nicht zeichnen kann, zeichnet er das Etikett im Kept-Stil."
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Classic settings"
@@ -3386,6 +3409,10 @@ msgstr "Gezeichnet als"
 msgid "Drawn for the {tapeMm} mm tape the printer reports. Layout: {layout}."
 msgstr "Gezeichnet für das {tapeMm}-mm-Band, das der Drucker meldet. Layout: {layout}."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Drawn like {drawnStyle} for this printer."
+msgstr "Für diesen Drucker gezeichnet wie {drawnStyle}."
+
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawn now from what was stored when the cell was reserved. No image is kept."
 msgstr "Jetzt gezeichnet aus dem, was beim Reservieren der Zelle gespeichert wurde. Ein Bild wird nicht aufbewahrt."
@@ -3695,7 +3722,7 @@ msgstr "Einzugsschwankung"
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Fewer copies"
-msgstr "Weniger Exemplare"
+msgstr "Weniger Kopien"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Fewer copies of {name}"
@@ -5413,7 +5440,7 @@ msgstr "Modell"
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "More copies"
-msgstr "Mehr Exemplare"
+msgstr "Mehr Kopien"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "More copies of {name}"
@@ -6008,6 +6035,10 @@ msgstr "Noch keine"
 msgid "not accepting jobs"
 msgstr "nimmt keine Aufträge an"
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Not available on this tape"
+msgstr "Auf diesem Band nicht verfügbar"
+
 #: src/features/printers/PrinterDetail.tsx
 msgid "Not calibrated"
 msgstr "Nicht kalibriert"
@@ -6487,6 +6518,10 @@ msgstr "Auf der Rückseite des Trägerpapiers"
 #: src/features/overview/OverviewPage.tsx
 msgid "On the printer's page, press Test print. The hub checks the printer first."
 msgstr "Drück auf der Seite des Druckers auf Testdruck. Der Hub prüft zuerst den Drucker."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "On this roll only Tower runs across"
+msgstr "Auf dieser Rolle läuft nur Turm quer"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "On this sheet all crossings lie on one line, so the readings cannot be fitted. Enter the values directly in the form below, then save them."
@@ -7014,8 +7049,12 @@ msgid "Port"
 msgstr "Port"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
-msgid "Portrait: QR code on top, name, path and code centred below."
-msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code."
+#~ msgid "Portrait: QR code on top, name, path and code centred below."
+#~ msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code."
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Portrait: QR code on top, name, path and code centred below. Always across."
+msgstr "Hochformat: QR-Code oben, darunter zentriert Name, Pfad und Code. Immer quer."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Position in the margin"
@@ -9752,6 +9791,10 @@ msgstr "Der Katalog hat keine neuere Version dieses Typs."
 msgid "The cell could not be resolved."
 msgstr "Die Zelle konnte nicht geklärt werden."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The cell is too small"
+msgstr "Die Zelle ist zu klein"
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "The cells could not be marked."
 msgstr "Die Zellen konnten nicht markiert werden."
@@ -11169,6 +11212,10 @@ msgstr "Das Band ist leer. Lege ein neues Band ein und versuche es erneut."
 msgid "The tape is empty. Put in a new tape and try again."
 msgstr "Das Band ist leer. Lege ein neues ein und versuche es erneut."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "The tape is too narrow for across"
+msgstr "Das Band ist zu schmal für quer"
+
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The test could not be run."
 msgstr "Der Test konnte nicht ausgeführt werden."
@@ -11765,6 +11812,10 @@ msgstr "Dieser Bogentyp lässt auf diesem Drucker Platz für {codes} der 4 Seite
 msgid "This tape does not carry that layout; the label uses {0} instead."
 msgstr "Dieses Band trägt das Layout nicht; das Etikett nutzt stattdessen {0}."
 
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "This tape has no across layout"
+msgstr "Dieses Band hat kein Layout quer"
+
 #: src/features/printers/printErrorText.ts
 msgid "This tape width cannot print this label. Load another tape."
 msgstr "Diese Bandbreite kann dieses Etikett nicht drucken. Lege ein anderes Band ein."
@@ -11924,6 +11975,10 @@ msgstr "Markierung an der Oberkante"
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Tower"
 msgstr "Turm"
+
+#: src/features/settings/integrations/KeptLabelFormat.tsx
+msgid "Tower is always across"
+msgstr "Turm ist immer quer"
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx

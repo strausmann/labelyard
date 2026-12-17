@@ -63,7 +63,7 @@ const NOTES = {
   ql29: ["A 29 mm roll: Across is available for the Tower only, so for the Kept style it is disabled with its reason. Headline and Kind bar fall back."],
   cell: ["A sheet cell with Across chosen: the label is turned by 90 degrees in the cell (spec 5.4). The editor says what that means and shows the hub's real render of a portrait 63.5 × 88.9 mm cell with the Kept style turned."],
   diecut: ["A die-cut roll in the printer: the direction control is hidden (the die fixes width and length) and the editor says Kept labels need a continuous roll (the existing refusal media_type_mismatch)."],
-  old: ["A line parked before Kept styles existed (1.8 inbox lines keep the layout they were created with). The select shows the stored value as “Previous layout: QR code, code and title”, read-only, with a note; choosing any style replaces it for good."],
+  old: ["A line parked before Kept styles existed (rc.2 inbox lines keep the layout they were created with). The select shows the stored value as “Previous layout: QR code, code and title”, read-only, with a note; choosing any style replaces it for good."],
   oldlist: ["The same line with its select open: the first entry is the read-only “Previous layout” entry, followed by the six styles."],
 };
 export default {

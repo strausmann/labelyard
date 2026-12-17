@@ -530,6 +530,10 @@ class KeptVariantRead(BaseModel):
     """A reason key when the direction asked for is not drawn (the other one is)."""
     short_code_qr: bool
     """The QR code holds the bare short code (9 and 6 mm tape), not the web address."""
+    width_mm: float | None = None
+    height_mm: float | None = None
+    """The size of the drawn label in millimetres, as the image is (the label preview answers it;
+    the check does not draw, so it leaves both out)."""
 
 
 class KeptDirectionRead(BaseModel):

@@ -19,7 +19,7 @@ export const STYLES = [
   { id: "headline", name: "Headline", de: "Überschrift", ds: "The name across the whole width, the QR code and the small lines under it.", dsDe: "Der Name über die ganze Breite, darunter QR-Code und kleine Zeilen." },
   { id: "kind_bar", name: "Kind bar", de: "Art-Balken", ds: "A black bar with a symbol for the kind and the code, then QR code and name.", dsDe: "Ein schwarzer Balken mit Symbol für die Art und dem Code, darunter QR-Code und Name." },
   { id: "tower", name: "Tower", de: "Turm", ds: "Portrait: QR code on top, name, path and code centred below. Always across.", dsDe: "Hochformat: QR-Code oben, Name, Pfad und Code zentriert darunter. Immer quer." },
-  { id: "classic", name: "Classic", de: "Klassisch", ds: "The label of Labelyard 1.8: QR code, name, a place or brand line, “Kept” and the code.", dsDe: "Das Label von Labelyard 1.8: QR-Code, Name, Ort- oder Markenzeile, „Kept“ und der Code." },
+  { id: "classic", name: "Classic", de: "Klassisch", ds: "The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code.", dsDe: "Das Label der Version 1.9.0-rc.2: QR-Code, Name, Ort- oder Markenzeile, „Kept“ und der Code." },
 ];
 export const styleName = (id) => STYLES.find((s) => s.id === id).name;
 

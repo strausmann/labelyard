@@ -6562,6 +6562,17 @@
             ],
             "title": "Fallback From"
           },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -6573,6 +6584,17 @@
           "style": {
             "title": "Style",
             "type": "string"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
           }
         },
         "required": [
@@ -24137,6 +24159,12 @@
             },
             "description": "PNG label bitmap",
             "headers": {
+              "X-Labelyard-Directions": {
+                "description": "A Kept label only: what each direction does on the tape as JSON (``KeptDirectionsRead``: available, with a reason key where not)",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Labelyard-Fallback": {
                 "description": "``spool_basic``: the spool layout asked for fell back to it, the integration returned no spool data for the item",
                 "schema": {
@@ -24152,6 +24180,12 @@
                   "enum": [
                     "withheld"
                   ],
+                  "type": "string"
+                }
+              },
+              "X-Labelyard-Variant": {
+                "description": "A Kept label only: the variant that is drawn on the tape as JSON (``KeptVariantRead``, with the size of the label in millimetres), or ``null`` where the tape keeps the plain label",
+                "schema": {
                   "type": "string"
                 }
               }

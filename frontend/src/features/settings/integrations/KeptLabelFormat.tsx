@@ -5,10 +5,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Button, Label, Radio, RadioGroup, Text } from "react-aria-components";
-import { apiFetch } from "../../../api/client";
+import { apiFetchWithHeaders } from "../../../api/client";
+import type { components } from "../../../api/schema.gen";
 import { KEPT_STYLES, type KeptStyle } from "../../lookup/apps";
 import { MAX_COPIES } from "../../lookup/cart";
-import { PREVIEW_DEBOUNCE_MS, toDataUrl, type usePreviewImage } from "../../lookup/api";
+import { PREVIEW_DEBOUNCE_MS, toDataUrl } from "../../lookup/api";
 import { LabelPreview } from "../../lookup/LabelPreview";
 import { tapeMmOfStatus, useDebounced } from "../../layout/ql";
 import { usePrinters, usePrinterStatuses } from "../../printers/api";
@@ -113,22 +114,78 @@ function useSample(kind: Kind) {
   return samples[kind];
 }
 
+type Variant = components["schemas"]["KeptVariantRead"];
+type Directions = components["schemas"]["KeptDirectionsRead"];
+
+/** A JSON header of the preview answer, or `null` when it is missing or not what this build knows. */
+function jsonHeader<T>(headers: Headers, name: string, ok: (value: unknown) => value is T): T | null {
+  const raw = headers.get(name);
+  if (raw === null) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return ok(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+const isVariant = (v: unknown): v is Variant => isObject(v) && typeof v.style === "string" && (v.direction === "across" || v.direction === "along");
+const isDirections = (v: unknown): v is Directions => isObject(v) && isObject(v.across) && isObject(v.along);
+
 /**
  * The label drawn by the hub's own preview route for the choice as it stands (saved or not): no item is looked up and
- * nothing is printed. The sample facts are invented; the style, the direction and the tape are the person's.
+ * nothing is printed. The sample facts are invented; the style, the direction and the tape are the person's. The
+ * answer also names the variant that was drawn (with its size) and what each direction does on the tape: the hub's
+ * own rule, read here and never worked out.
  */
 function useStylePreview(body: Record<string, unknown> | null) {
   const wanted = JSON.stringify(body);
   const settled = useDebounced(wanted, PREVIEW_DEBOUNCE_MS);
   const query = useQuery({
     queryKey: ["kept-style-preview", settled],
-    queryFn: () => apiFetch<Blob>("/api/v1/render/preview", { method: "POST", as: "blob", json: JSON.parse(settled) }).then(toDataUrl),
+    queryFn: async () => {
+      const { data, headers } = await apiFetchWithHeaders<Blob>("/api/v1/render/preview", { method: "POST", as: "blob", json: JSON.parse(settled) });
+      return {
+        url: await toDataUrl(data),
+        variant: jsonHeader(headers, "X-Labelyard-Variant", isVariant),
+        directions: jsonHeader(headers, "X-Labelyard-Directions", isDirections),
+      };
+    },
     retry: false,
     staleTime: 60_000,
     enabled: body !== null && settled === wanted,
     placeholderData: keepPreviousData,
   });
-  return { url: query.data ?? null, isPending: query.isPending, isError: query.isError, error: query.error, isRefreshing: query.isPlaceholderData } as ReturnType<typeof usePreviewImage>;
+  return {
+    url: query.data?.url ?? null,
+    variant: query.data?.variant ?? null,
+    directions: query.data?.directions ?? null,
+    isPending: query.isPending,
+    isError: query.isError,
+    error: query.error,
+    isRefreshing: query.isPlaceholderData,
+  };
+}
+
+/** What the hub's reason key for an unavailable direction says, in words. */
+function useReasonText(): (reason: string | null | undefined) => string {
+  const { t } = useLingui();
+  return (reason) => {
+    switch (reason) {
+      case "tower_is_stacked":
+        return t`Tower is always across`;
+      case "tape_too_narrow_for_across":
+        return t`The tape is too narrow for across`;
+      case "ql29_across_tower_only":
+        return t`On this roll only Tower runs across`;
+      case "tape_has_no_across_layout":
+        return t`This tape has no across layout`;
+      case "cell_too_small":
+        return t`The cell is too small`;
+      default:
+        return t`Not available on this tape`;
+    }
+  };
 }
 
 /** The tape printers the preview can be drawn for, with the tape each reports (a reference roll when there is none). */
@@ -153,6 +210,7 @@ function useMediumOptions(): Option[] {
 export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
   const { t } = useLingui();
   const styleNames = useStyleNames();
+  const reasonText = useReasonText();
   const [kind, setKind] = useState<Kind>("container");
   const [mediumId, setMediumId] = useState<string | null>(null);
   const mediums = useMediumOptions();
@@ -192,7 +250,7 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
     name_first: t`The name leads, large. QR code, code and path sit below it or beside it.`,
     headline: t`The name across the whole width, the QR code and the small lines under it.`,
     kind_bar: t`A black bar with a symbol for the kind and the code, then QR code and name.`,
-    tower: t`Portrait: QR code on top, name, path and code centred below.`,
+    tower: t`Portrait: QR code on top, name, path and code centred below. Always across.`,
     classic: t`The label of version 1.9.0-rc.2: QR code, name, a place or brand line, “Kept” and the code.`,
   };
   const directionNames: Record<Direction, [string, string]> = {
@@ -200,7 +258,15 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
     across: [t`Across`, t`QR code on top`],
     along: [t`Along`, t`QR code on the left`],
   };
-  const drawnAs = direction === "auto" ? t`${styleNames[style]}, automatic direction` : direction === "across" ? t`${styleNames[style]}, across` : t`${styleNames[style]}, along`;
+  // What is drawn is the hub's answer; until it has one (or for a tape that keeps the plain label) the choice is named.
+  const variant = preview.variant;
+  const drawnStyle = variant ? styleNames[variant.style as KeptStyle] ?? variant.style : styleNames[style];
+  const drawnDirection = variant ? variant.direction : direction;
+  const drawnAs = drawnDirection === "auto" ? t`${drawnStyle}, automatic direction` : drawnDirection === "across" ? t`${drawnStyle}, across` : t`${drawnStyle}, along`;
+  const size = variant?.width_mm != null && variant.height_mm != null ? t`${variant.width_mm} × ${variant.height_mm} mm` : null;
+  const fellBack = variant?.fallback_from ? (styleNames[variant.fallback_from as KeptStyle] ?? variant.fallback_from) : null;
+  const directions = preview.directions;
+  const directionOff = (d: Direction) => (d === "auto" || !directions ? null : directions[d].available ? null : (directions[d].reason ?? ""));
   const contentTypes: Option[] = [
     { id: "qr_three_lines", label: t`QR code with three lines` },
     { id: "qr_two_lines", label: t`QR code with two lines` },
@@ -258,6 +324,7 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
                 <span id={`kept-style-${s}`} className="text-small text-ink-2">
                   {styleDescriptions[s]}
                 </span>
+                {s === style && fellBack && variant ? <span className="text-small font-bold text-ink">{t`Drawn like ${drawnStyle} for this printer.`}</span> : null}
               </span>
             </Radio>
           ))}
@@ -279,7 +346,7 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
               <span className={HINT}>{t`The size of the label and its QR code on the roll.`}</span>
             </div>
           </div>
-          <p className={`${HINT} m-0`}>{t`Classic keeps the choices of version 1.9.0-rc.2. Where the hub cannot draw it on a roll or tape, it draws the label as Kept style.`}</p>
+          <p className={`${HINT} m-0`}>{t`Classic keeps the choices of version 1.9.0-rc.2. It is not available on QL 29 rolls and on P-touch tape of 9 mm and narrower; there it is drawn as Kept style.`}</p>
         </div>
       ) : null}
 
@@ -293,13 +360,14 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
             <Radio
               key={d}
               value={d}
+              isDisabled={directionOff(d) !== null}
               aria-label={directionNames[d][0]}
               aria-describedby={`kept-direction-${d}`}
-              className={`press flex min-h-14 min-w-0 cursor-default flex-col justify-center px-3 py-2 text-left transition-colors duration-150 not-last:border-r not-last:border-line-strong data-[selected]:bg-accent-soft data-[selected]:shadow-[inset_0_0_0_2px_var(--color-accent)] ${FOCUS}`}
+              className={`press group flex min-h-14 min-w-0 cursor-default flex-col justify-center px-3 py-2 text-left transition-colors duration-150 not-last:border-r not-last:border-line-strong data-[selected]:bg-accent-soft data-[selected]:shadow-[inset_0_0_0_2px_var(--color-accent)] ${FOCUS}`}
             >
-              <span className="font-bold">{directionNames[d][0]}</span>
+              <span className="font-bold group-data-[disabled]:opacity-60">{directionNames[d][0]}</span>
               <span id={`kept-direction-${d}`} className="text-small text-ink-2">
-                {directionNames[d][1]}
+                {directionOff(d) !== null ? reasonText(directionOff(d)) : directionNames[d][1]}
               </span>
             </Radio>
           ))}
@@ -314,7 +382,9 @@ export function KeptLabelFormat({ draft }: { draft: SettingsDraft }) {
         <LabelPreview preview={preview} layout={direction !== "auto" ? { orientation: direction } : undefined} />
         <p className="m-0 text-small text-ink-2">
           {t`Drawn as`} <strong className="text-ink">{drawnAs}</strong>
+          {size ? <> · {size}</> : null}
         </p>
+        {fellBack && variant ? <p className={`${HINT} m-0`}>{t`${fellBack} is not drawn on this tape: the hub draws it as ${drawnStyle}.`}</p> : null}
         <p className={`${HINT} m-0`}>{t`The hub draws this preview from an invented item; the size comes from the tape or roll.`}</p>
       </section>
 

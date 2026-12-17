@@ -5644,12 +5644,16 @@ export interface components {
             direction_note?: string | null;
             /** Fallback From */
             fallback_from?: string | null;
+            /** Height Mm */
+            height_mm?: number | null;
             /** Id */
             id: string;
             /** Short Code Qr */
             short_code_qr: boolean;
             /** Style */
             style: string;
+            /** Width Mm */
+            width_mm?: number | null;
         };
         /**
          * LabelOrientation
@@ -14914,10 +14918,14 @@ export interface operations {
             /** @description PNG label bitmap */
             200: {
                 headers: {
+                    /** @description A Kept label only: what each direction does on the tape as JSON (``KeptDirectionsRead``: available, with a reason key where not) */
+                    "X-Labelyard-Directions"?: string;
                     /** @description ``spool_basic``: the spool layout asked for fell back to it, the integration returned no spool data for the item */
                     "X-Labelyard-Fallback"?: "spool_basic";
                     /** @description ``withheld``: a stand-in QR (read scope, no web address) */
                     "X-Labelyard-QR"?: "withheld";
+                    /** @description A Kept label only: the variant that is drawn on the tape as JSON (``KeptVariantRead``, with the size of the label in millimetres), or ``null`` where the tape keeps the plain label */
+                    "X-Labelyard-Variant"?: string;
                     [name: string]: unknown;
                 };
                 content: {

@@ -33,7 +33,7 @@ from app.db.session import get_session
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.service import InboxItemNotFoundError, InboxLineError, lines_by_id
 from app.inbox.snapshot import snapshot_to_label
-from app.integrations.kept.answer import variant_answer
+from app.integrations.kept.answer import answer_headers, variant_answer
 from app.integrations.kept.label import needs_web_address, needs_web_address_on_cell, print_form
 from app.integrations.kept.styles import Medium as KeptMedium
 from app.integrations.kept.styles import medium_for_tape
@@ -86,8 +86,6 @@ ReadAuth = Annotated[AuthContext, Depends(require_read)]
 
 QR_WITHHELD_HEADER = "X-Labelyard-QR"
 FALLBACK_HEADER = "X-Labelyard-Fallback"
-VARIANT_HEADER = "X-Labelyard-Variant"
-DIRECTIONS_HEADER = "X-Labelyard-Directions"
 _RETRY_AFTER_S = 1
 _FIRST_CELL = 1
 _DETAIL_KEYS = frozenset({"missing_fields", "length", "max_bytes", "tape_mm", "layout"})
@@ -244,11 +242,7 @@ def _variant_headers(kind: ContentType, label: LabelData, medium: Medium) -> dic
     answer = kept_answer(kind, label, medium)
     if answer is None:
         return {}
-    variant, directions = answer
-    return {
-        VARIANT_HEADER: variant.model_dump_json() if variant is not None else "null",
-        DIRECTIONS_HEADER: directions.model_dump_json(),
-    }
+    return answer_headers(*answer)
 
 
 def _kept_answer_of(

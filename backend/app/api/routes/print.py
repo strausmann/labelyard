@@ -21,16 +21,24 @@ from app.api.tape_guard import require_tape_printer
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out, check_printer_access
 from app.auth.scope_deps import require_print, require_read
 from app.db.session import get_session
+from app.integrations.kept.answer import (
+    DIRECTIONS_HEADER,
+    VARIANT_HEADER,
+    answer_headers,
+    variant_answer,
+)
 from app.integrations.kept.label import needs_web_address
+from app.integrations.kept.styles import QL_ROLL_WIDTHS, medium_for_tape
 from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
-from app.schemas.content_type import ContentType
+from app.schemas.content_type import ContentType, is_kept_label
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX, PrintRequest, RawLabelData
 from app.schemas.print_response import PrintJobResponse
 from app.schemas.render_check import RenderCheckRequest, RenderCheckResponse
+from app.schemas.tape_geometry import GEOMETRY_DPI
 from app.services import render_slots
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_service import AppLookupService
@@ -257,6 +265,21 @@ def _render_refused(status_code: int, code: str, message: str) -> JSONResponse:
                     ),
                     "schema": {"type": "string", "enum": ["spool_basic"]},
                 },
+                VARIANT_HEADER: {
+                    "description": (
+                        "A Kept label only: the variant that is drawn on the tape as JSON "
+                        "(``KeptVariantRead``, with the size of the label in millimetres), or "
+                        "``null`` where the tape keeps the plain label"
+                    ),
+                    "schema": {"type": "string"},
+                },
+                DIRECTIONS_HEADER: {
+                    "description": (
+                        "A Kept label only: what each direction does on the tape as JSON "
+                        "(``KeptDirectionsRead``: available, with a reason key where not)"
+                    ),
+                    "schema": {"type": "string"},
+                },
             },
         },
         404: {"description": "``item`` names an item the integration does not have"},
@@ -329,7 +352,7 @@ async def render_preview(
         body.content_type, label_data, from_lookup=body.item is not None
     )
 
-    def _render() -> bytes:
+    def _render() -> tuple[bytes, tuple[int, int]]:
         # Same code path as a print job (#258): the job renders with the same engine call.
         image = engine.render(
             body.tape_mm,
@@ -340,7 +363,7 @@ async def render_preview(
         )
         buf = io.BytesIO()
         image.save(buf, format="PNG")
-        return buf.getvalue()
+        return buf.getvalue(), image.size
 
     # The draw is CPU-bound (QR generation, font rendering, PNG encoding), so it runs in a thread
     # under a render slot (``render_slots``): a preview of a hostile label can no longer fill the
@@ -349,7 +372,7 @@ async def render_preview(
     # NOTE: We do NOT expose str(exc) directly to the client — CodeQL CWE-209:
     # raw exception strings may contain stack trace fragments or internal paths.
     try:
-        png_bytes: bytes = await render_slots.render_bounded(
+        png_bytes, (width_px, height_px) = await render_slots.render_bounded(
             _render,
             label="tape preview",
             owner=render_slots.owner_of(_auth.api_key_id, _auth.session_id),
@@ -373,6 +396,20 @@ async def render_preview(
     headers = {QR_WITHHELD_HEADER: "withheld"} if withheld else {}
     if fallback is not None:
         headers[FALLBACK_HEADER] = str(drawn_as)
+    if is_kept_label(drawn_as) and label_data.kept is not None:
+        # The variant and the directions the print would use on this tape (the same pure
+        # functions), with the size of the image that was drawn: no rule lives in the client.
+        medium = medium_for_tape(body.tape_mm)
+        variant, directions = variant_answer(label_data.kept, medium)
+        if variant is not None:
+            dpi = 300 if body.tape_mm in QL_ROLL_WIDTHS else GEOMETRY_DPI
+            variant = variant.model_copy(
+                update={
+                    "width_mm": round(width_px / dpi * 25.4, 1),
+                    "height_mm": round(height_px / dpi * 25.4, 1),
+                }
+            )
+        headers.update(answer_headers(variant, directions))
     return Response(content=png_bytes, media_type="image/png", headers=headers or None)
 
 
