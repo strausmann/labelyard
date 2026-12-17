@@ -16,13 +16,14 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Protocol
 
+from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.printer_backends.exceptions import (
     ContentTypeDataMismatchError,
     QrPayloadTooLongError,
     UnsupportedTapeError,
 )
-from app.schemas.content_type import ContentType, has_qr, is_spool_label
+from app.schemas.content_type import ContentType, has_qr, is_kept_label, is_spool_label
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.render_check import (
@@ -40,6 +41,7 @@ from app.services.errors import (
     LookupDeadlineError,
     LookupRefusedError,
 )
+from app.services.kept_label import medium_for_tape
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_gate import BatchDeadline, lookup_gate
 from app.services.lookup_service import LookupFailedError, UnknownAppError
@@ -79,11 +81,19 @@ def validate_layout(request: RenderCheckRequest) -> None:
 
     A cart with spool labels on one of their own DK widths (``SPOOL_QL_DOTS``, #346) is checked
     item by item instead: the spool labels pass, every other label gets an ``unsupported_tape``
-    verdict that says only the spool label prints there.
+    verdict that says only the spool label prints there. A cart with Kept labels that have
+    variants on the tape is checked item by item as well.
     """
     if request.tape_mm in SPOOL_QL_DOTS and any(
         is_spool_label(item.content_type) for item in request.items
     ):
+        return
+    if any(is_kept_label(item.content_type) for item in request.items) and has_kept_variants(
+        medium_for_tape(request.tape_mm)
+    ):
+        # 1.9.0 P5b: the Kept label is drawn by its own renderer on QL 29 and every P-touch width
+        # (where ``TAPE_GEOMETRY`` or ``resolve_layout`` would refuse it); every label is checked
+        # on its own below.
         return
     if request.tape_mm not in TAPE_GEOMETRY:
         raise UnsupportedTapeError(tape_mm=request.tape_mm)
@@ -167,7 +177,7 @@ async def verdict_of(
         )
     except UnsupportedTapeError as exc:
         only_swatch = exc.tape_mm in SPOOL_QL_DOTS and exc.tape_mm not in TAPE_GEOMETRY
-        if not is_spool_label(content_type) and only_swatch:
+        if not is_spool_label(content_type) and not is_kept_label(content_type) and only_swatch:
             # #346: a DK width only the spool label has (until #258).
             return (
                 "unsupported_tape",

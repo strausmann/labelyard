@@ -26,6 +26,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image
 
+from app.integrations.kept.styles import has_kept_variants
 from app.integrations.links import bound_settings, printable_label
 from app.models.job import Job, JobState
 from app.printer_backends.exceptions import (
@@ -41,19 +42,27 @@ from app.printer_backends.exceptions import (
     UnsupportedTapeError,
 )
 from app.printer_backends.snmp_helper import parse_media_kind
-from app.schemas.content_type import ContentType, has_qr, is_spool_label, spool_kind
+from app.schemas.content_type import (
+    ContentType,
+    has_qr,
+    is_kept_label,
+    is_spool_label,
+    spool_kind,
+)
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, LayoutDefault, QlLayoutPreset
 from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData, label_from_raw
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.batch_dispatch import BatchItemMeta
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
+from app.services.kept_label import kept_label_direction, medium_for_tape
+from app.services.kept_label.batch import kept_label_for_batch
 from app.services.layout_engine import LayoutEngine
 from app.services.lookup_gate import BatchDeadline, lookup_gate
 from app.services.print_error_codes import print_error_code
 from app.services.print_queue import DEFERRED_INTERRUPTED, MAX_LABELS_PER_TAPE_JOB
 from app.services.producers.print_queue_producer import publish_job_state_changed
-from app.services.ql_layout import resolve_layout
+from app.services.ql_layout import ACROSS_TAPES_MM, resolve_layout
 from app.services.spool_label.orientation import (
     SPOOL_QL_DOTS,
     spool_label_for_batch,
@@ -207,11 +216,26 @@ class PrintService:
         )
 
     def _resolve_layout_for(
-        self, tape_mm: int, content_type: ContentType, options: PrintOptions
+        self,
+        tape_mm: int,
+        content_type: ContentType,
+        options: PrintOptions,
+        label: LabelData | None = None,
     ) -> tuple[LabelOrientation, QlLayoutPreset | None]:
         """As ``_resolve_layout``; a spool label takes its tape's own direction without a
         preset (#346, #493, ``SPOOL_QL_DOTS``): an orientation it is asked for, sent or stored,
-        is ignored, never refused."""
+        is ignored, never refused.
+
+        A Kept label takes the direction its facts and the tape give (``kept_label_direction``),
+        again without a preset, and never goes through ``resolve_layout``, which refuses
+        ``across`` on P-touch tape and QL 29 (1.9.0 P5b). Without the label data (the layout is
+        resolved before it exists) the direction is provisional, the tape default; resolve again
+        with ``label`` once it is known."""
+        if is_kept_label(content_type):
+            if label is None or label.kept is None:
+                across = tape_mm in ACROSS_TAPES_MM
+                return (LabelOrientation.ACROSS if across else LabelOrientation.ALONG), None
+            return kept_label_direction(tape_mm, label), None
         kind = spool_kind(content_type)
         if kind is not None:
             return spool_label_orientation(tape_mm, kind) or LabelOrientation.ALONG, None
@@ -443,6 +467,13 @@ class PrintService:
             options = options.model_copy(
                 update={"orientation": orientation, "layout_preset": preset}
             )
+        if is_kept_label(content_type):
+            # 1.9.0 P5b: the layout above was provisional (no label data yet); the direction is
+            # the facts' and the tape's, and the job stores it, so a restart re-renders it.
+            orientation, preset = self._resolve_layout_for(tape_mm, content_type, asked, label_data)
+            options = options.model_copy(
+                update={"orientation": orientation, "layout_preset": preset}
+            )
         # asyncio.to_thread: render() is CPU-bound (QR generation + font rendering).
         # Offloading keeps the event loop responsive for concurrent requests.
         # Matches the pattern already used in submit_batch_job._prepare_one.
@@ -642,14 +673,19 @@ class PrintService:
                         "layout_preset": requested_options.layout_preset,
                     }
                 )
-            try:
-                orientation, preset = self._resolve_layout(tape_mm, options)
-            except UnsupportedTapeError:
-                if options.orientation is None:
-                    raise  # no wish of ours: a stored default the tape cannot do fails as before
-                # The deferred path never fails a job over a layout wish the tape cannot do:
-                # the tape default applies (the stored printer default is ignored too).
-                orientation, preset = resolve_layout(tape_mm, None, options.layout_preset, None)
+            if is_kept_label(requested):
+                # 1.9.0 P5b: the facts and the tape decide; a wish or a stored default of the
+                # printer does not apply and cannot refuse (``across`` on P-touch tape, QL 29).
+                orientation, preset = self._resolve_layout_for(tape_mm, requested, options, label)
+            else:
+                try:
+                    orientation, preset = self._resolve_layout(tape_mm, options)
+                except UnsupportedTapeError:
+                    if options.orientation is None:
+                        raise  # no wish of ours: a stored default the tape cannot do fails
+                    # The deferred path never fails a job over a layout wish the tape cannot do:
+                    # the tape default applies (the stored printer default is ignored too).
+                    orientation, preset = resolve_layout(tape_mm, None, options.layout_preset, None)
             options = options.model_copy(
                 update={
                     "orientation": orientation,
@@ -773,6 +809,17 @@ class PrintService:
             needs_qr=has_qr(request.content_type),
         )
 
+    def _first_kept_direction(self, tape_mm: int, request: PrintRequest) -> LabelOrientation:
+        """The batch direction of an all-Kept batch: that of its first item (known before any
+        lookup only when the request carries its facts, else the tape's default). A P-touch
+        batch is ``along``: its images are bands and the backend takes no direction."""
+        if medium_for_tape(tape_mm).kind != "ql":
+            return LabelOrientation.ALONG
+        label = (
+            label_from_raw(request.data, source_app="manual") if request.data is not None else None
+        )
+        return self._resolve_layout_for(tape_mm, request.content_type, request.options, label)[0]
+
     async def submit_batch_job(
         self,
         requests: list[PrintRequest],
@@ -812,8 +859,19 @@ class PrintService:
 
         # 1. Preflight (1x für alle): one fresh status read for the whole run (#389).
         tape_mm, roll = await self._read_roll()
+        # 1.9.0 P5b: a Kept label has its own renderer and prints on QL 29 and the P-touch tapes
+        # (where it has variants); on QL 102 and the other roll widths it is the plain P4 label,
+        # a generic one for the batch flag and the refusal.
+        medium = medium_for_tape(tape_mm)
+
+        def _own_direction(content_type: ContentType) -> bool:
+            """A label that takes its own direction and takes no part in the batch flag."""
+            return is_spool_label(content_type) or (
+                is_kept_label(content_type) and has_kept_variants(medium)
+            )
+
         others = sorted(
-            {str(r.content_type) for r in requests if not is_spool_label(r.content_type)}
+            {str(r.content_type) for r in requests if not _own_direction(r.content_type)}
         )
         if others and tape_mm in SPOOL_QL_DOTS and tape_mm not in TAPE_GEOMETRY:
             # #346: refused before any lookup, naming the layouts that cannot print here.
@@ -824,7 +882,9 @@ class PrintService:
         # #346: a spool label takes no part in choosing the flag; an all-spool-label batch takes
         # the tape's direction of its first label (Swatch has its own per width, #503; a P-touch
         # batch is ``along``); every spool label is turned to the batch's direction below.
-        deciding = [r for r in requests if not is_spool_label(r.content_type)]
+        # 1.9.0 P5b: nor does a Kept label with variants; an all-Kept batch takes the direction of
+        # its first item (a P-touch batch is ``along``: its images are bands).
+        deciding = [r for r in requests if not _own_direction(r.content_type)]
         explicit = sorted({str(r.options.orientation) for r in deciding if r.options.orientation})
         if len(explicit) > 1:
             raise ConflictingOrientationError(tuple(explicit))
@@ -833,9 +893,11 @@ class PrintService:
                 (r.options for r in deciding if r.options.orientation), deciding[0].options
             )
             orientation, _ = self._resolve_layout(tape_mm, named)
+        elif is_kept_label(requests[0].content_type):
+            orientation = self._first_kept_direction(tape_mm, requests[0])
         else:
             first_kind = spool_kind(requests[0].content_type)
-            assert first_kind is not None  # every request is a spool label: ``deciding`` is empty
+            assert first_kind is not None  # every request is a spool or Kept label
             orientation = spool_label_orientation(tape_mm, first_kind) or LabelOrientation.ALONG
         resolved_options = [
             req.options.model_copy(
@@ -886,6 +948,12 @@ class PrintService:
                     preset=opts.layout_preset,
                 )
             )
+            if is_kept_label(drawn_as) and medium.kind == "ql":
+                # The backend turns every image of an ``along`` batch and none of an ``across``
+                # one; a Kept image is turned so it prints in its own direction either way.
+                image = kept_label_for_batch(
+                    image, kept_label_direction(tape_mm, label_data), opts.orientation
+                )
             spool = spool_kind(drawn_as)
             if spool is not None:
                 # The backend turns every image of an along batch and none of an across one; the
