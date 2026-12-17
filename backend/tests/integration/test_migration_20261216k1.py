@@ -69,6 +69,10 @@ def _decision(layout: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _decision_of(layout: dict[str, Any] | None, target: str) -> dict[str, Any]:
+    return {**_decision(layout), "target": target}
+
+
 def _insert_rule(
     db: Path, integration: str, layouts: list[dict[str, Any] | None], position: int = 0
 ) -> str:
@@ -212,6 +216,68 @@ async def test_a_fresh_install_without_any_kept_trace_gets_no_rows_and_defaults_
     for kind in _KINDS:
         assert SETTINGS[kept_label_key(kind, "style")].default == "kept"
         assert SETTINGS[kept_label_key(kind, "orientation")].default == "auto"
+
+
+_RC2_PRESET = {
+    "kind": "kept_style",
+    "style": "classic",
+    "classic": {"content_type": "qr_three_lines"},
+}
+
+
+def _default_row(db: Path) -> list[tuple[object, ...]]:
+    return _rows(
+        db,
+        "SELECT decision, version FROM integration_print_defaults WHERE integration = 'kept'",
+    )
+
+
+async def test_a_configured_install_without_a_kept_default_gets_the_rc2_preset_stored_as_classic(
+    tmp_path: Path,
+) -> None:
+    """rc.2 printed ``qr_three_lines`` for a delivery that matched no rule; the P5b preset names
+    no layout, so the effective rc.2 default is stored (whole-branch review I1)."""
+    db = await _fresh(tmp_path)
+    _store(db, {"integrations.kept.web_url": "https://hub.example.invalid"})
+    await migrate(db, _REV)
+    ((decision, version),) = _default_row(db)
+    assert json.loads(str(decision)) == _decision_of(_RC2_PRESET, target="inbox")
+    assert version == 1
+
+
+async def test_a_default_row_that_only_carries_the_version_gets_the_decision_and_keeps_it(
+    tmp_path: Path,
+) -> None:
+    db = await _fresh(tmp_path)
+    with sqlite3.connect(db) as con:
+        con.execute(
+            "INSERT INTO integration_print_defaults (integration, decision, version, updated_at)"
+            " VALUES ('kept', NULL, 7, ?)",
+            (_NOW,),
+        )
+        con.commit()
+    await migrate(db, _REV)
+    ((decision, version),) = _default_row(db)
+    assert json.loads(str(decision)) == _decision_of(_RC2_PRESET, target="inbox")
+    assert version == 7
+
+
+async def test_a_stored_kept_default_is_not_replaced_by_the_preset(tmp_path: Path) -> None:
+    db = await _fresh(tmp_path)
+    _insert_default(db, "kept", _layout("qr_one_line"))
+    await migrate(db, _REV)
+    assert _default_layout(db) == {
+        "kind": "kept_style",
+        "style": "classic",
+        "classic": {"content_type": "qr_one_line"},
+    }
+
+
+async def test_a_fresh_install_and_other_sources_get_no_default_row(tmp_path: Path) -> None:
+    db = await _fresh(tmp_path)
+    _store(db, {"integrations.grocy.url": "https://g.example.invalid"})
+    await migrate(db, _REV)
+    assert _rows(db, "SELECT integration FROM integration_print_defaults") == []
 
 
 async def test_a_stored_content_type_becomes_style_classic_and_keeps_the_content_type(

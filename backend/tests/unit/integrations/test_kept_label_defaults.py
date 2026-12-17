@@ -201,7 +201,7 @@ def _stored_after_migration(db: Path) -> dict[str, Any]:
     return {str(k): json.loads(str(v)) for k, v in rows}
 
 
-async def _migrated(tmp_path: Path, stored: dict[str, Any]) -> _Store:
+async def _migrated_db(tmp_path: Path, stored: dict[str, Any]) -> Path:
     db = await build_db_1_7_1(tmp_path / "hub.db")
     await migrate(db, "20261213i4")
     with sqlite3.connect(db) as con:
@@ -215,7 +215,11 @@ async def _migrated(tmp_path: Path, stored: dict[str, Any]) -> _Store:
             )
         con.commit()
     await migrate(db, "20261216k1")
-    return _Store(_stored_after_migration(db))
+    return db
+
+
+async def _migrated(tmp_path: Path, stored: dict[str, Any]) -> _Store:
+    return _Store(_stored_after_migration(await _migrated_db(tmp_path, stored)))
 
 
 @pytest.mark.parametrize(
@@ -418,6 +422,57 @@ async def test_a_migrated_thing_prints_the_rc2_label_through_the_production_line
         code="K7D2QX",
         qr=str(label.qr_payload),
         wanted=content_type,
+        preset=QlLayoutPreset(defaults.classic_layout_preset),
+    )
+    assert drawn.tobytes() == want.tobytes()
+
+
+@pytest.mark.parametrize("wanted", ["qr_one_line", "qr_two_lines", "qr_only", "qr_three_lines"])
+async def test_an_unmatched_delivery_of_a_migrated_install_prints_the_rc2_preset_label(
+    tmp_path: Path, wanted: str
+) -> None:
+    """rc.2's preset default was ``qr_three_lines`` whatever the kind's content type said. An
+    install without a stored Kept default must print that after the update (I1 of the
+    whole-branch review): the migration stores it as Classic, because the P5b preset names no
+    layout and would print the kind's type instead."""
+    from app.integrations.kept.label import label_from_payload, print_form
+    from app.schemas.kept_label import KeptLabelPayload
+    from app.schemas.label_data import LabelData
+    from app.schemas.label_layout import QlLayoutPreset
+    from app.services.layout_engine import LayoutEngine
+
+    from tests.unit.integrations.test_kept_label_payload import body
+    from tests.unit.services.kept_label import rc2_reference as rc2
+
+    db = await _migrated_db(tmp_path, {_key("thing", "content_type"): wanted})
+    store = _Store(_stored_after_migration(db))
+    with sqlite3.connect(db) as con:
+        row = con.execute(
+            "SELECT decision FROM integration_print_defaults WHERE integration = 'kept'"
+        ).fetchone()
+    assert row is not None
+    layout = validate_layout(json.loads(row[0])["layout"])  # what the unmatched delivery gets
+    payload = KeptLabelPayload.model_validate(body(kind="thing"))
+    label, lines = label_from_payload(payload, store=store)
+    form, printed = print_form(layout, label, store)
+    defaults = label_defaults_for(store, "thing", lines)
+    content_type = decision_content_type(layout, lines, defaults)
+    assert content_type == "qr_three_lines"
+    drawn = LayoutEngine().render(
+        62,
+        form,
+        LabelData(source_app="kept", **printed.model_dump()),
+        orientation=None,
+        preset=QlLayoutPreset(defaults.classic_layout_preset),
+    )
+    want = rc2.rc2_label(
+        62,
+        "thing",
+        name="Cordless drill",
+        place_path=("Garage", "Shelf 2"),
+        code="K7D2QX",
+        qr=str(label.qr_payload),
+        wanted="qr_three_lines",
         preset=QlLayoutPreset(defaults.classic_layout_preset),
     )
     assert drawn.tobytes() == want.tobytes()

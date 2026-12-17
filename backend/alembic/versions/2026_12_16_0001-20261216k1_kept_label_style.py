@@ -20,8 +20,11 @@ type, preset and direction (the rc.2 defaults ``qr_three_lines``, ``compact`` an
 nothing was stored); an install without any trace is fresh and gets no rows (style ``kept``,
 direction ``auto``). The Kept rules and the Kept default are rewritten from
 ``{"kind": "content_type", "content_type": X}`` to
-``{"kind": "kept_style", "style": "classic", "classic": {"content_type": X}}``. Inbox lines keep
-the layout and the fields they were created with.
+``{"kind": "kept_style", "style": "classic", "classic": {"content_type": X}}``. Where no Kept
+default is stored (no row, or a row that only carries the version) the rc.2 preset is stored as
+that default: rc.2 printed ``qr_three_lines`` for a delivery that matched no rule, whatever the
+kind's content type said, while the P5b preset names no layout and would print the kind's type.
+Inbox lines keep the layout and the fields they were created with.
 
 The migration carries its **own frozen copy** of this mapping and imports nothing from ``app``; a
 test pins it to the table in the spec.
@@ -213,6 +216,42 @@ def _rewrite_decisions(bind: sa.engine.Connection, convert: Any) -> None:
             )
 
 
+def rc2_preset_decision() -> dict[str, Any]:
+    """The rc.2 preset default of the Kept source, as the stored Classic decision."""
+    return {
+        "target": "inbox",
+        "printer": None,
+        "sheet_type": None,
+        "layout": classic_layout({"kind": "content_type", "content_type": _DEFAULT_CONTENT_TYPE}),
+        "cut": "printer_default",
+        "copies": 1,
+    }
+
+
+def _store_the_rc2_preset(bind: sa.engine.Connection) -> None:
+    """Where no Kept default decision is stored, store the rc.2 preset (see the docstring)."""
+    row = bind.execute(
+        sa.text("SELECT decision FROM integration_print_defaults WHERE integration = 'kept'")
+    ).first()
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
+    if row is None:
+        statement = sa.text(
+            "INSERT INTO integration_print_defaults (integration, decision, version, updated_at)"
+            " VALUES ('kept', :decision, 1, :now)"
+        )
+    elif row[0] is None:
+        statement = sa.text(
+            "UPDATE integration_print_defaults SET decision = :decision, updated_at = :now"
+            " WHERE integration = 'kept'"
+        )
+    else:
+        return
+    bind.execute(
+        statement.bindparams(sa.bindparam("decision", type_=sa.JSON())),
+        {"decision": rc2_preset_decision(), "now": now},
+    )
+
+
 def upgrade() -> None:
     """Upgrade data: a configured install moves to Classic, nothing it prints changes."""
     bind = op.get_bind()
@@ -220,6 +259,7 @@ def upgrade() -> None:
         return
     _write(bind, classic_rows(_stored_settings(bind)))
     _rewrite_decisions(bind, classic_layout)
+    _store_the_rc2_preset(bind)
 
 
 def downgrade() -> None:
