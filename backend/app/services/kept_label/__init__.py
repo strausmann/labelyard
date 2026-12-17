@@ -32,7 +32,7 @@ from app.printer_backends.exceptions import ContentTypeDataMismatchError, Unsupp
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation
-from app.services.kept_label import ql
+from app.services.kept_label import name_first, ql
 from app.services.kept_label.plain import plain_request
 from app.services.kept_label.tape import TAPE_VARIANTS, render_tape
 from app.services.ql_layout import ACROSS_TAPES_MM
@@ -45,6 +45,9 @@ _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "kept_compact": ql.render_compact,
     "kept_large": ql.render_large,
     "kept_ql29": ql.render_ql29,
+    "headline": name_first.render_headline,
+    "headline_stacked": name_first.render_headline_stacked,
+    "name_first_ql29": name_first.render_name_first_ql29,
 }
 
 
@@ -97,6 +100,13 @@ def render_kept_label(facts: KeptFacts, qr_payload: str | None, medium: Medium) 
     if medium.kind == "pt" and variant.id in TAPE_VARIANTS:
         return RenderedKept(
             render_tape(facts, qr_payload or "", variant, medium.width_mm or 0), variant
+        )
+    if medium.kind == "pt" and variant.id in name_first.TAPE_VARIANTS:
+        return RenderedKept(
+            name_first.render_name_first_tape(
+                facts, qr_payload or "", variant.id, medium.width_mm or 0
+            ),
+            variant,
         )
     drawer = _QL_DRAWERS.get(variant.id) if medium.kind == "ql" else None
     if drawer is None:

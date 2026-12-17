@@ -109,7 +109,7 @@ There is **no size choice**: the size follows the medium (M4, M9). The mockup's 
 | Style | Side by side | Stacked |
 |---|---|---|
 | Kept style | QR left; code bold, name, path to its right | QR on top; code bold, name, path below, left aligned |
-| Name first / Headline | name large across the top (Headline: the whole width), QR and the small lines below it in a row | name large on top, QR below it, code and path last |
+| Name first / Headline | Headline on QL 62: name 7 mm across the top (the whole width), below it the QR code with the code (bold) over the path to its right. Name first on QL 29 and tape (the mockup's drawing): the name on top (up to two lines, one on 12 mm tape), the **path left and the code right** on the bottom row, the QR code at the right end | name large on top, QR below it, code and path last |
 | Kind bar | black bar on top with the kind symbol and the code in white, QR left of name and path below it | black bar on top, QR below it, name and path last |
 | Tower | (not offered: the Tower is stacked by nature) | QR on top, name, path and code centred below |
 
@@ -152,6 +152,7 @@ All three kinds: **code**, **name**, **line 3**. Line 3 is the place path for a 
 
 - **Path form (M5):** the steps of Kept's `path` **without the first element** (the location), joined with ` › `, unchanged `place_path_of` (`UG › Büro`; for a thing outside any place the "Unplaced" step goes as today). `thing_lines` no longer prints `In <last step>`; the P4 mockup p4-06 for a thing is superseded by this page.
 - **Kept style:** the full path, bounded to `PATH_MAX` steps and `LINE_MAX` characters as today, cut at the **front** with `…` by pixel width when it does not fit one line (the last steps matter most). Name: up to two lines, then `…`.
+- **Name first on QL 29 and tape (the mockup wins over an earlier two-line reading of the table):** the bottom row carries the path (cut at the front, or brand and model of a container) and the code; the path is left off only when the item has none or the row has no room, so `name_first_ql29` is the name over one row, not name and code only.
 - **Other styles (proposal B4, for the maintainer):** the same full path in the same form on one line, cut at the front; **Tower on QL 29** and every variant the matrix gives only one text line to the path show **the last two steps**; variants without room for a third line (`kept_small`, and the Kept style on 9 mm tape, which has code and name) drop the path and keep code and name; the text-only 9 mm label draws the path next to the code, as the mockup does.
 - **Bounds (the sheet cell label is capped at 4 KiB as compact JSON, `CELL_LABEL_MAX_BYTES`):** each path step is cut to `LINE_MAX` (60) characters and the joined path to `TEXT_MAX` (200) characters with `…`, in `KeptFacts` itself, so a hostile payload is cut, never refused, and the worst case (12 steps, a 60-character multi-byte name, a long brand and model) fits the cap.
 - Container line 3 (`brand model`) keeps P4's cleaning (leading "Box " and trailing size dropped).
