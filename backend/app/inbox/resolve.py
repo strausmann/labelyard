@@ -12,7 +12,7 @@ upstream value is clipped and never answered with a 500.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -143,6 +143,7 @@ async def resolve_line(
     cache: LinePreviewCache | None = None,
     refuse_without_address: bool = True,
     tape_mm: int | None = None,
+    read_tape: Callable[[], Awaitable[int | None]] | None = None,
 ) -> ResolvedLine:
     """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
 
@@ -156,7 +157,8 @@ async def resolve_line(
 
     ``tape_mm``: the tape of the printer the line prints on, when the caller knows it; the variant
     of a ``kept_style`` line on that tape decides whether it needs the address. ``None``: any tape
-    (a variant of that style on any tape needing it is enough).
+    (a variant of that style on any tape needing it is enough). ``read_tape`` reads it lazily: it
+    is awaited only when the line has no address to print (a configured hub never asks the printer).
     """
     resolved = await _resolve_line(
         line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
@@ -170,6 +172,12 @@ async def resolve_line(
             return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
         # A text layout draws no code and prints without the address; a Kept style layout asks
         # the variant on the printer's tape (any tape when the caller knows none).
+        if (
+            tape_mm is None
+            and read_tape is not None
+            and (line.layout or {}).get("kind") == "kept_style"
+        ):
+            tape_mm = await read_tape()
         if refuse_without_address and _line_needs_address(line, label, tape_mm):
             raise WebAddressRequiredError("web address required")
     return resolved

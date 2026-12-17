@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -156,7 +157,7 @@ async def resolve_all(
     freshness: str,
     *,
     refuse_without_address: bool = True,
-    tape_mm: int | None = None,
+    read_tape: Callable[[], Awaitable[int | None]] | None = None,
 ) -> list[ResolvedLine]:
     """Each line's data, looked up under one deadline; the first failure (in line order) wins."""
     deadline = BatchDeadline()
@@ -168,7 +169,7 @@ async def resolve_all(
                 lookup=lookup_service,
                 deadline=deadline,
                 refuse_without_address=refuse_without_address,
-                tape_mm=tape_mm,
+                read_tape=read_tape,
             )
             for line in lines
         ),
@@ -336,14 +337,16 @@ async def print_inbox(
         if wanted:
             charge_lookup_fan_out(auth, wanted)
         # A Kept style line needs the address only where the variant on this printer's tape draws
-        # it (ADR 0090); the tape is read only when such a line is there.
-        tape_mm = (
-            await target.service.loaded_tape_mm()
-            if any((line.layout or {}).get("kind") == "kept_style" for line in lines)
-            else None
-        )
+        # it (ADR 0090); the tape is read once, and only for a line that has no address to print.
+        tape: list[int | None] = []
+
+        async def read_tape() -> int | None:
+            if not tape:
+                tape.append(await target.service.loaded_tape_mm())
+            return tape[0]
+
         built = _build(
-            await resolve_all(lines, freshness, tape_mm=tape_mm),
+            await resolve_all(lines, freshness, read_tape=read_tape),
             body.orientation,
             body.layout_preset,
         )

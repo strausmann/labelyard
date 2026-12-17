@@ -586,3 +586,33 @@ async def test_a_kept_style_line_without_a_known_tape_asks_any_tape() -> None:
             lookup=FakeLookup(),
             deadline=BatchDeadline(30),
         )
+
+
+async def test_the_tape_is_read_only_for_a_line_that_has_no_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a web address the printer is never asked; without one a 9 mm tape prints."""
+    reads: list[int] = []
+
+    async def read_tape() -> int | None:
+        reads.append(1)
+        return 9
+
+    async def call() -> Any:
+        return await resolve_line(
+            _kept_style_line(),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
+            read_tape=read_tape,
+        )
+
+    assert (await call()).label is not None  # no address, 9 mm: prints
+    assert reads == [1]
+    monkeypatch.setattr(
+        "app.inbox.resolve.stored_code_link", lambda *_a: "https://kept.example.invalid/l/K7D2QX"
+    )
+    reads.clear()
+    resolved = await call()
+    assert resolved.label is not None and resolved.label.qr_payload is not None
+    assert reads == []  # an address is set: no preflight
