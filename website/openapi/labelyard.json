@@ -4402,6 +4402,16 @@
       "InboxCheckResult": {
         "description": "The verdict for one line; texts are fixed and the detail never carries label data.",
         "properties": {
+          "directions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptDirectionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error_code": {
             "anyOf": [
               {
@@ -4444,6 +4454,16 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptVariantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5978,6 +5998,20 @@
       },
       "IntegrationRulesRead": {
         "properties": {
+          "classic_content_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classic Content Types",
+            "type": "array"
+          },
+          "classic_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classic Presets",
+            "type": "array"
+          },
           "copies_from_source": {
             "default": false,
             "title": "Copies From Source",
@@ -5986,12 +6020,24 @@
           "default": {
             "$ref": "#/components/schemas/Decision"
           },
+          "directions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Directions",
+            "type": "array"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
           },
           "integration": {
             "title": "Integration",
+            "type": "string"
+          },
+          "layout_kind": {
+            "default": "content_type",
+            "title": "Layout Kind",
             "type": "string"
           },
           "layouts": {
@@ -6024,6 +6070,13 @@
               "$ref": "#/components/schemas/SampleRead"
             },
             "title": "Samples",
+            "type": "array"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Styles",
             "type": "array"
           },
           "version": {
@@ -6293,6 +6346,52 @@
         "title": "JobRead",
         "type": "object"
       },
+      "KeptDirectionRead": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "KeptDirectionRead",
+        "type": "object"
+      },
+      "KeptDirectionsRead": {
+        "description": "What each direction does on the medium, for the direction control (spec 5.5).",
+        "properties": {
+          "across": {
+            "$ref": "#/components/schemas/KeptDirectionRead"
+          },
+          "along": {
+            "$ref": "#/components/schemas/KeptDirectionRead"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "across",
+          "along"
+        ],
+        "title": "KeptDirectionsRead",
+        "type": "object"
+      },
       "KeptFacts": {
         "additionalProperties": false,
         "description": "What a Kept label is drawn from: the item's own facts, not text lines.\n\nThe renderer picks the variant for the medium and lays these out. Every text is cut to a\nbound, never refused. ``style`` and ``orientation`` are the defaults when the facts were\nbuilt; a ``kept_style`` layout of a line or a rule replaces them when the label prints.",
@@ -6421,6 +6520,70 @@
         ],
         "title": "KeptStyle",
         "type": "string"
+      },
+      "KeptVariantRead": {
+        "description": "The Kept variant that draws a line on the medium (1.9.0 P5b, spec 9.3).",
+        "properties": {
+          "arrangement": {
+            "enum": [
+              "side_by_side",
+              "stacked"
+            ],
+            "title": "Arrangement",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "across",
+              "along"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "direction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Note"
+          },
+          "fallback_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback From"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "short_code_qr": {
+            "title": "Short Code Qr",
+            "type": "boolean"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "style",
+          "direction",
+          "arrangement",
+          "short_code_qr"
+        ],
+        "title": "KeptVariantRead",
+        "type": "object"
       },
       "LabelOrientation": {
         "description": "How the label content runs on endless tape.",

@@ -20,6 +20,7 @@ from app.schemas.grocy_label import (
     grocy_name_field,
     is_grocycode,
 )
+from app.schemas.kept_style import KeptStyle
 from app.schemas.print_request import RawLabelData
 from app.settings_store.registry import (
     GROCY_LABEL_CONTENT_TYPES,
@@ -29,16 +30,6 @@ from app.settings_store.registry import (
 if TYPE_CHECKING:
     from app.inbox.rules import ResolvedDecision
     from app.integrations.links import SettingsLike
-
-KEPT_RULE_CONTENT_TYPES: tuple[str, ...] = (
-    "qr_three_lines",
-    "qr_only",
-    "qr_one_line",
-    "qr_two_lines",
-)
-"""The generic content types a Kept rule may still name until the rule editor offers styles
-instead (P5b Task 13 removes this constant). A literal, so the settings' ``classic_*`` choices
-and this list may part ways; ``preset_default`` takes the first, the three-line label."""
 
 PropertyType = Literal["enum", "text", "number", "bool"]
 
@@ -105,10 +96,17 @@ class RuleSource:
     display_name: str
     properties: tuple[PropertyDef, ...]
     content_types: tuple[str, ...]
+    """The generic content types the source's rules may name (a source of layout kind
+    ``content_type``); none for a source whose layout is a style."""
     extract_properties: Callable[[Any], dict[str, Any]]
     presets: tuple[Any, ...] = ()
     copies_from_source: bool = False
     """The sender chooses the copies (Kept's print dialog); a decision's ``copies`` is ignored."""
+    layout_kind: str = "content_type"
+    """The kind of layout the source offers: ``content_type`` (one of ``content_types``) or, for
+    Kept, ``kept_style`` (one of ``styles`` and a direction; 1.9.0 P5b, spec 9.4)."""
+    styles: tuple[str, ...] = ()
+    """The styles of a ``kept_style`` source, in the order the select lists them."""
     preview: PreviewHook | None = None
     """The label a sample would print under the winning decision on the tape of the printer it
     prints on (``None``: not known); ``None`` for a source without."""
@@ -214,16 +212,15 @@ def _kept_preview(
     from pydantic import ValidationError
 
     from app.integrations.kept.label import (
-        KeptDefaults,
         apply_kept_layout,
         decision_content_type,
+        kept_defaults_of,
         label_defaults_for,
         label_from_payload,
         needs_web_address,
     )
     from app.schemas.content_type import ContentType
     from app.schemas.kept_label import KeptLabelPayload
-    from app.schemas.kept_style import KeptStyle
 
     try:
         payload = (
@@ -234,15 +231,12 @@ def _kept_preview(
     except (ValidationError, ValueError):
         return PreviewResult(None, None, None, None)
     label, lines = label_from_payload(payload, store=store)
+    layout = decision.layout if decision else None
     content_type = decision_content_type(
-        decision.layout if decision else None,
-        lines,
-        label_defaults_for(store, payload.kind, lines),
+        layout, lines, label_defaults_for(store, payload.kind, lines), label.kept
     )
     facts = (
-        apply_kept_layout(
-            label.kept, decision.layout if decision else None, KeptDefaults(KeptStyle.KEPT, None)
-        )
+        apply_kept_layout(label.kept, layout, kept_defaults_of(store, payload.kind))
         if label.kept is not None
         else None
     )
@@ -282,8 +276,9 @@ RULE_SOURCES: dict[str, RuleSource] = {
             PropertyDef("copies", "number", "Copies"),
             PropertyDef("params", "text", "Params", can_be_blank=True, max_text=MAX_JOINED_TEXT),
         ),
-        # ``preset_default`` takes the first type, so the three-line label leads the list.
-        content_types=KEPT_RULE_CONTENT_TYPES,
+        content_types=(),
+        layout_kind="kept_style",
+        styles=tuple(style.value for style in KeptStyle),
         extract_properties=_kept_properties,
         copies_from_source=True,
         preview=_kept_preview,

@@ -47,15 +47,11 @@ from app.integrations.kept.codes import (
     printed_code,
 )
 from app.integrations.kept.label import (
-    build_kept_facts,
-    build_kept_label,
-    generic_kept_lines,
-    kept_defaults_of,
+    build_item_label,
     label_defaults_for,
 )
 from app.integrations.kept.lines import PATH_MAX, Kind, join_path
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
-from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import LabelData, LabelDefaults
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
@@ -345,34 +341,15 @@ class KeptPlugin(StoreBoundPlugin):
         steps = _path_names(page.get("path"), own_id=item.id, drop_unplaced=True)
         brand = _text(_obj(page.get("brand")).get("name")) if kind != "place" else None
         model = _text(page.get("model")) if kind != "place" else None
-        defaults = kept_defaults_of(self._store, kind)
-        lines = generic_kept_lines(
+        raw, lines = build_item_label(
             kind,
-            defaults.style,
             name=item.title,
             brand=brand,
             model=model,
             place_path=steps,
             code=item.code,
-        )
-        # An item whose short ID is still pending has no code to print: no facts, the lines only.
-        facts = (
-            build_kept_facts(
-                kind,
-                name=item.title,
-                brand=brand,
-                model=model,
-                place_path=steps,
-                code=item.code,
-                style=defaults.style,
-                orientation=defaults.orientation,
-                classic=defaults.classic if defaults.style is KeptStyle.CLASSIC else None,
-            )
-            if item.code
-            else None
-        )
-        raw = build_kept_label(
-            kind, lines, qr_payload=_link(item.base, item.kind, item.id, item.code), kept=facts
+            qr_payload=_link(item.base, item.kind, item.id, item.code),
+            store=self._store,
         )
         # item_name and label_defaults are dump-excluded: set them explicitly, they are not in
         # the raw dump.

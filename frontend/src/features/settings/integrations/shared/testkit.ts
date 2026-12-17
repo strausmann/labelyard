@@ -25,6 +25,7 @@ export const keptSource = (over: Partial<Schemas["IntegrationRulesRead"]> = {}):
   display_name: "Kept",
   properties: KEPT_PROPERTIES,
   layouts: ["qr_one_line", "qr_two_lines", "qr_three_lines"],
+  layout_kind: "content_type",
   copies_from_source: true,
   version: 1,
   preset: true,

@@ -21,10 +21,9 @@ from app.inbox.claims import ClaimedLine
 from app.inbox.layouts import generic_content_type_of
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
-from app.integrations.kept.label import KeptDefaults, apply_kept_layout, needs_web_address
+from app.integrations.kept.label import apply_kept_layout, kept_defaults_of, needs_web_address
 from app.integrations.links import WEB_ADDRESS_ONLY_APPS, bound_settings, stored_code_link
 from app.schemas.content_type import ContentType, has_qr
-from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import LabelData
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
@@ -209,7 +208,8 @@ def _line_needs_address(line: ClaimedLine, label: LabelData, tape_mm: int | None
     its content type's own (``has_qr``)."""
     layout = line.layout or {}
     if layout.get("kind") == "kept_style" and label.kept is not None:
-        applied = apply_kept_layout(label.kept, layout, KeptDefaults(KeptStyle.KEPT, None))
+        defaults = kept_defaults_of(bound_settings(), label.kept.kind)
+        applied = apply_kept_layout(label.kept, layout, defaults)
         return needs_web_address(ContentType.KEPT_LABEL, applied, tape_mm)
     return has_qr(generic_content_type_of(layout))
 

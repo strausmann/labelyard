@@ -56,6 +56,8 @@ from app.inbox.resolve import ResolvedLine, read_once, resolve_line
 from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxLineError
 from app.inbox.snapshot import to_snapshot
+from app.integrations.kept.label import print_form
+from app.integrations.links import bound_settings
 from app.schemas.content_type import ContentType
 from app.schemas.inbox import (
     MAX_PRINT_LABELS,
@@ -64,7 +66,7 @@ from app.schemas.inbox import (
     InboxPrintResponse,
 )
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
-from app.schemas.print_request import PrintOptions, PrintRequest
+from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData
 from app.services.batch_dispatch import BatchItemMeta, dispatch_batch
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
 from app.services.errors import (
@@ -189,14 +191,18 @@ class _Built:
     meta: list[BatchItemMeta]
 
 
-def _line_content_type(line: ClaimedLine) -> ContentType:
-    """The content type of a label line's layout; a row without a usable one is a 422.
+def _line_form(line: ClaimedLine, label: RawLabelData) -> tuple[ContentType, RawLabelData]:
+    """The content type and the label a label line prints: its layout wins over the facts.
 
-    No writer produces such a row (``validate_layout`` runs on every write), but a damaged one
-    must answer a clean error, with the claim released, instead of a ``KeyError`` 500.
+    A Kept style line prints the Kept label (the facts with the line's style and direction), a
+    line without facts its generic label, a stored ``content_type`` line as stored. A row
+    without a usable layout is a 422 (no writer produces one: ``validate_layout`` runs on every
+    write), with the claim released, instead of a ``KeyError`` 500.
     """
+    if not line.layout:
+        raise InboxLineError
     try:
-        return ContentType((line.layout or {})["content_type"])
+        return print_form(line.layout, label, bound_settings())
     except (KeyError, ValueError):
         raise InboxLineError from None
 
@@ -212,10 +218,11 @@ def _build(
     for entry in resolved:
         line = entry.line
         assert entry.label is not None  # image lines were refused before
+        content_type, data = _line_form(line, to_snapshot(entry.label))
         items.append(
             PrintRequest(
-                content_type=_line_content_type(line),
-                data=to_snapshot(entry.label),
+                content_type=content_type,
+                data=data,
                 options=PrintOptions(
                     copies=line.copies, orientation=orientation, layout_preset=layout_preset
                 ),

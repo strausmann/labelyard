@@ -85,11 +85,16 @@ def _words(
 
 
 def _layout_offered(source: RuleSource, layout: dict[str, Any] | None) -> bool:
-    """Whether the source offers ``layout``: one of its content types, or (Kept) a style."""
+    """Whether the source offers ``layout``: its kind, and one of its content types or styles.
+
+    A Kept decision may name no layout (it prints in the kind's style), so ``None`` is offered
+    to a source of styles."""
     if layout is None:
+        return source.layout_kind == "kept_style"
+    if layout.get("kind") != source.layout_kind:
         return False
-    if layout.get("kind") == "kept_style":
-        return source.key == "kept"
+    if source.layout_kind == "kept_style":
+        return layout.get("style") in source.styles
     return layout.get("content_type") in source.content_types
 
 

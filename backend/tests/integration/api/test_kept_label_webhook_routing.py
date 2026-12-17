@@ -395,7 +395,7 @@ async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> No
     (line,) = await items()
     assert (line.source_app, line.origin, line.origin_detail) == ("kept", "webhook", "kept")
     assert line.item_ref == "K7D2QX"
-    assert line.layout is not None and line.layout["content_type"] == "qr_three_lines"
+    assert line.layout == {"kind": "kept_style", "style": "kept"}  # the kind's own style
     assert snapshot_of(line).get("qr_payload") is None  # a parked line never holds a code
     assert await jobs() == []
 
@@ -663,16 +663,18 @@ async def test_nested_contents_route_per_kind(_tape_backend) -> None:
     assert [r.json()["outcome"] for r in sent] == ["printed", "printed", "printed", "parked"]
 
 
-async def test_the_kept_source_lists_all_four_content_types_with_three_lines_first() -> None:
+async def test_the_kept_source_lists_the_six_styles_and_no_content_type() -> None:
     from app.inbox.sources import RULE_SOURCES
 
     source = RULE_SOURCES["kept"]
-    assert source.content_types[0] == "qr_three_lines"
-    assert sorted(source.content_types) == [
-        "qr_one_line",
-        "qr_only",
-        "qr_three_lines",
-        "qr_two_lines",
+    assert source.content_types == ()
+    assert list(source.styles) == [
+        "kept",
+        "name_first",
+        "headline",
+        "kind_bar",
+        "tower",
+        "classic",
     ]
 
 
@@ -1821,7 +1823,7 @@ async def test_the_print_rules_view_exposes_copies_from_source(_tape_backend) ->
     by_key = {i["integration"]: i for i in resp.json()["integrations"]}
     assert by_key["kept"]["copies_from_source"] is True
     assert by_key["grocy"]["copies_from_source"] is False
-    assert by_key["kept"]["layouts"][0] == "qr_three_lines"
+    assert by_key["kept"]["layouts"] == [] and by_key["kept"]["layout_kind"] == "kept_style"
     assert [p["name"] for p in by_key["kept"]["properties"]] == [
         "kind",
         "type",

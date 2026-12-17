@@ -4717,6 +4717,7 @@ export interface components {
          * @description The verdict for one line; texts are fixed and the detail never carries label data.
          */
         InboxCheckResult: {
+            directions?: components["schemas"]["KeptDirectionsRead"] | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Detail */
@@ -4732,6 +4733,7 @@ export interface components {
             item_id: string;
             /** Ok */
             ok: boolean;
+            variant?: components["schemas"]["KeptVariantRead"] | null;
         };
         /** InboxClearRequest */
         InboxClearRequest: {
@@ -5411,16 +5413,27 @@ export interface components {
         };
         /** IntegrationRulesRead */
         IntegrationRulesRead: {
+            /** Classic Content Types */
+            classic_content_types?: string[];
+            /** Classic Presets */
+            classic_presets?: string[];
             /**
              * Copies From Source
              * @default false
              */
             copies_from_source: boolean;
             default: components["schemas"]["Decision"];
+            /** Directions */
+            directions?: string[];
             /** Display Name */
             display_name: string;
             /** Integration */
             integration: string;
+            /**
+             * Layout Kind
+             * @default content_type
+             */
+            layout_kind: string;
             /** Layouts */
             layouts: string[];
             /** Preset */
@@ -5431,6 +5444,8 @@ export interface components {
             rules: components["schemas"]["RuleRead"][];
             /** Samples */
             samples?: components["schemas"]["SampleRead"][];
+            /** Styles */
+            styles?: string[];
             /** Version */
             version: number;
         };
@@ -5530,6 +5545,26 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** KeptDirectionRead */
+        KeptDirectionRead: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * KeptDirectionsRead
+         * @description What each direction does on the medium, for the direction control (spec 5.5).
+         */
+        KeptDirectionsRead: {
+            across: components["schemas"]["KeptDirectionRead"];
+            along: components["schemas"]["KeptDirectionRead"];
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+        };
         /**
          * KeptFacts
          * @description What a Kept label is drawn from: the item's own facts, not text lines.
@@ -5590,6 +5625,32 @@ export interface components {
          * @enum {string}
          */
         KeptStyle: "kept" | "name_first" | "headline" | "kind_bar" | "tower" | "classic";
+        /**
+         * KeptVariantRead
+         * @description The Kept variant that draws a line on the medium (1.9.0 P5b, spec 9.3).
+         */
+        KeptVariantRead: {
+            /**
+             * Arrangement
+             * @enum {string}
+             */
+            arrangement: "side_by_side" | "stacked";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "across" | "along";
+            /** Direction Note */
+            direction_note?: string | null;
+            /** Fallback From */
+            fallback_from?: string | null;
+            /** Id */
+            id: string;
+            /** Short Code Qr */
+            short_code_qr: boolean;
+            /** Style */
+            style: string;
+        };
         /**
          * LabelOrientation
          * @description How the label content runs on endless tape.

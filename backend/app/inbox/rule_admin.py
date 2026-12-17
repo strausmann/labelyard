@@ -143,6 +143,15 @@ def _sheet_types_of(decisions: Sequence[dict[str, Any] | Decision]) -> set[str]:
     return keys
 
 
+def _offers(source: RuleSource, layout: dict[str, Any]) -> bool:
+    """Whether ``source`` offers ``layout``: its kind, and one of its content types or styles."""
+    if layout.get("kind") != source.layout_kind:
+        return False
+    if source.layout_kind == "kept_style":
+        return layout.get("style") in source.styles
+    return layout.get("content_type") in source.content_types
+
+
 async def _check_decision(
     session: AsyncSession,
     source: RuleSource,
@@ -163,11 +172,7 @@ async def _check_decision(
     if layout is None:
         if inherits_from is None:
             raise _refuse(RuleValidationError("The default needs a layout."), f"{field}.layout")
-    elif layout.get("kind") == "kept_style":
-        # A Kept style is offered by the Kept source only (the editor lists them from Task 13).
-        if source.key != "kept":
-            raise _refuse(LayoutNotOfferedError(), f"{field}.layout")
-    elif layout["content_type"] not in source.content_types:
+    elif not _offers(source, layout):
         raise _refuse(LayoutNotOfferedError(), f"{field}.layout")
     printer: Printer | None = None
     if decision.printer is not None:

@@ -110,15 +110,13 @@ def test_missing_property_never_matches() -> None:
     assert choose(_rule(Condition(property="params", op="contains", value="x")), place) is None
 
 
-def test_kept_source_offers_four_content_types_and_no_presets() -> None:
-    assert _KEPT.content_types[0] == "qr_three_lines"  # P3's preset default takes the first
-    assert set(_KEPT.content_types) == {"qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"}
-    assert len(_KEPT.content_types) == 4
+def test_kept_source_offers_styles_not_content_types_and_no_presets() -> None:
+    """P5b: the Kept rules name a style and a direction, the generic types are gone."""
+    assert _KEPT.content_types == ()
+    assert _KEPT.layout_kind == "kept_style"
+    assert _KEPT.styles == ("kept", "name_first", "headline", "kind_bar", "tower", "classic")
     assert _KEPT.presets == ()
-    assert preset_default(_KEPT).layout == {
-        "kind": "content_type",
-        "content_type": "qr_three_lines",
-    }
+    assert preset_default(_KEPT).layout is None  # the kind's own style and direction
     assert [p.name for p in _KEPT.properties] == [
         "kind",
         "type",
@@ -202,7 +200,7 @@ def test_expected_units_round_trip() -> None:
     assert decoded.units() == ["park", "print:0:0", "print:0:1", "print:0:2", "print:1:0"]
 
 
-def test_the_preview_follows_the_kinds_stored_default_without_a_decision_layout() -> None:
+def test_the_preview_follows_the_kinds_own_style_without_a_decision_layout() -> None:
     assert _KEPT.preview is not None
     store = _Store(
         **{
@@ -212,7 +210,8 @@ def test_the_preview_follows_the_kinds_stored_default_without_a_decision_layout(
     )
     decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)
     result = _KEPT.preview(_delivery("thing"), decision, store)
-    assert result.content_type == "qr_two_lines"  # the executor prints the same
+    # A delivery has facts: the kind's own style draws the Kept label (P5b), as the executor does.
+    assert result.content_type == "kept_label"
 
 
 def test_a_parked_decision_is_never_blocked_by_a_missing_web_address() -> None:

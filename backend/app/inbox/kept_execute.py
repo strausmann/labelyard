@@ -60,9 +60,12 @@ from app.inbox.sources import RULE_SOURCES, declared_properties
 from app.integrations.kept import once
 from app.integrations.kept.label import (
     decision_content_type,
+    kept_defaults_of,
     label_defaults_for,
     label_from_payload,
     needs_web_address,
+    park_layout,
+    print_form,
 )
 from app.integrations.registry import IntegrationRegistry
 from app.repositories.write_lock import write_transaction
@@ -245,11 +248,22 @@ def binding_of(raw: bytes, payload: KeptLabelPayload) -> str:
     return once.delivery_binding(location_id or "", payload.kind, target_id)
 
 
-def _content_type_of(
-    decision: ResolvedDecision, lines: tuple[str, str, str], defaults: LabelDefaults
-) -> ContentType:
-    """The decision's layout (else the kind's default), fitted to the lines the item has."""
-    return ContentType(decision_content_type(decision.layout, lines, defaults))
+def _form_of(
+    request: Request,
+    decision: ResolvedDecision,
+    label: RawLabelData,
+    lines: tuple[str, str, str],
+    defaults: LabelDefaults,
+) -> tuple[ContentType, RawLabelData]:
+    """What the decision prints: its content type and the label with the decision's layout (else
+    the kind's style and direction) applied to the facts (``print_form``, the one rule of every
+    print path). A stored ``content_type`` layout prints as stored; an item without facts prints
+    its generic label from its lines."""
+    content_type, printed = print_form(decision.layout, label, request.app.state.settings_store)
+    if content_type is not ContentType.KEPT_LABEL:
+        # The generic label is fitted to the lines the item has, as P5a did.
+        content_type = ContentType(decision_content_type(decision.layout, lines, defaults, None))
+    return content_type, printed
 
 
 async def _default_printer_id(session: AsyncSession) -> str:
@@ -316,14 +330,14 @@ async def _prepared(
         for p in prepared:
             if not isinstance(p.target, TapeTarget):
                 continue
-            content_type = _content_type_of(p.decision, lines, defaults)
+            content_type, printed = _form_of(request, p.decision, label, lines, defaults)
             if content_type is ContentType.KEPT_LABEL:
                 # The variant that prints depends on the tape: read it now, before anything is
                 # reserved. A tape that cannot be read skips the check and the deferred job
                 # decides at the tape it then finds (ADR 0090).
                 tape_mm = await p.target.service.loaded_tape_mm()
                 needed = tape_mm is not None and needs_web_address(
-                    content_type, label.kept, tape_mm
+                    content_type, printed.kept, tape_mm
                 )
             else:
                 needed = has_qr(content_type)
@@ -370,13 +384,26 @@ async def _park_unit(
     revision = 0
     async with write_transaction(session):
         for p in parks:
-            content_type = _content_type_of(p.decision, lines, defaults)
+            content_type, _ = _form_of(request, p.decision, label, lines, defaults)
+            kept_layout = (
+                park_layout(
+                    p.decision.layout,
+                    label.kept,
+                    kept_defaults_of(state.settings_store, payload.kind),
+                )
+                if content_type is ContentType.KEPT_LABEL
+                else None
+            )
+            stored_layout = kept_layout or {
+                "kind": "content_type",
+                "content_type": content_type.value,
+            }
             result = await add_label_line(
                 session,
                 NewLabelLine(
                     source_app=SOURCE_APP,
                     item_ref=payload.short_code,
-                    layout={"kind": "content_type", "content_type": content_type.value},
+                    layout=stored_layout,
                     snapshot=snapshot,
                     copies=copies,
                     refreshable=refreshable,
@@ -425,13 +452,18 @@ async def _print_accept(
         )
         return sheet_job
     assert isinstance(target, TapeTarget)
-    # The generic path P5b bridges until the Kept renderer takes over (Task 13): the direction
-    # (``auto`` is none) and the Classic preset print the rc.2 label.
-    options = PrintOptions.model_validate(
-        {
-            "orientation": None if defaults.orientation == "auto" else defaults.orientation,
-            "layout_preset": defaults.classic_layout_preset,
-        }
+    # A Kept label takes its direction from the facts and the tape (``kept_label_direction``);
+    # the generic path of a stored ``content_type`` layout prints as rc.2 did: the kind's
+    # direction (``auto`` is none) and its Classic preset.
+    options = (
+        PrintOptions()
+        if content_type is ContentType.KEPT_LABEL
+        else PrintOptions.model_validate(
+            {
+                "orientation": None if defaults.orientation == "auto" else defaults.orientation,
+                "layout_preset": defaults.classic_layout_preset,
+            }
+        )
     )
     job: UUID = await target.service.accept_deferred_job(
         label,
@@ -650,9 +682,10 @@ async def _run_units(
             # a claimed unit is released by the ``try`` below or stays for a reason.
             p: PreparedDecision | None = None
             content_type: ContentType | None = None
+            printed: RawLabelData | None = None
             if name != "park":
                 p = prints[int(name.split(":")[1])]
-                content_type = _content_type_of(p.decision, lines, defaults)
+                content_type, printed = _form_of(request, p.decision, label, lines, defaults)
             claim = await once.claim_unit(session, d0=d0, unit=name)
             if isinstance(claim, once.AlreadyFinal):
                 run.results[name] = (claim.item_ids, claim.job_ids)
@@ -679,12 +712,12 @@ async def _run_units(
                 run.results[name] = (ids, [])
                 run.parked_event = (ids, reason, revision)
                 continue
-            assert p is not None and content_type is not None
+            assert p is not None and content_type is not None and printed is not None
             try:
                 job_id = await _print_accept(
                     request,
                     p,
-                    label=label,
+                    label=printed,
                     content_type=content_type,
                     payload=payload,
                     defaults=defaults,

@@ -19,7 +19,7 @@ from app.schemas.content_type import ContentType
 
 
 def test_content_type_kind_is_registered_and_accepted() -> None:
-    assert set(LAYOUT_KINDS) == {"content_type"}
+    assert set(LAYOUT_KINDS) == {"content_type", "kept_style"}
     assert LAYOUT_KINDS["content_type"].content_type is ContentType
     out = validate_layout({"kind": "content_type", "content_type": "qr_two_lines"})
     assert out == {"kind": "content_type", "content_type": "qr_two_lines"}

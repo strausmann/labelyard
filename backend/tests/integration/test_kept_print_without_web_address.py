@@ -28,7 +28,6 @@ from tests.helpers.kept_rig import (
     kept_rig,
 )
 from tests.integration.api.test_kept_label_webhook_routing import (
-    INBOX,
     WEB_SETTING,
     body,
     calls,
@@ -49,18 +48,13 @@ pytestmark = pytest.mark.asyncio
 __all__ = ["_page_polls_at_once", "_tape_backend", "frozen_cap"]
 
 
-@pytest.fixture(autouse=True)
-def _decisions_print_the_kept_label(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every decision of these tests prints the Kept label. The rule layouts still carry the rc.2
-    content types at this commit (the switch to ``kept_style`` layouts is Tasks 12 and 13), so
-    the executor's choice of content type is the one seam these tests set."""
-    monkeypatch.setattr(
-        "app.inbox.kept_execute._content_type_of", lambda *_a: ContentType.KEPT_LABEL
-    )
+NO_LAYOUT = {"target": "inbox"}
+"""A default without a layout: a decision that names none prints in the kind's own style."""
 
 
 def _print_kept(printer: str = "tape-1", **over: Any) -> dict[str, Any]:
-    return print_now(printer, **over)
+    """A print-now decision that names no layout: the kind's own style prints the Kept label."""
+    return print_now(printer, **{"layout": None, **over})
 
 
 # --- loaded_tape_mm ------------------------------------------------------------------------------
@@ -125,7 +119,7 @@ async def test_loaded_tape_mm_returns_none_for_a_die_cut_roll() -> None:
 async def test_9_mm_tape_prints_without_a_web_address(_tape_backend: MockPrinterBackend) -> None:
     _tape_backend._loaded_tape_mm = 9
     async with kept_rig(_tape_backend) as rig:  # no web address
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-9mm")
         assert resp.status_code == 202, resp.text
         assert len(await jobs()) == 1
@@ -142,7 +136,7 @@ async def test_the_webhook_accepts_on_9_mm_without_an_address(
 ) -> None:
     _tape_backend._loaded_tape_mm = 9
     async with kept_rig(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body("container", code="B7D2QX"), t=now_t(), delivery="d-box")
     assert resp.status_code == 202, resp.text
     assert (await calls())[-1].outcome != "rejected"
@@ -153,7 +147,7 @@ async def test_12_mm_tape_without_a_web_address_answers_422_web_address_required
 ) -> None:
     _tape_backend._loaded_tape_mm = 12
     async with kept_rig(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-12mm")
     assert resp.status_code == 422, resp.text
     assert code_of(resp) == "web_address_required"
@@ -164,7 +158,7 @@ async def test_the_webhook_answers_422_before_it_reserves_when_the_loaded_tape_n
 ) -> None:
     _tape_backend._loaded_tape_mm = 24
     async with kept_rig(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-24mm")
         assert resp.status_code == 422, resp.text
         assert code_of(resp) == "web_address_required"
@@ -179,7 +173,7 @@ async def test_the_webhook_with_a_web_address_prints_on_12_mm(
 ) -> None:
     _tape_backend._loaded_tape_mm = 12
     async with rig_with_web(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-web")
     assert resp.status_code == 202, resp.text
     assert WEB_SETTING  # the address is set: nothing to refuse
@@ -207,7 +201,7 @@ async def test_the_webhook_then_accepts_and_the_deferred_job_decides(
     monkeypatch.setattr(PrintService, "loaded_tape_mm", unreadable)
     _tape_backend._loaded_tape_mm = 9
     async with kept_rig(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-unreadable")
         assert resp.status_code == 202, resp.text
         await until(lambda: _printed(_tape_backend))
@@ -226,7 +220,7 @@ async def test_a_tape_change_after_accepting_fails_the_deferred_job_with_web_add
     monkeypatch.setattr(PrintService, "loaded_tape_mm", nine_then_change)
     _tape_backend._loaded_tape_mm = 9
     async with kept_rig(_tape_backend) as rig:
-        await set_rules(INBOX, [([], outcome(_print_kept()))])
+        await set_rules(NO_LAYOUT, [([], outcome(_print_kept()))])
         resp = await rig.send(body(), t=now_t(), delivery="d-change")
         assert resp.status_code == 202, resp.text
         row = await _failed_with(rig, resp.json()["job_ids"][0])

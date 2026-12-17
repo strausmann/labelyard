@@ -37,7 +37,13 @@ from app.integrations.links import SettingsLike, stored_code_link
 from app.schemas.content_type import ContentType, has_qr
 from app.schemas.kept_label import KeptLabelPayload
 from app.schemas.kept_style import KeptStyle
-from app.schemas.label_data import ClassicLayout, KeptFacts, LabelDefaults, LabelSource
+from app.schemas.label_data import (
+    ClassicLayout,
+    KeptFacts,
+    LabelData,
+    LabelDefaults,
+    LabelSource,
+)
 from app.schemas.label_layout import LabelOrientation
 from app.schemas.print_request import QR_PAYLOAD_MAX, RawLabelData
 from app.settings_store.registry import KEPT_LABEL_MEDIUM, SETTINGS, kept_label_key
@@ -338,18 +344,127 @@ def needs_web_address_on_cell(
     return kept is not None and allow_qr
 
 
-def decision_content_type(
-    layout: dict[str, Any] | None, lines: tuple[str, str, str], defaults: LabelDefaults
+def _generic_type(
+    layout: Mapping[str, Any] | None, lines: tuple[str, str, str], fallback: str
 ) -> str:
-    """The content type a decision prints with: its layout, else the kind's Classic type, fitted.
+    """The generic ``qr_*`` content type that draws ``lines``: the layout's own (a stored
+    ``content_type`` layout, or Classic's), else ``fallback``, fitted to the lines the item has."""
+    return fit_content_type(classic_content_type_of(layout) or fallback, lines)
 
-    One rule for the executor and the rule tester's preview, so they cannot show different types.
-    A stored ``content_type`` layout wins (P5a); a ``kept_style`` layout of style Classic prints
-    through its ``classic.content_type``, as rc.2 did. Until the Kept renderer takes the generic
-    path over (P5b Task 13), every other case uses the kind's Classic content type.
+
+def decision_content_type(
+    layout: Mapping[str, Any] | None,
+    lines: tuple[str, str, str],
+    defaults: LabelDefaults,
+    kept: KeptFacts | None = None,
+) -> str:
+    """The content type a decision prints with, one rule for the executor and the rule tester.
+
+    A stored ``content_type`` layout prints as stored (fitted to the lines), whatever the facts
+    are. Otherwise (a ``kept_style`` layout, or none: the kind's own style) a Kept item with
+    facts prints the ``kept_label``; an item **without** facts (a thing whose short ID is still
+    pending, a legacy line) prints its generic label from its lines, never a refusal.
     """
-    wanted = classic_content_type_of(layout)
-    return fit_content_type(wanted or defaults.classic_content_type, lines)
+    if kept is None or (layout and layout.get("kind") == "content_type"):
+        return _generic_type(layout, lines, defaults.classic_content_type)
+    return ContentType.KEPT_LABEL.value
+
+
+def _lines_of(label: RawLabelData | LabelData) -> tuple[str, str, str]:
+    """The three lines a label holds, as :meth:`LineMap.apply` collapsed them (empty ones last)."""
+    third = label.secondary[0] if label.secondary else ""
+    return label.primary_id or "", label.title or "", third
+
+
+def print_form[L: (RawLabelData, LabelData)](
+    layout: Mapping[str, Any] | None, label: L, store: SettingsLike | None
+) -> tuple[ContentType, L]:
+    """The content type and the label a line or decision with ``layout`` prints: the one place
+    the layout wins over the facts on the cart, the sheet, the check and the preview.
+
+    A ``content_type`` layout prints as stored, facts untouched. Any other case (a ``kept_style``
+    layout, or none) with facts gives the ``kept_label`` and the facts with the layout (or the
+    kind's defaults) applied; without facts it gives the generic label from the lines. A layout of
+    an unknown kind or content type raises ``ValueError`` / ``KeyError``: no writer stores one,
+    the caller answers a clean refusal.
+    """
+    kind = layout.get("kind") if layout else None
+    if kind == "content_type" and layout is not None:
+        return ContentType(layout["content_type"]), label
+    if layout and kind != "kept_style":
+        raise ValueError("an unknown layout kind")
+    kept = label.kept
+    if kept is None:
+        return ContentType(_generic_type(layout, _lines_of(label), "qr_three_lines")), label
+    applied = apply_kept_layout(kept, layout, kept_defaults_of(store, kept.kind))
+    return ContentType.KEPT_LABEL, label.model_copy(update={"kept": applied})
+
+
+def park_layout(
+    layout: Mapping[str, Any] | None, kept: KeptFacts | None, defaults: KeptDefaults
+) -> dict[str, Any] | None:
+    """The layout a parked line stores for a decision: ``kept_style`` with the style and the
+    direction that print (the layout's, else the kind's), so the line prints as decided whatever
+    the settings say later. A stored ``content_type`` layout is kept as it is; an item without
+    facts has none to store (``None``: the caller stores its generic content type)."""
+    if layout is not None and layout.get("kind") == "content_type":
+        return dict(layout)
+    if kept is None:
+        return None
+    applied = apply_kept_layout(kept, layout, defaults)
+    stored: dict[str, Any] = {"kind": "kept_style", "style": applied.style.value}
+    if applied.orientation is not None:
+        stored["orientation"] = applied.orientation.value
+    if applied.classic is not None:
+        classic: dict[str, Any] = {"content_type": applied.classic.content_type}
+        if applied.classic.layout_preset is not None:
+            classic["layout_preset"] = applied.classic.layout_preset
+        stored["classic"] = classic
+    return stored
+
+
+def build_item_label(
+    kind: Kind,
+    *,
+    name: str,
+    brand: str | None,
+    model: str | None,
+    place_path: Sequence[str],
+    code: str | None,
+    qr_payload: str | None,
+    store: SettingsLike | None,
+) -> tuple[RawLabelData, tuple[str, str, str]]:
+    """The label of one item and its lines: **the** builder of the lookup, the webhook and the
+    rule tester, so one item draws one label wherever it enters.
+
+    An item whose short ID is still pending (``code`` is none) has no facts: the lines only.
+    """
+    defaults = kept_defaults_of(store, kind)
+    lines = generic_kept_lines(
+        kind,
+        defaults.style,
+        name=name,
+        brand=brand,
+        model=model,
+        place_path=place_path,
+        code=code,
+    )
+    facts = (
+        build_kept_facts(
+            kind,
+            name=name,
+            brand=brand,
+            model=model,
+            place_path=place_path,
+            code=code,
+            style=defaults.style,
+            orientation=defaults.orientation,
+            classic=defaults.classic if defaults.style is KeptStyle.CLASSIC else None,
+        )
+        if code
+        else None
+    )
+    return build_kept_label(kind, lines, qr_payload=qr_payload, kept=facts), lines
 
 
 def label_from_payload(
@@ -360,30 +475,16 @@ def label_from_payload(
     The QR payload is the item's ``/l/<code>`` under the web address (``None`` without one);
     the payload's ``label_url`` is never read (spec 8.3).
     """
-    steps = place_path_of(payload.path, payload.kind)
-    defaults = kept_defaults_of(store, payload.kind)
-    lines = generic_kept_lines(
-        payload.kind,
-        defaults.style,
-        name=payload.name,
-        brand=payload.details.brand,
-        model=payload.details.model,
-        place_path=steps,
-        code=payload.short_code,
-    )
-    facts = build_kept_facts(
+    return build_item_label(
         payload.kind,
         name=payload.name,
         brand=payload.details.brand,
         model=payload.details.model,
-        place_path=steps,
+        place_path=place_path_of(payload.path, payload.kind),
         code=payload.short_code,
-        style=defaults.style,
-        orientation=defaults.orientation,
-        classic=defaults.classic if defaults.style is KeptStyle.CLASSIC else None,
+        qr_payload=stored_code_link("kept", payload.short_code, store),
+        store=store,
     )
-    qr = stored_code_link("kept", payload.short_code, store)
-    return build_kept_label(payload.kind, lines, qr_payload=qr, kept=facts), lines
 
 
 def properties_of(payload: KeptLabelPayload) -> dict[str, Any]:

@@ -80,7 +80,7 @@ from app.schemas.inbox import (
     item_read,
     summary_read,
 )
-from app.schemas.label_data import LabelData, stored_display
+from app.schemas.label_data import LabelData, LabelDefaults, stored_display
 from app.schemas.print_request import RawLabelData
 from app.services.errors import (
     AmbiguousLookupError,
@@ -424,6 +424,22 @@ def _snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelDa
         raise _error(422, "invalid_request", "The looked-up item cannot be stored.") from None
 
 
+def _default_layout(defaults: LabelDefaults, found: LabelData | None) -> dict[str, Any]:
+    """The layout of a line the caller sent none for: a Kept item with facts takes its kind's
+    style and direction (``kept_style``, 1.9.0 P5b); any other item the kind's generic type."""
+    if found is None or found.kept is None:
+        return {"kind": "content_type", "content_type": defaults.classic_content_type}
+    layout: dict[str, Any] = {"kind": "kept_style", "style": defaults.style}
+    if defaults.orientation != "auto":
+        layout["orientation"] = defaults.orientation
+    if defaults.style == "classic":
+        layout["classic"] = {
+            "content_type": defaults.classic_content_type,
+            "layout_preset": defaults.classic_layout_preset,
+        }
+    return layout
+
+
 def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], int]:
     """The layout and copies of a line: what the caller sent, else the integration's defaults.
 
@@ -441,9 +457,7 @@ def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], i
                 "The item needs a layout: the integration has no default for it.",
                 {"item_index": p.index},
             )
-        layout = validate_layout(
-            {"kind": "content_type", "content_type": defaults.classic_content_type}
-        )
+        layout = validate_layout(_default_layout(defaults, found))
     copies = p.item.copies
     if copies is None:
         copies = defaults.copies if defaults is not None else 1

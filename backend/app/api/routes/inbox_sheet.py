@@ -57,7 +57,7 @@ from app.inbox.claims import (
     claimed_view,
     finish_print,
 )
-from app.inbox.layouts import InboxApiError
+from app.inbox.layouts import KEPT_STYLE_KIND, InboxApiError
 from app.inbox.resolve import FALLBACK_ERRORS, LinePreviewCache, ResolvedLine, resolve_line
 from app.inbox.safe_log import log_failure
 from app.inbox.service import InboxItemNotFoundError, lines_by_id
@@ -153,6 +153,8 @@ def _has_content_type(line: ClaimedLine) -> bool:
     layout = line.layout
     if layout is None:
         return False
+    if layout.get("kind") == KEPT_STYLE_KIND:
+        return True  # a Kept style draws the Kept label, or the generic one without facts
     value = layout.get("content_type")
     return isinstance(value, str) and value in _CONTENT_TYPE_VALUES
 

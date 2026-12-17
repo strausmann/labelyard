@@ -119,6 +119,17 @@ class IntegrationRulesRead(BaseModel):
     display_name: str
     properties: list[PropertyRead]
     layouts: list[str]
+    """The generic content types the integration offers; none for Kept (it offers styles)."""
+    layout_kind: str = "content_type"
+    """The kind of layout the integration's decisions carry: ``content_type`` or ``kept_style``."""
+    styles: list[str] = Field(default_factory=list)
+    """The styles of a ``kept_style`` integration, in the order the select lists them."""
+    directions: list[str] = Field(default_factory=list)
+    """The print directions of a ``kept_style`` integration (``auto``, ``across``, ``along``)."""
+    classic_content_types: list[str] = Field(default_factory=list)
+    """The content types Classic may draw with (the Classic style of a ``kept_style`` source)."""
+    classic_presets: list[str] = Field(default_factory=list)
+    """The layout presets Classic may draw with."""
     copies_from_source: bool = False
     """The sender chooses the copies (Kept): a decision's own ``copies`` is not used."""
     samples: list[SampleRead] = Field(default_factory=list)

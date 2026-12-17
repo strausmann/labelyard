@@ -273,7 +273,6 @@ async def test_a_migrated_rule_still_prints_the_rc2_label_at_this_commit(tmp_pat
     from uuid import uuid4
 
     from app.inbox.claims import ClaimedLine
-    from app.inbox.kept_execute import _content_type_of
     from app.inbox.resolve import ResolvedLine, _line_needs_address
     from app.inbox.rule_tester import _layout_offered, _words
     from app.inbox.rules import Decision, PrintOutcome, ResolvedDecision
@@ -328,8 +327,8 @@ async def test_a_migrated_rule_still_prints_the_rc2_label_at_this_commit(tmp_pat
     lines = ("Cable box", "Acme CB-14", "Kept K7D-2QX")
     defaults = label_defaults_for(None, "container", lines)
     resolved = ResolvedDecision("print_now", "tape-1", None, migrated, "printer_default", 1)
-    kept_type = _content_type_of(resolved, lines, defaults)
-    assert kept_type is ContentType.QR_TWO_LINES  # the executor and the preview agree
+    kept_type = ContentType(decision_content_type(migrated, lines, defaults))
+    assert kept_type is ContentType.QR_TWO_LINES  # an item without facts: its generic label
     assert decision_content_type(migrated, lines, defaults) == "qr_two_lines"
 
     # The rule tester offers it and words it; the sheet plan and the address check read it.
