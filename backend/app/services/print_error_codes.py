@@ -28,6 +28,7 @@ from app.printer_backends.exceptions import (
     TapeLabelTooLongError,
     TapeMismatchError,
     UnsupportedTapeError,
+    only_labels_phrase,
 )
 from app.services.errors import (
     LOOKUP_TIMEOUT_CODE,
@@ -120,7 +121,7 @@ def describe_print_error(exc: Exception) -> KnownPrintError:
     log_detail: str | None = None
     if isinstance(exc, SpoolLabelOnlyTapeError):
         message = (
-            f"Only the spool label prints on {exc.tape_mm} mm tape. Remove the other labels "
+            f"{only_labels_phrase(exc.tape_mm)} on {exc.tape_mm} mm tape. Remove the other labels "
             "from the cart or load 62 mm tape."
         )
         detail = {

@@ -1264,6 +1264,19 @@ class PrintQueue:
             orientation=LabelOrientation(orientation) if orientation else None,
             preset=QlLayoutPreset(preset) if preset else None,
         )
+        if content_type is ContentType.KEPT_LABEL:
+            # 1.9.0 P5b: the facts and the final direction are in the payload; a Kept image is
+            # turned for the batch's direction exactly as the first try did. A single job stores
+            # its own direction, so for it the turn is none.
+            from app.services.kept_label import kept_label_direction, medium_for_tape
+            from app.services.kept_label.batch import kept_label_for_batch
+
+            if medium_for_tape(tape_mm).kind == "ql":
+                image = kept_label_for_batch(
+                    image,
+                    kept_label_direction(tape_mm, label_data),
+                    LabelOrientation(orientation) if orientation else None,
+                )
         kind = spool_kind(content_type)
         if kind is not None:
             # #346: rendered in its tape's own direction; turned for the batch's direction

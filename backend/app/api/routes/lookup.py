@@ -144,6 +144,9 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
     if data.swatch is not None:
         # #346: the swatch label's data; the client sends it back as ``data.swatch``.
         extra["swatch"] = data.swatch.model_dump(mode="json")
+    # ``kept`` is deliberately NOT answered: Kept prints through the server-side lookup (the print
+    # request names ``item``/``lookup``, the server builds the facts), so a client never sends
+    # facts back and a client-chosen value never reaches the label. Pinned by a test.
     if data.label_defaults is not None:
         # The print format the integration wants for this item (Kept): one rule on the server.
         extra["label_defaults"] = data.label_defaults.model_dump(mode="json")
@@ -239,6 +242,10 @@ async def lookup(
     if url is None and app in WEB_ADDRESS_ONLY_APPS:
         # Task 20 explains it before the operator presses Print; the print itself answers 422.
         result.extra["label_blocked"] = "web_address_required"
+        # Only the variants that draw the address are blocked: the bare code on 9 and 6 mm tape
+        # and the text-only 3.5 mm print without one (ADR 0090). The dialog asks the variant of
+        # the chosen printer's tape.
+        result.extra["label_blocked_for"] = "address"
     defaults = result.extra.get("label_defaults")
     if isinstance(defaults, dict):
         # The QR row of the sources shows the address a print carries: the public one.

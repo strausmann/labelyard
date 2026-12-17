@@ -19,12 +19,14 @@ const ITEM = {
     label_blocked: "web_address_required",
     label_defaults: {
       sources: [],
-      content_type: "qr_three_lines",
-      layout_preset: "compact",
+      style: "classic",
+      classic_content_type: "qr_three_lines",
+      classic_layout_preset: "compact",
       orientation: "across",
       copies: 1,
       medium: "A4 sheet",
       kind: "container",
+      has_facts: true,
     },
   },
 };

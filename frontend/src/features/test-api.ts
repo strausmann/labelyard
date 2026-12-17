@@ -504,6 +504,8 @@ export const inboxLine = (id: string, over: Partial<InboxItemFixture> = {}): Inb
   version: 1,
   refreshable: true,
   snapshot_complete: true,
+  // A Kept line of the tests carries its facts unless the test says otherwise.
+  has_kept_facts: over.source_app === "kept",
   snapshot_at: "2026-12-13T10:00:00Z",
   created_at: "2026-12-13T10:00:00Z",
   expires_at: "2027-01-12T10:00:00Z",

@@ -5,11 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0088 — The QR address of a Kept delivery is computed by the server
 
-- **Status:** Accepted
+- **Status:** Superseded by 0090
 - **Date:** 2026-12-16
 - **Deciders:** maintainer
 - **Decision labels:** D79
 - **Applies to:** `backend/app/inbox/kept_execute.py`, `backend/app/integrations/kept/label.py`, `backend/app/integrations/links.py`
+- **Superseded by:** 0090
 - **Related:** 0033, 0081
 
 ## Decision

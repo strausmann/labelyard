@@ -73,11 +73,12 @@ export interface LabelLayout {
  * default for the loaded width, or from `preferred` when the item brings its own (a Kept label's agreed format); a
  * person's pick holds until the printer or the tape width changes.
  */
-export function useLabelLayout(printer: Printer | null | undefined, widthMm: number, preferred?: LayoutChoice): LabelLayout {
+export function useLabelLayout(printer: Printer | null | undefined, widthMm: number, preferred?: Partial<LayoutChoice>): LabelLayout {
   const active = hasLayoutChoice(printer, widthMm);
   const scope = `${printer?.id ?? ""}:${widthMm}`;
   const [picked, setPicked] = useState<{ scope: string; value: Partial<LayoutChoice> }>({ scope, value: {} });
-  const stored = preferred ?? layoutDefaultFor(printer?.layout_defaults, widthMm);
+  // A part the item does not name (Kept `auto`) is the printer's stored default or the tape default, not a forced value.
+  const stored: LayoutChoice = { ...layoutDefaultFor(printer?.layout_defaults, widthMm), ...preferred };
   const mine = picked.scope === scope ? picked.value : {};
   const choice: LayoutChoice = { ...stored, ...mine };
   return {

@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -60,8 +61,12 @@ from app.inbox.sources import RULE_SOURCES, declared_properties
 from app.integrations.kept import once
 from app.integrations.kept.label import (
     decision_content_type,
+    kept_defaults_of,
     label_defaults_for,
     label_from_payload,
+    needs_web_address,
+    park_layout,
+    print_form,
 )
 from app.integrations.registry import IntegrationRegistry
 from app.repositories.write_lock import write_transaction
@@ -184,6 +189,48 @@ last of 30 deliveries sent at once (measured)."""
 
 ADMISSION_RETRY_AFTER_S = 2
 
+EARLY_TAPE_READ_S = 0.8
+"""The longest the address check waits for a printer's loaded tape. The read is an early hint: a
+tape that cannot be read leaves the decision to the deferred job (ADR 0090), so it must not keep
+the admission place for the seconds an SNMP query takes against a printer that does not answer
+(a place held that long turns the next deliveries into 429s). A read that ran out of time counts
+as unknown."""
+
+EARLY_TAPE_MEMORY_S = 15.0
+"""How long a printer whose read ran out of time is not asked again. Without it every delivery
+would spend ``EARLY_TAPE_READ_S`` on the same silent printer."""
+
+
+def _silent_printers(request: Request) -> dict[object, float]:
+    """The printers whose early tape read timed out, with when they are asked again."""
+    state = request.app.state
+    memory: dict[object, float] | None = getattr(state, "kept_silent_printers", None)
+    if memory is None:
+        memory = state.kept_silent_printers = {}
+    return memory
+
+
+async def early_tape_mm(request: Request, service: Any, seen: dict[int, int | None]) -> int | None:
+    """The tape loaded in ``service``'s printer for the address check, or ``None`` when unknown.
+
+    At most one read per printer and delivery (``seen``), bounded by ``EARLY_TAPE_READ_S``, and
+    a printer that was silent a moment ago is not asked at all (``EARLY_TAPE_MEMORY_S``)."""
+    if id(service) in seen:
+        return seen[id(service)]
+    memory = _silent_printers(request)
+    printer = getattr(service, "_printer_id", None) or id(service)
+    now = time.monotonic()
+    tape_mm: int | None = None
+    if memory.get(printer, 0.0) <= now:
+        memory.pop(printer, None)
+        try:
+            async with asyncio.timeout(EARLY_TAPE_READ_S):
+                tape_mm = await service.loaded_tape_mm()
+        except TimeoutError:
+            memory[printer] = time.monotonic() + EARLY_TAPE_MEMORY_S
+    seen[id(service)] = tape_mm
+    return tape_mm
+
 
 @asynccontextmanager
 async def admission(request: Request) -> AsyncIterator[None]:
@@ -244,11 +291,22 @@ def binding_of(raw: bytes, payload: KeptLabelPayload) -> str:
     return once.delivery_binding(location_id or "", payload.kind, target_id)
 
 
-def _content_type_of(
-    decision: ResolvedDecision, lines: tuple[str, str, str], defaults: LabelDefaults
-) -> ContentType:
-    """The decision's layout (else the kind's default), fitted to the lines the item has."""
-    return ContentType(decision_content_type(decision.layout, lines, defaults))
+def _form_of(
+    request: Request,
+    decision: ResolvedDecision,
+    label: RawLabelData,
+    lines: tuple[str, str, str],
+    defaults: LabelDefaults,
+) -> tuple[ContentType, RawLabelData]:
+    """What the decision prints: its content type and the label with the decision's layout (else
+    the kind's style and direction) applied to the facts (``print_form``, the one rule of every
+    print path). A stored ``content_type`` layout prints as stored; an item without facts prints
+    its generic label from its lines."""
+    content_type, printed = print_form(decision.layout, label, request.app.state.settings_store)
+    if content_type is not ContentType.KEPT_LABEL:
+        # The generic label is fitted to the lines the item has, as P5a did.
+        content_type = ContentType(decision_content_type(decision.layout, lines, defaults, None))
+    return content_type, printed
 
 
 async def _default_printer_id(session: AsyncSession) -> str:
@@ -310,12 +368,24 @@ async def _prepared(
     await session.commit()  # no read transaction stays open behind the writes
 
     async def check_web_address() -> None:
+        if label.qr_payload is not None:
+            return
+        seen: dict[int, int | None] = {}
         for p in prepared:
-            if (
-                isinstance(p.target, TapeTarget)
-                and label.qr_payload is None
-                and has_qr(_content_type_of(p.decision, lines, defaults))
-            ):
+            if not isinstance(p.target, TapeTarget):
+                continue
+            content_type, printed = _form_of(request, p.decision, label, lines, defaults)
+            if content_type is ContentType.KEPT_LABEL:
+                # The variant that prints depends on the tape: read it now, before anything is
+                # reserved. A tape that cannot be read in time skips the check and the deferred
+                # job decides at the tape it then finds (ADR 0090).
+                tape_mm = await early_tape_mm(request, p.target.service, seen)
+                needed = tape_mm is not None and needs_web_address(
+                    content_type, printed.kept, tape_mm
+                )
+            else:
+                needed = has_qr(content_type)
+            if needed:
                 raise WebAddressRequiredError("web address required")
 
     from app.api.routes.lookup import answered  # imported late: the routes import this module
@@ -358,13 +428,26 @@ async def _park_unit(
     revision = 0
     async with write_transaction(session):
         for p in parks:
-            content_type = _content_type_of(p.decision, lines, defaults)
+            content_type, _ = _form_of(request, p.decision, label, lines, defaults)
+            kept_layout = (
+                park_layout(
+                    p.decision.layout,
+                    label.kept,
+                    kept_defaults_of(state.settings_store, payload.kind),
+                )
+                if content_type is ContentType.KEPT_LABEL
+                else None
+            )
+            stored_layout = kept_layout or {
+                "kind": "content_type",
+                "content_type": content_type.value,
+            }
             result = await add_label_line(
                 session,
                 NewLabelLine(
                     source_app=SOURCE_APP,
                     item_ref=payload.short_code,
-                    layout={"kind": "content_type", "content_type": content_type.value},
+                    layout=stored_layout,
                     snapshot=snapshot,
                     copies=copies,
                     refreshable=refreshable,
@@ -413,8 +496,18 @@ async def _print_accept(
         )
         return sheet_job
     assert isinstance(target, TapeTarget)
-    options = PrintOptions.model_validate(
-        {"orientation": defaults.orientation, "layout_preset": defaults.layout_preset}
+    # A Kept label takes its direction from the facts and the tape (``kept_label_direction``);
+    # the generic path of a stored ``content_type`` layout prints as rc.2 did: the kind's
+    # direction (``auto`` is none) and its Classic preset.
+    options = (
+        PrintOptions()
+        if content_type is ContentType.KEPT_LABEL
+        else PrintOptions.model_validate(
+            {
+                "orientation": None if defaults.orientation == "auto" else defaults.orientation,
+                "layout_preset": defaults.classic_layout_preset,
+            }
+        )
     )
     job: UUID = await target.service.accept_deferred_job(
         label,
@@ -503,7 +596,7 @@ async def _drive(
     )
     on_rule(rule_id)
     label, lines = label_from_payload(payload, store=settings)
-    defaults = label_defaults_for(settings, payload.kind, lines)
+    defaults = label_defaults_for(settings, payload.kind, lines, has_facts=label.kept is not None)
     parks = [d for d in decisions if d.target == "inbox"]
     prints = [d for d in decisions if d.target == "print_now"]
     copies = copies_for_line(payload)
@@ -633,9 +726,10 @@ async def _run_units(
             # a claimed unit is released by the ``try`` below or stays for a reason.
             p: PreparedDecision | None = None
             content_type: ContentType | None = None
+            printed: RawLabelData | None = None
             if name != "park":
                 p = prints[int(name.split(":")[1])]
-                content_type = _content_type_of(p.decision, lines, defaults)
+                content_type, printed = _form_of(request, p.decision, label, lines, defaults)
             claim = await once.claim_unit(session, d0=d0, unit=name)
             if isinstance(claim, once.AlreadyFinal):
                 run.results[name] = (claim.item_ids, claim.job_ids)
@@ -662,12 +756,12 @@ async def _run_units(
                 run.results[name] = (ids, [])
                 run.parked_event = (ids, reason, revision)
                 continue
-            assert p is not None and content_type is not None
+            assert p is not None and content_type is not None and printed is not None
             try:
                 job_id = await _print_accept(
                     request,
                     p,
-                    label=label,
+                    label=printed,
                     content_type=content_type,
                     payload=payload,
                     defaults=defaults,

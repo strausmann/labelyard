@@ -32,6 +32,7 @@ from app.sheets.cell_render import (
     map_content_type,
 )
 from app.sheets.errors import CellLabelTooLargeError
+from app.sheets.geometry import Geometry
 from app.sheets.text import sanitise_text
 
 CELL_LABEL_MAX_BYTES: Final = 4096
@@ -151,32 +152,43 @@ def summary_of(label: dict[str, Any] | None) -> tuple[str, str] | None:
 
 
 def _draw(
-    data: LabelData, kind: ContentType, box_w_mm: float, box_h_mm: float, dpi: int
+    data: LabelData,
+    kind: ContentType,
+    box_w_mm: float,
+    box_h_mm: float,
+    dpi: int,
+    geometry: Geometry | None,
 ) -> Image.Image:
+    extra: dict[str, Any] = {"geometry": geometry} if kind is ContentType.KEPT_LABEL else {}
     return DEFAULT_CELL_RENDERER.render(
-        box_w_mm=box_w_mm, box_h_mm=box_h_mm, dpi=dpi, content_type=kind, data=data
+        box_w_mm=box_w_mm, box_h_mm=box_h_mm, dpi=dpi, content_type=kind, data=data, **extra
     ).image
 
 
 def render_cell_preview(
-    label_data: dict[str, Any], content_type: str, box_w_mm: float, box_h_mm: float
+    label_data: dict[str, Any],
+    content_type: str,
+    box_w_mm: float,
+    box_h_mm: float,
+    geometry: Geometry | None = None,
 ) -> bytes:
     """The stored label drawn into the cell's content box at :data:`PREVIEW_DPI`, as a PNG.
 
     CPU work: the route runs it under the render slots, never on the event loop. The caller
     passes the label data a viewer may see (the QR payload already chosen for them).
+    ``geometry`` is the sheet's: the Kept label chooses its variant by the cell, not its box.
     """
     data = LabelData.model_validate(label_data)
     kind = ContentType(content_type)
     size = box_px(box_w_mm, box_h_mm, PREVIEW_DPI)
     image: Image.Image
     try:
-        image = _draw(data, kind, box_w_mm, box_h_mm, PREVIEW_DPI)
+        image = _draw(data, kind, box_w_mm, box_h_mm, PREVIEW_DPI, geometry)
     except QrDoesNotFitError:
         # A code printed at the job's resolution can be too dense for the preview's: draw it
         # at the finest print resolution and reduce it, so the preview is never stricter than
         # the print (Codex and Copilot on #461).
-        fine = _draw(data, kind, box_w_mm, box_h_mm, FINE_DPI)
+        fine = _draw(data, kind, box_w_mm, box_h_mm, FINE_DPI, geometry)
         image = fine.convert("L").resize(size, Image.Resampling.LANCZOS)
     out = io.BytesIO()
     image.save(out, format="PNG", optimize=True)

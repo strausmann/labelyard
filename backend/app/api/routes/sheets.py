@@ -479,7 +479,8 @@ async def get_cell_preview(
         label = _stored_label(cell)
         if label is None:
             raise CellLabelNotRecordedError()
-    box = content_box(ts.version_geometry(detail.version), n)
+    geometry = ts.version_geometry(detail.version)
+    box = content_box(geometry, n)
     settings = _settings(request)
     drawn = preview_label_data(auth, label["label_data"], settings)  # ADR 0033
     # No read transaction stays open while the label draws (#405).
@@ -491,6 +492,7 @@ async def get_cell_preview(
             str(label.get("content_type") or ""),
             box.w / 100,
             box.h / 100,
+            geometry,
             label=f"cell preview:{code}:{n}",
             owner=render_slots.owner_of(auth.api_key_id, auth.session_id),
         )

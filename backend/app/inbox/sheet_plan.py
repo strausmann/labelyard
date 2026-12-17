@@ -23,7 +23,8 @@ from uuid import UUID
 
 from app.inbox.resolve import ResolvedLine
 from app.inbox.snapshot import snapshot_to_sheet_data, to_snapshot
-from app.schemas.content_type import ContentType
+from app.integrations.kept.label import print_form
+from app.integrations.links import bound_settings
 from app.schemas.label_data import name_and_other
 from app.schemas.sheet_print import RESERVED_SOURCE, TEXT_MAX, SheetItem
 from app.sheets.print_service import ItemHint
@@ -78,9 +79,8 @@ def expand(resolved: Sequence[ResolvedLine]) -> Expansion:
         line = entry.line
         assert entry.label is not None  # image lines were set aside before
         assert line.layout is not None  # a label line always has a layout
-        snapshot = to_snapshot(entry.label)
+        content_type, snapshot = print_form(line.layout, to_snapshot(entry.label), bound_settings())
         data = snapshot_to_sheet_data(snapshot)
-        content_type = ContentType(line.layout["content_type"])
         title, _other = name_and_other(line.source_app, snapshot.title, snapshot.primary_id)
         purpose = None if not title else title[:TEXT_MAX]
         ref = None if line.item_ref is None else line.item_ref[:TEXT_MAX]

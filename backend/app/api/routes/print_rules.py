@@ -42,6 +42,11 @@ from app.schemas.print_rules import (
     TesterRequest,
     TesterResultRead,
 )
+from app.settings_store.registry import (
+    KEPT_LABEL_CONTENT_TYPES,
+    KEPT_LABEL_ORIENTATIONS,
+    KEPT_LABEL_PRESETS,
+)
 
 router = APIRouter(prefix="/api/v1/print-rules", tags=["print-rules"])
 
@@ -98,6 +103,13 @@ async def _integration_read(session: AsyncSession, integration: str) -> Integrat
         display_name=source.display_name,
         properties=_property_read(source),
         layouts=list(source.content_types),
+        layout_kind=source.layout_kind,
+        styles=list(source.styles),
+        directions=list(KEPT_LABEL_ORIENTATIONS) if source.layout_kind == "kept_style" else [],
+        classic_content_types=(
+            list(KEPT_LABEL_CONTENT_TYPES) if source.layout_kind == "kept_style" else []
+        ),
+        classic_presets=list(KEPT_LABEL_PRESETS) if source.layout_kind == "kept_style" else [],
         copies_from_source=source.copies_from_source,
         samples=[
             SampleRead(key=key, payload=payload)

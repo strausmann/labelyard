@@ -20,9 +20,10 @@ pytestmark = pytest.mark.asyncio
 __all__ = ["hub"]
 
 DEFAULTS = {
-    "content_type": "qr_three_lines",
-    "layout_preset": "compact",
-    "orientation": "across",
+    "style": "kept",
+    "classic_content_type": "qr_three_lines",
+    "classic_layout_preset": "compact",
+    "orientation": "auto",
     "medium": "QL 62 mm continuous",
 }
 
@@ -41,7 +42,20 @@ async def test_lookup_result_carries_label_defaults_for_the_items_kind(
     defaults = r.json()["extra"]["label_defaults"]
     assert defaults.pop("sources")  # what each line holds: its own test below
     defaults.pop("note")  # the container remark: its own test below
-    assert defaults == {**DEFAULTS, "kind": kind, "copies": copies}
+    assert defaults == {**DEFAULTS, "kind": kind, "copies": copies, "has_facts": True}
+
+
+async def test_the_lookup_of_a_thing_with_a_pending_short_id_says_it_has_no_facts(
+    hub: Hub,
+) -> None:
+    """The route answers the hub's own flag: the dialog never has to guess it from line 3."""
+    from tests.helpers.fake_kept import PENDING
+
+    hub.web("kept")
+    async with hub.running() as (client, keys):
+        r = await client.get(f"/api/v1/lookup/kept/{PENDING}", headers=h(keys.read))
+    assert r.status_code == 200, r.text
+    assert r.json()["extra"]["label_defaults"]["has_facts"] is False
 
 
 async def test_the_result_names_the_item_not_its_second_line(hub: Hub) -> None:
@@ -133,6 +147,8 @@ async def test_without_a_web_address_every_print_path_answers_web_address_requir
     # A read works, and says in advance that a print will be refused.
     assert looked.status_code == 200
     assert looked.json()["extra"]["label_blocked"] == "web_address_required"
+    # ...and which variants: only those that draw the address (the bare code prints without one).
+    assert looked.json()["extra"]["label_blocked_for"] == "address"
     for refused in (printed, preview):
         assert refused.status_code == 422, refused.text
         body = refused.json()
@@ -148,11 +164,25 @@ async def test_without_a_web_address_every_print_path_answers_web_address_requir
     assert methods == {"GET"}
 
 
+async def test_the_lookup_answer_names_which_variants_need_the_address(hub: Hub) -> None:
+    """The lookup stays an advice: it says the variants that draw the address are blocked, and the
+    print dialog blocks only where the chosen printer's variant is one of them (ADR 0090)."""
+    async with hub.running() as (client, keys):
+        looked = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
+    extra = looked.json()["extra"]
+    assert looked.status_code == 200
+    assert (extra["label_blocked"], extra["label_blocked_for"]) == (
+        "web_address_required",
+        "address",
+    )
+
+
 async def test_with_a_web_address_the_lookup_is_not_blocked(hub: Hub) -> None:
     hub.web("kept")
     async with hub.running() as (client, keys):
         r = await client.get(f"/api/v1/lookup/kept/{BOX_CODE}", headers=h(keys.read))
     assert "label_blocked" not in r.json()["extra"]
+    assert "label_blocked_for" not in r.json()["extra"]
 
 
 async def _lookup_then_print(client, keys, identifier: str) -> tuple[dict, int]:
@@ -163,7 +193,7 @@ async def _lookup_then_print(client, keys, identifier: str) -> tuple[dict, int]:
     printed = await client.post(
         "/api/v1/print",
         json={
-            "content_type": defaults["content_type"],
+            "content_type": defaults["classic_content_type"],
             "lookup": {"app": "kept", "identifier": identifier},
         },
         headers=h(keys.admin),
@@ -188,10 +218,10 @@ async def test_items_with_fewer_lines_print_with_their_own_defaults(hub: Hub) ->
             "no_code": await _lookup_then_print(client, keys, PENDING),
         }
     assert {name: status for name, (_d, status) in got.items()} == dict.fromkeys(got, 202)
-    assert got["container_no_brand"][0]["content_type"] == "qr_two_lines"
-    assert got["unplaced_thing"][0]["content_type"] == "qr_two_lines"
-    assert got["top_level_place"][0]["content_type"] == "qr_two_lines"
-    assert got["no_code"][0]["content_type"] == "qr_two_lines"
+    assert got["container_no_brand"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["unplaced_thing"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["top_level_place"][0]["classic_content_type"] == "qr_two_lines"
+    assert got["no_code"][0]["classic_content_type"] == "qr_two_lines"
 
 
 async def test_a_print_with_a_web_address_stores_three_lines_and_no_defaults(hub: Hub) -> None:
@@ -273,7 +303,7 @@ async def test_the_defaults_name_where_each_line_comes_from(hub: Hub) -> None:
     assert rows(drill) == [
         ("qr", "address", f"{web}/l/{DRILL_CODE}"),
         ("line_1", "name", "Cordless Drill"),
-        ("line_2", "in_place", "In Shelf 2"),
+        ("line_2", "place_path", "Garage \u203a Shelf 2"),
         ("line_3", "code", "Kept 3FH-T9Z"),
     ]
 
@@ -292,7 +322,11 @@ async def test_an_item_added_without_layout_or_copies_takes_the_defaults_of_its_
         assert added.status_code == 200, added.text
         inbox = await client.get("/api/v1/inbox", headers=h(keys.admin))
     line = inbox.json()["items"][0]
-    assert line["layout"] == {"kind": "content_type", "content_type": "qr_three_lines"}
+    assert line["layout"] == {
+        "kind": "kept_style",
+        "style": "kept",
+        "orientation": "auto",
+    }  # the kind's own style
     assert line["copies"] == copies
 
 

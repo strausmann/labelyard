@@ -16,6 +16,7 @@ import pytest
 import respx
 from app.config import get_settings
 from app.integrations.kept.label import (
+    build_kept_facts,
     build_kept_label,
     kept_lines,
     label_defaults_for,
@@ -26,6 +27,7 @@ from app.integrations.kept.label import (
 from app.integrations.kept.lines import fit_content_type, line_map
 from app.integrations.kept.plugin import KeptPlugin
 from app.schemas.kept_label import KeptLabelPayload
+from app.schemas.kept_style import KeptStyle
 from app.schemas.label_data import name_and_other
 from app.schemas.print_request import RawLabelData
 from app.security.secret_box import SecretBox
@@ -172,7 +174,17 @@ async def test_lookup_conversion_keeps_every_dumped_field(
         place_path=["Garage", "Shelf 2"],
         code=DRILL_CODE,
     )
-    raw = build_kept_label("thing", lines, qr_payload=label.qr_payload)
+    facts = build_kept_facts(
+        "thing",
+        name="Cordless Drill",
+        brand="Acme",
+        model="DR-18",
+        place_path=["Garage", "Shelf 2"],
+        code=DRILL_CODE,
+        style=KeptStyle.KEPT,
+        orientation=None,
+    )
+    raw = build_kept_label("thing", lines, qr_payload=label.qr_payload, kept=facts)
     assert label.model_dump() == {"source_app": "kept", **raw.model_dump()}
     assert set(label.model_dump()) >= {"title", "primary_id", "secondary", "qr_payload", "items"}
 
@@ -186,10 +198,10 @@ def test_place_path_drops_the_location_name() -> None:
     assert place_path_of([]) == []
 
 
-def test_thing_label_shows_the_last_place_step() -> None:
+def test_thing_label_shows_the_full_place_path() -> None:
     raw, lines = label_from_payload(payload_of(), store=WEB_SETTINGS)
-    assert lines[1] == "In Shelf 2"
-    assert raw.title == "In Shelf 2"
+    assert lines[1] == "Garage \u203a Shelf 2"
+    assert raw.title == "Garage \u203a Shelf 2"
     assert raw.primary_id == "Cordless drill"
     assert raw.secondary == ("Kept K7D-2QX",)
     assert "ExampleBrand" not in json.dumps(raw.model_dump())
@@ -230,8 +242,8 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
     store: SettingsStore,
 ) -> None:
     lines = ("Box", "Acme Stackbox", "Kept 7KQ-4MZ")
-    defaults = label_defaults_for(store, "container", lines)
-    assert (defaults.content_type, defaults.copies, defaults.kind) == (
+    defaults = label_defaults_for(store, "container", lines, has_facts=True)
+    assert (defaults.classic_content_type, defaults.copies, defaults.kind) == (
         "qr_three_lines",
         2,
         "container",
@@ -243,8 +255,11 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
         ("line_2", "brand_model"),
         ("line_3", "code"),
     ]
-    assert label_defaults_for(None, "thing", ("a", "", "c")).content_type == "qr_two_lines"
-    assert label_defaults_for(store, "place", lines).note is None
+    assert (
+        label_defaults_for(None, "thing", ("a", "", "c"), has_facts=True).classic_content_type
+        == "qr_two_lines"
+    )
+    assert label_defaults_for(store, "place", lines, has_facts=True).note is None
 
 
 # -- the inbox snapshot -------------------------------------------------------------------
@@ -253,7 +268,10 @@ def test_the_plugin_label_defaults_are_unchanged_after_the_extraction(
 def test_snapshot_name_is_primary_id_and_the_inbox_reads_it_through_name_and_other() -> None:
     raw, _lines = label_from_payload(payload_of(), store=WEB_SETTINGS)
     assert raw.primary_id == "Cordless drill"
-    assert name_and_other("kept", raw.title, raw.primary_id) == ("Cordless drill", "In Shelf 2")
+    assert name_and_other("kept", raw.title, raw.primary_id) == (
+        "Cordless drill",
+        "Garage \u203a Shelf 2",
+    )
 
 
 def test_snapshot_never_holds_serial_condition_lifecycle_or_purchase() -> None:
@@ -315,8 +333,8 @@ def test_a_loose_item_prints_with_two_lines(kind: str) -> None:
     assert place_path_of(payload.path, payload.kind) == []
     _raw, lines = label_from_payload(payload, store=WEB_SETTINGS)
     assert lines[1] == "" and "Unplaced" not in " ".join(lines)
-    defaults = label_defaults_for(None, payload.kind, lines)
-    assert defaults.content_type == "qr_two_lines"
+    defaults = label_defaults_for(None, payload.kind, lines, has_facts=True)
+    assert defaults.classic_content_type == "qr_two_lines"
 
 
 def test_only_a_final_unplaced_step_of_a_thing_goes() -> None:
@@ -398,8 +416,11 @@ async def test_a_loose_item_looks_up_and_prints_the_same_as_the_webhook(
     for field in ("title", "primary_id", "secondary"):
         assert getattr(raw, field) == getattr(looked_up, field)
     assert looked_up.label_defaults is not None
-    assert looked_up.label_defaults.content_type == content_type
-    assert label_defaults_for(store, payload.kind, lines).content_type == content_type
+    assert looked_up.label_defaults.classic_content_type == content_type
+    assert (
+        label_defaults_for(store, payload.kind, lines, has_facts=True).classic_content_type
+        == content_type
+    )
     assert "Unplaced" not in repr(looked_up)
 
 

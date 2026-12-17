@@ -104,7 +104,19 @@ def test_spool_only_tape_keeps_its_content_types() -> None:
         "content_types": ["qr_one_line"],
         "layout": "spool_classic",
     }
-    assert known.message.startswith("Only the spool label prints on 29 mm tape.")
+    assert known.message.startswith("Only the spool label and the Kept label print on 29 mm tape.")
+
+
+def test_the_refusal_text_names_the_kept_label_on_29_mm_and_keeps_the_old_text_elsewhere() -> None:
+    for tape_mm in (38, 50, 54):
+        known = describe_print_error(SpoolLabelOnlyTapeError(tape_mm=tape_mm, content_types=("x",)))
+        assert known.message.startswith(f"Only the spool label prints on {tape_mm} mm tape.")
+        assert "Kept" not in known.message
+    exc = SpoolLabelOnlyTapeError(tape_mm=29, content_types=("x",))
+    assert str(exc).startswith("Only the spool label and the Kept label print on 29mm tape;")
+    assert str(SpoolLabelOnlyTapeError(tape_mm=38, content_types=("x",))).startswith(
+        "Only the spool label prints on 38mm tape;"
+    )
 
 
 def test_spool_only_tape_error_carries_layout() -> None:

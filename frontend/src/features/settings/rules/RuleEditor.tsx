@@ -34,6 +34,7 @@ import {
   type PropertyRead,
   type RuleRead,
 } from "./api";
+import { KeptLayoutDetails, KeptStyleField } from "./KeptDecisionLayout";
 import { Breadcrumb, ReloadNotice, Sentence } from "./parts";
 import {
   draftFromRule,
@@ -260,6 +261,7 @@ function DecisionCard({
   missingSheetType,
   serverFields,
   canRemove,
+  migrated,
   onChange,
   onRemove,
 }: {
@@ -271,6 +273,8 @@ function DecisionCard({
   missingSheetType: boolean;
   serverFields: Map<string, string> | undefined;
   canRemove: boolean;
+  /** The layout is still the one the update wrote from an rc.2 rule. */
+  migrated: boolean;
   onChange: (next: DecisionDraft) => void;
   onRemove: () => void;
 }) {
@@ -280,6 +284,8 @@ function DecisionCard({
   const sourceName = source.display_name;
   const printerName = printers?.find((p) => p.slug === decision.printer)?.name ?? decision.printer;
   const defaultPrinter = source.default.printer ? (printers?.find((p) => p.slug === source.default.printer)?.name ?? source.default.printer) : null;
+  // A source of styles (Kept) has the Style field and the direction instead of the generic layouts.
+  const styled = source.layout_kind === "kept_style";
   const defaultLayout = typeof source.default.layout?.content_type === "string" ? contentType(source.default.layout.content_type as ContentType) : null;
   const printerOptions = labelPrinterOptions(
     printers,
@@ -306,6 +312,7 @@ function DecisionCard({
     <div role="group" aria-label={t`Decision ${index + 1}`} className="flex flex-col gap-4 rounded-r3 border border-line bg-sunken p-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-bold">{t`Decision ${index + 1}`}</h4>
+        {migrated && decision.keptLayout?.style === "classic" ? <span className="rounded-full bg-info-soft px-3 py-0.5 text-small font-bold">{t`Migrated: Classic`}</span> : null}
         {canRemove ? (
           <Button aria-label={t`Remove decision ${index + 1}`} onPress={onRemove} className={SECONDARY_BUTTON}>
             {t`Remove`}
@@ -343,14 +350,18 @@ function DecisionCard({
             errorMessage={sheetTypeMessage}
           />
         ) : null}
-        <SelectField
-          label={t`Layout`}
-          value={decision.layout}
-          options={layoutOptions}
-          onChange={(layout) => onChange({ ...decision, layout })}
-          isInvalid={serverText("layout") !== undefined}
-          errorMessage={serverText("layout")}
-        />
+        {styled ? (
+          <KeptStyleField source={source} layout={decision.keptLayout} onChange={(keptLayout) => onChange({ ...decision, keptLayout })} errorMessage={serverText("layout")} />
+        ) : (
+          <SelectField
+            label={t`Layout`}
+            value={decision.layout}
+            options={layoutOptions}
+            onChange={(layout) => onChange({ ...decision, layout })}
+            isInvalid={serverText("layout") !== undefined}
+            errorMessage={serverText("layout")}
+          />
+        )}
         {source.copies_from_source ? (
           <CopiesFromSource id={`decision-${decision.id}`} value={t`As chosen in ${sourceName}`} hint={t`${sourceName}'s print dialog sets the number. A rule cannot change it.`} />
         ) : (
@@ -371,6 +382,7 @@ function DecisionCard({
           </div>
         )}
       </div>
+      {styled ? <KeptLayoutDetails source={source} layout={decision.keptLayout} onChange={(keptLayout) => onChange({ ...decision, keptLayout })} migrated={migrated} /> : null}
       {unplaced.map((field) => (
         <p key={field} role="alert" className="text-small font-bold text-bad">
           {serverText(field)}
@@ -393,6 +405,8 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
   const remove = useDeleteRule();
   const initial = useMemo(() => (existing ? draftFromRule(source, existing) : emptyDraft()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState<RuleDraft>(initial);
+  // The layouts the update wrote into a migrated rule, by decision: shown as stored with the rule until one is changed.
+  const migratedLayouts = useMemo(() => new Map(existing?.source === "migration" ? initial.decisions.map((d) => [d.id, JSON.stringify(d.keptLayout ?? null)]) : []), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [baseline, setBaseline] = useState(() => fingerprint(initial));
   // The version this edit started from: a rule set that moved on since is refused, never overwritten.
   const [baseVersion, setBaseVersion] = useState(source.version);
@@ -541,6 +555,7 @@ function EditorForm({ source, existing }: { source: IntegrationRules; existing: 
                     missingSheetType={found.sheetTypes.has(d.id)}
                     serverFields={decisionProblems?.get(d.id)}
                     canRemove={draft.decisions.length > 1}
+                    migrated={migratedLayouts.get(d.id) === JSON.stringify(d.keptLayout ?? null)}
                     onChange={(next) => setDecision(d.id, next)}
                     onRemove={() => edit((x) => ({ ...x, decisions: x.decisions.filter((y) => y.id !== d.id) }))}
                   />

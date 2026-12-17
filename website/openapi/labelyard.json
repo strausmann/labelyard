@@ -2713,6 +2713,43 @@
         "title": "CheckStatus",
         "type": "object"
       },
+      "ClassicLayout": {
+        "additionalProperties": false,
+        "description": "The two stored choices of the Classic style: what the rc.2 label took from the settings.\n\nThe literals are spelled here because a schema cannot import the registry; the 422 and the\nengine's ``QlLayoutPreset(...)`` conversion read the same words. ``None`` preset is\n``compact``.",
+        "properties": {
+          "content_type": {
+            "enum": [
+              "qr_three_lines",
+              "qr_two_lines",
+              "qr_one_line",
+              "qr_only"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "layout_preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "compact",
+                  "small_qr",
+                  "standard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Preset"
+          }
+        },
+        "required": [
+          "content_type"
+        ],
+        "title": "ClassicLayout",
+        "type": "object"
+      },
       "Condition": {
         "additionalProperties": false,
         "description": "One comparison of a payload property; all conditions of a rule must hold.",
@@ -2755,7 +2792,8 @@
           "spool_line",
           "spool_two_lines",
           "spool_basic",
-          "spool_tower"
+          "spool_tower",
+          "kept_label"
         ],
         "title": "ContentType",
         "type": "string"
@@ -4364,6 +4402,16 @@
       "InboxCheckResult": {
         "description": "The verdict for one line; texts are fixed and the detail never carries label data.",
         "properties": {
+          "directions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptDirectionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error_code": {
             "anyOf": [
               {
@@ -4406,6 +4454,16 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptVariantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4730,6 +4788,12 @@
           "expires_in_days": {
             "title": "Expires In Days",
             "type": "integer"
+          },
+          "has_kept_facts": {
+            "default": false,
+            "description": "Whether a Kept line has, or will get at print time, the facts a style and a direction apply to: the stored snapshot carries them, or the line is refreshable (the print looks the item up again and builds them, so a line parked before styles existed or while its short ID was pending qualifies). False for a stored-only Kept line without stored facts, and for every other integration.",
+            "title": "Has Kept Facts",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -5940,6 +6004,20 @@
       },
       "IntegrationRulesRead": {
         "properties": {
+          "classic_content_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classic Content Types",
+            "type": "array"
+          },
+          "classic_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classic Presets",
+            "type": "array"
+          },
           "copies_from_source": {
             "default": false,
             "title": "Copies From Source",
@@ -5948,12 +6026,24 @@
           "default": {
             "$ref": "#/components/schemas/Decision"
           },
+          "directions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Directions",
+            "type": "array"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
           },
           "integration": {
             "title": "Integration",
+            "type": "string"
+          },
+          "layout_kind": {
+            "default": "content_type",
+            "title": "Layout Kind",
             "type": "string"
           },
           "layouts": {
@@ -5986,6 +6076,13 @@
               "$ref": "#/components/schemas/SampleRead"
             },
             "title": "Samples",
+            "type": "array"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Styles",
             "type": "array"
           },
           "version": {
@@ -6255,6 +6352,125 @@
         "title": "JobRead",
         "type": "object"
       },
+      "KeptDirectionRead": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "KeptDirectionRead",
+        "type": "object"
+      },
+      "KeptDirectionsRead": {
+        "description": "What each direction does on the medium, for the direction control (spec 5.5).",
+        "properties": {
+          "across": {
+            "$ref": "#/components/schemas/KeptDirectionRead"
+          },
+          "along": {
+            "$ref": "#/components/schemas/KeptDirectionRead"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "across",
+          "along"
+        ],
+        "title": "KeptDirectionsRead",
+        "type": "object"
+      },
+      "KeptFacts": {
+        "additionalProperties": false,
+        "description": "What a Kept label is drawn from: the item's own facts, not text lines.\n\nThe renderer picks the variant for the medium and lays these out. Every text is cut to a\nbound, never refused. ``style`` and ``orientation`` are the defaults when the facts were\nbuilt; a ``kept_style`` layout of a line or a rule replaces them when the label prints.",
+        "properties": {
+          "brand_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Model"
+          },
+          "classic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "container",
+              "place",
+              "thing"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_path": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Place Path",
+            "type": "array"
+          },
+          "style": {
+            "$ref": "#/components/schemas/KeptStyle"
+          }
+        },
+        "required": [
+          "kind",
+          "code",
+          "name",
+          "style"
+        ],
+        "title": "KeptFacts",
+        "type": "object"
+      },
       "KeptLabelAccepted": {
         "description": "The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.",
         "properties": {
@@ -6296,6 +6512,151 @@
           "job_ids"
         ],
         "title": "KeptLabelAccepted",
+        "type": "object"
+      },
+      "KeptLayout": {
+        "additionalProperties": false,
+        "description": "The look a person chose for one Kept label: the wire form of a ``kept_style`` layout.\n\nA lookup-based print or preview has no stored line to carry it, so the request does (the\nprint dialog of an item). ``orientation`` absent is the kind's direction; ``auto`` is\nautomatic. ``classic`` only with the Classic style. The layout wins over the facts.",
+        "properties": {
+          "classic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "const": "kept_style",
+            "default": "kept_style",
+            "title": "Kind",
+            "type": "string"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "across",
+                  "along"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation"
+          },
+          "style": {
+            "$ref": "#/components/schemas/KeptStyle"
+          }
+        },
+        "required": [
+          "style"
+        ],
+        "title": "KeptLayout",
+        "type": "object"
+      },
+      "KeptStyle": {
+        "description": "The six styles the print inbox and the settings offer, in the order they are listed.\n\n``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be\nreprinted identically (spec M11).",
+        "enum": [
+          "kept",
+          "name_first",
+          "headline",
+          "kind_bar",
+          "tower",
+          "classic"
+        ],
+        "title": "KeptStyle",
+        "type": "string"
+      },
+      "KeptVariantRead": {
+        "description": "The Kept variant that draws a line on the medium (1.9.0 P5b, spec 9.3).",
+        "properties": {
+          "arrangement": {
+            "enum": [
+              "side_by_side",
+              "stacked"
+            ],
+            "title": "Arrangement",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "across",
+              "along"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "direction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Note"
+          },
+          "fallback_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback From"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "short_code_qr": {
+            "title": "Short Code Qr",
+            "type": "boolean"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          }
+        },
+        "required": [
+          "id",
+          "style",
+          "direction",
+          "arrangement",
+          "short_code_qr"
+        ],
+        "title": "KeptVariantRead",
         "type": "object"
       },
       "LabelOrientation": {
@@ -8425,6 +8786,16 @@
               }
             ]
           },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lookup": {
             "anyOf": [
               {
@@ -9755,6 +10126,17 @@
             "title": "Items",
             "type": "array"
           },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "primary_id": {
             "anyOf": [
               {
@@ -9832,6 +10214,16 @@
             "title": "Items",
             "type": "array"
           },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "primary_id": {
             "anyOf": [
               {
@@ -9904,6 +10296,16 @@
             "maxItems": 100,
             "title": "Items",
             "type": "array"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "primary_id": {
             "anyOf": [
@@ -10261,6 +10663,16 @@
           "content_type": {
             "$ref": "#/components/schemas/ContentType"
           },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lookup": {
             "$ref": "#/components/schemas/RenderCheckLookup"
           }
@@ -10360,6 +10772,16 @@
       "RenderCheckResult": {
         "description": "Verdict for the item at ``index`` of the request.",
         "properties": {
+          "directions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptDirectionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error_code": {
             "anyOf": [
               {
@@ -10401,6 +10823,16 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptVariantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -11894,6 +12326,16 @@
             "maxItems": 100,
             "title": "Items",
             "type": "array"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "primary_id": {
             "anyOf": [
@@ -16076,6 +16518,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PreviewItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptLayout"
               },
               {
                 "type": "null"
@@ -23809,6 +24261,12 @@
             },
             "description": "PNG label bitmap",
             "headers": {
+              "X-Labelyard-Directions": {
+                "description": "A Kept label only: what each direction does on the tape as JSON (``KeptDirectionsRead``: available, with a reason key where not)",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Labelyard-Fallback": {
                 "description": "``spool_basic``: the spool layout asked for fell back to it, the integration returned no spool data for the item",
                 "schema": {
@@ -23824,6 +24282,12 @@
                   "enum": [
                     "withheld"
                   ],
+                  "type": "string"
+                }
+              },
+              "X-Labelyard-Variant": {
+                "description": "A Kept label only: the variant that is drawn on the tape as JSON (``KeptVariantRead``, with the size of the label in millimetres), or ``null`` where the tape keeps the plain label",
+                "schema": {
                   "type": "string"
                 }
               }

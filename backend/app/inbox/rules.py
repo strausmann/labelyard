@@ -244,7 +244,12 @@ def _source(integration: str) -> RuleSource:
 
 
 def preset_default(source: RuleSource) -> Decision:
-    """No row: park in the inbox, on any printer kind (spec 7.2)."""
+    """No row: park in the inbox, on any printer kind (spec 7.2).
+
+    A source of styles (Kept) names no layout: the line prints in the kind's own style and
+    direction (1.9.0 P5b), which for an upgraded install is the rc.2 label (Classic)."""
+    if source.layout_kind != "content_type":
+        return Decision(target="inbox", layout=None, copies=1)
     return Decision(
         target="inbox",
         layout={"kind": "content_type", "content_type": source.content_types[0]},

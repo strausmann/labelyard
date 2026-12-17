@@ -289,7 +289,7 @@ def _plain(value: Any) -> Any:
 
 async def test_place_and_container_labels_equal_the_shared_builder(_tape_backend) -> None:
     """Parity beyond the thing: the stored place (tape) and container (sheet) labels are the ones
-    the lookup builds, line for line, with the QR under the web address (ADR 0088)."""
+    the lookup builds, line for line, with the QR under the web address (ADR 0090)."""
     from app.integrations.kept.label import build_kept_label, kept_lines
 
     rules = [
@@ -395,7 +395,11 @@ async def test_no_matching_rule_parks_by_the_preset_default(_tape_backend) -> No
     (line,) = await items()
     assert (line.source_app, line.origin, line.origin_detail) == ("kept", "webhook", "kept")
     assert line.item_ref == "K7D2QX"
-    assert line.layout is not None and line.layout["content_type"] == "qr_three_lines"
+    assert line.layout == {
+        "kind": "kept_style",
+        "style": "kept",
+        "orientation": "auto",
+    }  # the kind's own style
     assert snapshot_of(line).get("qr_payload") is None  # a parked line never holds a code
     assert await jobs() == []
 
@@ -547,13 +551,35 @@ async def test_print_now_container_on_a_roll_uses_the_kept_options(_tape_backend
             rig,
             {
                 "integrations.kept.label.container.orientation": "along",
-                "integrations.kept.label.container.layout_preset": "compact",
+                "integrations.kept.label.container.classic_layout_preset": "compact",
             },
         )
         resp = await rig.send(body("container", code="C2D2QX", name="Box"), t=now_t())
         assert resp.status_code == 202, resp.text
         (job,) = await jobs()
     assert job.payload["deferred_options"]["orientation"] == "along"
+
+
+async def test_the_p5a_executor_reads_the_new_defaults(_tape_backend) -> None:
+    """The generic path P5b bridges prints through the kind's direction (``auto`` is none) and
+    its Classic preset: the keys the migration writes, as rc.2 read ``orientation`` and
+    ``layout_preset``."""
+    async with rig_with_web(_tape_backend) as rig:
+        await set_rules(INBOX, [([cond("kind", "is", "container")], outcome(print_now("ql-1")))])
+        await set_store(
+            rig,
+            {
+                "integrations.kept.label.container.style": "classic",
+                "integrations.kept.label.container.orientation": "auto",
+                "integrations.kept.label.container.classic_layout_preset": "small_qr",
+            },
+        )
+        resp = await rig.send(body("container", code="C3D2QX", name="Box"), t=now_t())
+        assert resp.status_code == 202, resp.text
+        (job,) = await jobs()
+    options = job.payload["deferred_options"]
+    assert options["layout_preset"] == "small_qr"
+    assert options.get("orientation") is None
 
 
 @pytest.mark.parametrize("connected", [False, True])
@@ -641,16 +667,18 @@ async def test_nested_contents_route_per_kind(_tape_backend) -> None:
     assert [r.json()["outcome"] for r in sent] == ["printed", "printed", "printed", "parked"]
 
 
-async def test_the_kept_source_lists_all_four_content_types_with_three_lines_first() -> None:
+async def test_the_kept_source_lists_the_six_styles_and_no_content_type() -> None:
     from app.inbox.sources import RULE_SOURCES
 
     source = RULE_SOURCES["kept"]
-    assert source.content_types[0] == "qr_three_lines"
-    assert sorted(source.content_types) == [
-        "qr_one_line",
-        "qr_only",
-        "qr_three_lines",
-        "qr_two_lines",
+    assert source.content_types == ()
+    assert list(source.styles) == [
+        "kept",
+        "name_first",
+        "headline",
+        "kind_bar",
+        "tower",
+        "classic",
     ]
 
 
@@ -1799,7 +1827,7 @@ async def test_the_print_rules_view_exposes_copies_from_source(_tape_backend) ->
     by_key = {i["integration"]: i for i in resp.json()["integrations"]}
     assert by_key["kept"]["copies_from_source"] is True
     assert by_key["grocy"]["copies_from_source"] is False
-    assert by_key["kept"]["layouts"][0] == "qr_three_lines"
+    assert by_key["kept"]["layouts"] == [] and by_key["kept"]["layout_kind"] == "kept_style"
     assert [p["name"] for p in by_key["kept"]["properties"]] == [
         "kind",
         "type",

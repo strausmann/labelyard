@@ -262,7 +262,12 @@ async def test_rotation_keeps_the_old_secret_valid_for_an_hour_then_refuses_it(
             secret=new_secret,
         )
         clock["now"] = start + 3599
-        just_in = await rig.send(body("place"), t=fresh_t(), delivery="d-old-2", secret=KEPT_SECRET)
+        just_in = await rig.send(
+            body("place", short_code="P1D2QX"),
+            t=fresh_t(),
+            delivery="d-old-2",
+            secret=KEPT_SECRET,
+        )
         clock["now"] = start + 3601
         too_late = await rig.send(
             body("container", short_code="C2D2QX"),
@@ -281,7 +286,9 @@ async def test_rotation_keeps_the_old_secret_valid_for_an_hour_then_refuses_it(
     assert before.json()["outcome"] == "parked" and fresh.json()["outcome"] == "parked"
     assert (too_late.status_code, still_new.status_code) == (401, 202)
     assert too_late.json()["detail"]["error_code"] == "invalid_signature"
-    assert len(stored) == 4  # thing, two containers, place: the refused container stored nothing
+    # thing, two containers, place: the refused container stored nothing. Each has its own short
+    # code: one short code is one entity, and a line with the same code and the same lines merges.
+    assert len(stored) == 4
 
 
 # --- test webhook -----------------------------------------------------------------------------

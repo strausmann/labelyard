@@ -13,24 +13,37 @@ import { useSession } from "../../app/session";
 import { useIsAdmin } from "../integrations/api";
 import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
-import { HINT } from "../settings/controls";
+import { HINT, LABEL, SelectField } from "../settings/controls";
 import { PANEL } from "../ui";
 import {
   contentTypesFor,
   defaultContentTypeFor,
   hasQr,
   isSpoolLabel,
+  KEPT_STYLES,
   QR_PATH_APP,
   safeHref,
   useAppName,
   useContentTypeLabel,
   useLookupAppGate,
+  type KeptStyle,
 } from "./apps";
 import { labelBlockedOf, labelDefaultsOf, swatchOf, useLookup, usePreviewImage, usePrintNow, type LookupResult } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "./cart";
 import { LayoutPicker } from "../layout/LayoutPicker";
 import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
+import {
+  KeptDirectionControl,
+  keptStyleLayout,
+  KeptVariantNotes,
+  useArrangementText,
+  useClassicOptions,
+  useDrawnAs,
+  useDrawnSize,
+  useKeptStyleOptions,
+  type KeptDirection,
+} from "./keptStyle";
 import { LabelPreview } from "./LabelPreview";
 import { LabelSources } from "./LabelSources";
 import { lookupIdFromQrPath } from "./labelUrl";
@@ -184,6 +197,16 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // What the integration wants the item printed with (Kept: two copies for a box, one for a place or a thing). The
   // server holds that rule; the dialog only starts from it, and every value stays editable.
   const defaults = labelDefaultsOf(item);
+  // A Kept item prints as `kept_label`: a person chooses a style and a direction (the hub resolves the variant for the
+  // tape), not a generic layout. Starts from the kind's defaults; every value stays editable.
+  const isKept = item.app === "kept" && defaults !== null && defaults.hasFacts;
+  const [keptStyle, setKeptStyle] = useState<KeptStyle>(defaults?.style ?? "kept");
+  const [keptDirection, setKeptDirection] = useState<KeptDirection>(defaults?.orientation ?? "auto");
+  const [classicType, setClassicType] = useState<string>(defaults?.contentType ?? "qr_three_lines");
+  const [classicPreset, setClassicPreset] = useState<string>(defaults?.preset ?? "compact");
+  const keptLayout = isKept ? keptStyleLayout(keptStyle, keptDirection, keptStyle === "classic" ? { content_type: classicType, layout_preset: classicPreset } : undefined) : undefined;
+  const styleOptions = useKeptStyleOptions();
+  const classicOptions = useClassicOptions();
   // An integration that cannot print the item as a QR label yet (Kept without a public web address) says why instead of
   // failing a print. Text layouts carry no QR code, so they stay available (`blocked` is set below, once the layout is known).
   const noAddress = labelBlockedOf(item) !== null;
@@ -212,15 +235,25 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const startType = defaults?.contentType ?? defaultContentTypeFor(item.app, medium);
   // A pick the printer's tape does not carry (Tower on 12 mm tape) falls back to the start layout, and the picker says so (#493).
   const pickWasDropped = chosen !== null && !contentTypesFor(item.app, medium).includes(chosen);
-  const contentType = chosen !== null && !pickWasDropped ? chosen : startType;
-  // Only a direct tape print is blocked: a sheet print lets the chosen sheet type decide (a type without QR draws the
-  // layout as text; one with QR is refused by the hub, and the sheet section shows that answer).
-  const blocked = noAddress && hasQr(contentType) && !pagePrinter;
-  const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
-  // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
+  const contentType: ContentType = isKept ? "kept_label" : chosen !== null && !pickWasDropped ? chosen : startType;
+  // A generic layout with a QR code needs the address before anything is drawn. Only a direct tape print is blocked: a
+  // sheet print lets the chosen sheet type decide (a type without QR draws the layout as text; one with QR is refused by
+  // the hub, and the sheet section shows that answer). A Kept label is judged by the hub per tape: it prints on 9 and 6 mm
+  // tape without the address (the code is the short code), so the preview is asked for and answers `web_address_required`
+  // where the variant that prints there needs it.
+  const addressBlocked = noAddress && hasQr(contentType) && !pagePrinter && !isKept;
+  const layout = useLabelLayout(selected, tapeMm, defaults && !isKept ? { ...(defaults.orientation ? { orientation: defaults.orientation } : {}), preset: defaults.preset } : undefined);
+  // The spool label has no direction or arrangement to pick (#346), and a Kept label takes its direction from its style.
   const swatch = isSpoolLabel(contentType);
-  const layoutOptions = swatch ? undefined : layout.options;
-  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !blocked && !(selected && status.isPending), layoutOptions);
+  const layoutOptions = swatch || isKept ? undefined : layout.options;
+  const preview = usePreviewImage(item, contentType, tapeMm, !printers.isPending && !pagePrinter && !addressBlocked && !(selected && status.isPending), layoutOptions, keptLayout);
+  const keptNeedsAddress = isKept && noAddress && !pagePrinter && preview.error instanceof ApiError && preview.error.code === "web_address_required";
+  // Until the hub has answered, a Kept item without an address is not printable either: the answer may be that it needs one.
+  const keptAddressUnknown = isKept && noAddress && !pagePrinter && preview.isPending;
+  const blocked = addressBlocked || keptNeedsAddress;
+  const drawnAs = useDrawnAs(preview.variant, keptStyle, keptDirection);
+  const drawnSize = useDrawnSize(preview.variant);
+  const arrangement = useArrangementText(preview.variant);
 
   const appName = appNames(item.app);
   const printerName = selected?.name ?? "";
@@ -228,7 +261,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const title = item.name ?? item.id;
   // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
   const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
-  const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies };
+  const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies, ...(keptLayout ? { layout: keptLayout } : {}) };
 
   return (
     <div className="flex flex-col gap-6">
@@ -266,6 +299,16 @@ function ItemDetail({ item }: { item: LookupResult }) {
           ) : (
             <LabelPreview preview={preview} layout={layoutOptions} />
           )}
+          {isKept && !blocked && preview.variant ? (
+            <>
+              <p className="m-0 text-small text-ink-2">
+                {t`Drawn as`} <strong className="text-ink">{drawnAs}</strong>
+                {arrangement ? <> · {arrangement}</> : null}
+                {drawnSize ? <> · {drawnSize}</> : null}
+              </p>
+              <KeptVariantNotes variant={preview.variant} />
+            </>
+          ) : null}
         </section>
         )}
 
@@ -287,7 +330,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
               )}
             </div>
           )}
-          {noAddress && hasQr(contentType) && pagePrinter && (
+          {noAddress && (hasQr(contentType) || isKept) && pagePrinter && (
             <p role="status" className={`${HINT} m-0`}>
               {t`${appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first.`}
             </p>
@@ -299,18 +342,45 @@ function ItemDetail({ item }: { item: LookupResult }) {
             loading={printers.isPending}
             statuses={statuses}
           />
-          <label className="flex flex-col gap-1.5">
-            <span className="font-bold">{t`Layout`}</span>
-            <select className={FIELD} value={contentType} onChange={(e) => setContentType(e.target.value as ContentType)}>
-              {contentTypesFor(item.app, medium).map((c) => (
-                <option key={c} value={c}>
-                  {contentLabel(c)}
-                </option>
-              ))}
-            </select>
-            {pickWasDropped && <span role="status" className="text-small text-ink-2">{t`This tape does not carry that layout; the label uses ${contentLabel(contentType)} instead.`}</span>}
-          </label>
-          {layout.active && !swatch && (
+          {isKept ? (
+            pagePrinter ? (
+              <p className={`${HINT} m-0`}>{t`A sheet label follows the default of its kind. Choose a style per line in the print inbox.`}</p>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <SelectField label={t`Style`} wideList value={keptStyle} options={styleOptions} onChange={(id) => setKeptStyle(KEPT_STYLES.find((k) => k === id) ?? keptStyle)} />
+                </div>
+                {keptStyle === "classic" ? (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <SelectField label={t`Content type`} value={classicType} options={classicOptions.contentTypes} onChange={setClassicType} />
+                      <span className={HINT}>{t`How many lines sit beside the QR code.`}</span>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <SelectField label={t`Layout preset`} value={classicPreset} options={classicOptions.presets} onChange={setClassicPreset} />
+                      <span className={HINT}>{t`The size of the label and its QR code on the roll.`}</span>
+                    </div>
+                  </>
+                ) : null}
+                {preview.directions?.hidden ? null : (
+                  <KeptDirectionControl value={keptDirection} onChange={setKeptDirection} directions={preview.directions} towerFixed headingClass={LABEL} />
+                )}
+              </>
+            )
+          ) : (
+            <label className="flex flex-col gap-1.5">
+              <span className="font-bold">{t`Layout`}</span>
+              <select className={FIELD} value={contentType} onChange={(e) => setContentType(e.target.value as ContentType)}>
+                {contentTypesFor(item.app, medium).map((c) => (
+                  <option key={c} value={c}>
+                    {contentLabel(c)}
+                  </option>
+                ))}
+              </select>
+              {pickWasDropped && <span role="status" className="text-small text-ink-2">{t`This tape does not carry that layout; the label uses ${contentLabel(contentType)} instead.`}</span>}
+            </label>
+          )}
+          {layout.active && !swatch && !isKept && (
             <LayoutPicker
               orientation={layout.choice.orientation}
               preset={layout.choice.preset}
@@ -359,7 +429,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
             {!pagePrinter && (
               <Button
                 className={PRIMARY_BUTTON}
-                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked || copiesInvalid}
+                isDisabled={!selected || print.isPending || readOnly || rollBlocked || blocked || keptAddressUnknown || copiesInvalid}
                 onPress={() =>
                   selected &&
                   print.mutate(
@@ -375,7 +445,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
             <Button
               className="press inline-flex h-11 items-center justify-center rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
               aria-describedby="print-h"
-              isDisabled={blocked || copiesInvalid}
+              isDisabled={blocked || keptAddressUnknown || copiesInvalid}
               onPress={() => {
                 setAddOutcome(null);
                 cart.add(asItem).then(

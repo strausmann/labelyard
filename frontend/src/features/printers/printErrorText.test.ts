@@ -44,7 +44,10 @@ describe("printErrorText", () => {
     );
     expect(printErrorText("qr_payload_too_long", null, t)).toBe("The link in the QR code is too long for this layout.");
     expect(printErrorText("unsupported_tape", { tape_mm: 29, content_types: ["qr_one_line"] }, t)).toBe(
-      "Only the spool label prints on 29 mm tape. Remove the other labels from the print inbox or load 62 mm tape.",
+      "Only the spool label and the Kept label print on 29 mm tape. Remove the other labels from the print inbox or load 62 mm tape.",
+    );
+    expect(printErrorText("unsupported_tape", { tape_mm: 38, content_types: ["qr_one_line"] }, t)).toBe(
+      "Only the spool label prints on 38 mm tape. Remove the other labels from the print inbox or load 62 mm tape.",
     );
     expect(printErrorText("conflicting_orientation", null, t)).toBe(
       "These labels ask for different directions (along and across). Print them in separate runs.",

@@ -55,9 +55,10 @@ from app.inbox.service import (
     lines_by_id,
 )
 from app.inbox.snapshot import snapshot_hash, snapshot_to_label
+from app.integrations.kept.label import print_form
+from app.integrations.links import bound_settings
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.repositories.write_lock import write_transaction
-from app.schemas.content_type import ContentType
 from app.schemas.inbox import InboxItemRead, item_read
 from app.schemas.inbox_refresh import (
     InboxAcceptRequest,
@@ -372,7 +373,8 @@ async def render_refreshed_line(
         raise print_error_http(exc, request) from exc
     data = row.candidate if side == "after" else line.snapshot
     label = snapshot_to_label(RawLabelData.model_validate(data or {}), source_app=line.source_app)
-    kind = ContentType(validate_layout(line.layout or {})["content_type"])
+    # The line's layout wins over the facts of the data, stored or candidate (Kept, P5b).
+    kind, label = print_form(validate_layout(line.layout or {}), label, bound_settings())
     # No read transaction stays open while the label draws.
     await session.commit()
     return await draw_label_response(

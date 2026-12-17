@@ -10,6 +10,7 @@ import type { LayoutOptions } from "../layout/ql";
 import { useCartLines, useInboxMutations } from "../inbox/api";
 import { migrateOnFirstLoad } from "../inbox/migrate";
 import { isSpoolLabel } from "./apps";
+import type { KeptStyleLayout } from "./keptStyle";
 
 export type BatchRead = components["schemas"]["BatchRead"];
 export type BatchResponse = components["schemas"]["BatchResponse"];
@@ -22,13 +23,15 @@ export interface CartItem {
   name: string;
   content_type: ContentType;
   copies: number;
+  /** The style and direction a person chose for a Kept item (the print dialog); sent with a lookup print, stored with an added line. */
+  layout?: KeptStyleLayout;
 }
 
 /**
  * An item to put into the print inbox. Without `content_type` and `copies` the hub applies the integration's own
  * default for the item (Kept: the format and copies of its kind); the client sends them only when a person chose.
  */
-export type AddItem = Omit<CartItem, "content_type" | "copies"> & { content_type?: ContentType; copies?: number };
+export type AddItem = Omit<CartItem, "content_type" | "copies" | "layout"> & { content_type?: ContentType; copies?: number; layout?: KeptStyleLayout };
 
 /** Which entry of the cart: the same id can exist in two apps (Snipe-IT asset 7, Spoolman spool 7). */
 export type CartKey = Pick<CartItem, "app" | "id">;
@@ -43,9 +46,11 @@ export const clampCopies = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.
 /** The body item the batch endpoint takes: the server looks the item up again when it prints. */
 export const toBatchItem = (item: CartItem, layout?: LayoutOptions) => ({
   content_type: item.content_type,
-  // The spool label ignores every direction; it is sent without one, so a mixed batch never conflicts (#346).
-  options: { copies: item.copies, ...(isSpoolLabel(item.content_type) ? {} : layout) },
+  // The spool label ignores every direction; it is sent without one, so a mixed batch never conflicts (#346). A Kept
+  // label takes its own direction from the style it was given, so no batch-wide one goes with it either.
+  options: { copies: item.copies, ...(isSpoolLabel(item.content_type) || item.layout ? {} : layout) },
   lookup: { app: item.app, identifier: item.id },
+  ...(item.layout ? { kept_layout: item.layout } : {}),
 });
 
 /** The chosen QL layout goes on every item: a batch prints in one direction. */

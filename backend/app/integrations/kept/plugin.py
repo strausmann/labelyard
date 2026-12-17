@@ -46,7 +46,10 @@ from app.integrations.kept.codes import (
     parse_reference,
     printed_code,
 )
-from app.integrations.kept.label import build_kept_label, kept_lines, label_defaults_for
+from app.integrations.kept.label import (
+    build_item_label,
+    label_defaults_for,
+)
 from app.integrations.kept.lines import PATH_MAX, Kind, join_path
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData, LabelDefaults
@@ -130,7 +133,7 @@ def _path_names(
     """The names of the path steps; the item's own step is left out.
 
     With ``drop_unplaced`` a step Kept marks ``isUnplaced`` goes too (the location's Unplaced
-    area, whatever its name is called): an item outside any place has no "In ..." line. The
+    area, whatever its name is called): an item outside any place has no path line. The
     webhook gets no flag and drops the literal step instead (``place_path_of``).
     """
     if not isinstance(steps, list):
@@ -327,8 +330,8 @@ class KeptPlugin(StoreBoundPlugin):
     async def lookup(self, identifier: str) -> LabelData:
         """The label of the item: three lines, the item's ``/l/<code>`` address and its defaults.
 
-        Line 1 is the name, line 2 brand and model (a place: its path), line 3 ``Kept <code>``
-        (a thing: where it is); :func:`line_map` names the label field of each. The QR address is
+        Line 1 is the name, line 2 brand and model (a place or thing: its path), line 3
+        ``Kept <code>``; :func:`line_map` names the label field of each. The QR address is
         built under the configured address here; the lookup route and the print paths move it
         onto the web address (ADR 0033), and without a web address there is no code to print.
         """
@@ -338,24 +341,30 @@ class KeptPlugin(StoreBoundPlugin):
         steps = _path_names(page.get("path"), own_id=item.id, drop_unplaced=True)
         brand = _text(_obj(page.get("brand")).get("name")) if kind != "place" else None
         model = _text(page.get("model")) if kind != "place" else None
-        lines = kept_lines(
-            kind, name=item.title, brand=brand, model=model, place_path=steps, code=item.code
-        )
-        raw = build_kept_label(
-            kind, lines, qr_payload=_link(item.base, item.kind, item.id, item.code)
+        raw, lines = build_item_label(
+            kind,
+            name=item.title,
+            brand=brand,
+            model=model,
+            place_path=steps,
+            code=item.code,
+            qr_payload=_link(item.base, item.kind, item.id, item.code),
+            store=self._store,
         )
         # item_name and label_defaults are dump-excluded: set them explicitly, they are not in
         # the raw dump.
         return LabelData(
             source_app="kept",
             item_name=item.title,
-            label_defaults=self._label_defaults(kind, lines),
+            label_defaults=self._label_defaults(kind, lines, has_facts=raw.kept is not None),
             **raw.model_dump(),
         )
 
-    def _label_defaults(self, kind: Kind, lines: tuple[str, str, str]) -> LabelDefaults:
+    def _label_defaults(
+        self, kind: Kind, lines: tuple[str, str, str], *, has_facts: bool
+    ) -> LabelDefaults:
         """The print format of ``kind`` from the settings (:func:`label_defaults_for`)."""
-        return label_defaults_for(self._store, kind, lines)
+        return label_defaults_for(self._store, kind, lines, has_facts=has_facts)
 
     # -- details ------------------------------------------------------------------------
 

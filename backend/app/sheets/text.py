@@ -33,6 +33,16 @@ _BIDI_CONTROLS = frozenset({0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *ran
 #: Invisible format characters removed on write: zero-width space, word joiner, BOM, tags.
 _INVISIBLE = frozenset({0x200B, 0x2060, 0xFEFF, *range(0xE0000, 0xE0080)})
 _DROPPED = _BIDI_CONTROLS | _INVISIBLE
+
+
+def strip_invisible(text: str) -> str:
+    """``text`` without the bidi controls and the invisible format characters of this module.
+
+    The one definition of that set: the sheet texts and the facts of a Kept label use it.
+    """
+    return "".join(ch for ch in text if ord(ch) not in _DROPPED)
+
+
 _LINE_SEPARATORS = str.maketrans({"\u2028": "\n", "\u2029": "\n"})
 
 
@@ -61,7 +71,7 @@ def sanitise_text(
     text = value.translate(_LINE_SEPARATORS).replace("\r\n", "\n").replace("\r", "\n")
     # Invisible characters go before whitespace runs are collapsed: one between two spaces must
     # not leave the run in two pieces and two spaces behind.
-    text = "".join(ch for ch in text if ord(ch) not in _DROPPED)
+    text = strip_invisible(text)
     text = text.replace("\t", " ") if multiline else _WHITESPACE_RUN.sub(_collapse_breaks, text)
     cleaned = "".join(ch for ch in text if _keep(ch)).strip()
     cleaned = unicodedata.normalize("NFC", cleaned)  # last: after every removal

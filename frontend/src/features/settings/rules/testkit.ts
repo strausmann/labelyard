@@ -120,6 +120,7 @@ export function fakeRules(seed: Partial<FakeRulesState> = {}) {
     display_name: "Grocy",
     properties: GROCY_PROPERTIES,
     layouts: ["qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"],
+    layout_kind: "content_type",
     copies_from_source: false,
     version: state.version,
     preset: state.preset,
@@ -281,6 +282,10 @@ export const KEPT_SAMPLES: Schemas["SampleRead"][] = [
 
 export const KEPT_RULE_IDS = { things: "50000000-0000-4000-8000-000000000001", boxes: "50000000-0000-4000-8000-000000000002" } as const;
 
+/** What a Kept decision stores for the Kept style, and what the migration stores for an rc.2 `qr_two_lines` rule. */
+export const KEPT_STYLE_LAYOUT = { kind: "kept_style", style: "kept", orientation: "auto" };
+export const KEPT_MIGRATED_LAYOUT = { kind: "kept_style", style: "classic", classic: { content_type: "qr_two_lines" } };
+
 export interface FakeKeptState {
   version: number;
   rules: RuleFixture[];
@@ -294,14 +299,21 @@ export interface FakeKeptState {
 export function fakeKeptRules(seed: Partial<FakeKeptState> = {}) {
   const state: FakeKeptState = {
     version: 1,
-    default: decision({ layout: { kind: "content_type", content_type: "qr_three_lines" } }),
+    // The preset of a source of styles names no layout: the kind's own style prints.
+    default: decision({ layout: null }),
     rules: [
       rule(KEPT_RULE_IDS.things, 0, {
         name: "Things on the roll",
         conditions: [{ property: "kind", op: "is", value: "thing" }],
-        outcome: { kind: "print", decisions: [decision({ target: "print_now", printer: TAPE_PRINTER.slug, layout: { kind: "content_type", content_type: "qr_three_lines" } })] },
+        outcome: { kind: "print", decisions: [decision({ target: "print_now", printer: TAPE_PRINTER.slug, layout: KEPT_STYLE_LAYOUT })] },
       }),
-      rule(KEPT_RULE_IDS.boxes, 1, { name: "Boxes wait for a sheet", conditions: [{ property: "kind", op: "is", value: "container" }], outcome: { kind: "print", decisions: [decision({ layout: { kind: "content_type", content_type: "qr_three_lines" } })] } }),
+      // A rule the 1.9.0 migration wrote from an rc.2 layout: the style Classic with the stored content type, no preset.
+      rule(KEPT_RULE_IDS.boxes, 1, {
+        name: "Boxes wait for a sheet",
+        source: "migration",
+        conditions: [{ property: "kind", op: "is", value: "container" }],
+        outcome: { kind: "print", decisions: [decision({ layout: KEPT_MIGRATED_LAYOUT })] },
+      }),
     ],
     ...seed,
   };
@@ -309,7 +321,13 @@ export function fakeKeptRules(seed: Partial<FakeKeptState> = {}) {
     integration: "kept",
     display_name: "Kept",
     properties: KEPT_RULE_PROPERTIES,
-    layouts: ["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"],
+    // A source of styles (Kept): the six styles, the directions and Classic's two choices, no generic layouts.
+    layouts: [],
+    layout_kind: "kept_style",
+    styles: ["kept", "name_first", "headline", "kind_bar", "tower", "classic"],
+    directions: ["auto", "across", "along"],
+    classic_content_types: ["qr_three_lines", "qr_two_lines", "qr_one_line", "qr_only"],
+    classic_presets: ["compact", "small_qr", "standard"],
     copies_from_source: true,
     samples: KEPT_SAMPLES,
     version: state.version,
@@ -352,7 +370,7 @@ export const keptTesterResult = (over: Partial<TesterResultFixture> = {}): Teste
   winner: { kind: "rule", rule_id: KEPT_RULE_IDS.boxes },
   outcome: "print",
   decisions: [
-    { target: "inbox", printer: null, printer_name: null, sheet_type: null, layout: { kind: "content_type", content_type: "qr_three_lines" }, cut: "printer_default", copies: 1, summary: "Print in the inbox", content_type: "qr_three_lines" },
+    { target: "inbox", printer: null, printer_name: null, sheet_type: null, layout: KEPT_STYLE_LAYOUT, cut: "printer_default", copies: 1, summary: "Print in the inbox", content_type: "qr_three_lines" },
   ],
   warnings: [],
   label: { items: [], secondary: ["Stackbox 22 l", "Kept C4F-8WM"], primary_id: "Camping gear box", title: "Stackbox 22 l", qr_payload: "https://kept.example.invalid/t/C4F8WM" },

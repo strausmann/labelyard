@@ -10,6 +10,7 @@ import json
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from app.inbox.execute import choose
 from app.inbox.kept_execute import binding_of
 from app.inbox.rules import (
@@ -109,15 +110,13 @@ def test_missing_property_never_matches() -> None:
     assert choose(_rule(Condition(property="params", op="contains", value="x")), place) is None
 
 
-def test_kept_source_offers_four_content_types_and_no_presets() -> None:
-    assert _KEPT.content_types[0] == "qr_three_lines"  # P3's preset default takes the first
-    assert set(_KEPT.content_types) == {"qr_only", "qr_one_line", "qr_two_lines", "qr_three_lines"}
-    assert len(_KEPT.content_types) == 4
+def test_kept_source_offers_styles_not_content_types_and_no_presets() -> None:
+    """P5b: the Kept rules name a style and a direction, the generic types are gone."""
+    assert _KEPT.content_types == ()
+    assert _KEPT.layout_kind == "kept_style"
+    assert _KEPT.styles == ("kept", "name_first", "headline", "kind_bar", "tower", "classic")
     assert _KEPT.presets == ()
-    assert preset_default(_KEPT).layout == {
-        "kind": "content_type",
-        "content_type": "qr_three_lines",
-    }
+    assert preset_default(_KEPT).layout is None  # the kind's own style and direction
     assert [p.name for p in _KEPT.properties] == [
         "kind",
         "type",
@@ -201,17 +200,18 @@ def test_expected_units_round_trip() -> None:
     assert decoded.units() == ["park", "print:0:0", "print:0:1", "print:0:2", "print:1:0"]
 
 
-def test_the_preview_follows_the_kinds_stored_default_without_a_decision_layout() -> None:
+def test_the_preview_follows_the_kinds_own_style_without_a_decision_layout() -> None:
     assert _KEPT.preview is not None
     store = _Store(
         **{
             "integrations.kept.web_url": WEB,
-            "integrations.kept.label.thing.content_type": "qr_two_lines",
+            "integrations.kept.label.thing.classic_content_type": "qr_two_lines",
         }
     )
     decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)
     result = _KEPT.preview(_delivery("thing"), decision, store)
-    assert result.content_type == "qr_two_lines"  # the executor prints the same
+    # A delivery has facts: the kind's own style draws the Kept label (P5b), as the executor does.
+    assert result.content_type == "kept_label"
 
 
 def test_a_parked_decision_is_never_blocked_by_a_missing_web_address() -> None:
@@ -220,3 +220,33 @@ def test_a_parked_decision_is_never_blocked_by_a_missing_web_address() -> None:
         "inbox", None, None, {"kind": "content_type", "content_type": "qr_three_lines"}, "x", 1
     )
     assert _KEPT.preview(_delivery("thing"), parked, _Store()).blocked is None
+
+
+def test_the_preview_and_the_tester_block_by_the_printers_tape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Kept label asks the variant of the printer's tape (ADR 0090): 9 and 6 mm tape carry the
+    bare code and are not blocked without a web address, 12 mm and wider are; no tape known means
+    any tape, which blocks."""
+    assert _KEPT.preview is not None
+    monkeypatch.setattr(
+        "app.integrations.kept.label.decision_content_type", lambda *_a: "kept_label"
+    )
+    decision = ResolvedDecision("print_now", "tape-1", None, None, "printer_default", 1)
+    blocked = {
+        tape: _KEPT.preview(_delivery("thing"), decision, _Store(), tape).blocked
+        for tape in (4, 6, 9, 12, 24, 62, None)
+    }
+    assert blocked == {
+        4: None,
+        6: None,
+        9: None,
+        12: "web_address_required",
+        24: "web_address_required",
+        62: "web_address_required",
+        None: "web_address_required",
+    }
+    with_web = _KEPT.preview(
+        _delivery("thing"), decision, _Store(**{"integrations.kept.web_url": WEB}), 24
+    )
+    assert with_web.blocked is None

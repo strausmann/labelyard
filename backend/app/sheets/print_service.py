@@ -44,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
+from app.integrations.kept.label import needs_web_address_on_cell
 from app.integrations.links import (
     WEB_ADDRESS_ONLY_APPS,
     bound_settings,
@@ -64,7 +65,7 @@ from app.repositories import sheets as repo
 from app.repositories.write_lock import write_transaction
 from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_label, spool_kind
 from app.schemas.label_data import LabelData, name_and_other
-from app.schemas.print_request import PrintLookupRequest
+from app.schemas.print_request import PrintLookupRequest, label_from_raw
 from app.schemas.sheet_print import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
@@ -106,6 +107,7 @@ from app.settings_store import SettingsStore
 from app.sheets import cell_label
 from app.sheets import sheet_service as ss
 from app.sheets.cell_render import (
+    DEFAULT_CELL_RENDERER,
     PREVIEW_QR_MASK,
     BoxHmm,
     CellImage,
@@ -115,6 +117,7 @@ from app.sheets.cell_render import (
     build_qr_preview,
     check_required,
     content_box,
+    kept_cell_drops_qr,
     load_cell_font,
     map_content_type,
     qr_edge_px,
@@ -469,6 +472,22 @@ def _drawn_content_type(
     return map_content_type(content_type, allow_qr_for[index])[0]
 
 
+def _needs_address_on_sheet(
+    content_type: ContentType, label: LabelData, allow_qr_for: Sequence[bool] | None, index: int
+) -> bool:
+    """Whether item ``index`` draws a code that needs the web address on the sheet it lands on.
+
+    A Kept label asks its cell variant: every cell form carries the address, and a sheet type
+    without QR (``allow_qr`` false) draws it as text, which needs none. Any other layout is
+    drawn as the sheet maps it (``map_content_type``) and asks :func:`has_qr`."""
+    allow_qr = (
+        allow_qr_for[index] if allow_qr_for is not None and index < len(allow_qr_for) else True
+    )
+    if content_type is ContentType.KEPT_LABEL:
+        return needs_web_address_on_cell(content_type, label.kept, allow_qr=allow_qr)
+    return has_qr(_drawn_content_type(content_type, allow_qr_for, index))
+
+
 def _web_address_app(item: SheetItem, hints: Sequence[ItemHint] | None, index: int) -> str | None:
     """The app of an item whose code is its web address: the lookup's, or the one a print inbox
     line comes from (a raw item with a hint)."""
@@ -537,14 +556,8 @@ async def resolve_items(
     def raw_label(index: int, item: SheetItem) -> LabelData:
         assert item.data is not None  # the schema: exactly one of data and lookup
         raw = item.data
-        return LabelData(
-            source_app=source_app if item_hints is None else item_hints[index].source_app,
-            title=raw.title,
-            primary_id=raw.primary_id,
-            qr_payload=raw.qr_payload,
-            secondary=raw.secondary,
-            items=raw.items,
-            swatch=raw.swatch,
+        return label_from_raw(
+            raw, source_app=source_app if item_hints is None else item_hints[index].source_app
         )
 
     results: list[LabelData | BaseException] = [
@@ -562,7 +575,7 @@ async def resolve_items(
         if (
             _web_address_app(item, item_hints, index) in WEB_ADDRESS_ONLY_APPS
             and result.qr_payload is None
-            and has_qr(_drawn_content_type(item.content_type, allow_qr_for, index))
+            and _needs_address_on_sheet(item.content_type, result, allow_qr_for, index)
         ):
             # The lookup is shared by every item that names it; the refusal is the first item
             # that draws a code (a text item of the same lookup prints without the address).
@@ -580,6 +593,14 @@ async def resolve_items(
             # A raw item is capped by the schema; a lookup's answer is capped here, before
             # the job row stores it whole (R10-6).
             result = _capped_lookup_label(result, index)
+        if (
+            allow_qr_for is not None
+            and index < len(allow_qr_for)
+            and kept_cell_drops_qr(item.content_type, allow_qr_for[index])
+        ):
+            # A sheet type that cannot draw a QR code draws the Kept label without it (spec 5.4):
+            # the cell draws the code when the label has an address, so the label has none.
+            result = result.model_copy(update={"qr_payload": None})
         # #503: a spool layout for a looked-up spool without spool data is drawn as spool_basic, as
         # a tape print draws it; data the client sent itself is never replaced.
         hint = None if item_hints is None else item_hints[index]
@@ -835,7 +856,13 @@ def _qr_fits_at(payload: str, w_mm: float, h_mm: float, dpi: int) -> bool:
     return modules is not None and qr_edge_px(w_mm, h_mm, dpi) >= modules + 8
 
 
-def _render_cell(renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi: int) -> CellImage:
+def _render_cell(
+    renderer: CellRenderer,
+    box: BoxHmm,
+    job: _CellJob,
+    render_dpi: int,
+    geometry: Geometry | None = None,
+) -> CellImage:
     """One cell at preview resolution (150 dpi, never more).
 
     The text is drawn by the renderer. A QR is drawn by ``build_qr_preview``: the symbol of the
@@ -847,6 +874,8 @@ def _render_cell(renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi:
     w_mm, h_mm = box.w / 100, box.h / 100
     if is_spool_label(job.content_type):
         return _spool_preview_cell(renderer, box, job, render_dpi)
+    if job.content_type is ContentType.KEPT_LABEL:
+        return _kept_preview_cell(renderer, box, job, render_dpi, geometry)
 
     def draw(data: LabelData) -> CellImage:
         return renderer.render(
@@ -1010,6 +1039,22 @@ def _spool_preview_cell(
     return CellImage(small, cell.truncated)
 
 
+def _kept_preview_cell(
+    renderer: CellRenderer, box: BoxHmm, job: _CellJob, render_dpi: int, geometry: Geometry | None
+) -> CellImage:
+    """The Kept label cell as the job draws it (same call, with the sheet's geometry so the
+    variant follows the cell, not its content box), reduced to the preview's resolution."""
+    cell = renderer.render(
+        box_w_mm=box.w / 100,
+        box_h_mm=box.h / 100,
+        dpi=render_dpi,
+        content_type=job.content_type,
+        data=job.data,
+        geometry=geometry,
+    )
+    return CellImage(downscale_to_preview(cell.image, box), cell.truncated)
+
+
 def _draw_page(
     renderer: CellRenderer,
     geometry: Geometry,
@@ -1024,7 +1069,9 @@ def _draw_page(
     truncated: set[int] = set()
     for job in jobs:
         try:
-            image = _render_cell(renderer, content_box(geometry, job.cell), job, render_dpi)
+            image = _render_cell(
+                renderer, content_box(geometry, job.cell), job, render_dpi, geometry
+            )
         except ContentTypeDataMismatchError as exc:
             if job.item_index is None:
                 raise
@@ -1544,6 +1591,23 @@ def check_item_fits(
     box = content_box(geometry, cell)
     if not box_fits_a_line(box):  # a label too small to hold a line (or a negative box)
         raise ItemContentMismatchError(index, ("label_size",))
+    if content_type is ContentType.KEPT_LABEL:
+        # 1.9.0 P5b: the variant of the cell and its QR code, by drawing it once (the same call
+        # as the job, the preview's fixed mask): a cell below 10 mm has no variant, a symbol the
+        # cell cannot hold is refused before anything is reserved.
+        try:
+            DEFAULT_CELL_RENDERER.render(
+                box_w_mm=box.w / 100,
+                box_h_mm=box.h / 100,
+                dpi=render_dpi,
+                content_type=content_type,
+                data=item.label,
+                qr_mask=PREVIEW_QR_MASK,
+                geometry=geometry,
+            )
+        except ContentTypeDataMismatchError as exc:
+            raise ItemContentMismatchError(index, exc.missing_fields) from None
+        return
     kind = spool_kind(content_type)
     if kind == "swatch":
         # #346: the tier from the hmm box, then the tier's QR box at the job's resolution.

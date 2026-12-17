@@ -8,6 +8,8 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.content_type import ContentType
+from app.schemas.inbox import KeptDirectionsRead, KeptVariantRead
+from app.schemas.label_data import KeptLayout
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 
 MAX_RENDER_CHECK_ITEMS = 50
@@ -29,6 +31,10 @@ class RenderCheckItem(BaseModel):
 
     content_type: ContentType
     lookup: RenderCheckLookup
+    kept_layout: KeptLayout | None = None
+    """The look the dialog chose for a Kept label, as the print and preview requests carry it
+    (``kept_layout``); absent is the kind's own. Part of what is checked: the same item with
+    another look is another check."""
 
 
 class RenderCheckRequest(BaseModel):
@@ -50,6 +56,11 @@ class RenderCheckResult(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     error_detail: dict[str, object] | None = None
+    variant: KeptVariantRead | None = None
+    """The Kept variant that draws the label on this tape; ``None`` for a label that is no Kept
+    label with facts, or on a medium that keeps the plain label."""
+    directions: KeptDirectionsRead | None = None
+    """What each direction does on this tape (Kept labels only)."""
 
 
 class RenderCheckResponse(BaseModel):

@@ -71,6 +71,10 @@ DOTS_PER_MM: Final = 300 / 25.4
 QL62_PRINTABLE_PX: Final = 696
 """``brother_ql`` ``label_type_specs['62']['dots_printable'][0]`` at 300 dpi."""
 
+QL29_PRINTABLE_PX: Final = 306
+"""``brother_ql`` label ``"29"`` ``dots_printable[0]`` at 300 dpi: the band of a Kept label on the
+29 mm roll (``TAPE_GEOMETRY`` has no entry for it; the Kept renderer draws it itself)."""
+
 QL102_PRINTABLE_PX: Final = 1164
 """``brother_ql`` label ``"102"`` ``dots_printable[0]`` at 300 dpi (QL-1110NWB, #259)."""
 
@@ -95,6 +99,10 @@ ALONG_MAX_LENGTH_MM: Final = 200
 ALONG_MAX_LENGTH_PX: Final = round(ALONG_MAX_LENGTH_MM * DOTS_PER_MM)
 """An along label grows with its longest line up to 200 mm; longer lines get an ellipsis.
 The image is never allocated beyond this length (696 x 2362 px)."""
+KEPT_ACROSS_MAX_LENGTH_PX: Final = ALONG_MAX_LENGTH_PX
+"""A stacked (across) Kept label grows with its content up to 200 mm, not up to
+``ACROSS_MAX_LENGTH_PX``: the Kept renderer applies this itself (the QR code is never shrunk to
+fit); ``render_across`` keeps the 50 mm cap for every other content type (1.9.0 P5b, #551)."""
 
 # Work bounds. Label data from an integration lookup is not capped by the request schema,
 # so the renderer bounds the measuring work itself (#258 security review).
@@ -472,6 +480,9 @@ def _fields(
         ):
             # The engine draws the spool labels itself, before any QL layout is resolved.
             raise ValueError("the spool labels have no QL text layout")
+        case ContentType.KEPT_LABEL:
+            # The engine draws the Kept label itself (``services.kept_label``), before any layout.
+            raise ValueError("the Kept label has no QL text layout")
 
 
 def _has_qr(content_type: ContentType) -> bool:

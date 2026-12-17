@@ -3996,6 +3996,23 @@ export interface components {
             status: "ok" | "fail" | "skipped" | "stale";
         };
         /**
+         * ClassicLayout
+         * @description The two stored choices of the Classic style: what the rc.2 label took from the settings.
+         *
+         *     The literals are spelled here because a schema cannot import the registry; the 422 and the
+         *     engine's ``QlLayoutPreset(...)`` conversion read the same words. ``None`` preset is
+         *     ``compact``.
+         */
+        ClassicLayout: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "qr_three_lines" | "qr_two_lines" | "qr_one_line" | "qr_only";
+            /** Layout Preset */
+            layout_preset?: ("compact" | "small_qr" | "standard") | null;
+        };
+        /**
          * Condition
          * @description One comparison of a payload property; all conditions of a rule must hold.
          */
@@ -4016,7 +4033,7 @@ export interface components {
          *     ``spool_basic``.
          * @enum {string}
          */
-        ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower";
+        ContentType: "qr_only" | "qr_one_line" | "qr_two_lines" | "qr_three_lines" | "text_one_line" | "text_two_lines" | "qr_with_listing" | "spool_swatch" | "spool_classic" | "spool_line" | "spool_two_lines" | "spool_basic" | "spool_tower" | "kept_label";
         /**
          * Decision
          * @description One print decision (spec 7.1).
@@ -4700,6 +4717,7 @@ export interface components {
          * @description The verdict for one line; texts are fixed and the detail never carries label data.
          */
         InboxCheckResult: {
+            directions?: components["schemas"]["KeptDirectionsRead"] | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Detail */
@@ -4715,6 +4733,7 @@ export interface components {
             item_id: string;
             /** Ok */
             ok: boolean;
+            variant?: components["schemas"]["KeptVariantRead"] | null;
         };
         /** InboxClearRequest */
         InboxClearRequest: {
@@ -4841,6 +4860,12 @@ export interface components {
             expires_at: string;
             /** Expires In Days */
             expires_in_days: number;
+            /**
+             * Has Kept Facts
+             * @description Whether a Kept line has, or will get at print time, the facts a style and a direction apply to: the stored snapshot carries them, or the line is refreshable (the print looks the item up again and builds them, so a line parked before styles existed or while its short ID was pending qualifies). False for a stored-only Kept line without stored facts, and for every other integration.
+             * @default false
+             */
+            has_kept_facts: boolean;
             /**
              * Id
              * Format: uuid
@@ -5394,16 +5419,27 @@ export interface components {
         };
         /** IntegrationRulesRead */
         IntegrationRulesRead: {
+            /** Classic Content Types */
+            classic_content_types?: string[];
+            /** Classic Presets */
+            classic_presets?: string[];
             /**
              * Copies From Source
              * @default false
              */
             copies_from_source: boolean;
             default: components["schemas"]["Decision"];
+            /** Directions */
+            directions?: string[];
             /** Display Name */
             display_name: string;
             /** Integration */
             integration: string;
+            /**
+             * Layout Kind
+             * @default content_type
+             */
+            layout_kind: string;
             /** Layouts */
             layouts: string[];
             /** Preset */
@@ -5414,6 +5450,8 @@ export interface components {
             rules: components["schemas"]["RuleRead"][];
             /** Samples */
             samples?: components["schemas"]["SampleRead"][];
+            /** Styles */
+            styles?: string[];
             /** Version */
             version: number;
         };
@@ -5513,6 +5551,55 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** KeptDirectionRead */
+        KeptDirectionRead: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * KeptDirectionsRead
+         * @description What each direction does on the medium, for the direction control (spec 5.5).
+         */
+        KeptDirectionsRead: {
+            across: components["schemas"]["KeptDirectionRead"];
+            along: components["schemas"]["KeptDirectionRead"];
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+        };
+        /**
+         * KeptFacts
+         * @description What a Kept label is drawn from: the item's own facts, not text lines.
+         *
+         *     The renderer picks the variant for the medium and lays these out. Every text is cut to a
+         *     bound, never refused. ``style`` and ``orientation`` are the defaults when the facts were
+         *     built; a ``kept_style`` layout of a line or a rule replaces them when the label prints.
+         */
+        KeptFacts: {
+            /** Brand Model */
+            brand_model?: string | null;
+            classic?: components["schemas"]["ClassicLayout"] | null;
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "container" | "place" | "thing";
+            /** Name */
+            name: string;
+            orientation?: components["schemas"]["LabelOrientation"] | null;
+            /**
+             * Place Path
+             * @default []
+             */
+            place_path: string[];
+            style: components["schemas"]["KeptStyle"];
+        };
         /**
          * KeptLabelAccepted
          * @description The 202 answer of Kept's label webhook: what was decided and done, nothing of the body.
@@ -5534,6 +5621,65 @@ export interface components {
              * @enum {string}
              */
             outcome: "printed" | "parked" | "mixed" | "skipped" | "duplicate" | "test";
+        };
+        /**
+         * KeptLayout
+         * @description The look a person chose for one Kept label: the wire form of a ``kept_style`` layout.
+         *
+         *     A lookup-based print or preview has no stored line to carry it, so the request does (the
+         *     print dialog of an item). ``orientation`` absent is the kind's direction; ``auto`` is
+         *     automatic. ``classic`` only with the Classic style. The layout wins over the facts.
+         */
+        KeptLayout: {
+            classic?: components["schemas"]["ClassicLayout"] | null;
+            /**
+             * Kind
+             * @default kept_style
+             * @constant
+             */
+            kind: "kept_style";
+            /** Orientation */
+            orientation?: ("auto" | "across" | "along") | null;
+            style: components["schemas"]["KeptStyle"];
+        };
+        /**
+         * KeptStyle
+         * @description The six styles the print inbox and the settings offer, in the order they are listed.
+         *
+         *     ``CLASSIC`` is the 1.9.0-rc.2 label, kept so labels already stuck on containers can be
+         *     reprinted identically (spec M11).
+         * @enum {string}
+         */
+        KeptStyle: "kept" | "name_first" | "headline" | "kind_bar" | "tower" | "classic";
+        /**
+         * KeptVariantRead
+         * @description The Kept variant that draws a line on the medium (1.9.0 P5b, spec 9.3).
+         */
+        KeptVariantRead: {
+            /**
+             * Arrangement
+             * @enum {string}
+             */
+            arrangement: "side_by_side" | "stacked";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "across" | "along";
+            /** Direction Note */
+            direction_note?: string | null;
+            /** Fallback From */
+            fallback_from?: string | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Id */
+            id: string;
+            /** Short Code Qr */
+            short_code_qr: boolean;
+            /** Style */
+            style: string;
+            /** Width Mm */
+            width_mm?: number | null;
         };
         /**
          * LabelOrientation
@@ -6522,6 +6668,7 @@ export interface components {
         PrintRequest: {
             content_type: components["schemas"]["ContentType"];
             data?: components["schemas"]["RawLabelData-Input"] | null;
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             lookup?: components["schemas"]["PrintLookupRequest"] | null;
             /**
              * @default {
@@ -7154,6 +7301,8 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            /** @default null */
+            kept: components["schemas"]["KeptFacts"] | null;
             /**
              * Primary Id
              * @default null
@@ -7195,6 +7344,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -7226,6 +7376,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -7381,6 +7532,7 @@ export interface components {
          */
         RenderCheckItem: {
             content_type: components["schemas"]["ContentType"];
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             lookup: components["schemas"]["RenderCheckLookup"];
         };
         /**
@@ -7418,6 +7570,7 @@ export interface components {
          * @description Verdict for the item at ``index`` of the request.
          */
         RenderCheckResult: {
+            directions?: components["schemas"]["KeptDirectionsRead"] | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Detail */
@@ -7430,6 +7583,7 @@ export interface components {
             index: number;
             /** Ok */
             ok: boolean;
+            variant?: components["schemas"]["KeptVariantRead"] | null;
         };
         /**
          * ReprintHint
@@ -8032,6 +8186,7 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["RawListingItem"][];
+            kept?: components["schemas"]["KeptFacts"] | null;
             /** Primary Id */
             primary_id?: string | null;
             /** Qr Payload */
@@ -9608,6 +9763,7 @@ export interface components {
             content_type: components["schemas"]["ContentType"];
             data: components["schemas"]["RawLabelData-Input"];
             item?: components["schemas"]["PreviewItem"] | null;
+            kept_layout?: components["schemas"]["KeptLayout"] | null;
             layout_preset?: components["schemas"]["QlLayoutPreset"] | null;
             orientation?: components["schemas"]["LabelOrientation"] | null;
             /**
@@ -14793,10 +14949,14 @@ export interface operations {
             /** @description PNG label bitmap */
             200: {
                 headers: {
+                    /** @description A Kept label only: what each direction does on the tape as JSON (``KeptDirectionsRead``: available, with a reason key where not) */
+                    "X-Labelyard-Directions"?: string;
                     /** @description ``spool_basic``: the spool layout asked for fell back to it, the integration returned no spool data for the item */
                     "X-Labelyard-Fallback"?: "spool_basic";
                     /** @description ``withheld``: a stand-in QR (read scope, no web address) */
                     "X-Labelyard-QR"?: "withheld";
+                    /** @description A Kept label only: the variant that is drawn on the tape as JSON (``KeptVariantRead``, with the size of the label in millimetres), or ``null`` where the tape keeps the plain label */
+                    "X-Labelyard-Variant"?: string;
                     [name: string]: unknown;
                 };
                 content: {

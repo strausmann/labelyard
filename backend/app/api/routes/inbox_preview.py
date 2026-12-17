@@ -22,6 +22,7 @@ from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.inbox_body import body_openapi_extra, capped_json
@@ -33,6 +34,10 @@ from app.db.session import get_session
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.service import InboxItemNotFoundError, InboxLineError, lines_by_id
 from app.inbox.snapshot import snapshot_to_label
+from app.integrations.kept.answer import answer_headers, sized, variant_answer
+from app.integrations.kept.label import needs_web_address, needs_web_address_on_cell, print_form
+from app.integrations.kept.styles import Medium as KeptMedium
+from app.integrations.kept.styles import medium_for_tape
 from app.integrations.links import (
     WEB_ADDRESS_ONLY_APPS,
     SettingsLike,
@@ -44,18 +49,23 @@ from app.models.inbox import InboxItem
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_status_cache import PrinterStatusCache
 from app.printer_backends.exceptions import NoTapeLoadedError, UnsupportedTapeError
-from app.schemas.content_type import ContentType, has_qr, spool_kind
+from app.printer_backends.snmp_helper import parse_media_kind
+from app.schemas.content_type import ContentType, has_qr, is_kept_label, spool_kind
 from app.schemas.inbox import (
     InboxCheckRequest,
     InboxCheckResponse,
     InboxCheckResult,
     InboxPreviewRequest,
+    KeptDirectionsRead,
+    KeptVariantRead,
 )
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset, parse_layout_defaults
 from app.schemas.print_request import RawLabelData
 from app.services import render_slots
 from app.services.errors import WebAddressRequiredError
+from app.services.kept_label import kept_label_direction
+from app.services.kept_label.cell import medium_of_cell
 from app.services.layout_engine import LayoutEngine
 from app.services.print_error_codes import KNOWN_PRINT_ERROR_TYPES
 from app.services.print_service import content_type_for_data
@@ -65,7 +75,8 @@ from app.services.spool_label.orientation import spool_label_orientation
 from app.services.tape_status import read_tape_status
 from app.sheets import cell_label
 from app.sheets import type_service as ts
-from app.sheets.cell_render import content_box, map_content_type
+from app.sheets.cell_render import content_box, kept_cell_drops_qr, map_content_type
+from app.sheets.geometry import Geometry
 from app.sheets.print_service import RenderTimeoutApiError, RenderUnavailableApiError
 
 _log = logging.getLogger(__name__)
@@ -111,11 +122,31 @@ class Medium:
         tape_mm: int | None = None,
         cell_mm: tuple[float, float] | None = None,
         allow_qr: bool = True,
+        geometry: Geometry | None = None,
+        media_raw: str | None = None,
     ) -> None:
         self.printer = printer
         self.tape_mm = tape_mm
+        self.media_raw = media_raw
         self.cell_mm = cell_mm
+        self.geometry = geometry  # the sheet's: the Kept label chooses its variant by the cell
         self.allow_qr = allow_qr  # a sheet type without QR draws a QR layout as text (spec 12.5)
+
+    @property
+    def die_cut(self) -> bool:
+        """The loaded roll is die-cut: the QL models refuse it (``media_type_mismatch``)."""
+        return parse_media_kind(self.media_raw) == "die_cut"
+
+    def kept_medium(self) -> KeptMedium:
+        """The medium as the Kept variants see it: the tape's width, or the first cell.
+
+        The cell is the one the drawing sees (``cell.medium_of_cell``: the sheet's own cell size,
+        not the content box, which is the cell minus its inset), so the answer names the variant
+        that is drawn."""
+        if self.tape_mm is not None:
+            return medium_for_tape(self.tape_mm)
+        assert self.cell_mm is not None
+        return medium_of_cell(self.cell_mm[0], self.cell_mm[1], self.geometry)
 
     def drawn_kind(self, kind: ContentType) -> ContentType:
         """The layout this medium draws for ``kind``: a sheet type without QR maps it to text."""
@@ -136,41 +167,106 @@ async def resolve_medium(
                 raise SheetTypeRequiredError
             kind = await ts.get_type(session, sheet_type)
             version = await ts.current_version(session, kind.id)
-            box = content_box(ts.version_geometry(version), _FIRST_CELL)
-            return Medium(printer, cell_mm=(box.w / 100, box.h / 100), allow_qr=kind.allow_qr)
+            geometry = ts.version_geometry(version)
+            box = content_box(geometry, _FIRST_CELL)
+            return Medium(
+                printer,
+                cell_mm=(box.w / 100, box.h / 100),
+                allow_qr=kind.allow_qr,
+                geometry=geometry,
+            )
     row = await session.get(PrinterStatusCache, printer.id)
-    width = read_tape_status((row.parsed if row is not None else None) or {}).get("loaded_tape_mm")
+    status_ = read_tape_status((row.parsed if row is not None else None) or {})
+    width = status_.get("loaded_tape_mm")
     if width is None:
         raise NoTapeLoadedError
-    return Medium(printer, tape_mm=width)
+    return Medium(printer, tape_mm=width, media_raw=status_.get("media_raw"))
 
 
-def _label_of(row: InboxItem, kind: ContentType, settings: SettingsLike | None) -> LabelData:
-    """The stored snapshot as label data, with the code of a line that parks none.
+def _needs_code(kind: ContentType, label: LabelData, medium: Medium) -> bool:
+    """Whether ``kind`` draws a code that a snapshot without one cannot give on ``medium``.
+
+    A Kept label asks the variant that prints on the medium (ADR 0090): the bare code of 9 and
+    6 mm tape needs no address, a sheet type without QR draws the cell without one."""
+    if kind is ContentType.KEPT_LABEL:
+        if medium.tape_mm is not None:
+            return needs_web_address(kind, label.kept, medium.tape_mm)
+        return needs_web_address_on_cell(kind, label.kept, allow_qr=medium.allow_qr)
+    return has_qr(kind)
+
+
+def _form_of(
+    row: InboxItem,
+    layout: dict[str, Any] | None,
+    settings: SettingsLike | None,
+    medium: Medium,
+) -> tuple[ContentType, LabelData]:
+    """What the line draws on ``medium``: the content type of its layout (``layout`` previews one
+    that is not saved yet) and the stored snapshot as label data, the facts with the layout (or
+    the kind's style) applied (``print_form``), with the code of a line that parks none.
 
     A Kept line is parked without its QR payload (spec 8.3): the code is the item's page under
     the web address as it is when the line prints, so the check and the preview build it the same
     way (``resolve_line``) instead of judging a snapshot that never holds one. Raises
-    ``WebAddressRequiredError`` when no address is set and the layout draws a code.
+    ``WebAddressRequiredError`` when no address is set and the layout draws a code. A row without
+    a usable layout is a clean 422 (or a failed verdict): no writer stores one.
     """
     assert row.snapshot is not None  # a label line always holds a snapshot
-    label = snapshot_to_label(RawLabelData.model_validate(row.snapshot), source_app=row.source_app)
+    chosen = validate_layout(layout) if layout is not None else row.layout
+    if not chosen:
+        raise InboxLineError
+    stored = snapshot_to_label(RawLabelData.model_validate(row.snapshot), source_app=row.source_app)
+    try:
+        kind, label = print_form(chosen, stored, settings)
+    except (KeyError, ValueError):
+        raise InboxLineError from None
+    kind = medium.drawn_kind(kind)
     if label.qr_payload is None and row.source_app in WEB_ADDRESS_ONLY_APPS:
         link = stored_code_link(row.source_app, row.item_ref, settings)
         if link is not None:
-            return label.model_copy(update={"qr_payload": link})
-        if has_qr(kind):
+            return kind, label.model_copy(update={"qr_payload": link})
+        if _needs_code(kind, label, medium):
             raise WebAddressRequiredError("web address required")
-    return label
+    return kind, label
 
 
-def _content_type(row: InboxItem, layout: dict[str, Any] | None) -> ContentType:
-    chosen = validate_layout(layout) if layout is not None else (row.layout or {})
+def kept_answer(
+    kind: ContentType, label: LabelData, medium: Medium
+) -> tuple[KeptVariantRead | None, KeptDirectionsRead] | None:
+    """The Kept variant that draws ``label`` on ``medium`` and the directions the medium offers;
+    ``None`` for a label that is no Kept label with facts."""
+    if not is_kept_label(kind) or label.kept is None:
+        return None
+    return variant_answer(label.kept, medium.kept_medium(), hidden=medium.die_cut)
+
+
+def _variant_headers(
+    kind: ContentType, label: LabelData, medium: Medium, png: bytes
+) -> dict[str, str]:
+    """The answer of a preview names the variant and the directions in two JSON headers (the
+    body is the PNG): ``X-Labelyard-Variant`` and ``X-Labelyard-Directions``."""
+    answer = kept_answer(kind, label, medium)
+    if answer is None:
+        return {}
+    variant, directions = answer
+    with Image.open(io.BytesIO(png)) as drawn:
+        size_px = drawn.size
+    return answer_headers(sized(variant, medium.kept_medium(), size_px), directions)
+
+
+def _kept_answer_of(
+    row: InboxItem | None, medium: Medium, settings: SettingsLike | None
+) -> tuple[KeptVariantRead | None, KeptDirectionsRead | None]:
+    """The variant and the directions of a checked line; none for a line that is no Kept label,
+    or whose label cannot be built (the verdict says why)."""
+    if row is None or row.kind != "label":
+        return None, None
     try:
-        return ContentType(chosen["content_type"])
-    except (KeyError, ValueError):
-        # No writer stores such a row; a damaged one answers a clean 422 (or a failed verdict).
-        raise InboxLineError from None
+        kind, label = _form_of(row, None, settings, medium)
+    except Exception:
+        return None, None
+    answer = kept_answer(kind, label, medium)
+    return answer if answer is not None else (None, None)
 
 
 def _from_lookup(row: InboxItem) -> bool:
@@ -184,12 +280,17 @@ def _tape_layout(
     kind: ContentType,
     orientation: LabelOrientation | None = None,
     preset: QlLayoutPreset | None = None,
+    label: LabelData | None = None,
 ) -> tuple[LabelOrientation, QlLayoutPreset | None]:
     """The orientation and preset a print on this tape draws (the print service's rule).
 
     The caller's choice comes first, then the printer's stored default, then the tape default; a
-    spool label takes its tape's own direction whatever is asked.
+    spool label takes its tape's own direction whatever is asked, and so does a Kept label: its
+    facts and the tape decide (``kept_label_direction``), never ``resolve_layout``, which refuses
+    ``across`` on QL 29 and P-touch tape where the print draws along or the band (1.9.0 P5b).
     """
+    if is_kept_label(kind) and label is not None and label.kept is not None:
+        return kept_label_direction(tape_mm, label), None
     spool = spool_kind(kind)
     if spool is not None:
         return spool_label_orientation(tape_mm, spool) or LabelOrientation.ALONG, None
@@ -214,8 +315,22 @@ def _draw_tape(
     return out.getvalue()
 
 
-def _draw_cell(label: dict[str, Any], kind: ContentType, w_mm: float, h_mm: float) -> bytes:
-    return cell_label.render_cell_preview(label, str(kind), w_mm, h_mm)
+def _draw_cell(
+    label: dict[str, Any],
+    kind: ContentType,
+    w_mm: float,
+    h_mm: float,
+    geometry: Geometry | None = None,
+) -> bytes:
+    return cell_label.render_cell_preview(label, str(kind), w_mm, h_mm, geometry)
+
+
+def _for_cell(label: dict[str, Any], kind: ContentType, medium: Medium) -> dict[str, Any]:
+    """The label as the sheet print draws it: a Kept label on a sheet type without a QR code
+    has no address (``resolve_items``'s rule), so the preview draws the same cell."""
+    if kept_cell_drops_qr(kind, medium.allow_qr):
+        return {**label, "qr_payload": None}
+    return label
 
 
 def _too_many_previews() -> HTTPException:
@@ -267,14 +382,18 @@ async def draw_label_response(
     drawn, withheld = preview_qr_for(auth, source_app, label.qr_payload, settings)
     shown = preview_label_data(auth, label.model_dump(mode="json"), settings)  # ADR 0033
     shown["qr_payload"] = drawn
-    kind, fallback = content_type_for_data(
-        kind, LabelData.model_validate(shown), from_lookup=from_lookup
-    )
+    shown_label = LabelData.model_validate(shown)
+    kind, fallback = content_type_for_data(kind, shown_label, from_lookup=from_lookup)
     owner = render_slots.owner_of(auth.api_key_id, auth.session_id)
     try:
         if medium.tape_mm is not None:
             orientation, preset = _tape_layout(
-                medium.printer, medium.tape_mm, kind, orientation, preset
+                medium.printer,
+                medium.tape_mm,
+                kind,
+                orientation,
+                preset,
+                shown_label,
             )
             png = await render_slots.render_bounded(
                 _draw_tape,
@@ -290,10 +409,11 @@ async def draw_label_response(
             assert medium.cell_mm is not None
             png = await render_slots.render_bounded(
                 _draw_cell,
-                shown,
+                _for_cell(shown, kind, medium),
                 kind,
                 medium.cell_mm[0],
                 medium.cell_mm[1],
+                medium.geometry,
                 label="inbox cell preview",
                 owner=owner,
             )
@@ -308,6 +428,7 @@ async def draw_label_response(
         raise RenderFailedError from None
 
     headers = {"Cache-Control": "no-store"}
+    headers.update(_variant_headers(kind, shown_label, medium, png))
     if withheld:
         headers[QR_WITHHELD_HEADER] = "withheld"
     if fallback is not None:
@@ -359,9 +480,10 @@ async def preview_line(
         raise InboxItemNotFoundError
     if row.kind != "label":
         raise ImageLineNotPreviewableError
-    kind = medium.drawn_kind(_content_type(row, body.layout))
     try:
-        label = _label_of(row, kind, getattr(request.app.state, "settings_store", None))
+        kind, label = _form_of(
+            row, body.layout, getattr(request.app.state, "settings_store", None), medium
+        )
     except WebAddressRequiredError as exc:
         raise print_error_http(exc, request) from exc
     # No read transaction stays open while the label draws.
@@ -411,20 +533,25 @@ async def _verdict(
         return await render_slots.render_bounded(fn, label="inbox line check", owner=owner)
 
     try:
-        kind = medium.drawn_kind(_content_type(row, None))
-        label = _label_of(row, kind, settings)
+        kind, label = _form_of(row, None, settings, medium)
         drawn, _ = content_type_for_data(kind, label, from_lookup=_from_lookup(row))
         if medium.tape_mm is None:
             assert medium.cell_mm is not None
             return await verdict_of(
-                partial(_draw_cell, label.model_dump(mode="json"), drawn, *medium.cell_mm),
+                partial(
+                    _draw_cell,
+                    _for_cell(label.model_dump(mode="json"), drawn, medium),
+                    drawn,
+                    *medium.cell_mm,
+                    medium.geometry,
+                ),
                 drawn,
                 qr_too_long="The QR payload does not fit the cell.",
                 run=run,
             )
         try:
             orientation, preset = _tape_layout(
-                medium.printer, medium.tape_mm, drawn, orientation, preset
+                medium.printer, medium.tape_mm, drawn, orientation, preset, label
             )
         except UnsupportedTapeError as exc:
             return (
@@ -498,6 +625,7 @@ async def check_lines(
     await session.commit()
 
     engine = LayoutEngine()
+    settings = getattr(request.app.state, "settings_store", None)
     owner = render_slots.owner_of(auth.api_key_id, auth.session_id)
     verdicts: dict[Any, tuple[str, str, dict[str, object] | None] | None] = {}
     results: list[InboxCheckResult] = []
@@ -518,14 +646,17 @@ async def check_lines(
                     medium,
                     engine,
                     owner,
-                    getattr(request.app.state, "settings_store", None),
+                    settings,
                     body.orientation,
                     body.layout_preset,
                 )
             except _SLOT_ERRORS as exc:
                 raise _slot_error(exc) from None
+        variant, directions = _kept_answer_of(row, medium, settings)
         if verdict is None:
-            results.append(InboxCheckResult(item_id=line_id, ok=True))
+            results.append(
+                InboxCheckResult(item_id=line_id, ok=True, variant=variant, directions=directions)
+            )
         else:
             code, message, detail = verdict
             results.append(
@@ -535,6 +666,8 @@ async def check_lines(
                     error_code=code,
                     error_message=message,
                     error_detail=_safe_detail(detail),
+                    variant=variant,
+                    directions=directions,
                 )
             )
     return InboxCheckResponse(results=results)

@@ -197,3 +197,91 @@ async def test_preview_answers_a_refused_render_slot(
         r = await c.post("/api/v1/render/preview", json={"content_type": "qr_only", "data": _DATA})
     assert r.status_code == status, r.text
     assert r.json()["error_code"] == code
+
+
+# -- the Kept facts reach the label the preview draws (1.9.0 P5b, #551) -----------------------
+
+
+def _kept_facts(code: str = "3FHT9Z") -> Any:
+    from app.integrations.kept.label import build_kept_facts
+    from app.schemas.kept_style import KeptStyle
+
+    return build_kept_facts(
+        "thing",
+        name="Cordless drill",
+        brand=None,
+        model=None,
+        place_path=["Garage"],
+        code=code,
+        style=KeptStyle.KEPT,
+        orientation=None,
+    )
+
+
+def _spy_render(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    from app.services.layout_engine import LayoutEngine
+
+    seen: list[Any] = []
+
+    def render(self: Any, tape_mm: int, content_type: Any, data: Any, **_kw: Any) -> Image.Image:
+        seen.append(data)
+        return Image.new("1", (10, 10), 1)
+
+    monkeypatch.setattr(LayoutEngine, "render", render)
+    return seen
+
+
+async def test_preview_hands_the_kept_facts_of_the_request_to_the_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _spy_render(monkeypatch)
+    facts = _kept_facts()
+    status, _, _ = await _preview(
+        {
+            "content_type": "qr_two_lines",
+            "tape_mm": 62,
+            "data": {**_DATA, "kept": facts.model_dump(mode="json")},
+        }
+    )
+    assert status == 200
+    assert seen[0].kept == facts
+
+
+async def test_preview_takes_the_kept_facts_of_the_looked_up_item(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.routes import print as print_routes
+    from app.schemas.label_data import LabelData
+
+    seen = _spy_render(monkeypatch)
+    facts = _kept_facts()
+    found = LabelData(
+        source_app="kept",
+        primary_id="Cordless drill",
+        title="Garage",
+        qr_payload="https://kept.example.invalid/l/3FHT9Z",
+        kept=facts,
+    )
+    monkeypatch.setattr(print_routes._lookup_service, "lookup", AsyncMock(return_value=found))
+
+    class _Settings:
+        def get(self, key: str) -> str:
+            return {
+                "integrations.kept.url": "https://kept.example.invalid",
+                "integrations.kept.web_url": "https://kept-public.example.invalid",
+            }.get(key, "")
+
+    app = _app(AsyncMock())
+    app.state.settings_store = _Settings()
+    async with _client(app) as c:
+        r = await c.post(
+            "/api/v1/render/preview",
+            json={
+                "content_type": "qr_two_lines",
+                "tape_mm": 62,
+                "data": {"primary_id": "x", "title": "y"},
+                "item": {"app": "kept", "id": "3FHT9Z"},
+            },
+        )
+    assert r.status_code == 200, r.text
+    assert seen[0].kept == facts

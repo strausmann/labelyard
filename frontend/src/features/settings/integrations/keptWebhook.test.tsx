@@ -95,8 +95,8 @@ describe("the Kept webhook client (1.9.0 P5a, #489)", () => {
     expect(pollInterval(undefined, now)).toBe(false);
   });
 
-  it("kept lists the tabs connection and webhook and opens on connection", () => {
-    expect(INTEGRATION_TABS.kept.map((tab) => tab.id)).toEqual(["connection", "webhook"]);
+  it("kept lists the tabs connection, labels and webhook and opens on connection", () => {
+    expect(INTEGRATION_TABS.kept.map((tab) => tab.id)).toEqual(["connection", "labels", "webhook"]);
     expect(firstTab("kept")).toBe("connection");
   });
 
