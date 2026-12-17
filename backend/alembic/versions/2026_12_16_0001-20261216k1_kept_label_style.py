@@ -27,8 +27,8 @@ The migration carries its **own frozen copy** of this mapping and imports nothin
 test pins it to the table in the spec.
 
 Way back: ``classic_content_type`` and ``classic_layout_preset`` become ``content_type`` and
-``layout_preset`` again, ``style`` is dropped, a stored direction ``auto`` is dropped (the 1.9.0-rc.2
-key does not know it), and the Kept rule and default layouts of style Classic become
+``layout_preset`` again, ``style`` is dropped, a stored direction ``auto`` is dropped (the
+1.9.0-rc.2 key does not know it), and the Kept rule and default layouts of style Classic become
 ``content_type`` layouts again (any other style becomes ``qr_three_lines``).
 """
 
@@ -72,8 +72,14 @@ def classic_rows(stored: dict[str, Any]) -> dict[str, Any]:
     """
     rows: dict[str, Any] = {}
     for kind in _KINDS:
+        # The old key wins; where it is gone (rows already migrated) the Classic key is the
+        # stored value, so a re-run keeps what an earlier run wrote.
         content_type = stored.get(_key(kind, "content_type"))
+        if content_type not in _CONTENT_TYPES:
+            content_type = stored.get(_key(kind, "classic_content_type"))
         preset = stored.get(_key(kind, "layout_preset"))
+        if preset not in _PRESETS:
+            preset = stored.get(_key(kind, "classic_layout_preset"))
         orientation = stored.get(_key(kind, "orientation"))
         rows[_key(kind, "style")] = "classic"
         rows[_key(kind, "classic_content_type")] = (
@@ -91,7 +97,7 @@ def classic_rows(stored: dict[str, Any]) -> dict[str, Any]:
 
 
 def classic_layout(layout: Any) -> Any:
-    """A stored ``content_type`` layout as the ``kept_style`` Classic layout; anything else as is."""
+    """A stored ``content_type`` layout as the ``kept_style`` Classic layout; others as they are."""
     if not isinstance(layout, dict) or layout.get("kind") != "content_type":
         return layout
     classic: dict[str, Any] = {"content_type": layout.get("content_type")}

@@ -216,7 +216,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // Only a direct tape print is blocked: a sheet print lets the chosen sheet type decide (a type without QR draws the
   // layout as text; one with QR is refused by the hub, and the sheet section shows that answer).
   const blocked = noAddress && hasQr(contentType) && !pagePrinter;
-  const layout = useLabelLayout(selected, tapeMm, defaults ? { orientation: defaults.orientation, preset: defaults.preset } : undefined);
+  const layout = useLabelLayout(selected, tapeMm, defaults ? { ...(defaults.orientation ? { orientation: defaults.orientation } : {}), preset: defaults.preset } : undefined);
   // The spool label has no direction or arrangement to pick (#346): the picker hides and nothing is sent.
   const swatch = isSpoolLabel(contentType);
   const layoutOptions = swatch ? undefined : layout.options;

@@ -18,6 +18,8 @@ from app.inbox.layouts import classic_content_type_of
 from app.integrations.kept.codes import fold_short_code
 from app.integrations.kept.lines import (
     Kind,
+    _bounded,
+    _steps,
     container_lines,
     fit_content_type,
     line_map,
@@ -91,6 +93,30 @@ def kept_lines(
         return container_lines(name, brand, model, code)
     brand_model = " ".join(part for part in (brand, model) if part)
     return thing_lines(name, brand_model, place_path, code)
+
+
+def generic_kept_lines(
+    kind: Kind,
+    style: KeptStyle,
+    *,
+    name: str,
+    brand: str | None,
+    model: str | None,
+    place_path: Sequence[str],
+    code: str | None,
+) -> tuple[str, str, str]:
+    """The lines the generic ``qr_*`` path prints: :func:`kept_lines`, except that a thing of the
+    Classic style keeps the rc.2 wording ``In <last step>`` in line 2 (ADR 0091 restates the full
+    path for every other style). The Classic renderer draws the same wording from
+    :func:`~app.integrations.kept.lines.classic_lines`; this is the one place the generic bridge
+    gets it (P5b, until the executor draws Kept labels itself).
+    """
+    lines = kept_lines(kind, name=name, brand=brand, model=model, place_path=place_path, code=code)
+    if style is KeptStyle.CLASSIC and kind == "thing":
+        steps = _steps(place_path)
+        where = _bounded(f"In {steps[-1]}") if steps else ""
+        return lines[0], where, lines[2]
+    return lines
 
 
 def build_kept_facts(
@@ -336,8 +362,9 @@ def label_from_payload(
     """
     steps = place_path_of(payload.path, payload.kind)
     defaults = kept_defaults_of(store, payload.kind)
-    lines = kept_lines(
+    lines = generic_kept_lines(
         payload.kind,
+        defaults.style,
         name=payload.name,
         brand=payload.details.brand,
         model=payload.details.model,

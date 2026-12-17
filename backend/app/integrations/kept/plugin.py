@@ -49,8 +49,8 @@ from app.integrations.kept.codes import (
 from app.integrations.kept.label import (
     build_kept_facts,
     build_kept_label,
+    generic_kept_lines,
     kept_defaults_of,
-    kept_lines,
     label_defaults_for,
 )
 from app.integrations.kept.lines import PATH_MAX, Kind, join_path
@@ -345,11 +345,17 @@ class KeptPlugin(StoreBoundPlugin):
         steps = _path_names(page.get("path"), own_id=item.id, drop_unplaced=True)
         brand = _text(_obj(page.get("brand")).get("name")) if kind != "place" else None
         model = _text(page.get("model")) if kind != "place" else None
-        lines = kept_lines(
-            kind, name=item.title, brand=brand, model=model, place_path=steps, code=item.code
+        defaults = kept_defaults_of(self._store, kind)
+        lines = generic_kept_lines(
+            kind,
+            defaults.style,
+            name=item.title,
+            brand=brand,
+            model=model,
+            place_path=steps,
+            code=item.code,
         )
         # An item whose short ID is still pending has no code to print: no facts, the lines only.
-        defaults = kept_defaults_of(self._store, kind)
         facts = (
             build_kept_facts(
                 kind,

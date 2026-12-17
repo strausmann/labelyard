@@ -44,7 +44,8 @@ const LABEL_KINDS: readonly string[] = ["container", "place", "thing"];
 export interface LabelDefaults {
   contentType: ContentType;
   preset: Preset;
-  orientation: Orientation;
+  /** `null` is the hub's `auto`: no direction of the kind's own, so the printer's stored default or the tape decides. */
+  orientation: Orientation | null;
   copies: number;
   /** Which of the integration's label rules the item follows; `null` when the answer names none this build knows. */
   kind: LabelKind | null;
@@ -70,13 +71,13 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
   const raw = item.extra?.label_defaults;
   if (raw === null || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
-  // P5b: the dialog still starts from the Classic values until its style choice is built (the style and `auto` have
-  // no place in it yet): `auto` starts across, as the single rc.2 default did.
+  // P5b: the dialog still starts from the Classic values until its style choice is built. `auto` is no direction:
+  // a migrated install stores across or along (so it starts as rc.2 did), a new one leaves it to the printer and tape.
   const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.classic_content_type);
   const preset = PRESETS.find((p) => p === d.classic_layout_preset);
-  const orientation = d.orientation === "along" ? "along" : d.orientation === "across" || d.orientation === "auto" ? "across" : undefined;
+  const orientation = d.orientation === "along" || d.orientation === "across" ? d.orientation : d.orientation === "auto" ? null : undefined;
   const copies = d.copies;
-  if (!contentType || !preset || !orientation) return null;
+  if (!contentType || !preset || orientation === undefined) return null;
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;
   const kind = LABEL_KINDS.find((k) => k === d.kind);
   const sources = Array.isArray(d.sources)

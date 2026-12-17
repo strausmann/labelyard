@@ -128,6 +128,20 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173
     expect(sent.item).toEqual({ app: "kept", id: "7KQ4MZ" });
   });
 
+  it("an `auto` direction is no direction: the printer's stored default decides, nothing is forced across", async () => {
+    await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "auto", classic_layout_preset: "standard" }) }), { printer: QL({ "62": { orientation: "along", preset: "compact" } }) });
+    expect(await screen.findByRole("radio", { name: "Along" })).toBeChecked();
+  });
+
+  it("an `auto` default on a P-touch printer sends no direction", async () => {
+    localStorage.setItem("lph.printer", PRINTER_A.id);
+    const { calls } = await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "auto" }) }));
+    await screen.findByRole("img", { name: "Label preview" });
+    const sent = previews(calls).at(-1) as Record<string, unknown>;
+    expect(sent).not.toHaveProperty("orientation");
+    expect(sent).not.toHaveProperty("layout_preset");
+  });
+
   it("an along default selects along and hides the arrangement", async () => {
     await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "along" }) }));
     expect(await screen.findByRole("radio", { name: "Along" })).toBeChecked();

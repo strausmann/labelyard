@@ -415,3 +415,21 @@ def test_the_migration_and_the_app_agree_on_the_words() -> None:
         for key in m.classic_rows({}):
             if m.classic_rows({})[key] is not None:
                 assert key in SETTINGS
+
+
+def test_classic_rows_is_idempotent_on_migrated_rows() -> None:
+    """Re-running the mapping on rows it already wrote keeps the Classic values (a re-run after
+    a manual stamp must not reset them to the defaults)."""
+    m = _frozen()
+    stored = {
+        f"{_P}container.content_type": "qr_two_lines",
+        f"{_P}container.layout_preset": "small_qr",
+        f"{_P}container.orientation": "along",
+        f"{_P}thing.content_type": "qr_one_line",
+    }
+    first = {k: v for k, v in m.classic_rows(stored).items() if v is not None}
+    second = {k: v for k, v in m.classic_rows(first).items() if v is not None}
+    assert second == first
+    assert first[f"{_P}container.classic_content_type"] == "qr_two_lines"
+    assert first[f"{_P}container.classic_layout_preset"] == "small_qr"
+    assert second[f"{_P}thing.classic_content_type"] == "qr_one_line"

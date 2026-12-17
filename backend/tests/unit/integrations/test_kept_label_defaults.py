@@ -371,3 +371,66 @@ async def test_a_migrated_rule_still_prints_the_rc2_label_at_this_commit(tmp_pat
     )
     want = expected(62, "container", "qr_two_lines", None, "compact")
     assert drawn.tobytes() == want.tobytes()
+
+
+# --- a thing prints the rc.2 wording ``In <last step>`` on the generic bridge ---------------------
+
+
+@pytest.mark.parametrize("wanted", ["qr_three_lines", "qr_two_lines"])
+@pytest.mark.parametrize("install", ["settings", "webhook_only"])
+async def test_a_migrated_thing_prints_the_rc2_label_through_the_production_line_builder(
+    tmp_path: Path, wanted: str, install: str
+) -> None:
+    """The webhook and the lookup build the generic lines; for a Classic thing line 2 is
+    ``In <last step>`` as in rc.2, not the full path (I1 of the Task 12 review)."""
+    from app.integrations.kept.label import label_from_payload
+    from app.schemas.kept_label import KeptLabelPayload
+    from app.schemas.label_data import LabelData
+    from app.schemas.label_layout import QlLayoutPreset
+    from app.services.layout_engine import LayoutEngine
+
+    from tests.unit.integrations.test_kept_label_payload import body
+    from tests.unit.services.kept_label import rc2_reference as rc2
+
+    stored: dict[str, Any] = (
+        {_key("thing", "content_type"): wanted} if install == "settings" else {}
+    )
+    if install == "webhook_only":
+        stored["webhooks.kept_label.enabled"] = True
+    store = await _migrated(tmp_path, stored)
+    payload = KeptLabelPayload.model_validate(body(kind="thing"))  # path Home / Garage / Shelf 2
+    label, lines = label_from_payload(payload, store=store)
+    assert lines[1] == "In Shelf 2"
+    defaults = label_defaults_for(store, "thing", lines)
+    content_type = decision_content_type(None, lines, defaults)
+    assert content_type == (wanted if install == "settings" else "qr_three_lines")
+    drawn = LayoutEngine().render(
+        62,
+        ContentType(content_type),
+        LabelData(source_app="kept", **label.model_dump(exclude={"kept"})),
+        orientation=None,
+        preset=QlLayoutPreset(defaults.classic_layout_preset),
+    )
+    want = rc2.rc2_label(
+        62,
+        "thing",
+        name="Cordless drill",
+        place_path=("Garage", "Shelf 2"),
+        code="K7D2QX",
+        qr=str(label.qr_payload),
+        wanted=content_type,
+        preset=QlLayoutPreset(defaults.classic_layout_preset),
+    )
+    assert drawn.tobytes() == want.tobytes()
+
+
+async def test_a_thing_of_another_style_keeps_the_full_place_path(tmp_path: Path) -> None:
+    from app.integrations.kept.label import label_from_payload
+    from app.schemas.kept_label import KeptLabelPayload
+
+    from tests.unit.integrations.test_kept_label_payload import body
+
+    store = _Store({})  # a fresh install: style kept
+    payload = KeptLabelPayload.model_validate(body(kind="thing"))
+    _label, lines = label_from_payload(payload, store=store)
+    assert lines[1] == "Garage \u203a Shelf 2"

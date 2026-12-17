@@ -33,6 +33,11 @@ export interface DecisionDraft {
   sheetType: string;
   /** A content type; `""` is the integration's default. */
   layout: string;
+  /**
+   * A stored layout of a kind this editor has no control for (a Kept `kept_style` layout): sent back as it is while
+   * `layout` is still `""`, so opening and saving a rule never rewrites it. Picking a content type replaces it.
+   */
+  keptLayout?: Record<string, unknown>;
   copies: number;
 }
 
@@ -69,14 +74,19 @@ function conditionDraft(source: IntegrationRules, c: Condition): ConditionDraft 
   return draft;
 }
 
-const decisionDraft = (d: Decision): DecisionDraft => ({
-  id: freshId(),
-  target: d.target,
-  printer: d.printer ?? "",
-  sheetType: d.sheet_type ?? "",
-  layout: typeof d.layout?.content_type === "string" ? d.layout.content_type : "",
-  copies: d.copies,
-});
+const decisionDraft = (d: Decision): DecisionDraft => {
+  const layout = d.layout as Record<string, unknown> | null | undefined;
+  const foreign = layout && layout.kind !== "content_type" ? layout : undefined;
+  return {
+    id: freshId(),
+    target: d.target,
+    printer: d.printer ?? "",
+    sheetType: d.sheet_type ?? "",
+    layout: typeof layout?.content_type === "string" && !foreign ? layout.content_type : "",
+    ...(foreign ? { keptLayout: foreign } : {}),
+    copies: d.copies,
+  };
+};
 
 export function draftFromRule(source: IntegrationRules, rule: RuleRead): RuleDraft {
   return {
@@ -95,7 +105,7 @@ export const fingerprint = (draft: RuleDraft): string =>
     draft.enabled,
     draft.kind,
     draft.conditions.map((c) => [c.property, c.op, c.text, c.choices, c.bool]),
-    draft.kind === "skip" ? [] : draft.decisions.map((d) => [d.target, d.printer, d.sheetType, d.layout, d.copies]),
+    draft.kind === "skip" ? [] : draft.decisions.map((d) => [d.target, d.printer, d.sheetType, d.layout, d.keptLayout ?? null, d.copies]),
   ]);
 
 export type ValueError = "choose_one" | "choose_some" | "enter_text" | "enter_number" | "enter_lines" | "enter_numbers" | "too_long" | "too_many" | "choose_yes_no";
@@ -170,7 +180,7 @@ export function toBody(draft: RuleDraft, source: IntegrationRules, printers: rea
             target: d.target,
             printer: d.target === "print_now" && d.printer !== "" ? d.printer : null,
             sheet_type: needsSheetType(d, printers) && d.sheetType !== "" ? d.sheetType : null,
-            layout: d.layout !== "" ? { kind: "content_type", content_type: d.layout } : null,
+            layout: d.layout !== "" ? { kind: "content_type", content_type: d.layout } : (d.keptLayout ?? null),
             cut: "printer_default",
             // A source that lets its sender choose the copies (Kept) gets one: the number is not the rule's to set.
             copies: source.copies_from_source ? 1 : d.copies,

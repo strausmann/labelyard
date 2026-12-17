@@ -109,6 +109,18 @@ async def test_thing_label_lines_show_where_it_is_and_the_code(
     assert label.secondary == (f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}",)
 
 
+async def test_a_classic_thing_label_says_in_the_last_step_as_rc2_did(
+    kept: FakeKept, store: SettingsStore, async_session_factory: Any
+) -> None:
+    """The lookup builds the generic lines like the webhook: Classic keeps ``In <last step>``."""
+    async with async_session_factory() as session:
+        await store.set_many(session, {"integrations.kept.label.thing.style": "classic"})
+    label = await plugin(store).lookup(DRILL_CODE)
+    assert label.primary_id == "Cordless Drill"
+    assert label.title == "In Shelf 2"
+    assert label.secondary == (f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}",)
+
+
 async def test_the_lookup_maps_lines_with_the_registered_line_map(
     kept: FakeKept, store: SettingsStore
 ) -> None:
