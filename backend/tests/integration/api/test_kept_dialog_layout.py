@@ -297,3 +297,55 @@ async def test_the_dialog_preview_is_the_label_the_print_draws(hub: Hub, tape_mm
             )
     finally:
         links.bind_settings(previous)
+
+
+# --- a tape swapped after the address check answers web_address_required (review M1) ------------
+
+
+class _NoWebAddress(_Settings):
+    def get(self, key: str) -> Any:
+        return "" if key == "integrations.kept.web_url" else super().get(key)
+
+
+def _data_request() -> PrintRequest:
+    from app.schemas.print_request import RawLabelData
+
+    facts = _looked_up().kept
+    assert facts is not None
+    return PrintRequest(
+        content_type=ContentType.KEPT_LABEL, data=RawLabelData(kept=facts, primary_id="Box")
+    )
+
+
+@pytest.mark.parametrize("tape_mm", [12, 24, 62])
+async def test_a_data_print_without_an_address_on_a_tape_that_needs_one_asks_for_the_address(
+    tape_mm: int,
+) -> None:
+    """Checked on 9 mm (no address needed), printed on another tape: the answer is the one the
+    check and the deferred job give, not ``content_type_data_mismatch``."""
+    from app.services.errors import WebAddressRequiredError
+
+    previous = links.bind_settings(_NoWebAddress())
+    try:
+        with pytest.raises(WebAddressRequiredError):
+            await _service()._resolve_label_data(_data_request(), tape_mm=tape_mm)
+    finally:
+        links.bind_settings(previous)
+
+
+async def test_a_data_print_takes_the_address_that_was_set_since() -> None:
+    previous = links.bind_settings(_Settings())  # a web address now
+    try:
+        label = await _service()._resolve_label_data(_data_request(), tape_mm=12)
+    finally:
+        links.bind_settings(previous)
+    assert label.qr_payload == f"https://k.example.invalid/l/{BOX_CODE}"
+
+
+async def test_a_data_print_on_9_mm_needs_no_address() -> None:
+    previous = links.bind_settings(_NoWebAddress())
+    try:
+        label = await _service()._resolve_label_data(_data_request(), tape_mm=9)
+    finally:
+        links.bind_settings(previous)
+    assert label.qr_payload is None

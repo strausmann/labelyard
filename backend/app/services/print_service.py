@@ -28,7 +28,7 @@ from PIL import Image
 
 from app.integrations.kept.label import needs_web_address, with_kept_layout
 from app.integrations.kept.styles import has_kept_variants
-from app.integrations.links import bound_settings, printable_label
+from app.integrations.links import bound_settings, printable_label, stored_code_link
 from app.models.job import Job, JobState
 from app.printer_backends.exceptions import (
     ConflictingOrientationError,
@@ -818,9 +818,10 @@ class PrintService:
         address depends on the variant that prints there (``needs_web_address``)."""
         if request.data is not None:
             raw = request.data
-            return with_kept_layout(
+            label = with_kept_layout(
                 label_from_raw(raw, source_app=source_app), request.kept_layout, bound_settings()
             )
+            return self._with_address_for_tape(request.content_type, label, tape_mm)
         assert request.lookup is not None
         if self._lookup_service is None:
             msg = "lookup_service is required for lookup-based PrintRequest"
@@ -843,6 +844,28 @@ class PrintService:
             bound_settings(),
             needs_qr=needs_web_address(request.content_type, found.kept, tape_mm),
         )
+
+    @staticmethod
+    def _with_address_for_tape(
+        content_type: ContentType, label: LabelData, tape_mm: int | None
+    ) -> LabelData:
+        """A Kept label of raw data on a tape whose variant carries the address, without one.
+
+        The tape may have been swapped since the address check: the address set since is taken
+        (ADR 0033), else the answer is the one the check and the deferred job give,
+        ``web_address_required``, not ``content_type_data_mismatch`` from the renderer."""
+        if (
+            not is_kept_label(content_type)
+            or label.qr_payload is not None
+            or label.kept is None
+            or tape_mm is None
+            or not needs_web_address(content_type, label.kept, tape_mm)
+        ):
+            return label
+        link = stored_code_link("kept", label.kept.code, bound_settings())
+        if link is None:
+            raise WebAddressRequiredError("web address required")
+        return label.model_copy(update={"qr_payload": link})
 
     def _first_kept_direction(self, tape_mm: int, request: PrintRequest) -> LabelOrientation:
         """The batch direction of an all-Kept batch: that of its first item (known before any
