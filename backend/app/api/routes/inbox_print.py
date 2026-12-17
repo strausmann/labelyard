@@ -152,7 +152,11 @@ def lookups_needed(lines: list[ClaimedLine], freshness: str) -> int:
 
 
 async def resolve_all(
-    lines: list[ClaimedLine], freshness: str, *, refuse_without_address: bool = True
+    lines: list[ClaimedLine],
+    freshness: str,
+    *,
+    refuse_without_address: bool = True,
+    tape_mm: int | None = None,
 ) -> list[ResolvedLine]:
     """Each line's data, looked up under one deadline; the first failure (in line order) wins."""
     deadline = BatchDeadline()
@@ -164,6 +168,7 @@ async def resolve_all(
                 lookup=lookup_service,
                 deadline=deadline,
                 refuse_without_address=refuse_without_address,
+                tape_mm=tape_mm,
             )
             for line in lines
         ),
@@ -330,7 +335,18 @@ async def print_inbox(
         wanted = lookups_needed(lines, freshness)
         if wanted:
             charge_lookup_fan_out(auth, wanted)
-        built = _build(await resolve_all(lines, freshness), body.orientation, body.layout_preset)
+        # A Kept style line needs the address only where the variant on this printer's tape draws
+        # it (ADR 0090); the tape is read only when such a line is there.
+        tape_mm = (
+            await target.service.loaded_tape_mm()
+            if any((line.layout or {}).get("kind") == "kept_style" for line in lines)
+            else None
+        )
+        built = _build(
+            await resolve_all(lines, freshness, tape_mm=tape_mm),
+            body.orientation,
+            body.layout_preset,
+        )
 
         use_half_cut = resolve_half_cut(
             body.half_cut_override,

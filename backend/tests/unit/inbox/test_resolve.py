@@ -536,3 +536,53 @@ async def test_a_text_layout_line_prints_without_the_web_address(web_address: An
             lookup=FakeLookup(),
             deadline=BatchDeadline(30),
         )
+
+
+def _kept_style_line(style: str = "kept") -> ClaimedLine:
+    from app.schemas.kept_style import KeptStyle
+    from app.schemas.label_data import KeptFacts
+
+    facts = KeptFacts(
+        kind="thing",
+        code="K7D2QX",
+        name="Cordless drill",
+        place_path=("Basement", "Shelf 2"),
+        style=KeptStyle.KEPT,
+        orientation=None,
+    )
+    return _line(
+        source_app="kept",
+        item_ref="K7D2QX",
+        layout={"kind": "kept_style", "style": style},
+        snapshot={"kept": facts.model_dump(mode="json")},
+        refreshable=False,
+    )
+
+
+@pytest.mark.parametrize(("tape_mm", "refused"), [(9, False), (6, False), (12, True), (24, True)])
+async def test_a_kept_style_line_needs_the_address_only_where_the_printers_tape_draws_it(
+    tape_mm: int, refused: bool
+) -> None:
+    """No web address is set: the variant on the printer's tape decides (ADR 0090)."""
+    call = resolve_line(
+        _kept_style_line(),
+        freshness="snapshot",
+        lookup=FakeLookup(),
+        deadline=BatchDeadline(30),
+        tape_mm=tape_mm,
+    )
+    if refused:
+        with pytest.raises(WebAddressRequiredError):
+            await call
+    else:
+        assert (await call).label is not None
+
+
+async def test_a_kept_style_line_without_a_known_tape_asks_any_tape() -> None:
+    with pytest.raises(WebAddressRequiredError):
+        await resolve_line(
+            _kept_style_line(),
+            freshness="snapshot",
+            lookup=FakeLookup(),
+            deadline=BatchDeadline(30),
+        )

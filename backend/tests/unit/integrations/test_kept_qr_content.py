@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from app.integrations.kept.label import needs_web_address, qr_payload_for
+from app.integrations.kept.label import kept_qr_content, needs_web_address
 from app.integrations.kept.styles import resolve_variant
 from app.schemas.content_type import ContentType
 from app.schemas.kept_style import KeptStyle
@@ -55,22 +55,22 @@ def _read(image):
 
 
 def test_the_address_variant_carries_the_address() -> None:
-    assert qr_payload_for(_variant(24), CODE, Store()) == f"{WEB}/l/{CODE}"
+    assert kept_qr_content(_variant(24), CODE, Store()) == f"{WEB}/l/{CODE}"
 
 
 def test_the_address_variant_without_a_web_address_has_no_payload() -> None:
-    assert qr_payload_for(_variant(24), CODE, Store("")) is None
+    assert kept_qr_content(_variant(24), CODE, Store("")) is None
 
 
 def test_the_short_code_variant_carries_the_six_character_code() -> None:
     assert _variant(9).qr == "short_code"
-    assert qr_payload_for(_variant(9), CODE, Store("")) == CODE
-    assert qr_payload_for(_variant(6), CODE, None) == CODE
+    assert kept_qr_content(_variant(9), CODE, Store("")) == CODE
+    assert kept_qr_content(_variant(6), CODE, None) == CODE
 
 
 def test_a_text_only_variant_carries_nothing() -> None:
     assert _variant(4).qr == "none"
-    assert qr_payload_for(_variant(4), CODE, Store()) is None
+    assert kept_qr_content(_variant(4), CODE, Store()) is None
 
 
 def test_the_payload_label_url_is_never_used() -> None:
@@ -96,7 +96,7 @@ def test_the_payload_label_url_is_never_used() -> None:
 )
 def test_a_bare_code_is_never_caller_text(caller_text: str) -> None:
     """The short-code payload is the folded code or nothing; text a caller made up is not it."""
-    assert qr_payload_for(_variant(9), caller_text, Store()) is None
+    assert kept_qr_content(_variant(9), caller_text, Store()) is None
 
 
 def test_the_bare_code_is_the_six_character_code_and_encodes_as_version_1() -> None:
@@ -141,7 +141,7 @@ def test_classic_on_12_mm_tape_never_uses_the_bare_code() -> None:
     kept = facts(style=KeptStyle.CLASSIC, classic=ClassicLayout(content_type="qr_three_lines"))
     variant = resolve_variant(kept.style, kept.orientation, kept.kind, medium_for_tape(12))
     assert variant.qr == "address"
-    assert qr_payload_for(variant, CODE, Store("")) is None
+    assert kept_qr_content(variant, CODE, Store("")) is None
 
 
 def test_a_non_kept_content_type_follows_has_qr() -> None:

@@ -142,6 +142,7 @@ async def resolve_line(
     deadline: BatchDeadline,
     cache: LinePreviewCache | None = None,
     refuse_without_address: bool = True,
+    tape_mm: int | None = None,
 ) -> ResolvedLine:
     """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
 
@@ -152,6 +153,10 @@ async def resolve_line(
     ``refuse_without_address=False``: the caller decides later, once it knows what the
     destination draws. The sheet routes pass it, because a sheet type without QR draws a QR layout
     as text; the sheet print then refuses (``resolve_items``) the lines whose sheet draws a code.
+
+    ``tape_mm``: the tape of the printer the line prints on, when the caller knows it; the variant
+    of a ``kept_style`` line on that tape decides whether it needs the address. ``None``: any tape
+    (a variant of that style on any tape needing it is enough).
     """
     resolved = await _resolve_line(
         line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
@@ -164,22 +169,23 @@ async def resolve_line(
         if link is not None:
             return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
         # A text layout draws no code and prints without the address; a Kept style layout asks
-        # whether a variant of that style needs it (the printer's tape is not known here).
-        if refuse_without_address and _line_needs_address(line, label):
+        # the variant on the printer's tape (any tape when the caller knows none).
+        if refuse_without_address and _line_needs_address(line, label, tape_mm):
             raise WebAddressRequiredError("web address required")
     return resolved
 
 
-def _line_needs_address(line: ClaimedLine, label: LabelData) -> bool:
+def _line_needs_address(line: ClaimedLine, label: LabelData, tape_mm: int | None = None) -> bool:
     """Whether the line's layout draws a code that needs the web address.
 
-    A ``kept_style`` layout is asked of the Kept variants: with no tape known, an address is
-    needed when the variant of that style on any tape needs it (ADR 0090). Any other layout is
+    A ``kept_style`` layout is asked of the Kept variants: the variant on ``tape_mm`` decides;
+    with no tape known, an address is needed when the variant of that style on any tape needs it
+    (ADR 0090). Any other layout is
     its content type's own (``has_qr``)."""
     layout = line.layout or {}
     if layout.get("kind") == "kept_style" and label.kept is not None:
         applied = apply_kept_layout(label.kept, layout, KeptDefaults(KeptStyle.KEPT, None))
-        return needs_web_address(ContentType.KEPT_LABEL, applied, None)
+        return needs_web_address(ContentType.KEPT_LABEL, applied, tape_mm)
     return has_qr(ContentType(layout.get("content_type", ContentType.QR_ONLY)))
 
 
