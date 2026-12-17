@@ -31,9 +31,10 @@ QL 102 and P-touch 12, 18, 24 mm; QL 29 and 9, 6, 3.5 mm tape draw the Kept styl
 `LabelOrientation` (`auto`, `across`, `along`); the Tower is stacked by nature. The size follows the medium and is
 never stored: a line stores only `{"kind": "kept_style", "style": ..., "orientation": ...}`.
 
-The QR code is `<web address>/l/<short code>` (ADR 0033, ADR 0088); on 9 and 6 mm tape it holds the bare short
-code and needs no web address. Without one a label that needs it is refused (`web_address_required`, 422), also
-on `POST /api/v1/inbox`. The path form is the full place path without the location (`path.py`, cut at the
+The QR code is `<web address>/l/<short code>` (ADR 0033, ADR 0090); on 9 and 6 mm tape it holds the bare short
+code and needs no web address. Without one a label that needs it is refused at print, check and preview
+(`web_address_required`, 422); adding the item with `POST /api/v1/inbox/items` still answers 200 `parked`, and the
+lookup reports `label_blocked`. The path form is the full place path without the location (`path.py`, cut at the
 front); only Classic prints `In <last step>`. The printed code uses an ASCII hyphen in every font.
 
 | Kind | Container | Place | Thing |
