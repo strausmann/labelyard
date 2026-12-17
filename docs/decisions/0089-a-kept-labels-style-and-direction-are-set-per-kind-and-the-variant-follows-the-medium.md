@@ -14,12 +14,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Decision
 
-1. Each Kept kind (`container`, `place`, `thing`) has a **style** (`kept`, `name_first`, `headline`, `kind_bar`, `tower`, `classic`; default `kept`) and a **direction** (`auto`, `across`, `along`; default `auto`). The settings keys are `integrations.kept.label.<kind>.style` and `.orientation`.
+1. Each Kept kind (`container`, `place`, `thing`) has a **style** (`kept`, `name_first`, `headline`, `kind_bar`, `tower`, `classic`; default `kept`) and a **direction** (`auto`, `across`, `along`; default `auto`). The settings keys are `integrations.kept.label.<kind>.style` and `.orientation`. `along` puts the QR beside the content, `across` stacks it with the content (on a cell, across turns the cell); `auto` leaves it to the variant.
 2. The **variant** (size, arrangement, QR content) is never stored. A pure function (`resolve_variant`) picks it from style, direction, kind and medium, with a fixed fallback when a style has no variant on a medium; the answer says when it fell back.
 3. The 1.9.0-rc.2 label is kept as the sixth style, **Classic**. The per-kind content type and layout preset become `.classic_content_type` and `.classic_layout_preset`, read only by Classic; they keep their rc.2 choices and defaults (`qr_three_lines`, `compact`).
-4. A layout of a Kept line or decision is `{"kind": "kept_style", "style", "orientation"?, "classic"?: {"content_type", "layout_preset"?}}` (`classic` only with the Classic style). The layout wins over the kind's defaults on every print path.
-5. The update **changes no printed label**. The migration treats an install as configured when it has any trace of Kept (an `integrations.kept.*` or `webhooks.kept_label.*` settings row, a print rule or default of source `kept`, an inbox line of source `kept`). For every kind it writes style `classic` with the stored content type, preset and direction (rc.2 defaults where none was stored), and rewrites the Kept rule and default layouts to Classic layouts. A fresh install gets no rows and starts on `kept`. Parked inbox lines keep their layout.
+4. A layout of a Kept line or decision is `{"kind": "kept_style", "style", "orientation"?, "classic"?: {"content_type", "layout_preset"?}}` (`classic` only with the Classic style). The layout wins over the kind's defaults on every print path. An absent `orientation` means the kind's direction; only an explicit `auto` is automatic. A new Kept rule decision carries no layout: the integration default, then the kind's style and direction, apply.
+5. The update **changes no printed label**, except that a character the font cannot draw, which rc.2 printed as an empty box, now prints `?` and invisible format characters are dropped (as in the new styles). The migration treats an install as configured when it has any trace of Kept (an `integrations.kept.*` or `webhooks.kept_label.*` settings row, a print rule or default of source `kept`, an inbox line of source `kept`). For every kind it writes style `classic` with the stored content type, preset and direction (rc.2 defaults where none was stored), and rewrites the Kept rule and default layouts to Classic layouts. A fresh install gets no rows and starts on `kept`. Parked inbox lines created before the update keep their layout.
 6. The migration carries its own frozen copy of the mapping and imports nothing from `app`; a test pins it to the spec's table.
+7. A line parked after the update stores the resolved style and direction. A repeated delivery after the kind's style changed is a new line, not a merge into the old one.
+8. The printed code is the folded short code grouped 3 + 3 with an ASCII hyphen (`7KQ-4MZ`); Kept's U+2011 hyphen has no glyph on the printer fonts.
 
 ## Context
 
@@ -48,4 +50,4 @@ A style needs a stored size, or Kept offers label styles of its own.
 
 ## References
 
-- Issue #551; spec sections 5, 9.1, 9.2 and 9.4; maintainer ruling M11
+- Issue #551 and PR #555; spec sections 5, 6, 9.1, 9.2 and 9.4; maintainer rulings M10, M11; rc notes 2026-12-17 (item 7)
