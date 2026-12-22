@@ -19,6 +19,14 @@ msgstr "„Etikett jetzt“ wird live aus dem Eingang oder dem Auftrag gelesen. 
 msgid "\"Open in\" appears once a public web address is set for {sourceName}."
 msgstr "„Öffnen in“ erscheint, sobald für {sourceName} eine öffentliche Webadresse eingetragen ist."
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "(checked out {day})"
+msgstr "(ausgegeben am {day})"
+
+#: src/features/lookup/DetailsPanel.tsx
+msgid "(default: {place})"
+msgstr "(Standard: {place})"
+
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "(empty)"
 msgstr "(leer)"
@@ -1648,6 +1656,7 @@ msgstr "Version {0} zu {1} hinzugefügt."
 msgid "Added."
 msgstr "Hinzugefügt."
 
+#: src/features/lookup/factLabels.ts
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Address"
@@ -1963,6 +1972,15 @@ msgstr "Der Drucker wurde gebeten abzubrechen. Die Zellen werden geklärt, sobal
 msgid "Asset"
 msgstr "Gerät"
 
+#: src/features/lookup/factLabels.ts
+msgid "Asset tag"
+msgstr "Inventarnummer"
+
+#: src/features/lookup/factLabels.ts
+msgid "Assets"
+msgstr "Assets"
+
+#: src/features/lookup/factLabels.ts
 #: src/features/scan/GrocycodePage.tsx
 msgid "Assigned to"
 msgstr "Zugewiesen an"
@@ -2090,6 +2108,10 @@ msgstr "Randstreifen"
 msgid "Bar shows"
 msgstr "Balken zeigt"
 
+#: src/features/lookup/factLabels.ts
+msgid "Barcodes"
+msgstr "Barcodes"
+
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Basic auth"
 msgstr "Basic-Auth"
@@ -2170,6 +2192,10 @@ msgstr "Kisten wandern. Der QR-Code öffnet in {appName} immer den aktuellen Ort
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Boxes wait for a sheet: kind is container → print in the inbox, so several boxes fill one sheet."
 msgstr "Kisten warten auf einen Bogen: Art ist Behälter → in den Druck-Eingang, damit mehrere Kisten einen Bogen füllen."
+
+#: src/features/lookup/factLabels.ts
+msgid "Brand"
+msgstr "Marke"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Brand and model"
@@ -2356,6 +2382,10 @@ msgstr "Katalog-Aktualisierungen"
 msgid "Catalog version {revision}"
 msgstr "Katalogversion {revision}"
 
+#: src/features/lookup/factLabels.ts
+msgid "Category"
+msgstr "Kategorie"
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Cell"
 msgstr "Zelle"
@@ -2536,6 +2566,10 @@ msgstr "Prüfe das Fach:"
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Check what would go"
 msgstr "Prüfen, was gelöscht würde"
+
+#: src/features/lookup/factLabels.ts
+msgid "Checked out"
+msgstr "Ausgegeben am"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "Checking the printers…"
@@ -2795,6 +2829,7 @@ msgid "Closing without this loses the secret for good. If that happens, rotate a
 msgstr "Ohne dieses Häkchen geht das Geheimnis für immer verloren. Dann erneuere es noch einmal."
 
 #: src/features/jobs/JobDetail.tsx
+#: src/features/lookup/factLabels.ts
 msgid "Code"
 msgstr "Code"
 
@@ -2824,6 +2859,10 @@ msgstr "Code-Präfix"
 msgid "Code too short"
 msgstr "Code zu kurz"
 
+#: src/features/lookup/factLabels.ts
+msgid "Colour"
+msgstr "Farbe"
+
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Colour modes"
 msgstr "Farbmodi"
@@ -2842,6 +2881,10 @@ msgstr "Spalten"
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Compact"
 msgstr "Kompakt"
+
+#: src/features/lookup/factLabels.ts
+msgid "Company"
+msgstr "Firma"
 
 #. placeholder {0}: index + 1
 #: src/features/settings/rules/RuleEditor.tsx
@@ -2933,6 +2976,10 @@ msgstr "Inhalt"
 #: src/features/settings/rules/KeptDecisionLayout.tsx
 msgid "Content type"
 msgstr "Inhaltstyp"
+
+#: src/features/lookup/factLabels.ts
+msgid "Contents"
+msgstr "Inhalt"
 
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/shell/BootstrapKeyCreated.tsx
@@ -3214,9 +3261,17 @@ msgstr "Standard"
 msgid "Default"
 msgstr "Standard"
 
+#: src/features/lookup/factLabels.ts
+msgid "Default best before"
+msgstr "Standard-Mindesthaltbarkeit"
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "Default for this sheet"
 msgstr "Standard für diesen Bogen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Default location"
+msgstr "Standard-Standort"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "default printer"
@@ -3871,6 +3926,10 @@ msgstr "Weniger Kopien von {name}"
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Field"
 msgstr "Feld"
+
+#: src/features/lookup/factLabels.ts
+msgid "Filament"
+msgstr "Filament"
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Filament name"
@@ -4805,6 +4864,7 @@ msgid "kind"
 msgstr "Art"
 
 #: src/features/archive/TypeLog.tsx
+#: src/features/lookup/factLabels.ts
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Kind"
 msgstr "Art"
@@ -5024,6 +5084,10 @@ msgstr "Letzte 7 Tage"
 #: src/features/printers/wiring.tsx
 msgid "Last attempt"
 msgstr "Letzter Versuch"
+
+#: src/features/lookup/factLabels.ts
+msgid "Last audit"
+msgstr "Letzte Prüfung"
 
 #: src/features/settings/integrations/shared/LastCalls.tsx
 msgid "Last calls"
@@ -5393,6 +5457,7 @@ msgstr "Standort"
 
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/SearchHitRow.tsx
+#: src/features/lookup/factLabels.ts
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Location"
 msgstr "Standort"
@@ -5424,6 +5489,10 @@ msgstr "In einer Integration nachschlagen"
 msgid "Look where the print and the word “TOP” landed."
 msgstr "Sieh nach, wo der Druck und das Wort „OBEN“ gelandet sind."
 
+#: src/features/lookup/factLabels.ts
+msgid "Lot number"
+msgstr "Chargennummer"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "MAC address"
 msgstr "MAC-Adresse"
@@ -5443,6 +5512,10 @@ msgstr "Hersteller und Modell"
 #: src/features/inbox/InboxLine.tsx
 msgid "Manual"
 msgstr "Manuell"
+
+#: src/features/lookup/factLabels.ts
+msgid "Manufacturer"
+msgstr "Hersteller"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "margin"
@@ -5488,6 +5561,7 @@ msgctxt "cell content"
 msgid "Marked by hand"
 msgstr "Von Hand markiert"
 
+#: src/features/lookup/factLabels.ts
 #: src/features/overview/OverviewPage.tsx
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/settings/SpoolmanLabelFields.tsx
@@ -5605,6 +5679,7 @@ msgctxt "back side"
 msgid "missing"
 msgstr "fehlt"
 
+#: src/features/lookup/factLabels.ts
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/settings/PrinterForm.tsx
 msgid "Model"
@@ -5662,6 +5737,7 @@ msgstr "Nach oben"
 msgid "name"
 msgstr "Name"
 
+#: src/features/lookup/factLabels.ts
 #: src/features/lookup/LabelSources.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/useRuleWords.ts
@@ -5813,6 +5889,10 @@ msgstr "Neue Versionen"
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Newer calls"
 msgstr "Neuere Aufrufe"
+
+#: src/features/lookup/factLabels.ts
+msgid "Next audit"
+msgstr "Nächste Prüfung"
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Next charge"
@@ -7155,6 +7235,10 @@ msgstr "Parameter"
 msgid "Parameters"
 msgstr "Parameter"
 
+#: src/features/lookup/factLabels.ts
+msgid "Parent"
+msgstr "Übergeordnet"
+
 #: src/features/settings/webhooklog/words.ts
 msgid "Parked"
 msgstr "Geparkt"
@@ -7282,6 +7366,10 @@ msgstr "Stellenart"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Place kind"
 msgstr "Stellenart"
+
+#: src/features/lookup/factLabels.ts
+msgid "Places"
+msgstr "Orte"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Places only"
@@ -7861,6 +7949,10 @@ msgstr "Produkt"
 msgid "Product codes"
 msgstr "Produktcodes"
 
+#: src/features/lookup/factLabels.ts
+msgid "Product group"
+msgstr "Produktgruppe"
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Property"
 msgstr "Eigenschaft"
@@ -7878,6 +7970,18 @@ msgstr "Öffentliche Webadresse"
 #: src/shell/PullToRefresh.tsx
 msgid "Pull down to reload"
 msgstr "Zum Neuladen nach unten ziehen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Purchase cost"
+msgstr "Kaufpreis"
+
+#: src/features/lookup/factLabels.ts
+msgid "Purchase date"
+msgstr "Kaufdatum"
+
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Purchased"
+msgstr "Gekauft"
 
 #: src/features/sheets/PurgeDialog.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -8229,6 +8333,10 @@ msgstr "Neu laden, um sie zu nutzen. Offene Eingaben auf dieser Seite gehen dabe
 #: src/shell/PullToRefresh.tsx
 msgid "Reloading…"
 msgstr "Lädt neu …"
+
+#: src/features/lookup/factLabels.ts
+msgid "Remaining"
+msgstr "Restmenge"
 
 #: src/features/settings/sections.tsx
 msgid "Remember sent requests for (days)"
@@ -8946,6 +9054,10 @@ msgstr "In die Druckwarteschlange gelegt"
 msgid "Separate several with commas."
 msgstr "Mehrere mit Kommas trennen."
 
+#: src/features/lookup/factLabels.ts
+msgid "Serial"
+msgstr "Seriennummer"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Serial number"
 msgstr "Seriennummer"
@@ -9248,6 +9360,7 @@ msgstr "Regal 3"
 msgid "Shelf, room (places only)"
 msgstr "Regal, Raum (nur Stellen)"
 
+#: src/features/lookup/factLabels.ts
 #: src/features/lookup/LabelSources.tsx
 msgid "Short ID"
 msgstr "Kurz-ID"
@@ -9589,6 +9702,7 @@ msgid "starts with"
 msgstr "beginnt mit"
 
 #: src/features/archive/ArchivePage.tsx
+#: src/features/lookup/factLabels.ts
 #: src/features/printers/wiring.tsx
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/sheets/CellPanel.tsx
@@ -9598,6 +9712,10 @@ msgstr "Zustand"
 #: src/features/printers/reasons.ts
 msgid "state unknown"
 msgstr "Zustand unbekannt"
+
+#: src/features/lookup/factLabels.ts
+msgid "Status"
+msgstr "Status"
 
 #: src/features/settings/PrinterForm.tsx
 msgid "Status discovery"
@@ -9639,6 +9757,10 @@ msgstr "Noch daneben nach dem Kontrolldruck?"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Still off after the check print? The card under Current values says whether to calibrate again or to correct the sheet type."
 msgstr "Noch daneben nach dem Kontrolldruck? Die Karte unter „Aktuelle Werte“ sagt, ob du noch einmal kalibrierst oder den Bogentyp korrigierst."
+
+#: src/features/lookup/factLabels.ts
+msgid "Stock"
+msgstr "Bestand"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "stock entry"
@@ -9710,6 +9832,10 @@ msgstr "Stil geändert"
 msgid "Success"
 msgstr "Erfolg"
 
+#: src/features/lookup/factLabels.ts
+msgid "Supplier"
+msgstr "Lieferant"
+
 #: src/features/printers/PrinterDetail.tsx
 msgid "Supplies"
 msgstr "Verbrauchsmaterial"
@@ -9764,6 +9890,7 @@ msgstr "Tabs"
 msgid "tags"
 msgstr "Schlagwörter"
 
+#: src/features/lookup/factLabels.ts
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Tags"
 msgstr "Schlagwörter"
@@ -11806,6 +11933,10 @@ msgstr "Ding"
 msgid "Thing, container or place"
 msgstr "Ding, Behälter oder Stelle"
 
+#: src/features/lookup/factLabels.ts
+msgid "Things"
+msgstr "Dinge"
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Things go to the QL roll: kind is thing → print now on the roll."
 msgstr "Dinge kommen auf die QL-Rolle: Art ist Ding → sofort auf der Rolle drucken."
@@ -12743,6 +12874,7 @@ msgstr "Werte, einer pro Zeile"
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/CatalogTab.tsx
 #: src/features/archive/TypeForm.tsx
+#: src/features/lookup/factLabels.ts
 msgid "Vendor"
 msgstr "Hersteller"
 
@@ -13017,6 +13149,7 @@ msgstr "Wenn jemand in Kept auf Drucken tippt, schickt Kept das Etikett hierher.
 msgid "When you activate a new sheet, the hub asks you to turn it over and prints the code on the back of the liner. One extra pass through the printer."
 msgstr "Wenn du einen neuen Bogen aktivierst, bittet dich der Hub, ihn umzudrehen, und druckt den Code auf die Rückseite des Trägerpapiers. Ein zusätzlicher Durchgang durch den Drucker."
 
+#: src/features/lookup/factLabels.ts
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Where"
 msgstr "Wo"

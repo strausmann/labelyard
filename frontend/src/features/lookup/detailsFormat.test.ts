@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Fact } from "./details";
-import { formatFact, lowerFirst, visibleFacts } from "./detailsFormat";
+import { formatFact, groupRows, lowerFirst, visibleFacts } from "./detailsFormat";
 
 const fact = (kind: Fact["kind"], value: string | null, over: Partial<Fact> = {}): Fact => ({ key: "k", label: "L", kind, person: false, value, ...over });
 const flat = (s: string) => s.replace(/\s/g, " ");
@@ -27,6 +27,23 @@ describe("formatFact (1.9.0 P4)", () => {
     expect(formatFact(fact("date", "2025-03-14"), "en")).toBe("14 Mar 2025");
     expect(formatFact(fact("date", "2025-03-14"), "de")).toBe("14.03.2025");
     expect(formatFact(fact("date", "2025-03-14T00:30:00Z"), "en")).toMatch(/1[345] Mar 2025/);
+  });
+
+  describe("in a time zone west of UTC", () => {
+    // A calendar day read as midnight UTC is the evening before in New York: a naive `new Date("2025-03-14")` shown in
+    // the local zone reads 13 Mar. The runner's own zone (UTC or Berlin) cannot show that, so the zone is set here.
+    beforeAll(() => vi.stubEnv("TZ", "America/New_York"));
+    afterAll(() => vi.unstubAllEnvs());
+
+    it("the zone is really west of UTC (control: a naive read shifts the day)", () => {
+      expect(new Date("2025-03-14").getDate()).toBe(13);
+    });
+
+    it("a date-only value keeps its day", () => {
+      expect(formatFact(fact("date", "2025-03-14"), "en")).toBe("14 Mar 2025");
+      expect(formatFact(fact("date", "2025-03-14"), "de")).toBe("14.03.2025");
+      expect(formatFact(fact("date", "2025-01-01"), "en")).toBe("1 Jan 2025");
+    });
   });
 
   it("keeps a date it cannot read as it came", () => {
@@ -64,5 +81,37 @@ describe("lowerFirst (1.9.0 P4)", () => {
     expect(lowerFirst("Gerade eben", "de")).toBe("gerade eben");
     expect(lowerFirst("8 Dec, 17:05", "en")).toBe("8 Dec, 17:05");
     expect(lowerFirst("", "en")).toBe("");
+  });
+});
+
+describe("groupRows (1.9.0 P4)", () => {
+  const row = (key: string, value: string | null, over: Partial<Fact> = {}, masked = false) => ({ fact: fact("text", value, { key, ...over }), masked });
+  const kinds = (rows: ReturnType<typeof groupRows>) => rows.map((r) => `${r.kind}:${r.main.key}${r.extra ? `+${r.extra.key}` : ""}`);
+
+  it("joins the place with the default place, the person with the checkout day and the purchase date with the cost", () => {
+    const rows = groupRows([
+      row("assigned_to", "Sam Example", { person: true }),
+      row("checked_out", "2026-11-03"),
+      row("location", "Office"),
+      row("default_location", "Store"),
+      row("purchase_date", "2025-03-14"),
+      row("purchase_cost", "1249.00"),
+    ]);
+    expect(kinds(rows)).toEqual(["assigned:assigned_to+checked_out", "location:location+default_location", "purchase:purchase_date+purchase_cost"]);
+  });
+
+  it("keeps one fact of a pair as its own row with its own label", () => {
+    expect(kinds(groupRows([row("default_location", "Store")]))).toEqual(["single:default_location"]);
+    expect(kinds(groupRows([row("purchase_cost", "5")]))).toEqual(["single:purchase_cost"]);
+    expect(kinds(groupRows([row("purchase_date", "2025-03-14")]))).toEqual(["single:purchase_date"]);
+    expect(kinds(groupRows([row("location", "Office")]))).toEqual(["single:location"]);
+    expect(kinds(groupRows([row("checked_out", "2026-11-03")]))).toEqual(["single:checked_out"]);
+  });
+
+  it("leaves the order of the other rows alone and never shows a checkout day beside a masked person", () => {
+    const rows = groupRows([row("model", "Dell"), row("assigned_to", null, { person: true }, true), row("checked_out", "2031-07-19"), row("status", "Deployed")]);
+    expect(kinds(rows)).toEqual(["single:model", "single:assigned_to", "single:status"]);
+    expect(rows[1]?.masked).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("2031-07-19");
   });
 });

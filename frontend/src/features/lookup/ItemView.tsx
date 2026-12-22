@@ -227,7 +227,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
   // Until the integration has said whether there is a picture, no request is made; an integration that cannot say (no
   // details) is asked for the picture anyway, and a 404 leaves the quiet placeholder.
   const pictureKnown = details.data !== undefined;
-  const pictureAsked = pictureKnown ? details.data.image : !details.isFetching;
+  const picturePending = !pictureKnown && details.isFetching;
+  const pictureAsked = pictureKnown ? details.data.image : true;
   const actionsRef = useRef<HTMLDivElement>(null);
   // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
   // the number is changed and the button is out of reach; the browser only brings the field itself into view.
@@ -284,6 +285,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
           edge={72}
           alt={t`Image from ${appName}`}
           present={pictureAsked}
+          pending={picturePending}
           onFailed={() => setPictureFailed(true)}
           placeholder={{ icon: <ImageIcon width={30} height={30} />, none: t`No image`, failed: t`Image could not be loaded` }}
           className="border border-line"
@@ -515,7 +517,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
         {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
 
-        <DetailsPanel appName={appName} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
+        <DetailsPanel appName={appName} heading={title} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
       </div>
     </div>
   );

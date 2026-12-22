@@ -160,6 +160,17 @@ describe("ItemView", () => {
     expect(calls.some((c) => c.path === `/api/v1/lookup/${app}/${id}`)).toBe(true);
   });
 
+  it("asks the hub for the details of the item and shows them below the print controls", async () => {
+    const details = { title: "Cordless drill", kind: "asset", image: false, restricted: [], fields: [{ key: "model", label: "Model", kind: "text", person: false, value: "Drill X" }] };
+    const { calls } = mockApi(routes("snipeit", "42", { "GET /api/v1/lookup/snipeit/42/details": details }));
+    await renderApp({ path: "/asset/42" });
+    const panel = await screen.findByRole("heading", { level: 2, name: "Details from Snipe-IT" });
+    expect(await screen.findByText("Drill X")).toBeVisible();
+    expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit/42/details")).toBe(true);
+    const print = screen.getByRole("heading", { level: 2, name: "Print" });
+    expect(Boolean(print.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
   it("asks for no printer status while no printer is selected", async () => {
     const { calls } = mockApi(routes("snipeit", "42", { "GET /api/v1/printers": [] }));
     await renderApp({ path: "/asset/42" });

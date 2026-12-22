@@ -67,6 +67,17 @@ describe("ItemImage (1.9.0 P4)", () => {
     expect(screen.getByRole("img", { name: "Image could not be loaded" })).toBeInTheDocument();
   });
 
+  it("ItemImage waiting for the integration's answer is a neutral box: no label, no request", () => {
+    const words = { icon: <svg data-testid="icon" />, none: "No image", failed: "Image could not be loaded" };
+    const { container } = render(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" edge={72} placeholder={words} pending />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box).toHaveAttribute("aria-hidden", "true");
+    expect(box.style.width).toBe("min(72px, 100%)");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByTestId("icon")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+  });
+
   it("ItemImage takes a fresh try when the item changes", () => {
     const { rerender } = render(<ItemImage app="grocy" id="9" size="thumb" alt="Milk" />);
     fireEvent.error(screen.getByAltText("Milk"));

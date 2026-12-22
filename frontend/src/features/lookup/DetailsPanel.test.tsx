@@ -99,7 +99,7 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields: [cost] }) }));
     await renderApp({ path: "/asset/42", language: "de" });
     await panel();
-    expect(flat(valueOf("Purchase cost").textContent)).toBe("1.249,00 EUR");
+    expect(flat(valueOf("Kaufpreis").textContent)).toBe("1.249,00 EUR");
   });
 
   it("money without a currency is a plain amount", async () => {
@@ -120,7 +120,7 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields: [bought] }) }));
     await renderApp({ path: "/asset/42", language: "de" });
     await panel();
-    expect(valueOf("Purchase date")).toHaveTextContent("14.03.2025");
+    expect(valueOf("Kaufdatum")).toHaveTextContent("14.03.2025");
   });
 
   it("an unreadable date is shown as it came", async () => {
@@ -180,6 +180,74 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     expect(screen.queryByText(/could not be loaded from Snipe-IT/)).toBeNull();
   });
 
+  it("while the details are on their way the picture box is neutral, not 'No image'", async () => {
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": () => new Promise<never>(() => {}) }));
+    await renderApp({ path: "/asset/42" });
+    await screen.findByRole("heading", { level: 2, name: "Details from Snipe-IT" });
+    expect(screen.queryByRole("img", { name: "No image" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Image from Snipe-IT" })).toBeNull();
+  });
+
+  it("the picture box is neutral again while Try again asks for the details", async () => {
+    let answer = 0;
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": () => (answer++ === 0 ? respond(502, { detail: { error_code: "integration_lookup_failed", error_message: "x" } }) : new Promise<never>(() => {})) }));
+    await renderApp({ path: "/asset/42" });
+    await screen.findByText("The details could not be loaded from Snipe-IT. Printing is not affected.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("img", { name: "No image" })).toBeNull());
+    expect(screen.queryByRole("img", { name: "Image from Snipe-IT" })).toBeNull();
+  });
+
+  it("joins the place with the default place, the purchase date with the cost, the person with the checkout day", async () => {
+    const fields = [
+      fact("assigned_to", "Assigned to", "Sam Example", "text", { person: true }),
+      fact("checked_out", "Checked out", "2026-11-03", "date"),
+      fact("location", "Location", "Office · Desk 4"),
+      fact("default_location", "Default location", "Office"),
+      fact("purchase_date", "Purchase date", "2025-03-14", "date"),
+      fact("purchase_cost", "Purchase cost", "1249.00", "money", { currency: "EUR" }),
+    ];
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields }) }));
+    await renderApp({ path: "/asset/42" });
+    await panel();
+    expect(flat(valueOf("Assigned to").textContent)).toBe("Sam Example (checked out 3 Nov 2026)");
+    expect(flat(valueOf("Location").textContent)).toBe("Office · Desk 4 (default: Office)");
+    expect(flat(valueOf("Purchased").textContent)).toBe("14 Mar 2025 · EUR 1,249.00");
+    expect(screen.queryByText("Default location", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Purchase cost", { selector: "dt" })).toBeNull();
+  });
+
+  it("one fact of a pair is shown alone with its own label", async () => {
+    const fields = [fact("default_location", "Default location", "Office"), fact("purchase_cost", "Purchase cost", "5", "money")];
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields }) }));
+    await renderApp({ path: "/asset/42" });
+    await panel();
+    expect(valueOf("Default location")).toHaveTextContent("Office");
+    expect(valueOf("Purchase cost")).toHaveTextContent("5.00");
+    expect(screen.queryByText("Purchased", { selector: "dt" })).toBeNull();
+  });
+
+  it("no checkout day beside a masked person, even if one came along", async () => {
+    const fields = [fact("assigned_to", "Assigned to", null, "text", { person: true }), fact("checked_out", "Checked out", "2031-07-19", "date")];
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields, restricted: ["assigned_to"] }) }));
+    await renderApp({ path: "/asset/42" });
+    await panel();
+    expect(valueOf("Assigned to")).toHaveTextContent("Hidden");
+    expect(screen.queryByText(/19 Jul 2031|2031/)).toBeNull();
+    expect(screen.queryByText("Checked out", { selector: "dt" })).toBeNull();
+  });
+
+  it("labels are in the viewer's language, with the integration's word only for a key this build does not know", async () => {
+    const fields = [fact("tag", "Asset tag", "AT-1"), fact("purchase_cost", "Purchase cost", "5", "money"), fact("something_new", "Their word", "x")];
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields }) }));
+    await renderApp({ path: "/asset/42", language: "de" });
+    await panel();
+    expect(valueOf("Inventarnummer")).toHaveTextContent("AT-1");
+    expect(valueOf("Kaufpreis")).toHaveTextContent("5,00");
+    expect(valueOf("Their word")).toHaveTextContent("x");
+    expect(screen.queryByText("Asset tag", { selector: "dt" })).toBeNull();
+  });
+
   it("image error shows the placeholder", async () => {
     mockApi(routes());
     await renderApp({ path: "/asset/42" });
@@ -197,6 +265,14 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     expect(await screen.findByText("The details could not be loaded from Snipe-IT. Printing is not affected.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("an answer without a single fact shows no panel", async () => {
+    mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": details({ fields: [fact("company", "Company", null)] }) }));
+    await renderApp({ path: "/asset/42" });
+    await screen.findByRole("heading", { level: 2, name: "Print" });
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+    expect(screen.queryByRole("heading", { name: /Details from/ })).toBeNull();
   });
 
   it("an integration without details shows no panel and no note", async () => {

@@ -44,10 +44,10 @@ test.describe("item page with details and picture", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Details from Snipe-IT" })).toBeVisible();
     await expect(valueOf(page, "Model")).toHaveText("Latitude 7440");
     await expect(valueOf(page, "Serial")).toHaveText("SN00001");
-    await expect(valueOf(page, "Location")).toHaveText("DE-HAM-01");
+    // Two typed facts, one line: the place with the default place muted beside it.
+    await expect(valueOf(page, "Location")).toHaveText("DE-HAM-01 (default: DE-HAM-01-A)");
     // Typed values, formatted in the viewer's language (English: day month year, the code before the amount).
-    await expect(valueOf(page, "Purchase date")).toHaveText("14 Mar 2025");
-    await expect(valueOf(page, "Purchase cost")).toHaveText(/EUR\s1,249\.00/);
+    await expect(valueOf(page, "Purchased")).toHaveText(/^14 Mar 2025 · EUR\s1,249\.00$/);
     await expect(page.getByText(/^Fresh from Snipe-IT, /)).toBeVisible();
 
     // The picture is a real one from the hub's image route, in the header beside the title.
@@ -60,11 +60,13 @@ test.describe("item page with details and picture", () => {
     await expect(assigned.getByText("Hidden", { exact: true })).toBeVisible();
     await expect(assigned).toContainText("Person names are hidden for Snipe-IT. An admin can show them under Settings › Integrations › Snipe-IT.");
     await expect(page.getByText("Alex Example")).toHaveCount(0);
+    // The day the person got the asset belongs to the person: not on the page while the name is hidden.
+    await expect(page.getByText(/checked out/i)).toHaveCount(0);
     await shot(page, "item-hidden-1280");
 
     await personNames(page.request, true);
     await page.reload();
-    await expect(valueOf(page, "Assigned to")).toHaveText("Alex Example");
+    await expect(valueOf(page, "Assigned to")).toHaveText("Alex Example (checked out 3 Nov 2026)");
     await expect(page.getByText("Hidden", { exact: true })).toHaveCount(0);
     await shot(page, "item-shown-1280");
   });

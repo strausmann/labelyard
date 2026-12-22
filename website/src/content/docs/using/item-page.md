@@ -15,8 +15,10 @@ On a wide screen the preview and the details stand on the left and the print con
 ## What the details show
 
 - **Fields the app has no value for are left out.** There is no row that says "None".
+- **Labels, dates, amounts and numbers follow your language.** The names of the rows ("Serial", "Purchase cost", …) are translated by the hub's web UI.
+- **Facts that belong together share a row.** The place and the default place read "Office · Desk 4 (default: Office)", the purchase date and cost "14 Mar 2025 · EUR 1,249.00" under **Purchased**, and an assignee "Sam Example (checked out 3 Nov 2026)". If only one of a pair exists, that one is shown with its own label.
 - **Dates, amounts and numbers follow your language.** `2025-03-14` reads "14 Mar 2025" in English and "14.03.2025" in German; an amount with a currency reads "EUR 1,249.00" or "1.249,00 EUR". An amount without a currency is shown as a plain number.
-- **A person is hidden unless an admin allows it.** A row that names a person, such as "Assigned to" in Snipe-IT, shows dots and a **Hidden** label with one sentence on where an admin can change it. The setting is **Show person names** in **Settings › Integrations** for that app. The status, such as "Deployed", is not personal and always shows. See [Snipe-IT](/integrations/snipe-it/).
+- **A person is hidden unless an admin allows it.** A row that names a person, such as "Assigned to" in Snipe-IT, shows dots and a **Hidden** label with one sentence on where an admin can change it. The setting is **Show person names** in **Settings › Integrations** for that app. The day the asset was checked out belongs to the person and is hidden with the name. The status, such as "Deployed", is not personal and always shows. See [Snipe-IT](/integrations/snipe-it/).
 
 ## When the details do not load
 

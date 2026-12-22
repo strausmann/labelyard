@@ -27,6 +27,8 @@ export interface ItemImageProps {
   /** The box's edge in CSS px when it differs from the picture's own long edge (a 72 px header box takes the 160 px picture). */
   edge?: number;
   placeholder?: ItemImagePlaceholder;
+  /** Whether the item has a picture is not known yet: a neutral box, no label, no request. */
+  pending?: boolean;
   /** Called once when a requested picture did not load, so the page can say so. */
   onFailed?: () => void;
 }
@@ -36,7 +38,7 @@ export interface ItemImageProps {
  * The box has its size from the first paint; a 404 (no picture) or any failure leaves a quiet placeholder
  * in the same box.
  */
-export function ItemImage({ app, id, size, alt, className = "", present = true, edge: boxEdge, placeholder, onFailed }: ItemImageProps) {
+export function ItemImage({ app, id, size, alt, className = "", present = true, edge: boxEdge, placeholder, pending = false, onFailed }: ItemImageProps) {
   // The failure belongs to one picture: a changed item or size starts with a fresh try, without an effect.
   const source = `/api/v1/lookup/${app}/${encodeURIComponent(id)}/image?size=${size}`;
   const [failedSource, setFailedSource] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function ItemImage({ app, id, size, alt, className = "", present = true, 
   // Square by aspect ratio, not by a fixed height: on a narrow screen the width gives way and the height follows.
   const box = { width: `min(${boxEdge ?? edge}px, 100%)` } as const;
   const base = `aspect-square shrink-0 overflow-hidden rounded-md bg-sunken ${className}`;
+  if (pending) return <div data-testid="item-image-pending" aria-hidden="true" className={base} style={box} />;
   if (failed && placeholder) {
     return (
       <div

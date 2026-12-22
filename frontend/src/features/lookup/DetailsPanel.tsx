@@ -10,7 +10,8 @@ import { LockIcon } from "../../shell/icons";
 import { HINT } from "../settings/controls";
 import { PANEL } from "../ui";
 import { isDetailsUnsupported, type Fact, type ItemDetails } from "./details";
-import { formatFact, lowerFirst, visibleFacts } from "./detailsFormat";
+import { formatFact, groupRows, lowerFirst, visibleFacts, type DisplayRow } from "./detailsFormat";
+import { useFactLabel } from "./factLabels";
 
 /** Values that are identifiers: set in the mono face so a 0 and an O, a 1 and an l tell apart. */
 const MONO_KEYS: ReadonlySet<string> = new Set(["tag", "serial", "code", "barcode"]);
@@ -47,20 +48,57 @@ function FactValue({ fact, locale }: { fact: Fact; locale: string }) {
   return <>{text}</>;
 }
 
+const MUTED = "text-small text-ink-2";
+
+/** The value of a row: one fact, or two joined into one line (the facts stay separate in the API). */
+function RowValue({ row, appName, locale }: { row: DisplayRow; appName: string; locale: string }) {
+  const { t } = useLingui();
+  if (row.masked) return <MaskedValue appName={appName} />;
+  const extra = row.extra;
+  if (!extra) return <FactValue fact={row.main} locale={locale} />;
+  const main = <FactValue fact={row.main} locale={locale} />;
+  if (row.kind === "assigned") {
+    const day = formatFact(extra, locale);
+    return (
+      <>
+        {main} <span className={MUTED}>{t`(checked out ${day})`}</span>
+      </>
+    );
+  }
+  if (row.kind === "location") {
+    const place = formatFact(extra, locale);
+    return (
+      <>
+        {main} <span className={MUTED}>{t`(default: ${place})`}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {main} · <FactValue fact={extra} locale={locale} />
+    </>
+  );
+}
+
 /**
  * "Details from <app>" on the item page: the fixed facts of the integration (#244), from what the hub sent. Money, dates
- * and numbers are formatted here from their typed values in the viewer's language. A fact without a value has no row, a
- * restricted one has a masked row. The panel is below the print controls on a phone, so it never pushes them down, and a
- * failure here says so calmly: printing does not depend on it.
+ * and numbers are formatted here from their typed values in the viewer's language, labels come from the fact's key in the
+ * viewer's language. A fact without a value has no row, a restricted one has a masked row; the place and the default place,
+ * the purchase date and cost, the person and their checkout day read as one line each. The panel is below the print
+ * controls on a phone, so it never pushes them down, and a failure here says so calmly: printing does not depend on it.
+ * `heading` is the page's own heading: a name row that only repeats it is left out.
  */
-export function DetailsPanel({ appName, query, className = "" }: { appName: string; query: UseQueryResult<ItemDetails>; className?: string }) {
+export function DetailsPanel({ appName, heading, query, className = "" }: { appName: string; heading: string; query: UseQueryResult<ItemDetails>; className?: string }) {
   const { t, i18n } = useLingui();
+  const factLabel = useFactLabel();
   const fresh = useRelativeTime(query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : "");
   // An integration without details has no panel; a query that is switched off never asked.
   if (isDetailsUnsupported(query.error) || (query.isPending && !query.isFetching)) return null;
-  // The name is the page's heading already; a row that repeats it adds nothing.
-  const title = query.data?.title;
-  const rows = visibleFacts(query.data?.fields ?? [], query.data?.restricted ?? []).filter(({ fact }) => !(fact.key === "name" && fact.value === title));
+  const facts = visibleFacts(query.data?.fields ?? [], query.data?.restricted ?? []).filter(({ fact }) => !(fact.key === "name" && fact.value === heading));
+  const rows = groupRows(facts);
+  // An answer without a single fact has nothing to show: no panel, not a heading over an empty box.
+  if (query.data && rows.length === 0) return null;
+  const labelOf = (row: DisplayRow) => (row.kind === "purchase" ? t`Purchased` : factLabel(row.main.key, row.main.label));
   return (
     <section aria-labelledby="details-h" className={`${PANEL} flex flex-col gap-2 ${className}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -84,9 +122,9 @@ export function DetailsPanel({ appName, query, className = "" }: { appName: stri
       ) : null}
       {rows.length > 0 ? (
         <dl className="m-0 grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)]">
-          {rows.map(({ fact, masked }) => (
-            <FactRow key={fact.key} label={fact.label}>
-              {masked ? <MaskedValue appName={appName} /> : <FactValue fact={fact} locale={i18n.locale} />}
+          {rows.map((row) => (
+            <FactRow key={row.key} label={labelOf(row)}>
+              <RowValue row={row} appName={appName} locale={i18n.locale} />
             </FactRow>
           ))}
         </dl>

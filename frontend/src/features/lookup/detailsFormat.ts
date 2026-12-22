@@ -63,3 +63,47 @@ export function visibleFacts(fields: readonly Fact[], restricted: readonly strin
 export function lowerFirst(text: string, locale: string): string {
   return text.charAt(0).toLocaleLowerCase(locale) + text.slice(1);
 }
+
+export interface DisplayRow {
+  /** Key of the first fact of the row. */
+  key: string;
+  /**
+   * `single`: one fact. The others join two typed facts into one line: the person and the day they got the item
+   * (`assigned`), the place and the default place (`location`), the purchase date and cost (`purchase`).
+   */
+  kind: "single" | "assigned" | "location" | "purchase";
+  masked: boolean;
+  main: Fact;
+  /** The second fact of a joined row; `null` for a single one. */
+  extra: Fact | null;
+}
+
+/**
+ * Joins what reads as one line (the facts stay separate and typed in the API; only the page joins them). A joined row
+ * needs both facts; one alone is shown as its own row with its own label. The checkout day is never shown beside a
+ * masked person.
+ */
+export function groupRows(rows: readonly FactRow[]): DisplayRow[] {
+  const byKey = new Map(rows.map((r) => [r.fact.key, r]));
+  const joins: Record<string, { kind: DisplayRow["kind"]; first: string; second: string }> = {
+    assigned_to: { kind: "assigned", first: "assigned_to", second: "checked_out" },
+    location: { kind: "location", first: "location", second: "default_location" },
+    purchase_date: { kind: "purchase", first: "purchase_date", second: "purchase_cost" },
+  };
+  const taken = new Set<string>();
+  const out: DisplayRow[] = [];
+  for (const row of rows) {
+    if (taken.has(row.fact.key)) continue;
+    const join = joins[row.fact.key];
+    const second = join ? byKey.get(join.second) : undefined;
+    if (join && second) {
+      taken.add(join.second);
+      // beside a masked person the day is dropped, not shown on its own
+      out.push({ key: row.fact.key, kind: join.kind, masked: row.masked, main: row.fact, extra: row.masked ? null : second.fact });
+      if (row.masked) out[out.length - 1]!.kind = "single";
+    } else {
+      out.push({ key: row.fact.key, kind: "single", masked: row.masked, main: row.fact, extra: null });
+    }
+  }
+  return out;
+}
