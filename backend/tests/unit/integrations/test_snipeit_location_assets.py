@@ -239,3 +239,15 @@ async def test_a_clamped_page_limit_stays_honest() -> None:
     few = FakeSnipeLocations([PARENT], [asset(i, PARENT) for i in range(1, 301)], clamp=100)
     found = await run(few)
     assert found.total == 300 and found.truncated is False
+
+
+@pytest.mark.parametrize("extra", [{"assets_count": None}, {"assets_count": "x"}, {}])
+async def test_a_child_is_skipped_on_assets_count_alone(extra: dict) -> None:
+    """L5: ``assigned_assets_count: 0`` says nothing about the assets a child holds."""
+    kid = place(100, "SH-A01-D001", assigned_assets_count=0)
+    kid.pop("assets_count")
+    kid.update(extra)
+    fake = FakeSnipeLocations([PARENT, kid], [asset(2, kid)])
+    found = await run(fake, sub=True)
+    assert [h.name for h in found.hits] == ["Laptop 2"]
+    assert "100" in [p["location_id"] for p in fake.reads("hardware")]

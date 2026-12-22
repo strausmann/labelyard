@@ -851,7 +851,9 @@ class SnipeITPlugin(StoreBoundPlugin):
                 name = _text(_obj(row).get("name"), 200)
                 hit = self._location_hit(row, base, web)
                 if hit is not None and name and name.strip().casefold().startswith(prefix):
-                    children.append((hit, _location_code(name), _asset_count(_obj(row))))
+                    children.append(
+                        (hit, _location_code(name), _int_id(_obj(row).get("assets_count")))
+                    )
         assets: list[LookupHit] = []
         targets: list[tuple[int, str | None]] = [(resolved.id, None)]
         if include_sublocations:
