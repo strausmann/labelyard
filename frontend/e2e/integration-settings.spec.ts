@@ -28,6 +28,35 @@ test.describe("integration settings pages (#388)", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByText("Connection")).toHaveAttribute("aria-current", "page");
   });
 
+  test("the Item details panel (person names, ADR 0080) is there for Snipe-IT and Grocy, not for Spoolman and Kept", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const [app, name, shown] of [["snipeit", "Snipe-IT", true], ["grocy", "Grocy", true], ["spoolman", "Spoolman", false], ["kept", "Kept", false]] as const) {
+      await page.goto(`/settings/integrations/${app}/connection`);
+      await expect(page.getByRole("group", { name })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Item details" })).toHaveCount(shown ? 1 : 0);
+    }
+  });
+
+  test("the person switch is off, saves with Save, survives a reload and asks before leaving", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/settings/integrations/snipeit/connection");
+    const toggle = page.getByRole("region", { name: "Item details" }).getByRole("switch", { name: "Show person names" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.check({ force: true });
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Integrations" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" }).click();
+    await page.reload();
+    await expect(toggle).toBeChecked();
+    // leave the hub as it was
+    await toggle.uncheck({ force: true });
+    await page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" }).click();
+    await page.reload();
+    await expect(toggle).not.toBeChecked();
+  });
+
   test("leaving a tab with an edit asks first, inside the page", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/settings/integrations/spoolman/labels");

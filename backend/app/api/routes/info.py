@@ -21,6 +21,7 @@ from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
 from app.db.session import get_session
+from app.integrations.base import DetailsPlugin
 from app.integrations.capabilities import capabilities_of
 from app.integrations.registry import IntegrationRegistry
 from app.observability.log_buffer import LOG_BUFFER, LOG_BUFFER_CAPACITY
@@ -93,6 +94,9 @@ def _integration_status(request: Request) -> list[InfoIntegration]:
                 details=caps.details,
                 asn=caps.asn,
                 label_defaults=caps.label_defaults,
+                person_facts=(
+                    sorted(plugin.person_fact_keys) if isinstance(plugin, DetailsPlugin) else []
+                ),
             )
         )
     return out

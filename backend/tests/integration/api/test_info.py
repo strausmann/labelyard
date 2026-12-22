@@ -230,6 +230,7 @@ async def test_info_integrations_leak_no_url_or_key(
             "details",
             "asn",
             "label_defaults",
+            "person_facts",
         }
         for i in resp.json()["integrations"]
     )
@@ -351,6 +352,34 @@ async def test_info_reports_capabilities_and_paperless_configured_from_settings(
     got = await entries()
     assert got["paperless"]["configured"] is True
     assert "fake-paperless-token-for-tests" not in str(got)
+
+
+async def test_info_lists_person_fact_keys(api_client_with_seed) -> None:
+    """The web UI shows the person switch of an integration only when its entry lists a person fact
+    (ADR 0080); the list comes from the plugin's ``person_fact_keys``, never from an app list."""
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    assert {i["name"]: i["person_facts"] for i in body["integrations"]} == {
+        "snipeit": ["assigned_to"],
+        "grocy": ["assigned_to"],
+        "spoolman": [],
+        "kept": [],
+        "paperless": [],
+    }
+
+
+async def test_info_person_facts_follow_the_plugin(
+    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not a fixed list: a plugin that declares another key (or none) is listed that way, sorted."""
+    from app.integrations.registry import IntegrationRegistry
+
+    plugin = IntegrationRegistry.get("spoolman")
+    monkeypatch.setattr(plugin, "person_fact_keys", frozenset({"owner", "borrower"}))
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    assert {i["name"]: i["person_facts"] for i in body["integrations"]}["spoolman"] == [
+        "borrower",
+        "owner",
+    ]
 
 
 async def test_features_are_computed_per_request(api_client_with_seed) -> None:

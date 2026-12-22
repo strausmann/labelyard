@@ -19,7 +19,8 @@ import { WithSettings } from "../sections";
 import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
 import { SPOOLMAN_AUTH_KEYS, SPOOLMAN_AUTH_KEY_LIST, SpoolmanAuthFields, activeSecretKey, authMode } from "./SpoolmanAuthFields";
-import { ACTION_BAR } from "./styles";
+import { ItemDetailsPanel } from "./ItemDetailsPanel";
+import { ACTION_BAR, ACTION_BAR_LOOSE } from "./styles";
 import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
@@ -60,7 +61,12 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const connectionKeys = [urlKey, ...(isSpoolman ? authKeys : secretKey ? [secretKey] : []), timeoutKey];
   // Paperless prints no items, so its settings carry no web address and the field is not offered.
   const webUrlView = draft.view(webUrlKey);
-  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : [])];
+  // The person-names switch (ADR 0080): offered when /info lists a person fact for this integration and the hub has the
+  // setting. It is saved with the page but is no part of the connection, so a test never carries it.
+  const personKey = `integrations.${app}.show_person_names`;
+  const personView = draft.view(personKey);
+  const showDetails = (info?.person_facts?.length ?? 0) > 0 && personView !== undefined;
+  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : []), ...(showDetails ? [personKey] : [])];
   const urlView = draft.view(urlKey);
   const secretView = secretKey ? draft.view(secretKey) : undefined;
 
@@ -171,12 +177,15 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
     // A refusal belongs to the value it refused; typing again takes it away.
     if (save.isError) save.reset();
     // The web address is not part of the connection: editing it leaves the test result as it is.
-    if (key !== webUrlKey) test.reset();
+    if (key !== webUrlKey && key !== personKey) test.reset();
     draft.set(key, value);
   };
 
   return (
-    <div role="group" aria-label={name} className={`${PANEL} flex flex-col gap-5`}>
+    // With the "Item details" panel the page is two panels and the bar below them (the approved mockup); without it the
+    // connection, the bar and the results share the one panel, as before.
+    <div role="group" aria-label={name} className={showDetails ? "flex flex-col gap-4" : `${PANEL} flex flex-col gap-5`}>
+      <div className={showDetails ? `${PANEL} flex flex-col gap-5` : "contents"}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <StatusBadge state={header.state} label={header.label} />
         {webUrlView ? <StatusBadge state={webUrlRefusal ? "bad" : linksShown ? "ok" : "idle"} label={webUrlRefusal ? t`Not saved` : linksShown ? t`Links shown` : t`No links shown`} /> : null}
@@ -235,7 +244,9 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
         ) : null}
       </div>
-      <div className={ACTION_BAR}>
+      </div>
+      {showDetails && personView ? <ItemDetailsPanel app={app} view={personView} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
+      <div className={showDetails ? ACTION_BAR_LOOSE : ACTION_BAR}>
         <Button
           onPress={() => {
             setTestedSignature(signature);

@@ -5541,6 +5541,8 @@ export interface components {
              * @enum {string}
              */
             name: "snipeit" | "grocy" | "spoolman" | "kept" | "paperless";
+            /** Person Facts */
+            person_facts?: string[];
             /**
              * Search
              * @default false

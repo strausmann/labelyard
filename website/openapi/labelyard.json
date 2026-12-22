@@ -6099,6 +6099,13 @@
             "title": "Name",
             "type": "string"
           },
+          "person_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Person Facts",
+            "type": "array"
+          },
           "search": {
             "default": false,
             "title": "Search",

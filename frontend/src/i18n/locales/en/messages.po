@@ -1890,6 +1890,18 @@ msgstr "API keys"
 msgid "Applies to every chosen cell."
 msgstr "Applies to every chosen cell."
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items, from the next page load."
+msgstr "Applies to everyone who can look up {name} items, from the next page load."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
+msgstr "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
+msgstr "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
+
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
 msgstr "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
@@ -4706,6 +4718,10 @@ msgstr "It will probably become <0>{hintCode}</0>."
 msgid "Item"
 msgstr "Item"
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Item details"
+msgstr "Item details"
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Its last status says it does not answer. Switch it on, or choose another printer."
 msgstr "Its last status says it does not answer. Switch it on, or choose another printer."
@@ -6740,6 +6756,14 @@ msgstr "Off"
 msgid "Off for labels too small to scan."
 msgstr "Off for labels too small to scan."
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Off: chore pages hide who the next run is assigned to. Names are personal data."
+msgstr "Off: chore pages hide who the next run is assigned to. Names are personal data."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
+msgstr "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off: Labelyard refuses every call from Kept until you switch it on."
 msgstr "Off: Labelyard refuses every call from Kept until you switch it on."
@@ -6846,6 +6870,14 @@ msgstr "On those printers a new sheet gets no sheet code in the margin: the prin
 #: src/features/archive/MarginPlacement.tsx
 msgid "On your printers"
 msgstr "On your printers"
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "On: chore pages show who the next run is assigned to."
+msgstr "On: chore pages show who the next run is assigned to."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "On: item pages and search results show who an asset is checked out to."
+msgstr "On: item pages and search results show who an asset is checked out to."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On: Labelyard accepts labels from Kept that carry a valid signature."
@@ -9442,6 +9474,10 @@ msgstr "Show more"
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Show older entries"
 msgstr "Show older entries"
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Show person names"
+msgstr "Show person names"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Show the ID label job"

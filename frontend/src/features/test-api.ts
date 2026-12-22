@@ -144,6 +144,8 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.snipeit.api_key", "secret", { is_set: true }),
     settingView("integrations.snipeit.web_url", "url", { value: "" }),
     settingView("integrations.snipeit.timeout", "float", { value: 5 }),
+    settingView("integrations.snipeit.show_person_names", "bool", { value: false }),
+    settingView("integrations.grocy.show_person_names", "bool", { value: false }),
     settingView("integrations.grocy.url", "url", { value: "" }),
     settingView("integrations.grocy.api_key", "secret"),
     settingView("integrations.grocy.web_url", "url", { value: "" }),

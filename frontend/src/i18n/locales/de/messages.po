@@ -1890,6 +1890,18 @@ msgstr "API-Schlüssel"
 msgid "Applies to every chosen cell."
 msgstr "Gilt für jede gewählte Zelle."
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items, from the next page load."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können, ab dem nächsten Laden der Seite."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zur Hausarbeit bleibt sichtbar."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zum Eintrag bleibt sichtbar."
+
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
 msgstr "Gilt nur für diese Zeile. Der Standard je Art steht unter Einstellungen › Integrationen › Kept › Etikettenformat."
@@ -4706,6 +4718,10 @@ msgstr "Er bekommt voraussichtlich die Nummer <0>{hintCode}</0>."
 msgid "Item"
 msgstr "Artikel"
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Item details"
+msgstr "Details zum Eintrag"
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "Its last status says it does not answer. Switch it on, or choose another printer."
 msgstr "Sein letzter Status sagt, dass er nicht antwortet. Schalte ihn ein oder wähle einen anderen Drucker."
@@ -6740,6 +6756,14 @@ msgstr "Aus"
 msgid "Off for labels too small to scan."
 msgstr "Aus für Etiketten, die zu klein zum Scannen sind."
 
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Off: chore pages hide who the next run is assigned to. Names are personal data."
+msgstr "Aus: Seiten zu Hausarbeiten verbergen, wem der nächste Durchlauf zugewiesen ist. Namen sind personenbezogene Daten."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
+msgstr "Aus: Eintragsseiten und Suchergebnisse verbergen, an wen ein Asset ausgegeben ist. Namen sind personenbezogene Daten."
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off: Labelyard refuses every call from Kept until you switch it on."
 msgstr "Aus: Labelyard weist jeden Aufruf von Kept ab, bis du es einschaltest."
@@ -6846,6 +6870,14 @@ msgstr "Auf diesen Druckern bekommt ein neuer Bogen keinen Bogencode im Rand: Di
 #: src/features/archive/MarginPlacement.tsx
 msgid "On your printers"
 msgstr "Auf deinen Druckern"
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "On: chore pages show who the next run is assigned to."
+msgstr "An: Seiten zu Hausarbeiten zeigen, wem der nächste Durchlauf zugewiesen ist."
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "On: item pages and search results show who an asset is checked out to."
+msgstr "An: Eintragsseiten und Suchergebnisse zeigen, an wen ein Asset ausgegeben ist."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On: Labelyard accepts labels from Kept that carry a valid signature."
@@ -9442,6 +9474,10 @@ msgstr "Mehr anzeigen"
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Show older entries"
 msgstr "Ältere Einträge zeigen"
+
+#: src/features/settings/integrations/ItemDetailsPanel.tsx
+msgid "Show person names"
+msgstr "Personennamen anzeigen"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Show the ID label job"

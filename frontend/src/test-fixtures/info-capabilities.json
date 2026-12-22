@@ -1,7 +1,7 @@
 [
-  { "name": "snipeit", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false },
-  { "name": "grocy", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false },
-  { "name": "spoolman", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false },
-  { "name": "kept", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": true },
-  { "name": "paperless", "searchable": false, "lookup": false, "search": false, "details": false, "asn": true, "label_defaults": false }
+  { "name": "snipeit", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false, "person_facts": ["assigned_to"] },
+  { "name": "grocy", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false, "person_facts": ["assigned_to"] },
+  { "name": "spoolman", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": false, "person_facts": [] },
+  { "name": "kept", "searchable": true, "lookup": true, "search": true, "details": true, "asn": false, "label_defaults": true, "person_facts": [] },
+  { "name": "paperless", "searchable": false, "lookup": false, "search": false, "details": false, "asn": true, "label_defaults": false, "person_facts": [] }
 ]
