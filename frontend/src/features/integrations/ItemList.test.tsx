@@ -63,28 +63,8 @@ describe("spool list", () => {
     expect(within(all[1]!).getByText("PLA · 851 g left · Shelf A")).toBeVisible();
     expect(within(all[3]!).getByText("PLA")).toBeVisible(); // no weight, no location
     expect(screen.getByText("4 in all")).toBeVisible();
-    expect(screen.getByRole("searchbox", { name: "Filter the spools" })).toHaveAccessibleDescription(/41-50 a range of IDs/);
-  });
-
-  it("filters as you type and sends the words to the hub", async () => {
-    const { calls } = mockApi({ "GET /api/v1/lookup/spoolman": listing() });
-    await renderApp({ path: "/integrations/spoolman" });
-    await list();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter the spools" }), "bambu red");
-    await waitFor(async () => expect(await rows()).toHaveLength(1));
-    expect(screen.getByRole("link", { name: "Bambu Lab PLA Basic Red" })).toBeVisible();
-    expect(screen.getByText("1 match")).toBeVisible();
-    expect(calls.some((c) => new URLSearchParams(c.search).get("q") === "bambu red")).toBe(true);
-    // Typing is debounced: no request per keystroke.
-    expect(calls.filter((c) => c.path === "/api/v1/lookup/spoolman").length).toBeLessThan(5);
-  });
-
-  it("says when nothing matches", async () => {
-    mockApi({ "GET /api/v1/lookup/spoolman": listing() });
-    await renderApp({ path: "/integrations/spoolman" });
-    await list();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter the spools" }), "nylon");
-    expect(await screen.findByText("Nothing matches.")).toBeVisible();
+    // The page has one search field (the one above); the list has no filter of its own.
+    expect(screen.queryByRole("searchbox", { name: /^Filter/ })).toBeNull();
   });
 
   it("adds the chosen spools to the cart in ID order, once each, and clears the choice", async () => {
@@ -235,22 +215,6 @@ describe("spool list", () => {
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
   });
 
-  it("keeps the choice across filters", async () => {
-    mockApi({ "GET /api/v1/lookup/spoolman": listing() });
-    await renderApp({ path: "/integrations/spoolman" });
-    await list();
-    const field = screen.getByRole("searchbox", { name: "Filter the spools" });
-    await userEvent.type(field, "elegoo");
-    await waitFor(async () => expect(await rows()).toHaveLength(1));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
-    await userEvent.clear(field);
-    await userEvent.type(field, "polymaker");
-    // The earlier list stays while the new one loads: wait for the new row itself.
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Select Polymaker PolyTerra Cotton White (#10)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add 2 to the print inbox" }));
-    expect(cartIds()).toEqual(["10", "13"]);
-  });
-
   it("shows more on request", async () => {
     const many = Array.from({ length: 60 }, (_, i) => hit(String(60 - i), `Spool ${60 - i}`));
     mockApi({ "GET /api/v1/lookup/spoolman": listing(many) });
@@ -282,27 +246,6 @@ describe("spool list", () => {
     errors.mockRestore();
   });
 
-  it("stops asking for a search that a newer one has replaced", async () => {
-    const signals = new Map<string, AbortSignal | null | undefined>();
-    mockApi({
-      "GET /api/v1/lookup/spoolman": (init: RequestInit, url: URL) => {
-        const q = url.searchParams.get("q") ?? "";
-        signals.set(q, init.signal);
-        // "bambu" never answers: it is still running when the next word is typed.
-        return q === "bambu" ? new Promise(() => undefined) : listing()(init, url);
-      },
-    });
-    await renderApp({ path: "/integrations/spoolman" });
-    await list();
-    const field = screen.getByRole("searchbox", { name: "Filter the spools" });
-    await userEvent.type(field, "bambu");
-    await waitFor(() => expect(signals.has("bambu")).toBe(true));
-    expect(signals.get("bambu")?.aborted).toBe(false);
-    await userEvent.clear(field);
-    await userEvent.type(field, "elegoo");
-    await waitFor(() => expect(signals.get("bambu")?.aborted).toBe(true));
-  });
-
   it("does not ask for every loaded page again when the window gets the focus back", async () => {
     const many = Array.from({ length: 60 }, (_, i) => hit(String(60 - i), `Spool ${60 - i}`));
     const { calls } = mockApi({ "GET /api/v1/lookup/spoolman": listing(many) });
@@ -318,15 +261,6 @@ describe("spool list", () => {
     expect(calls.filter((c) => c.path === "/api/v1/lookup/spoolman").length).toBe(before);
   });
 
-  it("says so when the search read only the newest spools", async () => {
-    mockApi({ "GET /api/v1/lookup/spoolman": listing(SPOOLS, { truncated: true }) });
-    await renderApp({ path: "/integrations/spoolman" });
-    expect(await screen.findByText(/Only the newest items were searched\./)).toBeVisible();
-    // A word or an ID range cannot reach the older spools (the search reads the newest ones only): the hint points to the lookup by ID.
-    expect(screen.getByText(/enter its ID in the lookup field above/)).toBeVisible();
-    expect(screen.queryByText(/Add a word or an ID range/)).toBeNull();
-  });
-
   it("says so when the list cannot be loaded", async () => {
     mockApi({ "GET /api/v1/lookup/spoolman": respond(502, { detail: { error_code: "integration_lookup_failed" } }) });
     await renderApp({ path: "/integrations/spoolman" });
@@ -336,8 +270,8 @@ describe("spool list", () => {
   it("is not shown for an integration that cannot list its items", async () => {
     const { calls } = mockApi({});
     await renderApp({ path: "/integrations/snipeit", info: { integrations: INFO.integrations.map((i) => ({ ...i, searchable: i.name === "snipeit" ? false : i.searchable })) } });
-    expect(screen.getByRole("textbox", { name: "Find an asset or location" })).toBeVisible();
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Search or enter an ID" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "All items" })).toBeNull();
     expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit")).toBe(false);
   });
 });

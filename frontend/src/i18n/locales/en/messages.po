@@ -367,6 +367,10 @@ msgstr "{0} rules"
 msgid "{0} selected"
 msgstr "{0} selected"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{activeName}, {position} of {count}"
+msgstr "{activeName}, {position} of {count}"
+
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
@@ -994,10 +998,6 @@ msgid "{token}: licence text at SPDX"
 msgstr "{token}: licence text at SPDX"
 
 #: src/features/integrations/ItemList.tsx
-msgid "{total, plural, one {# match} other {# matches}}"
-msgstr "{total, plural, one {# match} other {# matches}}"
-
-#: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} in all"
 
@@ -1452,18 +1452,9 @@ msgstr "Activate new sheet"
 msgid "Add"
 msgstr "Add"
 
-#. placeholder {0}: hit.name
-#: src/features/integrations/SearchHitRow.tsx
-#~ msgid "Add {0} to the print inbox"
-#~ msgstr "Add {0} to the print inbox"
-
 #: src/features/integrations/ItemList.tsx
 msgid "Add {count} to the print inbox"
 msgstr "Add {count} to the print inbox"
-
-#: src/features/integrations/SearchHitRow.tsx
-msgid "Add {name} to the print inbox"
-msgstr "Add {name} to the print inbox"
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
@@ -1531,15 +1522,16 @@ msgstr "Add the host name after https://."
 msgid "Add these lines to Grocy's <0>data/config.php</0> and replace <1><print-key></1> with an API key of this hub."
 msgstr "Add these lines to Grocy's <0>data/config.php</0> and replace <1><print-key></1> with an API key of this hub."
 
-#: src/features/integrations/SearchHitRow.tsx
-msgid "Add to inbox"
-msgstr "Add to inbox"
-
 #: src/features/integrations/ItemList.tsx
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Add to print inbox"
 msgstr "Add to print inbox"
+
+#: src/features/integrations/SearchHitRow.tsx
+msgid "Add to print inbox: {name}"
+msgstr "Add to print inbox: {name}"
 
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/sheets/print/SheetSection.tsx
@@ -1698,6 +1690,10 @@ msgstr "An area is at least 1 mm wide and 1 mm high."
 #: src/features/settings/sections.tsx
 msgid "An IANA name such as Europe/Berlin."
 msgstr "An IANA name such as Europe/Berlin."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "An ID opens that item directly."
+msgstr "An ID opens that item directly."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "An integration holds at most 100 rules."
@@ -1905,10 +1901,6 @@ msgstr "Asked the printer to cancel. The cells are settled when it reports."
 #: src/features/integrations/SearchHitRow.tsx
 msgid "Asset"
 msgstr "Asset"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17."
-msgstr "Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17."
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Assigned to"
@@ -3722,18 +3714,6 @@ msgstr "Every sheet is used up."
 msgid "Every tray needs a label."
 msgstr "Every tray needs a label."
 
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
-msgstr "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
-
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
-msgstr "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
-
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match."
-msgstr "Every word must match."
-
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Everything follows the default."
 msgstr "Everything follows the default."
@@ -3836,10 +3816,6 @@ msgctxt "field label"
 msgid "Filter packages"
 msgstr "Filter packages"
 
-#: src/features/integrations/ItemList.tsx
-msgid "Filter the items"
-msgstr "Filter the items"
-
 #: src/features/archive/ArchivePage.tsx
 msgid "Filter the sheet types"
 msgstr "Filter the sheet types"
@@ -3847,10 +3823,6 @@ msgstr "Filter the sheet types"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filter the sheets"
 msgstr "Filter the sheets"
-
-#: src/features/integrations/ItemList.tsx
-msgid "Filter the spools"
-msgstr "Filter the spools"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -3861,26 +3833,6 @@ msgstr "Filters"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filters ({activeFilters} active)"
 msgstr "Filters ({activeFilters} active)"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a box, place or thing"
-msgstr "Find a box, place or thing"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a product"
-msgstr "Find a product"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a spool"
-msgstr "Find a spool"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find an asset or location"
-msgstr "Find an asset or location"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find in {appName}"
-msgstr "Find in {appName}"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Fingerprint"
@@ -4273,10 +4225,6 @@ msgstr "Hub default"
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "I copied the secret"
 msgstr "I copied the secret"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "ID"
-msgstr "ID"
 
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
@@ -6440,10 +6388,6 @@ msgstr "Nothing logged yet. Check prints, verdicts, new versions and catalog upd
 msgid "Nothing marked yet"
 msgstr "Nothing marked yet"
 
-#: src/features/integrations/ItemList.tsx
-msgid "Nothing matches."
-msgstr "Nothing matches."
-
 #: src/features/overview/OverviewPage.tsx
 msgid "Nothing needs attention."
 msgstr "Nothing needs attention."
@@ -6742,10 +6686,6 @@ msgstr "Only the first 500 sheets are listed here; the sheets list shows them al
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Only the jobs printed with one saved calibration."
 
-#: src/features/integrations/ItemList.tsx
-msgid "Only the newest items were searched. To open an older one, enter its ID in the lookup field above."
-msgstr "Only the newest items were searched. To open an older one, enter its ID in the lookup field above."
-
 #: src/features/integrations/IntegrationSearch.tsx
 msgid "Only the newest items were searched. To open an older one, enter its ID."
 msgstr "Only the newest items were searched. To open an older one, enter its ID."
@@ -6773,10 +6713,6 @@ msgstr "Only the start of the payload was stored."
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Only these printers"
 msgstr "Only these printers"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Open"
-msgstr "Open"
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
@@ -7739,10 +7675,6 @@ msgstr "Product"
 #: src/features/archive/TypeForm.tsx
 msgid "Product codes"
 msgstr "Product codes"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Product ID or barcode."
-msgstr "Product ID or barcode."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Property"
@@ -9118,10 +9050,6 @@ msgstr "Shelf, room (places only)"
 msgid "Short ID"
 msgstr "Short ID"
 
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
-msgstr "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
-
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx
 msgctxt "action"
@@ -9394,10 +9322,6 @@ msgstr "Spool"
 #: src/features/sheets/CellPanel.tsx
 msgid "spool data"
 msgstr "spool data"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Spool ID."
-msgstr "Spool ID."
 
 #: src/features/lookup/apps.ts
 msgid "Spool label, ID and name"
@@ -12337,17 +12261,21 @@ msgstr "Type"
 msgid "Type at least {min} characters to search."
 msgstr "Type at least {min} characters to search."
 
-#: src/features/integrations/IntegrationSearch.tsx
-msgid "Type at least {min} characters to search. To open an item directly: {hint}"
-msgstr "Type at least {min} characters to search. To open an item directly: {hint}"
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A product ID or barcode opens that item directly."
+msgstr "Type at least 2 characters. A product ID or barcode opens that item directly."
 
-#: src/features/integrations/IntegrationSearch.tsx
-#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search."
-#~ msgstr "Type at least {SEARCH_MIN_CHARS} characters to search."
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A short ID such as 7KQ-4MZ or a label link opens that item directly."
+msgstr "Type at least 2 characters. A short ID such as 7KQ-4MZ or a label link opens that item directly."
 
-#: src/features/integrations/IntegrationSearch.tsx
-#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search. To open an item directly: {hint}"
-#~ msgstr "Type at least {SEARCH_MIN_CHARS} characters to search. To open an item directly: {hint}"
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A spool ID opens that spool directly."
+msgstr "Type at least 2 characters. A spool ID opens that spool directly."
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. An asset tag, number or label link opens that item directly."
+msgstr "Type at least 2 characters. An asset tag, number or label link opens that item directly."
 
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Typed by hand, no readings."

@@ -27,9 +27,15 @@ const isKnownKind = (kind: string): kind is keyof typeof KIND_LABEL => kind in K
 /** Facts that name the item go on the first line, the state and the place on the second. */
 const SECOND_LINE_KEYS = new Set(["status", "location"]);
 
+/** One part of the decision line; the tag is set in the mono face like a printed label's code. */
+export interface DecisionPart {
+  text: string;
+  mono: boolean;
+}
+
 export interface HitLines {
   /** What lets a person recognise the item: tag, model, serial ... (values as the app sends them). */
-  decision: string[];
+  decision: DecisionPart[];
   /** The state badge, if the app has one. */
   badge: string | null;
   place: string | null;
@@ -41,13 +47,13 @@ export interface HitLines {
  */
 export function hitLines(hit: LookupHit, grams: (g: number) => string): HitLines {
   const facts = (hit.facts ?? []).filter((f) => f.value);
-  const decision = facts
+  const decision: DecisionPart[] = facts
     .filter((f) => !SECOND_LINE_KEYS.has(f.key) && f.kind !== "badge")
-    .map((f) => (f.kind === "text" ? f.value! : `${f.label}: ${f.value!}`));
+    .map((f) => ({ text: f.kind === "text" ? f.value! : `${f.label}: ${f.value!}`, mono: f.key === "tag" }));
   if (decision.length === 0) {
     // An app without facts (or one that sent none): the one-line detail and the weight, as the list has always shown them.
-    if (hit.detail) decision.push(hit.detail);
-    if (hit.remaining_g !== null && hit.remaining_g !== undefined) decision.push(grams(hit.remaining_g));
+    if (hit.detail) decision.push({ text: hit.detail, mono: false });
+    if (hit.remaining_g !== null && hit.remaining_g !== undefined) decision.push({ text: grams(hit.remaining_g), mono: false });
   }
   const badge = facts.find((f) => f.kind === "badge" || f.key === "status")?.value ?? null;
   const place = facts.find((f) => f.key === "location")?.value ?? hit.location ?? null;
@@ -93,7 +99,16 @@ export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd }: Searc
             <b className="[overflow-wrap:anywhere]">{hit.name}</b>
             {kind ? <span className="rounded-full border border-line-strong px-2 text-small leading-5 text-ink-2">{kind}</span> : null}
           </span>
-          {lines.decision.length > 0 ? <span className="text-small text-ink-2 [overflow-wrap:anywhere]">{lines.decision.join(" · ")}</span> : null}
+          {lines.decision.length > 0 ? (
+            <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
+              {lines.decision.map((part, index) => (
+                <span key={index}>
+                  {index > 0 ? " · " : null}
+                  {part.mono ? <code className="text-ink">{part.text}</code> : part.text}
+                </span>
+              ))}
+            </span>
+          ) : null}
           {lines.badge || lines.place ? (
             <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-2">
               {lines.badge ? <span className="rounded-full bg-sunken px-2 leading-5 text-ink">{lines.badge}</span> : null}
@@ -103,12 +118,13 @@ export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd }: Searc
         </span>
       </Link>
       <Button
-        aria-label={t`Add ${name} to the print inbox`}
+        // The visible words come first in the name (WCAG 2.5.3, speech control).
+        aria-label={t`Add to print inbox: ${name}`}
         onPress={onAdd}
         className="press mr-1 flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-r2 border border-line-strong bg-surface px-3 text-small font-bold text-ink hover:bg-sunken data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link"
       >
         <CartIcon width={18} height={18} />
-        <span className="hidden sm:inline">{t`Add to inbox`}</span>
+        <span className="hidden sm:inline">{t`Add to print inbox`}</span>
       </Button>
     </li>
   );

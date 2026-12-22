@@ -367,6 +367,10 @@ msgstr "Regeln für {0}"
 msgid "{0} selected"
 msgstr "{0} ausgewählt"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{activeName}, {position} of {count}"
+msgstr "{activeName}, {position} von {count}"
+
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/sheets/print/PrinterRow.tsx
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
@@ -994,10 +998,6 @@ msgid "{token}: licence text at SPDX"
 msgstr "{token}: Lizenztext bei SPDX"
 
 #: src/features/integrations/ItemList.tsx
-msgid "{total, plural, one {# match} other {# matches}}"
-msgstr "{total, plural, one {# Treffer} other {# Treffer}}"
-
-#: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} insgesamt"
 
@@ -1452,18 +1452,9 @@ msgstr "Neuen Bogen aktivieren"
 msgid "Add"
 msgstr "Hinzufügen"
 
-#. placeholder {0}: hit.name
-#: src/features/integrations/SearchHitRow.tsx
-#~ msgid "Add {0} to the print inbox"
-#~ msgstr ""
-
 #: src/features/integrations/ItemList.tsx
 msgid "Add {count} to the print inbox"
 msgstr "{count} in den Druck-Eingang"
-
-#: src/features/integrations/SearchHitRow.tsx
-msgid "Add {name} to the print inbox"
-msgstr "{name} in den Druck-Eingang legen"
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
@@ -1531,15 +1522,16 @@ msgstr "Ergänze den Hostnamen nach https://."
 msgid "Add these lines to Grocy's <0>data/config.php</0> and replace <1><print-key></1> with an API key of this hub."
 msgstr "Füge diese Zeilen in Grocys <0>data/config.php</0> ein und ersetze <1><print-key></1> durch einen API-Schlüssel dieses Hubs."
 
-#: src/features/integrations/SearchHitRow.tsx
-msgid "Add to inbox"
-msgstr "In den Eingang"
-
 #: src/features/integrations/ItemList.tsx
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Add to print inbox"
 msgstr "In den Druck-Eingang"
+
+#: src/features/integrations/SearchHitRow.tsx
+msgid "Add to print inbox: {name}"
+msgstr "In den Druck-Eingang legen: {name}"
 
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/sheets/print/SheetSection.tsx
@@ -1698,6 +1690,10 @@ msgstr "Ein Bereich ist mindestens 1 mm breit und 1 mm hoch."
 #: src/features/settings/sections.tsx
 msgid "An IANA name such as Europe/Berlin."
 msgstr "Ein IANA-Name wie Europe/Berlin."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "An ID opens that item directly."
+msgstr "Eine ID öffnet diesen Eintrag direkt."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "An integration holds at most 100 rules."
@@ -1905,10 +1901,6 @@ msgstr "Der Drucker wurde gebeten abzubrechen. Die Zellen werden geklärt, sobal
 #: src/features/integrations/SearchHitRow.tsx
 msgid "Asset"
 msgstr "Gerät"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17."
-msgstr "Inventarnummer (zum Beispiel AT-0042), numerische ID (42) oder ein gedruckter Etikettenlink. Standorte brauchen das Präfix loc:, zum Beispiel loc:17."
 
 #: src/features/scan/GrocycodePage.tsx
 msgid "Assigned to"
@@ -3722,18 +3714,6 @@ msgstr "Alle Bögen sind aufgebraucht."
 msgid "Every tray needs a label."
 msgstr "Jedes Fach braucht eine Bezeichnung."
 
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
-msgstr "Jedes Wort muss passen: Name, Marke, Seriennummer, Ort oder Alias. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
-
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
-msgstr "Jedes Wort muss passen: Hersteller, Filament, Material, Ort oder Charge. Eine Zahl ist eine Spulen-ID, 41-50 ein Bereich von IDs."
-
-#: src/features/integrations/ItemList.tsx
-msgid "Every word must match."
-msgstr "Jedes Wort muss passen."
-
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Everything follows the default."
 msgstr "Alles folgt dem Standard."
@@ -3836,10 +3816,6 @@ msgctxt "field label"
 msgid "Filter packages"
 msgstr "Pakete filtern"
 
-#: src/features/integrations/ItemList.tsx
-msgid "Filter the items"
-msgstr "Einträge filtern"
-
 #: src/features/archive/ArchivePage.tsx
 msgid "Filter the sheet types"
 msgstr "Bogentypen filtern"
@@ -3847,10 +3823,6 @@ msgstr "Bogentypen filtern"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filter the sheets"
 msgstr "Bögen filtern"
-
-#: src/features/integrations/ItemList.tsx
-msgid "Filter the spools"
-msgstr "Spulen filtern"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -3861,26 +3833,6 @@ msgstr "Filter"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filters ({activeFilters} active)"
 msgstr "Filter ({activeFilters} aktiv)"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a box, place or thing"
-msgstr "Kiste, Ort oder Ding finden"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a product"
-msgstr "Produkt suchen"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find a spool"
-msgstr "Spule suchen"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find an asset or location"
-msgstr "Gerät oder Standort suchen"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Find in {appName}"
-msgstr "In {appName} suchen"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Fingerprint"
@@ -4273,10 +4225,6 @@ msgstr "Standard des Hubs"
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "I copied the secret"
 msgstr "Ich habe das Geheimnis kopiert"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "ID"
-msgstr "ID"
 
 #: src/features/sheets/CellPanel.tsx
 msgctxt "label part"
@@ -6440,10 +6388,6 @@ msgstr "Noch nichts protokolliert. Kontrolldrucke, Bewertungen, neue Versionen u
 msgid "Nothing marked yet"
 msgstr "Noch nichts markiert"
 
-#: src/features/integrations/ItemList.tsx
-msgid "Nothing matches."
-msgstr "Nichts passt."
-
 #: src/features/overview/OverviewPage.tsx
 msgid "Nothing needs attention."
 msgstr "Nichts braucht Aufmerksamkeit."
@@ -6742,10 +6686,6 @@ msgstr "Hier stehen nur die ersten 500 Bögen; die Bogenliste zeigt alle."
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Nur die Aufträge, die mit einer gespeicherten Kalibrierung gedruckt wurden."
 
-#: src/features/integrations/ItemList.tsx
-msgid "Only the newest items were searched. To open an older one, enter its ID in the lookup field above."
-msgstr "Nur die neuesten Einträge wurden durchsucht. Einen älteren öffnest du, indem du oben im Suchfeld seine ID eingibst."
-
 #: src/features/integrations/IntegrationSearch.tsx
 msgid "Only the newest items were searched. To open an older one, enter its ID."
 msgstr "Durchsucht wurden nur die neuesten Einträge. Einen älteren öffnest du, indem du seine ID eingibst."
@@ -6773,10 +6713,6 @@ msgstr "Nur der Anfang der Nutzlast wurde gespeichert."
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Only these printers"
 msgstr "Nur diese Drucker"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Open"
-msgstr "Öffnen"
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
@@ -7739,10 +7675,6 @@ msgstr "Produkt"
 #: src/features/archive/TypeForm.tsx
 msgid "Product codes"
 msgstr "Produktcodes"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Product ID or barcode."
-msgstr "Produkt-ID oder Barcode."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Property"
@@ -9118,10 +9050,6 @@ msgstr "Regal, Raum (nur Stellen)"
 msgid "Short ID"
 msgstr "Kurz-ID"
 
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Short ID (for example 7KQ-4MZ), a label link or a thing ID."
-msgstr "Kurz-ID (zum Beispiel 7KQ-4MZ), ein Etikettenlink oder eine ID eines Dings."
-
 #. placeholder {0}: matches.length
 #: src/features/about/DependencyLicences.tsx
 msgctxt "action"
@@ -9394,10 +9322,6 @@ msgstr "Spule"
 #: src/features/sheets/CellPanel.tsx
 msgid "spool data"
 msgstr "Spulendaten"
-
-#: src/features/integrations/IntegrationPage.tsx
-msgid "Spool ID."
-msgstr "Spulen-ID."
 
 #: src/features/lookup/apps.ts
 msgid "Spool label, ID and name"
@@ -12337,17 +12261,21 @@ msgstr "Typ"
 msgid "Type at least {min} characters to search."
 msgstr "Gib mindestens {min} Zeichen zum Suchen ein."
 
-#: src/features/integrations/IntegrationSearch.tsx
-msgid "Type at least {min} characters to search. To open an item directly: {hint}"
-msgstr "Gib mindestens {min} Zeichen zum Suchen ein. Direkt öffnen kannst du so: {hint}"
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A product ID or barcode opens that item directly."
+msgstr "Gib mindestens 2 Zeichen ein. Eine Produkt-ID oder ein Barcode öffnet das Produkt direkt."
 
-#: src/features/integrations/IntegrationSearch.tsx
-#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search."
-#~ msgstr ""
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A short ID such as 7KQ-4MZ or a label link opens that item directly."
+msgstr "Gib mindestens 2 Zeichen ein. Eine Kurz-ID wie 7KQ-4MZ oder ein Etikettenlink öffnet den Eintrag direkt."
 
-#: src/features/integrations/IntegrationSearch.tsx
-#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search. To open an item directly: {hint}"
-#~ msgstr ""
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. A spool ID opens that spool directly."
+msgstr "Gib mindestens 2 Zeichen ein. Eine Spulen-ID öffnet die Spule direkt."
+
+#: src/features/integrations/IntegrationPage.tsx
+msgid "Type at least 2 characters. An asset tag, number or label link opens that item directly."
+msgstr "Gib mindestens 2 Zeichen ein. Eine Inventarnummer, eine Zahl oder ein Etikettenlink öffnet den Eintrag direkt."
 
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Typed by hand, no readings."

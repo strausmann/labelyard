@@ -300,16 +300,26 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
         return self._slice(hits, offset, limit)
 
     def _asset_hit(self, asset: tuple[str, str, str, str, str | None, int]) -> Any:
-        from app.schemas.lookup import LookupHit
+        from app.schemas.lookup import Fact, LookupHit
 
-        tag, name, model, _status, picture, place = asset
+        tag, name, model, status, picture, place = asset
+        where = _place_code(place)
+        # The facts of the real plugin's asset hit, in its order.
+        facts = [
+            Fact(key="tag", label="Asset tag", value=tag, kind="text"),
+            Fact(key="model", label="Model", value=model, kind="text"),
+            Fact(key="serial", label="Serial", value=f"SN{int(tag[3:]):05d}", kind="text"),
+            Fact(key="status", label="Status", value=status, kind="badge"),
+            Fact(key="location", label="Location", value=where, kind="text"),
+        ]
         return LookupHit(
             id=tag,
             name=name,
             url=f"{self._WEB}/hardware/{int(tag[3:])}",
             detail=model,
-            location=_place_code(place),
+            location=where,
             kind="asset",
+            facts=facts,
             image=picture is not None,
         )
 

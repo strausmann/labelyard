@@ -51,18 +51,23 @@ const HITS = [
   hit("AT-0113", "Monitor, 27 in", { image: false }),
   hit("AT-0121", "Docking station"),
 ];
+const PRECISION = [hit("AT-0200", "Precision 5680")];
 const page = (items: unknown[], total = items.length) => ({ app: "snipeit", items, page: 1, page_size: 25, total, truncated: false });
 
 interface Options {
   app?: LookupApp;
   initialQuery?: string;
   routes?: Record<string, unknown>;
+  searchable?: boolean;
 }
 
 async function renderSearch(o: Options = {}) {
   await initI18n("en");
-  const api = mockApi({ "GET /api/v1/lookup/snipeit": (_init: RequestInit, url: URL) => (/dell/i.test(url.searchParams.get("q") ?? "") ? page(HITS) : page([])), ...o.routes });
-  const root = createRootRoute({ component: () => (<><button type="button">outside</button><IntegrationSearch app={o.app ?? "snipeit"} hint="Asset tag (for example AT-0042)." {...(o.initialQuery ? { initialQuery: o.initialQuery } : {})} /></>) });
+  const api = mockApi({ "GET /api/v1/lookup/snipeit": (_init: RequestInit, url: URL) => {
+      const q = url.searchParams.get("q") ?? "";
+      return /dell/i.test(q) ? page(HITS) : /precision/i.test(q) ? page(PRECISION) : page([]);
+    }, ...o.routes });
+  const root = createRootRoute({ component: () => (<><button type="button">outside</button><IntegrationSearch app={o.app ?? "snipeit"} {...(o.searchable === false ? { searchable: false } : { hint: "Type at least 2 characters. An asset tag, number or label link opens that item directly." })} {...(o.initialQuery ? { initialQuery: o.initialQuery } : {})} /></>) });
   const item = createRoute({ getParentRoute: () => root, path: "/lookup/$app/$id", component: () => <p>item view</p> });
   const router = createRouter({ routeTree: root.addChildren([item]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -108,7 +113,9 @@ describe("IntegrationSearch", () => {
     const first = rows[0]!;
     expect(within(first).getByText("Laptop, 14 in")).toBeVisible();
     expect(within(first).getByText("Asset")).toBeVisible();
-    expect(within(first).getByText(/AT-0107 · Dell Latitude 5440 · SN 7XK2Q93/)).toBeVisible();
+    // The tag is set in mono like the mockup; model and serial follow in the text face.
+    expect(within(first).getByText("AT-0107").tagName).toBe("CODE");
+    expect(within(first).getByText("AT-0107").parentElement!.parentElement).toHaveTextContent("AT-0107 · Dell Latitude 5440 · SN 7XK2Q93");
     expect(within(first).getByText("Deployed")).toBeVisible();
     expect(within(first).getByText("Office · Desk 4")).toBeVisible();
     expect(first.querySelector("img")).toHaveAttribute("src", "/api/v1/lookup/snipeit/AT-0107/image?size=thumb");
@@ -168,11 +175,67 @@ describe("IntegrationSearch", () => {
     expect(calls.length).toBeGreaterThan(before);
   });
 
+  it("the add button shows the words the app uses elsewhere and its name contains them", async () => {
+    await renderSearch();
+    await userEvent.type(field(), "Dell");
+    const add = within((await hits())[0]!).getByRole("button", { name: "Add to print inbox: Laptop, 14 in" });
+    expect(within(add).getByText("Add to print inbox")).toBeInTheDocument();
+    expect(screen.queryByText("Add to inbox")).toBeNull();
+  });
+
+  it("Enter right after a new text never opens a hit of the old text", async () => {
+    const { router } = await renderSearch();
+    await userEvent.type(field(), "Dell");
+    await hits();
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Precision{Enter}");
+    // The list on screen still belongs to "Dell": nothing opens, and the page says it is waiting.
+    expect(router.state.location.pathname).toBe("/");
+    expect(screen.getByText("Searching…")).toBeVisible();
+    // The first hit of the new text opens as soon as it arrives.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0200"));
+  });
+
+  it("Enter on a text that has no hits opens nothing and says so once the search is back", async () => {
+    const { router } = await renderSearch();
+    await userEvent.type(field(), "dlel{Enter}");
+    expect(await screen.findByRole("heading", { name: "No results for “dlel”" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("typing after Enter cancels the wait", async () => {
+    const { router } = await renderSearch();
+    await userEvent.type(field(), "Precision{Enter}");
+    await userEvent.type(field(), "x");
+    await new Promise((r) => setTimeout(r, 700));
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("a live region names the active hit and follows the arrows", async () => {
+    await renderSearch();
+    await userEvent.type(field(), "Dell");
+    await hits();
+    const live = screen.getByText("Laptop, 14 in, 1 of 3");
+    expect(live.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByText("Monitor, 27 in, 2 of 3")).toBeInTheDocument();
+    expect(screen.queryByText("Laptop, 14 in, 1 of 3")).toBeNull();
+  });
+
+  it("an app that cannot search takes any text as an ID", async () => {
+    await initI18n("en");
+    const { router, calls } = await renderSearch({ searchable: false });
+    await userEvent.type(field(), "Dell{Enter}");
+    expect(router.state.location.pathname).toBe("/lookup/snipeit/Dell");
+    expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit")).toBe(false);
+    expect(field()).toHaveAccessibleDescription("An ID opens that item directly.");
+  });
+
   it("add to inbox posts the hit id and keeps focus", async () => {
     await renderSearch();
     await userEvent.type(field(), "Dell");
     const rows = await hits();
-    const add = within(rows[0]!).getByRole("button", { name: "Add Laptop, 14 in to the print inbox" });
+    const add = within(rows[0]!).getByRole("button", { name: "Add to print inbox: Laptop, 14 in" });
     await userEvent.click(add);
     expect(await screen.findByText("Added Laptop, 14 in to the print inbox.")).toBeVisible();
     expect((storedCart() as { app: string; id: string }[]).map((i) => `${i.app}:${i.id}`)).toEqual(["snipeit:AT-0107"]);
@@ -185,7 +248,7 @@ describe("IntegrationSearch", () => {
   it("a failed add says so and changes nothing else", async () => {
     await renderSearch({ routes: { "POST /api/v1/inbox/items": () => respond(409, { error_code: "inbox_full" }) } });
     await userEvent.type(field(), "Dell");
-    await userEvent.click(within((await hits())[0]!).getByRole("button", { name: /^Add Laptop/ }));
+    await userEvent.click(within((await hits())[0]!).getByRole("button", { name: /^Add to print inbox: Laptop/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The print inbox is full.");
   });
 
@@ -212,7 +275,7 @@ describe("IntegrationSearch", () => {
     await renderSearch();
     await userEvent.type(field(), "Dell");
     const rows = await hits();
-    await userEvent.click(within(rows[0]!).getByRole("button", { name: /^Add Laptop/ }));
+    await userEvent.click(within(rows[0]!).getByRole("button", { name: /^Add to print inbox: Laptop/ }));
     expect(await hits()).toHaveLength(3);
   });
 

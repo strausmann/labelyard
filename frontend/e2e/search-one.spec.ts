@@ -36,6 +36,13 @@ test.describe("search in one integration", () => {
     await expect(first).toHaveAttribute("src", /\/api\/v1\/lookup\/snipeit\/AT-0001\/image\?size=thumb$/);
     await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(list.getByRole("listitem").nth(3).getByTestId("item-image-placeholder")).toBeVisible();
+    // The decision line (tag in mono, model, serial) and the state badge and place come from the hit's facts, as with the real plugin.
+    const row = list.getByRole("listitem").first();
+    await expect(row.locator("code")).toHaveText("AT-0001");
+    await expect(row).toContainText("Latitude 7440 · SN00001");
+    await expect(row.getByText("Ready to deploy", { exact: true })).toBeVisible();
+    await expect(row.getByText("DE-HAM-01", { exact: true })).toBeVisible();
+    await expect(list.getByRole("listitem").nth(3)).toContainText("Pending");
     await shot(page, "search-one-results-1280.png");
 
     await page.keyboard.press("ArrowDown");
@@ -49,6 +56,18 @@ test.describe("search in one integration", () => {
     await page.getByRole("searchbox", FIELD).fill("AT-0003");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/lookup\/snipeit\/AT-0003$/);
+  });
+
+  test("Enter right after a new text opens a hit of the new text, never one of the old", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/integrations/snipeit");
+    const field = page.getByRole("searchbox", FIELD);
+    await field.fill("Dell");
+    await expect(page.getByRole("list", { name: "Snipe-IT results" }).getByRole("listitem")).toHaveCount(4);
+    await field.fill("Precision");
+    await page.keyboard.press("Enter");
+    // Nothing of the old list opens; the first hit of "Precision" does.
+    await expect(page).toHaveURL(/\/lookup\/snipeit\/AT-0002$/);
   });
 
   test("the list closes when the focus leaves and the clear button empties the field", async ({ signedInPage: page }) => {
@@ -74,7 +93,7 @@ test.describe("search in one integration", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/integrations/snipeit");
     await page.getByRole("searchbox", FIELD).fill("Dell");
-    const add = page.getByRole("button", { name: "Add Dell Latitude 7440 to the print inbox" });
+    const add = page.getByRole("button", { name: "Add to print inbox: Dell Latitude 7440" });
     await add.click();
     await expect(page.getByText("Added Dell Latitude 7440 to the print inbox.")).toBeVisible();
     await expect(add).toBeFocused();
@@ -110,6 +129,8 @@ test.describe("search in one integration", () => {
     const tabs = (await page.getByRole("navigation", { name: "Tabs" }).boundingBox())!;
     const clear = async (box: { y: number; height: number } | null) => box !== null && box.y >= top.y + top.height - 1 && box.y + box.height <= tabs.y + 1;
     expect(await clear(await field.boundingBox())).toBe(true);
+    // The label above the field is not hidden under the bar either.
+    expect(await clear(await page.locator("label", { hasText: "Search or enter an ID" }).boundingBox())).toBe(true);
     const row = list.getByRole("listitem").first();
     expect(await clear(await row.boundingBox())).toBe(true);
     expect(await clear(await row.getByRole("button", { name: /^Add / }).boundingBox())).toBe(true);

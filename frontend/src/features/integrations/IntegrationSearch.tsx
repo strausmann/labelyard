@@ -11,7 +11,7 @@ import { useInboxErrorText } from "../inbox/errors";
 import { defaultContentTypeFor, useAppName, useUsesServerDefaults } from "../lookup/apps";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { parseLabelUrl, resolveInput } from "../lookup/labelUrl";
-import { SEARCH_MIN_CHARS, useIntegrationSearch } from "../search/api";
+import { SEARCH_MIN_CHARS, searchTextOf, useIntegrationSearch, useSearchText } from "../search/api";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { SearchHitRow } from "./SearchHitRow";
 
@@ -32,14 +32,17 @@ export interface IntegrationSearchProps {
   app: LookupApp;
   /** Seeds the field and runs the search (the aggregate's "Show all N" opens the page with the query). */
   initialQuery?: string;
-  /** What else the field takes, in this app's words (an asset tag, a barcode ...), shown under the field. */
+  /** The line under the field, in this app's words (what an ID looks like there). */
   hint?: string;
+  /** False for an app that cannot list its items: there is nothing to search, any text is an ID. */
+  searchable?: boolean;
 }
 
 /** The one field of an integration page: type a name and see hits, type an ID and open it. */
-export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationSearchProps) {
+export function IntegrationSearch({ app, initialQuery = "", hint, searchable = true }: IntegrationSearchProps) {
   const { t } = useLingui();
   const min = SEARCH_MIN_CHARS;
+  const rest = useRef<HTMLDivElement>(null);
   const id = useId();
   const navigate = useNavigate();
   const appName = useAppName()(app);
@@ -52,24 +55,41 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
   const [active, setActive] = useState(0);
   // The hits are the field's suggestions: they close when the focus leaves the whole search and come back with it.
   const [open, setOpen] = useState(true);
+  // The text Enter was pressed for before its hits had arrived: the first hit of exactly that text opens when they do.
+  const [enterFor, setEnterFor] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const isId = looksLikeId(value);
+  const isId = !searchable || looksLikeId(value);
   const text = value.trim();
-  const typed = !isId && [...text].length >= SEARCH_MIN_CHARS;
-  const search = useIntegrationSearch(app, isId ? "" : value);
+  const typed = !isId && searchTextOf(value) !== null;
+  const asked = isId ? "" : value;
+  const search = useIntegrationSearch(app, asked);
+  // The hits on screen belong to the typed text only once the text has rested for the debounce time and its answer is
+  // in: before that they are the old text's (kept so the list does not blink), and Enter must not open them.
+  const settled = useSearchText(asked);
+  const fresh = typed && settled === searchTextOf(value) && !search.isPlaceholderData && search.data !== undefined;
   const items = typed ? (search.data?.items ?? []) : [];
   const current = Math.min(active, Math.max(0, items.length - 1));
-  const stale = search.isPlaceholderData;
+  const stale = typed && !fresh;
   const showList = typed && open && items.length > 0;
+  const first = fresh ? items[0] : undefined;
+  const activeName = items[current]?.name ?? "";
+  const position = current + 1;
+  const count = items.length;
 
   useEffect(() => {
     // A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens.
     if (window.matchMedia?.("(pointer: fine)").matches ?? true) input.current?.focus();
   }, [app]);
 
+  useEffect(() => {
+    // Enter was pressed before the answer: the first hit of the answer to that very text opens when it is here.
+    if (enterFor !== null && enterFor === text && first) void navigate({ to: "/lookup/$app/$id", params: { app, id: first.id } });
+  }, [enterFor, text, first, app, navigate]);
+
   const onChange = (next: string) => {
+    setEnterFor(null);
     setValue(next);
     setActive(0);
     setOpen(true);
@@ -92,8 +112,14 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const target = isId ? resolveInput(app, value) : showList ? { app, id: items[current]!.id } : null;
-      if (target) openItem(target);
+      if (isId) {
+        const target = resolveInput(app, value);
+        if (target) openItem(target);
+      } else if (typed) {
+        // Never a hit of an older text: with the answer here the active one opens, otherwise it opens when it arrives.
+        if (fresh && showList) openItem({ app, id: items[current]!.id });
+        else if (!fresh) setEnterFor(text);
+      }
       return;
     }
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && items.length > 0 && typed) {
@@ -124,7 +150,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
         setOpen(true);
         // A short screen is what is left of a phone with its keyboard open: the field goes to the top, under the bar, so the
         // first hits fit below it (the browser itself only scrolls the caret into view).
-        if (event.target === input.current && window.matchMedia?.("(max-height: 520px)").matches) input.current?.scrollIntoView?.({ block: "start" });
+        if (event.target === input.current && window.matchMedia?.("(max-height: 520px)").matches) rest.current?.scrollIntoView?.({ block: "start" });
       }}
       onBlur={(event) => {
         // Leaving the field for its own clear button or a hit keeps the list; leaving the search closes it.
@@ -132,7 +158,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
       }}
     >
       <h2 id={`${id}-h`} className="sr-only">{t`Search or enter an ID`}</h2>
-      <div className="flex flex-col gap-2">
+      <div ref={rest} className="flex scroll-mt-20 flex-col gap-2">
         <label htmlFor={`${id}-field`} className="text-small font-bold">
           {t`Search or enter an ID`}
         </label>
@@ -153,7 +179,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            className="h-13 w-full scroll-mt-20 rounded-r2 border border-line-strong bg-surface pr-12 pl-11 text-base text-ink placeholder:text-ink-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-13 w-full rounded-r2 border border-line-strong bg-surface pr-12 pl-11 text-base text-ink placeholder:text-ink-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link [&::-webkit-search-cancel-button]:appearance-none"
           />
           {value !== "" && (
             <button
@@ -169,7 +195,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
           )}
         </div>
         <p id={`${id}-hint`} className="text-small text-ink-2 [@media(max-height:520px)]:hidden">
-          {hint ? t`Type at least ${min} characters to search. To open an item directly: ${hint}` : t`Type at least ${min} characters to search.`}
+          {hint ?? (searchable ? t`Type at least ${min} characters to search.` : t`An ID opens that item directly.`)}
         </p>
       </div>
 
@@ -241,15 +267,19 @@ export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationS
       ) : null}
 
       {addError !== null && <p role="alert" className="m-0 font-bold text-bad">{addError}</p>}
-      <p role="status" className="min-h-5 text-small text-ink">
+      <div aria-live="polite" className="min-h-5 text-small text-ink">
         {added !== null ? (
-          <>
+          <p className="m-0">
             {t`Added ${added} to the print inbox.`}{" "}
             <Link to="/inbox" className="text-link underline underline-offset-2">
               {t`Open the print inbox`}
             </Link>
-          </>
+          </p>
         ) : null}
+      </div>
+      {/* Most screen readers do not read an `aria-activedescendant` of a text field: the active hit is said here. */}
+      <p aria-live="polite" className="sr-only">
+        {showList && fresh ? t`${activeName}, ${position} of ${count}` : ""}
       </p>
     </section>
   );

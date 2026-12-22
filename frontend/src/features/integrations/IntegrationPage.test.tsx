@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { INFO, renderApp as renderWholeApp, SIGNED_IN, type RenderOptions } from "../../test-utils";
+import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
 import { recordRecent, reloadRecent } from "../lookup/recent";
 import { mockApi, respond, seedCart, storedCart } from "../test-api";
 
@@ -14,13 +14,6 @@ beforeEach(() => {
   reloadRecent();
 });
 afterEach(() => vi.unstubAllGlobals());
-
-/**
- * The start page of an integration that cannot list its items shows the plain lookup field (the "Find ..." one).
- * One that can gets the search field (`IntegrationSearch.test.tsx`), so these tests say they are about the lookup field.
- */
-const LOOKUP_ONLY = INFO.integrations.map((i) => ({ ...i, searchable: false }));
-const renderApp = (options: RenderOptions = {}) => renderWholeApp({ info: { integrations: LOOKUP_ONLY }, ...options });
 
 const item = (app: string, id: string) => ({ app, id, name: "Cordless drill", url: `https://assets.example.invalid/${app}/${id}`, extra: {} });
 const READ = { ...SIGNED_IN, scope: "read" as const };
@@ -32,60 +25,46 @@ const NOT_SET_UP = [
   { name: "spoolman" as const, configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 
+const FIELD = { name: "Search or enter an ID" } as const;
+
 describe("integration start page", () => {
-  it("shows the app, its state and a lookup field with the mono font", async () => {
+  it("shows the app, its state and the one search field with the mono font off", async () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit" });
     expect(screen.getByRole("heading", { level: 1, name: "Snipe-IT" })).toBeVisible();
     expect(screen.getByText("Configured")).toBeVisible();
     expect(screen.queryByText("Connected")).toBeNull();
-    const field = screen.getByRole("textbox", { name: "Find an asset or location" });
-    expect(field).toHaveFocus();
-    expect(field).toHaveClass("font-mono");
-    expect(screen.getByRole("button", { name: "Open" })).toBeVisible();
+    expect(screen.getByRole("searchbox", FIELD)).toHaveFocus();
     expect(page().getByRole("link", { name: "Scan" })).toHaveAttribute("href", "/scan");
   });
 
   it.each([
-    ["snipeit", /asset tag.*numeric ID.*label link.*loc:/i, "Find an asset or location", "Scan"],
-    ["grocy", /product ID or barcode/i, "Find a product", "Scan barcode"],
-    ["spoolman", /spool ID/i, "Find a spool", "Scan"],
-  ])("%s has its own hint, label and scan button", async (app, hint, label, scan) => {
+    ["snipeit", /asset tag, number or label link opens that item directly/i, "Scan"],
+    ["grocy", /product ID or barcode opens that item directly/i, "Scan barcode"],
+    ["spoolman", /spool ID opens that spool directly/i, "Scan"],
+  ])("%s has the one search field with its own short hint and scan button", async (app, hint, scan) => {
     mockApi({});
     await renderApp({ path: `/integrations/${app}` });
-    const field = screen.getByRole("textbox", { name: label });
+    const field = screen.getByRole("searchbox", FIELD);
+    expect(field).toHaveAccessibleDescription(/^Type at least 2 characters\./);
     expect(field).toHaveAccessibleDescription(hint);
-    expect(page().getByRole("link", { name: scan })).toBeVisible();
-  });
-
-  it.each([
-    ["snipeit", /asset tag.*numeric ID.*label link.*loc:/i, "Scan"],
-    ["grocy", /product ID or barcode/i, "Scan barcode"],
-    ["spoolman", /spool ID/i, "Scan"],
-  ])("%s, which can list its items, gets the one search field with its own hint", async (app, hint, scan) => {
-    mockApi({});
-    await renderWholeApp({ path: `/integrations/${app}` });
-    const field = screen.getByRole("searchbox", { name: "Search or enter an ID" });
-    expect(field).toHaveFocus();
-    expect(field).toHaveAccessibleDescription(/Type at least 2 characters/);
-    expect(field).toHaveAccessibleDescription(hint);
-    expect(screen.queryByRole("textbox", { name: /^Find / })).toBeNull();
     expect(page().getByRole("link", { name: scan })).toHaveAttribute("href", "/scan");
+    // One search-like field on the page: the list below has no filter of its own.
+    expect(page().getAllByRole("searchbox")).toHaveLength(1);
   });
 
   it("Enter opens the item view with the value as id", async () => {
     mockApi({ "GET /api/v1/lookup/snipeit/42": item("snipeit", "42"), "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/integrations/snipeit" });
-    await userEvent.type(screen.getByRole("textbox", { name: "Find an asset or location" }), "42{Enter}");
+    await userEvent.type(screen.getByRole("searchbox", FIELD), "42{Enter}");
     expect(router.state.location.pathname).toBe("/lookup/snipeit/42");
     expect(await screen.findByRole("heading", { level: 1, name: "Cordless drill" })).toBeVisible();
   });
 
-  it("the Open button does the same, a loc: value stays a location id", async () => {
+  it("a loc: value stays a location id", async () => {
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3A17": item("snipeit", "loc:17"), "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/integrations/snipeit" });
-    await userEvent.type(screen.getByRole("textbox", { name: "Find an asset or location" }), "loc:17");
-    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    await userEvent.type(screen.getByRole("searchbox", FIELD), "loc:17{Enter}");
     // The colon is percent-encoded in the address, the route reads it back as loc:17.
     expect(router.state.location.pathname).toBe("/lookup/snipeit/loc%3A17");
   });
@@ -93,7 +72,7 @@ describe("integration start page", () => {
   it("a blank field goes nowhere", async () => {
     mockApi({});
     const { router } = await renderApp({ path: "/integrations/grocy" });
-    await userEvent.type(screen.getByRole("textbox", { name: "Find a product" }), "   {Enter}");
+    await userEvent.type(screen.getByRole("searchbox", FIELD), "   {Enter}");
     expect(router.state.location.pathname).toBe("/integrations/grocy");
   });
 
@@ -106,7 +85,7 @@ describe("integration start page", () => {
   ])("a pasted label link %s is routed to %s", async (url, target) => {
     mockApi({ "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/integrations/snipeit" });
-    await userEvent.click(screen.getByRole("textbox", { name: "Find an asset or location" }));
+    await userEvent.click(screen.getByRole("searchbox", FIELD));
     await userEvent.paste(url);
     await userEvent.keyboard("{Enter}");
     expect(router.state.location.pathname).toBe(target);
@@ -127,8 +106,8 @@ describe("integration start page: unknown apps and /info (1.9.0 P4)", () => {
     mockApi({});
     await renderApp({ path: "/integrations/wiki", info: { integrations: [...INFO.integrations, WIKI] } });
     expect(screen.getByRole("heading", { level: 1, name: "wiki" })).toBeVisible();
-    const field = screen.getByRole("textbox", { name: "Find in wiki" });
-    expect(field).toHaveAccessibleDescription("ID");
+    const field = screen.getByRole("searchbox", FIELD);
+    expect(field).toHaveAccessibleDescription("An ID opens that item directly.");
     expect(page().getByRole("link", { name: "Scan" })).toBeVisible();
   });
 
@@ -159,7 +138,7 @@ describe("integration start page: not set up", () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit", info: { integrations: NOT_SET_UP } });
     expect(page().getByText("Not set up")).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: /Find/ })).toBeNull();
+    expect(screen.queryByRole("searchbox", FIELD)).toBeNull();
     expect(page().getByRole("link", { name: "Set up Snipe-IT" })).toHaveAttribute("href", "/settings/integrations/snipeit/connection");
   });
 
@@ -232,9 +211,8 @@ describe("recently opened", () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit" });
     await userEvent.click(screen.getByRole("button", { name: "Print Tool chest" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Added to the print inbox: Tool chest — open it with the print inbox button at the top",
-    );
+    const confirmation = await screen.findByText("Added to the print inbox: Tool chest — open it with the print inbox button at the top");
+    expect(confirmation).toHaveAttribute("role", "status");
   });
 
   // A recent entry carries no swatch data and the page has no printer: it starts on the default (#346).
@@ -267,7 +245,7 @@ describe("link to the app itself", () => {
     await renderApp({ path: "/integrations/snipeit" });
     expect(page().queryByRole("link", { name: /Open Snipe-IT/ })).toBeNull();
 
-    await userEvent.type(screen.getByRole("textbox", { name: "Find an asset or location" }), "42{Enter}");
+    await userEvent.type(screen.getByRole("searchbox", FIELD), "42{Enter}");
     await screen.findByRole("heading", { level: 1, name: "Cordless drill" });
     await userEvent.click(sidebar().getByRole("link", { name: "Snipe-IT" }));
     const link = await page().findByRole("link", { name: /Open Snipe-IT/ });

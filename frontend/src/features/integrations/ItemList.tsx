@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ExternalLinkIcon } from "../../shell/icons";
 import { FIELD } from "../../shell/SignIn";
-import { tapeMmOfStatus, useDebounced, useLabelLayout } from "../layout/ql";
+import { tapeMmOfStatus, useLabelLayout } from "../layout/ql";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { tapeWidthOf } from "../printers/model";
 import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, useUsesServerDefaults } from "../lookup/apps";
@@ -21,17 +21,7 @@ import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_HEADING } from "../ui"
 import { useIsAdmin } from "./api";
 import { byLabelOrder, distinctItems, swatchBackground, useItemList, type LookupHit } from "./listApi";
 
-/** Typing settles for this long before the list asks again. */
-export const FILTER_DEBOUNCE_MS = 300;
-
 const HEADING = { snipeit: msg`All items`, grocy: msg`All items`, spoolman: msg`All spools`, kept: msg`All items` };
-const FILTER_LABEL = { snipeit: msg`Filter the items`, grocy: msg`Filter the items`, spoolman: msg`Filter the spools`, kept: msg`Filter the items` };
-const FILTER_HINT = {
-  snipeit: msg`Every word must match.`,
-  grocy: msg`Every word must match.`,
-  spoolman: msg`Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs.`,
-  kept: msg`Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item.`,
-};
 
 const CHECKBOX = "size-5 shrink-0 accent-accent";
 
@@ -46,9 +36,8 @@ export function ItemList({ app }: { app: LookupApp }) {
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const cart = useCart();
-  const [filter, setFilter] = useState("");
-  const query = useDebounced(filter.trim(), FILTER_DEBOUNCE_MS);
-  const list = useItemList(app, query);
+  // Every item, newest first: finding one is the job of the search field above the list.
+  const list = useItemList(app, "");
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [added, setAdded] = useState<{ added: number; already: number } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -87,7 +76,6 @@ export function ItemList({ app }: { app: LookupApp }) {
   const pages = list.data?.pages ?? [];
   const items = distinctItems(pages);
   const total = pages[0]?.total ?? 0;
-  const truncated = pages.some((p) => p.truncated);
   const shownSelected = items.filter((item) => selected.has(item.id)).length;
   // A row links to its item in the app only with a public web address (#243); without any, an admin is told where to set it.
   const anyLink = items.some((item) => safeHref(item.url) !== null);
@@ -166,30 +154,9 @@ export function ItemList({ app }: { app: LookupApp }) {
         <h2 id={`${id}-h`} className={SECTION_HEADING}>{_(HEADING[app])}</h2>
         {list.data ? (
           <span className="text-small text-ink-2 tabular-nums">
-            {query === "" ? t`${total} in all` : plural(total, { one: "# match", other: "# matches" })}
+            {t`${total} in all`}
           </span>
         ) : null}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <input
-          type="search"
-          value={filter}
-          onChange={(event) => {
-            setFilter(event.target.value);
-            setAdded(null);
-          }}
-          aria-label={_(FILTER_LABEL[app])}
-          aria-describedby={`${id}-hint`}
-          placeholder={_(FILTER_LABEL[app])}
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={`${FIELD} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link`}
-        />
-        <p id={`${id}-hint`} className="text-small text-ink-2">{_(FILTER_HINT[app])}</p>
       </div>
 
       <PrinterPicker printers={usable} value={printer?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
@@ -292,7 +259,7 @@ export function ItemList({ app }: { app: LookupApp }) {
           {list.isPending ? <p className="text-ink-2">{t`Loading…`}</p> : null}
           {list.isError ? <p className="text-ink-2">{t`The list could not be loaded.`}</p> : null}
           {list.data && items.length === 0 ? (
-            <p className="text-ink-2">{query === "" ? t`Nothing here yet.` : t`Nothing matches.`}</p>
+            <p className="text-ink-2">{t`Nothing here yet.`}</p>
           ) : null}
 
           {items.length > 0 && anyLink ? (
@@ -323,7 +290,6 @@ export function ItemList({ app }: { app: LookupApp }) {
             </ul>
           ) : null}
 
-          {truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID in the lookup field above.`}</p> : null}
           {list.hasNextPage ? (
             <Button onPress={() => void list.fetchNextPage()} isDisabled={list.isFetchingNextPage} className={`${SECONDARY_BUTTON} self-start`}>
               {list.isFetchingNextPage ? t`Loading…` : t`Show more`}

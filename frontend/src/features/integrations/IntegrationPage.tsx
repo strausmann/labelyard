@@ -5,17 +5,15 @@ import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
-import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
 import { defaultContentTypeFor, useAppName, useLookupAppGate, useUsesServerDefaults } from "../lookup/apps";
 import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
-import { resolveInput } from "../lookup/labelUrl";
 import { useRecent, type RecentItem, type RecentKind } from "../lookup/recent";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING, SECTION_WIDTH } from "../ui";
 import { useIntegrationStates, useIsAdmin } from "./api";
@@ -33,17 +31,12 @@ export function IntegrationPage() {
   return gate.isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
 }
 
-const FIND_HEADING = {
-  snipeit: msg`Find an asset or location`,
-  grocy: msg`Find a product`,
-  spoolman: msg`Find a spool`,
-  kept: msg`Find a box, place or thing`,
-};
+/** The line under the search field: what the field takes besides a name, in the app's words. */
 const HINT = {
-  snipeit: msg`Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17.`,
-  grocy: msg`Product ID or barcode.`,
-  spoolman: msg`Spool ID.`,
-  kept: msg`Short ID (for example 7KQ-4MZ), a label link or a thing ID.`,
+  snipeit: msg`Type at least 2 characters. An asset tag, number or label link opens that item directly.`,
+  grocy: msg`Type at least 2 characters. A product ID or barcode opens that item directly.`,
+  spoolman: msg`Type at least 2 characters. A spool ID opens that spool directly.`,
+  kept: msg`Type at least 2 characters. A short ID such as 7KQ-4MZ or a label link opens that item directly.`,
 };
 const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan`, kept: msg`Scan` };
 const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
@@ -53,9 +46,6 @@ const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
   spool: msg`Spool`,
   item: msg`Item`,
 };
-
-/** A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens. */
-const hasFinePointer = () => window.matchMedia?.("(pointer: fine)").matches ?? true;
 
 function ago(at: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
@@ -103,19 +93,14 @@ function Start({ app }: { app: LookupApp }) {
       {configured ? (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            {state?.searchable ? (
-              // An integration that lists its items gets the one field: a name searches, an ID opens the item.
-              <section className={`${PANEL} flex flex-col gap-4`}>
-                <IntegrationSearch app={app} {...(wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
-                <div>
-                  <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
-                    {wordsOf(SCAN_LABEL, app) ?? t`Scan`}
-                  </Link>
-                </div>
-              </section>
-            ) : (
-              <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
-            )}
+            <section className={`${PANEL} flex flex-col gap-4`}>
+              <IntegrationSearch app={app} searchable={state?.searchable ?? false} {...(state?.searchable && wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
+              <div>
+                <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
+                  {wordsOf(SCAN_LABEL, app) ?? t`Scan`}
+                </Link>
+              </div>
+            </section>
             <Recent app={app} />
           </div>
           {state?.searchable ? <ItemList key={app} app={app} /> : null}
@@ -133,54 +118,6 @@ function Start({ app }: { app: LookupApp }) {
         </section>
       )}
     </div>
-  );
-}
-
-function Finder({ app, heading, hint, scan }: { app: LookupApp; heading: string; hint: string; scan: string }) {
-  const navigate = useNavigate();
-  const [value, setValue] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (hasFinePointer()) input.current?.focus();
-  }, [app]);
-
-  const open = (event: FormEvent) => {
-    event.preventDefault();
-    const target = resolveInput(app, value);
-    if (target) void navigate({ to: "/lookup/$app/$id", params: { app: target.app, id: target.id } });
-  };
-
-  return (
-    <section aria-labelledby={`${id}-h`} className={`${PANEL} flex flex-col gap-4`}>
-      <h2 id={`${id}-h`} className={SECTION_HEADING}>{heading}</h2>
-      <form onSubmit={open} className="flex flex-col gap-3">
-        <input
-          ref={input}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          aria-labelledby={`${id}-h`}
-          aria-describedby={`${id}-hint`}
-          inputMode="text"
-          enterKeyHint="go"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={`${FIELD} code focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link font-mono`}
-        />
-        <div className="flex gap-2">
-          <Button type="submit" className={`${PRIMARY_BUTTON} flex-1 sm:flex-none`}>
-            {i18n._(msg`Open`)}
-          </Button>
-          <Link to="/scan" className={`${SECONDARY_BUTTON} flex-1 sm:flex-none`}>
-            {scan}
-          </Link>
-        </div>
-      </form>
-      <p id={`${id}-hint`} className="text-small text-ink-2">{hint}</p>
-    </section>
   );
 }
 

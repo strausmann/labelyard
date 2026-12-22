@@ -160,6 +160,37 @@ async def test_fake_search_returns_invented_hits_only(registry: None) -> None:
     assert 0 < narrowed.total < len(hits)
 
 
+async def test_fake_snipeit_asset_hits_carry_the_facts_of_the_real_plugin(registry: None) -> None:
+    """The browser tests read the decision line and the badge from the facts."""
+    from app.integrations.snipeit.plugin import _asset_hit
+
+    snipe = IntegrationRegistry.get("snipeit")
+    hits = (await snipe.search("dell", offset=0, limit=50)).hits  # type: ignore[attr-defined]
+    real = _asset_hit(
+        {
+            "id": 1,
+            "asset_tag": "AT-0001",
+            "name": "x",
+            "serial": "S",
+            "model": {"name": "m"},
+            "status_label": {"name": "Deployed"},
+            "location": {"name": "l"},
+        },
+        "https://snipeit.example.invalid",
+        (),
+    )
+    assert real is not None
+    assets = [h for h in hits if h.kind == "asset"]
+    assert assets
+    for hit in assets:
+        assert [f.key for f in hit.facts] == [f.key for f in real.facts]
+        by_key = {f.key: f for f in hit.facts}
+        assert by_key["tag"].value == hit.id
+        assert by_key["status"].kind == "badge"
+        assert all(f.value for f in hit.facts)
+        assert not any(f.person for f in hit.facts)
+
+
 @pytest.fixture
 def image_server() -> Iterator[FakeImageServer]:
     with start_fake_image_server() as server:

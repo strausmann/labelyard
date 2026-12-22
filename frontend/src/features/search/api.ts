@@ -19,11 +19,16 @@ export const SEARCH_DEBOUNCE_MS = 300;
 export const SEARCH_MIN_CHARS = 2;
 export const SEARCH_MAX_CHARS = 200;
 
-/** The text the query runs on, or null while it is too short. The raw text stays out of the query key's logs by being the only variable part. */
-function useSearchText(q: string): string | null {
+/** The text a query runs on for `q`, or null while it is too short (no waiting). */
+export function searchTextOf(q: string): string | null {
   // Characters, not UTF-16 units: the API counts characters, and a cut must not split a surrogate pair.
-  const chars = [...useDebounced(q.trim(), SEARCH_DEBOUNCE_MS)].slice(0, SEARCH_MAX_CHARS);
+  const chars = [...q.trim()].slice(0, SEARCH_MAX_CHARS);
   return chars.length >= SEARCH_MIN_CHARS ? chars.join("") : null;
+}
+
+/** The text the query runs on: `searchTextOf` of what has rested for the debounce time. The raw text stays out of the query key's logs by being the only variable part. */
+export function useSearchText(q: string): string | null {
+  return searchTextOf(useDebounced(q.trim(), SEARCH_DEBOUNCE_MS));
 }
 
 /** One integration's items matching `q` (`GET /lookup/{app}`); only for an integration that can list its items. */
