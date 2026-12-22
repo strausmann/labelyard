@@ -619,3 +619,81 @@ async def test_the_text_is_folded_off_the_event_loop(monkeypatch: pytest.MonkeyP
     await bound(SpoolmanPlugin).search("bambu", offset=0, limit=50)
     assert where
     assert main not in where
+
+
+# -- hit facts for recognising a spool (1.9.0 P4, Task 6) ---------------------------------
+
+
+@respx.mock
+async def test_hit_has_spool_kind_and_four_facts() -> None:
+    serve([spool(12, "Bambu Lab", "PLA Basic Red", "PLA", remaining_weight=850.5)])
+    hit = (await bound(SpoolmanPlugin).search("", offset=0, limit=50)).hits[0]
+    assert hit.kind == "spool"
+    assert [(f.key, f.label, f.value, f.kind) for f in hit.facts] == [
+        ("material", "Material", "PLA", "text"),
+        ("colour", "Colour", "#000000", "text"),
+        ("vendor", "Vendor", "Bambu Lab", "text"),
+        ("remaining", "Remaining", "851 g", "quantity"),
+    ]
+
+
+@respx.mock
+async def test_old_fields_unchanged() -> None:
+    serve([spool(12, "Bambu Lab", "PLA Basic Red", "PLA", location="Shelf A")])
+    hit = (await bound(SpoolmanPlugin).search("", offset=0, limit=50)).hits[0]
+    assert (hit.id, hit.name, hit.detail, hit.location, hit.remaining_g, hit.colors) == (
+        "12",
+        "Bambu Lab PLA Basic Red",
+        "PLA",
+        "Shelf A",
+        1000,
+        ["000000"],
+    )
+    assert hit.url == "https://spoolman.example/spool/show/12"
+
+
+@respx.mock
+async def test_no_color_means_image_false() -> None:
+    serve(
+        [
+            spool(1, filament={"color_hex": None}),
+            spool(2, filament={"color_hex": "zzz"}),
+            spool(3),
+        ]
+    )
+    hits = (await bound(SpoolmanPlugin).search("", offset=0, limit=50)).hits
+    assert [(h.id, h.image) for h in hits] == [("1", False), ("2", False), ("3", True)]
+    assert "colour" not in {f.key for h in hits[:2] for f in h.facts}
+
+
+@respx.mock
+async def test_missing_values_leave_their_fact_out_and_text_is_bounded() -> None:
+    serve(
+        [
+            {"id": 4, "filament": {"name": "Mystery"}},
+            spool(5, "V‮" + "x" * 500, material="PLA\x00" + "y" * 500),
+        ]
+    )
+    hits = (await bound(SpoolmanPlugin).search("", offset=0, limit=50)).hits
+    assert hits[0].facts == []
+    by_key = {f.key: f.value or "" for f in hits[1].facts}
+    assert len(by_key["vendor"]) == 200 and "‮" not in by_key["vendor"]
+    assert len(by_key["material"]) == 200 and "\x00" not in by_key["material"]
+
+
+def test_recognises_hash_id_and_digits() -> None:
+    plugin = SpoolmanPlugin()
+    assert plugin.recognises("#12") and plugin.recognises("12") and plugin.recognises(" 7 ")
+    assert not any(plugin.recognises(t) for t in ("", "#", "abc", "1.5", "#12x", "../1"))
+
+
+def test_canonical_id_is_the_spool_id_text() -> None:
+    plugin = SpoolmanPlugin()
+    assert plugin.canonical_id("#12") == "12"
+    assert plugin.canonical_id("12") == "12"
+    assert plugin.canonical_id("007") == "7"
+    assert plugin.canonical_id("nope") is None
+
+
+def test_spoolman_has_no_image_target() -> None:
+    assert getattr(SpoolmanPlugin(), "image_target", None) is None

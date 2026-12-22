@@ -19,9 +19,10 @@ import asyncio
 import math
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 import httpx
 
@@ -38,7 +39,7 @@ from app.integrations.spoolman.swatch import (
     swatch_png,
 )
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import LookupHit
+from app.schemas.lookup import Fact, LookupHit
 from app.schemas.spool_swatch import SpoolSwatch
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import (
@@ -65,6 +66,11 @@ SCAN_BUDGET_S = 10.0
 #: every search held the event loop for over a second (audit 1.8.0 run 1, R1-4). Real names are
 #: far shorter; what lies beyond the cap is not searched.
 SEARCH_FIELD_CHARS = 512
+
+#: Characters of each text fact of a hit (vendor, material); a hit is read at a glance.
+TEXT_MAX: Final = 200
+#: Unicode categories dropped from a fact's text: control, format (bidi overrides), line/paragraph.
+_HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 #: The clock of the scan cache (seam for tests).
 _clock = time.monotonic
@@ -177,9 +183,48 @@ def _grams(remaining: object) -> int | None:
     return math.floor(float(remaining) + 0.5)
 
 
+def _hit_text(value: object, limit: int = TEXT_MAX) -> str | None:
+    """Text from Spoolman: hidden characters dropped, trimmed, cut to ``limit``; else ``None``."""
+    if not isinstance(value, str):
+        return None
+    cleaned = "".join(ch for ch in value if unicodedata.category(ch) not in _HIDDEN).strip()
+    return cleaned[:limit] if cleaned else None
+
+
+def _facts(spool: Mapping[str, Any], codes: tuple[str, ...]) -> list[Fact]:
+    """What tells two spools apart at a glance; a fact Spoolman has no value for is left out."""
+    filament = _obj(spool.get("filament"))
+    grams = _grams(spool.get("remaining_weight"))
+    facts = (
+        Fact(
+            key="material", label="Material", value=_hit_text(filament.get("material")), kind="text"
+        ),
+        Fact(
+            key="colour",
+            label="Colour",
+            value=", ".join(f"#{c}" for c in codes) or None,
+            kind="text",
+        ),
+        Fact(
+            key="vendor",
+            label="Vendor",
+            value=_hit_text(_obj(filament.get("vendor")).get("name")),
+            kind="text",
+        ),
+        Fact(
+            key="remaining",
+            label="Remaining",
+            value=f"{grams} g" if grams is not None else None,
+            kind="quantity",
+        ),
+    )
+    return [f for f in facts if f.value]
+
+
 def _hit(spool: Mapping[str, Any], spool_id: int, base: str) -> LookupHit:
     filament = _obj(spool.get("filament"))
     material, location = filament.get("material"), spool.get("location")
+    codes = color_hexes(filament)
     return LookupHit(
         id=str(spool_id),
         name=_title(spool),
@@ -188,7 +233,11 @@ def _hit(spool: Mapping[str, Any], spool_id: int, base: str) -> LookupHit:
         detail=material if isinstance(material, str) and material.strip() else None,
         location=location if isinstance(location, str) and location.strip() else None,
         remaining_g=_grams(spool.get("remaining_weight")),
-        colors=list(color_hexes(filament)),
+        colors=list(codes),
+        kind="spool",
+        facts=_facts(spool, codes),
+        # The picture is a swatch the hub draws from the colour: no colour, no picture.
+        image=bool(codes),
     )
 
 
@@ -238,6 +287,17 @@ class SpoolmanPlugin(StoreBoundPlugin):
             return {**{n: v for n, v in auth.items() if n.lower() not in taken}, **own}
 
         return await super()._get(path, merged)
+
+    def canonical_id(self, identifier: str) -> str | None:
+        """The form a hit's ``id`` takes (no network): the spool id as plain digits.
+
+        ``#12`` (as printed on the label) and ``12`` both name spool 12.
+        """
+        text = identifier.strip().removeprefix("#")
+        return str(int(text)) if _SPOOL_ID.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
 
     async def _read_spool(self, spool_id: str) -> tuple[dict[str, Any], str]:
         """The spool's payload and the base address the request used; not found raises."""
