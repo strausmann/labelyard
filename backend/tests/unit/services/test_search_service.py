@@ -29,7 +29,16 @@ from app.services.errors import AppLookupNotFoundError
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.search_service import SearchDeadlines, search_all
 
-from tests.helpers.fake_kept import BASE, BOX, BOX_CODE, PLACE_GARAGE, TOKEN, FakeKept
+from tests.helpers.fake_kept import (
+    BASE,
+    BOX,
+    BOX_CODE,
+    DRILL_CODE,
+    GARAGE_CODE,
+    PLACE_GARAGE,
+    TOKEN,
+    FakeKept,
+)
 from tests.unit.integrations._bound import NoopLive, bound
 
 QUICK = SearchDeadlines(overall=3.0, per_integration=2.0)
@@ -858,7 +867,7 @@ async def _kept_requests_of(text: str, kept: FakeKept) -> int:
     return len(kept.requests)
 
 
-@pytest.mark.parametrize("text", ["garage", BOX_CODE])
+@pytest.mark.parametrize("text", ["bakery", BOX_CODE])
 async def test_kept_costs_no_read_beyond_its_search_for_a_word_or_a_code_it_found(
     kept: FakeKept, text: str
 ) -> None:
@@ -895,3 +904,45 @@ async def test_kept_group_total_does_not_count_the_row_that_moved_to_exact(kept:
     _register(bound(KeptPlugin))
     group = (await search_all(BOX_CODE, 5, deadlines=QUICK)).groups[0]
     assert (group.hits, group.total) == ([], 0)
+
+
+# -- re-review R1: a row of another id form is no evidence about a code ---------------------
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [(GARAGE_CODE, "Garage"), (BOX_CODE, "Box Cables"), (DRILL_CODE, "Cordless Drill")],
+)
+async def test_a_kept_place_thing_or_container_code_is_an_exact_hit(
+    kept: FakeKept, code: str, name: str
+) -> None:
+    _register(bound(KeptPlugin))
+    found = await search_all(code, 5, deadlines=QUICK)
+    assert found.query_is_exact_id is True
+    (hit,) = found.exact
+    assert hit.name.startswith(name)
+    if code != GARAGE_CODE:  # a place's search row carries no code: it cannot be matched to it
+        assert all(not h.name.startswith(name) for h in found.groups[0].hits)
+
+
+async def test_a_place_row_does_not_decide_a_code_the_search_found_no_row_for() -> None:
+    """The generic rule: a row whose id has another form (``place:<uuid>``) says nothing."""
+    a = _Fake(
+        "a",
+        hits=(_hit("place:0199b0a2-0000-7000-8000-000000000009", "Garage"),),
+        canonical=_hyphen_code,
+        word_like=_any_text,
+        label=_label("Garage"),
+    )
+    _register(a)
+    found = await search_all("5NPQ2R", 5, deadlines=QUICK)
+    assert a.lookups == ["5NPQ2R"]
+    assert [h.name for h in found.exact] == ["Garage"]
+
+
+async def test_a_word_without_any_place_row_still_costs_no_lookup(kept: FakeKept) -> None:
+    alone = await _kept_requests_of("bakery", kept)
+    _register(bound(KeptPlugin))
+    kept.requests.clear()
+    found = await search_all("bakery", 5, deadlines=QUICK)
+    assert len(kept.requests) == alone == 2 and found.query_is_exact_id is False

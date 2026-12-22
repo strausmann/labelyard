@@ -200,9 +200,19 @@ def _search_decided(part: _Part, text: str) -> bool:
     """
     if part.search_status != "ok" or part.found is None or part.recognised is None:
         return False
-    if any(h.id == part.recognised for h in part.found.hits):
+    rows = part.found.hits
+    if any(h.id == part.recognised for h in rows):
         return True
+    # A row of another id form (Kept's ``place:<uuid>``) can be the item the code names without
+    # carrying the code: its silence is no evidence, the lookup decides.
+    if any(_form(h.id) != _form(part.recognised) for h in rows):
+        return False
     return text.casefold() == part.recognised.casefold()
+
+
+def _form(identifier: str) -> str:
+    """The kind prefix of an id (``place`` of ``place:<uuid>``), empty for a plain id."""
+    return identifier.partition(":")[0] if ":" in identifier else ""
 
 
 async def _run_part(part: _Part, query: str, limit: int, deadlines: SearchDeadlines) -> None:

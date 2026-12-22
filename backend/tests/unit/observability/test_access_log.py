@@ -265,6 +265,14 @@ async def test_the_text_of_the_search_across_integrations_is_not_logged() -> Non
         ("/asset/CanaryPath99", "GET /asset/*** "),
         ("/spool/CanaryPath99", "GET /spool/*** "),
         ("/product/CanaryPath99", "GET /product/*** "),
+        # The browser pages of the same text (reload, bookmark, a shared link) and the cell search.
+        ("/lookup/snipeit/CanaryPath99", "GET /lookup/snipeit/*** "),
+        ("/lookup/snipeit/%43anary%20Path%2F99", "GET /lookup/snipeit/*** "),
+        ("/grocycode/product/CanaryPath99", "GET /grocycode/product/*** "),
+        (
+            "/api/v1/sheet-cells?source=grocy&ref=CanaryPath99",
+            "GET /api/v1/sheet-cells?source=grocy&ref=*** ",
+        ),
     ],
 )
 async def test_typed_or_scanned_text_is_not_logged_on_the_lookup_routes(

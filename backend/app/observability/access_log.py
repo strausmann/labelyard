@@ -98,7 +98,11 @@ _HARMLESS_NAMES = frozenset({"new_key"})
 # Query parameters that hold what a person typed, hidden below these path prefixes (the text of a
 # search or of an item list can be a tag, a name or a code): ``prefix -> parameter names``,
 # compared as the app decodes them.
-_TEXT_PARAMS = {"/api/v1/lookup/": frozenset({"q"})}
+_TEXT_PARAMS = {
+    "/api/v1/lookup/": frozenset({"q"}),
+    # ``ref`` is the identifier of a printed item, as typed or scanned.
+    "/api/v1/sheet-cells": frozenset({"ref"}),
+}
 _LOOKUP_PREFIX = "/api/v1/lookup/"
 # The lookup routes whose path holds typed or scanned text: ``/{app}/{identifier}`` with an
 # optional ``/image`` or ``/details``, and the Grocy objects below ``batteries`` and ``chores``.
@@ -106,6 +110,9 @@ _LOOKUP_SUFFIXES = frozenset({"image", "details"})
 _GROCY_OBJECTS = frozenset({"batteries", "chores"})
 # The pages a scanned label link opens: ``/loc/<id>`` and its kin.
 _LANDING_PREFIXES = ("/loc/", "/asset/", "/spool/", "/product/")
+# The browser pages of an item, ``/lookup/<app>/<id>`` and ``/grocycode/<entity>/<id>``: the app
+# or entity stays, whatever follows is the identifier.
+_ITEM_PAGE_PREFIXES = ("/lookup/", "/grocycode/")
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
 _KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
 _NGINX_VERSIONS = {"2": "2.0", "3": "3.0"}  # ASGI writes "2", nginx "HTTP/2.0"
@@ -201,6 +208,10 @@ def _hide_text_in_path(path: str, method: str) -> str:
     for prefix in _LANDING_PREFIXES:
         if path.startswith(prefix):
             return f"{prefix}{MASK}"
+    for prefix in _ITEM_PAGE_PREFIXES:
+        if path.startswith(prefix):
+            head, sep, _text = path[len(prefix) :].partition("/")
+            return f"{prefix}{head}/{MASK}" if sep else path
     if not path.startswith(_LOOKUP_PREFIX):
         return path
     segments = path[len(_LOOKUP_PREFIX) :].split("/")
