@@ -88,3 +88,17 @@ Der Hub lehnt ein Etikett mit `503` ab, wenn der Bogentyp nicht gesetzt ist, nic
 
 Druckst du von der Druckseite auf denselben Bogen, während ein Grocy-Etikett unterwegs ist, plant der Hub neu. Ein Druck, der seine Vorschau mitgeschickt hat, kann dann melden, dass sich der Plan geändert hat: Prüf die Vorschau und druck erneut.
 
+
+## Suchen und auflisten
+
+Öffne in Labelyard die Grocy-Liste und tippe in das Suchfeld. Der Hub fragt Grocy zuerst nach den Produkten, deren **Barcode** genau dem entspricht, was du getippt hast, dann nach den Produkten, in deren **Namen** es vorkommt, und zeigt sie als eine Liste mit einer Gesamtzahl. Eine leere Suche listet alle Produkte nach Name. Grocy zählt seine Antwort nicht mit; deshalb liest der Hub die passenden Produkte Seite für Seite, bis zu 1000, und zählt sie selbst. Gibt es mehr, sagt die Liste das und zeigt die ersten 1000.
+
+Jede Zeile zeigt den Namen des Produkts, seinen Standort und den Bestand mit Einheit (zum Beispiel „2 Packungen“), dazu das Bild, wenn Grocy eines hat. Ein Produkt ohne Bestand erscheint trotzdem, nur ohne diese beiden Angaben.
+
+Die Bilder holt der Hub mit demselben API-Schlüssel. Er fragt Grocy nach `/api/files/productpictures/<Dateiname in Base64>`. Ein Dateiname, dessen Base64-Form ein `/` enthält, lässt sich nicht sicher holen; dieses Produkt zeigt kein Bild.
+
+Eine Produktnummer wie `42` oder ein Link auf eine Produktseite unter der **Öffentlichen Webadresse** erkennt der Hub als dieses Produkt. Ein Barcode gilt nicht als Produktnummer: ihn findet die Suche.
+
+Der API-Schlüssel braucht nur Lesezugriff: Der Hub schickt nur `GET`-Anfragen an Grocy.
+
+Aus einem Skript listet und sucht `GET /api/v1/lookup/grocy?q=…`. Siehe die [API-Referenz](/de/developers/api/).

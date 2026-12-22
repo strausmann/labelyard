@@ -177,7 +177,8 @@ async def test_info_integrations_follow_is_configured(
     assert [(i["name"], i["configured"], i["searchable"]) for i in body["integrations"]] == [
         # Snipe-IT lists and searches its locations and assets (1.9.0 P4).
         ("snipeit", False, True),
-        ("grocy", False, False),
+        # Grocy lists and searches its products by name and barcode (1.9.0 P4).
+        ("grocy", False, True),
         # #242/#383: Spoolman lists and searches its spools.
         ("spoolman", False, True),
         # Kept lists and searches its things and places (1.9.0 P4).

@@ -88,3 +88,17 @@ The hub refuses a label with `503` when the sheet type is not set, no longer exi
 
 If you print onto the same sheet from the print page while a Grocy label is on its way, the hub plans again. A print that sent its preview may then answer that the plan has changed: check the preview and print again.
 
+
+## Search and list
+
+Open the Grocy list in Labelyard and type into the search box. The hub asks Grocy for the products whose **barcode** is exactly what you typed, then for the products whose **name** contains it, and shows them as one list with one total. A blank search lists every product by name. Grocy does not count its answer, so the hub reads the matching products page by page, up to 1000, and counts them; if there are more, the list says so and shows the first 1000.
+
+Each row shows the product's name, its location and the stock with its unit (for example "2 Packs"), with the product's picture when Grocy has one. A product without stock still shows, just without those two facts.
+
+The pictures are fetched by the hub with the same API key. The hub asks Grocy for `/api/files/productpictures/<file name in base64>`. A file name whose base64 form contains a `/` cannot be fetched safely; that product shows no picture.
+
+A product number such as `42`, or a link to a product page under the **Public web address**, is recognised as that product. A barcode is not taken for a product number: the search finds it.
+
+The API key needs only read access: the hub sends nothing but `GET` requests to Grocy.
+
+From a script, `GET /api/v1/lookup/grocy?q=…` lists or searches. See the [API reference](/developers/api/).

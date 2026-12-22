@@ -10,14 +10,25 @@ both quirks are explicit in the plugin's mapping logic.
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import re
+import unicodedata
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, Protocol, runtime_checkable
-from urllib.parse import quote
+from decimal import Decimal, InvalidOperation
+from typing import Any, Final, Protocol, runtime_checkable
+from urllib.parse import quote, urlsplit
 
+from app.images.errors import ImageRefused
+from app.images.fetch import check_path
+from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
+from app.integrations.base import SearchHits
+from app.integrations.links import check_web_url
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
+from app.schemas.lookup import Fact, LookupHit
 from app.services.errors import AppLookupNotFoundError
 
 
@@ -49,6 +60,93 @@ def _grocy_date(value: object) -> datetime | None:
 
 _NAME_MAX = 200
 _DESCRIPTION_MAX = 2000
+
+#: Rows of one read of ``objects/products`` (Grocy answers a bare array and no total).
+PAGE_ROWS: Final = 100
+#: The most product rows one search reads (``PAGE_ROWS`` x 10 pages); more says ``truncated``.
+MAX_ROWS: Final = 1000
+#: The most hits of one page, and so the most stock reads of one search.
+MAX_LIMIT: Final = 100
+#: Barcode rows read for one search; a barcode names one product, a few rows are plenty.
+BARCODE_ROWS: Final = 10
+#: Stock reads in flight at once.
+_STOCK_PARALLEL: Final = 8
+#: Characters of each text taken from Grocy for a search hit (a name, a location, a unit).
+TEXT_MAX: Final = 200
+#: A product id is a small integer; a longer run of digits is an EAN, found by the text search.
+_PRODUCT_ID = re.compile(r"[0-9]{1,6}")
+_ROW_ID = re.compile(r"[0-9]{1,9}")
+_PRODUCT_LINK = re.compile(r"/product/([0-9]{1,6})/?")
+_HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
+_FILE_NAME_MAX = 255
+_PICTURES = "/api/files/productpictures/"
+
+
+def _obj(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _hit_text(value: object, limit: int = TEXT_MAX) -> str | None:
+    """Text from Grocy: hidden characters dropped, trimmed, cut to ``limit``; else ``None``."""
+    if not isinstance(value, str):
+        return None
+    cleaned = "".join(ch for ch in value if unicodedata.category(ch) not in _HIDDEN).strip()
+    return cleaned[:limit] if cleaned else None
+
+
+def _row_id(value: object) -> str | None:
+    """A Grocy id (it writes integers as numbers or as digit strings) as plain digits."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value) if value >= 0 else None
+    if isinstance(value, str) and _ROW_ID.fullmatch(value):
+        return str(int(value))
+    return None
+
+
+def _picture_path(value: object) -> str | None:
+    """The path of a product picture below the base address, or ``None``.
+
+    Grocy serves ``/api/files/productpictures/<file name, base64>``. The base64 form goes into
+    one path segment, quoted; a name whose base64 contains ``/`` would name another path, so the
+    image proxy's own rule refuses it and the product shows no picture.
+    """
+    if not isinstance(value, str) or not value.strip() or len(value) > _FILE_NAME_MAX:
+        return None
+    encoded = base64.b64encode(value.encode()).decode()
+    try:
+        return check_path(f"{_PICTURES}{quote(encoded, safe='')}")
+    except ImageRefused:
+        return None
+
+
+def _quantity(amount: object, unit: Mapping[str, Any]) -> str | None:
+    """``2 Packs``: the stock amount without trailing zeros and the unit in its right form."""
+    if isinstance(amount, bool) or not isinstance(amount, int | float | str):
+        return None
+    try:
+        number = Decimal(str(amount).strip())
+    except InvalidOperation:
+        return None
+    if not number.is_finite() or number < 0:
+        return None
+    shown = format(number.normalize(), "f") if number else "0"
+    singular, plural = _hit_text(unit.get("name"), 80), _hit_text(unit.get("name_plural"), 80)
+    name = plural if number != 1 and plural else singular
+    return f"{shown} {name}" if name else shown
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    host = parts.hostname
+    if parts.scheme not in ("http", "https") or not host or parts.username or parts.password:
+        return None
+    return parts.scheme, host.casefold(), port or (443 if parts.scheme == "https" else 80)
 
 
 def _text(value: object, limit: int) -> str | None:
@@ -98,22 +196,26 @@ class GrocyPlugin(StoreBoundPlugin):
         Anything else is a barcode right away.
         """
         self._require_configured()
-        if not _DIGITS.fullmatch(product_id):
-            return await self._lookup_barcode(product_id)
-        encoded_id = quote(product_id, safe="")
+        payload, base = await self._read_product(product_id)
+        return self._payload_to_label(payload, product_id, base)
+
+    async def _read_product(self, identifier: str) -> tuple[dict[str, Any], str]:
+        """The product's payload and the base address the request used; not found raises."""
+        if not _DIGITS.fullmatch(identifier):
+            return await self._read_barcode(identifier)
+        encoded_id = quote(identifier, safe="")
         response, base = await self._get(f"/api/objects/products/{encoded_id}", self._headers)
 
         # Grocy returns 400 with error_message for missing products, not 404.
         if response.status_code in (400, 404):
-            return await self._lookup_barcode(product_id)
+            return await self._read_barcode(identifier)
         # 401/403/5xx surface as httpx.HTTPStatusError — callers (AppLookupService)
         # decide whether to treat them as configuration errors vs transient failures.
         response.raise_for_status()
-
         payload: dict[str, Any] = await read_json_bounded(response)
-        return self._payload_to_label(payload, product_id, base)
+        return payload, base
 
-    async def _lookup_barcode(self, barcode: str) -> LabelData:
+    async def _read_barcode(self, barcode: str) -> tuple[dict[str, Any], str]:
         """``GET /api/stock/products/by-barcode/{barcode}`` (per Grocy's own OpenAPI file).
 
         200 is a ProductDetailsResponse whose ``product`` is the product; 400 is
@@ -129,7 +231,7 @@ class GrocyPlugin(StoreBoundPlugin):
         product = details.get("product") if isinstance(details, dict) else None
         if not isinstance(product, dict):
             raise ValueError(f"Grocy response for barcode {barcode!r} has no product object")
-        return self._payload_to_label(product, barcode, base)
+        return product, base
 
     def _payload_to_label(
         self, payload: dict[str, Any], product_id: str, base: str | None = None
@@ -207,3 +309,180 @@ class GrocyPlugin(StoreBoundPlugin):
         if not isinstance(details, dict):
             raise ValueError(f"Grocy response for {label.lower()} {object_id!r} is not an object")
         return details, base
+
+    # -- identifiers --------------------------------------------------------------------
+
+    def _web_base(self) -> str:
+        """The web address people open (``integrations.grocy.web_url``), or ``""``."""
+        store = self._store
+        return check_web_url(str(store.get(self._key("web_url")) or "")) if store else ""
+
+    def canonical_id(self, identifier: str) -> str | None:
+        """The form a hit's ``id`` takes (no network): a product id as plain digits.
+
+        A product page link under the web address names its product. A barcode (an EAN has
+        eight digits or more) is no id: the text search finds it.
+        """
+        text = identifier.strip()
+        if _PRODUCT_ID.fullmatch(text):
+            return str(int(text))
+        return self._link_id(text)
+
+    def _link_id(self, text: str) -> str | None:
+        web = self._web_base()
+        if not web or "?" in text or "#" in text or _origin(text) != _origin(web):
+            return None
+        prefix = urlsplit(web).path.rstrip("/")
+        path = urlsplit(text).path
+        if not path.startswith(f"{prefix}/"):
+            return None
+        found = _PRODUCT_LINK.fullmatch(path[len(prefix) :])
+        return str(int(found[1])) if found else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    # -- images -------------------------------------------------------------------------
+
+    def image_target(self) -> ImageTarget | None:
+        """Where and how the image service fetches: the configured address and the API key.
+
+        The cache key follows the address and a credential id kept beside the sealed key (a
+        new random one on every save); the key itself is never part of it.
+        """
+        if not self.is_configured() or self._store is None:
+            return None
+        base, headers = self._base_url, self._headers(self._api_key)
+        identity = f"integrations.grocy.api_key#{self._store.credential_id(self._key('api_key'))}"
+        return ImageTarget(
+            base_url=base,
+            base_key=make_base_key(base, identity),
+            auth_headers=lambda: headers,
+        )
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        """The product's picture as a path below the base address, or ``None``."""
+        self._require_configured()
+        payload, _ = await self._read_product(identifier)
+        path = _picture_path(payload.get("picture_file_name"))
+        return UpstreamImage(path) if path else None
+
+    # -- search -------------------------------------------------------------------------
+
+    async def search(self, query: str, *, offset: int, limit: int) -> SearchHits:
+        """The products whose barcode is ``query``, then those whose name contains it.
+
+        A blank query lists every product by name. Grocy answers a bare array without a total,
+        so the matching rows are read page by page (``PAGE_ROWS`` each, at most ``MAX_ROWS``)
+        and ``total`` is their count (``truncated`` when the cap cut the read). A page is a
+        slice of that list; only its hits get a stock read (``MAX_LIMIT`` at most).
+        """
+        self._require_configured()
+        text = query.strip()
+        start, size = max(0, offset), max(0, min(limit, MAX_LIMIT))
+        by_barcode = await self._barcode_products(text) if text else []
+        rows, truncated, base = await self._name_rows(text)
+        merged: dict[str, Mapping[str, Any]] = {}
+        for row in [*by_barcode, *rows]:
+            if (pid := _row_id(_obj(row).get("id"))) is not None and pid not in merged:
+                merged[pid] = _obj(row)
+        page = list(merged.items())[start : start + size]
+        stocks = await self._stocks([pid for pid, _ in page])
+        hits = tuple(
+            self._hit(pid, row, stock, base) for (pid, row), stock in zip(page, stocks, strict=True)
+        )
+        return SearchHits(hits=hits, total=len(merged), truncated=truncated)
+
+    async def _list(self, path: str, what: str) -> tuple[list[Any], str]:
+        response, base = await self._get(path, self._headers)
+        # 401/403/429/5xx surface as httpx.HTTPStatusError; the lookup service maps them to a
+        # fixed text, so neither the answer, the key nor the query reaches a response.
+        response.raise_for_status()
+        body = await read_json_bounded(response)
+        if not isinstance(body, list):
+            raise ValueError(f"Grocy answered an incomplete {what} listing")
+        return body, base
+
+    async def _name_rows(self, text: str) -> tuple[list[Any], bool, str]:
+        """The products matching ``text`` by name (all when blank), the cap flag, the base used."""
+        find = f"&query[]=name~{quote(text, safe='')}" if text else ""
+        rows: list[Any] = []
+        base, at = "", 0
+        while True:
+            page, base = await self._list(
+                f"/api/objects/products?limit={PAGE_ROWS}&offset={at}&order=name{find}", "product"
+            )
+            rows.extend(page)
+            if len(page) > PAGE_ROWS:
+                # Grocy ignored the limit: this one answer is the whole list, nothing follows.
+                if at:
+                    raise ValueError("Grocy answered an inconsistent product listing")
+                break
+            if len(page) < PAGE_ROWS:
+                break
+            at += PAGE_ROWS
+            if at >= MAX_ROWS:
+                return rows, True, base
+        return rows[:MAX_ROWS], len(rows) > MAX_ROWS, base
+
+    async def _barcode_products(self, text: str) -> list[Any]:
+        """The products that carry the barcode ``text`` (an exact match), in barcode order."""
+        rows, _ = await self._list(
+            f"/api/objects/product_barcodes?limit={BARCODE_ROWS}"
+            f"&query[]=barcode={quote(text, safe='')}",
+            "barcode",
+        )
+        ids = dict.fromkeys(
+            pid for row in rows if (pid := _row_id(_obj(row).get("product_id"))) is not None
+        )
+        found: list[Any] = []
+        for pid in list(ids)[:BARCODE_ROWS]:
+            response, _ = await self._get(f"/api/objects/products/{pid}", self._headers)
+            if response.status_code in (400, 404):  # a barcode of a product that is gone
+                continue
+            response.raise_for_status()
+            found.append(await read_json_bounded(response))
+        return found
+
+    async def _stocks(self, product_ids: list[str]) -> list[Mapping[str, Any] | None]:
+        """``GET /api/stock/products/<id>`` of each product, ``None`` where Grocy has no stock."""
+        gate = asyncio.Semaphore(_STOCK_PARALLEL)
+
+        async def one(pid: str) -> Mapping[str, Any] | None:
+            async with gate:
+                response, _ = await self._get(f"/api/stock/products/{pid}", self._headers)
+            if response.status_code in (400, 404):
+                return None
+            response.raise_for_status()
+            return _obj(await read_json_bounded(response))
+
+        done = await asyncio.gather(*(one(p) for p in product_ids), return_exceptions=True)
+        for outcome in done:
+            if isinstance(outcome, BaseException):
+                raise outcome
+        return list(done)  # type: ignore[arg-type]
+
+    @staticmethod
+    def _hit(
+        pid: str, row: Mapping[str, Any], stock: Mapping[str, Any] | None, base: str
+    ) -> LookupHit:
+        where = None
+        facts: list[Fact] = []
+        if stock is not None:
+            where = _hit_text(_obj(stock.get("default_location")).get("name")) or _hit_text(
+                _obj(stock.get("location")).get("name")
+            )
+            amount = _quantity(stock.get("stock_amount"), _obj(stock.get("quantity_unit_stock")))
+            facts = [
+                Fact(key="location", label="Location", value=where, kind="text"),
+                Fact(key="stock", label="Stock", value=amount, kind="quantity"),
+            ]
+        return LookupHit(
+            id=pid,
+            name=_hit_text(row.get("name")) or f"Product {pid}",
+            url=f"{base}/product/{pid}",
+            location=where,
+            kind="product",
+            facts=[f for f in facts if f.value],
+            image=_picture_path(row.get("picture_file_name")) is not None,
+        )
