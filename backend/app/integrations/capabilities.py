@@ -35,8 +35,8 @@ class Capabilities:
 #: In registry order (the order the web UI lists them).
 CAPABILITIES: Mapping[str, Capabilities] = {
     "snipeit": Capabilities(lookup=True, search=True, details=True, asn=False),
-    "grocy": Capabilities(lookup=True, search=True, details=False, asn=False),
-    "spoolman": Capabilities(lookup=True, search=True, details=False, asn=False),
+    "grocy": Capabilities(lookup=True, search=True, details=True, asn=False),
+    "spoolman": Capabilities(lookup=True, search=True, details=True, asn=False),
     "kept": Capabilities(lookup=True, search=True, details=True, asn=False, label_defaults=True),
     "paperless": Capabilities(lookup=False, search=False, details=False, asn=True),
 }

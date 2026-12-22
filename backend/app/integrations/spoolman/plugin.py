@@ -29,6 +29,7 @@ import httpx
 from app.images.encode import SIZES
 from app.images.source import Generated, ImageSource
 from app.integrations.base import SearchHits
+from app.integrations.details import RawField, build_fields
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.integrations.spoolman.auth import spoolman_auth_from_store
 from app.integrations.spoolman.swatch import (
@@ -39,7 +40,7 @@ from app.integrations.spoolman.swatch import (
     swatch_png,
 )
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import Fact, LookupHit
+from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.schemas.spool_swatch import SpoolSwatch
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import (
@@ -269,6 +270,10 @@ class SpoolmanPlugin(StoreBoundPlugin):
 
     secret_suffix = None
 
+    #: Spoolman names no person: a spool has no owner or borrower, and the free-text comment
+    #: (which could) is never read into the details.
+    person_fact_keys: frozenset[str] = frozenset()
+
     def __init__(self) -> None:
         self._init_live()
         #: The auth headers of the settings at the last refresh; sent with every request.
@@ -350,6 +355,35 @@ class SpoolmanPlugin(StoreBoundPlugin):
         return Generated(
             swatch_png(codes[0], SIZES["thumb"]), detail_png=swatch_png(codes[0], SIZES["detail"])
         )
+
+    async def details(self, spool_id: str) -> ItemDetails:
+        """The fixed fields of a spool (spec 6.1); never the comment or the extra fields."""
+        payload, _base = await self._read_spool(spool_id)
+        facts, restricted = build_fields(self._spool_rows(payload), show_person=False)
+        return ItemDetails(
+            title=_title(payload),
+            kind="spool",
+            fields=facts,
+            image=bool(color_hexes(_obj(payload.get("filament")))),
+            restricted=restricted,
+        )
+
+    @staticmethod
+    def _spool_rows(spool: Mapping[str, Any]) -> list[RawField]:
+        filament = _obj(spool.get("filament"))
+        grams = _grams(spool.get("remaining_weight"))
+        colour = ", ".join(f"#{c}" for c in color_hexes(filament))
+        return [
+            RawField(
+                "vendor", "Vendor", _hit_text(_obj(filament.get("vendor")).get("name")), "text"
+            ),
+            RawField("filament", "Filament", _hit_text(filament.get("name")), "text"),
+            RawField("material", "Material", _hit_text(filament.get("material")), "text"),
+            RawField("colour", "Colour", colour or None, "text"),
+            RawField("remaining", "Remaining", None if grams is None else f"{grams} g", "quantity"),
+            RawField("location", "Location", _hit_text(spool.get("location")), "text"),
+            RawField("lot_number", "Lot number", _hit_text(spool.get("lot_nr")), "text"),
+        ]
 
     def _payload_to_label(
         self, payload: dict[str, Any], spool_id: str, base: str | None = None

@@ -37,6 +37,7 @@ from app.integrations.grocy.plugin import GrocyPlugin
 from app.integrations.kept.plugin import KeptPlugin
 from app.integrations.registry import IntegrationRegistry
 from app.integrations.snipeit.plugin import SnipeITPlugin
+from app.integrations.spoolman.plugin import SpoolmanPlugin
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import Fact, ItemDetails, LookupHit, LookupPage, LookupResult
@@ -63,6 +64,7 @@ _CANARY_RE = re.compile("|".join(rf"(?<![\w.]){re.escape(p)}(?![\w])" for p in C
 SENT_TEXT = "Ida Sent"
 SNIPE = "https://snipe-guard.example.invalid"
 GROCY = "https://grocy-guard.example.invalid"
+SPOOL = "https://spool-guard.example.invalid"
 SWITCH = "integrations.snipeit.show_person_names"
 
 pytestmark = pytest.mark.asyncio
@@ -156,6 +158,37 @@ def _snipe(request: httpx.Request) -> httpx.Response:
 
 
 def _grocy(router: respx.MockRouter) -> None:
+    # A product with the canary in every free field a product has (user field, description, a
+    # barcode note, the group's description): none of them is a person field, none may be read.
+    router.get(f"{GROCY}/api/stock/products/7").respond(
+        200,
+        json={
+            "product": {
+                "id": 7,
+                "name": "Oat Flakes",
+                "product_group_id": 3,
+                "default_best_before_days": 30,
+                "description": f"bought by {CANARY}",
+                "userfields": {"owner": CANARY},
+            },
+            "location": {"id": 2, "name": "Pantry"},
+            "stock_amount": 2,
+            "quantity_unit_stock": {"name": "Pack", "name_plural": "Packs"},
+            "product_barcodes": [{"barcode": "4001234567890", "note": CANARY}],
+        },
+    )
+    router.get(f"{GROCY}/api/objects/product_groups/3").respond(
+        200, json={"name": "Breakfast", "description": CANARY}
+    )
+    router.get(f"{GROCY}/api/stock/products/by-barcode/BROKEN").respond(
+        500, json={"error_message": f"failed for {CANARY}"}
+    )
+    router.get(f"{GROCY}/api/stock/products/by-barcode/NOPE").respond(
+        400, json={"error_message": "no such barcode"}
+    )
+    router.get(f"{GROCY}/api/objects/products/7").respond(
+        200, json={"id": 7, "name": "Oat Flakes", "description": CANARY}
+    )
     router.get(f"{GROCY}/api/batteries/4").respond(
         200, json={"battery": {"name": "Smoke Alarm"}, "charge_cycles_count": 2}
     )
@@ -174,6 +207,27 @@ def _grocy(router: respx.MockRouter) -> None:
     )
 
 
+def _spoolman(router: respx.MockRouter) -> None:
+    # The comment and the extra fields of a spool are free text a person wrote: never read.
+    router.get(f"{SPOOL}/api/v1/spool/3").respond(
+        200,
+        json={
+            "id": 3,
+            "filament": {
+                "name": "PLA",
+                "material": "PLA",
+                "color_hex": "ff0000",
+                "vendor": {"name": "Acme"},
+                "comment": f"ordered by {CANARY}",
+            },
+            "remaining_weight": 100.0,
+            "comment": f"belongs to {CANARY}",
+            "extra": {"owner": CANARY},
+        },
+    )
+    router.get(f"{SPOOL}/api/v1/spool/500").respond(500, json={"message": f"failed for {CANARY}"})
+
+
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[respx.MockRouter]:
     """Snipe-IT, Kept and Grocy answered by invented upstreams; the real plugins, switch off."""
@@ -183,16 +237,19 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[respx.MockRouter]:
     monkeypatch.setenv("LABELYARD_KEPT_TOKEN", fake_kept.TOKEN)
     monkeypatch.setenv("LABELYARD_GROCY_URL", GROCY)
     monkeypatch.setenv("LABELYARD_GROCY_API_KEY", "grocy-guard-key")
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", SPOOL)
     get_settings.cache_clear()
     saved = IntegrationRegistry.all()
     IntegrationRegistry.clear()
     IntegrationRegistry.register(bound(SnipeITPlugin))
     IntegrationRegistry.register(bound(KeptPlugin))
     IntegrationRegistry.register(bound(GrocyPlugin))
+    IntegrationRegistry.register(bound(SpoolmanPlugin))
     with respx.mock(assert_all_called=False) as router:
         router.route(host="snipe-guard.example.invalid").mock(side_effect=_snipe)
         FakeKept(router)
         _grocy(router)
+        _spoolman(router)
         yield router
     IntegrationRegistry.clear()
     for plugin in saved.values():
@@ -371,6 +428,26 @@ GUARDED_DTOS: list[tuple[str, Builder]] = [
         "grocy.errors",
         lambda: _errors(lambda: _lookup.grocy_chore("99"), lambda: _lookup.grocy_battery("99")),
     ),
+    # Grocy product details: a product names no person, whatever its free fields carry.
+    ("grocy.details", lambda: _many(_lookup.details("grocy", "7"), _lookup.lookup("grocy", "7"))),
+    (
+        "grocy.details_errors",
+        lambda: _errors(
+            lambda: _lookup.details("grocy", "BROKEN"), lambda: _lookup.details("grocy", "NOPE")
+        ),
+    ),
+    # Spoolman: no person fact at all, but a spool's comment and extra fields are free text.
+    (
+        "spoolman.details",
+        lambda: _many(_lookup.details("spoolman", "3"), _lookup.lookup("spoolman", "3")),
+    ),
+    ("spoolman.label", lambda: _label("spoolman", "3")),
+    (
+        "spoolman.errors",
+        lambda: _errors(
+            lambda: _lookup.details("spoolman", "500"), lambda: _lookup.details("spoolman", "9")
+        ),
+    ),
     # The call log of every other recorded webhook route (I3): grocy/label, grocy, spoolman,
     # inbox/items; listed under Grocy, whose payloads they mostly are.
     ("grocy.webhook_call_logs", _other_call_logs),
@@ -500,6 +577,73 @@ async def test_text_a_sender_puts_in_params_is_kept_as_sent(world: respx.MockRou
     # The call log keeps the declared fields only; the names inside ``params`` are not declared,
     # so the call log stores the object without its entries.
     assert SENT_TEXT not in _text(logged[0])
+
+
+async def test_no_person_fact_declared(
+    world: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Task 9: no details builder of Grocy or Spoolman yields a person fact, switch off or on.
+
+    Derived from ``GUARDED_DTOS``: every ``<app>.details*`` builder of an app other than
+    Snipe-IT and Kept (the two with a person row of their own) is run twice. Spoolman declares
+    no person key at all; Grocy declares only the chore's ``assigned_to``, which a product never
+    carries.
+    """
+    assert "spoolman" not in PERSON_FACT_APPS
+    assert getattr(SpoolmanPlugin, "person_fact_keys", frozenset()) == frozenset()
+    assert GrocyPlugin.person_fact_keys == frozenset({"assigned_to"})
+    apps = {"grocy", "spoolman"}
+    for state in (False, True):
+        grocy = IntegrationRegistry.get("grocy")
+        grocy._store._values["integrations.grocy.show_person_names"] = state  # type: ignore[attr-defined]
+        built = await _run(apps, caplog)
+        # With the switch on a chore names its assignee by design: judge the product and spool
+        # surfaces, never the chore's (its guard is the test above).
+        built = {n: o for n, o in built.items() if n != "grocy.objects"}
+        assert {"grocy.details", "spoolman.details"} <= set(built)
+        _assert_no_canary(built, caplog)
+        for outputs in built.values():
+            facts = [m for out in outputs for m in _models(out) if isinstance(m, Fact)]
+            assert not any(f.person for f in facts)
+        for app in apps:
+            outs = [o for n, os in built.items() if n.startswith(f"{app}.") for o in os]
+            assert person_fact_problems(app, IntegrationRegistry.get(app), outs) == []
+
+
+@pytest.mark.parametrize("app", ["grocy", "spoolman"])
+async def test_the_guard_catches_a_person_leaked_into_new_details(
+    world: respx.MockRouter,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    app: str,
+) -> None:
+    """Counter-test: a details row that reads a free-text field (the canary sits in it) turns
+    the guard red, whatever the row is called."""
+    if app == "grocy":
+        original = GrocyPlugin._product_rows
+
+        def leaky(product: Any, stock: Any, group: Any) -> list[Any]:
+            from app.integrations.details import RawField
+
+            userfields = product.get("userfields") or {}
+            return [
+                *original(product, stock, group),
+                RawField("note", "Note", userfields["owner"], "text"),
+            ]
+
+        monkeypatch.setattr(GrocyPlugin, "_product_rows", staticmethod(leaky))
+    else:
+        original_spool = SpoolmanPlugin._spool_rows
+
+        def leaky_spool(spool: Any) -> list[Any]:
+            from app.integrations.details import RawField
+
+            return [*original_spool(spool), RawField("note", "Note", spool["comment"], "text")]
+
+        monkeypatch.setattr(SpoolmanPlugin, "_spool_rows", staticmethod(leaky_spool))
+    built = await _run({app}, caplog)
+    with pytest.raises(AssertionError, match="carries"):
+        _assert_no_canary(built, caplog)
 
 
 async def test_kept_canary_never_appears_anywhere(

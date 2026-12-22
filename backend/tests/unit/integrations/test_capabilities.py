@@ -58,8 +58,8 @@ def test_flags_match_plugin_protocols(name: str) -> None:
     plugin = _PLUGINS[name]()
     assert CAPABILITIES[name].search == isinstance(plugin, SearchablePlugin)
     # ``details`` is what the API serves (``GET /lookup/{app}/{id}/details``), not what the
-    # plugin could do; Grocy and Spoolman join with P4 Task 9.
-    served_details = {"snipeit", "kept"}
+    # plugin could do (Grocy and Spoolman joined with P4 Task 9, so every lookup app serves it).
+    served_details = {"snipeit", "kept", "grocy", "spoolman"}
     assert CAPABILITIES[name].details == (
         isinstance(plugin, DetailsPlugin) and name in served_details
     )

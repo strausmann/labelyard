@@ -193,6 +193,12 @@ The QR code of Classic and Tower keeps modules of whole pixels, at least 0.25 mm
 
 The QR code uses error correction M. Only on P-touch 12 mm tape it uses the lower level L, so that a typical Spoolman link of 43 to 53 bytes, such as `https://spoolman.example.org/spool/show/123` (43 bytes), fits at the same size with modules of at least 2 pixels; a link of more than 53 bytes is refused there. On a sheet cell that is taller than wide, the Classic QR code is made smaller where it would otherwise leave no room for the text; a cell too narrow for the code and a text column refuses the label.
 
+## Item details
+
+`GET /api/v1/lookup/spoolman/{id}/details` answers the facts of one spool for the item page: vendor, filament, material, colour (as `#RRGGBB`, several for a multi-colour filament), the remaining weight in grams, the location and the lot number. A fact Spoolman has no value for is left out, and `image` says whether the spool has a colour swatch.
+
+Spoolman names no person, so there is nothing to hide and no setting for it. The spool's free-text **comment** and its extra fields are never read into the details, because people write names into them. The hub sends only `GET` requests, and an error from Spoolman reaches you as a fixed text without Spoolman's own message.
+
 ## Printing when a spool changes
 
 Spoolman events can call the hub, which prints the spool's label, with the remaining filament as a third line (for example `851g remaining`) when the event carries it. These labels keep the short QR layout. See [webhooks](/integrations/webhooks/).

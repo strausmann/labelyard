@@ -24,11 +24,12 @@ from app.images.errors import ImageRefused
 from app.images.fetch import check_path
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
 from app.integrations.base import SearchHits
+from app.integrations.details import RawField, build_fields
 from app.integrations.links import check_web_url
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import Fact, LookupHit
+from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import person_switch_key_of
 
@@ -81,6 +82,9 @@ _PRODUCT_LINK = re.compile(r"/product/([0-9]{1,6})/?")
 _HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
 _FILE_NAME_MAX = 255
 _PICTURES = "/api/files/productpictures/"
+#: The most barcodes one product's details list.
+_BARCODES_MAX: Final = 20
+_BARCODE_TEXT_MAX: Final = 64
 
 
 def _obj(value: object) -> Mapping[str, Any]:
@@ -136,6 +140,33 @@ def _quantity(amount: object, unit: Mapping[str, Any]) -> str | None:
     singular, plural = _hit_text(unit.get("name"), 80), _hit_text(unit.get("name_plural"), 80)
     name = plural if number != 1 and plural else singular
     return f"{shown} {name}" if name else shown
+
+
+def _best_before(value: object) -> str | None:
+    """The product's default best-before days: ``30 days``; -1 is Grocy's "does not spoil".
+
+    0 is Grocy's unset default and is left out.
+    """
+    days = _row_id(value) if isinstance(value, str) else value
+    if isinstance(days, bool) or not isinstance(days, int):
+        return None
+    if days == -1:
+        return "Does not spoil"
+    if days <= 0:
+        return None
+    return f"{days} day" if days == 1 else f"{days} days"
+
+
+def _barcodes(value: object) -> str | None:
+    """The product's barcodes, each cut, without repeats, at most ``_BARCODES_MAX``."""
+    if not isinstance(value, list):
+        return None
+    found = dict.fromkeys(
+        code
+        for row in value
+        if (code := _hit_text(_obj(row).get("barcode"), _BARCODE_TEXT_MAX)) is not None
+    )
+    return ", ".join(list(found)[:_BARCODES_MAX]) or None
 
 
 def _origin(url: str) -> tuple[str, str, int] | None:
@@ -224,6 +255,92 @@ class GrocyPlugin(StoreBoundPlugin):
         response.raise_for_status()
         payload: dict[str, Any] = await read_json_bounded(response)
         return payload, base
+
+    # -- details ------------------------------------------------------------------------
+
+    async def details(self, identifier: str) -> ItemDetails:
+        """The fixed fields of a product (spec 6.1), read from Grocy's stock details.
+
+        A product has no person field: no row here is a person row, and nothing like a user
+        field, a note or a barcode note is read (ADR 0080 and the maintainer decision of
+        2026-12-22: the switch hides every person Grocy names, and the product names none).
+        """
+        self._require_configured()
+        stock, _ = await self._read_stock(identifier)
+        product = stock.get("product")
+        if not isinstance(product, dict):
+            raise ValueError(f"Grocy response for {identifier!r} has no product object")
+        group = await self._product_group(product.get("product_group_id"))
+        facts, restricted = build_fields(
+            self._product_rows(product, stock, group), show_person=self._show_person()
+        )
+        pid = _row_id(product.get("id")) or identifier
+        return ItemDetails(
+            title=_hit_text(product.get("name")) or f"Product {pid}",
+            kind="product",
+            fields=facts,
+            image=_picture_path(product.get("picture_file_name")) is not None,
+            restricted=restricted,
+        )
+
+    @staticmethod
+    def _product_rows(
+        product: Mapping[str, Any], stock: Mapping[str, Any], group: str | None
+    ) -> list[RawField]:
+        return [
+            RawField("name", "Name", _hit_text(product.get("name")), "text"),
+            RawField("product_group", "Product group", group, "text"),
+            RawField(
+                "location", "Location", _hit_text(_obj(stock.get("location")).get("name")), "text"
+            ),
+            RawField(
+                "stock",
+                "Stock",
+                _quantity(stock.get("stock_amount"), _obj(stock.get("quantity_unit_stock"))),
+                "quantity",
+            ),
+            RawField(
+                "best_before_default",
+                "Default best before",
+                _best_before(product.get("default_best_before_days")),
+                "text",
+            ),
+            RawField("barcodes", "Barcodes", _barcodes(stock.get("product_barcodes")), "text"),
+        ]
+
+    async def _read_stock(self, identifier: str) -> tuple[dict[str, Any], str]:
+        """Grocy's product details (``ProductDetailsResponse``) of an id or a barcode."""
+        if _DIGITS.fullmatch(identifier):
+            response, base = await self._get(f"/api/stock/products/{identifier}", self._headers)
+            if response.status_code not in (400, 404):
+                return await self._stock_body(response, identifier, base)
+        if not _BARCODE.fullmatch(identifier):
+            raise GrocyNotFoundError(f"Product {identifier!r} not found")
+        response, base = await self._get(
+            f"/api/stock/products/by-barcode/{identifier}", self._headers
+        )
+        if response.status_code in (400, 404):
+            raise GrocyNotFoundError(f"Product {identifier!r} not found")
+        return await self._stock_body(response, identifier, base)
+
+    @staticmethod
+    async def _stock_body(response: Any, identifier: str, base: str) -> tuple[dict[str, Any], str]:
+        response.raise_for_status()
+        body = await read_json_bounded(response)
+        if not isinstance(body, dict):
+            raise ValueError(f"Grocy response for {identifier!r} is not an object")
+        return body, base
+
+    async def _product_group(self, group_id: object) -> str | None:
+        """The name of a product group; ``None`` for a product without one or a group gone."""
+        gid = _row_id(group_id)
+        if gid is None:
+            return None
+        response, _ = await self._get(f"/api/objects/product_groups/{gid}", self._headers)
+        if response.status_code in (400, 404):
+            return None
+        response.raise_for_status()
+        return _hit_text(_obj(await read_json_bounded(response)).get("name"))
 
     async def _read_barcode(self, barcode: str) -> tuple[dict[str, Any], str]:
         """``GET /api/stock/products/by-barcode/{barcode}`` (per Grocy's own OpenAPI file).

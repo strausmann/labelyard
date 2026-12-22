@@ -105,6 +105,12 @@ The API key needs only read access: the hub sends nothing but `GET` requests to 
 
 From a script, `GET /api/v1/lookup/grocy?q=…` lists or searches. See the [API reference](/developers/api/).
 
+## Item details
+
+`GET /api/v1/lookup/grocy/{id}/details` answers the facts of one product for the item page: its name, product group, location, the stock with its unit (for example "2 Packs"), the default best-before time (for example "30 days", or "Does not spoil") and its barcodes (at most 20). A fact Grocy has no value for is left out, and `image` says whether the product has a picture. `{id}` is a product number or a barcode.
+
+A product names no person, so nothing here depends on **Show person names**: the hub reads no user field, description or barcode note of the product. Batteries and chores keep their own small pages and are not part of the item details. The hub sends only `GET` requests, and an error from Grocy reaches you as a fixed text without Grocy's own message.
+
 ## Chores: who does it next
 
 A scanned chore code opens a page with the chore's name, its last and next run and the user assigned to the next run. The user is a person, so the hub hides the name until an admin turns on **Show person names** for Grocy (the setting `integrations.grocy.show_person_names`, off by default). While it is off the hub does not read the name from Grocy: `GET /api/v1/lookup/grocy/chores/{id}` answers `assigned_to: null` and `restricted: ["assigned_to"]`, and the name appears in no log line or error.

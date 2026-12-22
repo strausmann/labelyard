@@ -117,17 +117,95 @@ async def test_inbox_scope_refused_on_details(hub: Hub) -> None:
     assert ASSIGNEE not in r.text
 
 
-@pytest.mark.parametrize("app", ["grocy", "spoolman"])
-async def test_plugin_without_details_is_404_integration_details_unsupported(
-    hub: Hub, app: str
-) -> None:
+class _NoDetails:
+    """A registered integration without ``details``: the service answers the fixed error."""
+
+    name = "nodetails"
+    display_name = "No details"
+
+
+async def test_plugin_without_details_is_unsupported() -> None:
+    from app.integrations.registry import IntegrationRegistry
+    from app.services.lookup_service import AppLookupService, DetailsUnsupportedError
+
+    saved = IntegrationRegistry.all()
+    IntegrationRegistry.clear()
+    IntegrationRegistry.register(_NoDetails())  # type: ignore[arg-type]
+    try:
+        with pytest.raises(DetailsUnsupportedError):
+            await AppLookupService().details("nodetails", "1")
+    finally:
+        IntegrationRegistry.clear()
+        for plugin in saved.values():
+            IntegrationRegistry.register(plugin)
+
+
+async def test_grocy_and_spoolman_details_through_the_route(hub: Hub) -> None:
     async with hub.running() as (client, keys):
-        r = await client.get(f"/api/v1/lookup/{app}/7/details", headers=h(keys.read))
-    assert r.status_code == 404
-    assert r.json()["detail"] == {
-        "error_code": "integration_details_unsupported",
-        "error_message": "This integration has no item details.",
-    }
+        product = await client.get("/api/v1/lookup/grocy/7/details", headers=h(keys.read))
+        spool = await client.get("/api/v1/lookup/spoolman/3/details", headers=h(keys.read))
+    assert product.status_code == 200, product.text
+    assert (product.json()["title"], product.json()["kind"]) == ("Oat Flakes", "product")
+    assert [f["key"] for f in product.json()["fields"]] == [
+        "name",
+        "product_group",
+        "location",
+        "stock",
+        "barcodes",
+    ]
+    assert spool.status_code == 200, spool.text
+    assert (spool.json()["title"], spool.json()["kind"]) == ("Acme PLA", "spool")
+    assert [f["key"] for f in spool.json()["fields"]] == ["vendor", "filament"]
+    for r in (product, spool):
+        assert r.json()["restricted"] == []
+        assert ASSIGNEE not in r.text and "Zed" not in r.text
+        assert_no_internal("details", r.text)
+
+
+@pytest.mark.parametrize(
+    ("app", "missing", "denied", "broken", "slow"),
+    [
+        ("grocy", "MISSING", "DENIED", "BROKEN", "SLOW"),
+        ("spoolman", "404", "401", "500", "504"),
+    ],
+)
+async def test_grocy_and_spoolman_details_errors_map_to_fixed_errors(
+    hub: Hub,
+    caplog: pytest.LogCaptureFixture,
+    app: str,
+    missing: str,
+    denied: str,
+    broken: str,
+    slow: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    async with hub.running() as (client, keys):
+        got = {
+            name: await client.get(f"/api/v1/lookup/{app}/{ident}/details", headers=h(keys.read))
+            for name, ident in (
+                ("missing", missing),
+                ("denied", denied),
+                ("broken", broken),
+                ("slow", slow),
+            )
+        }
+    assert got["missing"].status_code == 404
+    for name in ("denied", "broken", "slow"):
+        assert got[name].status_code == 502, got[name].text
+        assert got[name].json()["detail"] == FAILED
+    for r in got.values():
+        assert ASSIGNEE not in r.text
+        assert_no_internal("details error", r.text)
+    assert ASSIGNEE not in caplog.text
+
+
+async def test_grocy_and_spoolman_details_issue_only_get_requests(hub: Hub) -> None:
+    async with hub.running() as (client, keys):
+        await client.get("/api/v1/lookup/grocy/7/details", headers=h(keys.read))
+        await client.get("/api/v1/lookup/spoolman/3/details", headers=h(keys.read))
+        assert hub.router is not None
+        methods = {c.request.method for c in hub.router.calls}
+    assert methods == {"GET"}
 
 
 async def test_unknown_app_is_422(hub: Hub) -> None:
@@ -146,8 +224,9 @@ async def test_kept_details_through_the_route(hub: Hub) -> None:
         assert secret not in r.text
 
 
+@pytest.mark.parametrize(("app", "ident"), [("snipeit", "D-1"), ("grocy", "7"), ("spoolman", "3")])
 async def test_details_takes_a_gate_slot_and_one_deadline(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, app: str, ident: str
 ) -> None:
     monkeypatch.setattr(lookup_service_module, "LOOKUP_DEADLINE_S", 0.3)
     async with hub.running() as (client, keys):
@@ -158,7 +237,7 @@ async def test_details_takes_a_gate_slot_and_one_deadline(
             await gate.acquire()
         try:
             r = await asyncio.wait_for(
-                client.get("/api/v1/lookup/snipeit/D-1/details", headers=h(keys.read)),
+                client.get(f"/api/v1/lookup/{app}/{ident}/details", headers=h(keys.read)),
                 timeout=5,
             )
         finally:
@@ -166,8 +245,10 @@ async def test_details_takes_a_gate_slot_and_one_deadline(
                 gate.release()
         waited = len(hub.router.calls)
         # With the slots free again the same request goes through.
-        ok = await client.get("/api/v1/lookup/snipeit/D-1/details", headers=h(keys.read))
+        ok = await client.get(f"/api/v1/lookup/{app}/{ident}/details", headers=h(keys.read))
     assert r.status_code == 502
     assert r.json()["detail"] == FAILED
-    assert waited == 0  # the deadline ran out while waiting for a slot: Snipe-IT was never asked
+    assert (
+        waited == 0
+    )  # the deadline ran out while waiting for a slot: the upstream was never asked
     assert ok.status_code == 200
