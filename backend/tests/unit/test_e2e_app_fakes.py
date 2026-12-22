@@ -360,7 +360,7 @@ def test_snipeit_fake_knows_which_texts_may_be_words(registry: None) -> None:
     # The same rule as the real plugin, on the identifiers both recognise.
     for text, word in (("AT-0001", True), ("42", False), ("loc:1", False), ("two words", False)):
         assert fake.could_be_a_word(text) is word, text
-        assert real.could_be_a_word(text) == (word if text != "AT-0001" else True), text
+        assert real.could_be_a_word(text) is word, text
 
 
 async def test_the_location_fake_parses_a_code_like_the_real_plugin(registry: None) -> None:
