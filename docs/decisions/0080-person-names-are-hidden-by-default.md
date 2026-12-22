@@ -9,17 +9,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-12-22
 - **Deciders:** maintainer
 - **Decision labels:** D71
-- **Applies to:** `GET /api/v1/lookup/{app}/{id}/details` in `backend/app/api/routes/lookup.py`, `AppLookupService.details`, `backend/app/integrations/details.py` (`RawField`, `build_fields`), `DetailsPlugin.person_fact_keys`, `SnipeITPlugin.details` and `SnipeITPlugin.search`, the setting `integrations.<app>.show_person_names` and `person_switch_key` in `backend/app/settings_store/registry.py`, `ItemDetails.restricted`, `Fact.person`
+- **Applies to:** `GET /api/v1/lookup/grocy/chores/{id}` (`GrocyChoreResult.restricted`, `GrocyPlugin.chore`), `GET /api/v1/lookup/{app}/{id}/details` in `backend/app/api/routes/lookup.py`, `AppLookupService.details`, `backend/app/integrations/details.py` (`RawField`, `build_fields`), `DetailsPlugin.person_fact_keys`, `SnipeITPlugin.details` and `SnipeITPlugin.search`, the setting `integrations.<app>.show_person_names` and `person_switch_key` in `backend/app/settings_store/registry.py`, `ItemDetails.restricted`, `Fact.person`
 - **Related:** 0049, 0070, 0081
 
 ## Decision
 
-1. A plugin declares the facts that name a person in `person_fact_keys` and marks them `person: true`. Only an integration that declares one has a switch: `integrations.<app>.show_person_names`, a boolean, default `false`, an ordinary admin-only setting (0049) with no environment variable. In 1.9.0 that is Snipe-IT's "assigned to" alone; Kept declares none (0081).
+1. A plugin declares the facts that name a person in `person_fact_keys` and marks them `person: true`. Only an integration that declares one has a switch: `integrations.<app>.show_person_names`, a boolean, default `false`, an ordinary admin-only setting (0049) with no environment variable. In 1.9.0 these are Snipe-IT's "assigned to" and the assigned user of a Grocy chore (`GET /api/v1/lookup/grocy/chores/{id}`, which the `/grocycode/chore/<id>` page shows; maintainer decision 2026-12-22); Kept declares none (0081).
 2. The switch is enforced in the plugin projection, on the server. With it off the plugin does not read the person value from the upstream answer: the details answer keeps the row with `value: null` and lists its key in `restricted`, so the item page can show a masked row and one sentence. An item without a person has no row and nothing in `restricted`. `build_fields` masks every `person: true` row as a second layer.
 3. With the switch off a person's name appears in no answer, log line, error text or stored record: details, search hits, group facts and exact hits of the search across integrations, labels and inbox snapshots, rule properties and the webhook call log. Facts that are not personal (an asset's status, such as "Deployed") stay.
-4. With the switch off a person's name also does not find items. Snipe-IT's own search matches the assignee; a row whose text matches only a person field is left out, and the total of such a page ends at what the page shows instead of counting rows nobody may see.
+4. With the switch off a person's name also does not find items: a search matches only fields that cannot hold a person. Snipe-IT's global search also matches the assignee, so the hub asks assets with Snipe-IT's field `filter` on tag, name and serial (`filter_operator=or`) and matches locations itself on name and address over at most 200 rows (`truncated` beyond them). The hub does not try to undo Snipe-IT's matching after the fact. A row that does not name the text in those fields is left out (fail closed: an older Snipe-IT that ignores the filter shows fewer rows, never a person's). The total is the same on every page: the filtered asset total plus the matched locations. With the switch on and for a blank query, Snipe-IT's own search and total apply.
 5. The switch is not retroactive: nothing personal is stored while it is off, so turning it on rewrites nothing and turning it off needs no purge.
-6. A guard builds every lookup DTO and the P5 surfaces from invented upstreams that carry a canary person and fails if the canary appears with the switch off, if a lookup route answers a model no builder produces, or if a plugin returns a person fact without a switch or outside `person_fact_keys`.
+6. A guard builds every lookup DTO and the P5 surfaces (rule properties, rule preview, the call-log projection of every recorded webhook route) from invented upstreams in which every row carries a canary person, and fails if any part of the person (first name, last name, user name, mail) appears with the switch off, if a route of the hub answers a model holding lookup data that no builder produces and no listed builder stands for, or if a plugin returns a person fact without a switch or outside `person_fact_keys`.
+7. The hub hides the fields it knows name a person. It does not interpret free text a sender chose to send: a Kept delivery's `params`, `tags`, `name`, `path` and `location` are rule properties as sent (the call log stores only declared fields, so not the entries of `params`).
+8. Money is a typed amount; Snipe-IT's asset answer carries no currency (a location has one), so an asset's purchase cost is a plain amount without a currency.
 
 ## Context
 
@@ -31,17 +33,20 @@ The item details page (#244) and the search across integrations (#343) show what
 - One global switch for every integration: an admin who trusts one app's data cannot trust all of them.
 - Read names and mask them afterwards only: a later field or log line would leak them; the plugin does not read them at all.
 - Keep person-only search matches with the switch off: a name typed into search would still reveal what the person has.
+- Undo Snipe-IT's global search by comparing the text with the person fields: Snipe-IT splits words, folds accents and matches relations the hub cannot see, so such a check misses rows and leaves totals that differ per page.
 
 ## Consequences
 
 - The details answer carries `restricted`; a client that sees a key there shows a masked row.
-- A search for a person's name in Snipe-IT finds nothing with the switch off, and a page with a person-only row ends there (its total is not the upstream's).
+- With the switch off a Snipe-IT search finds assets by tag, name or serial only (not by model, notes or custom fields) and locations by name and address; words across fields no longer match an asset.
+- A Grocy chore answers `assigned_to: null` and `restricted: ["assigned_to"]` while the Grocy switch is off.
 - A new integration with a person field needs a `person_fact_keys` entry, a switch setting and a builder in the guard; the guard fails until all three exist.
 
 ## Enforced by
 
-- `backend/tests/integration/api/test_person_names_guard.py` (`test_canary_never_appears_with_switch_off`, `test_kept_canary_never_appears_anywhere`, `test_person_fact_without_switch_fails`, `test_every_lookup_dto_is_registered_with_the_guard`)
-- `backend/tests/unit/integrations/test_snipeit_details.py` (`test_assigned_to_masked_when_switch_off`, `test_person_value_never_read_with_switch_off`, `test_person_name_does_not_find_assets_with_switch_off`)
+- `backend/tests/integration/api/test_person_names_guard.py` (`test_canary_never_appears_with_switch_off`, `test_kept_canary_never_appears_anywhere`, `test_the_guard_sees_each_part_of_the_person`, `test_person_fact_without_switch_fails`, `test_every_lookup_dto_is_registered_with_the_guard`, `test_every_route_with_lookup_data_is_built_or_stood_for`, `test_text_a_sender_puts_in_params_is_kept_as_sent`)
+- `backend/tests/unit/integrations/test_snipeit_details.py` (`test_assigned_to_masked_when_switch_off`, `test_person_value_never_read_with_switch_off`, `test_person_name_finds_nothing_with_switch_off`, `test_totals_are_the_same_on_every_page_with_switch_off`, `test_an_upstream_that_ignores_the_filter_fails_closed`)
+- `backend/tests/unit/integrations/test_grocy_plugin.py` (`test_chore_assigned_user_hidden_by_default`, `test_chore_assigned_user_never_read_with_switch_off`)
 - `backend/tests/unit/integrations/test_details_build_fields.py`
 
 ## Revisit when

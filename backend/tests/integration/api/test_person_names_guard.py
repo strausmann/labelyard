@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 import logging
+import re
 import traceback
 from collections.abc import Awaitable, Callable, Iterator
 from typing import Any
@@ -36,7 +37,10 @@ from app.integrations.grocy.plugin import GrocyPlugin
 from app.integrations.kept.plugin import KeptPlugin
 from app.integrations.registry import IntegrationRegistry
 from app.integrations.snipeit.plugin import SnipeITPlugin
-from app.schemas.lookup import Fact, ItemDetails, LookupPage
+from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
+from app.schemas.label_data import LabelData
+from app.schemas.lookup import Fact, ItemDetails, LookupHit, LookupPage, LookupResult
+from app.schemas.print_request import RawLabelData
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
 from app.services.search_service import search_all
@@ -49,6 +53,14 @@ from tests.helpers.routes import iter_api_routes
 from tests.unit.integrations._bound import bound
 
 CANARY = "Zed Canary"
+#: Every part of the canary person a leak could carry on its own (I1): the first and the last
+#: name, the user name and the e-mail's local part, matched as whole words and case-sensitive so
+#: that the lower-case ``canary`` in invented keys and addresses does not count. The person's
+#: numeric id (9) is left out: a bare number occurs in ids, counts and dates of any answer.
+CANARY_PARTS = ("Zed", "Canary", "zcanary", "zed.canary")
+_CANARY_RE = re.compile("|".join(rf"(?<![\w.]){re.escape(p)}(?![\w])" for p in CANARY_PARTS))
+#: A text a sender put into Kept's free ``params``: kept as sent, by design (M2, ADR 0080 rule 7).
+SENT_TEXT = "Ida Sent"
 SNIPE = "https://snipe-guard.example.invalid"
 GROCY = "https://grocy-guard.example.invalid"
 SWITCH = "integrations.snipeit.show_person_names"
@@ -114,6 +126,19 @@ _LOCATION = {
 }
 
 
+def _listed(rows: list[dict[str, Any]], params: httpx.QueryParams) -> httpx.Response:
+    """A list answer: ``search=`` matches every row (as if through the person in it), a field
+    ``filter`` matches the named fields only."""
+    if "filter" in params:
+        wanted = json.loads(params["filter"])
+        rows = [
+            r
+            for r in rows
+            if any(str(v).casefold() in str(r.get(k) or "").casefold() for k, v in wanted.items())
+        ]
+    return httpx.Response(200, json={"total": len(rows), "rows": rows})
+
+
 def _snipe(request: httpx.Request) -> httpx.Response:
     assert request.method == "GET"
     path = request.url.path
@@ -124,9 +149,9 @@ def _snipe(request: httpx.Request) -> httpx.Response:
     if path == "/api/v1/locations/5":
         return httpx.Response(200, json=_LOCATION)
     if path == "/api/v1/locations":
-        return httpx.Response(200, json={"total": 1, "rows": [_LOCATION]})
+        return _listed([_LOCATION], request.url.params)
     if path == "/api/v1/hardware":
-        return httpx.Response(200, json={"total": 2, "rows": [_asset(1), _asset(2)]})
+        return _listed([_asset(1), _asset(2)], request.url.params)
     return httpx.Response(404, json={"messages": f"no asset of {CANARY}"})
 
 
@@ -134,7 +159,19 @@ def _grocy(router: respx.MockRouter) -> None:
     router.get(f"{GROCY}/api/batteries/4").respond(
         200, json={"battery": {"name": "Smoke Alarm"}, "charge_cycles_count": 2}
     )
-    router.get(f"{GROCY}/api/chores/7").respond(200, json={"chore": {"name": "Water Plants"}})
+    router.get(f"{GROCY}/api/chores/7").respond(
+        200,
+        json={
+            "chore": {"name": "Water Plants"},
+            "next_execution_assigned_user": {
+                "id": 9,
+                "username": "zcanary",
+                "display_name": CANARY,
+                "first_name": "Zed",
+                "last_name": "Canary",
+            },
+        },
+    )
 
 
 @pytest.fixture
@@ -236,10 +273,46 @@ async def _kept_rule_properties() -> list[object]:
     return [raw, declared_properties(source, raw)]
 
 
-async def _kept_call_log() -> list[object]:
-    route = RECORDED_PATHS["/api/v1/webhook/kept/label"]
-    raw = json.dumps(_kept_delivery()).encode()
+#: Person fields a sender could add to any webhook body; none of them is declared by a schema.
+_PERSON_EXTRAS: dict[str, Any] = {
+    "owner": CANARY,
+    "user": {"name": CANARY, "first_name": "Zed", "last_name": "Canary"},
+    "assigned_to": CANARY,
+    "created_by": {"username": "zcanary", "email": "zed.canary@example.invalid"},
+}
+
+#: A valid body per recorded webhook route, with the person extras at the top and one level down.
+_CALL_LOG_BODIES: dict[str, dict[str, Any]] = {
+    "/api/v1/webhook/grocy/label": {"product": "Oat milk", "grocycode": "grcy:p:12"},
+    "/api/v1/webhook/grocy": {"product_id": "12", "type": "stock_added", "quantity": 2.0},
+    "/api/v1/webhook/spoolman": {"spool_id": "3", "type": "updated", "quantity": 851.0},
+    "/api/v1/inbox/items": {"items": [{"lookup": {"app": "snipeit", "identifier": "AT-1"}}]},
+}
+
+
+def _call_log(path: str, body: dict[str, Any]) -> list[object]:
+    route = RECORDED_PATHS[path]
+    raw = json.dumps(body).encode()
     return [_projected_payload(raw, route, keyed=True), _projected_payload(raw, route, keyed=False)]
+
+
+async def _kept_call_log() -> list[object]:
+    return _call_log("/api/v1/webhook/kept/label", _kept_delivery())
+
+
+async def _other_call_logs() -> list[object]:
+    """The call-log projection of every other recorded route, with the person extras added."""
+    out: list[object] = []
+    for path, body in _CALL_LOG_BODIES.items():
+        out += _call_log(path, {**body, **_PERSON_EXTRAS, "nested": dict(_PERSON_EXTRAS)})
+    return out
+
+
+async def _kept_rule_preview() -> list[object]:
+    preview = RULE_SOURCES["kept"].preview
+    assert preview is not None
+    result = preview(_kept_delivery(), None, None)
+    return [result.label, list(result.lines or ())]
 
 
 async def _grocy_objects() -> list[object]:
@@ -284,6 +357,7 @@ GUARDED_DTOS: list[tuple[str, Builder]] = [
     ("kept.inbox_snapshot", lambda: _snapshot("kept", DRILL_CODE)),
     ("kept.rule_properties", _kept_rule_properties),
     ("kept.webhook_call_log", _kept_call_log),
+    ("kept.rule_preview", _kept_rule_preview),
     (
         "kept.errors",
         lambda: _errors(
@@ -291,8 +365,15 @@ GUARDED_DTOS: list[tuple[str, Builder]] = [
             lambda: _lookup.lookup("kept", "ZZZZZ2"),
         ),
     ),
-    # Grocy: registered for the route coverage below; it declares no person fact.
+    # Grocy: the assigned user of a chore is a person fact (maintainer decision 2026-12-22).
     ("grocy.objects", _grocy_objects),
+    (
+        "grocy.errors",
+        lambda: _errors(lambda: _lookup.grocy_chore("99"), lambda: _lookup.grocy_battery("99")),
+    ),
+    # The call log of every other recorded webhook route (I3): grocy/label, grocy, spoolman,
+    # inbox/items; listed under Grocy, whose payloads they mostly are.
+    ("grocy.webhook_call_logs", _other_call_logs),
 ]
 
 
@@ -353,9 +434,10 @@ def _assert_no_canary(built: dict[str, list[object]], caplog: pytest.LogCaptureF
     for name, outputs in built.items():
         for out in outputs:
             text = _text(out)
-            for part in (CANARY, "zcanary", "zed.canary@"):
-                assert part not in text, f"{name} carries the person: {text[:300]}"
-    assert CANARY not in caplog.text, "a log line carries the person"
+            found = _CANARY_RE.search(text)
+            assert found is None, f"{name} carries {found[0]!r} of the person: {text[:300]}"
+    found = _CANARY_RE.search(caplog.text)
+    assert found is None, f"a log line carries {found[0]!r} of the person"
 
 
 # -- the guards ---------------------------------------------------------------------------
@@ -364,13 +446,15 @@ def _assert_no_canary(built: dict[str, list[object]], caplog: pytest.LogCaptureF
 async def test_canary_never_appears_with_switch_off(
     world: respx.MockRouter, caplog: pytest.LogCaptureFixture
 ) -> None:
-    assert {"snipeit"} == PERSON_FACT_APPS
+    assert {"snipeit", "grocy"} == PERSON_FACT_APPS
     assert _apps(GUARDED_DTOS) >= PERSON_FACT_APPS
     built = await _run(set(PERSON_FACT_APPS), caplog)
     _assert_no_canary(built, caplog)
     # The masked row is there (the switch hides the value, not the fact that there is one).
     details = built["snipeit.details"][0]
     assert isinstance(details, ItemDetails) and details.restricted == ["assigned_to"]
+    chore = built["grocy.objects"][1]
+    assert isinstance(chore, GrocyChoreResult) and chore.restricted == ["assigned_to"]
     for app in PERSON_FACT_APPS:
         outputs = [o for n, outs in built.items() if n.startswith(f"{app}.") for o in outs]
         assert person_fact_problems(app, IntegrationRegistry.get(app), outputs) == []
@@ -385,6 +469,37 @@ async def test_canary_reaches_details_with_switch_on(world: respx.MockRouter) ->
     assert CANARY in details.model_dump_json()
     found = await _lookup.search("snipeit", CANARY, offset=0, limit=10)
     assert found.hits  # and a search by the name finds the assets again
+    grocy = IntegrationRegistry.get("grocy")
+    grocy._store._values["integrations.grocy.show_person_names"] = True  # type: ignore[attr-defined]
+    assert (await _lookup.grocy_chore("7")).assigned_to == CANARY
+
+
+@pytest.mark.parametrize("part", CANARY_PARTS)
+async def test_the_guard_sees_each_part_of_the_person(part: str) -> None:
+    """I1: a leak of the first name, the last name, the user name or the mail alone is caught."""
+    leaked = Fact(key="note", label="Note", value=f"seen by {part} today", kind="text")
+    with pytest.raises(AssertionError, match=re.escape(repr(part))):
+        _assert_no_canary({"probe": [leaked]}, _NoLog())  # type: ignore[arg-type]
+    clean = Fact(key="k", label="Key", value="kpt_canary-token and canary-snipe", kind="text")
+    _assert_no_canary({"probe": [clean]}, _NoLog())  # type: ignore[arg-type]
+
+
+class _NoLog:
+    text = ""
+
+
+async def test_text_a_sender_puts_in_params_is_kept_as_sent(world: respx.MockRouter) -> None:
+    """M2: the hub hides the fields it knows are people; free text a sender chose to put into
+    ``params`` is no such field and stays a rule property (ADR 0080 rule 7). Changing that is a
+    decision, so this test pins it."""
+    delivery = {**_kept_delivery(), "params": {"note": SENT_TEXT}}
+    source = RULE_SOURCES["kept"]
+    props = declared_properties(source, source.extract_properties(delivery))
+    logged = _call_log("/api/v1/webhook/kept/label", delivery)
+    assert SENT_TEXT in props["params"]
+    # The call log keeps the declared fields only; the names inside ``params`` are not declared,
+    # so the call log stores the object without its entries.
+    assert SENT_TEXT not in _text(logged[0])
 
 
 async def test_kept_canary_never_appears_anywhere(
@@ -401,6 +516,7 @@ async def test_kept_canary_never_appears_anywhere(
         "inbox_snapshot",
         "rule_properties",
         "webhook_call_log",
+        "rule_preview",
         "errors",
     ):
         assert f"kept.{surface}" in built
@@ -454,6 +570,77 @@ _NO_UPSTREAM_DATA: dict[str, str] = {
     "ImageCachePurge": "two counters of the hub's own cache (admin route)",
 }
 
+#: What marks a model of ANY route as holding data a lookup answered (I3): one of these models,
+#: or a field of one of these names (a stored snapshot, a job payload, a label, facts).
+_CARRIER_MODELS: frozenset[type[BaseModel]] = frozenset(
+    (
+        LookupHit,
+        Fact,
+        ItemDetails,
+        LookupResult,
+        LabelData,
+        RawLabelData,
+        GrocyBatteryResult,
+        GrocyChoreResult,
+    )
+)
+_CARRIER_FIELDS = frozenset({"snapshot", "payload", "label", "facts"})
+
+_INBOX = ("snipeit.inbox_snapshot", "kept.inbox_snapshot")
+_PRINTED = ("snipeit.label", "snipeit.inbox_snapshot", "kept.label_facts", "kept.inbox_snapshot")
+_CALL_LOG = ("kept.webhook_call_log", "grocy.webhook_call_logs")
+
+#: Route models (outside the lookup routes) that hold lookup data, built by the projection a
+#: builder already runs: the reason and the builders that stand for them. A model of a new route
+#: or a new carrier field fails the test until it is listed here or built directly.
+_STANDS_FOR: dict[str, tuple[str, tuple[str, ...]]] = {
+    "InboxRead": ("lines whose snapshot is the LabelData of lookup_snapshot", _INBOX),
+    "InboxItemRead": ("snapshot is the LabelData of lookup_snapshot", _INBOX),
+    "InboxAcceptResponse": ("accepted lines, snapshot of lookup_snapshot", _INBOX),
+    "InboxRefreshRead": ("RefreshChange.label is a fresh lookup_snapshot", _INBOX),
+    "JobRead": ("payload is the label printed_label built from a lookup", _PRINTED),
+    "BatchRead": ("its jobs' payloads, as JobRead", _PRINTED),
+    "CellLabelRead": ("the label a sheet cell was printed with, as JobRead", _PRINTED),
+    "TesterResultRead": (
+        "label is the rule source's preview of a delivery",
+        ("kept.rule_preview",),
+    ),
+    "WebhookCallDetail": ("payload is the call-log projection of its route", _CALL_LOG),
+    "PrintRulesRead": ("PropertyRead.label is the property's own name in RULE_SOURCES", ()),
+    "IntegrationRulesRead": ("PropertyRead.label is the property's own name in RULE_SOURCES", ()),
+    "Capabilities": ("a tray's label is the loaded medium of a printer", ()),
+    "PrinterRead": ("a tray's label is the loaded medium of a printer", ()),
+    "PrinterStatus": ("a tray's label is the loaded medium of a printer", ()),
+    "TapeRead": ("label is the loaded tape of a printer", ()),
+}
+
+
+def _carries(model: type[BaseModel], seen: set[type[BaseModel]]) -> bool:
+    if model in seen:
+        return False
+    seen.add(model)
+    if model in _CARRIER_MODELS:
+        return True
+    for name, field in model.model_fields.items():
+        if name in _CARRIER_FIELDS:
+            return True
+        for arg in _annotation_types(field.annotation):
+            if isinstance(arg, type) and issubclass(arg, BaseModel) and _carries(arg, seen):
+                return True
+    return False
+
+
+def _all_route_carriers() -> dict[str, set[str]]:
+    """Every response model of every route that holds lookup data, with its paths."""
+    from app.main import create_app
+
+    found: dict[str, set[str]] = {}
+    for route in iter_api_routes(create_app()._app.routes):
+        for arg in _annotation_types(route.response_model):
+            if isinstance(arg, type) and issubclass(arg, BaseModel) and _carries(arg, set()):
+                found.setdefault(arg.__name__, set()).add(route.path)
+    return found
+
 
 def _route_models() -> set[type[BaseModel]]:
     """Every model a ``/api/v1/lookup`` route answers, nested ones included."""
@@ -491,6 +678,23 @@ async def test_every_lookup_dto_is_registered_with_the_guard(
     produced = {type(m) for outs in built.values() for out in outs for m in _models(out)}
     missing = sorted(m.__name__ for m in required - produced)
     assert missing == [], f"lookup DTOs without a builder in GUARDED_DTOS: {missing}"
+
+
+async def test_every_route_with_lookup_data_is_built_or_stood_for(
+    world: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    """I3: all routes, not only ``/api/v1/lookup``; derived from the route registration."""
+    carriers = _all_route_carriers()
+    assert {"InboxRead", "JobRead", "WebhookCallDetail", "ItemDetails"} <= set(carriers)
+    built = await _run(_apps(GUARDED_DTOS), caplog)
+    produced = {type(m).__name__ for outs in built.values() for out in outs for m in _models(out)}
+    unlisted = sorted(set(carriers) - produced - set(_STANDS_FOR))
+    assert unlisted == [], f"routes with lookup data and no builder: {unlisted}"
+    for model, (_reason, builders) in _STANDS_FOR.items():
+        for builder in builders:
+            assert built.get(builder), f"{model} stands on {builder}, which built nothing"
+    stale = sorted(set(_STANDS_FOR) - set(carriers))
+    assert stale == [], f"entries for models no route answers any more: {stale}"
 
 
 async def test_guarded_apps_are_registered_plugins() -> None:

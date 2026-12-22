@@ -66,5 +66,12 @@ class GrocyChoreResult(BaseModel):
     )
     assigned_to: str | None = Field(
         default=None,
-        description="Display name of the user assigned to the next run, if Grocy returns one",
+        description=(
+            "Display name of the user assigned to the next run, if Grocy returns one; null while "
+            "`integrations.grocy.show_person_names` is off (ADR 0080), then `restricted` names it"
+        ),
+    )
+    restricted: list[str] = Field(
+        default_factory=list,
+        description="Fields left out because they name a person and the switch is off",
     )

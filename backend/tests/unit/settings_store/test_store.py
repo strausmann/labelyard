@@ -54,6 +54,7 @@ def test_registry_has_exactly_the_specified_keys() -> None:
         "general.time_zone",
         "general.public_url",
         "integrations.snipeit.show_person_names",
+        "integrations.grocy.show_person_names",
         "integrations.snipeit.url",
         "integrations.snipeit.web_url",
         "integrations.snipeit.api_key",

@@ -12,10 +12,11 @@ shape.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import re
 import unicodedata
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypedDict, cast
 from urllib.parse import quote, unquote, urlsplit
 
@@ -94,24 +95,14 @@ TEXT_MAX: Final = 200
 #: ``/hardware/<id>`` and ``/locations/<id>`` under the web address: the links a label carries.
 _LABEL_LINK = re.compile(r"/(hardware|locations)/([0-9]{1,20})/?")
 _CODE_SEPARATOR = re.compile(rf"\s+[{_TITLE_SEPARATORS}]\s+")
-#: The keys of a Snipe-IT row that name a person (ADR 0080, milestone decision D10). Their values
-#: are copied into an answer only by ``details`` and only while the person switch is on; with it
-#: off a search only compares against them, to leave out rows that matched a person alone.
-_PERSON_KEYS = frozenset(
-    {
-        "assigned_to",
-        "assigned_user",
-        "checked_out_to",
-        "created_by",
-        "updated_by",
-        "deleted_by",
-        "manager",
-        "user",
-        "admin",
-    }
-)
+#: With the person switch off (ADR 0080) a search may only match fields that cannot hold a
+#: person: an asset's tag, name and serial (Snipe-IT's field ``filter``, never its global search,
+#: which also matches the assignee), a location's name and address.
+_PRIVATE_ASSET_FIELDS = ("asset_tag", "name", "serial")
+_PRIVATE_LOCATION_FIELDS = ("name", "address", "address2", "city", "state", "zip", "country")
+#: Most location rows such a search reads (two pages); beyond them the answer is ``truncated``.
+_PRIVATE_LOCATION_ROWS = 200
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_CURRENCY = re.compile(r"[A-Z]{3}")
 _AMOUNT = re.compile(r"[0-9][0-9.,']*")
 
 
@@ -221,33 +212,32 @@ def _money(value: object) -> str | None:
     return f"{digits}.{fraction}" if fraction else digits
 
 
-def _strings(value: object) -> Iterator[str]:
-    """Every text (and number, as text) inside ``value``, case-folded."""
-    if isinstance(value, str):
-        yield value.casefold()
-    elif isinstance(value, int | float) and not isinstance(value, bool):
-        yield str(value)
-    elif isinstance(value, Mapping):
-        for item in value.values():
-            yield from _strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strings(item)
+def _fold(text: str) -> str:
+    """``text`` without accents and case, for comparing what a person typed with Snipe-IT's text."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
 
 
-def _matched_a_person_only(row: object, needle: str) -> bool:
-    """Snipe-IT returned ``row`` for ``needle`` only because of a person in it.
+def _folded(value: object) -> str:
+    return _fold(value) if isinstance(value, str) else ""
 
-    Snipe-IT's search also matches the assignee's name, so with the person switch off a person's
-    name would still find their assets. A row is left out when the text is in a person field and
-    in no other field of the row (ADR 0080).
+
+def _asset_names(row: object, needle: str) -> bool:
+    """The folded ``needle`` is in the tag, name or serial: no field that holds a person."""
+    data = _obj(row)
+    return any(needle in _folded(data.get(k)) for k in _PRIVATE_ASSET_FIELDS)
+
+
+def _location_names(row: object, tokens: Sequence[str]) -> bool:
+    """Every folded token is in a field of the location that cannot hold a person.
+
+    Snipe-IT's location search may match more (its own relations); a row it returned for any
+    other reason is left out (fail closed, ADR 0080).
     """
     data = _obj(row)
-    in_person = any(needle in text for k in _PERSON_KEYS for text in _strings(data.get(k)))
-    if not in_person:
-        return False
-    rest = {k: v for k, v in data.items() if k not in _PERSON_KEYS}
-    return not any(needle in text for text in _strings(rest))
+    texts = [_folded(data.get(k)) for k in _PRIVATE_LOCATION_FIELDS]
+    texts.append(_folded(_obj(data.get("parent")).get("name")))
+    return all(any(t in text for text in texts) for t in tokens)
 
 
 def _person_name(value: object) -> str | None:
@@ -683,7 +673,6 @@ class SnipeITPlugin(StoreBoundPlugin):
         # The name is read only inside the branch where the switch is on; with it off only the
         # existence of an assignee is known, so the masked row can say that there is one.
         person = _person_name(assignee) if show_person else ("hidden" if assignee else None)
-        currency = _text(data.get("currency"), 3)
         return [
             RawField("tag", "Asset tag", _text(data.get("asset_tag"), 64), "text"),
             RawField("name", "Name", _text(data.get("name")), "text"),
@@ -700,13 +689,8 @@ class SnipeITPlugin(StoreBoundPlugin):
             RawField("company", "Company", _named(data.get("company")), "text"),
             RawField("supplier", "Supplier", _named(data.get("supplier")), "text"),
             RawField("purchase_date", "Purchase date", _date(data.get("purchase_date")), "date"),
-            RawField(
-                "purchase_cost",
-                "Purchase cost",
-                _money(data.get("purchase_cost")),
-                "money",
-                currency=currency if currency and _CURRENCY.fullmatch(currency) else None,
-            ),
+            # Snipe-IT's asset answer has no currency (a location has one): a plain amount.
+            RawField("purchase_cost", "Purchase cost", _money(data.get("purchase_cost")), "money"),
             RawField("last_audit", "Last audit", _date(data.get("last_audit_date")), "date"),
             RawField("next_audit", "Next audit", _date(data.get("next_audit_date")), "date"),
         ]
@@ -736,6 +720,8 @@ class SnipeITPlugin(StoreBoundPlugin):
         """
         self._require_configured()
         text = query.strip()
+        if text and not self._show_person():
+            return await self._search_without_people(text, offset=offset, limit=limit)
         find = f"search={quote(text, safe='')}&" if text else ""
 
         _, location_total, _ = await self._page("locations", find, limit=1)
@@ -757,16 +743,6 @@ class SnipeITPlugin(StoreBoundPlugin):
             order="&sort=updated_at&order=desc",
             expect=asked,
         )
-        hidden = 0
-        if text and not self._show_person():
-            # Snipe-IT matches a person's name too (the assignee): with the switch off such rows
-            # are left out (ADR 0080). Their number on later pages is unknown, so the total then
-            # ends at what this page shows instead of counting rows nobody may see.
-            needle = text.casefold()
-            kept_locations = [r for r in location_rows if not _matched_a_person_only(r, needle)]
-            kept_assets = [r for r in asset_rows if not _matched_a_person_only(r, needle)]
-            hidden = len(location_rows) - len(kept_locations) + len(asset_rows) - len(kept_assets)
-            location_rows, asset_rows = kept_locations, kept_assets
         web = self._web_base()
         hits = [
             h for r in location_rows if (h := self._location_hit(r, location_base, web)) is not None
@@ -774,8 +750,72 @@ class SnipeITPlugin(StoreBoundPlugin):
         if asked:
             roots = (asset_base, web)
             hits += [h for r in asset_rows if (h := _asset_hit(r, asset_base, roots)) is not None]
-        total = offset + len(hits) if hidden else location_total + asset_total
-        return SearchHits(hits=tuple(hits), total=total)
+        return SearchHits(hits=tuple(hits), total=location_total + asset_total)
+
+    async def _search_without_people(self, text: str, *, offset: int, limit: int) -> SearchHits:
+        """:meth:`search` with the person switch off: no field that holds a person is matched.
+
+        Assets are asked with Snipe-IT's field ``filter`` on tag, name and serial (``or``), not
+        with its global search, so the upstream total counts no row found through a person and
+        stays the same on every page. Locations are read up to :data:`_PRIVATE_LOCATION_ROWS`
+        and matched by the hub on their name and address; the count of those is the location
+        total. A row that does not name the text in those fields is left out (fail closed: an
+        older Snipe-IT that ignores the filter shows fewer rows, never a person's).
+        """
+        needle = _fold(text)
+        locations, location_base, truncated = await self._private_locations(needle)
+        location_total = len(locations)
+        page_locations = locations[offset : offset + limit]
+        asked = limit - len(page_locations)
+        fields = dict.fromkeys(_PRIVATE_ASSET_FIELDS, text)
+        find = (
+            f"filter={quote(json.dumps(fields, separators=(',', ':')), safe='')}"
+            "&filter_operator=or&"
+        )
+        asset_rows, asset_total, asset_base = await self._page(
+            "hardware",
+            find,
+            limit=asked or 1,
+            offset=max(0, offset - location_total),
+            order="&sort=updated_at&order=desc",
+            expect=asked,
+        )
+        web = self._web_base()
+        hits = [
+            h
+            for r in page_locations
+            if (h := self._location_hit(r, location_base, web)) is not None
+        ]
+        if asked:
+            roots = (asset_base, web)
+            hits += [
+                h
+                for r in asset_rows
+                if _asset_names(r, needle) and (h := _asset_hit(r, asset_base, roots)) is not None
+            ]
+        return SearchHits(hits=tuple(hits), total=location_total + asset_total, truncated=truncated)
+
+    async def _private_locations(self, needle: str) -> tuple[list[Any], str, bool]:
+        """The locations whose name or address holds every word of ``needle``, and whether the
+        read stopped at :data:`_PRIVATE_LOCATION_ROWS` while Snipe-IT had more."""
+        find = f"search={quote(needle, safe='')}&"
+        rows: list[Any] = []
+        base = ""
+        offset, total = 0, 0
+        while offset < _PRIVATE_LOCATION_ROWS:
+            page, total, base = await self._page(
+                "locations",
+                find,
+                limit=_LOCATION_PAGE_SIZE,
+                offset=offset,
+                expect=_LOCATION_PAGE_SIZE,
+            )
+            rows += page
+            offset += len(page)
+            if not page or offset >= total:
+                break
+        tokens = needle.split()
+        return [r for r in rows if _location_names(r, tokens)], base, total > offset
 
     async def _page(
         self,

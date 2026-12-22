@@ -104,3 +104,7 @@ A product number such as `42`, or a link to a product page under the **Public we
 The API key needs only read access: the hub sends nothing but `GET` requests to Grocy.
 
 From a script, `GET /api/v1/lookup/grocy?q=…` lists or searches. See the [API reference](/developers/api/).
+
+## Chores: who does it next
+
+A scanned chore code opens a page with the chore's name, its last and next run and the user assigned to the next run. The user is a person, so the hub hides the name until an admin turns on **Show person names** for Grocy (the setting `integrations.grocy.show_person_names`, off by default). While it is off the hub does not read the name from Grocy: `GET /api/v1/lookup/grocy/chores/{id}` answers `assigned_to: null` and `restricted: ["assigned_to"]`, and the name appears in no log line or error.

@@ -3776,7 +3776,7 @@
                 "type": "null"
               }
             ],
-            "description": "Display name of the user assigned to the next run, if Grocy returns one",
+            "description": "Display name of the user assigned to the next run, if Grocy returns one; null while `integrations.grocy.show_person_names` is off (ADR 0080), then `restricted` names it",
             "title": "Assigned To"
           },
           "description": {
@@ -3826,6 +3826,14 @@
             ],
             "description": "When it is estimated to be done next; null when it is not scheduled. Grocy's local time, without a time zone offset; null when Grocy has no such date.",
             "title": "Next Estimated Execution"
+          },
+          "restricted": {
+            "description": "Fields left out because they name a person and the switch is off",
+            "items": {
+              "type": "string"
+            },
+            "title": "Restricted",
+            "type": "array"
           },
           "url": {
             "anyOf": [

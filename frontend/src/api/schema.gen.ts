@@ -4503,7 +4503,7 @@ export interface components {
         GrocyChoreResult: {
             /**
              * Assigned To
-             * @description Display name of the user assigned to the next run, if Grocy returns one
+             * @description Display name of the user assigned to the next run, if Grocy returns one; null while `integrations.grocy.show_person_names` is off (ADR 0080), then `restricted` names it
              */
             assigned_to?: string | null;
             /**
@@ -4531,6 +4531,11 @@ export interface components {
              * @description When it is estimated to be done next; null when it is not scheduled. Grocy's local time, without a time zone offset; null when Grocy has no such date.
              */
             next_estimated_execution?: string | null;
+            /**
+             * Restricted
+             * @description Fields left out because they name a person and the switch is off
+             */
+            restricted?: string[];
             /**
              * Url
              * @description The chore's page under Grocy's web address (``integrations.grocy.web_url``); null without one

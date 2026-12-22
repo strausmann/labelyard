@@ -30,6 +30,7 @@ from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import Fact, LookupHit
 from app.services.errors import AppLookupNotFoundError
+from app.settings_store.registry import person_switch_key_of
 
 
 class GrocyNotFoundError(AppLookupNotFoundError):
@@ -181,8 +182,17 @@ class GrocyPlugin(StoreBoundPlugin):
     secret_suffix = "api_key"
     strip_api = True  # Grocy's API page shows the address with "/api"; the paths add it
 
+    #: The facts that name a person (ADR 0080): a chore's assigned user, hidden unless
+    #: ``integrations.grocy.show_person_names`` is on.
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+
     def __init__(self) -> None:
         self._init_live()
+
+    def _show_person(self) -> bool:
+        """Whether an admin turned on the person names (``show_person_names``, ADR 0080)."""
+        store = self._store
+        return store is not None and store.get(person_switch_key_of(self.name)) is True
 
     @staticmethod
     def _headers(key: str) -> dict[str, str]:
@@ -280,6 +290,10 @@ class GrocyPlugin(StoreBoundPlugin):
         if not isinstance(chore, dict):
             raise ValueError(f"Grocy response for chore {chore_id!r} has no chore object")
         assigned = details.get("next_execution_assigned_user")
+        # The user's name is read only while the switch is on; with it off only the existence of
+        # an assigned user is known, and ``restricted`` says so (ADR 0080).
+        show_person = self._show_person()
+        hidden = not show_person and isinstance(assigned, dict) and bool(assigned)
         return GrocyChoreResult(
             id=chore_id,
             name=_text(chore.get("name"), _NAME_MAX) or f"Chore {chore_id}",
@@ -289,9 +303,10 @@ class GrocyPlugin(StoreBoundPlugin):
             next_estimated_execution=_grocy_date(details.get("next_estimated_execution_time")),
             assigned_to=(
                 _text(assigned.get("display_name"), _NAME_MAX)
-                if isinstance(assigned, dict)
+                if show_person and isinstance(assigned, dict)
                 else None
             ),
+            restricted=["assigned_to"] if hidden else [],
         )
 
     async def _details(

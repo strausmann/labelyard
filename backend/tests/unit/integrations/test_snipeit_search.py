@@ -119,10 +119,22 @@ def mount(fake: FakeSnipe) -> None:
     respx.get(f"{BASE}/api/v1/hardware").mock(side_effect=fake.handle)
 
 
+def _with_names() -> SnipeITPlugin:
+    """The plugin with the person switch on: Snipe-IT's own search, as these tests describe.
+
+    With the switch off (the default) a search asks other routes; that path is tested in
+    ``test_snipeit_details.py`` (ADR 0080).
+    """
+    plugin = bound(SnipeITPlugin)
+    assert plugin._store is not None
+    plugin._store._values["integrations.snipeit.show_person_names"] = True
+    return plugin
+
+
 async def search(
     query: str = "", *, offset: int = 0, limit: int = 50, plugin: SnipeITPlugin | None = None
 ):
-    return await (plugin or bound(SnipeITPlugin)).search(query, offset=offset, limit=limit)
+    return await (plugin or _with_names()).search(query, offset=offset, limit=limit)
 
 
 # -- contract ---------------------------------------------------------------------------
@@ -203,7 +215,7 @@ async def test_asset_without_image_has_image_false() -> None:
 async def test_paging_across_the_location_asset_boundary() -> None:
     fake = FakeSnipe([place(i) for i in (1, 2, 3)], [asset(i) for i in range(1, 8)])
     mount(fake)
-    plugin = bound(SnipeITPlugin)
+    plugin = _with_names()
     first = await search(offset=0, limit=5, plugin=plugin)
     assert [h.id for h in first.hits] == ["loc:1", "loc:2", "loc:3", "AT-0001", "AT-0002"]
     fake.calls.clear()

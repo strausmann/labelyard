@@ -9,6 +9,8 @@ the key, the addresses and the person are canaries. The fake upstream fails on a
 
 from __future__ import annotations
 
+import json
+import unicodedata
 from collections.abc import Iterator
 from typing import Any
 
@@ -193,7 +195,9 @@ async def test_missing_fields_omitted_never_none_text() -> None:
 async def test_money_and_date_are_typed_values_not_formatted() -> None:
     mount(FakeSnipe(full_asset()))
     fields = by_key(await plugin().details("AT-0042"))
-    assert fields["purchase_cost"] == ("1234.50", "money", "EUR", False)
+    # Snipe-IT's asset answer has no currency (a location has one): the cost is a plain amount,
+    # even when a payload carries a stray ``currency`` key.
+    assert fields["purchase_cost"] == ("1234.50", "money", None, False)
     assert fields["purchase_date"] == ("2024-03-01", "date", None, False)
     assert fields["last_audit"] == ("2025-02-03", "date", None, False)
     assert fields["next_audit"] == ("2026-02-03", "date", None, False)
@@ -294,46 +298,191 @@ async def test_switch_defaults_false() -> None:
     assert SETTINGS[SWITCH].env_field is None
     assert plugin()._store is not None
     assert plugin()._store.get(SWITCH) is False  # type: ignore[union-attr]
-    for app in ("grocy", "spoolman", "kept", "paperless", "nope"):
+    for app in ("spoolman", "kept", "paperless", "nope"):
         assert person_switch_key(app) is None
 
 
 # -- searching by a person's name -------------------------------------------------------
 
 
+def _fold(text: str) -> str:
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch)
+    ).casefold()
+
+
+def _texts(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _texts(v)]
+    if isinstance(value, list):
+        return [t for v in value for t in _texts(v)]
+    return []
+
+
+class SearchingSnipe:
+    """Snipe-IT's list routes with its two matching modes, GET only.
+
+    ``search=`` works like Snipe-IT's global search: every whitespace token must occur in some
+    field of the row, the assignee and the location's manager included, case- and accent-blind.
+    ``filter={...}&filter_operator=or`` matches the named fields only. ``ignores_filter`` is an
+    old Snipe-IT that does not know the filter and lists every row.
+    """
+
+    def __init__(
+        self, assets: list[dict[str, Any]], locations: list[dict[str, Any]] | None = None
+    ) -> None:
+        self.assets = assets
+        self.locations = locations or []
+        self.ignores_filter = False
+        self.calls: list[httpx.Request] = []
+
+    def _match(self, rows: list[dict[str, Any]], params: httpx.QueryParams) -> list[Any]:
+        if "search" in params:
+            tokens = _fold(params["search"]).split()
+            return [r for r in rows if all(any(t in _fold(x) for x in _texts(r)) for t in tokens)]
+        if "filter" in params and not self.ignores_filter:
+            wanted = json.loads(params["filter"])
+            assert params.get("filter_operator") == "or"
+            return [
+                r
+                for r in rows
+                if any(_fold(str(v)) in _fold(str(r.get(k) or "")) for k, v in wanted.items())
+            ]
+        return rows
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(request)
+        assert request.method == "GET", f"{request.method} {request.url.path}"
+        params = request.url.params
+        rows = self.locations if request.url.path.endswith("/locations") else self.assets
+        found = self._match(rows, params)
+        limit, offset = int(params.get("limit", "50")), int(params.get("offset", "0"))
+        return httpx.Response(
+            200, json={"total": len(found), "rows": found[offset : offset + limit]}
+        )
+
+    def reads(self, kind: str) -> list[httpx.QueryParams]:
+        return [c.url.params for c in self.calls if c.url.path.endswith(f"/{kind}")]
+
+
+def _assigned(i: int, person_name: str = PERSON, **over: Any) -> dict[str, Any]:
+    first, _, last = person_name.partition(" ")
+    person = {"id": 9, "name": person_name, "first_name": first, "last_name": last, "type": "user"}
+    row = {"id": i, "asset_tag": f"AT-{i}", "name": f"Laptop {i}", "assigned_to": person, **over}
+    return full_asset(**row)
+
+
+@pytest.mark.parametrize("query", ["zed canary", "Zed Canary", "ZED", "canary", "Zëd Cañary"])
 @respx.mock
-async def test_person_name_does_not_find_assets_with_switch_off() -> None:
-    fake = FakeSnipe()
-    # Snipe-IT matched both rows on the assignee only: the hub must not answer them.
-    fake.assets = [full_asset(id=1, asset_tag="AT-1"), full_asset(id=2, asset_tag="AT-2")]
-    mount(fake)
-    found = await plugin(show_person=False).search("zed canary", offset=0, limit=10)
-    assert found.hits == ()
-    assert found.total == 0
+async def test_person_name_finds_nothing_with_switch_off(query: str) -> None:
+    fake = SearchingSnipe(
+        [_assigned(1), _assigned(2, "Zëd Cañary")],
+        [full_location(id=3, name="SH-3 - Store", manager={"name": PERSON})],
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search(query, offset=0, limit=10)
+    assert (found.hits, found.total) == ((), 0)
+    # The assets are asked by their own fields only, never by Snipe-IT's global search.
+    for read in fake.reads("hardware"):
+        assert "search" not in read
+        assert set(json.loads(read["filter"])) == {"asset_tag", "name", "serial"}
 
 
 @respx.mock
 async def test_person_name_finds_assets_with_switch_on() -> None:
-    fake = FakeSnipe()
-    fake.assets = [full_asset(id=1, asset_tag="AT-1"), full_asset(id=2, asset_tag="AT-2")]
-    mount(fake)
+    fake = SearchingSnipe([_assigned(1), _assigned(2)])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
     found = await plugin(show_person=True).search("zed canary", offset=0, limit=10)
     assert [h.id for h in found.hits] == ["AT-1", "AT-2"]
     assert found.total == 2
+    assert all("search" in r for r in fake.reads("hardware"))
 
 
 @respx.mock
-async def test_text_matching_another_field_still_found_with_switch_off() -> None:
-    fake = FakeSnipe()
-    fake.assets = [
-        full_asset(id=1, asset_tag="AT-1", name="Canary test rig"),
-        full_asset(id=2, asset_tag="AT-2"),
-    ]
-    mount(fake)
+async def test_name_tag_and_serial_still_found_with_switch_off() -> None:
+    fake = SearchingSnipe(
+        [
+            _assigned(1, name="Canary test rig"),
+            _assigned(2, serial="SN-CANARY-2"),
+            _assigned(3),
+            _assigned(4, asset_tag="CANARY-4"),
+        ],
+        [
+            full_location(id=5, name="Canary room"),
+            full_location(id=6, name="SH-6 - Hall", manager={"name": PERSON}),
+        ],
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("canary", offset=0, limit=10)
+    assert [h.id for h in found.hits] == ["loc:5", "AT-1", "AT-2", "CANARY-4"]
+    assert found.total == 4
+
+
+@respx.mock
+async def test_totals_are_the_same_on_every_page_with_switch_off() -> None:
+    assets = [_assigned(i, name=f"Canary rig {i}") for i in range(1, 77)]
+    assets += [_assigned(i) for i in range(77, 81)]  # matched by their assignee only
+    fake = SearchingSnipe(assets, [full_location(id=1, name="Canary shelf")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    seen: list[str] = []
+    totals: set[int] = set()
+    for offset in range(0, 100, 25):
+        page = await p.search("canary", offset=offset, limit=25)
+        totals.add(page.total)
+        seen += [h.id for h in page.hits]
+    assert totals == {77}
+    assert len(seen) == len(set(seen)) == 77
+    assert not {f"AT-{i}" for i in range(77, 81)} & set(seen)
+
+
+@respx.mock
+async def test_an_upstream_that_ignores_the_filter_fails_closed() -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig"), _assigned(2)])
+    fake.ignores_filter = True
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
     found = await plugin(show_person=False).search("canary", offset=0, limit=10)
     assert [h.id for h in found.hits] == ["AT-1"]
-    # A person-only row was dropped: the total cannot count beyond what is shown.
-    assert found.total == 1
+    assert PERSON not in "".join(h.model_dump_json() for h in found.hits)
+
+
+@respx.mock
+async def test_location_matched_by_its_manager_only_is_left_out_and_not_counted() -> None:
+    fake = SearchingSnipe(
+        [],
+        [full_location(id=i, name=f"SH-{i} - Hall", manager={"name": PERSON}) for i in (1, 2)]
+        + [full_location(id=3, name="Zed storage")],
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    first = await p.search("zed", offset=0, limit=1)
+    second = await p.search("zed", offset=1, limit=1)
+    assert [h.id for h in first.hits] == ["loc:3"]
+    assert second.hits == ()
+    assert first.total == second.total == 1
+
+
+@respx.mock
+async def test_filter_with_ampersand_equals_hash_is_quoted_with_switch_off() -> None:
+    fake = SearchingSnipe([_assigned(1, name="a&b=c#d")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("a&b=c#d", offset=0, limit=10)
+    assert [h.id for h in found.hits] == ["AT-1"]
+    (read,) = fake.reads("hardware")
+    assert json.loads(read["filter"]) == dict.fromkeys(("asset_tag", "name", "serial"), "a&b=c#d")
+    assert fake.calls[-1].url.fragment == ""
+
+
+@respx.mock
+async def test_blank_query_lists_as_before_with_switch_off() -> None:
+    fake = SearchingSnipe([_assigned(1), _assigned(2)])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("", offset=0, limit=10)
+    assert [h.id for h in found.hits] == ["AT-1", "AT-2"]
+    assert found.total == 2
+    assert all("filter" not in r and "search" not in r for r in fake.reads("hardware"))
 
 
 # -- errors -----------------------------------------------------------------------------

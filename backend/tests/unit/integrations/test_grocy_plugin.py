@@ -400,7 +400,7 @@ async def test_chore_details_are_mapped_and_an_empty_description_is_none() -> No
     respx.get("https://grocy.example/api/chores/7").mock(
         return_value=httpx.Response(200, json=_CHORE)
     )
-    result = await bound(GrocyPlugin).chore("7")
+    result = await _grocy(show_person=True).chore("7")
     assert result.model_dump(mode="json") == {
         "id": "7",
         "name": "Water the plants",
@@ -409,7 +409,75 @@ async def test_chore_details_are_mapped_and_an_empty_description_is_none() -> No
         "last_tracked": "2026-11-10T09:30:00",
         "next_estimated_execution": "2026-11-17T09:30:00",
         "assigned_to": "Anna B.",
+        "restricted": [],
     }
+
+
+_GROCY_SWITCH = "integrations.grocy.show_person_names"
+
+
+def _grocy(*, show_person: bool | None = None) -> GrocyPlugin:
+    plugin = bound(GrocyPlugin)
+    if show_person is not None:
+        assert plugin._store is not None
+        plugin._store._values[_GROCY_SWITCH] = show_person
+    return plugin
+
+
+class _Untouchable(dict):
+    """An assigned user whose name must not be read: reading it fails the test."""
+
+    def get(self, key, default=None):
+        if key in {"display_name", "username", "first_name", "last_name"}:
+            raise AssertionError(f"the person field {key!r} was read with the switch off")
+        return super().get(key, default)
+
+
+def test_grocy_declares_the_assigned_user_as_its_person_fact() -> None:
+    from app.settings_store.registry import SETTINGS, person_switch_key
+
+    assert GrocyPlugin.person_fact_keys == frozenset({"assigned_to"})
+    assert person_switch_key("grocy") == _GROCY_SWITCH
+    assert SETTINGS[_GROCY_SWITCH].default is False
+    assert SETTINGS[_GROCY_SWITCH].env_field is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_chore_assigned_user_hidden_by_default() -> None:
+    respx.get("https://grocy.example/api/chores/7").mock(
+        return_value=httpx.Response(200, json=_CHORE)
+    )
+    result = await bound(GrocyPlugin).chore("7")
+    assert result.assigned_to is None
+    assert result.restricted == ["assigned_to"]
+    assert "Anna" not in result.model_dump_json()
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_chore_assigned_user_never_read_with_switch_off() -> None:
+    body = {**_CHORE, "next_execution_assigned_user": _Untouchable(id=2, display_name="Anna B.")}
+    respx.get("https://grocy.example/api/chores/7").mock(
+        side_effect=lambda _r: httpx.Response(200, json=body)
+    )
+    plugin = _grocy(show_person=False)
+    original = plugin._details
+
+    async def handing_the_object(*args, **kwargs):
+        details, base = await original(*args, **kwargs)
+        return {
+            **details,
+            "next_execution_assigned_user": body["next_execution_assigned_user"],
+        }, base
+
+    plugin._details = handing_the_object  # type: ignore[method-assign]
+    result = await plugin.chore("7")
+    assert result.restricted == ["assigned_to"]
+    plugin_on = _grocy(show_person=True)
+    plugin_on._details = handing_the_object  # type: ignore[method-assign]
+    with pytest.raises(AssertionError, match="was read"):
+        await plugin_on.chore("7")
 
 
 @pytest.mark.asyncio
@@ -419,7 +487,8 @@ async def test_chore_without_an_assigned_user_has_none() -> None:
     respx.get("https://grocy.example/api/chores/7").mock(
         return_value=httpx.Response(200, json=body)
     )
-    assert (await bound(GrocyPlugin).chore("7")).assigned_to is None
+    result = await _grocy(show_person=False).chore("7")
+    assert (result.assigned_to, result.restricted) == (None, [])
 
 
 @pytest.mark.asyncio
@@ -537,7 +606,7 @@ async def test_battery_and_chore_text_is_bounded() -> None:
         )
     )
     battery = await bound(GrocyPlugin).battery("4")
-    chore = await bound(GrocyPlugin).chore("7")
+    chore = await _grocy(show_person=True).chore("7")
     assert len(battery.name) == 200
     assert battery.description is not None and len(battery.description) == 2000
     assert len(chore.name) == 200

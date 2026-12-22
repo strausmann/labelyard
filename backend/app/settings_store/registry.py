@@ -364,6 +364,8 @@ _DEFS: list[SettingDef] = [
     # Only an integration whose plugin declares a person fact has one (``person_switch_key``).
     SettingDef(person_switch_key_of("snipeit"), "bool", False, None),
     *_integration("grocy", secrets=(("api_key", "grocy_api_key"),), web=True),
+    # ADR 0080: a chore's assigned user is a person (maintainer decision 2026-12-22).
+    SettingDef(person_switch_key_of("grocy"), "bool", False, None),
     *_grocy_label(),
     *_integration(
         "spoolman",
