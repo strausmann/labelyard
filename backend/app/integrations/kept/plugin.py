@@ -250,6 +250,20 @@ class KeptPlugin(StoreBoundPlugin):
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
+    def stored_ref(self, identifier: str, label: LabelData) -> str:
+        """The folded short code of the item when its label or the identifier has one.
+
+        Else the canonical form of the identifier (a thing without a code yet keeps its uuid).
+        """
+        if label.kept is not None:
+            return label.kept.code
+        for text in (label.qr_payload or "", identifier):
+            ref = parse_reference(text)
+            if ref is not None and ref.kind == "code":
+                return ref.value
+        ref = parse_reference(identifier)
+        return canonical_form(ref) if ref is not None else identifier
+
     def row_ids(self, label: LabelData) -> set[str]:
         """``{place:<uuid>}`` for a place resolved by its code (its search row carries no code).
 

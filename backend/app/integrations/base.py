@@ -171,3 +171,16 @@ class RowIdentityPlugin(Protocol):
 
     def row_ids(self, label: LabelData) -> set[str]:
         """The ids of the search rows that are the item ``label`` was built for; may be empty."""
+
+
+@runtime_checkable
+class StoredRefPlugin(Protocol):
+    """Optional: one reference for one item, whichever form it was added by.
+
+    An inbox line is merged by its reference. Kept names a place ``place:<uuid>`` in a search row
+    and by its short code on a scan, a thing by a ``/t/<uuid>`` link or its code: without one
+    reference the same item becomes two lines.
+    """
+
+    def stored_ref(self, identifier: str, label: LabelData) -> str:
+        """The reference to store for ``identifier`` once it resolved to ``label``."""
