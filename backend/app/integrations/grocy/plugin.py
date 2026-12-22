@@ -411,6 +411,9 @@ class GrocyPlugin(StoreBoundPlugin):
         each returned row is kept only when its name contains the query literally, casefolded.
         One request keeps Grocy's name order, the row cap and the page budget.
         """
+        # Known limit: ``_`` stands for ONE character, so a name Grocy stores decomposed (a letter
+        # plus a combining mark, two characters) is missed. Typed names are composed; widening
+        # the request to ``%`` was judged not worth the extra rows to read and drop.
         asked = "".join(c if c.isascii() else "_" for c in text)
         # One budget of list reads per search: an upstream that answers a row per page cannot
         # turn one search into ~1000 requests.
