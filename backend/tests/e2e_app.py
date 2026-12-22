@@ -145,8 +145,10 @@ class _Person:
 _ALEX = "Alex Example"
 #: Who an asset is assigned to, by tag (the fake Snipe-IT; a test swaps it for a tripwire).
 _ASSIGNEES: dict[str, Any] = {"AT-0001": _Person(_ALEX), "AT-0002": _Person(_ALEX)}
+_DEFAULT_ASSIGNEES = dict(_ASSIGNEES)
 #: The user the fake Grocy assigns every chore to.
 _CHORE_ASSIGNEE: Any = _Person(_ALEX)
+_DEFAULT_CHORE_ASSIGNEE = _CHORE_ASSIGNEE
 
 #: Where the fake pictures live (``start_fake_image_server``); set by ``register_e2e_integrations``.
 _IMAGE_BASE: str | None = None
@@ -155,7 +157,6 @@ _IMAGE_BASE: str | None = None
 _LOCATION_STATES = ("ok", "several", "notfound", "down", "too-broad")
 _LOCATION_STATE = "ok"
 _LOCATION_TRUNCATED = False
-_LOCATION_CODE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 _SNIPE_TAG = re.compile(r"AT-[0-9]{4}")
 _DIGITS = re.compile(r"[0-9]{1,7}")
 
@@ -197,7 +198,7 @@ class _FakeIntegration:
         self.display_name = display_name
         self._store: Any = None
 
-    async def lookup(self, identifier: str) -> Any:
+    async def _label(self, identifier: str) -> Any:
         from app.schemas.label_data import LabelData
 
         return LabelData(
@@ -258,6 +259,18 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
     #: The facts that name a person: masked unless ``show_person_names`` is on.
     person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
     _WEB = "https://snipeit.example.invalid"
+
+    async def lookup(self, asset_tag: str) -> Any:
+        return await self._label(asset_tag)
+
+    def could_be_a_word(self, identifier: str) -> bool:
+        """Like the real plugin: a tag-shaped text may be a word; digits, ``loc:`` not."""
+        text = identifier.strip()
+        return (
+            _DIGITS.fullmatch(text) is None
+            and not text.startswith("loc:")
+            and self.canonical_id(text) == text
+        )
 
     def canonical_id(self, identifier: str) -> str | None:
         text = identifier.strip()
@@ -366,6 +379,9 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
         """The answer ``POST /__e2e/location-state`` chose, shaped like the real plugin's."""
         from app.integrations.base import LocationAssets
         from app.integrations.snipeit.plugin import (
+            _ASSET_TAG,
+            _DIGITS,
+            LOCATION_PREFIX,
             SnipeITAmbiguousLocationError,
             SnipeITInvalidLocationCodeError,
             SnipeITLocationSearchTruncatedError,
@@ -373,7 +389,10 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
         )
         from app.services.errors import LookupCandidate, LookupFailedError
 
-        if not _LOCATION_CODE.fullmatch(code_or_id):  # the real plugin asks Snipe-IT nothing
+        # The real plugin's own parsing (``resolve_location``): it asks Snipe-IT nothing for a text
+        # that is neither a numeric id nor a code.
+        value = code_or_id.removeprefix(LOCATION_PREFIX)
+        if not (_DIGITS.fullmatch(value) or _ASSET_TAG.fullmatch(value)):
             raise SnipeITInvalidLocationCodeError("not a location code")
         if _LOCATION_STATE == "notfound":
             raise SnipeITNotFoundError("Location not found")
@@ -425,6 +444,9 @@ class _FakeGrocy(_ImageTargetMixin, _FakeIntegration):
 
     #: A chore's assigned user is a person (ADR 0080).
     person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+
+    async def lookup(self, product_id: str) -> Any:
+        return await self._label(product_id)
 
     def canonical_id(self, identifier: str) -> str | None:
         text = identifier.strip()
@@ -547,13 +569,13 @@ class _FakeSpoolman(_FakeIntegration):
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
-    async def details(self, identifier: str) -> Any:
+    async def details(self, spool_id: str) -> Any:
         from app.integrations.details import RawField, build_fields
         from app.schemas.lookup import ItemDetails
 
-        found = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        found = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
         _id, name, material, grams, _colors, place = found or (
-            identifier,
+            spool_id,
             f"{self.display_name} item",
             "",
             0,
@@ -571,22 +593,22 @@ class _FakeSpoolman(_FakeIntegration):
             title=name, kind="spool", fields=facts, image=True, restricted=restricted
         )
 
-    async def image(self, identifier: str) -> Any:
+    async def image(self, spool_id: str) -> Any:
         """A swatch the hub gets drawn, nothing to fetch (so no ``image_target``)."""
         from app.images.source import Generated
 
-        found = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        found = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
         return Generated(_invented_png(found[4][0] if found and found[4] else "9E9E9E"))
 
-    async def lookup(self, identifier: str) -> Any:
+    async def lookup(self, spool_id: str) -> Any:
         from app.schemas.label_data import LabelData
         from app.schemas.spool_swatch import SpoolSwatch
 
-        listed = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        listed = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
 
-        url = f"https://spoolman.example.invalid/spool/show/{identifier}"
+        url = f"https://spoolman.example.invalid/spool/show/{spool_id}"
         swatch = SpoolSwatch(
-            spool_id=int(identifier) if identifier.isdigit() and int(identifier) > 0 else 12,
+            spool_id=int(spool_id) if spool_id.isdigit() and int(spool_id) > 0 else 12,
             vendor="TecBears",
             title="PETG",
             color_name="Orange",
@@ -604,7 +626,7 @@ class _FakeSpoolman(_FakeIntegration):
         return LabelData(
             source_app=self.name,
             title=listed[1] if listed else f"{self.display_name} item",
-            primary_id=f"#{identifier}",
+            primary_id=f"#{spool_id}",
             qr_payload=url,
             secondary=(f"{listed[3]}g remaining",) if listed else ("640g remaining",),
             swatch=swatch,
@@ -914,6 +936,19 @@ class _LocationState(BaseModel):
 
     state: Literal["ok", "several", "notfound", "down", "too-broad"]
     truncated: bool = False
+
+
+def reset_e2e_state() -> None:
+    """Put the module-level state of the fakes back: location answer, assignees, image address.
+
+    The person switches live in the settings store, which is the hub's (or a test's) own.
+    """
+    global _IMAGE_BASE, _CHORE_ASSIGNEE
+    _set_location_state(_LocationState(state="ok"))
+    _ASSIGNEES.clear()
+    _ASSIGNEES.update(_DEFAULT_ASSIGNEES)
+    _CHORE_ASSIGNEE = _DEFAULT_CHORE_ASSIGNEE
+    _IMAGE_BASE = None
 
 
 def _set_location_state(body: _LocationState) -> dict[str, Any]:
@@ -1354,8 +1389,8 @@ def build_e2e_app() -> ASGIApp:
     IntegrationRegistry.clear()  # importing app.main discovered the real plugins
     from tests.helpers.fake_image_server import start_fake_image_server
 
-    image_base, _images = start_fake_image_server()
-    register_e2e_integrations(image_base)
+    # Lives as long as the process: the fakes fetch their pictures from it.
+    register_e2e_integrations(start_fake_image_server().base_url)
 
     if key_file is not None:
         key = os.environ["LABELYARD_BOOTSTRAP_ADMIN_KEY"] if bootstrap else admin_key

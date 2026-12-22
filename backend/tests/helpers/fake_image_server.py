@@ -16,7 +16,9 @@ import asyncio
 import hashlib
 import io
 import threading
-from typing import Any
+from collections.abc import AsyncIterator
+from types import TracebackType
+from typing import Self
 
 from tests.helpers.loopback_http import LoopbackHTTP, ServedRequest, ServedResponse
 
@@ -49,39 +51,89 @@ def _etag(body: bytes) -> str:
     return f'"{hashlib.sha256(body).hexdigest()[:16]}"'
 
 
+async def _no_body() -> AsyncIterator[bytes]:
+    for chunk in b"":  # an async generator that yields nothing
+        yield bytes([chunk])
+
+
+#: What an upstream that wants the hub to ask again says; the hub revalidates by ETag anyway.
+_CACHE_CONTROL = "private, max-age=0, must-revalidate"
+
+
 def handle(request: ServedRequest) -> ServedResponse:
-    """The answer to one request: the picture, a 304, or a 404."""
+    """The answer to one request: the picture (HEAD: its headers only), a 304, or a 404."""
     path = request.target.split("?", 1)[0]
     extension = path.rsplit(".", 1)[-1] if path.startswith("/img/") and "." in path else ""
-    if request.method != "GET" or extension not in _TYPES:
+    if request.method not in ("GET", "HEAD") or extension not in _TYPES:
         return ServedResponse(404)
     body = invented_picture(extension)
     tag = _etag(body)
+    headers = {"ETag": tag, "Cache-Control": _CACHE_CONTROL}
     if request.headers.get("if-none-match") == tag:
-        return ServedResponse(304, {"ETag": tag})
-    return ServedResponse(200, {"Content-Type": _TYPES[extension][0], "ETag": tag}, body)
+        return ServedResponse(304, headers)
+    headers["Content-Type"] = _TYPES[extension][0]
+    if request.method == "HEAD":  # the length of the GET, no body
+        return ServedResponse(200, {**headers, "Content-Length": str(len(body))}, chunks=_no_body())
+    return ServedResponse(200, headers, body)
 
 
-def start_fake_image_server() -> tuple[str, Any]:
-    """Serve on a loopback port from a daemon thread; returns (address, the running server).
+class FakeImageServer:
+    """The running server: ``base_url``, ``port``, and ``stop`` (also a context manager)."""
 
-    The thread has its own event loop, like the fake Kept: the address must be known when the
-    fakes are built, before the hub's loop exists. The server lives until the process ends.
-    """
-    ready = threading.Event()
-    box: dict[str, Any] = {}
+    def __init__(self) -> None:
+        self.port = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._done: asyncio.Event | None = None
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._serve, name="e2e-fake-images", daemon=True)
 
-    def serve() -> None:
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def _serve(self) -> None:
         async def run() -> None:
+            self._loop, self._done = asyncio.get_running_loop(), asyncio.Event()
             async with LoopbackHTTP(handle) as server:
-                box["server"] = server
-                ready.set()
-                await asyncio.Event().wait()
+                self.port = server.port
+                self._ready.set()
+                await self._done.wait()
 
-        asyncio.run(run())
+        try:
+            asyncio.run(run())
+        finally:
+            self._ready.set()
 
-    threading.Thread(target=serve, name="e2e-fake-images", daemon=True).start()
-    if not ready.wait(10):
-        raise RuntimeError("the fake image server did not start")
-    server = box["server"]
-    return f"http://127.0.0.1:{server.port}", server
+    def start(self) -> Self:
+        self._thread.start()
+        if not self._ready.wait(10) or not self.port:
+            raise RuntimeError("the fake image server did not start")
+        return self
+
+    def stop(self) -> None:
+        """Close the port and end the thread; a second call does nothing."""
+        loop, done = self._loop, self._done
+        if loop is not None and done is not None and self._thread.is_alive():
+            loop.call_soon_threadsafe(done.set)
+        if self._thread.is_alive():
+            self._thread.join(10)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.stop()
+
+
+def start_fake_image_server() -> FakeImageServer:
+    """Serve on a loopback port from a daemon thread with its own event loop.
+
+    The address must be known when the fakes are built, before the hub's loop exists, so the
+    server cannot share it. Call ``stop()`` (or use ``with``) to end the thread and free the port.
+    """
+    return FakeImageServer().start()

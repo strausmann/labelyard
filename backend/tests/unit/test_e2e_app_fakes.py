@@ -10,21 +10,17 @@ browser tests would drive a hub that cannot search, show details or serve pictur
 
 from __future__ import annotations
 
+import inspect
 import io
+import socket
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
-from app.integrations.base import (
-    DetailsPlugin,
-    ImagePlugin,
-    LocationAssetsPlugin,
-    RecognisingPlugin,
-    SearchablePlugin,
-)
+from app.integrations import base as plugin_protocols
 from app.integrations.registry import IntegrationRegistry
 from app.integrations.snipeit.plugin import SnipeITNotFoundError
 from app.services.errors import (
@@ -36,19 +32,38 @@ from app.services.errors import (
 from PIL import Image
 
 from tests import e2e_app
-from tests.helpers.fake_image_server import start_fake_image_server
+from tests.helpers.fake_image_server import FakeImageServer, start_fake_image_server
 
 
-@pytest.fixture
-def registry() -> Iterator[None]:
+def _e2e_registry() -> Generator[None]:
     """The e2e registry, built the way ``build_e2e_app`` builds it, and put back afterwards."""
     saved = IntegrationRegistry.all()
     IntegrationRegistry.clear()
     e2e_app.register_e2e_integrations("http://127.0.0.1:9")
-    yield
-    IntegrationRegistry.clear()
-    for plugin in saved.values():
-        IntegrationRegistry.register(plugin)
+    try:
+        yield
+    finally:
+        e2e_app.reset_e2e_state()
+        IntegrationRegistry.clear()
+        for plugin in saved.values():
+            IntegrationRegistry.register(plugin)
+
+
+@pytest.fixture
+def registry() -> Iterator[None]:
+    yield from _e2e_registry()
+
+
+def test_the_registry_fixture_leaves_no_state_behind() -> None:
+    """A test that fails half way (state set, no reset) must not leak into the next one."""
+    before = IntegrationRegistry.all()
+    fixture = _e2e_registry()
+    next(fixture)
+    e2e_app._set_location_state(e2e_app._LocationState(state="down", truncated=True))
+    fixture.close()  # what pytest does at teardown, also after a failed test
+    assert (e2e_app._LOCATION_STATE, e2e_app._LOCATION_TRUNCATED) == ("ok", False)
+    assert e2e_app._IMAGE_BASE is None
+    assert IntegrationRegistry.all() == before
 
 
 class _Store:
@@ -64,15 +79,70 @@ class _Store:
         return "cred"
 
 
+def _protocols() -> list[type]:
+    """Every optional contract of the plugin base: derived, so a new one is covered at once."""
+    found = [
+        obj
+        for _, obj in inspect.getmembers(plugin_protocols, inspect.isclass)
+        if getattr(obj, "_is_protocol", False) and obj.__module__ == plugin_protocols.__name__
+    ]
+    assert len(found) >= 10, "the protocol list must not be empty by accident"
+    return found
+
+
+def _real_plugins() -> dict[str, type]:
+    from app.integrations.grocy.plugin import GrocyPlugin
+    from app.integrations.kept.plugin import KeptPlugin
+    from app.integrations.snipeit.plugin import SnipeITPlugin
+    from app.integrations.spoolman.plugin import SpoolmanPlugin
+
+    return {
+        "snipeit": SnipeITPlugin,
+        "grocy": GrocyPlugin,
+        "spoolman": SpoolmanPlugin,
+        "kept": KeptPlugin,
+    }
+
+
+def _members(protocol: type) -> frozenset[str]:
+    return frozenset(protocol.__protocol_attrs__)  # type: ignore[attr-defined]
+
+
+def _offers(plugin: Any, protocol: type) -> bool:
+    return all(hasattr(plugin, member) for member in _members(protocol))
+
+
 def test_e2e_fakes_satisfy_the_plugin_protocols(registry: None) -> None:
     plugins = IntegrationRegistry.all()
-    assert {"snipeit", "grocy", "spoolman", "kept"} <= set(plugins)  # Kept is the real plugin
-    for name, plugin in plugins.items():
-        assert isinstance(plugin, SearchablePlugin), name
-        assert isinstance(plugin, DetailsPlugin), name
-        assert isinstance(plugin, ImagePlugin), name
-        assert isinstance(plugin, RecognisingPlugin), name
-    assert isinstance(plugins["snipeit"], LocationAssetsPlugin)
+    assert set(plugins) == {"snipeit", "grocy", "spoolman", "kept"}  # Kept is the real plugin
+    for name, real in _real_plugins().items():
+        for protocol in _protocols():
+            if _offers(real, protocol):
+                assert _offers(plugins[name], protocol), f"{name} lacks {protocol.__name__}"
+                if getattr(protocol, "_is_runtime_protocol", False):
+                    assert isinstance(plugins[name], protocol), (name, protocol.__name__)
+
+
+def test_fake_signatures_match_the_real_plugins(registry: None) -> None:
+    """Same parameter names and kinds, so a keyword call cannot work on the fake only."""
+    for name, real in _real_plugins().items():
+        fake = IntegrationRegistry.get(name)
+        for protocol in _protocols():
+            if not _offers(real, protocol):
+                continue
+            for member in _members(protocol):
+                real_member = getattr(real, member)
+                if not callable(real_member) or isinstance(real_member, property):
+                    continue
+                want = list(inspect.signature(real_member).parameters.values())[1:]
+                have = list(inspect.signature(getattr(fake, member)).parameters.values())
+                assert [(p.name, p.kind) for p in have] == [(p.name, p.kind) for p in want], (
+                    name,
+                    member,
+                )
+                assert inspect.iscoroutinefunction(real_member) == inspect.iscoroutinefunction(
+                    getattr(fake, member)
+                ), (name, member)
 
 
 async def test_fake_search_returns_invented_hits_only(registry: None) -> None:
@@ -90,8 +160,14 @@ async def test_fake_search_returns_invented_hits_only(registry: None) -> None:
     assert 0 < narrowed.total < len(hits)
 
 
-def test_fake_image_server_serves_a_valid_jpeg_and_a_304() -> None:
-    base, server = start_fake_image_server()
+@pytest.fixture
+def image_server() -> Iterator[FakeImageServer]:
+    with start_fake_image_server() as server:
+        yield server
+
+
+def test_fake_image_server_serves_a_valid_jpeg_and_a_304(image_server: FakeImageServer) -> None:
+    base = image_server.base_url
     first = httpx.get(f"{base}/img/AT-0001.jpg")
     assert first.status_code == 200
     assert first.headers["content-type"] == "image/jpeg"
@@ -112,7 +188,20 @@ def test_fake_image_server_serves_a_valid_jpeg_and_a_304() -> None:
     svg = httpx.get(f"{base}/img/x.svg")
     assert svg.headers["content-type"] == "image/svg+xml" and b"<svg" in svg.content
     assert httpx.get(f"{base}/img/missing.gif").status_code == 404
-    assert server is not None
+
+
+def test_fake_image_server_answers_head_like_get_and_asks_for_revalidation(
+    image_server: FakeImageServer,
+) -> None:
+    base = image_server.base_url
+    got = httpx.get(f"{base}/img/AT-0001.jpg")
+    head = httpx.head(f"{base}/img/AT-0001.jpg")
+    assert head.status_code == 200 and head.content == b""
+    assert head.headers["content-type"] == got.headers["content-type"]
+    assert head.headers["etag"] == got.headers["etag"]
+    assert int(head.headers["content-length"]) == len(got.content)
+    assert got.headers["cache-control"] == "private, max-age=0, must-revalidate"
+    assert httpx.head(f"{base}/img/missing.gif").status_code == 404
 
 
 @pytest.fixture
@@ -251,6 +340,50 @@ def test_the_fakes_recognise_their_own_identifiers(registry: None) -> None:
     assert IntegrationRegistry.get("grocy").recognises("12")  # type: ignore[attr-defined]
 
 
-def test_the_image_server_runs_in_its_own_thread() -> None:
-    _, _ = start_fake_image_server()
-    assert any(t.name == "e2e-fake-images" for t in threading.enumerate())
+def test_the_image_server_stops_and_lets_go_of_its_port() -> None:
+    server = start_fake_image_server()
+    port = server.port
+    thread = next(t for t in threading.enumerate() if t.name == "e2e-fake-images")
+    assert thread.is_alive() and httpx.get(f"{server.base_url}/img/x.png").status_code == 200
+    server.stop()
+    assert not thread.is_alive()
+    with pytest.raises(OSError), socket.create_connection(("127.0.0.1", port), timeout=1):
+        pass
+    server.stop()  # a second stop is harmless
+
+
+def test_snipeit_fake_knows_which_texts_may_be_words(registry: None) -> None:
+    from app.integrations.snipeit.plugin import SnipeITPlugin
+
+    fake: Any = IntegrationRegistry.get("snipeit")
+    real: Any = SnipeITPlugin()
+    # The same rule as the real plugin, on the identifiers both recognise.
+    for text, word in (("AT-0001", True), ("42", False), ("loc:1", False), ("two words", False)):
+        assert fake.could_be_a_word(text) is word, text
+        assert real.could_be_a_word(text) == (word if text != "AT-0001" else True), text
+
+
+async def test_the_location_fake_parses_a_code_like_the_real_plugin(registry: None) -> None:
+    snipe = IntegrationRegistry.get("snipeit")
+
+    async def ask(code: str) -> Any:
+        return await snipe.location_assets(  # type: ignore[attr-defined]
+            code, offset=0, limit=5, include_sublocations=False
+        )
+
+    for good in ("loc:1", "1", "DE-HAM-01", "a.b", "loc:DE-HAM-01", "9" * 20, "A" * 64):
+        assert (await ask(good)).location.id == "loc:1", good
+    for bad in ("...", "loc:", "", "a b", "9" * 21 + "x" * 50, "loc:a/b", "A" * 65):
+        with pytest.raises(LookupRefusedError) as raised:
+            await ask(bad)
+        assert raised.value.code == "location_code_invalid", bad
+
+
+def test_reset_puts_every_module_state_back(registry: None) -> None:
+    e2e_app._set_location_state(e2e_app._LocationState(state="down", truncated=True))
+    e2e_app._ASSIGNEES.clear()
+    e2e_app._IMAGE_BASE = None
+    e2e_app.reset_e2e_state()
+    assert (e2e_app._LOCATION_STATE, e2e_app._LOCATION_TRUNCATED) == ("ok", False)
+    assert set(e2e_app._ASSIGNEES) == {"AT-0001", "AT-0002"}
+    assert e2e_app._IMAGE_BASE is None  # the registry fixture's address is gone with the fixture
