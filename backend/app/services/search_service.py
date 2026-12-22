@@ -26,6 +26,7 @@ from app.integrations.base import (
     DeadlineSearchPlugin,
     IntegrationPlugin,
     RecognisingPlugin,
+    RowIdentityPlugin,
     SearchablePlugin,
     SearchHits,
     WordLikePlugin,
@@ -186,7 +187,10 @@ def _resolved_ids(part: _Part) -> set[str]:
     ):
         return set()
     canonical = plugin.canonical_id(part.label.qr_payload)
-    return {canonical} if canonical else set()
+    ids = {canonical} if canonical else set()
+    if isinstance(plugin, RowIdentityPlugin):
+        ids |= plugin.row_ids(part.label)
+    return ids
 
 
 def _search_decided(part: _Part, text: str) -> bool:

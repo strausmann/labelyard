@@ -158,3 +158,16 @@ class WordLikePlugin(Protocol):
         No network. Links, uuids and forms with a prefix (``loc:<id>``, ``place:<id>``) and
         digits are no words.
         """
+
+
+@runtime_checkable
+class RowIdentityPlugin(Protocol):
+    """Optional: the search row ids of the item a lookup just resolved, when they differ.
+
+    The lookup's label does not always carry the id the plugin's search rows use (Kept: a place
+    resolved by its short code has the row id ``place:<uuid>``). A plugin without this part has
+    rows that are matched by id or address alone.
+    """
+
+    def row_ids(self, label: LabelData) -> set[str]:
+        """The ids of the search rows that are the item ``label`` was built for; may be empty."""

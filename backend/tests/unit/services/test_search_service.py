@@ -22,7 +22,7 @@ from app.config import get_settings
 from app.integrations.base import SearchHits
 from app.integrations.kept.plugin import KeptPlugin
 from app.integrations.registry import IntegrationRegistry
-from app.schemas.label_data import LabelData
+from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.lookup import Fact, LookupHit
 from app.services import search_service
 from app.services.errors import AppLookupNotFoundError
@@ -921,8 +921,9 @@ async def test_a_kept_place_thing_or_container_code_is_an_exact_hit(
     assert found.query_is_exact_id is True
     (hit,) = found.exact
     assert hit.name.startswith(name)
-    if code != GARAGE_CODE:  # a place's search row carries no code: it cannot be matched to it
-        assert all(not h.name.startswith(name) for h in found.groups[0].hits)
+    group = found.groups[0]
+    assert all(not h.name.startswith(name) for h in group.hits)
+    assert group.total == len(group.hits)
 
 
 async def test_a_place_row_does_not_decide_a_code_the_search_found_no_row_for() -> None:
@@ -946,3 +947,83 @@ async def test_a_word_without_any_place_row_still_costs_no_lookup(kept: FakeKept
     kept.requests.clear()
     found = await search_all("bakery", 5, deadlines=QUICK)
     assert len(kept.requests) == alone == 2 and found.query_is_exact_id is False
+
+
+# -- re-review R4: the row of a resolved place leaves the group --------------------------------
+
+
+async def test_a_resolved_place_code_leaves_no_group_row_and_total_zero(kept: FakeKept) -> None:
+    _register(bound(KeptPlugin))
+    found = await search_all(GARAGE_CODE, 5, deadlines=QUICK)
+    group = found.groups[0]
+    assert [h.id for h in found.exact] == [f"place:{PLACE_GARAGE}"]  # the place's own row
+    assert group.hits == []
+    assert group.total == 0
+
+
+async def test_a_place_found_by_name_keeps_its_row(kept: FakeKept) -> None:
+    """Counter-test: no code was resolved, so nothing is dropped."""
+    _register(bound(KeptPlugin))
+    group = (await search_all("Garage", 5, deadlines=QUICK)).groups[0]
+    assert f"place:{PLACE_GARAGE}" in [h.id for h in group.hits]
+
+
+async def test_a_code_whose_memo_entry_is_gone_keeps_the_row_without_a_crash(
+    kept: FakeKept,
+) -> None:
+    plugin = bound(KeptPlugin)
+    real = plugin.lookup
+
+    async def forgetting(identifier: str) -> Any:
+        label = await real(identifier)
+        plugin._codes.clear()  # evicted between the lookup and the answer
+        return label
+
+    plugin.lookup = forgetting  # type: ignore[method-assign]
+    _register(plugin)
+    found = await search_all(GARAGE_CODE, 5, deadlines=QUICK)
+    assert [h.id for h in found.exact] == [GARAGE_CODE]  # built from the lookup
+    assert f"place:{PLACE_GARAGE}" in [h.id for h in found.groups[0].hits]
+
+
+async def test_a_plugin_names_the_row_ids_of_the_item_it_resolved() -> None:
+    class _Identity(_WordLike):
+        def row_ids(self, label: LabelData) -> set[str]:
+            return {f"place:{label.primary_id}"}
+
+    a = _Identity(
+        "a",
+        hits=(_hit("place:Garage", "Garage"), _hit("other", "Other")),
+        total=2,
+        canonical=_hyphen_code,
+        word_like=_any_text,
+        label=_label("Garage"),
+    )
+    a.label = LabelData(
+        source_app="x", title="G", item_name="G", primary_id="Garage", qr_payload="https://x/l/G"
+    )
+    _register(a)
+    group = (await search_all("5NPQ2R", 5, deadlines=QUICK)).groups[0]
+    assert [h.id for h in group.hits] == ["other"] and group.total == 1
+
+
+def _facts(code: str) -> KeptFacts:
+    from app.schemas.kept_style import KeptStyle
+
+    return KeptFacts(kind="place", code=code, name="x", style=KeptStyle.CLASSIC)
+
+
+def test_kept_names_the_row_id_of_a_place_only() -> None:
+    plugin = bound(KeptPlugin)
+    plugin._remember(GARAGE_CODE, "place", PLACE_GARAGE, plugin._memo_scope)
+    plugin._remember(BOX_CODE, "thing", BOX, plugin._memo_scope)
+    label = LabelData(
+        source_app="kept",
+        title="x",
+        item_name="x",
+        primary_id="x",
+        kept=_facts(GARAGE_CODE),
+    )
+    assert plugin.row_ids(label) == {f"place:{PLACE_GARAGE}"}
+    assert plugin.row_ids(label.model_copy(update={"kept": _facts(BOX_CODE)})) == set()
+    assert plugin.row_ids(label.model_copy(update={"kept": None})) == set()

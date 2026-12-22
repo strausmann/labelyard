@@ -250,6 +250,16 @@ class KeptPlugin(StoreBoundPlugin):
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
+    def row_ids(self, label: LabelData) -> set[str]:
+        """``{place:<uuid>}`` for a place resolved by its code (its search row carries no code).
+
+        A thing's or container's row id is its code already. Read from the code memo the lookup
+        just filled; an entry evicted since gives an empty set (the row then stays).
+        """
+        facts = label.kept
+        known = self._codes.get(facts.code) if facts is not None else None
+        return {f"place:{known[1]}"} if known is not None and known[0] == "place" else set()
+
     def could_be_a_word(self, identifier: str) -> bool:
         """A typed short code (``7KQ4MZ``, ``7kq-4mz``) may be a word (``garage``, ``hot-dog``).
 
