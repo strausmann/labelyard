@@ -125,7 +125,7 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const stored = line.layout?.kind === "content_type" ? String(line.layout.content_type) : null;
   const options = layouts !== null && !readOnly && !isImage ? layouts : null;
   const keptEdit = keptEditor !== null && !readOnly && !isImage && line.has_kept_facts ? keptEditor : null;
-  // A stored-only Kept line without stored facts has none and cannot get any: no style to choose, it prints its generic label.
+  // A Kept line without facts: stored-only (cannot look them up) or refreshable under the snapshot setting; the note names which.
   const keptWithoutFacts = keptEditor !== null && !readOnly && !isImage && line.source_app === "kept" && !line.has_kept_facts;
   const base = selected ? "bg-info-soft" : isImage ? "bg-sunken" : "bg-surface";
   const edge = refreshed === "deleted" ? "border-bad" : refreshed === "unavailable" || refreshed === "ambiguous" || refreshed === "too_broad" ? "border-warn" : selected || refreshed === "changed" ? "border-link" : "border-line";
@@ -222,7 +222,13 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               {flag}
             </span>
           )}
-          {keptWithoutFacts && <span className="text-small text-ink-2">{t`This line holds no Kept data, so it has no Kept style. It prints its generic label.`}</span>}
+          {keptWithoutFacts && (
+            <span className="text-small text-ink-2">
+              {line.refreshable
+                ? t`This line has no Kept details stored, and the inbox prints from stored data. Refresh the line, or let the inbox look items up again in the inbox settings, to choose a style.`
+                : t`This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style.`}
+            </span>
+          )}
           {keptEdit && <KeptLayoutChip line={line} name={name} open={layoutOpen} onToggle={() => setLayoutOpen((v) => !v)} panelId={panelId} />}
           {options && (
             <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small" data-no-toggle>

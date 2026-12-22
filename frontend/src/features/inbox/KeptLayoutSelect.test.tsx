@@ -35,7 +35,9 @@ const answer = (v: object | null, d: object | null) => () => {
 };
 
 const keptLine = (layout: Record<string, unknown> | null, id = "1") => inboxLine(id, { title: "Drill", source_app: "kept", item_ref: "K7D2QX", layout });
-const NOTE = "This line holds no Kept data, so it has no Kept style. It prints its generic label.";
+const NOTE_STORED = "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style.";
+const NOTE_SNAPSHOT = "This line has no Kept details stored, and the inbox prints from stored data. Refresh the line, or let the inbox look items up again in the inbox settings, to choose a style.";
+const NOTE = NOTE_STORED;
 const tower = { kind: "kept_style", style: "tower", orientation: "auto" };
 
 interface Options {
@@ -127,6 +129,13 @@ describe("the select of a Kept line (mockup P5b-4)", () => {
     expect(screen.getByText(NOTE)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
     expect(screen.queryByRole("group", { name: /^Label layout for/ })).toBeNull();
+  });
+
+  it("a refreshable Kept line without facts (the inbox prints from stored data) names the cause and both ways out", async () => {
+    await renderKept({ line: inboxLine("5", { title: "Drill", source_app: "kept", item_ref: "K7D2QX", refreshable: true, layout: { kind: "content_type", content_type: "qr_three_lines" }, has_kept_facts: false }) });
+    expect(screen.getByText(NOTE_SNAPSHOT)).toBeVisible();
+    expect(screen.queryByText(NOTE_STORED)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Label layout of/ })).toBeNull();
   });
 
   it("a Kept line parked before styles existed (an rc.2 snapshot without Kept data, refreshable) keeps its editor and prints the chosen style", async () => {

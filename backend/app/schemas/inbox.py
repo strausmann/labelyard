@@ -345,6 +345,7 @@ def item_read(
         snapshot_at=item.snapshot_at,
         snapshot_complete=item.snapshot_complete,
         has_kept_facts=item.source_app == "kept"
+        and item.kind == "label"
         and (
             (snapshot is not None and snapshot.get("kept") is not None)
             # The print looks a refreshable line up again under every setting but ``snapshot``.

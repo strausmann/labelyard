@@ -231,3 +231,14 @@ def test_the_inbox_read_says_whether_the_print_will_draw_a_kept_style(
     # Another integration never has Kept facts (counter-test).
     other = _line(snapshot, source_app="grocy", refreshable=refreshable)
     assert item_read(other, freshness=freshness).has_kept_facts is False
+
+
+def test_a_kept_line_that_is_not_a_label_never_has_kept_facts() -> None:
+    from app.schemas.inbox import item_read
+
+    facts_snapshot = dict(to_snapshot(LabelData(source_app="kept", **RAW.model_dump())))
+    line = _line(facts_snapshot)
+    line.kind = "image"
+    assert item_read(line, freshness="fresh_with_fallback").has_kept_facts is False
+    line.kind = "label"  # counter-test: the same line as a label has them
+    assert item_read(line, freshness="fresh_with_fallback").has_kept_facts is True

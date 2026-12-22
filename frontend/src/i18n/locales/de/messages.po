@@ -11797,8 +11797,8 @@ msgid "This layout is not available on sheet type {typeName}."
 msgstr "Dieses Layout gibt es für den Bogentyp {typeName} nicht."
 
 #: src/features/inbox/InboxLine.tsx
-msgid "This line holds no Kept data, so it has no Kept style. It prints its generic label."
-msgstr "Diese Zeile enthält keine Kept-Daten, deshalb hat sie keinen Kept-Stil. Sie druckt ihr allgemeines Etikett."
+msgid "This line has no Kept details stored, and the inbox prints from stored data. Refresh the line, or let the inbox look items up again in the inbox settings, to choose a style."
+msgstr "Für diese Zeile sind keine Kept-Angaben gespeichert, und der Eingang druckt aus gespeicherten Daten. Aktualisiere die Zeile oder lass den Eingang die Artikel in den Eingang-Einstellungen wieder nachschlagen, um einen Stil zu wählen."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "This line is no longer in the print inbox."
@@ -11807,6 +11807,10 @@ msgstr "Diese Zeile ist nicht mehr im Druck-Eingang."
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "This line keeps its old layout."
 msgstr "Diese Zeile behält ihr altes Layout."
+
+#: src/features/inbox/InboxLine.tsx
+msgid "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
+msgstr "Diese Zeile wurde ohne die Kept-Angaben des Artikels abgelegt und kann sie nicht erneut nachschlagen, deshalb druckt sie ihr allgemeines Etikett. Lege sie noch einmal aus Kept ab, um einen Stil zu wählen."
 
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
