@@ -49,7 +49,8 @@ describe("useItemDetails (1.9.0 P4)", () => {
 
   it("useItemDetails does not ask an integration without the details capability", async () => {
     const { calls } = mockApi({ "GET /api/v1/lookup/spoolman/3/details": () => DETAILS });
-    renderHook(() => useItemDetails("spoolman", "3"), { wrapper }); // INFO: spoolman details is false
+    client.setQueryData(INFO_KEY, { ...INFO, integrations: INFO.integrations.map((i) => (i.name === "spoolman" ? { ...i, details: false } : i)) });
+    renderHook(() => useItemDetails("spoolman", "3"), { wrapper });
     await new Promise((r) => setTimeout(r, 30));
     expect(calls).toHaveLength(0);
   });

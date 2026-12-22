@@ -26,12 +26,14 @@ export function ItemImage({ app, id, size, alt, className = "" }: ItemImageProps
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const failed = failedSource === source;
   const edge = EDGE[size];
-  const box = { width: edge, height: edge, maxWidth: "100%" } as const;
-  const base = `shrink-0 overflow-hidden rounded-md bg-sunken ${className}`;
+  // Square by aspect ratio, not by a fixed height: on a narrow screen the width gives way and the height follows.
+  const box = { width: `min(${edge}px, 100%)` } as const;
+  const base = `aspect-square shrink-0 overflow-hidden rounded-md bg-sunken ${className}`;
   if (failed) return <div data-testid="item-image-placeholder" aria-hidden="true" className={base} style={box} />;
   return (
     <div className={base} style={box}>
       <img
+        key={source}
         src={source}
         alt={alt}
         width={edge}

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import { queryString } from "../../api/queryString";
 import type { components } from "../../api/schema.gen";
@@ -21,8 +21,9 @@ export const SEARCH_MAX_CHARS = 200;
 
 /** The text the query runs on, or null while it is too short. The raw text stays out of the query key's logs by being the only variable part. */
 function useSearchText(q: string): string | null {
-  const settled = useDebounced(q.trim(), SEARCH_DEBOUNCE_MS).slice(0, SEARCH_MAX_CHARS);
-  return settled.length >= SEARCH_MIN_CHARS ? settled : null;
+  // Characters, not UTF-16 units: the API counts characters, and a cut must not split a surrogate pair.
+  const chars = [...useDebounced(q.trim(), SEARCH_DEBOUNCE_MS)].slice(0, SEARCH_MAX_CHARS);
+  return chars.length >= SEARCH_MIN_CHARS ? chars.join("") : null;
 }
 
 /** One integration's items matching `q` (`GET /lookup/{app}`); only for an integration that can list its items. */
@@ -34,6 +35,7 @@ export function useIntegrationSearch(app: LookupApp, q: string, page = 1) {
     queryKey: ["lookup-search", app, text, page] as const,
     queryFn: ({ signal }) => apiFetch<LookupPage>(`/api/v1/lookup/${app}${queryString({ q: text, page })}`, { signal }),
     enabled: text !== null && capable,
+    placeholderData: keepPreviousData, // no blank list between keystrokes
     retry: false,
   });
 }
@@ -41,13 +43,14 @@ export function useIntegrationSearch(app: LookupApp, q: string, page = 1) {
 /** Every searchable integration at once (`GET /lookup/search`); a slow or failing one is a group with a status, never an error. */
 export function useSearchAll(q: string) {
   const text = useSearchText(q);
-  const query = useQuery({
+  return useQuery({
     queryKey: ["lookup-search-all", text] as const,
     queryFn: ({ signal }) => apiFetch<AggregateSearch>(`/api/v1/lookup/search${queryString({ q: text })}`, { signal }),
     enabled: text !== null,
+    placeholderData: keepPreviousData,
     retry: false,
   });
-  /** The status of one integration's group, undefined when it has none (not searchable, not asked). */
-  const groupStatus = (app: string): SearchGroup["status"] | undefined => query.data?.groups.find((g) => g.app === app)?.status;
-  return { ...query, groupStatus };
 }
+
+/** The status of one integration's group, undefined when it has none (not searchable, not asked). A pure helper, so the hook returns the query itself and keeps TanStack's tracked props. */
+export const groupStatusOf = (data: AggregateSearch | undefined, app: string): SearchGroup["status"] | undefined => data?.groups.find((g) => g.app === app)?.status;

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO_KEY } from "../../app/session";
 import { INFO } from "../../test-utils";
 import { mockApi } from "../test-api";
-import { SEARCH_DEBOUNCE_MS, SEARCH_MIN_CHARS, useIntegrationSearch, useSearchAll } from "./api";
+import { groupStatusOf, SEARCH_DEBOUNCE_MS, SEARCH_MAX_CHARS, SEARCH_MIN_CHARS, useIntegrationSearch, useSearchAll } from "./api";
+import { INFO as BASE_INFO } from "../../test-utils";
 
 const page = (name: string) => ({ app: "spoolman", items: [{ id: "1", name, image: false }], page: 1, page_size: 25, total: 1, truncated: false });
 const group = (app: string, status: string) => ({ app, display_name: app, hits: [], more: false, status, total: 0 });
@@ -70,7 +71,8 @@ describe("useIntegrationSearch (1.9.0 P4)", () => {
 
   it("useIntegrationSearch does not ask an integration that cannot list its items", async () => {
     const { calls } = mockApi({ "GET /api/v1/lookup/snipeit": () => page("x") });
-    renderHook(() => useIntegrationSearch("snipeit", "drill"), { wrapper }); // INFO: snipeit is not searchable
+    client.setQueryData(INFO_KEY, { ...BASE_INFO, integrations: BASE_INFO.integrations.map((i) => (i.name === "snipeit" ? { ...i, searchable: false, search: false } : i)) });
+    renderHook(() => useIntegrationSearch("snipeit", "drill"), { wrapper });
     await settle(SEARCH_DEBOUNCE_MS * 2);
     expect(calls).toHaveLength(0);
   });
@@ -89,10 +91,11 @@ describe("useSearchAll (1.9.0 P4)", () => {
     await settle(SEARCH_DEBOUNCE_MS + 10);
     await answered();
     expect(result.current.isError).toBe(false); // a slow integration is a status, not an error of the request
-    expect(result.current.groupStatus("kept")).toBe("timeout");
-    expect(result.current.groupStatus("grocy")).toBe("unreachable");
-    expect(result.current.groupStatus("spoolman")).toBe("ok");
-    expect(result.current.groupStatus("snipeit")).toBeUndefined();
+    expect(groupStatusOf(result.current.data, "kept")).toBe("timeout");
+    expect(groupStatusOf(result.current.data, "grocy")).toBe("unreachable");
+    expect(groupStatusOf(result.current.data, "spoolman")).toBe("ok");
+    expect(groupStatusOf(result.current.data, "snipeit")).toBeUndefined();
+    expect(groupStatusOf(undefined, "kept")).toBeUndefined();
   });
 
   it("useSearchAll ignores one character and sends q and no echo of it in the key", async () => {
@@ -104,5 +107,78 @@ describe("useSearchAll (1.9.0 P4)", () => {
     await settle(SEARCH_DEBOUNCE_MS + 10);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.search).toContain("q=ab");
+  });
+});
+
+describe("round 1 (1.9.0 P4)", () => {
+  it("a superseded search request is aborted when the text changes", async () => {
+    const signals: AbortSignal[] = [];
+    mockApi({
+      "GET /api/v1/lookup/spoolman": (init: RequestInit) => {
+        signals.push(init.signal as AbortSignal);
+        return new Promise(() => {}); // never answers: only the abort can end it
+      },
+    });
+    const { rerender } = renderHook(({ q }) => useIntegrationSearch("spoolman", q), { wrapper, initialProps: { q: "pl" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    rerender({ q: "pla" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
+  it("the minimum and the cut count characters, not UTF-16 units", async () => {
+    const { calls } = mockApi({ "GET /api/v1/lookup/search": () => ({ exact: [], groups: [], query_is_exact_id: false }) });
+    const { rerender } = renderHook(({ q }) => useSearchAll(q), { wrapper, initialProps: { q: "\u{1F600}" } });
+    await settle(SEARCH_DEBOUNCE_MS * 2);
+    expect(calls).toHaveLength(0); // one emoji is one character
+    rerender({ q: "\u{1F600}\u{1F600}" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(calls).toHaveLength(1);
+
+    rerender({ q: "\u{1F600}".repeat(SEARCH_MAX_CHARS + 5) });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    const sent = new URLSearchParams(calls[1]?.search).get("q") ?? "";
+    expect([...sent]).toHaveLength(SEARCH_MAX_CHARS);
+    expect(sent).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/); // no cut surrogate pair
+  });
+
+  it("the results stay while the next text loads", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": (_i: RequestInit, url: URL) => (url.searchParams.get("q") === "pl" ? page("first") : new Promise(() => {})) });
+    const { result, rerender } = renderHook(({ q }) => useIntegrationSearch("spoolman", q), { wrapper, initialProps: { q: "pl" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    expect(result.current.data?.items[0]?.name).toBe("first");
+    rerender({ q: "pla" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data?.items[0]?.name).toBe("first"); // not blank while "pla" is on its way
+    expect(result.current.isPlaceholderData).toBe(true);
+  });
+
+  it("useSearchAll keeps the results between keystrokes too", async () => {
+    mockApi({ "GET /api/v1/lookup/search": (_i: RequestInit, url: URL) => (url.searchParams.get("q") === "pl" ? { exact: [], groups: [group("kept", "ok")], query_is_exact_id: false } : new Promise(() => {})) });
+    const { result, rerender } = renderHook(({ q }) => useSearchAll(q), { wrapper, initialProps: { q: "pl" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    rerender({ q: "pla" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data?.groups).toHaveLength(1);
+  });
+
+  it("useSearchAll does not re-render for fields the caller never reads", async () => {
+    mockApi({ "GET /api/v1/lookup/search": () => ({ exact: [], groups: [group("kept", "ok")], query_is_exact_id: false }) });
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useSearchAll("pla").data; // reads data only
+    }, { wrapper });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    const before = renders;
+    await act(async () => void (await client.invalidateQueries({ queryKey: ["lookup-search-all"] }))); // a refetch flips the fetch status, the data stays equal
+    await answered();
+    expect(renders).toBe(before);
   });
 });
