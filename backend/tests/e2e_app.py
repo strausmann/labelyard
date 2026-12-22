@@ -388,7 +388,20 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
             RawField("category", "Category", "Laptops" if found else None, "text"),
             RawField("status", "Status", status or None, "badge"),
             RawField("assigned_to", "Assigned to", person, "text", person=True),
+            # The day belongs to the person: only with the switch on, like the real plugin.
+            RawField(
+                "checked_out",
+                "Checked out",
+                "2026-11-03" if show_person and assignee else None,
+                "date",
+            ),
             RawField("location", "Location", _place_code(place_id), "text"),
+            RawField(
+                "default_location",
+                "Default location",
+                _place_code(2 if place_id == 1 else 1) if found else None,
+                "text",
+            ),
             # Dates and a cost in a currency: the browser formats them from the typed values.
             RawField("purchase_date", "Purchase date", "2025-03-14" if found else None, "date"),
             RawField(

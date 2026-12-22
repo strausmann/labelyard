@@ -275,6 +275,8 @@ async def test_the_switch_decides_whether_the_fake_names_the_person(control: Any
     (fact,) = [f for f in off.fields if f.key == "assigned_to"]
     assert fact.person is True and fact.value is None and off.restricted == ["assigned_to"]
     assert "Alex Example" not in off.model_dump_json()
+    assert "checked_out" not in {f.key for f in off.fields}  # the day follows the person
+    assert "2026-11-03" not in off.model_dump_json()
     chore = await grocy.chore("3")  # type: ignore[attr-defined]
     assert chore.assigned_to is None and chore.restricted == ["assigned_to"]
     await control.client.post("/__e2e/person-names", json={"app": "snipeit", "show": True})
@@ -282,6 +284,9 @@ async def test_the_switch_decides_whether_the_fake_names_the_person(control: Any
     on = await snipe.details("AT-0001")  # type: ignore[attr-defined]
     assert [f.value for f in on.fields if f.key == "assigned_to"] == ["Alex Example"]
     assert on.restricted == []
+    assert [(f.value, f.kind) for f in on.fields if f.key == "checked_out"] == [
+        ("2026-11-03", "date")
+    ]
     assert (await grocy.chore("3")).assigned_to == "Alex Example"  # type: ignore[attr-defined]
 
 

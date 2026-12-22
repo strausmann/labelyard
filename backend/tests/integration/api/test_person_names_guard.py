@@ -66,7 +66,7 @@ CANARY = "Zed Canary"
 #: name, the user name and the e-mail's local part, matched as whole words and case-sensitive so
 #: that the lower-case ``canary`` in invented keys and addresses does not count. The person's
 #: numeric id (9) is left out: a bare number occurs in ids, counts and dates of any answer.
-CANARY_PARTS = ("Zed", "Canary", "zcanary", "zed.canary")
+CANARY_PARTS = ("Zed", "Canary", "zcanary", "zed.canary", "2031-07-19", "19.07.2031")
 _CANARY_RE = re.compile("|".join(rf"(?<![\w.]){re.escape(p)}(?![\w])" for p in CANARY_PARTS))
 #: A text a sender put into Kept's free ``params``: kept as sent, by design (M2, ADR 0080 rule 7).
 SENT_TEXT = "Ida Sent"
@@ -118,6 +118,8 @@ def _asset(i: int) -> dict[str, Any]:
         "status_label": {"id": 4, "name": "Deployed", "status_meta": "deployed"},
         "assigned_to": dict(_PERSON),
         "created_by": dict(_PERSON),
+        # When the canary person got the asset: part of the person, masked with the name.
+        "last_checkout": {"datetime": "2031-07-19 08:09:10", "formatted": "19.07.2031"},
         "location": {"id": 5, "name": "SH-A"},
         "rtd_location": {"id": 6, "name": "Store room"},
         "purchase_cost": "10.00",

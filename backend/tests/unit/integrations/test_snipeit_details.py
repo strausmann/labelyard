@@ -33,6 +33,8 @@ BASE = "https://snipe-it.example"
 WEB = "https://snipe.public.example"
 KEY = "canary-snipe-key-0123456789"
 PERSON = "Zed Canary"
+#: The day the canary person got the asset: part of the person, so it is masked with the name.
+CHECKOUT_CANARY = "2031-07-19"
 #: The non-person asset keys confirmed against Snipe-IT v8.8.7 (snipeit-spike.md).
 SAFE_KEYS = (
     "asset_tag",
@@ -92,6 +94,8 @@ def full_asset(**over: Any) -> dict[str, Any]:
         "currency": "EUR",
         "last_audit_date": {"datetime": "2025-02-03 10:11:12", "formatted": "03.02.2025 10:11"},
         "next_audit_date": {"date": "2026-02-03", "formatted": "03.02.2026"},
+        # Snipe-IT's ``getFormattedDateObject(..., 'datetime')``: belongs to the assignee (D10).
+        "last_checkout": {"datetime": CHECKOUT_CANARY + " 08:09:10", "formatted": "19.07.2031"},
         "notes": "kept in the bag",
         "image": f"{WEB}/uploads/assets/a.png",
     }
@@ -184,6 +188,7 @@ async def test_asset_fields_in_fixed_order() -> None:
         "category",
         "status",
         "assigned_to",
+        "checked_out",
         "location",
         "default_location",
         "company",
@@ -284,6 +289,40 @@ async def test_assigned_to_present_when_switch_on() -> None:
     details = await plugin(show_person=True).details("AT-0042")
     assert by_key(details)["assigned_to"] == (PERSON, "text", None, True)
     assert details.restricted == []
+
+
+@respx.mock
+async def test_checkout_date_is_a_typed_date_that_follows_the_person() -> None:
+    mount(FakeSnipe(full_asset()))
+    details = await plugin(show_person=True).details("AT-0042")
+    assert by_key(details)["checked_out"] == (CHECKOUT_CANARY, "date", None, False)
+
+
+@respx.mock
+async def test_checkout_date_absent_when_switch_off() -> None:
+    mount(FakeSnipe(full_asset()))
+    details = await plugin(show_person=False).details("AT-0042")
+    assert "checked_out" not in by_key(details)
+    assert details.restricted == [
+        "assigned_to"
+    ]  # the date is left out, not masked as a row of its own
+    text = details.model_dump_json()
+    assert CHECKOUT_CANARY not in text and "2031" not in text and "19.07.2031" not in text
+
+
+@respx.mock
+@pytest.mark.parametrize("last_checkout", [None, "", "soon", {"datetime": "never"}, {}])
+async def test_checkout_date_needs_a_readable_date(last_checkout: object) -> None:
+    mount(FakeSnipe(full_asset(last_checkout=last_checkout)))
+    assert "checked_out" not in by_key(await plugin(show_person=True).details("AT-0042"))
+
+
+@respx.mock
+async def test_unassigned_asset_has_no_checkout_date_even_with_an_old_one() -> None:
+    mount(
+        FakeSnipe(full_asset(assigned_to=None))
+    )  # Snipe-IT keeps ``last_checkout`` after a check-in
+    assert "checked_out" not in by_key(await plugin(show_person=True).details("AT-0042"))
 
 
 @respx.mock

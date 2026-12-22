@@ -789,6 +789,11 @@ class SnipeITPlugin(StoreBoundPlugin):
         # The name is read only inside the branch where the switch is on; with it off only the
         # existence of an assignee is known, so the masked row can say that there is one.
         person = _person_name(assignee) if show_person else ("hidden" if assignee else None)
+        # The day the assignee got the asset (`last_checkout`, a `{datetime, formatted}` object in
+        # Snipe-IT's asset answer) belongs to the person: read only with the switch on and an
+        # assignee (Snipe-IT keeps the value after a check-in), a plain fact so that it is absent,
+        # not masked, when the switch is off.
+        checked_out = _date(data.get("last_checkout")) if show_person and assignee else None
         return [
             RawField("tag", "Asset tag", _text(data.get("asset_tag"), 64), "text"),
             RawField("name", "Name", _text(data.get("name")), "text"),
@@ -798,6 +803,7 @@ class SnipeITPlugin(StoreBoundPlugin):
             RawField("category", "Category", _named(data.get("category")), "text"),
             RawField("status", "Status", _named(data.get("status_label")), "badge"),
             RawField("assigned_to", "Assigned to", person, "text", person=True),
+            RawField("checked_out", "Checked out", checked_out, "date"),
             RawField("location", "Location", _named(data.get("location")), "text"),
             RawField(
                 "default_location", "Default location", _named(data.get("rtd_location")), "text"
