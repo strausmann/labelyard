@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The deadline warning of the lookup service is one log record, whatever the caller typed."""
 
 from __future__ import annotations
