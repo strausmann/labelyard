@@ -175,7 +175,8 @@ async def test_info_integrations_follow_is_configured(
     # Nothing is bound in this app (no lifespan), so every integration reads as not set up.
     body = (await api_client_with_seed.get("/api/v1/info")).json()
     assert [(i["name"], i["configured"], i["searchable"]) for i in body["integrations"]] == [
-        ("snipeit", False, False),
+        # Snipe-IT lists and searches its locations and assets (1.9.0 P4).
+        ("snipeit", False, True),
         ("grocy", False, False),
         # #242/#383: Spoolman lists and searches its spools.
         ("spoolman", False, True),

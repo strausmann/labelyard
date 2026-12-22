@@ -14,10 +14,16 @@ from __future__ import annotations
 import asyncio
 import re
 import unicodedata
-from typing import Any, TypedDict, cast
+from collections.abc import Mapping, Sequence
+from typing import Any, Final, TypedDict, cast
+from urllib.parse import quote, unquote, urlsplit
 
+from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
+from app.integrations.base import SearchHits
+from app.integrations.links import check_web_url
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData
+from app.schemas.lookup import Fact, LookupHit
 from app.services.errors import (
     MAX_LOOKUP_CANDIDATES,
     AmbiguousLookupError,
@@ -76,12 +82,86 @@ _LOCATION_SEARCH_BUDGET_S = 10.0
 #: separator characters removed, at most this long.
 _CANDIDATE_NAME_MAX = 120
 _HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
+#: Characters of each text taken from Snipe-IT for a search hit (a name, a model, a status).
+#: The lookup service cuts hits to the label caps again; this bounds what the plugin builds.
+TEXT_MAX: Final = 200
+#: ``/hardware/<id>`` and ``/locations/<id>`` under the web address: the links a label carries.
+_LABEL_LINK = re.compile(r"/(hardware|locations)/([0-9]{1,20})/?")
+_CODE_SEPARATOR = re.compile(rf"\s+[{_TITLE_SEPARATORS}]\s+")
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
     if not isinstance(response_json, dict):
         raise ValueError(f"Snipe-IT response for {what} is not an object")
     return response_json
+
+
+def _obj(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _text(value: object, limit: int = TEXT_MAX) -> str | None:
+    """Text from Snipe-IT: hidden characters dropped, trimmed, cut to ``limit``; else ``None``."""
+    if not isinstance(value, str):
+        return None
+    cleaned = "".join(ch for ch in value if unicodedata.category(ch) not in _HIDDEN).strip()
+    return cleaned[:limit] if cleaned else None
+
+
+def _int_id(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _origin(url: str) -> tuple[str, str, int | None] | None:
+    """Scheme, host and port of an http(s) address without user info, else ``None``."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    host = parts.hostname
+    if parts.scheme not in ("http", "https") or not host or parts.username or parts.password:
+        return None
+    return parts.scheme, host.casefold(), port or (443 if parts.scheme == "https" else 80)
+
+
+def _under(url: str, root: str) -> str | None:
+    """The path of ``url`` below ``root`` (same scheme, host and port), or ``None``."""
+    if not root or _origin(url) != _origin(root):
+        return None
+    prefix = urlsplit(root).path.rstrip("/")
+    path = urlsplit(url).path
+    return path[len(prefix) :] if path.startswith(f"{prefix}/") else None
+
+
+def _image_path(value: object, roots: Sequence[str]) -> str | None:
+    """A picture address as a path below the configured base address, or ``None``.
+
+    Snipe-IT writes the ``image`` field as an absolute address built from its own public
+    address. It is accepted when it lies under one of ``roots`` (the configured base address or
+    the web address); only its path is kept, to be joined to the base address again. An address
+    on another host, a scheme-relative one, a path with dot segments or backslashes, and an empty
+    or non-text value give none.
+    """
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    if "\\" in value or any(ord(ch) < 32 for ch in value) or value.startswith("//"):
+        return None
+    if value.startswith("/"):
+        path: str | None = urlsplit(value).path
+    else:
+        path = next((p for root in roots if (p := _under(value, root)) is not None), None)
+    if not path or not path.startswith("/"):
+        return None
+    if {".", ".."} & set(unquote(unquote(path)).split("/")):
+        return None
+    return path
+
+
+def _location_code(name: str) -> str | None:
+    """The code of a location named ``<code>`` or ``<code> <dash> <title>``."""
+    code = _CODE_SEPARATOR.split(name, maxsplit=1)[0].strip()
+    return code if _ASSET_TAG.fullmatch(code) else None
 
 
 class _SearchProgress:
@@ -167,6 +247,11 @@ class SnipeITPlugin(StoreBoundPlugin):
         self._require_configured()
         if asset_tag.startswith(LOCATION_PREFIX):
             return await self._lookup_location(asset_tag, asset_tag[len(LOCATION_PREFIX) :])
+        payload, base = await self._read_asset(asset_tag)
+        return self._payload_to_label(cast(_SnipeITAssetResponse, payload), asset_tag, base)
+
+    async def _read_asset(self, asset_tag: str) -> tuple[dict[str, Any], str]:
+        """The asset's payload and the base address the request used; not found raises."""
         if not _ASSET_TAG.fullmatch(asset_tag):
             raise SnipeITNotFoundError(f"Asset {asset_tag!r} not found")
         response, base = await self._get(f"/api/v1/hardware/bytag/{asset_tag}", self._headers)
@@ -174,33 +259,27 @@ class SnipeITPlugin(StoreBoundPlugin):
         body = await read_json_bounded(response) if response.status_code == 200 else None
         if response.status_code == 404 or _is_error_payload(body):
             if _DIGITS.fullmatch(asset_tag):
-                return await self._lookup_asset_by_id(asset_tag)
+                return await self._read_asset_by_id(asset_tag)
             raise SnipeITNotFoundError(f"Asset {asset_tag!r} not found")
         # 401/403/5xx surface as httpx.HTTPStatusError — callers (AppLookupService)
         # decide whether to treat them as configuration errors vs transient failures.
         response.raise_for_status()
 
-        payload = cast(
-            _SnipeITAssetResponse,
-            _as_object(
-                body if body is not None else await read_json_bounded(response), repr(asset_tag)
-            ),
+        payload = _as_object(
+            body if body is not None else await read_json_bounded(response), repr(asset_tag)
         )
-        return self._payload_to_label(payload, asset_tag, base)
+        return payload, base
 
-    async def _lookup_asset_by_id(self, asset_id: str) -> LabelData:
+    async def _read_asset_by_id(self, asset_id: str) -> tuple[dict[str, Any], str]:
         response, base = await self._get(f"/api/v1/hardware/{asset_id}", self._headers)
         body = await read_json_bounded(response) if response.status_code == 200 else None
         if response.status_code == 404 or _is_error_payload(body):
             raise SnipeITNotFoundError(f"Asset {asset_id!r} not found")
         response.raise_for_status()
-        payload = cast(
-            _SnipeITAssetResponse,
-            _as_object(
-                body if body is not None else await read_json_bounded(response), repr(asset_id)
-            ),
+        payload = _as_object(
+            body if body is not None else await read_json_bounded(response), repr(asset_id)
         )
-        return self._payload_to_label(payload, asset_id, base)
+        return payload, base
 
     async def _lookup_location(self, value: str, location_id: str) -> LabelData:
         """Resolve ``loc:<id>`` (digits) by id, any other ``loc:<code>`` by location name."""
@@ -213,6 +292,10 @@ class SnipeITPlugin(StoreBoundPlugin):
         return await self._lookup_location_by_code(value, location_id)
 
     async def _lookup_location_by_code(self, value: str, code: str) -> LabelData:
+        row, base = await self._find_location_by_code(value, code)
+        return self._location_label(row, value, base)
+
+    async def _find_location_by_code(self, value: str, code: str) -> tuple[dict[str, Any], str]:
         """Find the location named ``code`` or ``code - <title>`` (any case, any dash).
 
         Reads the search result page by page until Snipe-IT's ``total`` is reached, so an exact
@@ -240,7 +323,7 @@ class SnipeITPlugin(StoreBoundPlugin):
                 candidates=_candidates(hits),
                 total=len(hits),
             )
-        return self._location_label(hits[0], value, base)
+        return hits[0], base
 
     async def _search_location_pages(
         self, value: str, code: str, progress: _SearchProgress
@@ -298,6 +381,12 @@ class SnipeITPlugin(StoreBoundPlugin):
         raise SnipeITLocationSearchTruncatedError(_too_many(code))
 
     async def _lookup_location_by_id(self, value: str, location_id: str) -> LabelData:
+        payload, base = await self._read_location_by_id(value, location_id)
+        return self._location_label(payload, value, base)
+
+    async def _read_location_by_id(
+        self, value: str, location_id: str
+    ) -> tuple[dict[str, Any], str]:
         response, base = await self._get(f"/api/v1/locations/{location_id}", self._headers)
         body = await read_json_bounded(response) if response.status_code == 200 else None
         if response.status_code == 404 or _is_error_payload(body):
@@ -306,7 +395,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         payload = _as_object(
             body if body is not None else await read_json_bounded(response), repr(value)
         )
-        return self._location_label(payload, value, base)
+        return payload, base
 
     @staticmethod
     def _location_label(payload: dict[str, Any], value: str, base: str) -> LabelData:
@@ -339,3 +428,231 @@ class SnipeITPlugin(StoreBoundPlugin):
             source_app="snipeit",
             secondary=tuple(secondary),
         )
+
+    # -- identifiers --------------------------------------------------------------------
+
+    def _web_base(self) -> str:
+        """The web address people open (``integrations.snipeit.web_url``), or ``""``."""
+        store = self._store
+        return check_web_url(str(store.get(self._key("web_url")) or "")) if store else ""
+
+    def canonical_id(self, identifier: str) -> str | None:
+        """The form a hit's ``id`` takes (no network): an asset's tag or id, ``loc:<id>``.
+
+        A location keeps its prefix, so ``12`` (an asset) and ``loc:12`` (a location) never
+        collide. A label link under the web address names its item: ``/hardware/<id>`` the asset
+        and ``/locations/<id>`` the location.
+        """
+        text = identifier.strip()
+        if text.startswith(LOCATION_PREFIX):
+            rest = text[len(LOCATION_PREFIX) :]
+            return f"{LOCATION_PREFIX}{rest}" if _ASSET_TAG.fullmatch(rest) else None
+        if _ASSET_TAG.fullmatch(text):
+            return text
+        return self._link_id(text)
+
+    def _link_id(self, text: str) -> str | None:
+        web = self._web_base()
+        if not web or "?" in text or "#" in text:
+            return None
+        remainder = _under(text, web)
+        found = _LABEL_LINK.fullmatch(remainder) if remainder else None
+        if found is None:
+            return None
+        return found[2] if found[1] == "hardware" else f"{LOCATION_PREFIX}{found[2]}"
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    # -- images -------------------------------------------------------------------------
+
+    def image_target(self) -> ImageTarget | None:
+        """Where and how the image service fetches: the configured address and the read token.
+
+        The cache key follows the address and a credential id kept beside the sealed token (a
+        new random one on every save); the token itself is never part of it.
+        """
+        if not self.is_configured() or self._store is None:
+            return None
+        base, headers = self._base_url, self._headers(self._api_key)
+        identity = f"integrations.snipeit.api_key#{self._store.credential_id(self._key('api_key'))}"
+        return ImageTarget(
+            base_url=base,
+            base_key=make_base_key(base, identity),
+            auth_headers=lambda: headers,
+        )
+
+    async def image(self, identifier: str) -> ImageSource | None:
+        """The item's picture as a path below the base address, or ``None``.
+
+        Snipe-IT writes ``image`` as an absolute address built from its own public address; it is
+        accepted under the base address or the web address, and only its path is kept.
+        """
+        self._require_configured()
+        payload, base = await self._read_item(identifier)
+        path = _image_path(payload.get("image"), (base, self._web_base()))
+        return UpstreamImage(path) if path else None
+
+    async def _read_item(self, identifier: str) -> tuple[dict[str, Any], str]:
+        """The payload of an asset, or of the location ``loc:<id or code>``."""
+        if not identifier.startswith(LOCATION_PREFIX):
+            return await self._read_asset(identifier)
+        location = identifier[len(LOCATION_PREFIX) :]
+        if _DIGITS.fullmatch(location):
+            return await self._read_location_by_id(identifier, location)
+        if not _ASSET_TAG.fullmatch(location):
+            raise SnipeITNotFoundError(f"Location {identifier!r} not found")
+        return await self._find_location_by_code(identifier, location)
+
+    # -- search -------------------------------------------------------------------------
+
+    async def search(self, query: str, *, offset: int, limit: int) -> SearchHits:
+        """The locations matching ``query``, then the assets; a blank query lists them all.
+
+        One virtual list: every matching location first, then the matching assets (newest
+        change first). ``total`` is the location total plus the asset total on every page, so
+        a page's offset, limit and the total agree wherever the page starts. A page that starts
+        below the location total reads its location rows and fills the rest from the first
+        assets; a later page reads assets at ``offset`` minus the location total.
+        """
+        self._require_configured()
+        text = query.strip()
+        find = f"search={quote(text, safe='')}&" if text else ""
+
+        _, location_total, _ = await self._page("locations", find, limit=1)
+        taken, location_base = 0, ""
+        location_rows: list[Any] = []
+        if offset < location_total:
+            taken = min(limit, location_total - offset)
+            location_rows, _, location_base = await self._page(
+                "locations", find, limit=taken, offset=offset
+            )
+        # A page full of locations still reads one asset: the asset total is part of ``total``.
+        asked = limit - taken
+        asset_offset = max(0, offset - location_total)
+        asset_rows, asset_total, asset_base = await self._page(
+            "hardware",
+            find,
+            limit=asked or 1,
+            offset=asset_offset,
+            order="&sort=updated_at&order=desc",
+            expect=asked,
+        )
+        web = self._web_base()
+        hits = [
+            h for r in location_rows if (h := self._location_hit(r, location_base, web)) is not None
+        ]
+        if asked:
+            roots = (asset_base, web)
+            hits += [h for r in asset_rows if (h := _asset_hit(r, asset_base, roots)) is not None]
+        return SearchHits(hits=tuple(hits), total=location_total + asset_total)
+
+    async def _page(
+        self,
+        kind: str,
+        find: str,
+        *,
+        limit: int,
+        offset: int | None = None,
+        order: str = "",
+        expect: int | None = None,
+    ) -> tuple[list[Any], int, str]:
+        """One read of a Snipe-IT list route: its rows, its ``total`` and the base address used.
+
+        ``expect`` is how many rows the page must hold if Snipe-IT has them; fewer rows while
+        the answer's own total says more exist means Snipe-IT cut the page (a lower
+        ``MAX_RESULTS``).
+        """
+        path = f"/api/v1/{kind}?{find}limit={limit}"
+        if offset is not None:
+            path += f"&offset={offset}"
+        response, base = await self._get(path + order, self._headers)
+        # 401/403/429/5xx surface as httpx.HTTPStatusError; the lookup service maps them to a
+        # fixed text, so neither the answer, the key nor the query reaches a response.
+        response.raise_for_status()
+        body = await read_json_bounded(response)
+        if _is_error_payload(body):
+            raise ValueError(f"Snipe-IT answered an error for the {kind} listing")
+        answer = _as_object(body, f"the {kind} listing")
+        rows, total = answer.get("rows"), answer.get("total")
+        count = _int_id(total)
+        if not isinstance(rows, list) or count is None:
+            raise ValueError(f"Snipe-IT answered an incomplete {kind} listing")
+        if expect and len(rows) < min(expect, max(0, count - (offset or 0))):
+            raise ValueError(f"Snipe-IT cut the {kind} listing short")
+        return rows, count, base
+
+    @staticmethod
+    def _location_hit(row: object, base: str, web: str) -> LookupHit | None:
+        data = _obj(row)
+        loc_id = _int_id(data.get("id"))
+        if loc_id is None:
+            return None
+        name = _text(data.get("name"))
+        count = next(
+            (
+                c
+                for k in ("assets_count", "assigned_assets_count")
+                if (c := _int_id(data.get(k))) is not None
+            ),
+            None,
+        )
+        facts = [
+            Fact(
+                key="code", label="Code", value=_location_code(name) if name else None, kind="text"
+            ),
+            Fact(
+                key="parent",
+                label="Parent",
+                value=_text(_obj(data.get("parent")).get("name")),
+                kind="text",
+            ),
+            Fact(
+                key="asset_count",
+                label="Assets",
+                value=None if count is None else str(count),
+                kind="quantity",
+            ),
+        ]
+        return LookupHit(
+            id=f"{LOCATION_PREFIX}{loc_id}",
+            name=name or f"Location {loc_id}",
+            url=f"{base}/locations/{loc_id}",
+            kind="location",
+            facts=[f for f in facts if f.value],
+            image=_image_path(data.get("image"), (base, web)) is not None,
+        )
+
+
+def _asset_hit(row: object, base: str, roots: Sequence[str]) -> LookupHit | None:
+    data = _obj(row)
+    asset_id = _int_id(data.get("id"))
+    if asset_id is None:
+        return None
+    tag = _text(data.get("asset_tag"), 64)
+    where = _text(_obj(data.get("location")).get("name"))
+    model = _text(_obj(data.get("model")).get("name"))
+    facts = [
+        Fact(key="tag", label="Asset tag", value=tag, kind="text"),
+        Fact(key="model", label="Model", value=model, kind="text"),
+        Fact(key="serial", label="Serial", value=_text(data.get("serial")), kind="text"),
+        Fact(
+            key="status",
+            label="Status",
+            value=_text(_obj(data.get("status_label")).get("name")),
+            kind="badge",
+        ),
+        Fact(key="location", label="Location", value=where, kind="text"),
+    ]
+    return LookupHit(
+        # The tag names the asset for the item lookup (it asks the tag first); the id is the
+        # fallback for an asset without a usable tag.
+        id=tag if tag and _ASSET_TAG.fullmatch(tag) else str(asset_id),
+        name=_text(data.get("name")) or tag or f"Asset {asset_id}",
+        url=f"{base}/hardware/{asset_id}",
+        detail=model,
+        location=where,
+        kind="asset",
+        facts=[f for f in facts if f.value],
+        image=_image_path(data.get("image"), roots) is not None,
+    )

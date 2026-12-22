@@ -27,3 +27,15 @@ curl -X POST https://labelyard.example.com/api/v1/print \
   -H "X-Label-Hub-Key: lh_..." -H "Content-Type: application/json" \
   -d '{"content_type": "qr_two_lines", "lookup": {"app": "snipeit", "identifier": "42"}}'
 ```
+
+## Search and list
+
+Open the Snipe-IT list in Labelyard and type into the search box. The hub asks Snipe-IT for the matching **locations first, then the matching assets** (newest change first) and shows them as one list with one total. A word is matched by Snipe-IT's own search: an asset's name, tag, serial or model, a location's name. A blank search lists everything.
+
+Each row shows the kind (asset or location), the name and the facts that tell items apart: for an asset its tag, model, serial, status and location, for a location its code, its parent and how many assets it holds, with the item's picture when Snipe-IT has one. No person (who an asset is checked out to) is part of a row.
+
+The pictures are fetched by the hub with the same token. Snipe-IT writes a picture's address from its own public address, so the hub accepts an address under the Snipe-IT address you entered or under the **Public web address**, and nothing else; a picture on another host is not shown.
+
+The token needs only read access: the hub sends nothing but `GET` requests to Snipe-IT.
+
+From a script, `GET /api/v1/lookup/snipeit?q=…` lists or searches. See the [API reference](/developers/api/).
