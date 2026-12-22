@@ -418,3 +418,46 @@ def test_reset_puts_every_module_state_back(registry: None) -> None:
     assert (e2e_app._LOCATION_STATE, e2e_app._LOCATION_TRUNCATED) == ("ok", False)
     assert set(e2e_app._ASSIGNEES) == {"AT-0001", "AT-0002"}
     assert e2e_app._IMAGE_BASE is None  # the registry fixture's address is gone with the fixture
+
+
+async def test_search_state_control_route_makes_a_fake_answer_with_a_failure(control: Any) -> None:
+    """``POST /__e2e/search-state``: the named fakes fail their search like a slow or dead app."""
+    client = control.client
+    grocy = IntegrationRegistry.get("grocy")
+    snipe = IntegrationRegistry.get("snipeit")
+    assert (await grocy.search("oat", offset=0, limit=5)).total == 1  # type: ignore[attr-defined]
+
+    expected: dict[str, type[BaseException]] = {
+        "timeout": httpx.ReadTimeout,
+        "unreachable": httpx.ConnectError,
+        "error": RuntimeError,
+    }
+    for failure, error in expected.items():
+        answer = await client.post(
+            "/__e2e/search-state", json={"down": ["grocy"], "failure": failure}
+        )
+        assert answer.json() == {"down": ["grocy"], "failure": failure}
+        with pytest.raises(error):
+            await grocy.search("oat", offset=0, limit=5)  # type: ignore[attr-defined]
+        # Only the named app: the others keep answering.
+        assert (await snipe.search("dell", offset=0, limit=5)).total == 4  # type: ignore[attr-defined]
+
+    await client.post("/__e2e/search-state", json={"down": []})
+    assert (await grocy.search("oat", offset=0, limit=5)).total == 1  # type: ignore[attr-defined]
+    # The default failure is a timeout, and every fake with a search honours the switch.
+    await client.post("/__e2e/search-state", json={"down": ["snipeit", "grocy", "spoolman"]})
+    for name in ("snipeit", "grocy", "spoolman"):
+        with pytest.raises(httpx.ReadTimeout):
+            await IntegrationRegistry.get(name).search("pla", offset=0, limit=5)  # type: ignore[attr-defined]
+    # Not an app of the fakes, or an unknown field: nothing is switched.
+    for body in ({"down": ["nope"]}, {"down": ["grocy"], "failure": "x"}, {"other": 1}):
+        assert (await client.post("/__e2e/search-state", json=body)).status_code == 422
+    with pytest.raises(httpx.ReadTimeout):  # a refused body leaves the state as it was
+        await grocy.search("oat", offset=0, limit=5)  # type: ignore[attr-defined]
+
+
+def test_reset_clears_the_search_state_too(registry: None) -> None:
+    e2e_app._set_search_state(e2e_app._SearchState(down=["grocy"], failure="error"))
+    e2e_app.reset_e2e_state()
+    assert not e2e_app._SEARCH_DOWN
+    assert e2e_app._SEARCH_FAILURE == "timeout"

@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { i18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INFO_KEY, SESSION_KEY } from "../../app/session";
+import { initI18n } from "../../i18n";
+import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
+import { reloadRecent } from "../lookup/recent";
+import { mockApi, seedCart } from "../test-api";
+import { AllResults } from "./AllResults";
+
+widenAppWaits();
+
+beforeEach(() => {
+  localStorage.clear();
+  seedCart();
+  reloadRecent();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const hit = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  kind: "asset",
+  image: false,
+  detail: null,
+  location: null,
+  url: null,
+  facts: [{ key: "tag", label: "Asset tag", value: id, kind: "text", person: false }],
+  ...over,
+});
+const group = (app: string, display_name: string, hits: ReturnType<typeof hit>[], over: Record<string, unknown> = {}) => ({
+  app,
+  display_name,
+  hits,
+  total: hits.length,
+  more: false,
+  status: "ok",
+  ...over,
+});
+const answer = (groups: ReturnType<typeof group>[], exact: (ReturnType<typeof hit> & { app: string })[] = []) => ({
+  groups,
+  exact,
+  query_is_exact_id: exact.length > 0,
+});
+
+const SNIPE = group("snipeit", "Snipe-IT", [hit("AT-0188", "Teal USB-C cable, 2 m")]);
+const GROCY = group("grocy", "Grocy", [hit("12", "Tea towel, teal", { kind: "product" }), hit("14", "Teal tea blend", { kind: "product" })]);
+const SPOOLMAN = group("spoolman", "Spoolman", [hit("41", "PETG Teal 1.75 mm", { kind: "spool" })], { total: 12 });
+const KEPT = group("kept", "Kept", [hit("BOX-031-002", "Teal storage box", { kind: "box" })], { total: 1, more: true });
+const FAILED_GROCY = group("grocy", "Grocy", [], { status: "timeout" });
+
+interface Options {
+  query?: string;
+  routes?: Record<string, unknown>;
+}
+
+async function renderAll(o: Options = {}) {
+  await initI18n("en");
+  const api = mockApi({ ...o.routes });
+  const onNavigate = vi.fn();
+  const root = createRootRoute({ component: () => <AllResults query={o.query ?? "teal"} onNavigate={onNavigate} /> });
+  const item = createRoute({ getParentRoute: () => root, path: "/lookup/$app/$id", component: () => <p>item view</p> });
+  const list = createRoute({ getParentRoute: () => root, path: "/integrations/$app", component: () => <p>integration page</p> });
+  const router = createRouter({ routeTree: root.addChildren([item, list]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(INFO_KEY, INFO);
+  client.setQueryData(SESSION_KEY, SIGNED_IN);
+  render(
+    <QueryClientProvider client={client}>
+      <I18nProvider i18n={i18n}>
+        <RouterProvider router={router} />
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await router.load();
+  });
+  return { ...api, router, onNavigate };
+}
+
+const SEARCH = "GET /api/v1/lookup/search";
+const groupBox = (name: string) => screen.getByRole("region", { name });
+const summary = () => screen.getByTestId("all-results-summary");
+
+describe("AllResults", () => {
+  it("groups show their honest counts", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, GROCY, SPOOLMAN, KEPT]) } });
+    expect(await screen.findByRole("region", { name: "Snipe-IT" })).toBeVisible();
+    expect(within(groupBox("Snipe-IT")).getByText("1 result")).toBeVisible();
+    expect(within(groupBox("Grocy")).getByText("2 results")).toBeVisible();
+    // The total of the integration, not the number of rows shown.
+    expect(within(groupBox("Spoolman")).getByText("12 results")).toBeVisible();
+    expect(within(groupBox("Spoolman")).getByRole("link", { name: "Show all 12" })).toBeVisible();
+    // Kept does not count: a lower bound is never written as an exact number.
+    expect(within(groupBox("Kept")).getByText("1+ results")).toBeVisible();
+    expect(within(groupBox("Kept")).queryByText("1 result")).toBeNull();
+    expect(within(groupBox("Kept")).getByRole("link", { name: "Show all 1+" })).toBeVisible();
+    expect(summary()).toHaveTextContent("16+ results in 4 integrations");
+    // A group that shows everything it found has nothing to open.
+    expect(within(groupBox("Snipe-IT")).queryByRole("link", { name: /Show all/ })).toBeNull();
+  });
+
+  it("an exact match is listed first and not repeated in its group", async () => {
+    const exact = { app: "snipeit", ...hit("AT-0107", "Laptop, 14 in") };
+    const snipe = group("snipeit", "Snipe-IT", [hit("AT-0108", "Laptop dock")]);
+    await renderAll({ query: "AT-0107", routes: { [SEARCH]: answer([snipe, GROCY], [exact]) } });
+    const section = await screen.findByRole("region", { name: "Exact match" });
+    expect(within(section).getByText("Laptop, 14 in")).toBeVisible();
+    // Which integration it is from, and that it is the exact one.
+    expect(within(section).getByText("Asset · Snipe-IT")).toBeVisible();
+    expect(within(section).getByText("AT-0107").tagName).toBe("CODE");
+    const names = screen.getAllByRole("listitem").map((row) => row.textContent ?? "");
+    expect(names[0]).toContain("Laptop, 14 in");
+    expect(screen.getAllByText("Laptop, 14 in")).toHaveLength(1);
+    expect(within(groupBox("Snipe-IT")).getByText("Laptop dock")).toBeVisible();
+    expect(summary()).toHaveTextContent("1 exact match · 3 more results");
+  });
+
+  it("an exact match that a group still lists is shown once, in the exact section", async () => {
+    const exact = { app: "snipeit", ...hit("AT-0107", "Laptop, 14 in") };
+    const snipe = group("snipeit", "Snipe-IT", [hit("AT-0107", "Laptop, 14 in"), hit("AT-0108", "Laptop dock")], { total: 2 });
+    await renderAll({ query: "AT-0107", routes: { [SEARCH]: answer([snipe], [exact]) } });
+    await screen.findByRole("region", { name: "Exact match" });
+    expect(screen.getAllByText("Laptop, 14 in")).toHaveLength(1);
+    expect(within(groupBox("Snipe-IT")).getByText("1 result")).toBeVisible();
+  });
+
+  it("two exact matches are both shown", async () => {
+    const one = { app: "grocy", ...hit("12", "Tea towel, teal", { kind: "product" }) };
+    const two = { app: "spoolman", ...hit("12", "PETG Teal 1.75 mm", { kind: "spool" }) };
+    await renderAll({ query: "12", routes: { [SEARCH]: answer([group("grocy", "Grocy", []), group("spoolman", "Spoolman", [])], [one, two]) } });
+    const section = await screen.findByRole("region", { name: "Exact match" });
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(section).getByText("Product · Grocy")).toBeVisible();
+    expect(within(section).getByText("Spool · Spoolman")).toBeVisible();
+    expect(summary()).toHaveTextContent("2 exact matches");
+    // Groups without anything left stay out.
+    expect(screen.queryByRole("region", { name: "Grocy" })).toBeNull();
+  });
+
+  it("a timed-out group shows the notice and the others stay", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, FAILED_GROCY, SPOOLMAN]) } });
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent("Grocy did not answer in time.");
+    expect(notice).toHaveTextContent("The other integrations are shown.");
+    expect(within(notice).getByRole("button", { name: "Search Grocy again" })).toBeVisible();
+    expect(within(groupBox("Snipe-IT")).getByText("Teal USB-C cable, 2 m")).toBeVisible();
+    expect(within(groupBox("Spoolman")).getByText("PETG Teal 1.75 mm")).toBeVisible();
+    // The failed group says it was not searched; that is not "no results".
+    expect(within(groupBox("Grocy")).getByText("no answer")).toBeVisible();
+    expect(within(groupBox("Grocy")).getByText("Not searched this time. This is not “no results”.")).toBeVisible();
+    expect(summary()).toHaveTextContent("13 results in 2 of 3 integrations");
+  });
+
+  it("a timed-out group lists the hits it had found, marked as partial", async () => {
+    const slow = group("grocy", "Grocy", [hit("12", "Tea towel, teal", { kind: "product" })], { status: "timeout" });
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, slow]) } });
+    const box = await screen.findByRole("region", { name: "Grocy" });
+    expect(within(box).getByText("partial")).toBeVisible();
+    expect(within(box).getByText("Tea towel, teal")).toBeVisible();
+    expect(within(box).getByText("Only the hits found so far are shown. This is not everything.")).toBeVisible();
+    expect(within(box).queryByText("Not searched this time. This is not “no results”.")).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent("Grocy did not answer in time.");
+  });
+
+  it("an unreachable group and one with an error each say what happened", async () => {
+    await renderAll({
+      routes: { [SEARCH]: answer([SNIPE, group("grocy", "Grocy", [], { status: "unreachable" }), group("spoolman", "Spoolman", [], { status: "error" })]) },
+    });
+    const notices = await screen.findAllByRole("note");
+    expect(notices.map((n) => n.textContent)).toEqual([
+      expect.stringContaining("Grocy could not be reached."),
+      expect.stringContaining("Spoolman answered with an error."),
+    ]);
+  });
+
+  it("all groups failed says so", async () => {
+    const down = (app: string, name: string) => group(app, name, [], { status: "unreachable" });
+    await renderAll({ routes: { [SEARCH]: answer([down("snipeit", "Snipe-IT"), down("grocy", "Grocy")]) } });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("No integration answered.");
+    expect(alert).toHaveTextContent("Nothing was searched this time.");
+    expect(within(alert).getByRole("link", { name: /Open Settings/ })).toHaveAttribute("href", "/settings/integrations");
+    expect(summary()).toHaveTextContent("No integration answered");
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("nothing found says which integrations were asked", async () => {
+    await renderAll({ query: "zqx", routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", []), group("grocy", "Grocy", [])]) } });
+    expect(await screen.findByRole("heading", { name: "No results for “zqx”" })).toBeVisible();
+    expect(screen.getByText(/Nothing in Snipe-IT and Grocy\./)).toBeVisible();
+    expect(summary()).toHaveTextContent("No results in 2 integrations");
+  });
+
+  it("asks nothing for a text of one character and says nothing", async () => {
+    const { calls } = await renderAll({ query: "t", routes: { [SEARCH]: answer([SNIPE]) } });
+    expect(screen.queryByTestId("all-results-summary")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("while it waits it shows one placeholder per integration", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const gate = new Promise((resolve) => (release = resolve));
+    await renderAll({ routes: { [SEARCH]: () => gate.then(() => answer([SNIPE])) } });
+    expect(await screen.findByTestId("all-results-summary")).toHaveTextContent("Searching 3 integrations…");
+    expect(screen.getAllByTestId("all-results-placeholder")).toHaveLength(3);
+    release(null);
+    expect(await screen.findByRole("region", { name: "Snipe-IT" })).toBeVisible();
+  });
+
+  it("Search again re-runs only the failed group", async () => {
+    const { calls } = await renderAll({
+      routes: {
+        [SEARCH]: (_init: RequestInit, url: URL) =>
+          url.searchParams.get("apps") === "grocy" ? answer([GROCY]) : answer([SNIPE, FAILED_GROCY, SPOOLMAN]),
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Search Grocy again" }));
+    expect(await within(await screen.findByRole("region", { name: "Grocy" })).findByText("Tea towel, teal")).toBeVisible();
+    const again = calls.filter((c) => new URLSearchParams(c.search).get("apps") !== null);
+    expect(again).toHaveLength(1);
+    expect(new URLSearchParams(again[0]!.search).get("apps")).toBe("grocy");
+    expect(new URLSearchParams(again[0]!.search).get("q")).toBe("teal");
+    // The others were not asked again and keep their place: Snipe-IT, Grocy, Spoolman.
+    expect(calls.filter((c) => c.path === "/api/v1/lookup/search")).toHaveLength(2);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Snipe-IT", "Grocy", "Spoolman"]);
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(summary()).toHaveTextContent("15 results in 3 integrations");
+  });
+
+  it("Search again that fails again keeps the notice and says so", async () => {
+    await renderAll({
+      routes: { [SEARCH]: (_init: RequestInit, url: URL) => (url.searchParams.get("apps") === "grocy" ? new Response("{}", { status: 500 }) : answer([SNIPE, FAILED_GROCY])) },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Search Grocy again" }));
+    expect(await screen.findByText("It did not work this time. Try again in a moment.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Search Grocy again" })).toBeEnabled();
+    expect(within(groupBox("Snipe-IT")).getByText("Teal USB-C cable, 2 m")).toBeVisible();
+  });
+
+  it("a hit opens its item, a click tells the search to close", async () => {
+    const { router, onNavigate } = await renderAll({ routes: { [SEARCH]: answer([SNIPE]) } });
+    await userEvent.click(await screen.findByRole("link", { name: /Teal USB-C cable/ }));
+    expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188");
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("Add to print inbox puts the hit into the inbox and says so", async () => {
+    const { calls } = await renderAll({
+      routes: { [SEARCH]: answer([SNIPE]), "POST /api/v1/inbox/items": () => ({ id: "x" }) },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Add to print inbox: Teal USB-C cable, 2 m" }));
+    expect(await screen.findByText(/Added Teal USB-C cable, 2 m to the print inbox\./)).toBeVisible();
+    expect(calls.some((c) => c.method === "POST" && c.path.startsWith("/api/v1/inbox"))).toBe(true);
+  });
+});
+
+describe("search across integrations in the top bar", () => {
+  it("Show all N opens the integration page with the query in the field", async () => {
+    mockApi({
+      [SEARCH]: answer([SPOOLMAN]),
+      "GET /api/v1/lookup/spoolman": { app: "spoolman", items: [hit("41", "PETG Teal 1.75 mm", { kind: "spool" })], page: 1, page_size: 25, total: 12, truncated: false },
+      "GET /api/v1/printers": [],
+    });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "teal");
+    await userEvent.click(await screen.findByRole("link", { name: "Show all 12" }));
+    expect(router.state.location.pathname).toBe("/integrations/spoolman");
+    expect(router.state.location.search).toEqual({ q: "teal" });
+    expect(await screen.findByRole("searchbox", { name: "Search or enter an ID" })).toHaveValue("teal");
+    // The page runs the search of the integration for that text, as if it had been typed there.
+    expect(await screen.findByRole("list", { name: "Spoolman results" })).toBeVisible();
+  });
+});

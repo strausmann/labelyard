@@ -18,10 +18,10 @@ Eine App, die langsam, nicht erreichbar oder defekt ist, hält die Suche nicht a
 | Status | Bedeutung |
 |---|---|
 | Nicht erreichbar | Der Hub konnte die App nicht erreichen. |
-| Zu langsam | Die App hat nicht rechtzeitig geantwortet. Treffer, die sie schon geliefert hatte, werden gezeigt. |
+| Zu langsam | Die App hat nicht rechtzeitig geantwortet. Treffer, die sie schon geliefert hatte, werden gezeigt und als teilweise gekennzeichnet. |
 | Fehler | Die App hat etwas geantwortet, das der Hub nicht verwenden konnte. |
 
-Eine App, die nicht eingerichtet ist, hat keine Gruppe. Eine fehlgeschlagene Gruppe lässt sich einzeln wiederholen.
+Eine App, die nicht eingerichtet ist, hat keine Gruppe. Eine fehlgeschlagene Gruppe lässt sich einzeln wiederholen: **\<App\> erneut durchsuchen** fragt nur diese App und setzt ihre Antwort in die Liste, die anderen Gruppen bleiben, wie sie sind.
 
 ## „N+“ und „Alle anzeigen“
 
@@ -30,6 +30,17 @@ Die meisten Apps melden, wie viele Einträge passen. Kept zählt nicht, deshalb 
 „Alle anzeigen“ öffnet die eigene Liste der App mit demselben Text. Sie blättert durch alle Treffer, damit nichts stillschweigend abgeschnitten wird. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe. Die Liste nimmt auch einen leeren Text und zeigt dann alle Einträge, die neuesten zuerst.
 
 Der Text, nach dem du suchst, wird nie in die Protokolle des Hubs geschrieben.
+
+## In der Kopfleiste und auf dem Telefon
+
+Ab Desktop-Breite zeigt das Feld in der Kopfleiste die Antwort in einem Kasten darunter. Auf dem Telefon öffnet die Lupe ein Blatt, das die ganze Bildschirmhöhe füllt; Feld, erste Treffer und **Schließen** bleiben bei geöffneter Tastatur im Blick, der Rest scrollt im Blatt.
+
+- **Zahlen:** Die Zeile unter dem Feld sagt, was gefunden wurde, zum Beispiel „7 Ergebnisse in 5 Integrationen“ oder „1 genauer Treffer · 3 weitere Ergebnisse“. Eine App, die nicht geantwortet hat, zählt nicht mit: „5 Ergebnisse in 4 von 5 Integrationen“. Eine Zahl mit Plus ist eine Untergrenze.
+- **Genauer Treffer:** Ein Eintrag, den eine ID benennt, steht zuerst, mit der App, aus der er stammt, und nicht noch einmal in seiner Gruppe. Zwei genaue Treffer werden beide gezeigt.
+- **Eine App, die nicht geantwortet hat,** bekommt einen ruhigen Hinweis mit **\<App\> erneut durchsuchen**, und ihre Gruppe sagt, dass diesmal nicht gesucht wurde und dass das nicht „keine Ergebnisse“ heißt. Hat keine App geantwortet, sagt der Kasten das und bietet **Einstellungen › Integrationen öffnen** an.
+- **Alle N anzeigen** öffnet die Seite dieser App mit deinem Text im Feld und führt die Suche dort aus. Kept zeigt „Alle 6+ anzeigen“.
+- **Sammeln:** Jeder Treffer hat **In den Druck-Eingang**, wie auf der App-Seite. Mit Tab gehst du durch Treffer, Knöpfe und Links.
+- Namen werden in jeder App gesucht, die ihre Einträge auflisten kann. Für eine ID und für Apps, die keine Einträge auflisten können, bietet der Kasten zusätzlich einen direkten Abruf an.
 
 ## Suche in einer App
 
@@ -40,7 +51,7 @@ Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:1
 Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt; Namen von Personen erscheinen nur, wenn der Schalter für Personennamen in den Einstellungen der App eingeschaltet ist.
 
 - **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
-- **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
+- **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Druck-Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
 - **Schließen:** Die Liste schließt sich, wenn du das Feld verlässt, und kommt wieder, wenn du zurückkehrst. Die Schaltfläche **×** im Feld leert es und lässt den Cursor dort.
 - **Nichts gefunden** ist eine normale Antwort und wird auch so gesagt. Ist die App nicht erreichbar, sagt die Seite das, ohne deinen Text zu wiederholen, und **Erneut suchen** fragt noch einmal. Hat die App nur die neuesten Einträge einer sehr großen Sammlung gelesen, sagt die Seite das; gib die ID ein, um einen älteren Eintrag zu öffnen.
 - **Auf dem Telefon** bleiben das Feld und die ersten Treffer bei geöffneter Bildschirmtastatur sichtbar.

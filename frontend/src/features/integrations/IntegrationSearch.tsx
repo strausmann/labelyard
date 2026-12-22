@@ -10,21 +10,13 @@ import { CloseIcon, SearchIcon } from "../../shell/icons";
 import { useInboxErrorText } from "../inbox/errors";
 import { defaultContentTypeFor, useAppName, useUsesServerDefaults } from "../lookup/apps";
 import { useCart, type LookupApp } from "../lookup/cart";
-import { parseLabelUrl, resolveInput } from "../lookup/labelUrl";
+import { resolveInput } from "../lookup/labelUrl";
+import { looksLikeId } from "../search/idShape";
 import { SEARCH_MIN_CHARS, searchTextOf, useIntegrationSearch, useSearchText } from "../search/api";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { SearchHitRow } from "./SearchHitRow";
 
-/**
- * Text that is an identifier rather than a search: a printed label link, a `loc:` code, a number, an asset tag such as
- * `AT-0042` or `ASN00107`, a Kept short ID (`7KQ-4MZ`) or a thing ID. Enter opens it directly and no search is asked for;
- * everything else, a name like `Dell`, searches.
- */
-const ID_SHAPES = [/^loc:\S+$/i, /^#?\d+$/, /^[A-Za-z]{1,6}-\d+$/, /^[A-Z]{2,6}\d+$/, /^[0-9A-Za-z]{3}-[0-9A-Za-z]{3}$/, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i];
-export const looksLikeId = (text: string): boolean => {
-  const trimmed = text.trim();
-  return trimmed !== "" && (parseLabelUrl(trimmed) !== null || ID_SHAPES.some((shape) => shape.test(trimmed)));
-};
+export { looksLikeId };
 
 const SKELETON_ROWS = 3;
 

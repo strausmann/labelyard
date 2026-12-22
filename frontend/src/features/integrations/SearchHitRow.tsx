@@ -68,15 +68,23 @@ export interface SearchHitRowProps {
   active: boolean;
   onHover: () => void;
   onAdd: () => void;
+  /** A list of links to tab through (the search across integrations) instead of rows the field's arrows move over. */
+  focusable?: boolean;
+  /** Called when the row's link is followed. */
+  onOpen?: () => void;
+  /** The exact match of a search across integrations: the name of its integration joins the kind, and the row says so. */
+  source?: { appName: string; exactLabel: string };
 }
 
 /** One hit: the whole row opens the item, the button on the right puts it into the print inbox without opening it. */
-export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd }: SearchHitRowProps) {
+export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd, focusable = false, onOpen, source }: SearchHitRowProps) {
   const { t } = useMacroLingui();
   const { _ } = useLingui();
   const name = hit.name;
   const lines = hitLines(hit, (g) => t`${g} g left`);
-  const kind = hit.kind && isKnownKind(hit.kind) ? _(KIND_LABEL[hit.kind]) : null;
+  const own = hit.kind && isKnownKind(hit.kind) ? _(KIND_LABEL[hit.kind]) : null;
+  // The kind alone in a list under its integration's heading; with the integration's name where the row stands outside it.
+  const kind = source ? (own ? `${own} · ${source.appName}` : source.appName) : own;
   return (
     <li
       onMouseEnter={onHover}
@@ -87,7 +95,8 @@ export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd }: Searc
         to="/lookup/$app/$id"
         params={{ app, id: hit.id }}
         // Focus stays in the field (combobox pattern); the arrows move which row is current.
-        tabIndex={-1}
+        tabIndex={focusable ? undefined : -1}
+        onClick={onOpen}
         aria-current={active ? "true" : undefined}
         className="flex min-h-19 min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 pl-3 text-ink no-underline focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-link"
       >
@@ -97,6 +106,7 @@ export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd }: Searc
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <b className="[overflow-wrap:anywhere]">{hit.name}</b>
+            {source ? <span className="rounded-full bg-ok/15 px-2 text-small leading-5 font-bold text-ink">{source.exactLabel}</span> : null}
             {kind ? <span className="rounded-full border border-line-strong px-2 text-small leading-5 text-ink-2">{kind}</span> : null}
           </span>
           {lines.decision.length > 0 ? (

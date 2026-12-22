@@ -536,6 +536,14 @@ msgstr "{count} Exemplare"
 msgid "{count} of {needed} cells chosen"
 msgstr "{count} von {needed} Zellen gewählt"
 
+#: src/features/search/AllResults.tsx
+msgid "{count} result"
+msgstr "{count} Ergebnis"
+
+#: src/features/search/AllResults.tsx
+msgid "{count} results"
+msgstr "{count} Ergebnisse"
+
 #: src/features/integrations/ItemList.tsx
 msgid "{count} selected"
 msgstr "{count} ausgewählt"
@@ -574,6 +582,14 @@ msgstr "{emptyCount, plural, one {# Drucker meldet das Material als leer} other 
 #: src/shell/CartButton.tsx
 msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
 msgstr "{entries, plural, one {Druck-Eingang, # Eintrag} other {Druck-Eingang, # Einträge}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{exactCount, plural, one {# exact match} other {# exact matches}}"
+msgstr "{exactCount, plural, one {# genauer Treffer} other {# genaue Treffer}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{exactText} · {moreText}"
+msgstr "{exactText} · {moreText}"
 
 #: src/features/inbox/ExpiryNotes.tsx
 msgid "{expiry, plural, one {Lines are removed from the print inbox # day after they were added. Print them, or add them again later.} other {Lines are removed from the print inbox # days after they were added. Print them, or add them again later.}}"
@@ -660,6 +676,10 @@ msgstr "{hidden, plural, one {# aufgebrauchter Bogen ausgeblendet} other {# aufg
 msgid "{hiddenTypes, plural, one {# more layout is not shown.} other {# more layouts are not shown.}}"
 msgstr "{hiddenTypes, plural, one {# weiteres Layout wird nicht gezeigt.} other {# weitere Layouts werden nicht gezeigt.}}"
 
+#: src/features/search/AllResults.tsx
+msgid "{integrations, plural, one {Searching # integration…} other {Searching # integrations…}}"
+msgstr "{integrations, plural, one {# Integration wird durchsucht …} other {# Integrationen werden durchsucht …}}"
+
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "{item}: printed before {all}× on {only}, the last {count} listed"
 msgstr "{item}: schon {all}× auf {only} gedruckt, die letzten {count} aufgeführt"
@@ -696,6 +716,10 @@ msgstr "{kind} (erneut gesendet)"
 #: src/features/lookup/ItemPreview.tsx
 msgid "{kind}, for example {name}."
 msgstr "{kind}, zum Beispiel {name}."
+
+#: src/features/search/AllResults.tsx
+msgid "{known, plural, one {{results} in # integration} other {{results} in # integrations}}"
+msgstr "{known, plural, one {{results} in # Integration} other {{results} in # Integrationen}}"
 
 #: src/features/archive/TypeForm.tsx
 msgid "{label} is too long: at most {max} characters."
@@ -781,6 +805,22 @@ msgstr "vor {n} Std."
 msgid "{n} min ago"
 msgstr "vor {n} Min."
 
+#: src/features/search/AllResults.tsx
+msgid "{n} more result"
+msgstr "{n} weiteres Ergebnis"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} more results"
+msgstr "{n} weitere Ergebnisse"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} result"
+msgstr "{n} Ergebnis"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} results"
+msgstr "{n} Ergebnisse"
+
 #: src/features/settings/modelLabel.ts
 msgid "{name} — not tested"
 msgstr "{name} — nicht getestet"
@@ -789,9 +829,21 @@ msgstr "{name} — nicht getestet"
 msgid "{name} (centre)"
 msgstr "{name} (Mitte)"
 
+#: src/features/search/AllResults.tsx
+msgid "{name} answered with an error."
+msgstr "{name} hat mit einem Fehler geantwortet."
+
 #: src/features/sheets/print/errors.ts
 msgid "{name} cannot be printed with this layout: {fields} is missing. Choose another layout."
 msgstr "{name} lässt sich mit diesem Layout nicht drucken: {fields} fehlt. Wähle ein anderes Layout."
+
+#: src/features/search/AllResults.tsx
+msgid "{name} could not be reached."
+msgstr "{name} war nicht erreichbar."
+
+#: src/features/search/AllResults.tsx
+msgid "{name} did not answer in time."
+msgstr "{name} hat nicht rechtzeitig geantwortet."
 
 #: src/features/lookup/ItemView.tsx
 msgid "{name} did not answer, or refused the request. Check its address and API key under Settings › Integrations, then try again."
@@ -935,6 +987,10 @@ msgstr "{rest, plural, one {# Etikett passte nicht mehr auf den Bogen und bleibt
 #: src/features/sheets/print/SheetSection.tsx
 msgid "{rest, plural, one {# label did not fit on the sheet. The preview below plans it on the next one.} other {# labels did not fit on the sheet. The preview below plans them on the next one.}}"
 msgstr "{rest, plural, one {# Etikett passte nicht mehr auf den Bogen. Die Vorschau unten plant es auf dem nächsten.} other {# Etiketten passten nicht mehr auf den Bogen. Die Vorschau unten plant sie auf dem nächsten.}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{results} in {got} of {known} integrations"
+msgstr "{results} in {got} von {known} Integrationen"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "{revokingName} stops working at once, and so does every browser session that signed in with it. This cannot be undone."
@@ -1560,6 +1616,7 @@ msgid "Added {0} to the print inbox."
 msgstr "{0} in den Druck-Eingang gelegt."
 
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "Added {added} to the print inbox."
 msgstr "{added} in den Druck-Eingang gelegt."
 
@@ -3738,6 +3795,10 @@ msgstr "Alles folgt dem Standard."
 msgid "Evidence"
 msgstr "Beleg"
 
+#: src/features/search/AllResults.tsx
+msgid "Exact match"
+msgstr "Genauer Treffer"
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Example: the middle of the gap lies 0.6 mm left of the printed line and the cut 0.4 mm above it. The scale reads +0.6 and +0.4 there, so across is +0.6 and down is +0.4."
 msgstr "Beispiel: Die Mitte der Lücke liegt 0,6 mm links von der gedruckten Linie und der Schnitt 0,4 mm darüber. Die Skala zeigt dort +0,6 und +0,4, also ist quer +0,6 und abwärts +0,4."
@@ -4523,6 +4584,10 @@ msgstr "ist gesetzt"
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Is the print on the side with the cross?"
 msgstr "Ist der Druck auf der Seite mit dem Kreuz?"
+
+#: src/features/search/AllResults.tsx
+msgid "It did not work this time. Try again in a moment."
+msgstr "Das hat diesmal nicht geklappt. Versuche es gleich noch einmal."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "It goes through the print queue: you can see it under Jobs and retry it."
@@ -5747,6 +5812,10 @@ msgstr "Nein"
 msgid "No admin key yet"
 msgstr "Noch kein Admin-Schlüssel"
 
+#: src/features/search/AllResults.tsx
+msgid "no answer"
+msgstr "keine Antwort"
+
 #: src/features/printers/offlineDetail.ts
 msgid "No answer over SNMP (UDP 161). Check that the printer is on, that the community in its status discovery is right and that SNMP is on in the printer."
 msgstr "Keine Antwort über SNMP (UDP 161). Prüfe, ob der Drucker an ist, ob die Community in seiner Statuserkennung stimmt und ob SNMP im Drucker eingeschaltet ist."
@@ -5857,6 +5926,14 @@ msgstr "Kein weiterer verworfener Bogen passt."
 #: src/features/printers/PrinterDetail.tsx
 msgid "No hardware identity — device swaps are not detected"
 msgstr "Keine Hardware-Kennung – ein Gerätewechsel wird nicht erkannt"
+
+#: src/features/search/AllResults.tsx
+msgid "No integration answered"
+msgstr "Keine Integration hat geantwortet"
+
+#: src/features/search/AllResults.tsx
+msgid "No integration answered."
+msgstr "Keine Integration hat geantwortet."
 
 #: src/features/lookup/ItemView.tsx
 msgid "No item has this ID:"
@@ -5999,8 +6076,17 @@ msgid "No recorded calls yet. Send a label from the app, or use sample values."
 msgstr "Noch keine aufgezeichneten Aufrufe. Schick ein Etikett aus der App oder nimm Beispielwerte."
 
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "No results for “{text}”"
 msgstr "Keine Ergebnisse für „{text}“"
+
+#: src/features/search/AllResults.tsx
+msgid "No results in {got} of {known} integrations"
+msgstr "Keine Ergebnisse in {got} von {known} Integrationen"
+
+#: src/features/search/AllResults.tsx
+msgid "No results in {known} integrations"
+msgstr "Keine Ergebnisse in {known} Integrationen"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "No room for the QR here: the code is printed as text."
@@ -6248,6 +6334,10 @@ msgstr "Nicht gespeichert"
 msgid "Not scheduled"
 msgstr "Nicht geplant"
 
+#: src/features/search/AllResults.tsx
+msgid "Not searched this time. This is not “no results”."
+msgstr "Diesmal nicht durchsucht. Das heißt nicht „keine Ergebnisse“."
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "not set"
 msgstr "nicht gesetzt"
@@ -6376,6 +6466,10 @@ msgstr "Ab Etikett {from} wurde nichts gesendet, keines davon ist gedruckt. {rea
 msgid "Nothing here yet."
 msgstr "Hier ist noch nichts."
 
+#: src/features/search/AllResults.tsx
+msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
+msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder ein Inventar-Kennzeichen."
+
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
 msgstr "Es ist nichts mehr zu drucken."
@@ -6459,6 +6553,14 @@ msgstr "Es war nichts mehr reserviert."
 #: src/features/archive/TypeForm.tsx
 msgid "Nothing was saved"
 msgstr "Nichts wurde gespeichert"
+
+#: src/features/search/AllResults.tsx
+msgid "Nothing was searched this time."
+msgstr "Diesmal wurde nichts durchsucht."
+
+#: src/features/search/AllResults.tsx
+msgid "Nothing was searched this time. The hub may have lost its network, or the integrations are not set up."
+msgstr "Diesmal wurde nichts durchsucht. Der Hub hat vielleicht sein Netzwerk verloren, oder die Integrationen sind nicht eingerichtet."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
@@ -6706,6 +6808,10 @@ msgstr "Nur die ersten {maxLines} der {0} ausgewählten Zeilen werden platziert.
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
 msgstr "Hier stehen nur die ersten 500 Bögen; die Bogenliste zeigt alle."
 
+#: src/features/search/AllResults.tsx
+msgid "Only the hits found so far are shown. This is not everything."
+msgstr "Es werden nur die bisher gefundenen Treffer gezeigt. Das ist nicht alles."
+
 #: src/features/jobs/JobsPage.tsx
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Nur die Aufträge, die mit einer gespeicherten Kalibrierung gedruckt wurden."
@@ -6806,6 +6912,7 @@ msgstr "Drucker öffnen"
 #: src/features/lookup/ItemView.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/scan/GrocycodePage.tsx
+#: src/features/search/AllResults.tsx
 msgid "Open Settings › Integrations"
 msgstr "Einstellungen › Integrationen öffnen"
 
@@ -6828,6 +6935,7 @@ msgstr "Auftrag öffnen"
 
 #: src/features/integrations/IntegrationSearch.tsx
 #: src/features/integrations/ItemList.tsx
+#: src/features/search/AllResults.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/SheetDetail.tsx
 msgid "Open the print inbox"
@@ -7026,6 +7134,10 @@ msgstr "Teil {done} von {parts} ist fertig. Prüfe das Band und mach dann weiter
 #: src/shell/PrintToasts.tsx
 msgid "Part {partNo} of {parts}"
 msgstr "Teil {partNo} von {parts}"
+
+#: src/features/search/AllResults.tsx
+msgid "partial"
+msgstr "teilweise"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Parts of the crossing"
@@ -7857,6 +7969,10 @@ msgstr "Warteschlangen-Zeitlimit (Sekunden)"
 msgid "Queued"
 msgstr "Wartet"
 
+#: src/features/search/AllResults.tsx
+msgid "ranked first"
+msgstr "zuerst gelistet"
+
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Reaches outside the page."
 msgstr "Ragt über die Seite hinaus."
@@ -8669,7 +8785,12 @@ msgstr "Berechtigungen"
 msgid "Search"
 msgstr "Suchen"
 
+#: src/features/search/AllResults.tsx
+msgid "Search {name} again"
+msgstr "{name} erneut durchsuchen"
+
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "Search again"
 msgstr "Erneut suchen"
 
@@ -9084,6 +9205,7 @@ msgctxt "action"
 msgid "Show all {0} packages"
 msgstr "Alle {0} Pakete anzeigen"
 
+#: src/features/search/AllResults.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Show all {count}"
 msgstr "Alle {count} anzeigen"
@@ -10724,6 +10846,10 @@ msgstr "Die alte Tabelle je Etikettentyp wurde zum Standard unten und zu {moved}
 #: src/features/archive/TypeForm.tsx
 msgid "The other changes in this form were not stored either. They are still here: fix the area and save again."
 msgstr "Auch die anderen Änderungen in diesem Formular wurden nicht gespeichert. Die Werte stehen noch da: Korrigier den Bereich und speichere erneut."
+
+#: src/features/search/AllResults.tsx
+msgid "The other integrations are shown."
+msgstr "Die übrigen Integrationen werden angezeigt."
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/calibration/CalibrationPage.tsx

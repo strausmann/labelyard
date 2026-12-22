@@ -26,9 +26,10 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
+  const { q } = integrationRoute.useSearch();
   const gate = useLookupAppGate();
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  return gate.isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
+  return gate.isLookupApp(app) ? <Start app={app} {...(q ? { query: q } : {})} /> : <NotFoundPage />;
 }
 
 /** The line under the search field: what the field takes besides a name, in the app's words. */
@@ -62,7 +63,7 @@ const wordsOf = (table: Partial<Record<string, MessageDescriptor>>, app: string)
   return found ? i18n._(found) : undefined;
 };
 
-function Start({ app }: { app: LookupApp }) {
+function Start({ app, query }: { app: LookupApp; query?: string }) {
   const { t } = useMacroLingui();
   const appName = useAppName()(app);
   const admin = useIsAdmin();
@@ -94,7 +95,7 @@ function Start({ app }: { app: LookupApp }) {
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <section className={`${PANEL} flex flex-col gap-4`}>
-              <IntegrationSearch app={app} searchable={state?.searchable ?? false} {...(state?.searchable && wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
+              <IntegrationSearch key={query ?? ""} app={app} {...(query ? { initialQuery: query } : {})} searchable={state?.searchable ?? false} {...(state?.searchable && wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
               <div>
                 <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
                   {wordsOf(SCAN_LABEL, app) ?? t`Scan`}

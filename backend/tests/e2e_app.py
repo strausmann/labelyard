@@ -53,6 +53,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -157,6 +158,10 @@ _IMAGE_BASE: str | None = None
 _LOCATION_STATES = ("ok", "several", "notfound", "down", "too-broad")
 _LOCATION_STATE = "ok"
 _LOCATION_TRUNCATED = False
+#: What ``POST /__e2e/search-state`` set: the fakes whose search fails, and how (#343).
+_SEARCH_FAILURES = ("timeout", "unreachable", "error")
+_SEARCH_DOWN: set[str] = set()
+_SEARCH_FAILURE = "timeout"
 _SNIPE_TAG = re.compile(r"AT-[0-9]{4}")
 _DIGITS = re.compile(r"[0-9]{1,7}")
 
@@ -224,6 +229,16 @@ class _FakeIntegration:
         store = self._store
         return store is not None and store.get(person_switch_key_of(self.name)) is True
 
+    def _search_gate(self) -> None:
+        """Fail like a slow or dead app when ``POST /__e2e/search-state`` named this one."""
+        if self.name not in _SEARCH_DOWN:
+            return
+        if _SEARCH_FAILURE == "timeout":
+            raise httpx.ReadTimeout("the fake search is switched to time out")
+        if _SEARCH_FAILURE == "unreachable":
+            raise httpx.ConnectError("the fake search is switched to be unreachable")
+        raise RuntimeError("the fake search is switched to fail")
+
     @staticmethod
     def _slice(hits: list[Any], offset: int, limit: int) -> Any:
         from app.integrations.base import SearchHits
@@ -284,6 +299,7 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
     async def search(self, query: str, *, offset: int, limit: int) -> Any:
         from app.schemas.lookup import LookupHit
 
+        self._search_gate()
         words = query.casefold().split()
         hits = [
             LookupHit(
@@ -468,6 +484,7 @@ class _FakeGrocy(_ImageTargetMixin, _FakeIntegration):
     async def search(self, query: str, *, offset: int, limit: int) -> Any:
         from app.schemas.lookup import LookupHit
 
+        self._search_gate()
         words = query.casefold().split()
         hits = [
             LookupHit(
@@ -564,6 +581,7 @@ class _FakeSpoolman(_FakeIntegration):
         from app.integrations.base import SearchHits
         from app.schemas.lookup import LookupHit
 
+        self._search_gate()
         words = query.casefold().split()
         hits = tuple(
             LookupHit(id=i, name=n, detail=m, remaining_g=g, colors=list(c), location=loc)
@@ -948,6 +966,15 @@ class _LocationState(BaseModel):
     truncated: bool = False
 
 
+class _SearchState(BaseModel):
+    """Body of ``POST /__e2e/search-state``: which fakes fail their search, and how."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    down: list[Literal["snipeit", "grocy", "spoolman"]]
+    failure: Literal["timeout", "unreachable", "error"] = "timeout"
+
+
 def reset_e2e_state() -> None:
     """Put the module-level state of the fakes back: location answer, assignees, image address.
 
@@ -955,10 +982,19 @@ def reset_e2e_state() -> None:
     """
     global _IMAGE_BASE, _CHORE_ASSIGNEE
     _set_location_state(_LocationState(state="ok"))
+    _set_search_state(_SearchState(down=[]))
     _ASSIGNEES.clear()
     _ASSIGNEES.update(_DEFAULT_ASSIGNEES)
     _CHORE_ASSIGNEE = _DEFAULT_CHORE_ASSIGNEE
     _IMAGE_BASE = None
+
+
+def _set_search_state(body: _SearchState) -> dict[str, Any]:
+    global _SEARCH_FAILURE
+    _SEARCH_DOWN.clear()
+    _SEARCH_DOWN.update(body.down)
+    _SEARCH_FAILURE = body.failure
+    return {"down": sorted(_SEARCH_DOWN), "failure": _SEARCH_FAILURE}
 
 
 def _set_location_state(body: _LocationState) -> dict[str, Any]:
@@ -1163,6 +1199,7 @@ class E2EApp:
         elif path == "/__e2e/lookup/reset" and method == "POST":
             _LOOKUP_SUFFIX = ""
             _set_location_state(_LocationState(state="ok"))
+            _set_search_state(_SearchState(down=[]))
             response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/tape-printer/state" and method == "POST":
             try:
@@ -1182,6 +1219,13 @@ class E2EApp:
             try:
                 response = JSONResponse(
                     _set_location_state(_LocationState.model_validate(await request.json()))
+                )
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
+        elif path == "/__e2e/search-state" and method == "POST":
+            try:
+                response = JSONResponse(
+                    _set_search_state(_SearchState.model_validate(await request.json()))
                 )
             except (ValueError, ValidationError) as exc:
                 response = JSONResponse({"error": str(exc)}, status_code=422)

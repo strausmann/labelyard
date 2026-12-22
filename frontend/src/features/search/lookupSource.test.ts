@@ -42,6 +42,17 @@ describe("lookup search source", () => {
     ]);
   });
 
+  it("leaves a name to the search across integrations, for the integrations that can list their items", async () => {
+    await initI18n("en");
+    const mixed: InfoData["integrations"] = INFO.integrations.map((i) => (i.name === "grocy" ? { ...i, searchable: false } : i));
+    // A name: only the integration without a listing keeps its lookup; the others are searched.
+    expect((await lookupSource.search("teal", withIntegrations(mixed))).map((r) => r.href)).toEqual(["/lookup/grocy/teal"]);
+    // An identifier is still offered everywhere: its item may be one that no search lists.
+    expect((await lookupSource.search("AT-0107", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+    // Too short to search: the lookups stay.
+    expect((await lookupSource.search("t", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+  });
+
   it("offers nothing for an integration that is not set up", async () => {
     await initI18n("en");
     expect(await lookupSource.search("42", withIntegrations(all(false, false, false)))).toEqual([]);

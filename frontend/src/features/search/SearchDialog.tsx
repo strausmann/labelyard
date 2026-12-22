@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { Button, Dialog, DialogTrigger, Modal, ModalOverlay } from "react-aria-components";
 import { CloseIcon, SearchIcon } from "../../shell/icons";
 import { useBackdropClose } from "../../shell/useBackdropClose";
+import { AllResults } from "./AllResults";
 import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
 import { useSearch } from "./useSearch";
@@ -36,15 +37,24 @@ function SearchPanel({ close }: { close: () => void }) {
         </Button>
       </div>
       {/* In the flow of the dialog, which is bounded by the visible area: the list scrolls inside it, above the keyboard. */}
-      <SearchResults search={search} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1" />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line">
+        <SearchResults search={search} className="p-1" />
+        <AllResults
+          query={search.value}
+          onNavigate={() => {
+            close();
+            search.clear();
+          }}
+        />
+      </div>
     </>
   );
 }
 
 /**
  * Below 1024 px the search is a magnifier in the top bar that opens this dialog (#320). The dialog sits at the top of the
- * visible area (not of the screen), so with the on-screen keyboard open the field, the first result and the close button
- * stay in sight.
+ * visible area (not of the screen) and fills its height, so with the on-screen keyboard open the field, the first result
+ * and the close button stay in sight; the results of the search across integrations scroll inside it.
  */
 export function SearchDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useLingui();
@@ -60,8 +70,8 @@ export function SearchDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
         isDismissable={false}
         className="fixed inset-x-0 top-(--vv-top) z-50 h-(--vvh) bg-ink/40 data-[entering]:animate-[fadein_150ms_ease-out] motion-reduce:data-[entering]:animate-none"
       >
-        <Modal className="mx-4 mt-[max(0.75rem,env(safe-area-inset-top))] flex max-h-[calc(100%-1.5rem)] flex-col rounded-r3 border border-line bg-surface shadow-lg">
-          <Dialog aria-label={t`Search`} className="flex min-h-0 flex-col outline-none">
+        <Modal className="mx-4 mt-[max(0.75rem,env(safe-area-inset-top))] flex h-[calc(100%-1.5rem)] flex-col sm:mx-auto sm:max-w-3xl rounded-r3 border border-line bg-surface shadow-lg">
+          <Dialog aria-label={t`Search`} className="flex min-h-0 flex-1 flex-col outline-none">
             <SearchPanel close={() => onOpenChange(false)} />
           </Dialog>
         </Modal>

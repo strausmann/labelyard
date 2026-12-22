@@ -18,10 +18,10 @@ An app that is slow, unreachable or broken does not stop the search. Its group s
 | Status | Meaning |
 |---|---|
 | Unreachable | The hub could not connect to the app. |
-| Too slow | The app did not answer in time. Hits it had already delivered are shown. |
+| Too slow | The app did not answer in time. Hits it had already delivered are shown and marked as partial. |
 | Error | The app answered something the hub could not use. |
 
-An app that is not set up has no group. A failed group can be retried on its own.
+An app that is not set up has no group. A failed group can be retried on its own: **Search \<app\> again** asks only that app and puts its answer into the list, the other groups stay as they are.
 
 ## "N+" and "Show all"
 
@@ -30,6 +30,17 @@ Most apps report how many items match. Kept does not count, so its group shows t
 "Show all" opens the app's own list with the same text. It pages through every match, so nothing is cut silently. The item shown on top is listed there too, so the list can hold one more than the number in the group. The list also takes an empty text and then shows all items, newest first.
 
 The text you search for is never written to the hub's logs.
+
+## In the top bar and on the phone
+
+From a desktop width the field in the top bar shows the answer in a box under it. On a phone the magnifier opens a sheet that fills the screen height; the field, the first hits and the **Close** button stay in view when the keyboard is open, and the rest scrolls inside the sheet.
+
+- **Counts:** the line under the field says what was found, for example "7 results in 5 integrations" or "1 exact match · 3 more results". An app that did not answer is not counted: "5 results in 4 of 5 integrations". A count with a plus is a lower bound.
+- **Exact match:** an item named by an ID is listed first, with the app it comes from, and not again in its group. Two exact matches are both listed.
+- **An app that did not answer** gets a calm notice with **Search \<app\> again**, and its group says "Not searched this time. This is not “no results”." If no app answered, the box says so and offers **Open Settings › Integrations**.
+- **Show all N** opens that app's page with your text in the field and runs the search there. Kept shows "Show all 6+".
+- **Collecting:** every hit has **Add to print inbox**, as on the app page. Tab moves through the hits, the buttons and the links.
+- Names are searched in every app that can list its items. For an ID, and for apps that cannot list items, the box also offers a direct lookup.
 
 ## Search in one app
 
@@ -40,7 +51,7 @@ The field takes as an ID: a printed label link, a location such as `loc:12`, a n
 Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown; the names of people appear only when the person-names switch in the app's settings is on.
 
 - **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
-- **Open or collect:** a click on the row opens the item. **Add to inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
+- **Open or collect:** a click on the row opens the item. **Add to print inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
 - **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
 - **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app read only the newest items of a very large collection, the page says so; enter the ID to open an older item.
 - **On a phone** the field and the first hits stay in view with the on-screen keyboard open.

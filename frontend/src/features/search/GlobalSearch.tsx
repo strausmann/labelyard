@@ -4,6 +4,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { useIsDesktop } from "../../shell/useIsDesktop";
+import { AllResults, useAllResultsVisible } from "./AllResults";
 import { SearchDialog } from "./SearchDialog";
 import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
@@ -27,6 +28,8 @@ function InlineSearch({ field }: { field: RefObject<HTMLInputElement | null> }) 
     document.addEventListener("pointerdown", onPress, true);
     return () => document.removeEventListener("pointerdown", onPress, true);
   }, []);
+  // The list of suggestions and the search across integrations share one box under the field.
+  const showAll = useAllResultsVisible(search.value) && !search.closed;
   return (
     <div
       ref={box}
@@ -36,10 +39,17 @@ function InlineSearch({ field }: { field: RefObject<HTMLInputElement | null> }) 
       className="relative min-w-0 flex-1 lg:max-w-md lg:flex-none lg:basis-96"
     >
       <SearchField search={search} field={field} />
-      <SearchResults
-        search={search}
-        className="z-30 max-h-[min(60dvh,calc(var(--vvh)-6rem))] lg:absolute lg:top-full lg:right-0 lg:left-0 lg:mt-1 overflow-y-auto rounded-r3 border border-line bg-surface p-1 shadow-lg"
-      />
+      {search.open || showAll ? (
+        <div
+          role="presentation"
+          // The field keeps focus: a press on the box (text, a heading) must not blur it before a click lands.
+          onMouseDown={(event) => event.preventDefault()}
+          className="z-30 max-h-[min(70dvh,calc(var(--vvh)-6rem))] overflow-y-auto rounded-r3 border border-line bg-surface shadow-lg lg:absolute lg:top-full lg:left-0 lg:mt-1 lg:w-[min(44rem,calc(100vw-20rem))]"
+        >
+          <SearchResults search={search} className="p-1" />
+          {showAll ? <AllResults query={search.value} onNavigate={search.clear} /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

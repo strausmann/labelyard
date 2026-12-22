@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import { queryString } from "../../api/queryString";
 import type { components } from "../../api/schema.gen";
@@ -60,3 +60,24 @@ export function useSearchAll(q: string) {
 
 /** The status of one integration's group, undefined when it has none (not searchable, not asked). A pure helper, so the hook returns the query itself and keeps TanStack's tracked props. */
 export const groupStatusOf = (data: AggregateSearch | undefined, app: string): SearchGroup["status"] | undefined => data?.groups.find((g) => g.app === app)?.status;
+
+/** The aggregate with one integration's group replaced by a fresh answer for that integration alone; the other groups are untouched. */
+export function mergeGroup(current: AggregateSearch, fresh: AggregateSearch, app: string): AggregateSearch {
+  const groups = current.groups.map((g) => (g.app === app ? (fresh.groups.find((f) => f.app === app) ?? g) : g));
+  const exact = [...current.exact.filter((e) => e.app !== app), ...fresh.exact.filter((e) => e.app === app)];
+  // Keep the order of the first answer: the app's exact hit may now be there, the list order of the groups stays.
+  const order = new Map(current.exact.map((e, index) => [e.app, index]));
+  exact.sort((a, b) => (order.get(a.app) ?? Infinity) - (order.get(b.app) ?? Infinity));
+  return { ...current, groups, exact, query_is_exact_id: current.query_is_exact_id || fresh.query_is_exact_id };
+}
+
+/** Asks one integration again (`apps=<app>`) and puts its group into the shown answer; no other integration is asked. */
+export function useSearchAgain(text: string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (app: string) => apiFetch<AggregateSearch>(`/api/v1/lookup/search${queryString({ q: text, apps: app })}`),
+    onSuccess: (fresh, app) => {
+      client.setQueryData<AggregateSearch>(["lookup-search-all", text], (current) => (current ? mergeGroup(current, fresh, app) : current));
+    },
+  });
+}

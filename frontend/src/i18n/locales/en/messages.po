@@ -536,6 +536,14 @@ msgstr "{count} copies"
 msgid "{count} of {needed} cells chosen"
 msgstr "{count} of {needed} cells chosen"
 
+#: src/features/search/AllResults.tsx
+msgid "{count} result"
+msgstr "{count} result"
+
+#: src/features/search/AllResults.tsx
+msgid "{count} results"
+msgstr "{count} results"
+
 #: src/features/integrations/ItemList.tsx
 msgid "{count} selected"
 msgstr "{count} selected"
@@ -574,6 +582,14 @@ msgstr "{emptyCount, plural, one {# printer reports material empty} other {# pri
 #: src/shell/CartButton.tsx
 msgid "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
 msgstr "{entries, plural, one {Print inbox, # item} other {Print inbox, # items}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{exactCount, plural, one {# exact match} other {# exact matches}}"
+msgstr "{exactCount, plural, one {# exact match} other {# exact matches}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{exactText} · {moreText}"
+msgstr "{exactText} · {moreText}"
 
 #: src/features/inbox/ExpiryNotes.tsx
 msgid "{expiry, plural, one {Lines are removed from the print inbox # day after they were added. Print them, or add them again later.} other {Lines are removed from the print inbox # days after they were added. Print them, or add them again later.}}"
@@ -660,6 +676,10 @@ msgstr "{hidden, plural, one {# used-up sheet hidden} other {# used-up sheets hi
 msgid "{hiddenTypes, plural, one {# more layout is not shown.} other {# more layouts are not shown.}}"
 msgstr "{hiddenTypes, plural, one {# more layout is not shown.} other {# more layouts are not shown.}}"
 
+#: src/features/search/AllResults.tsx
+msgid "{integrations, plural, one {Searching # integration…} other {Searching # integrations…}}"
+msgstr "{integrations, plural, one {Searching # integration…} other {Searching # integrations…}}"
+
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "{item}: printed before {all}× on {only}, the last {count} listed"
 msgstr "{item}: printed before {all}× on {only}, the last {count} listed"
@@ -696,6 +716,10 @@ msgstr "{kind} (retry)"
 #: src/features/lookup/ItemPreview.tsx
 msgid "{kind}, for example {name}."
 msgstr "{kind}, for example {name}."
+
+#: src/features/search/AllResults.tsx
+msgid "{known, plural, one {{results} in # integration} other {{results} in # integrations}}"
+msgstr "{known, plural, one {{results} in # integration} other {{results} in # integrations}}"
 
 #: src/features/archive/TypeForm.tsx
 msgid "{label} is too long: at most {max} characters."
@@ -781,6 +805,22 @@ msgstr "{n} h ago"
 msgid "{n} min ago"
 msgstr "{n} min ago"
 
+#: src/features/search/AllResults.tsx
+msgid "{n} more result"
+msgstr "{n} more result"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} more results"
+msgstr "{n} more results"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} result"
+msgstr "{n} result"
+
+#: src/features/search/AllResults.tsx
+msgid "{n} results"
+msgstr "{n} results"
+
 #: src/features/settings/modelLabel.ts
 msgid "{name} — not tested"
 msgstr "{name} — not tested"
@@ -789,9 +829,21 @@ msgstr "{name} — not tested"
 msgid "{name} (centre)"
 msgstr "{name} (centre)"
 
+#: src/features/search/AllResults.tsx
+msgid "{name} answered with an error."
+msgstr "{name} answered with an error."
+
 #: src/features/sheets/print/errors.ts
 msgid "{name} cannot be printed with this layout: {fields} is missing. Choose another layout."
 msgstr "{name} cannot be printed with this layout: {fields} is missing. Choose another layout."
+
+#: src/features/search/AllResults.tsx
+msgid "{name} could not be reached."
+msgstr "{name} could not be reached."
+
+#: src/features/search/AllResults.tsx
+msgid "{name} did not answer in time."
+msgstr "{name} did not answer in time."
 
 #: src/features/lookup/ItemView.tsx
 msgid "{name} did not answer, or refused the request. Check its address and API key under Settings › Integrations, then try again."
@@ -935,6 +987,10 @@ msgstr "{rest, plural, one {# label did not fit on the sheet and stays in the pr
 #: src/features/sheets/print/SheetSection.tsx
 msgid "{rest, plural, one {# label did not fit on the sheet. The preview below plans it on the next one.} other {# labels did not fit on the sheet. The preview below plans them on the next one.}}"
 msgstr "{rest, plural, one {# label did not fit on the sheet. The preview below plans it on the next one.} other {# labels did not fit on the sheet. The preview below plans them on the next one.}}"
+
+#: src/features/search/AllResults.tsx
+msgid "{results} in {got} of {known} integrations"
+msgstr "{results} in {got} of {known} integrations"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "{revokingName} stops working at once, and so does every browser session that signed in with it. This cannot be undone."
@@ -1560,6 +1616,7 @@ msgid "Added {0} to the print inbox."
 msgstr "Added {0} to the print inbox."
 
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "Added {added} to the print inbox."
 msgstr "Added {added} to the print inbox."
 
@@ -3738,6 +3795,10 @@ msgstr "Everything follows the default."
 msgid "Evidence"
 msgstr "Evidence"
 
+#: src/features/search/AllResults.tsx
+msgid "Exact match"
+msgstr "Exact match"
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Example: the middle of the gap lies 0.6 mm left of the printed line and the cut 0.4 mm above it. The scale reads +0.6 and +0.4 there, so across is +0.6 and down is +0.4."
 msgstr "Example: the middle of the gap lies 0.6 mm left of the printed line and the cut 0.4 mm above it. The scale reads +0.6 and +0.4 there, so across is +0.6 and down is +0.4."
@@ -4523,6 +4584,10 @@ msgstr "is set"
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Is the print on the side with the cross?"
 msgstr "Is the print on the side with the cross?"
+
+#: src/features/search/AllResults.tsx
+msgid "It did not work this time. Try again in a moment."
+msgstr "It did not work this time. Try again in a moment."
 
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "It goes through the print queue: you can see it under Jobs and retry it."
@@ -5747,6 +5812,10 @@ msgstr "No"
 msgid "No admin key yet"
 msgstr "No admin key yet"
 
+#: src/features/search/AllResults.tsx
+msgid "no answer"
+msgstr "no answer"
+
 #: src/features/printers/offlineDetail.ts
 msgid "No answer over SNMP (UDP 161). Check that the printer is on, that the community in its status discovery is right and that SNMP is on in the printer."
 msgstr "No answer over SNMP (UDP 161). Check that the printer is on, that the community in its status discovery is right and that SNMP is on in the printer."
@@ -5857,6 +5926,14 @@ msgstr "No further discarded sheet matches."
 #: src/features/printers/PrinterDetail.tsx
 msgid "No hardware identity — device swaps are not detected"
 msgstr "No hardware identity — device swaps are not detected"
+
+#: src/features/search/AllResults.tsx
+msgid "No integration answered"
+msgstr "No integration answered"
+
+#: src/features/search/AllResults.tsx
+msgid "No integration answered."
+msgstr "No integration answered."
 
 #: src/features/lookup/ItemView.tsx
 msgid "No item has this ID:"
@@ -5999,8 +6076,17 @@ msgid "No recorded calls yet. Send a label from the app, or use sample values."
 msgstr "No recorded calls yet. Send a label from the app, or use sample values."
 
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "No results for “{text}”"
 msgstr "No results for “{text}”"
+
+#: src/features/search/AllResults.tsx
+msgid "No results in {got} of {known} integrations"
+msgstr "No results in {got} of {known} integrations"
+
+#: src/features/search/AllResults.tsx
+msgid "No results in {known} integrations"
+msgstr "No results in {known} integrations"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "No room for the QR here: the code is printed as text."
@@ -6248,6 +6334,10 @@ msgstr "Not saved"
 msgid "Not scheduled"
 msgstr "Not scheduled"
 
+#: src/features/search/AllResults.tsx
+msgid "Not searched this time. This is not “no results”."
+msgstr "Not searched this time. This is not “no results”."
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "not set"
 msgstr "not set"
@@ -6376,6 +6466,10 @@ msgstr "Nothing from label {from} on was sent, so none of them printed. {reason}
 msgid "Nothing here yet."
 msgstr "Nothing here yet."
 
+#: src/features/search/AllResults.tsx
+msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
+msgstr "Nothing in {names}. Try fewer letters, a model or an asset tag."
+
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
 msgstr "Nothing is left to print."
@@ -6459,6 +6553,14 @@ msgstr "Nothing was reserved any more."
 #: src/features/archive/TypeForm.tsx
 msgid "Nothing was saved"
 msgstr "Nothing was saved"
+
+#: src/features/search/AllResults.tsx
+msgid "Nothing was searched this time."
+msgstr "Nothing was searched this time."
+
+#: src/features/search/AllResults.tsx
+msgid "Nothing was searched this time. The hub may have lost its network, or the integrations are not set up."
+msgstr "Nothing was searched this time. The hub may have lost its network, or the integrations are not set up."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
@@ -6706,6 +6808,10 @@ msgstr "Only the first {maxLines} of the {0} selected lines are placed. The rest
 msgid "Only the first 500 sheets are listed here; the sheets list shows them all."
 msgstr "Only the first 500 sheets are listed here; the sheets list shows them all."
 
+#: src/features/search/AllResults.tsx
+msgid "Only the hits found so far are shown. This is not everything."
+msgstr "Only the hits found so far are shown. This is not everything."
+
 #: src/features/jobs/JobsPage.tsx
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Only the jobs printed with one saved calibration."
@@ -6806,6 +6912,7 @@ msgstr "Open printer"
 #: src/features/lookup/ItemView.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/scan/GrocycodePage.tsx
+#: src/features/search/AllResults.tsx
 msgid "Open Settings › Integrations"
 msgstr "Open Settings › Integrations"
 
@@ -6828,6 +6935,7 @@ msgstr "Open the job"
 
 #: src/features/integrations/IntegrationSearch.tsx
 #: src/features/integrations/ItemList.tsx
+#: src/features/search/AllResults.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/SheetDetail.tsx
 msgid "Open the print inbox"
@@ -7026,6 +7134,10 @@ msgstr "Part {done} of {parts} is done. Check the tape, then continue."
 #: src/shell/PrintToasts.tsx
 msgid "Part {partNo} of {parts}"
 msgstr "Part {partNo} of {parts}"
+
+#: src/features/search/AllResults.tsx
+msgid "partial"
+msgstr "partial"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "Parts of the crossing"
@@ -7857,6 +7969,10 @@ msgstr "Queue timeout (seconds)"
 msgid "Queued"
 msgstr "Queued"
 
+#: src/features/search/AllResults.tsx
+msgid "ranked first"
+msgstr "ranked first"
+
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Reaches outside the page."
 msgstr "Reaches outside the page."
@@ -8669,7 +8785,12 @@ msgstr "Scopes"
 msgid "Search"
 msgstr "Search"
 
+#: src/features/search/AllResults.tsx
+msgid "Search {name} again"
+msgstr "Search {name} again"
+
 #: src/features/integrations/IntegrationSearch.tsx
+#: src/features/search/AllResults.tsx
 msgid "Search again"
 msgstr "Search again"
 
@@ -9084,6 +9205,7 @@ msgctxt "action"
 msgid "Show all {0} packages"
 msgstr "Show all {0} packages"
 
+#: src/features/search/AllResults.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Show all {count}"
 msgstr "Show all {count}"
@@ -10724,6 +10846,10 @@ msgstr "The old per-label-type table became the default below and {moved} rules 
 #: src/features/archive/TypeForm.tsx
 msgid "The other changes in this form were not stored either. They are still here: fix the area and save again."
 msgstr "The other changes in this form were not stored either. They are still here: fix the area and save again."
+
+#: src/features/search/AllResults.tsx
+msgid "The other integrations are shown."
+msgstr "The other integrations are shown."
 
 #: src/features/archive/ProbePrintDialog.tsx
 #: src/features/calibration/CalibrationPage.tsx

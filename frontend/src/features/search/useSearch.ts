@@ -12,6 +12,8 @@ export interface Search {
   active: number;
   /** Is the list showing? (results exist and Escape has not closed them) */
   open: boolean;
+  /** Has the person closed what is listed (Escape, or leaving the search)? It comes back with the next key or the focus. */
+  closed: boolean;
   /** Everything the field needs except `ref` and `className`. */
   inputProps: InputHTMLAttributes<HTMLInputElement>;
   /** Everything an option needs except `className` and its content. */
@@ -107,6 +109,7 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
     results,
     active,
     open,
+    closed: dismissed,
     listId,
     onKeyDown,
     dismiss: () => setDismissed(true),

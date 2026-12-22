@@ -222,6 +222,14 @@ const calibrationRoute = createRoute({
   }),
 });
 
+// An integration page can open with a search text (`?q=teal`, the "Show all" of the search across integrations).
+const integrationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/integrations/$app",
+  component: IntegrationPage,
+  validateSearch: (search: Record<string, unknown>): { q?: string | undefined } => ({ q: text(search.q) }),
+});
+
 const jobsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/jobs",
@@ -267,7 +275,7 @@ const routeTree = rootRoute.addChildren([
   page("/printers/$printerId", PrinterPage),
   jobsRoute,
   page("/jobs/$jobId", JobPage),
-  page("/integrations/$app", IntegrationPage),
+  integrationRoute,
   page("/lookup/$app/$id", LookupPage),
   // The paths printed in QR codes: they open the item view too.
   page("/loc/$id", LocPage),
