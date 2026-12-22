@@ -75,6 +75,7 @@ export default defineConfig({
           { slug: "using/queue" },
           { slug: "using/notifications" },
           { slug: "using/scanning" },
+          { slug: "using/search" },
           { slug: "using/print-inbox" },
           { slug: "using/glossary" },
         ]),

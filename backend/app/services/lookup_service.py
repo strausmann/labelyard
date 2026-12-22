@@ -36,6 +36,7 @@ from app.integrations.registry import (
 )
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
+from app.schemas.lookup import LookupHit
 from app.schemas.print_request import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
@@ -54,6 +55,7 @@ __all__ = [
     "LookupFailedError",
     "SearchUnsupportedError",
     "UnknownAppError",
+    "cap_hit_text",
     "cap_label_text",
     "refuse_oversized_qr",
 ]
@@ -123,6 +125,17 @@ def _shortened_or_none(text: str | None) -> str | None:
     return None if text is None else _shortened(text)
 
 
+def cap_hit_text(hit: LookupHit) -> LookupHit:
+    """``hit`` with the texts that come from the integration held to a label's text caps."""
+    return hit.model_copy(
+        update={
+            "name": _shortened(hit.name),
+            "detail": _shortened_or_none(hit.detail),
+            "location": _shortened_or_none(hit.location),
+        }
+    )
+
+
 class AppLookupService:
     """Route `lookup(source_app, id)` through IntegrationRegistry."""
 
@@ -161,16 +174,7 @@ class AppLookupService:
             plugin.search(query, offset=offset, limit=limit), f"{source_app} search"
         )
         # The texts come from the integration: held to the caps of a label's text.
-        hits = tuple(
-            hit.model_copy(
-                update={
-                    "name": _shortened(hit.name),
-                    "detail": _shortened_or_none(hit.detail),
-                    "location": _shortened_or_none(hit.location),
-                }
-            )
-            for hit in found.hits[:limit]
-        )
+        hits = tuple(cap_hit_text(hit) for hit in found.hits[:limit])
         return SearchHits(hits=hits, total=found.total, truncated=found.truncated)
 
     async def grocy_battery(self, battery_id: str) -> GrocyBatteryResult:

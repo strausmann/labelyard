@@ -989,6 +989,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search across all integrations
+         * @description Asks every configured integration with a search at once and answers one group each: its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, ``timeout`` or ``error``). A slow or failing integration is a group with a status, never an error of the request; the answer is 200 even when every group failed. ``more`` marks a ``total`` that is a lower bound (Kept). When the text is an id of an integration (a tag, ``#12``, a label link) its item comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true when the text is recognised as an id, whether or not the item exists. ``apps`` is a comma list that limits the search to those integrations. ``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request.
+         */
+        get: operations["search_all_integrations_api_v1_lookup_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup/{app}": {
         parameters: {
             query?: never;
@@ -2863,6 +2883,27 @@ export interface components {
              */
             item_version: number;
         };
+        /**
+         * AggregateSearch
+         * @description The answer of ``GET /api/v1/lookup/search`` (#343, ADR 0079).
+         */
+        AggregateSearch: {
+            /**
+             * Exact
+             * @description The items that the recognised ids name, one per recognising integration
+             */
+            exact: components["schemas"]["ExactHit"][];
+            /**
+             * Groups
+             * @description One group per configured, searchable integration: the one with an exact match first, then in the order of the integration list
+             */
+            groups: components["schemas"]["SearchGroup"][];
+            /**
+             * Query Is Exact Id
+             * @description At least one integration recognises the text as one of its ids (whether or not the item exists)
+             */
+            query_is_exact_id: boolean;
+        };
         /** ApiKeyCreate */
         ApiKeyCreate: {
             /** Allowed Printer Ids */
@@ -4103,6 +4144,68 @@ export interface components {
         /** ErrorEnvelope */
         ErrorEnvelope: {
             detail: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * ExactHit
+         * @description The item an id names, with the integration it belongs to (a hit alone does not say).
+         */
+        ExactHit: {
+            /**
+             * App
+             * @description The integration the item belongs to
+             */
+            app: string;
+            /**
+             * Colors
+             * @description Spools only: the filament colours as RRGGBB codes (several: multi-colour)
+             */
+            colors?: string[];
+            /**
+             * Detail
+             * @description One line of context from the integration (for a spool: its material)
+             */
+            detail?: string | null;
+            /**
+             * Facts
+             * @description Facts that help to recognise the item before printing
+             */
+            facts?: components["schemas"]["Fact"][];
+            /**
+             * Id
+             * @description The identifier the item lookup and the batch print take
+             */
+            id: string;
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             * @default false
+             */
+            image: boolean;
+            /**
+             * Kind
+             * @description What the item is (asset, location, product, ...), if the app has kinds
+             */
+            kind?: string | null;
+            /**
+             * Location
+             * @description Where the item is, if the app knows
+             */
+            location?: string | null;
+            /**
+             * Name
+             * @description The item's name, the same title its label carries
+             */
+            name: string;
+            /**
+             * Remaining G
+             * @description Spools only: the filament left on the spool, in grams
+             */
+            remaining_g?: number | null;
+            /**
+             * Url
+             * @description The item's page under the integration's web address; null without one
+             */
+            url?: string | null;
         };
         /**
          * ExpectedPageModel
@@ -7877,6 +7980,47 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * SearchGroup
+         * @description One integration's answer to a search across integrations (#343).
+         *
+         *     A failing integration is a group with a status, never an HTTP error: the others still
+         *     answer. ``total`` is what the integration reports for all pages, not the number of ``hits``.
+         */
+        SearchGroup: {
+            /**
+             * App
+             * @description The integration (the ``app`` of the lookup routes)
+             */
+            app: string;
+            /**
+             * Display Name
+             * @description The integration's name for people
+             */
+            display_name: string;
+            /**
+             * Hits
+             * @description The first hits, in the integration's own ranking
+             */
+            hits: components["schemas"]["LookupHit"][];
+            /**
+             * More
+             * @description ``total`` is a lower bound (Kept does not count): show it as ``N+``
+             * @default false
+             */
+            more: boolean;
+            /**
+             * Status
+             * @description ok; unreachable (no connection); timeout (too slow, ``hits`` may be partial); error (anything else)
+             * @enum {string}
+             */
+            status: "ok" | "unreachable" | "timeout" | "error";
+            /**
+             * Total
+             * @description How many items match, or at least that many (``more``)
+             */
+            total: number;
         };
         /** SessionInfo */
         SessionInfo: {
@@ -12573,6 +12717,39 @@ export interface operations {
             };
             /** @description The integration failed or its upstream could not be reached. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_all_integrations_api_v1_lookup_search_get: {
+        parameters: {
+            query?: {
+                /** @description Words or an id; 2 to 200 characters */
+                q?: string | null;
+                limit?: number;
+                /** @description Comma list of integrations */
+                apps?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AggregateSearch"];
+                };
+            };
+            /** @description The query is too short or too long, or ``apps`` names an unknown app. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

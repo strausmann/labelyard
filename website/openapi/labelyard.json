@@ -23,6 +23,39 @@
         "title": "AcceptRef",
         "type": "object"
       },
+      "AggregateSearch": {
+        "description": "The answer of ``GET /api/v1/lookup/search`` (#343, ADR 0079).",
+        "properties": {
+          "exact": {
+            "description": "The items that the recognised ids name, one per recognising integration",
+            "items": {
+              "$ref": "#/components/schemas/ExactHit"
+            },
+            "title": "Exact",
+            "type": "array"
+          },
+          "groups": {
+            "description": "One group per configured, searchable integration: the one with an exact match first, then in the order of the integration list",
+            "items": {
+              "$ref": "#/components/schemas/SearchGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "query_is_exact_id": {
+            "description": "At least one integration recognises the text as one of its ids (whether or not the item exists)",
+            "title": "Query Is Exact Id",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query_is_exact_id",
+          "exact",
+          "groups"
+        ],
+        "title": "AggregateSearch",
+        "type": "object"
+      },
       "ApiKeyCreate": {
         "properties": {
           "allowed_printer_ids": {
@@ -2967,6 +3000,115 @@
           "detail"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ExactHit": {
+        "description": "The item an id names, with the integration it belongs to (a hit alone does not say).",
+        "properties": {
+          "app": {
+            "description": "The integration the item belongs to",
+            "title": "App",
+            "type": "string"
+          },
+          "colors": {
+            "description": "Spools only: the filament colours as RRGGBB codes (several: multi-colour)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line of context from the integration (for a spool: its material)",
+            "title": "Detail"
+          },
+          "facts": {
+            "description": "Facts that help to recognise the item before printing",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "id": {
+            "description": "The identifier the item lookup and the batch print take",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "default": false,
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item is (asset, location, product, ...), if the app has kinds",
+            "title": "Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the item is, if the app knows",
+            "title": "Location"
+          },
+          "name": {
+            "description": "The item's name, the same title its label carries",
+            "title": "Name",
+            "type": "string"
+          },
+          "remaining_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spools only: the filament left on the spool, in grams",
+            "title": "Remaining G"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item's page under the integration's web address; null without one",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "app"
+        ],
+        "title": "ExactHit",
         "type": "object"
       },
       "ExpectedPageModel": {
@@ -11545,6 +11687,61 @@
           "payload"
         ],
         "title": "SampleRead",
+        "type": "object"
+      },
+      "SearchGroup": {
+        "description": "One integration's answer to a search across integrations (#343).\n\nA failing integration is a group with a status, never an HTTP error: the others still\nanswer. ``total`` is what the integration reports for all pages, not the number of ``hits``.",
+        "properties": {
+          "app": {
+            "description": "The integration (the ``app`` of the lookup routes)",
+            "title": "App",
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The integration's name for people",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "hits": {
+            "description": "The first hits, in the integration's own ranking",
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "description": "``total`` is a lower bound (Kept does not count): show it as ``N+``",
+            "title": "More",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "ok; unreachable (no connection); timeout (too slow, ``hits`` may be partial); error (anything else)",
+            "enum": [
+              "ok",
+              "unreachable",
+              "timeout",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "description": "How many items match, or at least that many (``more``)",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "display_name",
+          "total",
+          "hits",
+          "status"
+        ],
+        "title": "SearchGroup",
         "type": "object"
       },
       "SessionInfo": {
@@ -20727,6 +20924,86 @@
           }
         ],
         "summary": "Read a Grocy chore",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/search": {
+      "get": {
+        "description": "Asks every configured integration with a search at once and answers one group each: its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, ``timeout`` or ``error``). A slow or failing integration is a group with a status, never an error of the request; the answer is 200 even when every group failed. ``more`` marks a ``total`` that is a lower bound (Kept). When the text is an id of an integration (a tag, ``#12``, a label link) its item comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true when the text is recognised as an id, whether or not the item exists. ``apps`` is a comma list that limits the search to those integrations. ``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request.",
+        "operationId": "search_all_integrations_api_v1_lookup_search_get",
+        "parameters": [
+          {
+            "description": "Words or an id; 2 to 200 characters",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words or an id; 2 to 200 characters",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Comma list of integrations",
+            "in": "query",
+            "name": "apps",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma list of integrations",
+              "title": "Apps"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AggregateSearch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "The query is too short or too long, or ``apps`` names an unknown app."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Search across all integrations",
         "tags": [
           "lookup"
         ]

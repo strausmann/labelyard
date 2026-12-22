@@ -58,6 +58,10 @@ class SearchHits:
     total: int
     #: Only the newest items were read (a very large collection); older ones can match too.
     truncated: bool = False
+    #: ``total`` is a lower bound, not an upstream count (Kept pages by cursor and does not count).
+    more: bool = False
+    #: A deadline cut the search: ``hits`` holds what was read until then.
+    partial: bool = False
 
 
 @runtime_checkable
@@ -73,6 +77,21 @@ class SearchablePlugin(Protocol):
 
         ``offset`` and ``limit`` select the slice; ``total`` counts every match.
         """
+
+
+@runtime_checkable
+class DeadlineSearchPlugin(Protocol):
+    """Optional, next to :class:`SearchablePlugin`: a search that reads several pages.
+
+    It answers what it has read when ``deadline`` (a time of the running event loop,
+    ``loop.time()``) comes, with ``SearchHits.partial`` set, instead of being cancelled and
+    losing the pages it already holds.
+    """
+
+    async def search_until(
+        self, query: str, *, offset: int, limit: int, deadline: float
+    ) -> SearchHits:
+        """Like :meth:`SearchablePlugin.search`, but stops at ``deadline`` with a partial answer."""
 
 
 @runtime_checkable

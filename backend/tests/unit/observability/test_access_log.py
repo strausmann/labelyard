@@ -61,6 +61,10 @@ def _app() -> FastAPI:
         # What the rate limiter keys on (request.client.host).
         return PlainTextResponse(request.client.host if request.client else "none")
 
+    @app.get("/api/v1/lookup/search")
+    async def search_all() -> PlainTextResponse:
+        return PlainTextResponse("ok")
+
     @app.get("/limited")
     async def limited() -> PlainTextResponse:
         raise HTTPException(status_code=429, detail="slow down")
@@ -227,6 +231,19 @@ async def test_secret_looking_params_are_masked(query: str) -> None:
         await client.get(f"/whoami?{query}")
     assert "abc12345secret" not in lines[0]
     assert "=***" in lines[0]
+
+
+async def test_the_text_of_the_search_across_integrations_is_not_logged() -> None:
+    """A search text can be a tag, a name or a code: it stays out of the access log (#343)."""
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get("/api/v1/lookup/search?q=canary%20text&limit=5&apps=kept")
+        await client.get("/api/v1/lookup/search?limit=5&q=canary")
+        await client.get("/whoami?q=other")
+    assert "canary" not in lines[0] and "canary" not in lines[1]
+    assert "q=***&limit=5&apps=kept" in lines[0]
+    assert "limit=5&q=***" in lines[1]
+    assert "q=other" in lines[2]  # only this route hides it
 
 
 async def test_key_shaped_value_is_masked_anywhere() -> None:

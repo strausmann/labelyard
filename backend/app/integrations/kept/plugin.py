@@ -30,6 +30,7 @@ where there is one, so a scanned label and a search hit name the item the same w
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -448,18 +449,43 @@ class KeptPlugin(StoreBoundPlugin):
         reaches and the list can offer "show more". It reads at most :data:`MAX_THINGS` things
         and says so (``truncated``) when Kept has more.
         """
+        return await self.search_until(query, offset=offset, limit=limit, deadline=None)
+
+    async def search_until(
+        self, query: str, *, offset: int, limit: int, deadline: float | None
+    ) -> SearchHits:
+        """:meth:`search` that stops at ``deadline`` (a ``loop.time()``) with what it has read.
+
+        The answer then carries ``partial`` and ``more``: pages are missing, so the total is a
+        lower bound. A page is taken whole or not at all.
+        """
         self._require_configured()
         text = query.strip()[:QUERY_MAX]
         base = self._base_url
         scope = self._memo_scope  # what the hits below were read with
-        places = await self._place_hits(text, base) if text else []
-        wanted = max(0, offset + limit - len(places))
-        things, more = await self._thing_hits(text, wanted + 1, base, scope)
+        places: list[LookupHit] = []
+        things: list[LookupHit] = []
+        more = partial = False
+        cm = asyncio.timeout_at(deadline)
+        try:
+            async with cm:
+                if text:
+                    places.extend(await self._place_hits(text, base))
+                wanted = max(0, offset + limit - len(places))
+                more = await self._thing_hits(text, wanted + 1, base, scope, things)
+        except TimeoutError:
+            if not cm.expired():
+                raise  # a timeout of the upstream call itself, not this deadline
+            partial = more = True
         hits = (*places, *things)
         # Nothing beyond the cap was looked at when Kept still had more after it.
-        truncated = more and len(things) >= MAX_THINGS
+        truncated = more and not partial and len(things) >= MAX_THINGS
         return SearchHits(
-            hits=tuple(hits[offset : offset + limit]), total=len(hits), truncated=truncated
+            hits=tuple(hits[offset : offset + limit]),
+            total=len(hits),
+            truncated=truncated,
+            more=more,
+            partial=partial,
         )
 
     async def _place_hits(self, text: str, base: str) -> list[LookupHit]:
@@ -497,11 +523,19 @@ class KeptPlugin(StoreBoundPlugin):
         return hits
 
     async def _thing_hits(
-        self, text: str, target: int, base: str, scope: tuple[str, str] | None
-    ) -> tuple[list[LookupHit], bool]:
-        """Up to ``target`` thing hits (at most :data:`MAX_THINGS`), and whether Kept has more."""
+        self,
+        text: str,
+        target: int,
+        base: str,
+        scope: tuple[str, str] | None,
+        hits: list[LookupHit],
+    ) -> bool:
+        """Append up to ``target`` thing hits (at most :data:`MAX_THINGS`) to ``hits``.
+
+        Answers whether Kept has more. ``hits`` is the caller's list so that a deadline which
+        cancels this method still leaves the pages read so far.
+        """
         target = min(target, MAX_THINGS)
-        hits: list[LookupHit] = []
         cursor: str | None = None
         for _page in range(MAX_PAGES):
             if len(hits) >= target:
@@ -526,7 +560,9 @@ class KeptPlugin(StoreBoundPlugin):
             cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else None
             if cursor is None or not rows:
                 break
-        return hits[:target], cursor is not None or len(hits) > target
+        more = cursor is not None or len(hits) > target
+        del hits[target:]
+        return more
 
 
 def _count_rows(*rows: tuple[str, str, object]) -> list[RawField]:

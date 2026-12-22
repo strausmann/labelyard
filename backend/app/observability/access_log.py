@@ -95,6 +95,9 @@ _SENSITIVE_STEMS = (
 # (``POST /api/v1/sheet-types/import``, pattern-checked identifier). Compared with the name as
 # the app decodes it, exactly: ``new-key``, ``NewKey`` or ``new_key[]`` are masked.
 _HARMLESS_NAMES = frozenset({"new_key"})
+# Query parameters that hold what a person typed, hidden on these paths (the text of a search
+# can be a tag, a name or a code): ``path -> parameter names``, compared as the app decodes them.
+_TEXT_PARAMS = {"/api/v1/lookup/search": frozenset({"q"})}
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
 _KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
 _NGINX_VERSIONS = {"2": "2.0", "3": "3.0"}  # ASGI writes "2", nginx "HTTP/2.0"
@@ -150,10 +153,12 @@ def _is_sensitive_name(raw_name: str) -> bool:
     return any(stem in flat for stem in _SENSITIVE_STEMS)
 
 
-def _mask_param(part: str) -> str:
+def _mask_param(part: str, hide: frozenset[str] = frozenset()) -> str:
     name, sep, value = part.partition("=")
     if not sep:
         return hide_key_shapes(part)
+    if unquote(name) in hide:
+        return f"{name}={MASK}"
     if name == TOKEN_PARAM:
         prefix = visible_key(unquote(value))
         return f"{name}={prefix}{MASK}" if prefix else f"{name}={MASK}"
@@ -162,10 +167,13 @@ def _mask_param(part: str) -> str:
     return hide_key_shapes(part)
 
 
-def mask_query(query: str) -> str:
-    """Mask the secret parameters of a query string (``&`` and ``;`` separated)."""
+def mask_query(query: str, hide: frozenset[str] = frozenset()) -> str:
+    """Mask the secret parameters of a query string (``&`` and ``;`` separated).
+
+    ``hide`` names parameters that are masked whatever their value.
+    """
     parts = _QUERY_SPLIT.split(query)
-    return "".join(p if p in ("&", ";") else _mask_param(p) for p in parts)
+    return "".join(p if p in ("&", ";") else _mask_param(p, hide) for p in parts)
 
 
 def _mask_url(url: str) -> str:
@@ -251,7 +259,7 @@ class AccessLogMiddleware:
         target = hide_key_shapes(raw_path.decode("latin-1"))
         query = scope.get("query_string", b"").decode("latin-1")
         if query:
-            target += "?" + mask_query(query)
+            target += "?" + mask_query(query, _TEXT_PARAMS.get(scope.get("path", ""), frozenset()))
         version = str(scope.get("http_version", "1.1"))
         version = _NGINX_VERSIONS.get(version, version)
         request = f"{scope.get('method', '-')} {target} HTTP/{version}"

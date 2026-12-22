@@ -5,6 +5,7 @@
 
 Routes
 ------
+GET /api/v1/lookup/search — search across all integrations (AggregateSearch)
 GET /api/v1/lookup/{app} — list or search the integration's items, newest first (LookupPage)
 GET /api/v1/lookup/{app}/{id} — resolve an integration entity and return LookupResult
 GET /api/v1/lookup/grocy/batteries/{id} — a few facts about one Grocy battery
@@ -57,6 +58,8 @@ from app.schemas.label_data import LabelData
 from app.schemas.lookup import (
     LOOKUP_PAGE_SIZE_MAX,
     LOOKUP_QUERY_MAX,
+    AggregateSearch,
+    LookupHit,
     LookupPage,
     LookupResult,
 )
@@ -68,6 +71,7 @@ from app.services.lookup_service import (
     SearchUnsupportedError,
     UnknownAppError,
 )
+from app.services.search_service import search_all
 
 router = APIRouter(prefix="/api/v1/lookup", tags=["lookup"])
 
@@ -161,6 +165,68 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
 
 #: Deepest page the listing serves; with the largest page size that is a million items.
 LOOKUP_PAGE_MAX = 10_000
+
+#: Shortest text the search across integrations takes (the per-integration listing takes none).
+AGGREGATE_QUERY_MIN = 2
+#: Most hits per integration in the search across integrations.
+AGGREGATE_LIMIT_MAX = 20
+
+
+def _query_refused(code: str, message: str) -> HTTPException:
+    """A 422 with a fixed text: the framework's own 422 would repeat the query."""
+    return HTTPException(422, detail={"error_code": code, "error_message": message})
+
+
+# Declared before ``/{app}``: the path ``/search`` must not be read as an app.
+@router.get(
+    "/search",
+    response_model=AggregateSearch,
+    responses={
+        422: {
+            "description": "The query is too short or too long, or ``apps`` names an unknown app."
+        }
+    },
+    summary="Search across all integrations",
+    description=(
+        "Asks every configured integration with a search at once and answers one group each: "
+        "its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, "
+        "``timeout`` or ``error``). A slow or failing integration is a group with a status, "
+        "never an error of the request; the answer is 200 even when every group failed. "
+        "``more`` marks a ``total`` that is a lower bound (Kept). "
+        "When the text is an id of an integration (a tag, ``#12``, a label link) its item "
+        "comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true "
+        "when the text is recognised as an id, whether or not the item exists. "
+        "``apps`` is a comma list that limits the search to those integrations. "
+        "``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request."
+    ),
+)
+async def search_all_integrations(
+    request: Request,
+    _auth: ReadAuthDep,
+    q: Annotated[str | None, Query(description="Words or an id; 2 to 200 characters")] = None,
+    limit: Annotated[int, Query(ge=1, le=AGGREGATE_LIMIT_MAX)] = 5,
+    apps: Annotated[str | None, Query(description="Comma list of integrations")] = None,
+) -> AggregateSearch:
+    text = (q or "").strip()
+    if len(text) < AGGREGATE_QUERY_MIN:
+        raise _query_refused("query_too_short", "The search text needs at least 2 characters.")
+    if len(text) > LOOKUP_QUERY_MAX:
+        raise _query_refused("query_too_long", "The search text is too long.")
+    wanted = frozenset(a.strip() for a in apps.split(",") if a.strip()) if apps else None
+    found = await answered(search_all(text, limit, wanted))
+
+    def moved[H: LookupHit](hit: H, app: str) -> H:
+        return hit.model_copy(update={"url": _public_link(app, hit.url, request)})
+
+    return found.model_copy(
+        update={
+            "exact": [moved(h, h.app) for h in found.exact],
+            "groups": [
+                g.model_copy(update={"hits": [moved(h, g.app) for h in g.hits]})
+                for g in found.groups
+            ],
+        }
+    )
 
 
 @router.get(
