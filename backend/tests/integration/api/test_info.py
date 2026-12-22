@@ -8,8 +8,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from pathlib import Path
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import app.models  # noqa: F401
@@ -27,6 +27,14 @@ FAKE_SECRET_KEY = base64.urlsafe_b64encode(b"k" * 32).decode()  # valid 32-byte 
 FAKE_WEBHOOK = "fake-webhook-key-for-tests-0123456789abcdef"
 FAKE_PAPERLESS = "fake-paperless-token-for-tests-xyz"
 
+#: The capabilities the web UI's unit tests build their ``/info`` fixture from.
+CAPABILITIES_SNAPSHOT = (
+    Path(__file__).resolve().parents[4]
+    / "frontend"
+    / "src"
+    / "test-fixtures"
+    / "info-capabilities.json"
+)
 FEATURE_KEYS = {"jobs", "lookup", "scan", "parts", "sheets", "calibration", "asn"}
 
 
@@ -209,13 +217,15 @@ async def test_info_integrations_follow_is_configured(
 
 
 async def test_info_flags_reflect_what_the_api_serves(api_client_with_seed) -> None:
-    """``details`` is true exactly for the apps ``GET /lookup/{app}/{id}/details`` serves (P4 8b:
-    Snipe-IT and Kept; Grocy and Spoolman join with Task 9); ``label_defaults`` is true exactly
-    for the apps with hub-side defaults."""
+    """``details`` and ``label_defaults`` are true exactly for the apps the committed capability
+    snapshot names (the one source the web UI's fixture is built from)."""
     body = (await api_client_with_seed.get("/api/v1/info")).json()
     by_name = {i["name"]: i for i in body["integrations"]}
-    assert {n for n, i in by_name.items() if i["details"]} == {"snipeit", "kept"}
-    assert {n for n, i in by_name.items() if i["label_defaults"]} == {"kept"}
+    snapshot = json.loads(CAPABILITIES_SNAPSHOT.read_text(encoding="utf-8"))
+    for flag in ("details", "label_defaults"):
+        assert {n for n, i in by_name.items() if i[flag]} == {
+            c["name"] for c in snapshot if c[flag]
+        }, flag
 
 
 async def test_info_integrations_leak_no_url_or_key(
@@ -385,12 +395,6 @@ async def test_features_are_computed_per_request(api_client_with_seed) -> None:
     assert one is not two
     assert two["jobs"] is True
     assert info_module._STATIC_FEATURES["jobs"] is True
-
-
-#: The capabilities the web UI's unit tests build their ``/info`` fixture from.
-CAPABILITIES_SNAPSHOT = (
-    Path(__file__).resolve().parents[4] / "frontend" / "src" / "test-fixtures" / "info-capabilities.json"
-)
 
 
 async def test_info_capabilities_equal_the_frontend_snapshot(api_client_with_seed) -> None:

@@ -76,6 +76,12 @@ class AreasFor(unittest.TestCase):
         ):
             self.assertIn("web", areas_for([p]), p)
 
+    def test_the_capabilities_snapshot_also_runs_backend(self):
+        # backend/tests/integration/api/test_info.py compares the live /info to this frontend file.
+        snapshot = "frontend/src/test-fixtures/info-capabilities.json"
+        self.assertEqual(areas_for([snapshot]), {"backend", "web", "docker"})
+        self.assertEqual(areas_for(["frontend/src/App.tsx"]), {"web", "docker"})
+
     def test_other_website_and_template_files_still_touch_nothing(self):
         for p in (
             "website/src/content/docs/using/other.mdx",
