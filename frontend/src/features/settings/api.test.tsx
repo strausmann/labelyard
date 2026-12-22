@@ -73,6 +73,57 @@ describe("saving a public web address (#247)", () => {
   });
 });
 
+describe("saving the person switch (ADR 0080, #244)", () => {
+  /** What can hold a person's name or the day they got an item: the item and its details, the lists and the searches. */
+  function withNames() {
+    const s = setup();
+    for (const app of ["snipeit", "grocy"]) {
+      s.client.setQueryData(["lookup", app, "42", "details"], { fields: [{ key: "assigned_to", value: "Sam Example" }] });
+      s.client.setQueryData(["lookup-search", app, "sam", 1], { items: [{ name: "Sam Example's laptop" }] });
+    }
+    s.client.setQueryData(["lookup-search-all", "sam"], { groups: [], exact: [] });
+    return s;
+  }
+  const cached = (client: ReturnType<typeof setup>["client"], key: unknown[]) => client.getQueryData(key);
+
+  it("drops every cached answer of that integration that can hold a name, not only marks it stale", async () => {
+    const { client, hook } = withNames();
+    await act(async () => hook.result.current.mutate({ "integrations.snipeit.show_person_names": false }));
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    expect(cached(client, ["lookup", "snipeit", "42", "details"])).toBeUndefined();
+    expect(cached(client, ["lookup", "snipeit", "42"])).toBeUndefined();
+    expect(cached(client, ["lookup-list", "snipeit", ""])).toBeUndefined();
+    expect(cached(client, ["lookup-search", "snipeit", "sam", 1])).toBeUndefined();
+    // a search across the apps may hold this app's hits: gone as well
+    expect(cached(client, ["lookup-search-all", "sam"])).toBeUndefined();
+  });
+
+  it("leaves another integration's answers alone", async () => {
+    const { client, hook } = withNames();
+    await act(async () => hook.result.current.mutate({ "integrations.snipeit.show_person_names": true }));
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    expect(cached(client, ["lookup", "grocy", "42", "details"])).toBeDefined();
+    expect(cached(client, ["lookup-list", "grocy", ""])).toBeDefined();
+    expect(cached(client, ["lookup-search", "grocy", "sam", 1])).toBeDefined();
+  });
+
+  it("covers Grocy's own object pages when Grocy's switch is saved", async () => {
+    const { client, hook } = withNames();
+    await act(async () => hook.result.current.mutate({ "integrations.grocy.show_person_names": false }));
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    expect(cached(client, ["grocy-object", "battery", "4"])).toBeUndefined();
+    expect(cached(client, ["lookup", "grocy", "42", "details"])).toBeUndefined();
+  });
+
+  it("is not triggered by another setting", async () => {
+    const { client, hook } = withNames();
+    await act(async () => hook.result.current.mutate({ "integrations.snipeit.timeout": 9 }));
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    expect(cached(client, ["lookup", "snipeit", "42", "details"])).toBeDefined();
+    expect(cached(client, ["lookup-search-all", "sam"])).toBeDefined();
+  });
+});
+
 describe("an open item after saving its web address (#247)", () => {
   it("asks the lookup again, so the link follows the new address", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

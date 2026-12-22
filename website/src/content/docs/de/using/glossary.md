@@ -28,3 +28,4 @@ Das sind die Wörter, die Labelyard in der Oberfläche, in der Dokumentation und
 | <a id="queue"></a>**Warteschlange** | queue | Die Reihe der Aufträge eines Druckers. Nichts druckt an ihr vorbei. | `Queue` |
 | <a id="label"></a>**Etikett** | label | Das, was gedruckt und aufgeklebt wird. | `Label` |
 | <a id="api-key"></a>**API-Schlüssel** | API key | Das Geheimnis, mit dem ein Programm die API aufruft. | `API-Key` |
+| <a id="assigned"></a>**ausgegeben an** | assigned to | Die Person, an die ein Asset ausgegeben ist, wie die Seite eines Eintrags aus Snipe-IT es zeigt. | `Zugewiesen an` |

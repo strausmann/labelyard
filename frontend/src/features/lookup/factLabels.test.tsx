@@ -41,7 +41,7 @@ describe("useFactLabel (1.9.0 P4)", () => {
     const label = await labels("de");
     expect([label("tag", "x"), label("assigned_to", "x"), label("purchase_cost", "x"), label("checked_out", "x")]).toEqual([
       "Inventarnummer",
-      "Zugewiesen an",
+      "Ausgegeben an",
       "Kaufpreis",
       "Ausgegeben am",
     ]);

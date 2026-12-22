@@ -311,6 +311,24 @@ async def test_checkout_date_absent_when_switch_off() -> None:
 
 
 @respx.mock
+async def test_turning_the_switch_off_between_two_reads_hides_name_and_day() -> None:
+    """The hub keeps no copy of an answer: the read after the switch change is already masked."""
+    mount(FakeSnipe(full_asset()))
+    p = plugin(show_person=True)
+    first = await p.details("AT-0042")
+    assert by_key(first)["assigned_to"][0] == PERSON
+    assert by_key(first)["checked_out"][0] == CHECKOUT_CANARY
+    assert p._store is not None
+    p._store._values[SWITCH] = False
+    second = await p.details("AT-0042")
+    text = second.model_dump_json()
+    assert PERSON not in text
+    assert "2031" not in text and "19.07.2031" not in text
+    assert "checked_out" not in by_key(second)
+    assert second.restricted == ["assigned_to"]
+
+
+@respx.mock
 @pytest.mark.parametrize("last_checkout", [None, "", "soon", {"datetime": "never"}, {}])
 async def test_checkout_date_needs_a_readable_date(last_checkout: object) -> None:
     mount(FakeSnipe(full_asset(last_checkout=last_checkout)))

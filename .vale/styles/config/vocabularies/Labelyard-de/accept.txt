@@ -19,3 +19,4 @@
 ^Warteschlange$
 ^Etikett$
 ^API-Schlüssel$
+^ausgegeben an$

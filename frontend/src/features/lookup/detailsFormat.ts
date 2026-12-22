@@ -90,14 +90,16 @@ export function groupRows(rows: readonly FactRow[]): DisplayRow[] {
     location: { kind: "location", first: "location", second: "default_location" },
     purchase_date: { kind: "purchase", first: "purchase_date", second: "purchase_cost" },
   };
+  // First pass: the second fact of every pair whose first fact is present belongs to that pair, wherever it sits in
+  // the list. The row of a pair is drawn at the place of its first fact.
   const taken = new Set<string>();
+  for (const join of Object.values(joins)) if (byKey.has(join.first) && byKey.has(join.second)) taken.add(join.second);
   const out: DisplayRow[] = [];
   for (const row of rows) {
     if (taken.has(row.fact.key)) continue;
     const join = joins[row.fact.key];
     const second = join ? byKey.get(join.second) : undefined;
     if (join && second) {
-      taken.add(join.second);
       // beside a masked person the day is dropped, not shown on its own
       out.push({ key: row.fact.key, kind: join.kind, masked: row.masked, main: row.fact, extra: row.masked ? null : second.fact });
       if (row.masked) out[out.length - 1]!.kind = "single";

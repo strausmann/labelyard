@@ -114,4 +114,16 @@ describe("groupRows (1.9.0 P4)", () => {
     expect(rows[1]?.masked).toBe(true);
     expect(JSON.stringify(rows)).not.toContain("2031-07-19");
   });
+
+  it("joins a pair whatever order the facts arrive in, and shows each fact once", () => {
+    const reversed = groupRows([row("default_location", "Store"), row("purchase_cost", "1249.00"), row("checked_out", "2026-11-03"), row("location", "Office"), row("purchase_date", "2025-03-14"), row("assigned_to", "Sam Example", { person: true })]);
+    // the joined row sits where its first fact is; the second fact is not drawn again
+    expect(kinds(reversed)).toEqual(["location:location+default_location", "purchase:purchase_date+purchase_cost", "assigned:assigned_to+checked_out"]);
+  });
+
+  it("drops the checkout day when it comes before a masked person", () => {
+    const rows = groupRows([row("checked_out", "2031-07-19"), row("assigned_to", null, { person: true }, true)]);
+    expect(kinds(rows)).toEqual(["single:assigned_to"]);
+    expect(JSON.stringify(rows)).not.toContain("2031-07-19");
+  });
 });

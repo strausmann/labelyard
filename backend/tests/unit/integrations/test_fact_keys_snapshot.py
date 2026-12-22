@@ -12,6 +12,9 @@ The keys are read from the plugins' source: the first argument of ``RawField(...
 ``Fact(...)`` and the first element of each tuple handed to Kept's ``_count_rows``. The snapshot
 lives in ``frontend/``, so this module reads outside ``backend/`` and carries the ``repo_guard``
 marker (#510).
+
+Limit: the scan finds only literal keys. A key built from a variable or a constant escapes it, so a
+fact key is always written as a string literal.
 """
 
 from __future__ import annotations

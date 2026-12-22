@@ -28,3 +28,4 @@ These are the words Labelyard uses, in the interface, in the documentation and i
 | <a id="queue"></a>**queue** | Warteschlange | The line of print jobs of one printer. Nothing prints past it. | - |
 | <a id="label"></a>**label** | Etikett | The thing that gets printed and stuck on. | - |
 | <a id="api-key"></a>**API key** | API-Schlüssel | The secret that lets a program call the API. | `API-Key` |
+| <a id="assigned"></a>**assigned to** | ausgegeben an | The person an asset is checked out to, as the item page of Snipe-IT shows it. | - |

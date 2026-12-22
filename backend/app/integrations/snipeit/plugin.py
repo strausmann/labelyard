@@ -792,7 +792,9 @@ class SnipeITPlugin(StoreBoundPlugin):
         # The day the assignee got the asset (`last_checkout`, a `{datetime, formatted}` object in
         # Snipe-IT's asset answer) belongs to the person: read only with the switch on and an
         # assignee (Snipe-IT keeps the value after a check-in), a plain fact so that it is absent,
-        # not masked, when the switch is off.
+        # not masked, when the switch is off.  The day is Snipe-IT's own formatted value, in the
+        # time zone of the Snipe-IT server (its first ten characters), shown unshifted: the day
+        # Snipe-IT's own page shows, not necessarily the viewer's local day near midnight.
         checked_out = _date(data.get("last_checkout")) if show_person and assignee else None
         return [
             RawField("tag", "Asset tag", _text(data.get("asset_tag"), 64), "text"),

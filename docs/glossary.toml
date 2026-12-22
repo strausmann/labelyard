@@ -172,3 +172,11 @@ definition_en = "The secret that lets a program call the API."
 definition_de = "Das Geheimnis, mit dem ein Programm die API aufruft."
 reject_en = ["API-Key"]
 reject_de = ["API-Key"]
+
+[[term]]
+id = "assigned"
+en = "assigned to"
+de = "ausgegeben an"
+definition_en = "The person an asset is checked out to, as the item page of Snipe-IT shows it."
+definition_de = "Die Person, an die ein Asset ausgegeben ist, wie die Seite eines Eintrags aus Snipe-IT es zeigt."
+reject_de = ["Zugewiesen an"]
