@@ -5,7 +5,7 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO_KEY, SESSION_KEY } from "../../app/session";
@@ -13,6 +13,7 @@ import { initI18n } from "../../i18n";
 import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { reloadRecent } from "../lookup/recent";
 import { mockApi, seedCart } from "../test-api";
+import { useState } from "react";
 import { AllResults } from "./AllResults";
 
 widenAppWaits();
@@ -68,7 +69,13 @@ async function renderAll(o: Options = {}) {
   await initI18n("en");
   const api = mockApi({ ...o.routes });
   const onNavigate = vi.fn();
-  const root = createRootRoute({ component: () => <AllResults query={o.query ?? "teal"} onNavigate={onNavigate} /> });
+  let setQuery: (query: string) => void = () => undefined;
+  const Host = () => {
+    const [query, set] = useState(o.query ?? "teal");
+    setQuery = set;
+    return <AllResults query={query} onNavigate={onNavigate} />;
+  };
+  const root = createRootRoute({ component: Host });
   const item = createRoute({ getParentRoute: () => root, path: "/lookup/$app/$id", component: () => <p>item view</p> });
   const list = createRoute({ getParentRoute: () => root, path: "/integrations/$app", component: () => <p>integration page</p> });
   const router = createRouter({ routeTree: root.addChildren([item, list]), history: createMemoryHistory({ initialEntries: ["/"] }) });
@@ -85,7 +92,7 @@ async function renderAll(o: Options = {}) {
   await act(async () => {
     await router.load();
   });
-  return { ...api, router, onNavigate };
+  return { ...api, router, onNavigate, setQuery: (query: string) => act(async () => setQuery(query)) };
 }
 
 const SEARCH = "GET /api/v1/lookup/search";
@@ -266,19 +273,147 @@ describe("AllResults", () => {
 });
 
 describe("search across integrations in the top bar", () => {
+  const SPOOL_PAGE = { app: "spoolman", items: [hit("41", "PETG Teal 1.75 mm", { kind: "spool" })], page: 1, page_size: 25, total: 12, truncated: false };
+  const topField = () => screen.getByRole("combobox", { name: "Search" });
+  const dialog = () => screen.findByRole("dialog", { name: "Search" });
+  const dialogField = async () => within(await dialog()).getByRole("combobox", { name: "Search" });
+
+  it("Enter on the suggestion in the top-bar field opens the dialog with the text carried over", async () => {
+    mockApi({ [SEARCH]: answer([SPOOLMAN]), "GET /api/v1/printers": [] });
+    await renderApp({ path: "/" });
+    await userEvent.type(topField(), "tea");
+    // The top bar offers it as its first suggestion; Enter takes it.
+    expect(await screen.findByRole("option", { name: "Search all integrations for tea" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    const field = await dialogField();
+    expect(field).toHaveValue("tea");
+    expect(field).toHaveFocus();
+    // The dialog has its own Close button; the text goes on in the dialog's field.
+    await userEvent.type(field, "l");
+    expect(field).toHaveValue("teal");
+    expect(await within(await dialog()).findByRole("region", { name: "Spoolman" })).toBeVisible();
+    await userEvent.click(within(await dialog()).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("the dialog shows the keys it answers to", async () => {
+    mockApi({ [SEARCH]: answer([SPOOLMAN]), "GET /api/v1/printers": [] });
+    await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    const box = await dialog();
+    expect(within(box).getByText(/move/)).toBeVisible();
+    expect(within(box).getByText(/open/)).toBeVisible();
+  });
+
   it("Show all N opens the integration page with the query in the field", async () => {
-    mockApi({
-      [SEARCH]: answer([SPOOLMAN]),
-      "GET /api/v1/lookup/spoolman": { app: "spoolman", items: [hit("41", "PETG Teal 1.75 mm", { kind: "spool" })], page: 1, page_size: 25, total: 12, truncated: false },
-      "GET /api/v1/printers": [],
-    });
+    mockApi({ [SEARCH]: answer([SPOOLMAN]), "GET /api/v1/lookup/spoolman": SPOOL_PAGE, "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/" });
-    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "teal");
-    await userEvent.click(await screen.findByRole("link", { name: "Show all 12" }));
+    await userEvent.type(topField(), "teal{Enter}");
+    await userEvent.click(await within(await dialog()).findByRole("link", { name: "Show all 12" }));
     expect(router.state.location.pathname).toBe("/integrations/spoolman");
     expect(router.state.location.search).toEqual({ q: "teal" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("searchbox", { name: "Search or enter an ID" })).toHaveValue("teal");
     // The page runs the search of the integration for that text, as if it had been typed there.
     expect(await screen.findByRole("list", { name: "Spoolman results" })).toBeVisible();
+  });
+
+  it("the arrow keys move over the hits and Enter opens the focused one", async () => {
+    mockApi({ [SEARCH]: answer([SNIPE, GROCY]), "GET /api/v1/printers": [] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    const box = await dialog();
+    const field = within(box).getByRole("combobox", { name: "Search" });
+    await within(box).findByRole("region", { name: "Grocy" });
+    const links = () => within(box).getAllByRole("link", { name: /Teal|Tea / });
+    // The first hit is the active one, and the field says which (aria-activedescendant).
+    expect(links()[0]).toHaveAttribute("aria-current", "true");
+    expect(field).toHaveAttribute("aria-activedescendant", links()[0]!.id);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(links()[1]).toHaveAttribute("aria-current", "true");
+    expect(field).toHaveAttribute("aria-activedescendant", links()[1]!.id);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(links()[0]).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(links()[2]).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/lookup/grocy/14");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Enter on a plain name opens the first result of the search across integrations", async () => {
+    mockApi({ [SEARCH]: answer([SNIPE, GROCY]), "GET /api/v1/printers": [] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    await within(await dialog()).findByRole("region", { name: "Snipe-IT" });
+    await userEvent.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188");
+  });
+
+  it("Enter before the answer is here opens the first hit of that very text when it arrives", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const gate = new Promise((resolve) => (release = resolve));
+    mockApi({ [SEARCH]: () => gate.then(() => answer([SNIPE, GROCY])), "GET /api/v1/printers": [] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    await dialog();
+    await userEvent.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/");
+    release(null);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188"));
+  });
+
+  it("Show all and Search again wait while the list on screen belongs to older text", async () => {
+    let hold = false;
+    let release: (value: unknown) => void = () => undefined;
+    const gate = new Promise((resolve) => (release = resolve));
+    mockApi({
+      [SEARCH]: (_i: RequestInit, url: URL) => (hold && url.searchParams.get("q") === "tealx" ? gate.then(() => answer([SNIPE])) : answer([SPOOLMAN, FAILED_GROCY])),
+      "GET /api/v1/printers": [],
+    });
+    await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    const box = await dialog();
+    await within(box).findByRole("link", { name: "Show all 12" });
+    hold = true;
+    await userEvent.type(within(box).getByRole("combobox", { name: "Search" }), "x");
+    // At once, before the new text is even asked: the counts are the old text's.
+    expect(within(box).queryByRole("link", { name: "Show all 12" })).toBeNull();
+    expect(within(box).getByText("Show all 12")).toHaveAttribute("aria-disabled", "true");
+    expect(within(box).getByRole("button", { name: "Search Grocy again" })).toBeDisabled();
+    release(null);
+    await within(box).findByRole("region", { name: "Snipe-IT" });
+  });
+});
+
+describe("AllResults: retry and partial hits", () => {
+  it("a retry that answers with a failed status again says so", async () => {
+    await renderAll({ routes: { [SEARCH]: (_i: RequestInit, url: URL) => (url.searchParams.get("apps") === "grocy" ? answer([FAILED_GROCY]) : answer([SNIPE, FAILED_GROCY])) } });
+    await userEvent.click(await screen.findByRole("button", { name: "Search Grocy again" }));
+    expect(await screen.findByText("Still no answer from Grocy. Try again in a moment.")).toBeVisible();
+  });
+
+  it("the retry state does not outlive the text it was for", async () => {
+    const { setQuery } = await renderAll({
+      routes: { [SEARCH]: (_i: RequestInit, url: URL) => (url.searchParams.get("apps") === "grocy" ? new Response("{}", { status: 500 }) : answer([SNIPE, FAILED_GROCY])) },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Search Grocy again" }));
+    expect(await screen.findByText("It did not work this time. Try again in a moment.")).toBeVisible();
+    await setQuery("tealx");
+    await waitFor(() => expect(screen.queryByText("It did not work this time. Try again in a moment.")).toBeNull());
+  });
+
+  it("the hits a timed-out group had found are counted, with a plus, in the summary", async () => {
+    const slow = group("grocy", "Grocy", [hit("12", "Tea towel, teal", { kind: "product" }), hit("14", "Teal tea blend", { kind: "product" })], { status: "timeout", total: 2 });
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, slow]) } });
+    await screen.findByRole("region", { name: "Grocy" });
+    expect(summary()).toHaveTextContent("3+ results in 1 of 2 integrations");
+  });
+
+  it("a group of an integration without item pages is left out", async () => {
+    const paperless = group("paperless", "Paperless", [hit("7", "Invoice, teal")]);
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, paperless]) } });
+    await screen.findByRole("region", { name: "Snipe-IT" });
+    expect(screen.queryByText("Invoice, teal")).toBeNull();
   });
 });

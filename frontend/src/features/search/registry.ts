@@ -12,11 +12,16 @@ export interface SearchResult {
   /** A part of `title` to set in the code font (a pasted ID, a label code). */
   code?: string;
   detail?: string;
+  /** An in-app path; empty for a result with an `action`. */
   href: string;
+  /** What choosing it does besides navigating: `search-all` opens the search across integrations with `code` as its text. */
+  action?: "search-all";
 }
 
 export interface SearchContext {
   queryClient: QueryClient;
+  /** The search runs inside the search dialog, which shows the search across integrations itself. */
+  inDialog?: boolean;
 }
 
 export interface SearchSource {

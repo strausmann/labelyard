@@ -2762,6 +2762,10 @@ msgstr "Clients"
 msgid "Clocks"
 msgstr "Clocks"
 
+#: src/features/search/SearchDialog.tsx
+msgid "close"
+msgstr "close"
+
 #: src/features/archive/ImportDialog.tsx
 #: src/features/inbox/refresh/DiffView.tsx
 #: src/features/notifications/NotificationCentre.tsx
@@ -5620,6 +5624,10 @@ msgstr "More: {label}"
 msgid "Most labels in the inbox"
 msgstr "Most labels in the inbox"
 
+#: src/features/search/SearchDialog.tsx
+msgid "move"
+msgstr "move"
+
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Move down"
 msgstr "Move down"
@@ -6076,9 +6084,12 @@ msgid "No recorded calls yet. Send a label from the app, or use sample values."
 msgstr "No recorded calls yet. Send a label from the app, or use sample values."
 
 #: src/features/integrations/IntegrationSearch.tsx
-#: src/features/search/AllResults.tsx
 msgid "No results for “{text}”"
 msgstr "No results for “{text}”"
+
+#: src/features/search/AllResults.tsx
+msgid "No results for “{typed}”"
+msgstr "No results for “{typed}”"
 
 #: src/features/search/AllResults.tsx
 msgid "No results in {got} of {known} integrations"
@@ -6847,6 +6858,10 @@ msgstr "Only the start of the payload was stored."
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Only these printers"
 msgstr "Only these printers"
+
+#: src/features/search/SearchDialog.tsx
+msgid "open"
+msgstr "open"
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
@@ -8789,10 +8804,18 @@ msgstr "Search"
 msgid "Search {name} again"
 msgstr "Search {name} again"
 
+#: src/features/search/allSearchSource.ts
+msgid "Search across integrations"
+msgstr "Search across integrations"
+
 #: src/features/integrations/IntegrationSearch.tsx
 #: src/features/search/AllResults.tsx
 msgid "Search again"
 msgstr "Search again"
+
+#: src/features/search/allSearchSource.ts
+msgid "Search all integrations for {text}"
+msgstr "Search all integrations for {text}"
 
 #: src/features/sheets/SheetsPage.tsx
 msgid "Search by code"
@@ -9574,6 +9597,10 @@ msgstr "Steps"
 #: src/features/archive/IdPositionControls.tsx
 msgid "Steps of 0.5 mm. Distance from the end of the label grid to where the code starts."
 msgstr "Steps of 0.5 mm. Distance from the end of the label grid to where the code starts."
+
+#: src/features/search/AllResults.tsx
+msgid "Still no answer from {name}. Try again in a moment."
+msgstr "Still no answer from {name}. Try again in a moment."
 
 #: src/features/calibration/guide/StillOff.tsx
 msgid "Still off after the check print?"

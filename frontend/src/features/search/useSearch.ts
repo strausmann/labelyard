@@ -12,8 +12,6 @@ export interface Search {
   active: number;
   /** Is the list showing? (results exist and Escape has not closed them) */
   open: boolean;
-  /** Has the person closed what is listed (Escape, or leaving the search)? It comes back with the next key or the focus. */
-  closed: boolean;
   /** Everything the field needs except `ref` and `className`. */
   inputProps: InputHTMLAttributes<HTMLInputElement>;
   /** Everything an option needs except `className` and its content. */
@@ -27,6 +25,22 @@ export interface Search {
   reopen: () => void;
   /** Empties the field and the list; a search still on its way is dropped. */
   clear: () => void;
+  /** Sets the text as if it had been typed (the search dialog opens with the text of the top-bar field). */
+  setText: (text: string) => void;
+  /** Moves the active entry (a hover over a hit listed outside the suggestions). */
+  setActive: (index: number) => void;
+}
+
+/**
+ * Entries listed after the suggestions that the arrow keys and Enter walk over too: the hits of the search across
+ * integrations. `fresh` says they belong to the text that is typed (an older text's hits are not opened by Enter).
+ */
+export interface ExtraEntries {
+  count: number;
+  fresh: boolean;
+  /** The DOM id of entry `index`, for `aria-activedescendant`. */
+  idOf: (index: number) => string;
+  open: (index: number) => void;
 }
 
 /**
@@ -38,7 +52,10 @@ export interface Search {
  *
  * With `escapeClears` (the inline field, which has no dialog to close) an Escape with no list open empties the field.
  */
-export function useSearch(onGo: (result: SearchResult) => void, { escapeClears = false } = {}): Search {
+export function useSearch(
+  onGo: (result: SearchResult) => void,
+  { escapeClears = false, inDialog = false, extra, onUnusedEnter }: { escapeClears?: boolean; inDialog?: boolean; extra?: ExtraEntries; onUnusedEnter?: () => void } = {},
+): Search {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const id = useId();
@@ -49,7 +66,10 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
   const [dismissed, setDismissed] = useState(false);
   const latest = useRef(0);
 
+  const domIdOf = (index: number) => (index < results.length || !extra ? `${id}-opt-${index}` : extra.idOf(index - results.length));
   const open = results.length > 0 && !dismissed;
+  const extras = extra?.count ?? 0;
+  const entries = results.length + extras;
 
   const update = (next: string) => {
     setValue(next);
@@ -60,7 +80,7 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
       setResults([]);
       return;
     }
-    void runSearch(next, { queryClient }).then((found) => {
+    void runSearch(next, { queryClient, inDialog }).then((found) => {
       if (ticket === latest.current) setResults(found);
     });
   };
@@ -88,20 +108,38 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
       }
       return;
     }
-    if (results.length === 0) return;
+    if (entries === 0) {
+      if (event.key === "Enter") onUnusedEnter?.();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (dismissed) setDismissed(false);
       const step = event.key === "ArrowDown" ? 1 : -1;
-      const next = (active + step + results.length) % results.length;
+      const next = (Math.min(active, entries - 1) + step + entries) % entries;
       setActive(next);
       // `aria-activedescendant` scrolls nothing by itself, and a short screen cuts the list.
-      document.getElementById(`${id}-opt-${next}`)?.scrollIntoView?.({ block: "nearest" });
-    } else if (event.key === "Enter" && open) {
-      event.preventDefault();
+      document.getElementById(domIdOf(next))?.scrollIntoView?.({ block: "nearest" });
+    } else if (event.key === "Enter") {
       const chosen = results[active];
-      if (chosen) go(chosen);
+      if (chosen && open) {
+        event.preventDefault();
+        go(chosen);
+      } else if (extra && active >= results.length && extra.fresh && active - results.length < extras) {
+        // Only the hits of the text that is typed: an older text's are on screen while the new answer is on its way.
+        event.preventDefault();
+        extra.open(active - results.length);
+      } else {
+        // Hits that are not of this text yet: the host waits for them.
+        onUnusedEnter?.();
+      }
     }
+  };
+
+  // The entry the keys are on, if it is on screen: a suggestion while the list is open, or a hit of the search across integrations.
+  const activeDescendant = () => {
+    if (active < results.length) return open && results[active] ? `${id}-opt-${active}` : undefined;
+    return extra && active - results.length < extras ? extra.idOf(active - results.length) : undefined;
   };
 
   return {
@@ -109,12 +147,13 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
     results,
     active,
     open,
-    closed: dismissed,
     listId,
     onKeyDown,
     dismiss: () => setDismissed(true),
     reopen: () => setDismissed(false),
     clear,
+    setText: update,
+    setActive,
     inputProps: {
       type: "search",
       role: "combobox",
@@ -122,7 +161,7 @@ export function useSearch(onGo: (result: SearchResult) => void, { escapeClears =
       "aria-expanded": open,
       "aria-controls": open ? listId : undefined,
       "aria-autocomplete": "list",
-      "aria-activedescendant": open && results[active] ? `${id}-opt-${active}` : undefined,
+      "aria-activedescendant": activeDescendant(),
       placeholder: t`Search`,
       value,
       autoComplete: "off",

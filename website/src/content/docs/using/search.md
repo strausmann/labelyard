@@ -33,13 +33,14 @@ The text you search for is never written to the hub's logs.
 
 ## In the top bar and on the phone
 
-From a desktop width the field in the top bar shows the answer in a box under it. On a phone the magnifier opens a sheet that fills the screen height; the field, the first hits and the **Close** button stay in view when the keyboard is open, and the rest scrolls inside the sheet.
+The search across integrations lives in a dialog with its own field and a **Close** button. On a desktop, type in the field in the top bar: its first suggestion is **Search all integrations for …**, and **Enter** (or a click) opens the dialog with your text. Printers, jobs and a direct lookup of an ID are listed in the top bar as before. On a phone the magnifier opens the dialog; it fills the screen height, and the field, the first hits and **Close** stay in view when the keyboard is open. The rest scrolls inside the dialog.
 
-- **Counts:** the line under the field says what was found, for example "7 results in 5 integrations" or "1 exact match · 3 more results". An app that did not answer is not counted: "5 results in 4 of 5 integrations". A count with a plus is a lower bound.
+- **Keyboard:** the first hit is active. **Arrow up** and **down** move over the hits, **Enter** opens the active one, **Escape** closes the dialog. **Enter** on a plain name opens the first hit; if the answer is not there yet, it opens the first hit as soon as it arrives.
+- **Counts:** the line under the field says what was found, for example "7 results in 5 integrations" or "1 exact match · 3 more results". An app that did not answer is not counted as answered: "5 results in 4 of 5 integrations". The partial hits of a slow app are counted, as a lower bound with a plus. A count with a plus is a lower bound.
 - **Exact match:** an item named by an ID is listed first, with the app it comes from, and not again in its group. Two exact matches are both listed.
-- **An app that did not answer** gets a calm notice with **Search \<app\> again**, and its group says "Not searched this time. This is not “no results”." If no app answered, the box says so and offers **Open Settings › Integrations**.
+- **An app that did not answer** gets a calm notice with **Search \<app\> again** (it says "Still no answer" if the second try fails too; the button and **Show all** wait while the list on screen belongs to older text), and its group says "Not searched this time. This is not “no results”." If no app answered, the box says so and offers **Open Settings › Integrations**.
 - **Show all N** opens that app's page with your text in the field and runs the search there. Kept shows "Show all 6+".
-- **Collecting:** every hit has **Add to print inbox**, as on the app page. Tab moves through the hits, the buttons and the links.
+- **Collecting:** every hit has **Add to print inbox**, as on the app page.
 - Names are searched in every app that can list its items. For an ID, and for apps that cannot list items, the box also offers a direct lookup.
 
 ## Search in one app

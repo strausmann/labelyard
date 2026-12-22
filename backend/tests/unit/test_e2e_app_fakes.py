@@ -445,10 +445,16 @@ async def test_search_state_control_route_makes_a_fake_answer_with_a_failure(con
     await client.post("/__e2e/search-state", json={"down": []})
     assert (await grocy.search("oat", offset=0, limit=5)).total == 1  # type: ignore[attr-defined]
     # The default failure is a timeout, and every fake with a search honours the switch.
-    await client.post("/__e2e/search-state", json={"down": ["snipeit", "grocy", "spoolman"]})
-    for name in ("snipeit", "grocy", "spoolman"):
+    everything = ["snipeit", "grocy", "spoolman", "kept"]
+    await client.post("/__e2e/search-state", json={"down": everything})
+    for name in ("snipeit", "grocy", "spoolman", "kept"):
         with pytest.raises(httpx.ReadTimeout):
             await IntegrationRegistry.get(name).search("pla", offset=0, limit=5)  # type: ignore[attr-defined]
+    # Kept searches under a deadline (the aggregate's way in): the switch holds there too.
+    with pytest.raises(httpx.ReadTimeout):
+        await IntegrationRegistry.get("kept").search_until(  # type: ignore[attr-defined]
+            "pla", offset=0, limit=5, deadline=0.0
+        )
     # Not an app of the fakes, or an unknown field: nothing is switched.
     for body in ({"down": ["nope"]}, {"down": ["grocy"], "failure": "x"}, {"other": 1}):
         assert (await client.post("/__e2e/search-state", json=body)).status_code == 422

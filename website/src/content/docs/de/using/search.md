@@ -33,13 +33,14 @@ Der Text, nach dem du suchst, wird nie in die Protokolle des Hubs geschrieben.
 
 ## In der Kopfleiste und auf dem Telefon
 
-Ab Desktop-Breite zeigt das Feld in der Kopfleiste die Antwort in einem Kasten darunter. Auf dem Telefon öffnet die Lupe ein Blatt, das die ganze Bildschirmhöhe füllt; Feld, erste Treffer und **Schließen** bleiben bei geöffneter Tastatur im Blick, der Rest scrollt im Blatt.
+Die Suche über alle Integrationen steht in einem Dialog mit eigenem Feld und einem **Schließen**-Knopf. Auf dem Desktop tippst du ins Feld der Kopfleiste: Sein erster Vorschlag ist **Alle Integrationen nach … durchsuchen**, und **Enter** (oder ein Klick) öffnet den Dialog mit deinem Text. Drucker, Aufträge und der direkte Abruf einer ID stehen wie bisher in der Kopfleiste. Auf dem Telefon öffnet die Lupe den Dialog; er füllt die Bildschirmhöhe, und Feld, erste Treffer und **Schließen** bleiben bei geöffneter Tastatur im Blick. Der Rest scrollt im Dialog.
 
-- **Zahlen:** Die Zeile unter dem Feld sagt, was gefunden wurde, zum Beispiel „7 Ergebnisse in 5 Integrationen“ oder „1 genauer Treffer · 3 weitere Ergebnisse“. Eine App, die nicht geantwortet hat, zählt nicht mit: „5 Ergebnisse in 4 von 5 Integrationen“. Eine Zahl mit Plus ist eine Untergrenze.
+- **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** bewegen über die Treffer, **Enter** öffnet den aktiven, **Escape** schließt den Dialog. **Enter** bei einem gewöhnlichen Namen öffnet den ersten Treffer; ist die Antwort noch nicht da, öffnet er ihn, sobald sie ankommt.
+- **Zahlen:** Die Zeile unter dem Feld sagt, was gefunden wurde, zum Beispiel „7 Ergebnisse in 5 Integrationen“ oder „1 genauer Treffer · 3 weitere Ergebnisse“. Eine App, die nicht geantwortet hat, zählt nicht als beantwortet: „5 Ergebnisse in 4 von 5 Integrationen“. Die Teiltreffer einer langsamen App werden mitgezählt, als Untergrenze mit Plus. Eine Zahl mit Plus ist eine Untergrenze.
 - **Genauer Treffer:** Ein Eintrag, den eine ID benennt, steht zuerst, mit der App, aus der er stammt, und nicht noch einmal in seiner Gruppe. Zwei genaue Treffer werden beide gezeigt.
-- **Eine App, die nicht geantwortet hat,** bekommt einen ruhigen Hinweis mit **\<App\> erneut durchsuchen**, und ihre Gruppe sagt, dass diesmal nicht gesucht wurde und dass das nicht „keine Ergebnisse“ heißt. Hat keine App geantwortet, sagt der Kasten das und bietet **Einstellungen › Integrationen öffnen** an.
+- **Eine App, die nicht geantwortet hat,** bekommt einen ruhigen Hinweis mit **\<App\> erneut durchsuchen** (scheitert auch der zweite Versuch, steht dort „antwortet weiterhin nicht“; der Knopf und **Alle N anzeigen** warten, solange die Liste auf dem Bildschirm zu einem älteren Text gehört), und ihre Gruppe sagt, dass diesmal nicht gesucht wurde und dass das nicht „keine Ergebnisse“ heißt. Hat keine App geantwortet, sagt der Kasten das und bietet **Einstellungen › Integrationen öffnen** an.
 - **Alle N anzeigen** öffnet die Seite dieser App mit deinem Text im Feld und führt die Suche dort aus. Kept zeigt „Alle 6+ anzeigen“.
-- **Sammeln:** Jeder Treffer hat **In den Druck-Eingang**, wie auf der App-Seite. Mit Tab gehst du durch Treffer, Knöpfe und Links.
+- **Sammeln:** Jeder Treffer hat **In den Druck-Eingang**, wie auf der App-Seite.
 - Namen werden in jeder App gesucht, die ihre Einträge auflisten kann. Für eine ID und für Apps, die keine Einträge auflisten können, bietet der Kasten zusätzlich einen direkten Abruf an.
 
 ## Suche in einer App

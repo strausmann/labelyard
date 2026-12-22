@@ -27,7 +27,13 @@ const searchDown = async (request: APIRequestContext, down: string[]) => {
 };
 
 const TOP_FIELD = { name: "Search", exact: true } as const;
-/** The box the results are in: the dropdown of a desktop, the sheet of a phone. */
+/** Types into the top-bar field and takes its first suggestion, "Search all integrations for …": the dialog opens with the text. */
+const openSearch = async (page: Page, text: string) => {
+  await page.getByRole("combobox", TOP_FIELD).fill(text);
+  await page.getByRole("option", { name: `Search all integrations for ${text}` }).click();
+  await expect(page.getByRole("dialog", { name: "Search" }).getByRole("combobox", TOP_FIELD)).toHaveValue(text);
+};
+/** The box the results are in: the dialog of a desktop (opened by typing in the top bar), the sheet of a phone. */
 const region = (scope: Page | Locator, name: string) => scope.getByRole("region", { name, exact: true });
 
 test.describe("search across integrations", () => {
@@ -38,7 +44,7 @@ test.describe("search across integrations", () => {
   test("a word lists the integrations that have it, with honest counts, and Show all opens the integration with the text", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     // "de" is in six Snipe-IT items (four assets, two locations) and the answer carries the first five.
-    await page.getByRole("combobox", TOP_FIELD).fill("de");
+    await openSearch(page, "de");
     const snipe = region(page, "Snipe-IT");
     await expect(snipe).toBeVisible();
     await expect(snipe.getByText("6 results")).toBeVisible();
@@ -46,6 +52,14 @@ test.describe("search across integrations", () => {
     // The locations come first and have no picture; the assets do.
     await expect(snipe.locator("img").first()).toHaveAttribute("src", /\/api\/v1\/lookup\/snipeit\/.+\/image\?size=thumb$/);
     await expect(page.getByTestId("all-results-summary")).toContainText(/\d+\+? results? in \d+ integrations?/);
+    // The mockup's dialog: its own field with the text carried over, a Close button and the key hints.
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    await expect(dialog.getByRole("combobox", TOP_FIELD)).toHaveValue("de");
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(dialog.getByText("move")).toBeVisible();
+    const frame = (await dialog.boundingBox())!;
+    expect(frame.width).toBeLessThanOrEqual(760);
+    expect(frame.x).toBeGreaterThan(200);
     await shot(page, "search-all-results-1280.png");
 
     await snipe.getByRole("link", { name: "Show all 6" }).click();
@@ -55,9 +69,33 @@ test.describe("search across integrations", () => {
     await expect(page.getByRole("list", { name: "Snipe-IT results" }).getByRole("listitem")).toHaveCount(6);
   });
 
+  test("the arrow keys move over the hits, Enter opens the focused one, and Enter on a plain name opens the first", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openSearch(page, "Dell");
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    const rows = region(dialog, "Snipe-IT").getByRole("listitem");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0).getByRole("link")).toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.nth(1).getByRole("link")).toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/lookup\/snipeit\/AT-0002$/);
+    await expect(dialog).toBeHidden();
+
+    await page.goto("/");
+    // Enter in the top bar takes its first suggestion (the dialog), Enter in the dialog opens the first hit.
+    await page.getByRole("combobox", TOP_FIELD).fill("Dell");
+    await expect(page.getByRole("option", { name: "Search all integrations for Dell" })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("combobox", TOP_FIELD)).toHaveValue("Dell");
+    await expect(rows).toHaveCount(4);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/lookup\/snipeit\/AT-0001$/);
+  });
+
   test("an asset tag lists its item first and not again in its group", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("combobox", TOP_FIELD).fill("AT-0001");
+    await openSearch(page, "AT-0001");
     const exact = region(page, "Exact match");
     await expect(exact).toBeVisible();
     await expect(exact.getByRole("listitem")).toHaveCount(1);
@@ -70,7 +108,7 @@ test.describe("search across integrations", () => {
 
   test("a number that two integrations know lists both items as exact matches", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("combobox", TOP_FIELD).fill("12");
+    await openSearch(page, "12");
     const exact = region(page, "Exact match");
     await expect(exact).toBeVisible();
     await expect.poll(() => exact.getByRole("listitem").count()).toBeGreaterThanOrEqual(2);
@@ -82,7 +120,7 @@ test.describe("search across integrations", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await searchDown(page.request, ["grocy"]);
     // "il" is in Grocy's "Olive oil" and in three Spoolman spools ("Silk", "Filament").
-    await page.getByRole("combobox", TOP_FIELD).fill("il");
+    await openSearch(page, "il");
     const notice = page.getByRole("note").filter({ hasText: "Grocy did not answer in time." });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("The other integrations are shown.");
@@ -104,15 +142,21 @@ test.describe("search across integrations", () => {
     await expect(region(page, "Spoolman").getByRole("listitem")).toHaveCount(3);
   });
 
-  test("every integration down says so, and no match says which were asked", async ({ signedInPage: page }) => {
+  test("every integration down says so and can be asked again; no match says which were asked", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await searchDown(page.request, ["snipeit", "grocy", "spoolman"]);
-    await page.getByRole("combobox", TOP_FIELD).fill("dell");
-    // Kept answers (it is the real plugin on its own fake), so this is the partial case with Kept's answer alone.
-    await expect(page.getByRole("note").filter({ hasText: "Snipe-IT did not answer in time." })).toBeVisible();
+    // Kept is the real plugin on its own fake; the control wraps it too, so nothing answers.
+    await searchDown(page.request, ["snipeit", "grocy", "spoolman", "kept"]);
+    await openSearch(page, "dell");
+    const alert = page.getByRole("dialog", { name: "Search" }).getByRole("alert");
+    await expect(alert).toContainText("No integration answered.");
+    await expect(page.getByTestId("all-results-summary")).toHaveText("No integration answered");
+    await shot(page, "search-all-down-1280.png");
     await searchDown(page.request, []);
-    await page.getByRole("button", { name: "Clear the search" }).click();
-    await page.getByRole("combobox", TOP_FIELD).fill("zqxw");
+    await alert.getByRole("button", { name: "Search again" }).click();
+    await expect(region(page, "Snipe-IT")).toBeVisible();
+    await expect(alert).toHaveCount(0);
+
+    await page.getByRole("dialog", { name: "Search" }).getByRole("combobox", TOP_FIELD).fill("zqxw");
     await expect(page.getByRole("heading", { name: "No results for “zqxw”" })).toBeVisible();
     await shot(page, "search-all-none-1280.png");
   });
@@ -133,7 +177,9 @@ test.describe("search across integrations", () => {
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, "search-all-sheet-390.png");
 
-    // 420 px is what is left of the phone once the on-screen keyboard is open.
+    // 420 px is what is left of the phone once the on-screen keyboard is open. This simulates the keyboard by the
+    // viewport height only (layout viewport and visual viewport shrink together); it proves the sheet stays inside the
+    // visible area, not how Safari moves `visualViewport` (that is covered by short-viewport.spec.ts's stand-in).
     await page.setViewportSize({ width: 390, height: 420 });
     await expect(sheet).toBeVisible();
     const view = { top: 0, bottom: 420 };

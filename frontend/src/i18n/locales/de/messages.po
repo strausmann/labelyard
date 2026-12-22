@@ -2762,6 +2762,10 @@ msgstr "Clients"
 msgid "Clocks"
 msgstr "Uhrzeit"
 
+#: src/features/search/SearchDialog.tsx
+msgid "close"
+msgstr "schließen"
+
 #: src/features/archive/ImportDialog.tsx
 #: src/features/inbox/refresh/DiffView.tsx
 #: src/features/notifications/NotificationCentre.tsx
@@ -5620,6 +5624,10 @@ msgstr "Mehr: {label}"
 msgid "Most labels in the inbox"
 msgstr "Höchstzahl Etiketten im Eingang"
 
+#: src/features/search/SearchDialog.tsx
+msgid "move"
+msgstr "bewegen"
+
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Move down"
 msgstr "Nach unten"
@@ -6076,9 +6084,12 @@ msgid "No recorded calls yet. Send a label from the app, or use sample values."
 msgstr "Noch keine aufgezeichneten Aufrufe. Schick ein Etikett aus der App oder nimm Beispielwerte."
 
 #: src/features/integrations/IntegrationSearch.tsx
-#: src/features/search/AllResults.tsx
 msgid "No results for “{text}”"
 msgstr "Keine Ergebnisse für „{text}“"
+
+#: src/features/search/AllResults.tsx
+msgid "No results for “{typed}”"
+msgstr "Keine Ergebnisse für „{typed}“"
 
 #: src/features/search/AllResults.tsx
 msgid "No results in {got} of {known} integrations"
@@ -6847,6 +6858,10 @@ msgstr "Nur der Anfang der Nutzlast wurde gespeichert."
 #: src/features/settings/KeyPrinterChoice.tsx
 msgid "Only these printers"
 msgstr "Nur diese Drucker"
+
+#: src/features/search/SearchDialog.tsx
+msgid "open"
+msgstr "öffnen"
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
@@ -8789,10 +8804,18 @@ msgstr "Suchen"
 msgid "Search {name} again"
 msgstr "{name} erneut durchsuchen"
 
+#: src/features/search/allSearchSource.ts
+msgid "Search across integrations"
+msgstr "Suche über alle Integrationen"
+
 #: src/features/integrations/IntegrationSearch.tsx
 #: src/features/search/AllResults.tsx
 msgid "Search again"
 msgstr "Erneut suchen"
+
+#: src/features/search/allSearchSource.ts
+msgid "Search all integrations for {text}"
+msgstr "Alle Integrationen nach {text} durchsuchen"
 
 #: src/features/sheets/SheetsPage.tsx
 msgid "Search by code"
@@ -9574,6 +9597,10 @@ msgstr "Schritte"
 #: src/features/archive/IdPositionControls.tsx
 msgid "Steps of 0.5 mm. Distance from the end of the label grid to where the code starts."
 msgstr "Schritte von 0,5 mm. Abstand vom Ende des Etikettenrasters bis zum Anfang des Codes."
+
+#: src/features/search/AllResults.tsx
+msgid "Still no answer from {name}. Try again in a moment."
+msgstr "{name} antwortet weiterhin nicht. Versuche es gleich noch einmal."
 
 #: src/features/calibration/guide/StillOff.tsx
 msgid "Still off after the check print?"

@@ -193,6 +193,17 @@ class _ImageTargetMixin:
         )
 
 
+def _gate_search(name: str) -> None:
+    """Fail like a slow or dead app when ``POST /__e2e/search-state`` named ``name``."""
+    if name not in _SEARCH_DOWN:
+        return
+    if _SEARCH_FAILURE == "timeout":
+        raise httpx.ReadTimeout("the fake search is switched to time out")
+    if _SEARCH_FAILURE == "unreachable":
+        raise httpx.ConnectError("the fake search is switched to be unreachable")
+    raise RuntimeError("the fake search is switched to fail")
+
+
 class _FakeIntegration:
     """In-memory stand-in for an integration plugin (satisfies ``IntegrationPlugin``)."""
 
@@ -230,14 +241,7 @@ class _FakeIntegration:
         return store is not None and store.get(person_switch_key_of(self.name)) is True
 
     def _search_gate(self) -> None:
-        """Fail like a slow or dead app when ``POST /__e2e/search-state`` named this one."""
-        if self.name not in _SEARCH_DOWN:
-            return
-        if _SEARCH_FAILURE == "timeout":
-            raise httpx.ReadTimeout("the fake search is switched to time out")
-        if _SEARCH_FAILURE == "unreachable":
-            raise httpx.ConnectError("the fake search is switched to be unreachable")
-        raise RuntimeError("the fake search is switched to fail")
+        _gate_search(self.name)
 
     @staticmethod
     def _slice(hits: list[Any], offset: int, limit: int) -> Any:
@@ -971,7 +975,7 @@ class _SearchState(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    down: list[Literal["snipeit", "grocy", "spoolman"]]
+    down: list[Literal["snipeit", "grocy", "spoolman", "kept"]]
     failure: Literal["timeout", "unreachable", "error"] = "timeout"
 
 
@@ -1390,13 +1394,26 @@ def register_e2e_integrations(image_base: str) -> None:
     from app.integrations.kept.plugin import KeptPlugin
     from app.integrations.registry import IntegrationRegistry
 
+    class _GateKept(KeptPlugin):
+        """The real Kept plugin, whose search ``POST /__e2e/search-state`` can fail too."""
+
+        async def search(self, query: str, *, offset: int, limit: int) -> Any:
+            _gate_search(self.name)
+            return await super().search(query, offset=offset, limit=limit)
+
+        async def search_until(
+            self, query: str, *, offset: int, limit: int, deadline: float | None
+        ) -> Any:
+            _gate_search(self.name)
+            return await super().search_until(query, offset=offset, limit=limit, deadline=deadline)
+
     global _IMAGE_BASE
     _IMAGE_BASE = image_base
     IntegrationRegistry.register(_FakeSnipeIt("snipeit", "Snipe-IT"))
     IntegrationRegistry.register(_FakeGrocy("grocy", "Grocy"))
     IntegrationRegistry.register(_FakeSpoolman("spoolman", "Spoolman"))
     # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
-    IntegrationRegistry.register(KeptPlugin())
+    IntegrationRegistry.register(_GateKept())
 
 
 def build_e2e_app() -> ASGIApp:
