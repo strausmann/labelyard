@@ -286,6 +286,45 @@ async def test_typed_or_scanned_text_is_not_logged_on_the_lookup_routes(
     assert logged in lines[0]
 
 
+@pytest.mark.parametrize(
+    ("referer", "logged"),
+    [
+        ("http://hub.example.com/lookup/snipeit/CanaryPath99", "/lookup/snipeit/***"),
+        ("https://hub.example.com/grocycode/product/CanaryPath99", "/grocycode/product/***"),
+        (
+            "https://hub.example.com/api/v1/sheet-cells?source=grocy&ref=CanaryPath99",
+            "/api/v1/sheet-cells?source=grocy&ref=***",
+        ),
+        ("http://hub.example.com/loc/CanaryPath99", "/loc/***"),
+        ("http://hub.example.com/asset/CanaryPath99", "/asset/***"),
+        ("http://hub.example.com/spool/CanaryPath99", "/spool/***"),
+        ("http://hub.example.com/product/CanaryPath99", "/product/***"),
+        ("http://hub.example.com/api/v1/lookup/spoolman?limit=5&q=CanaryList88", "?limit=5&q=***"),
+        ("http://hub.example.com/api/v1/lookup/snipeit/CanaryPath99/image", "/snipeit/***/image"),
+        ("http://hub.example.com/api/v1/lookup/search?q=CanaryList88", "search?q=***"),
+        ("/lookup/snipeit/%43anary%20Path%2F99", "/lookup/snipeit/***"),
+    ],
+)
+async def test_the_referer_of_a_page_with_typed_text_is_masked_like_the_request(
+    referer: str, logged: str
+) -> None:
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get("/whoami", headers={"referer": referer})
+    assert "anary" not in lines[0] and "Path99" not in lines[0] and "List88" not in lines[0]
+    assert logged in lines[0]
+
+
+async def test_a_referer_of_an_ordinary_page_stays_readable() -> None:
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get(
+            "/whoami",
+            headers={"referer": "http://hub.example.com/sheets/ABC123?q=visible&x=1"},
+        )
+    assert "http://hub.example.com/sheets/ABC123?q=visible&x=1" in lines[0]
+
+
 async def test_what_is_not_typed_text_stays_readable_on_the_lookup_routes() -> None:
     lines: list[str] = []
     async with _client(lines) as client:

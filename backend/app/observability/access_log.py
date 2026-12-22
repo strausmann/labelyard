@@ -114,6 +114,7 @@ _LANDING_PREFIXES = ("/loc/", "/asset/", "/spool/", "/product/")
 # or entity stays, whatever follows is the identifier.
 _ITEM_PAGE_PREFIXES = ("/lookup/", "/grocycode/")
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
+_ORIGIN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*")
 _KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
 _NGINX_VERSIONS = {"2": "2.0", "3": "3.0"}  # ASGI writes "2", nginx "HTTP/2.0"
 _QUERY_SPLIT = re.compile(r"([&;])")
@@ -191,11 +192,6 @@ def mask_query(query: str, hide: frozenset[str] = frozenset()) -> str:
     return "".join(p if p in ("&", ";") else _mask_param(p, hide) for p in parts)
 
 
-def _mask_url(url: str) -> str:
-    base, sep, query = url.partition("?")
-    return hide_key_shapes(base) + (sep + mask_query(query) if sep else "")
-
-
 def _hide_text_in_path(path: str, method: str) -> str:
     """``path`` with the typed or scanned text in it replaced by ``***``.
 
@@ -237,6 +233,21 @@ def _hidden_params(path: str) -> frozenset[str]:
         if path.startswith(prefix):
             return names
     return frozenset()
+
+
+def _mask_url(url: str) -> str:
+    """A URL from a header (the referer) masked like the request line.
+
+    Its path loses the typed or scanned text the same way (as a ``GET``), its query the secret
+    and text parameters of that path.
+    """
+    base, sep, query = url.partition("?")
+    origin = _ORIGIN.match(base)
+    head = origin.group(0) if origin else ""
+    path = _hide_text_in_path(base[len(head) :], "GET")
+    return hide_key_shapes(head + path) + (
+        sep + mask_query(query, _hidden_params(path)) if sep else ""
+    )
 
 
 def _field(value: str | None) -> str:
