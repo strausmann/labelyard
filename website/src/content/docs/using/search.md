@@ -9,7 +9,7 @@ The search field asks every connected app at once: Snipe-IT, Grocy, Spoolman and
 
 When your text is an id of one app, that item is shown on top and is left out of its group. Ids are an asset tag, a numeric ID (`12` or `#12`), a label link and a location such as `loc:12`. If two apps recognise the same text, both items are shown. If the item does not exist, nothing is shown on top and the group lists its ordinary matches.
 
-An ordinary word is not an id. A word such as `garage` is a valid Kept short ID by its letters, and a word such as `laptop` is a valid Snipe-IT asset tag by its characters. The hub only treats them as ids when the item exists.
+An ordinary word is not an id. A word such as `garage` is a valid Kept short ID by its letters, and a word such as `laptop` is a valid Snipe-IT asset tag by its characters. The hub only treats them as ids when the item exists. A Kept code typed with a hyphen (`7KQ-4MZ`) is one too; words such as `hot-dog` are not.
 
 ## Partial results
 
@@ -27,6 +27,6 @@ An app that is not set up has no group. A failed group can be retried on its own
 
 Most apps report how many items match. Kept does not count, so its group shows the number with a plus, for example "6+": there are at least that many. A search that Kept could not finish in time also shows the plus.
 
-"Show all" opens the app's own list with the same text. It pages through every match, so nothing is cut silently. The list also takes an empty text and then shows all items, newest first.
+"Show all" opens the app's own list with the same text. It pages through every match, so nothing is cut silently. The item shown on top is listed there too, so the list can hold one more than the number in the group. The list also takes an empty text and then shows all items, newest first.
 
 The text you search for is never written to the hub's logs.

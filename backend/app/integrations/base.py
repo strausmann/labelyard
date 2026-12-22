@@ -140,3 +140,21 @@ class RecognisingPlugin(Protocol):
 
     def recognises(self, identifier: str) -> bool:
         """``canonical_id(identifier) is not None``."""
+
+
+@runtime_checkable
+class WordLikePlugin(Protocol):
+    """Optional, next to :class:`RecognisingPlugin`: some of its id forms are also ordinary words.
+
+    Kept recognises any six characters of its code alphabet (``garage``) and Snipe-IT any text
+    of the asset-tag characters (``laptop``). The search counts such a text as an id only when
+    the item exists. A plugin without this part recognises every form definitively: a form is
+    an id whether or not the item exists.
+    """
+
+    def could_be_a_word(self, identifier: str) -> bool:
+        """True when ``identifier`` (a text ``canonical_id`` recognises) may be an ordinary word.
+
+        No network. Links, uuids and forms with a prefix (``loc:<id>``, ``place:<id>``) and
+        digits are no words.
+        """

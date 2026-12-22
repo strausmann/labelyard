@@ -250,6 +250,14 @@ class KeptPlugin(StoreBoundPlugin):
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
+    def could_be_a_word(self, identifier: str) -> bool:
+        """A typed short code (``7KQ4MZ``, ``7kq-4mz``) may be a word (``garage``, ``hot-dog``).
+
+        Links, thing and place ids are no words: they carry a ``/`` or a uuid.
+        """
+        ref = parse_reference(identifier)
+        return ref is not None and ref.kind == "code" and "/" not in identifier
+
     # -- reading Kept -------------------------------------------------------------------
 
     async def _read(self, path: str, *, page: bool = False) -> tuple[Mapping[str, Any], str]:

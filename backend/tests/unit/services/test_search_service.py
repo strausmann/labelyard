@@ -29,7 +29,7 @@ from app.services.errors import AppLookupNotFoundError
 from app.services.lookup_service import LookupFailedError, UnknownAppError
 from app.services.search_service import SearchDeadlines, search_all
 
-from tests.helpers.fake_kept import BASE, BOX, BOX_CODE, TOKEN, FakeKept
+from tests.helpers.fake_kept import BASE, BOX, BOX_CODE, PLACE_GARAGE, TOKEN, FakeKept
 from tests.unit.integrations._bound import NoopLive, bound
 
 QUICK = SearchDeadlines(overall=3.0, per_integration=2.0)
@@ -52,8 +52,12 @@ def _with_location(text: str) -> str | None:
 class _Fake(NoopLive):
     """A searchable plugin; with ``canonical`` it also recognises ids (``_Recognising``)."""
 
-    def __new__(cls, *args: Any, canonical: Any = None, **kwargs: Any) -> _Fake:
-        return super().__new__(_Recognising if canonical is not None and cls is _Fake else cls)
+    def __new__(
+        cls, *args: Any, canonical: Any = None, word_like: Any = None, **kwargs: Any
+    ) -> _Fake:
+        if cls is not _Fake or canonical is None:
+            return super().__new__(cls)
+        return super().__new__(_WordLike if word_like is not None else _Recognising)
 
     def __init__(
         self,
@@ -62,6 +66,7 @@ class _Fake(NoopLive):
         hits: tuple[LookupHit, ...] = (),
         total: int | None = None,
         canonical: Callable[[str], str | None] | None = None,
+        word_like: Callable[[str], bool] | None = None,
         label: LabelData | None = None,
         search_error: BaseException | None = None,
         lookup_error: BaseException | None = None,
@@ -74,6 +79,7 @@ class _Fake(NoopLive):
         self.hits = hits
         self.total = len(hits) if total is None else total
         self._canonical = canonical
+        self._word_like = word_like
         self.label = label
         self.search_error = search_error
         self.lookup_error = lookup_error
@@ -111,6 +117,14 @@ class _Recognising(_Fake):
 
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
+
+
+class _WordLike(_Recognising):
+    """A plugin that says an id form can also be an ordinary word (``could_be_a_word``)."""
+
+    def could_be_a_word(self, identifier: str) -> bool:
+        assert self._word_like is not None
+        return self._word_like(identifier)
 
 
 def _label(name: str, payload: str = "https://internal.example.invalid/x") -> LabelData:
@@ -421,11 +435,18 @@ def _snipeit_canonical(text: str) -> str | None:
     return plain if plain and all(c.isalnum() or c in "._-" for c in plain) else None
 
 
+def _snipeit_word(text: str) -> bool:
+    """Snipe-IT's way: digits and ``loc:<id>`` are ids, any other tag-shaped text may be a word."""
+    plain = text.strip()
+    return not plain.isdigit() and not plain.startswith("loc:")
+
+
 async def test_snipeit_plain_word_is_not_an_exact_id_unless_it_resolves() -> None:
     a = _Fake(
         "snipeit",
         hits=(_hit("T-100", "Laptop"),),
         canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
         lookup_error=AppLookupNotFoundError("no tag"),
     )
     _register(a)
@@ -439,6 +460,7 @@ async def test_snipeit_tag_that_resolves_is_an_exact_id() -> None:
         "snipeit",
         hits=(_hit("ASSET-7", "Laptop"),),
         canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
         label=_label("Laptop"),
     )
     _register(a)
@@ -454,6 +476,7 @@ async def test_snipeit_numeric_and_location_ids_count_even_when_they_do_not_reso
     a = _Fake(
         "snipeit",
         canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
         lookup_error=AppLookupNotFoundError("gone"),
     )
     _register(a)
@@ -588,3 +611,287 @@ async def test_the_query_is_not_in_the_answer_or_the_log(caplog: pytest.LogCaptu
         found = await search_all("canary-query-text", 5, deadlines=QUICK)
     assert "canary-query-text" not in found.model_dump_json()
     assert "canary-query-text" not in caplog.text
+
+
+# -- review round 1 -------------------------------------------------------------------------
+
+
+async def test_the_lookup_gets_the_recognised_id_not_the_typed_text() -> None:
+    a = _Fake("a", canonical=_digits, label=_label("Item 12"))
+    _register(a)
+    await search_all("#12", 5, deadlines=QUICK)
+    assert a.lookups == ["12"]
+
+
+async def test_hash_id_resolves_through_the_real_spoolman_plugin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.integrations.spoolman.plugin import SpoolmanPlugin
+
+    monkeypatch.setenv("LABELYARD_SPOOLMAN_URL", "https://spoolman.example")
+    get_settings.cache_clear()
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://spoolman.example/api/v1/spool").mock(
+            return_value=httpx.Response(200, json=[], headers={"x-total-count": "0"})
+        )
+        spool = router.get("https://spoolman.example/api/v1/spool/12").mock(
+            return_value=httpx.Response(
+                200, json={"id": 12, "filament": {"vendor": {"name": "V"}, "name": "PLA"}}
+            )
+        )
+        _register(bound(SpoolmanPlugin))
+        found = await search_all("#12", 5, deadlines=QUICK)
+    get_settings.cache_clear()
+    assert spool.called
+    assert [h.id for h in found.exact] == ["12"]
+
+
+async def test_snipeit_numeric_id_does_not_give_an_exact_hit_and_its_own_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Asset 12 has the tag AT-0012: the row's address is the label's address, not its id."""
+    from app.integrations.snipeit.plugin import SnipeITPlugin
+
+    base, web = "https://snipe-it.example", "https://snipe.public.example"
+    monkeypatch.setenv("LABELYARD_SNIPEIT_URL", base)
+    monkeypatch.setenv("LABELYARD_SNIPEIT_WEB_URL", web)
+    monkeypatch.setenv("LABELYARD_SNIPEIT_API_KEY", "canary-key")
+    get_settings.cache_clear()
+    asset = {
+        "id": 12,
+        "name": "Laptop 12",
+        "asset_tag": "AT-0012",
+        "model": {"id": 1, "name": "X1"},
+        "status_label": {"id": 2, "name": "Ready", "status_meta": "deployable"},
+        "image": "",
+    }
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{base}/api/v1/locations").mock(
+            return_value=httpx.Response(200, json={"total": 0, "rows": []})
+        )
+        router.get(f"{base}/api/v1/hardware").mock(
+            return_value=httpx.Response(200, json={"total": 1, "rows": [asset]})
+        )
+        router.get(f"{base}/api/v1/hardware/bytag/12").mock(return_value=httpx.Response(404))
+        router.get(f"{base}/api/v1/hardware/12").mock(return_value=httpx.Response(200, json=asset))
+        _register(bound(SnipeITPlugin))
+        found = await search_all("12", 5, deadlines=QUICK)
+    get_settings.cache_clear()
+    assert [h.id for h in found.exact] == ["AT-0012"]  # the search row, once
+    (group,) = found.groups
+    assert group.hits == []
+    assert group.total == 0
+
+
+async def test_a_row_with_the_address_of_the_label_is_the_exact_item_whatever_its_id() -> None:
+    """The generic rule behind the Snipe-IT case, for any plugin (Grocy, Spoolman, a new one)."""
+    url = "https://internal.example.invalid/item/7"
+    a = _Fake(
+        "a",
+        hits=(_hit("TAG-7", "Seven", url=url), _hit("TAG-8", "Eight", url="https://x/8")),
+        canonical=_digits,
+        label=_label("Seven", url),
+    )
+    _register(a)
+    found = await search_all("7", 5, deadlines=QUICK)
+    assert [h.id for h in found.exact] == ["TAG-7"]
+    assert [h.id for h in found.groups[0].hits] == ["TAG-8"]
+
+
+async def test_a_row_with_another_address_stays_in_the_group() -> None:
+    a = _Fake(
+        "a",
+        hits=(_hit("TAG-7", "Seven", url="https://internal.example.invalid/item/8"),),
+        canonical=_digits,
+        label=_label("Seven", "https://internal.example.invalid/item/7"),
+    )
+    _register(a)
+    found = await search_all("7", 5, deadlines=QUICK)
+    assert [h.id for h in found.exact] == ["7"]  # built from the lookup
+    assert [h.id for h in found.groups[0].hits] == ["TAG-7"]
+
+
+async def test_group_total_does_not_count_the_row_that_moved_to_exact() -> None:
+    a = _Fake(
+        "a", hits=(_hit("12"), _hit("13")), total=2, canonical=_digits, label=_label("Item 12")
+    )
+    _register(a)
+    group = (await search_all("12", 5, deadlines=QUICK)).groups[0]
+    assert ([h.id for h in group.hits], group.total) == (["13"], 1)
+
+
+async def test_group_total_is_kept_when_the_exact_hit_came_from_the_lookup_only() -> None:
+    a = _Fake("a", hits=(_hit("13"),), total=1, canonical=_digits, label=_label("Item 12"))
+    _register(a)
+    group = (await search_all("12", 5, deadlines=QUICK)).groups[0]
+    assert ([h.id for h in group.hits], group.total) == (["13"], 1)
+
+
+async def test_group_total_is_kept_when_there_is_no_exact_hit() -> None:
+    a = _Fake(
+        "a",
+        hits=(_hit("12"), _hit("13")),
+        total=2,
+        canonical=_digits,
+        lookup_error=AppLookupNotFoundError("gone"),
+    )
+    _register(a)
+    group = (await search_all("12", 5, deadlines=QUICK)).groups[0]
+    assert ([h.id for h in group.hits], group.total) == (["12", "13"], 2)
+
+
+async def test_group_total_never_goes_below_zero() -> None:
+    a = _Fake("a", hits=(_hit("12"),), total=0, canonical=_digits, label=_label("Item 12"))
+    _register(a)
+    assert (await search_all("12", 5, deadlines=QUICK)).groups[0].total == 0
+
+
+# -- a plugin says itself that an id form can be a word (M4) and the lookup of such a text (M3)
+
+
+def _hyphen_code(text: str) -> str | None:
+    folded = text.replace("-", "").upper()
+    return folded if len(folded) == 6 and folded.isalnum() else None
+
+
+def _any_text(text: str) -> bool:
+    return True
+
+
+async def test_a_plugin_that_could_be_a_word_is_tentative_without_any_name_check() -> None:
+    a = _Fake(
+        "someother",
+        canonical=_hyphen_code,
+        word_like=_any_text,
+        lookup_error=AppLookupNotFoundError("gone"),
+    )
+    _register(a)
+    found = await search_all("hotdog", 5, deadlines=QUICK)
+    assert found.query_is_exact_id is False
+
+
+async def test_a_plugin_that_does_not_say_so_recognises_definitively_whatever_its_name() -> None:
+    a = _Fake(
+        "kept", canonical=_hyphen_code, lookup_error=AppLookupNotFoundError("gone")
+    )  # the name of a plugin that is word-like elsewhere: no effect
+    _register(a)
+    assert (await search_all("hotdog", 5, deadlines=QUICK)).query_is_exact_id is True
+
+
+async def test_a_word_costs_no_lookup_when_the_search_answered_without_the_id() -> None:
+    a = _Fake(
+        "a",
+        hits=(_hit("T-100", "Laptop"),),
+        canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
+        label=_label("Laptop"),
+    )
+    _register(a)
+    found = await search_all("laptop", 5, deadlines=QUICK)
+    assert a.lookups == []
+    assert found.query_is_exact_id is False and found.exact == []
+
+
+async def test_a_code_found_by_the_search_is_the_row_and_costs_no_lookup() -> None:
+    a = _Fake(
+        "a",
+        hits=(_hit("ASSET-7", "Laptop"),),
+        canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
+        label=_label("Laptop"),
+    )
+    _register(a)
+    found = await search_all("ASSET-7", 5, deadlines=QUICK)
+    assert a.lookups == []
+    assert [h.id for h in found.exact] == ["ASSET-7"] and found.query_is_exact_id is True
+    assert found.groups[0].hits == []
+
+
+async def test_a_failed_search_still_looks_up_a_tentative_text() -> None:
+    a = _Fake(
+        "a",
+        canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
+        label=_label("Laptop"),
+        search_error=httpx.ConnectError("down"),
+    )
+    _register(a)
+    found = await search_all("ASSET-7", 5, deadlines=QUICK)
+    assert a.lookups == ["ASSET-7"]
+    assert [h.id for h in found.exact] == ["ASSET-7"]
+    assert found.groups[0].status == "unreachable"
+
+
+async def test_a_typed_form_the_search_may_not_understand_is_still_looked_up() -> None:
+    """``hot-dog`` reaches the search as typed, so its silence says nothing about ``HOTDOG``."""
+    a = _Fake(
+        "a",
+        canonical=_hyphen_code,
+        word_like=_any_text,
+        lookup_error=AppLookupNotFoundError("gone"),
+    )
+    _register(a)
+    await search_all("hot-dog", 5, deadlines=QUICK)
+    assert a.lookups == ["HOTDOG"]
+
+
+@pytest.mark.parametrize("word", ["hot-dog", "pan-fry", "kit-kat"])
+async def test_a_hyphenated_kept_word_is_not_an_exact_id(kept: FakeKept, word: str) -> None:
+    _register(bound(KeptPlugin))
+    found = await search_all(word, 5, deadlines=QUICK)
+    assert found.query_is_exact_id is False and found.exact == []
+
+
+async def test_a_typed_kept_code_with_a_hyphen_resolves_and_is_an_exact_id(
+    kept: FakeKept,
+) -> None:
+    _register(bound(KeptPlugin))
+    found = await search_all("7KQ-4MZ", 5, deadlines=QUICK)
+    assert found.query_is_exact_id is True
+    assert [h.id for h in found.exact] == [BOX_CODE]
+
+
+async def _kept_requests_of(text: str, kept: FakeKept) -> int:
+    plugin = bound(KeptPlugin)
+    kept.requests.clear()
+    await plugin.search(text, offset=0, limit=5)
+    return len(kept.requests)
+
+
+@pytest.mark.parametrize("text", ["garage", BOX_CODE])
+async def test_kept_costs_no_read_beyond_its_search_for_a_word_or_a_code_it_found(
+    kept: FakeKept, text: str
+) -> None:
+    alone = await _kept_requests_of(text, kept)
+    _register(bound(KeptPlugin))
+    kept.requests.clear()
+    await search_all(text, 5, deadlines=QUICK)
+    assert len(kept.requests) == alone
+
+
+async def test_kept_link_still_costs_its_lookup(kept: FakeKept) -> None:
+    """Counter-test: a definitive form is looked up, so the saving is not a blanket skip."""
+    _register(bound(KeptPlugin))
+    await search_all(f"/t/{BOX}", 5, deadlines=QUICK)
+    assert any(f"/api/v1/things/{BOX}" in path for path in kept.paths())
+
+
+def test_the_plugins_say_which_of_their_ids_could_be_words() -> None:
+    from app.integrations.snipeit.plugin import SnipeITPlugin
+    from app.integrations.spoolman.plugin import SpoolmanPlugin
+
+    kept_plugin, snipe, spool = bound(KeptPlugin), bound(SnipeITPlugin), bound(SpoolmanPlugin)
+    assert [kept_plugin.could_be_a_word(t) for t in ("garage", "7KQ-4MZ", "hot-dog")] == [True] * 3
+    assert not any(
+        kept_plugin.could_be_a_word(t)
+        for t in (f"/t/{BOX}", BOX, f"place:{PLACE_GARAGE}", f"{BASE}/l/{BOX_CODE}", "plain text")
+    )
+    assert [snipe.could_be_a_word(t) for t in ("laptop", "AT-0012")] == [True, True]
+    assert not any(snipe.could_be_a_word(t) for t in ("12", "loc:5"))
+    assert not hasattr(spool, "could_be_a_word")  # the default: a recognised form is an id
+
+
+async def test_kept_group_total_does_not_count_the_row_that_moved_to_exact(kept: FakeKept) -> None:
+    _register(bound(KeptPlugin))
+    group = (await search_all(BOX_CODE, 5, deadlines=QUICK)).groups[0]
+    assert (group.hits, group.total) == ([], 0)

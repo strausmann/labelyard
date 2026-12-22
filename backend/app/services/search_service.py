@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
-from collections.abc import Coroutine
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import Final
 
 import httpx
 
@@ -30,9 +28,9 @@ from app.integrations.base import (
     RecognisingPlugin,
     SearchablePlugin,
     SearchHits,
+    WordLikePlugin,
 )
 from app.integrations.capabilities import CAPABILITIES
-from app.integrations.kept.codes import fold_short_code
 from app.integrations.registry import IntegrationRegistry
 from app.schemas.label_data import LabelData
 from app.schemas.lookup import AggregateSearch, ExactHit, LookupHit, SearchGroup, SearchStatus
@@ -47,9 +45,6 @@ _log = logging.getLogger(__name__)
 #: How long an integration may exceed its own deadline before it is cut off: a plugin that
 #: knows its deadline (``DeadlineSearchPlugin``) answers what it has just before this ends.
 _GRACE_S: Final = 0.5
-#: A bare six-character token; with Kept's alphabet it may be a short code or an ordinary word.
-_BARE_TOKEN: Final = re.compile(r"[A-Za-z0-9]{6}")
-_DIGITS: Final = re.compile(r"[0-9]+")
 
 
 @dataclass(frozen=True)
@@ -67,7 +62,7 @@ class _Part:
     plugin: IntegrationPlugin
     #: The id form the plugin gave the text, ``None`` when it does not recognise it.
     recognised: str | None = None
-    #: The recognition may be an ordinary word: only a resolving lookup makes it an id.
+    #: The recognition may be an ordinary word: only the item itself makes it an id.
     tentative: bool = False
     search_status: SearchStatus = "timeout"
     found: SearchHits | None = None
@@ -76,17 +71,18 @@ class _Part:
     absent: bool = False
     exact: LookupHit | None = None
     ids: set[str] = field(default_factory=set)
+    #: The search rows that are the exact item (same id, or the address of the resolved label).
+    matched: tuple[LookupHit, ...] = ()
 
     @property
     def is_exact_id(self) -> bool:
         if self.recognised is None:
             return False
-        return not self.tentative or self.label is not None
+        return not self.tentative or self.exact is not None
 
 
-def hit_from_label(app: str, canonical_id: str, label: LabelData) -> LookupHit:
+def hit_from_label(canonical_id: str, label: LabelData) -> LookupHit:
     """A hit for an item that was looked up and not found by the search: name and link only."""
-    del app  # the hit belongs to its group's app; kept so the call reads like the others
     name = label.item_name or label.title or canonical_id
     return cap_hit_text(LookupHit(id=canonical_id, name=name, url=label.qr_payload, image=False))
 
@@ -102,21 +98,17 @@ def _status_of(exc: BaseException) -> SearchStatus:
 def _recognise(plugin: IntegrationPlugin, text: str) -> tuple[str | None, bool]:
     """The id form of ``text`` for ``plugin`` and whether it may be an ordinary word.
 
-    Kept recognises any six characters of its code alphabet and Snipe-IT any word of the
-    asset-tag characters: an id only when the item exists. Ids of a form that no word has
-    (digits, ``loc:``, a link) are ids whether or not the item exists.
+    The plugin says it itself: ``canonical_id`` for the form and, for a plugin whose forms an
+    ordinary word can have too (Kept, Snipe-IT), ``could_be_a_word``. Such a text is an id only
+    when the item exists; every other recognised form is an id whether or not it exists.
     """
     if not isinstance(plugin, RecognisingPlugin):
         return None, False
     canonical = plugin.canonical_id(text)
     if canonical is None:
         return None, False
-    if plugin.name == "kept":
-        return canonical, bool(_BARE_TOKEN.fullmatch(text)) and fold_short_code(text) is not None
-    if plugin.name == "snipeit":
-        plain = _DIGITS.fullmatch(text) is None and not text.startswith("loc:")
-        return canonical, plain and canonical == text
-    return canonical, False
+    tentative = isinstance(plugin, WordLikePlugin) and plugin.could_be_a_word(text)
+    return canonical, tentative
 
 
 async def _search(
@@ -156,26 +148,32 @@ async def _search(
     part.search_status = "timeout" if found.partial else "ok"
 
 
-async def _lookup(plugin: IntegrationPlugin, text: str, deadline_at: float, part: _Part) -> None:
+async def _lookup(
+    plugin: IntegrationPlugin, identifier: str, deadline_at: float, part: _Part
+) -> None:
     """Resolve the recognised id; a miss or a failure is no exact hit and no error."""
     try:
         async with asyncio.timeout_at(deadline_at + _GRACE_S), lookup_gate():
-            part.label = await AppLookupService().lookup(plugin.name, text)
+            part.label = await AppLookupService().lookup(plugin.name, identifier)
     except Exception as exc:
         _log.debug("exact lookup in %s gave nothing: %s", plugin.name, type(exc).__name__)
 
 
 def _settle(part: _Part, label_ids: set[str]) -> None:
-    """Pick the exact hit and take its row out of the group."""
+    """Pick the exact hit and note which rows of the group are that item."""
     assert part.recognised is not None
-    plugin = part.plugin
     ids = {part.recognised, *label_ids}
     part.ids = ids
-    if part.label is None:
-        return
+    payload = part.label.qr_payload if part.label is not None else None
     rows = part.found.hits if part.found else ()
-    row = next((h for h in rows if h.id in ids), None)
-    part.exact = row or hit_from_label(plugin.name, part.recognised, part.label)
+    # The same item by its id, or by the address its label carries (Snipe-IT's row id is the
+    # asset tag, its label's id the number the text named; both name one address).
+    part.matched = tuple(h for h in rows if h.id in ids or (payload and h.url == payload))
+    if part.matched and (part.label is not None or part.tentative):
+        part.exact = part.matched[0]
+    elif part.label is not None:
+        part.exact = hit_from_label(part.recognised, part.label)
+    # else: an id that did not resolve gives no exact hit, and a word needs the item itself
 
 
 def _resolved_ids(part: _Part) -> set[str]:
@@ -191,15 +189,39 @@ def _resolved_ids(part: _Part) -> set[str]:
     return {canonical} if canonical else set()
 
 
+def _search_decided(part: _Part, text: str) -> bool:
+    """Whether the search itself settled a tentative text, so that no lookup is needed.
+
+    Kept ranks an exact code first and Snipe-IT's search matches tags: when the search answered
+    in full, a row with the id is the item, and no row means the text is a word. Only the text
+    the search saw is evidence: a form typed differently from its canonical form (``hot-dog``
+    against ``HOTDOG``) may be one the search does not understand, and a failed or cut search
+    says nothing.
+    """
+    if part.search_status != "ok" or part.found is None or part.recognised is None:
+        return False
+    if any(h.id == part.recognised for h in part.found.hits):
+        return True
+    return text.casefold() == part.recognised.casefold()
+
+
 async def _run_part(part: _Part, query: str, limit: int, deadlines: SearchDeadlines) -> None:
     loop = asyncio.get_running_loop()
     deadline_at = loop.time() + deadlines.per_integration
-    jobs: list[Coroutine[Any, Any, None]] = [_search(part.plugin, query, limit, deadline_at, part)]
-    if part.recognised is not None:
-        jobs.append(_lookup(part.plugin, query, deadline_at, part))
-    await asyncio.gather(*jobs)
-    if part.recognised is not None:
-        _settle(part, _resolved_ids(part))
+    search = _search(part.plugin, query, limit, deadline_at, part)
+    recognised = part.recognised
+    if recognised is None:
+        await search
+        return
+    if part.tentative:
+        # The search may answer the question for free (Kept reads are limited): look up only
+        # when it did not decide it.
+        await search
+        if not part.absent and not _search_decided(part, query):
+            await _lookup(part.plugin, recognised, deadline_at, part)
+    else:
+        await asyncio.gather(search, _lookup(part.plugin, recognised, deadline_at, part))
+    _settle(part, _resolved_ids(part))
 
 
 def _participants(apps: frozenset[str] | None) -> list[IntegrationPlugin]:
@@ -259,11 +281,16 @@ async def search_all(
 
 def _group(part: _Part) -> SearchGroup:
     found = part.found
-    hits = [h for h in (found.hits if found else ()) if h.id not in part.ids or part.exact is None]
+    rows = list(found.hits) if found else []
+    # The rows of the exact item left the group: the count says so too, but only for rows that
+    # were in the slice (an exact hit built from the lookup was never counted).
+    moved = [h for h in rows if part.exact is not None and any(h is m for m in part.matched)]
+    hits = [h for h in rows if not any(h is m for m in moved)]
+    total = found.total if found else 0
     return SearchGroup(
         app=part.plugin.name,
         display_name=part.plugin.display_name,
-        total=found.total if found else 0,
+        total=max(0, total - len(moved)),
         hits=hits,
         status=part.search_status,
         more=(found.more or found.partial) if found else False,

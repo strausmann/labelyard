@@ -467,6 +467,19 @@ class SnipeITPlugin(StoreBoundPlugin):
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
+    def could_be_a_word(self, identifier: str) -> bool:
+        """A tag-shaped text (``AT-0012``, ``laptop``) may be a word; digits, ``loc:``, links not.
+
+        Digits name an asset by its id, ``loc:<id>`` a location and a link its item: none of
+        them is an ordinary word.
+        """
+        text = identifier.strip()
+        return (
+            _DIGITS.fullmatch(text) is None
+            and not text.startswith(LOCATION_PREFIX)
+            and self.canonical_id(text) == text
+        )
+
     # -- images -------------------------------------------------------------------------
 
     def image_target(self) -> ImageTarget | None:
