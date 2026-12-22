@@ -998,6 +998,10 @@ msgid "{token}: licence text at SPDX"
 msgstr "{token}: licence text at SPDX"
 
 #: src/features/integrations/ItemList.tsx
+msgid "{total, plural, one {# match} other {# matches}}"
+msgstr "{total, plural, one {# match} other {# matches}}"
+
+#: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} in all"
 
@@ -3714,6 +3718,18 @@ msgstr "Every sheet is used up."
 msgid "Every tray needs a label."
 msgstr "Every tray needs a label."
 
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
+msgstr "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match."
+msgstr "Every word must match."
+
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Everything follows the default."
 msgstr "Everything follows the default."
@@ -3823,6 +3839,10 @@ msgstr "Filter the sheet types"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filter the sheets"
 msgstr "Filter the sheets"
+
+#: src/features/integrations/ItemList.tsx
+msgid "Filter this list"
+msgstr "Filter this list"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -6388,6 +6408,10 @@ msgstr "Nothing logged yet. Check prints, verdicts, new versions and catalog upd
 msgid "Nothing marked yet"
 msgstr "Nothing marked yet"
 
+#: src/features/integrations/ItemList.tsx
+msgid "Nothing matches."
+msgstr "Nothing matches."
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Nothing needs attention."
 msgstr "Nothing needs attention."
@@ -6685,6 +6709,10 @@ msgstr "Only the first 500 sheets are listed here; the sheets list shows them al
 #: src/features/jobs/JobsPage.tsx
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Only the jobs printed with one saved calibration."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Only the newest items were searched. To open an older one, enter its ID in the search field above."
+msgstr "Only the newest items were searched. To open an older one, enter its ID in the search field above."
 
 #: src/features/integrations/IntegrationSearch.tsx
 msgid "Only the newest items were searched. To open an older one, enter its ID."

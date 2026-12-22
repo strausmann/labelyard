@@ -49,8 +49,9 @@ describe("integration start page", () => {
     expect(field).toHaveAccessibleDescription(/^Type at least 2 characters\./);
     expect(field).toHaveAccessibleDescription(hint);
     expect(page().getByRole("link", { name: scan })).toHaveAttribute("href", "/scan");
-    // One search-like field on the page: the list below has no filter of its own.
-    expect(page().getAllByRole("searchbox")).toHaveLength(1);
+    // Two fields, named for what they do: the top one searches the integration, the list's one filters the loaded list.
+    expect(page().getAllByRole("searchbox")).toHaveLength(2);
+    expect(page().getByRole("searchbox", { name: "Filter this list" })).toBeVisible();
   });
 
   it("Enter opens the item view with the value as id", async () => {

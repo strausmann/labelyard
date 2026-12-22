@@ -98,7 +98,7 @@ test.describe("Spoolman spool list (#383)", () => {
   // A spool offers Classic, Tower and Swatch only (#503). The P-touch fixture (12 mm) carries Classic alone, so the test
   // runs on the QL fixture, whose status is served with 62 mm loaded (the hub does not poll the mock), as lookup.spec.ts does.
   test.use({ serviceWorkers: "block" });
-  test("ticks spools and puts them into the print inbox with the chosen layout", async ({ signedInPage: page }) => {
+  test("filters, ticks the spools shown and puts them into the print inbox with the chosen layout", async ({ signedInPage: page }) => {
     const printers = (await (await page.request.get("/api/v1/printers")).json()) as { id: string; name: string }[];
     const ql = printers.find((p) => p.name === "Office QL-820NWB")!;
     await page.route(new RegExp(`/api/v1/printers/${ql.id}/status$`), async (route) => {
@@ -112,10 +112,9 @@ test.describe("Spoolman spool list (#383)", () => {
     await page.goto("/integrations/spoolman");
     const list = page.getByRole("list", { name: "All spools" });
     await expect(list.getByRole("listitem")).toHaveCount(7);
-    // The list has no filter of its own (the search field above finds spools); the three TecBears spools are ticked one by one.
-    const tecbears = list.getByRole("checkbox", { name: /^Select TecBears/ });
-    await expect(tecbears).toHaveCount(3);
-    for (const box of await tecbears.all()) await box.check();
+    await page.getByRole("searchbox", { name: "Filter this list" }).fill("tecbears");
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await page.getByRole("checkbox", { name: "Select all shown (3)" }).check();
     // The list has its own printer picker, and what it picks is the printer the print inbox opens on (#491).
     const printer = page.getByRole("combobox", { name: "Printer", exact: true });
     await expect(printer).toBeVisible();

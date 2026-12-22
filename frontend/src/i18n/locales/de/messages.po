@@ -998,6 +998,10 @@ msgid "{token}: licence text at SPDX"
 msgstr "{token}: Lizenztext bei SPDX"
 
 #: src/features/integrations/ItemList.tsx
+msgid "{total, plural, one {# match} other {# matches}}"
+msgstr "{total, plural, one {# Treffer} other {# Treffer}}"
+
+#: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} insgesamt"
 
@@ -3714,6 +3718,18 @@ msgstr "Alle Bögen sind aufgebraucht."
 msgid "Every tray needs a label."
 msgstr "Jedes Fach braucht eine Bezeichnung."
 
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match: name, brand, serial number, place or alias. A short ID such as 7KQ-4MZ finds that item."
+msgstr "Jedes Wort muss passen: Name, Marke, Seriennummer, Ort oder Alias. Eine Kurz-ID wie 7KQ-4MZ findet genau diesen Eintrag."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match: vendor, filament, material, location or lot. A number is a spool ID, 41-50 a range of IDs."
+msgstr "Jedes Wort muss passen: Hersteller, Filament, Material, Ort oder Charge. Eine Zahl ist eine Spulen-ID, 41-50 ein Bereich von IDs."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Every word must match."
+msgstr "Jedes Wort muss passen."
+
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Everything follows the default."
 msgstr "Alles folgt dem Standard."
@@ -3823,6 +3839,10 @@ msgstr "Bogentypen filtern"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Filter the sheets"
 msgstr "Bögen filtern"
+
+#: src/features/integrations/ItemList.tsx
+msgid "Filter this list"
+msgstr "Diese Liste filtern"
 
 #: src/features/archive/ArchivePage.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -6388,6 +6408,10 @@ msgstr "Noch nichts protokolliert. Kontrolldrucke, Bewertungen, neue Versionen u
 msgid "Nothing marked yet"
 msgstr "Noch nichts markiert"
 
+#: src/features/integrations/ItemList.tsx
+msgid "Nothing matches."
+msgstr "Nichts passt."
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Nothing needs attention."
 msgstr "Nichts braucht Aufmerksamkeit."
@@ -6685,6 +6709,10 @@ msgstr "Hier stehen nur die ersten 500 Bögen; die Bogenliste zeigt alle."
 #: src/features/jobs/JobsPage.tsx
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Nur die Aufträge, die mit einer gespeicherten Kalibrierung gedruckt wurden."
+
+#: src/features/integrations/ItemList.tsx
+msgid "Only the newest items were searched. To open an older one, enter its ID in the search field above."
+msgstr "Nur die neuesten Einträge wurden durchsucht. Einen älteren öffnest du, indem du oben im Suchfeld seine ID eingibst."
 
 #: src/features/integrations/IntegrationSearch.tsx
 msgid "Only the newest items were searched. To open an older one, enter its ID."
