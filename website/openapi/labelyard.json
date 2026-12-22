@@ -6924,6 +6924,62 @@
         "title": "LayoutDefault",
         "type": "object"
       },
+      "LocationAssetsPage": {
+        "description": "One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).\n\n``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;\n``items`` also holds their assets only when asked for. ``truncated`` says that a bound\n(200 child locations, 1000 assets) or a read limit cut the answer.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LookupHit"
+          },
+          "page": {
+            "description": "The page asked for, from 1",
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "sublocations": {
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Sublocations",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many assets were read, over all pages",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "description": "Child locations or assets beyond the read bounds exist",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "location",
+          "sublocations",
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "LocationAssetsPage",
+        "type": "object"
+      },
       "LogCorrection": {
         "description": "The calibration history entry in effect; ``null`` once retention dropped it.",
         "properties": {
@@ -21052,6 +21108,91 @@
           }
         ],
         "summary": "Search across all integrations",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": {
+      "get": {
+        "description": "The location a scanned location label names (a code, or the numeric id), its child locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of its assets. ``include_sublocations`` adds the assets of the child locations, each showing the child code as its location. At most 1000 assets are read per request; ``total`` counts what was read and ``truncated`` says a bound or a read limit cut the answer. Person fields of an asset are never read or returned (ADR 0080). 404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is not set up, 502 with a fixed text when it fails. Needs read scope; one request, one lookup slot, one deadline.",
+        "operationId": "snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code_or_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Code Or Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_sublocations",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Sublocations",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationAssetsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No Snipe-IT location has the code (``location_not_found``)."
+          },
+          "409": {
+            "description": "Several locations have the code (``app-lookup-ambiguous``)."
+          },
+          "422": {
+            "description": "The code matches too many locations (``app-lookup-too-broad``)."
+          },
+          "502": {
+            "description": "The integration failed or its upstream could not be reached."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the assets at a Snipe-IT location",
         "tags": [
           "lookup"
         ]

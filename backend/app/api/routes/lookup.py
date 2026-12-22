@@ -9,6 +9,7 @@ GET /api/v1/lookup/search — search across all integrations (AggregateSearch)
 GET /api/v1/lookup/{app} — list or search the integration's items, newest first (LookupPage)
 GET /api/v1/lookup/{app}/{id} — resolve an integration entity and return LookupResult
 GET /api/v1/lookup/{app}/{id}/details — the item's facts, person names hidden (ItemDetails)
+GET /api/v1/lookup/snipeit/loc/{id}/assets — the assets at a Snipe-IT location (LocationAssetsPage)
 GET /api/v1/lookup/grocy/batteries/{id} — a few facts about one Grocy battery
 GET /api/v1/lookup/grocy/chores/{id} — a few facts about one Grocy chore
 
@@ -61,12 +62,13 @@ from app.schemas.lookup import (
     LOOKUP_QUERY_MAX,
     AggregateSearch,
     ItemDetails,
+    LocationAssetsPage,
     LookupHit,
     LookupPage,
     LookupResult,
 )
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
-from app.services.errors import LookupRefusedError
+from app.services.errors import AppLookupNotFoundError, LookupRefusedError
 from app.services.lookup_service import (
     AppLookupService,
     DetailsUnsupportedError,
@@ -361,6 +363,71 @@ async def item_details(
                 "error_message": "This integration has no item details.",
             },
         ) from exc
+
+
+@router.get(
+    "/snipeit/loc/{code_or_id}/assets",
+    response_model=LocationAssetsPage,
+    responses={
+        **_ERROR_RESPONSES,
+        404: {"description": "No Snipe-IT location has the code (``location_not_found``)."},
+        409: {"description": "Several locations have the code (``app-lookup-ambiguous``)."},
+        422: {"description": "The code matches too many locations (``app-lookup-too-broad``)."},
+    },
+    summary="List the assets at a Snipe-IT location",
+    description=(
+        "The location a scanned location label names (a code, or the numeric id), its child "
+        "locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of "
+        "its assets. ``include_sublocations`` adds the assets of the child locations, each "
+        "showing the child code as its location. At most 1000 assets are read per request; "
+        "``total`` counts what was read and ``truncated`` says a bound or a read limit cut "
+        "the answer. Person fields of an asset are never read or returned (ADR 0080). "
+        "404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the "
+        "candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is "
+        "not set up, 502 with a fixed text when it fails. Needs read scope; one request, "
+        "one lookup slot, one deadline."
+    ),
+)
+async def snipeit_location_assets(
+    code_or_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
+    request: Request,
+    _auth: ReadAuthDep,
+    page: Annotated[int, Query(ge=1, le=LOOKUP_PAGE_MAX)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=LOOKUP_PAGE_SIZE_MAX)] = 50,
+    include_sublocations: bool = False,
+) -> LocationAssetsPage:
+    try:
+        found = await answered(
+            _lookup_service.location_assets(
+                "snipeit",
+                code_or_id,
+                offset=(page - 1) * page_size,
+                limit=page_size,
+                include_sublocations=include_sublocations,
+            )
+        )
+    except AppLookupNotFoundError as exc:
+        # A fixed text: the exception text names the code the caller sent.
+        raise HTTPException(
+            404,
+            detail={
+                "error_code": "location_not_found",
+                "error_message": "No location with this code was found.",
+            },
+        ) from exc
+
+    def moved(hit: LookupHit) -> LookupHit:
+        return hit.model_copy(update={"url": _public_link("snipeit", hit.url, request)})
+
+    return LocationAssetsPage(
+        location=moved(found.location),
+        sublocations=[moved(h) for h in found.sublocations],
+        items=[moved(h) for h in found.hits],
+        page=page,
+        page_size=page_size,
+        total=found.total,
+        truncated=found.truncated,
+    )
 
 
 @router.get(

@@ -40,6 +40,19 @@ The token needs only read access: the hub sends nothing but `GET` requests to Sn
 
 From a script, `GET /api/v1/lookup/snipeit?q=…` lists or searches. See the [API reference](/developers/api/).
 
+## Assets at a location
+
+Scan a location label (a code such as `SH-A01`, or `loc:<id>`) and the page lists the **assets at that location**, with the location's **sub-locations** as links. The sub-locations of `SH-A01` are the locations whose names start with `SH-A01-` (`SH-A01-D03` is one, `SH-A010` is not); the hub finds at most 200 of them. Turn on **Include sub-locations** to add their assets to the list, each showing the child code as its location. The list shows at most 1000 assets per request; when a limit cuts it, the answer says so (`truncated`). Print the picked assets from the list like any other list: the batch print takes the same ids.
+
+The code is looked up once per request. The outcomes are fixed texts that never repeat the code you sent:
+
+- **404 `location_not_found`**: no location has this code.
+- **409 `app-lookup-ambiguous`**: several locations carry the code; the answer lists up to 10 of them (`id`, `name`) and how many there are in all, so you can scan the right one by its `loc:<id>`.
+- **422 `app-lookup-too-broad`**: the code matches too many locations to read; use a longer code.
+- **503**: Snipe-IT is not set up; **502**: Snipe-IT failed or did not answer in time.
+
+The rows carry no person: the **Show person names** switch changes nothing here, because an asset's assignee is never part of a row. From a script: `GET /api/v1/lookup/snipeit/loc/{code or id}/assets?page=&page_size=&include_sublocations=` (read scope). See the [API reference](/developers/api/).
+
 ## Item details
 
 The item page shows **Details from Snipe-IT** below the print controls. For an asset: tag, name, model, manufacturer, serial, category, status, assigned to, location, default location, company, supplier, purchase date, purchase cost, last audit and next audit. For a location: name, code, parent, address and the number of assets. Fields Snipe-IT leaves empty are not shown. Dates are shown in your language's format; the cost is a plain amount, because Snipe-IT sends an asset's cost without a currency.

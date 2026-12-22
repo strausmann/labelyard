@@ -19,13 +19,14 @@ import re
 import time
 import unicodedata
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final, TypedDict, cast
 from urllib.parse import quote, unquote, urlsplit
 
 from app.images.errors import ImageRefused
 from app.images.fetch import check_path
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
-from app.integrations.base import SearchHits
+from app.integrations.base import LocationAssets, SearchHits
 from app.integrations.details import RawField, build_fields
 from app.integrations.links import check_web_url
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
@@ -327,6 +328,22 @@ def _location_code(name: str) -> str | None:
     return code if _ASSET_TAG.fullmatch(code) else None
 
 
+#: Most child locations and most assets one location listing reads (Task 10); beyond them the
+#: answer is ``truncated``. Assets are read 200 rows at a time (five reads cover the bound).
+_CHILD_ROWS = 200
+_ASSET_ROWS = 1000
+_ASSET_STEP = 200
+
+
+@dataclass(frozen=True)
+class ResolvedLocation:
+    """A location found by code or id: its id, the row Snipe-IT answered, the base address."""
+
+    id: int
+    row: Mapping[str, Any]
+    base: str
+
+
 class _SearchProgress:
     """How far the code search got: tells a slow first page from a search that ran long."""
 
@@ -465,8 +482,27 @@ class SnipeITPlugin(StoreBoundPlugin):
         return await self._lookup_location_by_code(value, location_id)
 
     async def _lookup_location_by_code(self, value: str, code: str) -> LabelData:
-        row, base = await self._find_location_by_code(value, code)
-        return self._location_label(row, value, base)
+        resolved = await self.resolve_location(code)
+        return self._location_label(dict(resolved.row), value, resolved.base)
+
+    async def resolve_location(self, code_or_id: str) -> ResolvedLocation:
+        """The one accessor of a location by code or numeric id (label lookup and asset list).
+
+        A code is searched once (:meth:`_find_location_by_code`: paging and duplicate
+        detection); digits are read by id. A value that is neither is "not found" without a
+        request.
+        """
+        value = code_or_id.removeprefix(LOCATION_PREFIX)
+        if _DIGITS.fullmatch(value):
+            row, base = await self._read_location_by_id(code_or_id, value)
+        elif _ASSET_TAG.fullmatch(value):
+            row, base = await self._find_location_by_code(code_or_id, value)
+        else:
+            raise SnipeITNotFoundError("Location not found")
+        loc_id = _int_id(row.get("id"))
+        if loc_id is None:
+            raise ValueError("Snipe-IT answered a location without a usable id")
+        return ResolvedLocation(id=loc_id, row=row, base=base)
 
     async def _find_location_by_code(self, value: str, code: str) -> tuple[dict[str, Any], str]:
         """Find the location named ``code`` or ``code - <title>`` (any case, any dash).
@@ -760,6 +796,72 @@ class SnipeITPlugin(StoreBoundPlugin):
             RawField("asset_count", "Assets", None if count is None else str(count), "quantity"),
         ]
 
+    # -- the assets at a location ------------------------------------------------------
+
+    async def location_assets(
+        self, code_or_id: str, *, offset: int, limit: int, include_sublocations: bool
+    ) -> LocationAssets:
+        """The location, its child locations and a slice of its assets (Task 10, #236).
+
+        The children are the locations whose names start with ``<code>-`` (spec 8), found by a
+        bounded search (:data:`_CHILD_ROWS`). Assets are read per location up to
+        :data:`_ASSET_ROWS` in all; the child's assets show the child code as their location.
+        The hits carry no person field (:func:`_asset_hit` reads none), whatever the switch says.
+        """
+        self._require_configured()
+        resolved = await self.resolve_location(code_or_id)
+        web = self._web_base()
+        location = self._location_hit(resolved.row, resolved.base, web)
+        if location is None:  # resolve_location checked the id
+            raise ValueError("Snipe-IT answered a location without a usable id")
+        code = _location_code(_text(resolved.row.get("name"), 200) or "")
+        children: list[tuple[LookupHit, str | None]] = []
+        truncated = False
+        if code is not None:
+            prefix = f"{code}-".casefold()
+            rows, base, cut = await self._read_bounded(
+                "locations", f"search={quote(code + '-', safe='')}&", _CHILD_ROWS
+            )
+            truncated = cut
+            for row in rows:
+                name = _text(_obj(row).get("name"), 200)
+                hit = self._location_hit(row, base, web)
+                if hit is not None and name and name.strip().casefold().startswith(prefix):
+                    children.append((hit, _location_code(name)))
+        assets: list[LookupHit] = []
+        targets: list[tuple[int, str | None]] = [(resolved.id, None)]
+        if include_sublocations:
+            targets += [(int(h.id.removeprefix(LOCATION_PREFIX)), c) for h, c in children]
+        for loc_id, child_code in targets:
+            room = _ASSET_ROWS - len(assets)
+            if room <= 0:
+                truncated = True
+                break
+            rows, base, cut = await self._read_bounded(
+                "hardware",
+                f"location_id={loc_id}&",
+                room,
+                order="&sort=updated_at&order=desc",
+                step=_ASSET_STEP,
+            )
+            truncated = truncated or cut
+            roots = (base, web)
+            for row in rows:
+                hit = _asset_hit(row, base, roots)
+                if hit is not None:
+                    assets.append(
+                        hit
+                        if child_code is None
+                        else hit.model_copy(update={"location": child_code})
+                    )
+        return LocationAssets(
+            location=location,
+            sublocations=[h for h, _ in children],
+            hits=assets[offset : offset + limit],
+            total=len(assets),
+            truncated=truncated,
+        )
+
     # -- search -------------------------------------------------------------------------
 
     async def search(self, query: str, *, offset: int, limit: int) -> SearchHits:
@@ -873,7 +975,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         return "\x00".join((self._base_url, self._web_base(), secret, needle))
 
     async def _read_bounded(
-        self, kind: str, find: str, bound: int, *, order: str = ""
+        self, kind: str, find: str, bound: int, *, order: str = "", step: int = _LOCATION_PAGE_SIZE
     ) -> tuple[list[Any], str, bool]:
         """Up to ``bound`` rows of a list route, and whether Snipe-IT had more.
 
@@ -886,7 +988,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         total = 0
         for _ in range(_PRIVATE_READS):
             page, total, base = await self._page(
-                kind, find, limit=_LOCATION_PAGE_SIZE, offset=len(rows), order=order
+                kind, find, limit=step, offset=len(rows), order=order
             )
             rows += page
             if not page or len(rows) >= min(bound, total):

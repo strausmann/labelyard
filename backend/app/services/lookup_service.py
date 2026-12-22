@@ -28,7 +28,13 @@ from typing import Final
 # app.integrations yet. The discovery is idempotent (registry
 # rejects duplicates), so multiple imports are safe.
 import app.integrations  # noqa: F401
-from app.integrations.base import DetailsPlugin, SearchablePlugin, SearchHits
+from app.integrations.base import (
+    DetailsPlugin,
+    LocationAssets,
+    LocationAssetsPlugin,
+    SearchablePlugin,
+    SearchHits,
+)
 from app.integrations.grocy.plugin import GrocyObjectReader
 from app.integrations.registry import (
     IntegrationNotFoundError,
@@ -205,6 +211,50 @@ class AppLookupService:
                 return await plugin.details(identifier)
 
         return await self._run(gated(), f"{source_app} details")
+
+    async def location_assets(
+        self,
+        source_app: str,
+        code_or_id: str,
+        *,
+        offset: int,
+        limit: int,
+        include_sublocations: bool,
+    ) -> LocationAssets:
+        """The assets at a location (Task 10); one gate slot and one deadline for the request.
+
+        The slot and :data:`LOOKUP_DEADLINE_S` cover the code search and every asset read; the
+        texts are held to the caps of a label's text like a search hit. Errors map like
+        :meth:`lookup`.
+
+        Raises:
+            UnknownAppError: no plugin is registered for ``source_app``, or it has no assets
+                at a location.
+        """
+        try:
+            plugin = IntegrationRegistry.get(source_app)
+        except IntegrationNotFoundError as e:
+            raise UnknownAppError(str(e)) from e
+        if not isinstance(plugin, LocationAssetsPlugin):
+            raise UnknownAppError(f"{source_app} has no assets at a location")
+
+        async def gated() -> LocationAssets:
+            async with lookup_gate():
+                return await plugin.location_assets(
+                    code_or_id,
+                    offset=offset,
+                    limit=limit,
+                    include_sublocations=include_sublocations,
+                )
+
+        found = await self._run(gated(), f"{source_app} location assets")
+        return LocationAssets(
+            location=cap_hit_text(found.location),
+            sublocations=[cap_hit_text(h) for h in found.sublocations],
+            hits=[cap_hit_text(h) for h in found.hits[:limit]],
+            total=found.total,
+            truncated=found.truncated,
+        )
 
     async def grocy_battery(self, battery_id: str) -> GrocyBatteryResult:
         """Read-only details of one Grocy battery; errors map exactly like :meth:`lookup`."""

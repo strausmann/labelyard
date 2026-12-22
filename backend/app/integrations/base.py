@@ -79,6 +79,30 @@ class SearchablePlugin(Protocol):
         """
 
 
+@dataclass(frozen=True)
+class LocationAssets:
+    """What :meth:`LocationAssetsPlugin.location_assets` answers (Task 10)."""
+
+    location: LookupHit
+    sublocations: list[LookupHit]
+    #: The requested slice of the assets read.
+    hits: list[LookupHit]
+    #: How many assets were read in all (at most the per-request bound), not only this slice.
+    total: int
+    #: A bound (child locations, assets) or a read limit cut what was read.
+    truncated: bool
+
+
+@runtime_checkable
+class LocationAssetsPlugin(Protocol):
+    """Optional: the assets at a location, for a scanned location label (Task 10, #236)."""
+
+    async def location_assets(
+        self, code_or_id: str, *, offset: int, limit: int, include_sublocations: bool
+    ) -> LocationAssets:
+        """The location, its child locations and a slice of its assets (and the children's)."""
+
+
 @runtime_checkable
 class DeadlineSearchPlugin(Protocol):
     """Optional, next to :class:`SearchablePlugin`: a search that reads several pages.

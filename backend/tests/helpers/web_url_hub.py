@@ -33,6 +33,7 @@ from httpx import ASGITransport, AsyncClient
 from tests.helpers.fake_kept import BASE as KEPT
 from tests.helpers.fake_kept import TOKEN as KEPT_TOKEN
 from tests.helpers.fake_kept import FakeKept
+from tests.helpers.fake_snipe_locations import FakeSnipeLocations, asset, place
 
 SNIPE = "http://snipe.internal.example.invalid"
 GROCY = "http://grocy.internal.example.invalid:9283"
@@ -87,6 +88,9 @@ def _upstream(router: respx.MockRouter) -> None:
     router.get(f"{SNIPE}/api/v1/hardware/bytag/BROKEN").respond(
         500, json={"messages": f"stack trace for {ASSIGNEE}"}
     )
+    # The assets at a location (1.9.0 P4 Task 10): a shelf, one drawer and an asset in each.
+    shelf, drawer = place(10, "SH-A01 - Shelf A01"), place(11, "SH-A01-D03 - Drawer 3")
+    FakeSnipeLocations([shelf, drawer], [asset(1, shelf), asset(2, drawer)]).mount(SNIPE, router)
     router.get(f"{GROCY}/api/objects/products/7").respond(200, json={"id": 7, "name": "Oat Flakes"})
     # Item details (1.9.0 P4 Task 9): a product with a person in its user field and its note, a
     # product group, and failing upstreams (barcode form, as an id of letters is a barcode).

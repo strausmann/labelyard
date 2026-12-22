@@ -149,6 +149,27 @@ class LookupPage(BaseModel):
     )
 
 
+class LocationAssetsPage(BaseModel):
+    """One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).
+
+    ``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;
+    ``items`` also holds their assets only when asked for. ``truncated`` says that a bound
+    (200 child locations, 1000 assets) or a read limit cut the answer.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    location: LookupHit
+    sublocations: list[LookupHit]
+    items: list[LookupHit]
+    page: int = Field(ge=1, description="The page asked for, from 1")
+    page_size: int = Field(ge=1, le=LOOKUP_PAGE_SIZE_MAX)
+    total: int = Field(ge=0, description="How many assets were read, over all pages")
+    truncated: bool = Field(
+        default=False, description="Child locations or assets beyond the read bounds exist"
+    )
+
+
 #: How one integration's part of a search across integrations ended. Fixed words: the status
 #: carries no text of the upstream or of the query.
 SearchStatus = Literal["ok", "unreachable", "timeout", "error"]

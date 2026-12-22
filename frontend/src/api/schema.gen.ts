@@ -1009,6 +1009,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the assets at a Snipe-IT location
+         * @description The location a scanned location label names (a code, or the numeric id), its child locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of its assets. ``include_sublocations`` adds the assets of the child locations, each showing the child code as its location. At most 1000 assets are read per request; ``total`` counts what was read and ``truncated`` says a bound or a read limit cut the answer. Person fields of an asset are never read or returned (ADR 0080). 404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is not set up, 502 with a fixed text when it fails. Needs read scope; one request, one lookup slot, one deadline.
+         */
+        get: operations["snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup/{app}": {
         parameters: {
             query?: never;
@@ -5859,6 +5879,39 @@ export interface components {
         LayoutDefault: {
             orientation?: components["schemas"]["LabelOrientation"] | null;
             preset?: components["schemas"]["QlLayoutPreset"] | null;
+        };
+        /**
+         * LocationAssetsPage
+         * @description One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).
+         *
+         *     ``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;
+         *     ``items`` also holds their assets only when asked for. ``truncated`` says that a bound
+         *     (200 child locations, 1000 assets) or a read limit cut the answer.
+         */
+        LocationAssetsPage: {
+            /** Items */
+            items: components["schemas"]["LookupHit"][];
+            location: components["schemas"]["LookupHit"];
+            /**
+             * Page
+             * @description The page asked for, from 1
+             */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Sublocations */
+            sublocations: components["schemas"]["LookupHit"][];
+            /**
+             * Total
+             * @description How many assets were read, over all pages
+             */
+            total: number;
+            /**
+             * Truncated
+             * @description Child locations or assets beyond the read bounds exist
+             * @default false
+             */
+            truncated: boolean;
         };
         /**
          * LogCorrection
@@ -12797,6 +12850,60 @@ export interface operations {
             };
             /** @description The query is too short or too long, or ``apps`` names an unknown app. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                include_sublocations?: boolean;
+            };
+            header?: never;
+            path: {
+                code_or_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationAssetsPage"];
+                };
+            };
+            /** @description No Snipe-IT location has the code (``location_not_found``). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Several locations have the code (``app-lookup-ambiguous``). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The code matches too many locations (``app-lookup-too-broad``). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration failed or its upstream could not be reached. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

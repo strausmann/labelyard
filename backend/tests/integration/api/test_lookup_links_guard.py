@@ -47,6 +47,10 @@ SAMPLES = {
         "/api/v1/lookup/search?q=PLA&apps=spoolman",
         "/api/v1/lookup/search?q=%233&apps=spoolman",
     ],
+    # 1.9.0 P4 Task 10: the location, its children and the assets carry links.
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": [
+        "/api/v1/lookup/snipeit/loc/SH-A01/assets?include_sublocations=true"
+    ],
     "/api/v1/lookup/grocy/batteries/{battery_id}": ["/api/v1/lookup/grocy/batteries/4"],
     "/api/v1/lookup/grocy/chores/{chore_id}": ["/api/v1/lookup/grocy/chores/7"],
     # #248: the stored label of a cell. ``_labelled_sheet`` stores, on the first sheet of its

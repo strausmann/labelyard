@@ -40,6 +40,19 @@ Das Token braucht nur Lesezugriff: Der Hub schickt nur `GET`-Anfragen an Snipe-I
 
 Aus einem Skript listet und sucht `GET /api/v1/lookup/snipeit?q=…`. Siehe die [API-Referenz](/de/developers/api/).
 
+## Assets an einem Standort
+
+Scanne ein Standort-Etikett (einen Code wie `SH-A01` oder `loc:<id>`), und die Seite listet die **Assets an diesem Standort**, mit den **Unterstandorten** als Links. Die Unterstandorte von `SH-A01` sind die Standorte, deren Name mit `SH-A01-` beginnt (`SH-A01-D03` ist einer, `SH-A010` nicht); der Hub findet höchstens 200 davon. Mit **Unterstandorte einbeziehen** kommen deren Assets in die Liste, jedes mit dem Code des Unterstandorts als Standort. Die Liste zeigt höchstens 1000 Assets je Anfrage; schneidet eine Grenze die Antwort ab, sagt sie es (`truncated`). Die gewählten Assets druckst du aus der Liste wie jede andere Liste: Der Sammeldruck nimmt dieselben Ids.
+
+Der Code wird je Anfrage einmal gesucht. Die Ausgänge sind feste Texte, die den gesendeten Code nie wiederholen:
+
+- **404 `location_not_found`**: Kein Standort hat diesen Code.
+- **409 `app-lookup-ambiguous`**: Mehrere Standorte tragen den Code; die Antwort nennt bis zu 10 davon (`id`, `name`) und wie viele es insgesamt sind, damit du den richtigen über sein `loc:<id>` scannen kannst.
+- **422 `app-lookup-too-broad`**: Der Code trifft zu viele Standorte, um sie zu lesen; nimm einen längeren Code.
+- **503**: Snipe-IT ist nicht eingerichtet; **502**: Snipe-IT ist ausgefallen oder hat nicht rechtzeitig geantwortet.
+
+Die Zeilen tragen keine Person: Der Schalter **Personennamen anzeigen** ändert hier nichts, weil die Person, an die ein Asset ausgegeben ist, nie Teil einer Zeile ist. Aus einem Skript: `GET /api/v1/lookup/snipeit/loc/{Code oder Id}/assets?page=&page_size=&include_sublocations=` (Lesezugriff). Siehe die [API-Referenz](/de/developers/api/).
+
 ## Details zum Eintrag
 
 Die Seite eines Eintrags zeigt unter den Druckknöpfen **Details aus Snipe-IT**. Bei einem Asset: Inventarnummer, Name, Modell, Hersteller, Seriennummer, Kategorie, Status, ausgegeben an, Standort, Standard-Standort, Firma, Lieferant, Kaufdatum, Kaufpreis, letzte und nächste Prüfung. Bei einem Standort: Name, Code, übergeordneter Standort, Adresse und Zahl der Assets. Felder, die in Snipe-IT leer sind, werden nicht gezeigt. Datumsangaben erscheinen im Format deiner Sprache; der Preis ist ein reiner Betrag, weil Snipe-IT die Kosten eines Assets ohne Währung schickt.

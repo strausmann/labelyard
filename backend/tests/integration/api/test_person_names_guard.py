@@ -40,8 +40,16 @@ from app.integrations.snipeit.plugin import SnipeITPlugin
 from app.integrations.spoolman.plugin import SpoolmanPlugin
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import Fact, ItemDetails, LookupHit, LookupPage, LookupResult
+from app.schemas.lookup import (
+    Fact,
+    ItemDetails,
+    LocationAssetsPage,
+    LookupHit,
+    LookupPage,
+    LookupResult,
+)
 from app.schemas.print_request import RawLabelData
+from app.services.errors import AmbiguousLookupError
 from app.services.lookup_gate import BatchDeadline
 from app.services.lookup_service import AppLookupService
 from app.services.search_service import search_all
@@ -150,6 +158,10 @@ def _snipe(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, json={"messages": f"failed for {CANARY}"})
     if path == "/api/v1/locations/5":
         return httpx.Response(200, json=_LOCATION)
+    if path == "/api/v1/locations" and request.url.params.get("search") == "DUP":
+        # Two locations of one code, each with the canary as its manager (Task 10).
+        twins = [{**_LOCATION, "id": 21, "name": "DUP"}, {**_LOCATION, "id": 22, "name": "DUP - 2"}]
+        return httpx.Response(200, json={"total": 2, "rows": twins})
     if path == "/api/v1/locations":
         return _listed([_LOCATION], request.url.params)
     if path == "/api/v1/hardware":
@@ -298,6 +310,45 @@ async def _snapshot(app: str, identifier: str) -> list[object]:
     return [await lookup_snapshot(_lookup, app, identifier, BatchDeadline(10.0))]
 
 
+async def _location_assets() -> list[object]:
+    """The assets at a location (Task 10), with and without the sub-locations."""
+    out: list[object] = []
+    for sub in (False, True):
+        found = await _lookup.location_assets(
+            "snipeit", "SH-5", offset=0, limit=10, include_sublocations=sub
+        )
+        out.append(
+            LocationAssetsPage(
+                location=found.location,
+                sublocations=found.sublocations,
+                items=found.hits,
+                page=1,
+                page_size=10,
+                total=found.total,
+                truncated=found.truncated,
+            )
+        )
+    return out
+
+
+async def _location_candidates() -> list[object]:
+    """The candidate list of an ambiguous code (Task 10) and the errors of the new route."""
+    try:
+        await _lookup.location_assets(
+            "snipeit", "DUP", offset=0, limit=10, include_sublocations=False
+        )
+    except AmbiguousLookupError as exc:
+        found: list[object] = [exc.candidates, exc.total, exc.detail()]
+    else:
+        raise AssertionError("DUP must be ambiguous")
+    found += await _errors(
+        lambda: _lookup.location_assets(
+            "snipeit", "NOPE", offset=0, limit=10, include_sublocations=True
+        )
+    )
+    return found
+
+
 def _kept_delivery() -> dict[str, Any]:
     """A label delivery of Kept with every person field Kept could send set to the canary."""
     return {
@@ -384,6 +435,8 @@ GUARDED_DTOS: list[tuple[str, Builder]] = [
     ("snipeit.aggregate", lambda: _aggregate("snipeit", "laptop")),
     ("snipeit.aggregate_by_person", lambda: _aggregate("snipeit", CANARY)),
     ("snipeit.exact_hit", lambda: _aggregate("snipeit", "AT-1")),
+    ("snipeit.location_assets", _location_assets),
+    ("snipeit.location_candidates", _location_candidates),
     ("snipeit.label", lambda: _label("snipeit", "AT-1")),
     ("snipeit.location_label", lambda: _label("snipeit", "loc:5")),
     ("snipeit.inbox_snapshot", lambda: _snapshot("snipeit", "AT-1")),
@@ -644,6 +697,36 @@ async def test_the_guard_catches_a_person_leaked_into_new_details(
     built = await _run({app}, caplog)
     with pytest.raises(AssertionError, match="carries"):
         _assert_no_canary(built, caplog)
+
+
+async def test_the_guard_catches_an_assignee_leaked_into_the_location_assets(
+    world: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counter-test (Task 10): an asset hit that reads ``assigned_to`` (the canary sits in the
+    upstream row) turns the guard red for the new surface, and the clean one stays green."""
+    import app.integrations.snipeit.plugin as plugin_module
+
+    clean = {"snipeit.location_assets": await _location_assets()}
+    _assert_no_canary(clean, _NoLog())  # type: ignore[arg-type]
+    original = plugin_module._asset_hit
+
+    def leaky(row: object, base: str, roots: Any) -> LookupHit | None:
+        hit = original(row, base, roots)
+        who = _models_assignee(row)
+        if hit is None or who is None:
+            return hit
+        leak = Fact(key="assigned_to", label="Assigned to", value=who, kind="text")
+        return hit.model_copy(update={"facts": [*hit.facts, leak]})
+
+    monkeypatch.setattr(plugin_module, "_asset_hit", leaky)
+    leaked = {"snipeit.location_assets": await _location_assets()}
+    with pytest.raises(AssertionError, match="carries"):
+        _assert_no_canary(leaked, _NoLog())  # type: ignore[arg-type]
+
+
+def _models_assignee(row: object) -> str | None:
+    who = row.get("assigned_to") if isinstance(row, dict) else None
+    return who.get("name") if isinstance(who, dict) else None
 
 
 async def test_kept_canary_never_appears_anywhere(
