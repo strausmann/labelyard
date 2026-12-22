@@ -22,10 +22,10 @@ test.describe("integrations", () => {
     await expect(page).toHaveURL(/\/integrations\/snipeit$/);
     await expect(page.getByRole("heading", { level: 1, name: "Snipe-IT" })).toBeVisible();
     await expect(page.getByRole("main").getByText("Configured", { exact: true })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Find an asset or location" })).toBeFocused();
+    await expect(page.getByRole("searchbox", { name: "Search or enter an ID", exact: true })).toBeFocused();
     await shot(page, "eint-snipeit-desktop-empty.png");
 
-    await page.getByRole("textbox", { name: "Find an asset or location" }).fill("42");
+    await page.getByRole("searchbox", { name: "Search or enter an ID", exact: true }).fill("42");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/lookup\/snipeit\/42$/);
     await expect(page.getByRole("heading", { level: 1, name: "Snipe-IT item" })).toBeVisible();
@@ -78,14 +78,14 @@ test.describe("integrations", () => {
 
     await tiles.getByRole("link", { name: /Grocy/ }).click();
     await expect(page).toHaveURL(/\/integrations\/grocy$/);
-    await expect(page.getByRole("textbox", { name: "Find a product" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search or enter an ID", exact: true })).toBeVisible();
     await shot(page, "eint-grocy-phone.png");
     expect(await noSideScroll(page)).toBe(true);
   });
 
   test("a pasted label link is routed to its item", async ({ signedInPage: page }) => {
     await page.goto("/integrations/grocy");
-    const field = page.getByRole("textbox", { name: "Find a product" });
+    const field = page.getByRole("searchbox", { name: "Search or enter an ID", exact: true });
     await field.fill("https://hub.example.invalid/spool/7");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/lookup\/spoolman\/7$/);

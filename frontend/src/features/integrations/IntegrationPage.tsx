@@ -19,6 +19,7 @@ import { resolveInput } from "../lookup/labelUrl";
 import { useRecent, type RecentItem, type RecentKind } from "../lookup/recent";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING, SECTION_WIDTH } from "../ui";
 import { useIntegrationStates, useIsAdmin } from "./api";
+import { IntegrationSearch } from "./IntegrationSearch";
 import { ItemList } from "./ItemList";
 import { useKnownBase } from "./useKnownBase";
 import { linkHost } from "../archive/search";
@@ -102,7 +103,19 @@ function Start({ app }: { app: LookupApp }) {
       {configured ? (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
+            {state?.searchable ? (
+              // An integration that lists its items gets the one field: a name searches, an ID opens the item.
+              <section className={`${PANEL} flex flex-col gap-4`}>
+                <IntegrationSearch app={app} {...(wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
+                <div>
+                  <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
+                    {wordsOf(SCAN_LABEL, app) ?? t`Scan`}
+                  </Link>
+                </div>
+              </section>
+            ) : (
+              <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
+            )}
             <Recent app={app} />
           </div>
           {state?.searchable ? <ItemList key={app} app={app} /> : null}

@@ -4,7 +4,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
+import { INFO, renderApp as renderWholeApp, SIGNED_IN, type RenderOptions } from "../../test-utils";
 import { recordRecent, reloadRecent } from "../lookup/recent";
 import { mockApi, respond, seedCart, storedCart } from "../test-api";
 
@@ -14,6 +14,13 @@ beforeEach(() => {
   reloadRecent();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/**
+ * The start page of an integration that cannot list its items shows the plain lookup field (the "Find ..." one).
+ * One that can gets the search field (`IntegrationSearch.test.tsx`), so these tests say they are about the lookup field.
+ */
+const LOOKUP_ONLY = INFO.integrations.map((i) => ({ ...i, searchable: false }));
+const renderApp = (options: RenderOptions = {}) => renderWholeApp({ info: { integrations: LOOKUP_ONLY }, ...options });
 
 const item = (app: string, id: string) => ({ app, id, name: "Cordless drill", url: `https://assets.example.invalid/${app}/${id}`, extra: {} });
 const READ = { ...SIGNED_IN, scope: "read" as const };
@@ -49,6 +56,21 @@ describe("integration start page", () => {
     const field = screen.getByRole("textbox", { name: label });
     expect(field).toHaveAccessibleDescription(hint);
     expect(page().getByRole("link", { name: scan })).toBeVisible();
+  });
+
+  it.each([
+    ["snipeit", /asset tag.*numeric ID.*label link.*loc:/i, "Scan"],
+    ["grocy", /product ID or barcode/i, "Scan barcode"],
+    ["spoolman", /spool ID/i, "Scan"],
+  ])("%s, which can list its items, gets the one search field with its own hint", async (app, hint, scan) => {
+    mockApi({});
+    await renderWholeApp({ path: `/integrations/${app}` });
+    const field = screen.getByRole("searchbox", { name: "Search or enter an ID" });
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/Type at least 2 characters/);
+    expect(field).toHaveAccessibleDescription(hint);
+    expect(screen.queryByRole("textbox", { name: /^Find / })).toBeNull();
+    expect(page().getByRole("link", { name: scan })).toHaveAttribute("href", "/scan");
   });
 
   it("Enter opens the item view with the value as id", async () => {

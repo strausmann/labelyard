@@ -13,6 +13,8 @@ export interface ItemImageProps {
   size: keyof typeof EDGE;
   alt: string;
   className?: string;
+  /** The integration said the item has no picture (`LookupHit.image`): the placeholder shows at once and no request is made. */
+  present?: boolean;
 }
 
 /**
@@ -20,11 +22,11 @@ export interface ItemImageProps {
  * The box has its size from the first paint; a 404 (no picture) or any failure leaves a quiet placeholder
  * in the same box.
  */
-export function ItemImage({ app, id, size, alt, className = "" }: ItemImageProps) {
+export function ItemImage({ app, id, size, alt, className = "", present = true }: ItemImageProps) {
   // The failure belongs to one picture: a changed item or size starts with a fresh try, without an effect.
   const source = `/api/v1/lookup/${app}/${encodeURIComponent(id)}/image?size=${size}`;
   const [failedSource, setFailedSource] = useState<string | null>(null);
-  const failed = failedSource === source;
+  const failed = !present || failedSource === source;
   const edge = EDGE[size];
   // Square by aspect ratio, not by a fixed height: on a narrow screen the width gives way and the height follows.
   const box = { width: `min(${edge}px, 100%)` } as const;

@@ -30,3 +30,17 @@ Die meisten Apps melden, wie viele Einträge passen. Kept zählt nicht, deshalb 
 „Alle anzeigen“ öffnet die eigene Liste der App mit demselben Text. Sie blättert durch alle Treffer, damit nichts stillschweigend abgeschnitten wird. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe. Die Liste nimmt auch einen leeren Text und zeigt dann alle Einträge, die neuesten zuerst.
 
 Der Text, nach dem du suchst, wird nie in die Protokolle des Hubs geschrieben.
+
+## Suche in einer App
+
+Jede App-Seite (Snipe-IT, Grocy, Spoolman, Kept) hat ein Feld, **Suchen oder ID eingeben**. Tippe einen Namen, und die Treffer erscheinen beim Tippen, etwa 0,3 Sekunden nach der letzten Taste und ab zwei Zeichen. Tippe eine ID, und **Enter** öffnet diesen Eintrag direkt, ohne Liste.
+
+Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:12`, eine Zahl (`12` oder `#12`), eine Inventarnummer wie `AT-0042` oder `ASN00107` und eine Kept-Kurz-ID wie `7KQ-4MZ`. Alles andere wird gesucht. Sieht ein Name zufällig wie eine ID aus, suche ihn im globalen Feld oben, das auch die Treffer auflistet.
+
+Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt; Namen von Personen erscheinen nur, wenn der Schalter für Personennamen in den Einstellungen der App eingeschaltet ist.
+
+- **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
+- **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
+- **Schließen:** Die Liste schließt sich, wenn du das Feld verlässt, und kommt wieder, wenn du zurückkehrst. Die Schaltfläche **×** im Feld leert es und lässt den Cursor dort.
+- **Nichts gefunden** ist eine normale Antwort und wird auch so gesagt. Ist die App nicht erreichbar, sagt die Seite das, ohne deinen Text zu wiederholen, und **Erneut suchen** fragt noch einmal. Hat die App nur die neuesten Einträge einer sehr großen Sammlung gelesen, sagt die Seite das; gib die ID ein, um einen älteren Eintrag zu öffnen.
+- **Auf dem Telefon** bleiben das Feld und die ersten Treffer bei geöffneter Bildschirmtastatur sichtbar.

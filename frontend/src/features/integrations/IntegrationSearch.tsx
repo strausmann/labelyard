@@ -1,0 +1,256 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { plural } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Button } from "react-aria-components";
+import { CloseIcon, SearchIcon } from "../../shell/icons";
+import { useInboxErrorText } from "../inbox/errors";
+import { defaultContentTypeFor, useAppName, useUsesServerDefaults } from "../lookup/apps";
+import { useCart, type LookupApp } from "../lookup/cart";
+import { parseLabelUrl, resolveInput } from "../lookup/labelUrl";
+import { SEARCH_MIN_CHARS, useIntegrationSearch } from "../search/api";
+import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
+import { SearchHitRow } from "./SearchHitRow";
+
+/**
+ * Text that is an identifier rather than a search: a printed label link, a `loc:` code, a number, an asset tag such as
+ * `AT-0042` or `ASN00107`, a Kept short ID (`7KQ-4MZ`) or a thing ID. Enter opens it directly and no search is asked for;
+ * everything else, a name like `Dell`, searches.
+ */
+const ID_SHAPES = [/^loc:\S+$/i, /^#?\d+$/, /^[A-Za-z]{1,6}-\d+$/, /^[A-Z]{2,6}\d+$/, /^[0-9A-Za-z]{3}-[0-9A-Za-z]{3}$/, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i];
+export const looksLikeId = (text: string): boolean => {
+  const trimmed = text.trim();
+  return trimmed !== "" && (parseLabelUrl(trimmed) !== null || ID_SHAPES.some((shape) => shape.test(trimmed)));
+};
+
+const SKELETON_ROWS = 3;
+
+export interface IntegrationSearchProps {
+  app: LookupApp;
+  /** Seeds the field and runs the search (the aggregate's "Show all N" opens the page with the query). */
+  initialQuery?: string;
+  /** What else the field takes, in this app's words (an asset tag, a barcode ...), shown under the field. */
+  hint?: string;
+}
+
+/** The one field of an integration page: type a name and see hits, type an ID and open it. */
+export function IntegrationSearch({ app, initialQuery = "", hint }: IntegrationSearchProps) {
+  const { t } = useLingui();
+  const min = SEARCH_MIN_CHARS;
+  const id = useId();
+  const navigate = useNavigate();
+  const appName = useAppName()(app);
+  const cart = useCart();
+  const serverDefaults = useUsesServerDefaults();
+  const errorText = useInboxErrorText();
+  const root = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState(initialQuery);
+  const [active, setActive] = useState(0);
+  // The hits are the field's suggestions: they close when the focus leaves the whole search and come back with it.
+  const [open, setOpen] = useState(true);
+  const [added, setAdded] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  const isId = looksLikeId(value);
+  const text = value.trim();
+  const typed = !isId && [...text].length >= SEARCH_MIN_CHARS;
+  const search = useIntegrationSearch(app, isId ? "" : value);
+  const items = typed ? (search.data?.items ?? []) : [];
+  const current = Math.min(active, Math.max(0, items.length - 1));
+  const stale = search.isPlaceholderData;
+  const showList = typed && open && items.length > 0;
+
+  useEffect(() => {
+    // A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens.
+    if (window.matchMedia?.("(pointer: fine)").matches ?? true) input.current?.focus();
+  }, [app]);
+
+  const onChange = (next: string) => {
+    setValue(next);
+    setActive(0);
+    setOpen(true);
+    setAdded(null);
+    setAddError(null);
+  };
+  const clear = () => {
+    onChange("");
+    input.current?.focus();
+  };
+  const openItem = (target: { app: LookupApp; id: string }) => void navigate({ to: "/lookup/$app/$id", params: target });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      if (showList) setOpen(false);
+      else if (value !== "") clear();
+      else return;
+      event.preventDefault();
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const target = isId ? resolveInput(app, value) : showList ? { app, id: items[current]!.id } : null;
+      if (target) openItem(target);
+      return;
+    }
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && items.length > 0 && typed) {
+      event.preventDefault();
+      setOpen(true);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = (current + step + items.length) % items.length;
+      setActive(next);
+      document.getElementById(`${id}-hit-${next}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  };
+
+  const add = (hit: { id: string; name: string }) => {
+    setAdded(null);
+    setAddError(null);
+    cart.add({ app, id: hit.id, name: hit.name, ...(serverDefaults(app) ? {} : { content_type: defaultContentTypeFor(app), copies: 1 }) }).then(
+      () => setAdded(hit.name),
+      (failure: unknown) => setAddError(errorText(failure)),
+    );
+  };
+
+  return (
+    <section
+      ref={root}
+      aria-labelledby={`${id}-h`}
+      className="flex flex-col gap-4"
+      onFocus={(event) => {
+        setOpen(true);
+        // A short screen is what is left of a phone with its keyboard open: the field goes to the top, under the bar, so the
+        // first hits fit below it (the browser itself only scrolls the caret into view).
+        if (event.target === input.current && window.matchMedia?.("(max-height: 520px)").matches) input.current?.scrollIntoView?.({ block: "start" });
+      }}
+      onBlur={(event) => {
+        // Leaving the field for its own clear button or a hit keeps the list; leaving the search closes it.
+        if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <h2 id={`${id}-h`} className="sr-only">{t`Search or enter an ID`}</h2>
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${id}-field`} className="text-small font-bold">
+          {t`Search or enter an ID`}
+        </label>
+        <div className="relative" role="search">
+          <SearchIcon width={20} height={20} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-2" />
+          <input
+            ref={input}
+            id={`${id}-field`}
+            type="search"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={onKeyDown}
+            aria-describedby={`${id}-hint`}
+            aria-controls={showList ? `${id}-list` : undefined}
+            aria-activedescendant={showList ? `${id}-hit-${current}` : undefined}
+            enterKeyHint="go"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="h-13 w-full scroll-mt-20 rounded-r2 border border-line-strong bg-surface pr-12 pl-11 text-base text-ink placeholder:text-ink-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {value !== "" && (
+            <button
+              type="button"
+              aria-label={t`Clear the search`}
+              // The field keeps the focus (and a phone its keyboard) through the press.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={clear}
+              className="press absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r2 text-ink-2 hover:text-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-link"
+            >
+              <CloseIcon width={18} height={18} />
+            </button>
+          )}
+        </div>
+        <p id={`${id}-hint`} className="text-small text-ink-2 [@media(max-height:520px)]:hidden">
+          {hint ? t`Type at least ${min} characters to search. To open an item directly: ${hint}` : t`Type at least ${min} characters to search.`}
+        </p>
+      </div>
+
+      {typed && search.isError ? (
+        <div className="flex flex-col gap-3">
+          <div role="alert" className="flex gap-3 rounded-r2 border border-line-strong bg-sunken p-3">
+            <div className="flex flex-col gap-1">
+              <strong>{t`${appName} could not be reached.`}</strong>
+              <span className="text-ink-2">{t`The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again.`}</span>
+            </div>
+          </div>
+          <div>
+            <Button onPress={() => void search.refetch()} className={SECONDARY_BUTTON}>
+              {t`Search again`}
+            </Button>
+          </div>
+        </div>
+      ) : typed && (search.isPending || (stale && items.length === 0)) ? (
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <h3 className={SECTION_HEADING}>{t`Results`}</h3>
+          <ul role="status" aria-label={t`Searching ${appName}`} className="m-0 flex list-none flex-col overflow-hidden rounded-r3 border border-line bg-surface p-0">
+            {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+              <li key={index} aria-hidden="true" className="flex min-h-19 items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
+                <span className="size-14 shrink-0 rounded-md bg-sunken" />
+                <span className="flex flex-1 flex-col gap-2">
+                  <span className="h-4 w-2/5 rounded bg-sunken" />
+                  <span className="h-3 w-3/5 rounded bg-sunken" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : typed && search.data && items.length === 0 ? (
+        <div aria-live="polite" className={`${PANEL} flex flex-col gap-2 bg-sunken`}>
+          <h3 className={SECTION_HEADING}>{t`No results for “${text}”`}</h3>
+          <p className="text-ink-2">{t`${appName} has nothing with this text. Check the spelling, or search for a name, a serial number or an ID.`}</p>
+        </div>
+      ) : typed && search.data ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h3 className={SECTION_HEADING}>{t`Results`}</h3>
+            <span role="status" className="text-small text-ink-2">
+              {stale ? t`Searching…` : plural(search.data.total, { one: `# result for “${text}”`, other: `# results for “${text}”` })}
+            </span>
+          </div>
+          {showList ? (
+            <ul id={`${id}-list`} aria-label={t`${appName} results`} className={`m-0 flex list-none flex-col overflow-hidden rounded-r3 border border-line bg-surface p-0 ${stale ? "opacity-60" : ""}`}>
+              {items.map((hit, index) => (
+                <SearchHitRow
+                  key={hit.id}
+                  app={app}
+                  hit={hit}
+                  linkId={`${id}-hit-${index}`}
+                  active={index === current}
+                  onHover={() => setActive(index)}
+                  onAdd={() => add(hit)}
+                />
+              ))}
+            </ul>
+          ) : null}
+          {search.data.truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
+          {showList ? (
+            <p className="hidden gap-4 text-small text-ink-2 sm:flex">
+              <span>{t`↑ ↓ to move`}</span>
+              <span>{t`Enter to open`}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {addError !== null && <p role="alert" className="m-0 font-bold text-bad">{addError}</p>}
+      <p role="status" className="min-h-5 text-small text-ink">
+        {added !== null ? (
+          <>
+            {t`Added ${added} to the print inbox.`}{" "}
+            <Link to="/inbox" className="text-link underline underline-offset-2">
+              {t`Open the print inbox`}
+            </Link>
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+}

@@ -30,3 +30,17 @@ Most apps report how many items match. Kept does not count, so its group shows t
 "Show all" opens the app's own list with the same text. It pages through every match, so nothing is cut silently. The item shown on top is listed there too, so the list can hold one more than the number in the group. The list also takes an empty text and then shows all items, newest first.
 
 The text you search for is never written to the hub's logs.
+
+## Search in one app
+
+Every app page (Snipe-IT, Grocy, Spoolman, Kept) has one field, **Search or enter an ID**. Type a name and the hits appear as you type, about 0.3 seconds after your last key and from two characters on. Type an ID and **Enter** opens that item directly, without a list.
+
+The field takes as an ID: a printed label link, a location such as `loc:12`, a number (`12` or `#12`), an asset tag such as `AT-0042` or `ASN00107`, and a Kept short ID such as `7KQ-4MZ`. Everything else is searched. If a name happens to look like an ID, search it from the global field above, which also lists the matches.
+
+Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown; the names of people appear only when the person-names switch in the app's settings is on.
+
+- **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
+- **Open or collect:** a click on the row opens the item. **Add to inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
+- **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
+- **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app read only the newest items of a very large collection, the page says so; enter the ID to open an older item.
+- **On a phone** the field and the first hits stay in view with the on-screen keyboard open.

@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
+import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { reloadRecent } from "../lookup/recent";
 import { statusKey } from "../printers/api";
 import { mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
@@ -335,7 +335,7 @@ describe("spool list", () => {
 
   it("is not shown for an integration that cannot list its items", async () => {
     const { calls } = mockApi({});
-    await renderApp({ path: "/integrations/snipeit" });
+    await renderApp({ path: "/integrations/snipeit", info: { integrations: INFO.integrations.map((i) => ({ ...i, searchable: i.name === "snipeit" ? false : i.searchable })) } });
     expect(screen.getByRole("textbox", { name: "Find an asset or location" })).toBeVisible();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit")).toBe(false);

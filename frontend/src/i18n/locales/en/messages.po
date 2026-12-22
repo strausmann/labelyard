@@ -163,6 +163,11 @@ msgstr "{0, plural, one {# product code} other {# product codes}}"
 msgid "{0, plural, one {# reading} other {# readings}}"
 msgstr "{0, plural, one {# reading} other {# readings}}"
 
+#. placeholder {0}: search.data.total
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{0, plural, one {# result for “{text}”} other {# results for “{text}”}}"
+msgstr "{0, plural, one {# result for “{text}”} other {# results for “{text}”}}"
+
 #. placeholder {0}: g.rows
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "{0, plural, one {# row} other {# rows}}"
@@ -371,6 +376,10 @@ msgstr "{ahead, plural, one {# job from another computer ahead} other {# jobs fr
 msgid "{all}: yes."
 msgstr "{all}: yes."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{appName} could not be reached."
+msgstr "{appName} could not be reached."
+
 #: src/features/lookup/ItemView.tsx
 msgid "{appName} has no public web address yet"
 msgstr "{appName} has no public web address yet"
@@ -379,6 +388,10 @@ msgstr "{appName} has no public web address yet"
 msgid "{appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first."
 msgstr "{appName} has no public web address yet. A sheet type without QR codes prints this label as text; a sheet type with QR codes needs the address first."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{appName} has nothing with this text. Check the spelling, or search for a name, a serial number or an ID."
+msgstr "{appName} has nothing with this text. Check the spelling, or search for a name, a serial number or an ID."
+
 #: src/features/integrations/IntegrationPage.tsx
 msgid "{appName} is not set up yet, so there is nothing to look up."
 msgstr "{appName} is not set up yet, so there is nothing to look up."
@@ -386,6 +399,10 @@ msgstr "{appName} is not set up yet, so there is nothing to look up."
 #: src/features/lookup/LabelSources.tsx
 msgid "{appName} is read-only."
 msgstr "{appName} is read-only."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{appName} results"
+msgstr "{appName} results"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "{areas, plural, one {# area} other {# areas}}"
@@ -606,6 +623,10 @@ msgstr "{freeAfter} free afterwards"
 #: src/features/lookup/keptStyle.tsx
 msgid "{from} is not available on this tape. Drawn as {drawnStyle}."
 msgstr "{from} is not available on this tape. Drawn as {drawnStyle}."
+
+#: src/features/integrations/SearchHitRow.tsx
+msgid "{g} g left"
+msgstr "{g} g left"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{head}: “{actual}” does not."
@@ -1070,6 +1091,10 @@ msgstr "{width} mm"
 msgid "#{runNo} (retry)"
 msgstr "#{runNo} (retry)"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "↑ ↓ to move"
+msgstr "↑ ↓ to move"
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "+ = printed too far right"
 msgstr "+ = printed too far right"
@@ -1427,9 +1452,18 @@ msgstr "Activate new sheet"
 msgid "Add"
 msgstr "Add"
 
+#. placeholder {0}: hit.name
+#: src/features/integrations/SearchHitRow.tsx
+#~ msgid "Add {0} to the print inbox"
+#~ msgstr "Add {0} to the print inbox"
+
 #: src/features/integrations/ItemList.tsx
 msgid "Add {count} to the print inbox"
 msgstr "Add {count} to the print inbox"
+
+#: src/features/integrations/SearchHitRow.tsx
+msgid "Add {name} to the print inbox"
+msgstr "Add {name} to the print inbox"
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/archive/TypeLogEntryDialog.tsx
@@ -1497,6 +1531,10 @@ msgstr "Add the host name after https://."
 msgid "Add these lines to Grocy's <0>data/config.php</0> and replace <1><print-key></1> with an API key of this hub."
 msgstr "Add these lines to Grocy's <0>data/config.php</0> and replace <1><print-key></1> with an API key of this hub."
 
+#: src/features/integrations/SearchHitRow.tsx
+msgid "Add to inbox"
+msgstr "Add to inbox"
+
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/sheets/print/SheetSection.tsx
@@ -1524,6 +1562,10 @@ msgstr "Add with this prefix"
 #: src/features/integrations/ItemList.tsx
 msgid "Added {0} to the print inbox."
 msgstr "Added {0} to the print inbox."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Added {added} to the print inbox."
+msgstr "Added {added} to the print inbox."
 
 #: src/features/archive/CatalogTab.tsx
 msgid "Added as {installedAs}."
@@ -1860,6 +1902,7 @@ msgid "Asked the printer to cancel. The cells are settled when it reports."
 msgstr "Asked the printer to cancel. The cells are settled when it reports."
 
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/integrations/SearchHitRow.tsx
 msgid "Asset"
 msgstr "Asset"
 
@@ -2062,6 +2105,10 @@ msgstr "Bottom margin"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "bottom of the print first"
 msgstr "bottom of the print first"
+
+#: src/features/integrations/SearchHitRow.tsx
+msgid "Box"
+msgstr "Box"
 
 #: src/features/lookup/LabelSources.tsx
 msgid "Boxes move. The QR code always opens the current place in {appName}."
@@ -2648,6 +2695,7 @@ msgstr "Clear the list"
 msgid "Clear the printer list of {0}"
 msgstr "Clear the printer list of {0}"
 
+#: src/features/integrations/IntegrationSearch.tsx
 #: src/features/search/SearchField.tsx
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "Clear the search"
@@ -3615,6 +3663,10 @@ msgstr "Enter the SNMP community, or turn status discovery off."
 #: src/features/settings/feedback.tsx
 msgid "Enter the SNMP community. A stored community is not reused for another host or port."
 msgstr "Enter the SNMP community. A stored community is not reused for another host or port."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Enter to open"
+msgstr "Enter to open"
 
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Enter what the printer did wrong; the hub applies the opposite itself."
@@ -5281,6 +5333,7 @@ msgid "location"
 msgstr "location"
 
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Location"
 msgstr "Location"
@@ -5976,6 +6029,10 @@ msgstr "no purpose"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "No recorded calls yet. Send a label from the app, or use sample values."
 msgstr "No recorded calls yet. Send a label from the app, or use sample values."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "No results for “{text}”"
+msgstr "No results for “{text}”"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "No room for the QR here: the code is printed as text."
@@ -6689,6 +6746,10 @@ msgstr "Only the jobs printed with one saved calibration."
 msgid "Only the newest items were searched. To open an older one, enter its ID in the lookup field above."
 msgstr "Only the newest items were searched. To open an older one, enter its ID in the lookup field above."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Only the newest items were searched. To open an older one, enter its ID."
+msgstr "Only the newest items were searched. To open an older one, enter its ID."
+
 #: src/features/printers/printErrorText.ts
 msgid "Only the spool label and the Kept label print on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
 msgstr "Only the spool label and the Kept label print on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
@@ -6801,6 +6862,7 @@ msgstr "Open the first call"
 msgid "Open the job"
 msgstr "Open the job"
 
+#: src/features/integrations/IntegrationSearch.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/SheetDetail.tsx
@@ -7085,6 +7147,7 @@ msgid "place"
 msgstr "place"
 
 #: src/features/archive/MarginPlacement.tsx
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
@@ -7667,6 +7730,7 @@ msgid "product"
 msgstr "product"
 
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Product"
 msgstr "Product"
@@ -8263,6 +8327,10 @@ msgstr "Result"
 msgid "Result of the fit"
 msgstr "Result of the fit"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Results"
+msgstr "Results"
+
 #: src/features/printers/PauseResumeButton.tsx
 msgid "Resume"
 msgstr "Resume"
@@ -8641,9 +8709,17 @@ msgstr "Scopes"
 msgid "Search"
 msgstr "Search"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Search again"
+msgstr "Search again"
+
 #: src/features/sheets/SheetsPage.tsx
 msgid "Search by code"
 msgstr "Search by code"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Search or enter an ID"
+msgstr "Search or enter an ID"
 
 #: src/features/search/SearchResults.tsx
 msgid "Search results"
@@ -8652,6 +8728,14 @@ msgstr "Search results"
 #: src/features/archive/CatalogTab.tsx
 msgid "Search the catalog"
 msgstr "Search the catalog"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Searching {appName}"
+msgstr "Searching {appName}"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Searching…"
+msgstr "Searching…"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Secret"
@@ -9303,6 +9387,7 @@ msgid "Source unreachable"
 msgstr "Source unreachable"
 
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/integrations/SearchHitRow.tsx
 msgid "Spool"
 msgstr "Spool"
 
@@ -11120,6 +11205,10 @@ msgstr "The scale lies on both lines: 0 on the printed line, a long tick every 1
 msgid "The scale lies on both lines: 0 on the printed line, a long tick every 1 mm."
 msgstr "The scale lies on both lines: 0 on the printed line, a long tick every 1 mm."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again."
+msgstr "The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again."
+
 #: src/features/settings/SettingField.tsx
 msgid "The secret comes from the container, but the URL does not. Set the URL in the container too."
 msgstr "The secret comes from the container, but the URL does not. Set the URL in the container too."
@@ -11563,6 +11652,7 @@ msgstr "These types have sheets now: {keys}. Nothing was removed."
 msgid "thing"
 msgstr "thing"
 
+#: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
@@ -12242,6 +12332,22 @@ msgstr "type"
 #: src/features/sheets/SheetsPage.tsx
 msgid "Type"
 msgstr "Type"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Type at least {min} characters to search."
+msgstr "Type at least {min} characters to search."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Type at least {min} characters to search. To open an item directly: {hint}"
+msgstr "Type at least {min} characters to search. To open an item directly: {hint}"
+
+#: src/features/integrations/IntegrationSearch.tsx
+#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search."
+#~ msgstr "Type at least {SEARCH_MIN_CHARS} characters to search."
+
+#: src/features/integrations/IntegrationSearch.tsx
+#~ msgid "Type at least {SEARCH_MIN_CHARS} characters to search. To open an item directly: {hint}"
+#~ msgstr "Type at least {SEARCH_MIN_CHARS} characters to search. To open an item directly: {hint}"
 
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Typed by hand, no readings."

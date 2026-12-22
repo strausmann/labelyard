@@ -25,6 +25,13 @@ describe("ItemImage (1.9.0 P4)", () => {
     expect(screen.getByTestId("item-image-placeholder")).toBeInTheDocument();
   });
 
+  it("ItemImage shows the placeholder at once, and asks for nothing, when the item has no picture", () => {
+    const { container } = render(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" present={false} />);
+    expect(screen.getByTestId("item-image-placeholder")).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect((container.firstElementChild as HTMLElement).style.width).toBe("min(160px, 100%)");
+  });
+
   it("ItemImage keeps its box size while loading", () => {
     const { container } = render(<ItemImage app="grocy" id="9" size="thumb" alt="Milk" />);
     const box = container.firstElementChild as HTMLElement;
