@@ -60,6 +60,9 @@ SCAN_TTL_S = 30.0
 #: How long one scan may read before it answers with the pages it has. Below
 #: ``LOOKUP_DEADLINE_S`` (15 s), so a slow Spoolman with a big collection still gets an answer.
 SCAN_BUDGET_S = 10.0
+#: Most requests one search sends to Spoolman (a scan, or a blank listing's page): a proxy that
+#: clamps pages to a few rows must not turn one keystroke into thousands of reads.
+MAX_READS = 2 * SCAN_MAX // SCAN_PAGE
 
 #: Characters of each text field (vendor, filament, material, location, lot) a query is matched
 #: against. A hostile Spoolman can answer fields of megabytes; folding them again for every word of
@@ -128,8 +131,8 @@ def _terms(query: str) -> list[_Term]:
         terms.append(_Term(low=min(first, last), high=max(first, last)))
         return " "
 
-    rest = _RANGE.sub(take_range, query)
-    for word in rest.casefold().split():
+    rest = _RANGE.sub(take_range, unicodedata.normalize("NFC", query))
+    for word in _fold(rest).split():
         if hashed := _HASH_ID.fullmatch(word):
             terms.append(_Term(spool_id=int(hashed[1]), id_only=True))
         elif _SPOOL_ID.fullmatch(word):
@@ -137,6 +140,14 @@ def _terms(query: str) -> list[_Term]:
         else:
             terms.append(_Term(text=word))
     return terms
+
+
+def _fold(text: str) -> str:
+    """Case-folded and composed (NFC), so ``u`` + a combining diaeresis equals ``ü``.
+
+    Composed again after the fold: the case folding of some letters is not composed.
+    """
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())
 
 
 def _obj(value: object) -> Mapping[str, Any]:
@@ -164,7 +175,7 @@ def _texts(spool: Mapping[str, Any]) -> str:
     )
     # Each field is cut before it is joined and folded, so the work is bounded whatever Spoolman
     # sends (:data:`SEARCH_FIELD_CHARS`).
-    return "\n".join(v[:SEARCH_FIELD_CHARS] for v in values if isinstance(v, str)).casefold()
+    return _fold("\n".join(v[:SEARCH_FIELD_CHARS] for v in values if isinstance(v, str)))
 
 
 def _title(spool: Mapping[str, Any]) -> str:
@@ -375,11 +386,11 @@ class SpoolmanPlugin(StoreBoundPlugin):
         terms = _terms(query)
         if not terms:
             # The links use the address the page was read from, not the one in force by now.
-            spools, total, full, base = await self._list(offset=offset, limit=limit)
+            spools, total, more, base = await self._listed(offset=offset, limit=limit)
             hits = tuple(_hit(s, i, base) for s in spools if (i := _spool_id(s)) is not None)
             if total is None:
-                # No total: a full page may be followed by more, so the list can offer "show more".
-                total = offset + len(spools) + (1 if full else 0)
+                # No total: "show more" is offered while the end was not seen.
+                total = offset + len(spools) + (1 if more else 0)
             return SearchHits(hits=hits, total=total)
 
         scan = await self._scanned()
@@ -400,6 +411,40 @@ class SpoolmanPlugin(StoreBoundPlugin):
             total=len(matched),
             truncated=scan.truncated,
         )
+
+    async def _listed(
+        self, *, offset: int, limit: int
+    ) -> tuple[list[Mapping[str, Any]], int | None, bool, str]:
+        """``limit`` spools from ``offset``, however small the pages Spoolman (or a proxy) answers.
+
+        Reads until the page is filled or an empty page ends the list, advancing by what came
+        back, within :data:`MAX_READS`. Returns the spools, Spoolman's total (``None`` without
+        one), whether the end was not seen, and the address the pages were read from.
+        """
+        rows: list[Mapping[str, Any]] = []
+        total: int | None = None
+        base: str | None = None
+        more = True
+        for _read in range(MAX_READS):
+            if len(rows) >= limit:
+                break
+            try:
+                page, declared, _full, used = await self._list(
+                    offset=offset + len(rows), limit=limit - len(rows), base=base
+                )
+            except _ConfigChangedError:
+                break  # the address changed between pages: show what the first one gave
+            base = used
+            total = declared if declared is not None else total
+            if not page:
+                more = False
+                break
+            rows.extend(page)
+        if base is None:
+            base = self._base_url
+        if total is not None:
+            more = offset + len(rows) < total
+        return rows[:limit], total, more, base
 
     async def _folded(self, scan: _Scan) -> tuple[str, ...]:
         """The search text of every spool of ``scan``, folded once and then kept with the scan.
@@ -449,17 +494,17 @@ class SpoolmanPlugin(StoreBoundPlugin):
         try:
             async with asyncio.timeout(SCAN_BUDGET_S):
                 while True:
-                    spools, total, full, _used = await self._list(
+                    spools, total, _full, _used = await self._list(
                         offset=scanned, limit=page_size, base=base
                     )
                     pages += 1
                     found.extend((s, i) for s in spools if (i := _spool_id(s)) is not None)
                     scanned += len(spools)
-                    # Without a total, a full page means there may be more: only a short one ends.
-                    more = full if total is None else scanned < total
-                    if not spools or not more:
+                    # Only an empty page (or the declared total) ends the list: a page can be
+                    # shorter than asked because a proxy clamps it.
+                    if not spools or (total is not None and scanned >= total):
                         break
-                    if scanned >= SCAN_MAX:
+                    if scanned >= SCAN_MAX or pages >= MAX_READS:
                         truncated = True
                         break
         except TimeoutError:
@@ -489,7 +534,12 @@ class SpoolmanPlugin(StoreBoundPlugin):
             raise ValueError("Spoolman's spool listing is not a list")
         spools = [s for s in payload if isinstance(s, Mapping)]
         declared = response.headers.get("x-total-count", "")
-        return spools, int(declared) if declared.isdigit() else None, len(payload) >= limit, used
+        return (
+            spools,
+            int(declared) if (declared.isascii() and declared.isdecimal()) else None,
+            len(payload) >= limit,
+            used,
+        )
 
     def _swatch(self, payload: dict[str, Any]) -> SpoolSwatch | None:
         """The swatch label's data (#346), read with the settings as they are now."""

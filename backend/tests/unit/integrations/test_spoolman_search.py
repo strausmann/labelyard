@@ -103,9 +103,10 @@ async def test_blank_listing_links_to_the_address_the_page_came_from() -> None:
 
     def answer(request: httpx.Request) -> httpx.Response:
         plugin._base_url = "https://other-spoolman.example"  # a save lands mid-request
-        return httpx.Response(200, json=[spool(13)], headers={"x-total-count": "1"})
+        rows = [spool(13)] if request.url.params["offset"] == "0" else []
+        return httpx.Response(200, json=rows, headers={"x-total-count": "1"})
 
-    respx.get(LIST_URL).mock(side_effect=answer)
+    respx.get(url__regex=r"https://.*/api/v1/spool.*").mock(side_effect=answer)
     found = await plugin.search("", offset=0, limit=50)
     assert [hit.url for hit in found.hits] == ["https://spoolman.example/spool/show/13"]
 
@@ -263,7 +264,7 @@ async def test_an_upstream_error_is_raised() -> None:
 
 @respx.mock
 async def test_without_a_total_header_the_blank_listing_counts_what_it_has() -> None:
-    respx.get(LIST_URL).mock(return_value=httpx.Response(200, json=[spool(2), spool(1)]))
+    serve_without_total([{}] * 10 + [spool(2), spool(1)])
     found = await bound(SpoolmanPlugin).search("", offset=10, limit=50)
     assert found.total == 12
 
@@ -288,7 +289,7 @@ async def test_without_a_total_header_a_full_page_is_not_the_end(
     found = await bound(SpoolmanPlugin).search("abs", offset=0, limit=50)
     assert ids(found) == ["3"]  # the fifth spool, on the third page
     assert found.truncated is False
-    assert route.call_count == 3  # the short third page ends the scan
+    assert route.call_count == 4  # only the empty fourth page ends the scan
 
 
 @respx.mock
@@ -314,7 +315,7 @@ async def test_without_a_total_header_a_short_page_is_the_end(
     found = await bound(SpoolmanPlugin).search("pla", offset=0, limit=50)
     assert ids(found) == ["12", "11"]
     assert found.truncated is False  # the cap was not what stopped it
-    assert route.call_count == 2
+    assert route.call_count == 3  # a short page is not the end: the empty third page is
 
 
 class Clock:
@@ -508,11 +509,11 @@ async def test_the_callers_own_cancellation_is_not_swallowed(clock: Clock) -> No
 
 @respx.mock
 async def test_a_full_blank_page_without_a_total_offers_more() -> None:
-    respx.get(LIST_URL).mock(return_value=httpx.Response(200, json=[spool(2), spool(1)]))
+    serve_without_total([{}] * 10 + [spool(2), spool(1)])
     found = await bound(SpoolmanPlugin).search("", offset=10, limit=2)
     assert found.total == 13  # the full page may be followed by more: one beyond what is read
     short = await bound(SpoolmanPlugin).search("", offset=10, limit=3)
-    assert short.total == 12  # a short page is the end
+    assert short.total == 12  # the empty page after it is the end
 
 
 # -- audit 1.8.0 run 1, R1-4: the text of a spool is folded once, and bounded ------------------
@@ -697,3 +698,83 @@ def test_canonical_id_is_the_spool_id_text() -> None:
 
 def test_spoolman_has_no_image_target() -> None:
     assert getattr(SpoolmanPlugin(), "image_target", None) is None
+
+
+# -- clamped pages, missing totals, request budget, NFC (1.9.0 P4, Task 6 review S1-S4) --
+
+
+def serve_clamped(spools: list[dict[str, Any]], *, cap: int, header: bool = True) -> respx.Route:
+    """Spoolman behind a proxy that clamps every page to ``cap`` rows."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        offset, limit = int(params.get("offset", 0)), min(int(params["limit"]), cap)
+        headers = {"x-total-count": str(len(spools))} if header else {}
+        return httpx.Response(200, json=spools[offset : offset + limit], headers=headers)
+
+    return respx.get(LIST_URL).mock(side_effect=answer)
+
+
+def many(count: int) -> list[dict[str, Any]]:
+    return [spool(i) for i in range(count, 0, -1)]
+
+
+@respx.mock
+@pytest.mark.parametrize("header", [True, False])
+async def test_blank_listing_fills_the_page_across_a_clamped_upstream(header: bool) -> None:
+    serve_clamped(many(300), cap=40, header=header)
+    found = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert ids(found) == [str(i) for i in range(300, 250, -1)]
+    assert found.total == (300 if header else 51)  # without a header: "there is more"
+
+
+@respx.mock
+async def test_blank_listing_without_header_ends_on_an_empty_page() -> None:
+    serve_clamped(many(45), cap=40, header=False)
+    found = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert len(found.hits) == 45
+    assert found.total == 45
+
+
+@respx.mock
+async def test_blank_listing_of_nothing_and_of_an_exact_page() -> None:
+    serve_clamped([], cap=40, header=False)
+    empty = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert (empty.hits, empty.total) == ((), 0)
+    respx.clear()
+    serve_clamped(many(50), cap=40, header=False)
+    exact = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert len(exact.hits) == 50
+
+
+@respx.mock
+async def test_a_scan_without_total_header_reads_past_the_first_clamped_page() -> None:
+    serve_clamped(many(300), cap=40, header=False)
+    found = await bound(SpoolmanPlugin).search("ELEGOO", offset=0, limit=500)
+    assert found.total == 300
+    assert found.truncated is False
+
+
+@respx.mock
+async def test_a_scan_is_budgeted_in_reads_and_says_so() -> None:
+    route = serve_clamped(many(200), cap=1, header=False)
+    found = await bound(SpoolmanPlugin).search("ELEGOO", offset=0, limit=500)
+    assert route.call_count <= 16
+    assert found.truncated is True
+    assert found.total == route.call_count
+
+
+@respx.mock
+async def test_a_scan_that_ends_within_the_budget_is_not_truncated() -> None:
+    route = serve_clamped(many(3), cap=1, header=False)
+    found = await bound(SpoolmanPlugin).search("ELEGOO", offset=0, limit=50)
+    assert (found.total, found.truncated, route.call_count) == (3, False, 4)
+
+
+@respx.mock
+async def test_decomposed_text_matches_in_query_and_stored_name() -> None:
+    nfc, nfd = "Grün", "Grün"
+    serve([spool(2, "Filamentwerk", f"PLA {nfd}"), spool(1, "Filamentwerk", f"PLA {nfc}")])
+    for query in (nfc, nfd):
+        found = await bound(SpoolmanPlugin).search(query, offset=0, limit=50)
+        assert ids(found) == ["2", "1"], query
