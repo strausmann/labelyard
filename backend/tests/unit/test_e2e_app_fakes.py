@@ -285,6 +285,18 @@ async def test_the_switch_decides_whether_the_fake_names_the_person(control: Any
     assert (await grocy.chore("3")).assigned_to == "Alex Example"  # type: ignore[attr-defined]
 
 
+async def test_the_fake_asset_carries_the_facts_the_item_page_shows(control: Any) -> None:
+    """Serial, typed dates and a cost with a currency: the item page formats them from these."""
+    snipe = IntegrationRegistry.get("snipeit")
+    details = await snipe.details("AT-0001")  # type: ignore[attr-defined]
+    by_key = {f.key: f for f in details.fields}
+    assert by_key["serial"].value == "SN00001"
+    assert (by_key["purchase_date"].kind, by_key["purchase_date"].value) == ("date", "2025-03-14")
+    assert (by_key["purchase_cost"].currency, by_key["purchase_cost"].value) == ("EUR", "1249.00")
+    unknown = await snipe.details("AT-9999")  # type: ignore[attr-defined]
+    assert not {"serial", "purchase_date", "purchase_cost"} & {f.key for f in unknown.fields}
+
+
 async def test_the_switch_off_branch_never_reads_the_person(
     registry: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

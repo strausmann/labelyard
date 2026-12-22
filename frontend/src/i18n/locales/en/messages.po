@@ -3275,6 +3275,10 @@ msgstr "Description"
 msgid "Details"
 msgstr "Details"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Details from {appName}"
+msgstr "Details from {appName}"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Device replaced"
 msgstr "Device replaced"
@@ -4026,6 +4030,11 @@ msgstr "Free labels"
 msgid "freed {0}"
 msgstr "freed {0}"
 
+#. placeholder {0}: lowerFirst(fresh.text, i18n.locale)
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Fresh from {appName}, {0}"
+msgstr "Fresh from {appName}, {0}"
+
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "From"
 msgstr "From"
@@ -4221,6 +4230,10 @@ msgstr "Height"
 msgid "Held while the device is swapped"
 msgstr "Held while the device is swapped"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Hidden"
+msgstr "Hidden"
+
 #: src/features/archive/CatalogTab.tsx
 msgid "Hide details"
 msgstr "Hide details"
@@ -4339,6 +4352,14 @@ msgstr "Image"
 #: src/features/inbox/InboxLine.tsx
 msgid "Image {width} × {height} px"
 msgstr "Image {width} × {height} px"
+
+#: src/features/lookup/ItemView.tsx
+msgid "Image could not be loaded"
+msgstr "Image could not be loaded"
+
+#: src/features/lookup/ItemView.tsx
+msgid "Image from {appName}"
+msgstr "Image from {appName}"
 
 #: src/features/settings/sections.tsx
 msgid "Image storage (MiB)"
@@ -5337,6 +5358,7 @@ msgstr "Loading vendors…"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
+#: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/PrinterPicker.tsx
@@ -5934,6 +5956,10 @@ msgstr "No further discarded sheet matches."
 #: src/features/printers/PrinterDetail.tsx
 msgid "No hardware identity — device swaps are not detected"
 msgstr "No hardware identity — device swaps are not detected"
+
+#: src/features/lookup/ItemView.tsx
+msgid "No image"
+msgstr "No image"
 
 #: src/features/search/AllResults.tsx
 msgid "No integration answered"
@@ -7220,6 +7246,10 @@ msgstr "PDF on {pageSize}, media type labels, no scaling"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "PDF printing"
 msgstr "PDF printing"
+
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Person names are hidden for {appName}. An admin can show them under Settings › Integrations › {appName}."
+msgstr "Person names are hidden for {appName}. An admin can show them under Settings › Integrations › {appName}."
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Pitch"
@@ -10253,6 +10283,10 @@ msgstr "The default tray must be one of the enabled trays."
 msgid "The description"
 msgstr "The description"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "The details could not be loaded from {appName}. Printing is not affected."
+msgstr "The details could not be loaded from {appName}. Printing is not affected."
+
 #: src/features/scan/GrocycodePage.tsx
 msgid "The details could not be loaded."
 msgstr "The details could not be loaded."
@@ -10481,6 +10515,10 @@ msgstr "The ID will be printed in the {where}, with QR."
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "The ID will not be printed on this printer, add it by hand."
 msgstr "The ID will not be printed on this printer, add it by hand."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The image could not be loaded from {appName}. Everything else is shown."
+msgstr "The image could not be loaded from {appName}. Everything else is shown."
 
 #: src/features/archive/ImportDialog.tsx
 msgid "The import failed."
@@ -12389,6 +12427,7 @@ msgstr "Try a label against the rules without printing, storing or sending anyth
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
+#: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx

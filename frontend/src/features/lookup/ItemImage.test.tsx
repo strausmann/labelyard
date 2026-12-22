@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ItemImage } from "./ItemImage";
 
 describe("ItemImage (1.9.0 P4)", () => {
@@ -42,6 +42,29 @@ describe("ItemImage (1.9.0 P4)", () => {
     const after = container.firstElementChild as HTMLElement;
     expect(after.style.width).toBe("min(160px, 100%)"); // the placeholder takes the same box: nothing shifts
     expect(after).toHaveClass("aspect-square");
+  });
+
+  it("ItemImage reports a picture that failed, once, so the page can say so", () => {
+    const onFailed = vi.fn();
+    render(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" onFailed={onFailed} />);
+    fireEvent.error(screen.getByAltText("Drill"));
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("ItemImage does not report an item that has no picture", () => {
+    const onFailed = vi.fn();
+    render(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" present={false} onFailed={onFailed} />);
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("ItemImage draws a smaller box from the same request, and names its placeholder", () => {
+    const words = { icon: <svg data-testid="icon" />, none: "No image", failed: "Image could not be loaded" };
+    const { container, rerender } = render(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" edge={72} placeholder={words} present={false} />);
+    expect((container.firstElementChild as HTMLElement).style.width).toBe("min(72px, 100%)");
+    expect(screen.getByRole("img", { name: "No image" })).toContainElement(screen.getByTestId("icon"));
+    rerender(<ItemImage app="snipeit" id="7" size="thumb" alt="Drill" edge={72} placeholder={words} />);
+    fireEvent.error(screen.getByAltText("Drill"));
+    expect(screen.getByRole("img", { name: "Image could not be loaded" })).toBeInTheDocument();
   });
 
   it("ItemImage takes a fresh try when the item changes", () => {

@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, it } from "vitest";
+import type { Fact } from "./details";
+import { formatFact, lowerFirst, visibleFacts } from "./detailsFormat";
+
+const fact = (kind: Fact["kind"], value: string | null, over: Partial<Fact> = {}): Fact => ({ key: "k", label: "L", kind, person: false, value, ...over });
+const flat = (s: string) => s.replace(/\s/g, " ");
+
+describe("formatFact (1.9.0 P4)", () => {
+  it("formats money from value and currency in each language", () => {
+    expect(flat(formatFact(fact("money", "1249.00", { currency: "EUR" }), "en"))).toBe("EUR 1,249.00");
+    expect(flat(formatFact(fact("money", "1249.00", { currency: "EUR" }), "de"))).toBe("1.249,00 EUR");
+  });
+
+  it("formats money without a currency as a plain amount, and keeps text that is no number", () => {
+    expect(formatFact(fact("money", "1249.5"), "en")).toBe("1,249.50");
+    expect(formatFact(fact("money", "on request"), "en")).toBe("on request");
+  });
+
+  it("falls back to a plain amount for a currency code Intl does not know", () => {
+    expect(formatFact(fact("money", "5", { currency: "??" }), "en")).toBe("5.00");
+  });
+
+  it("formats a date-only value without a day shift, and a date-time in the viewer's zone", () => {
+    expect(formatFact(fact("date", "2025-03-14"), "en")).toBe("14 Mar 2025");
+    expect(formatFact(fact("date", "2025-03-14"), "de")).toBe("14.03.2025");
+    expect(formatFact(fact("date", "2025-03-14T00:30:00Z"), "en")).toMatch(/1[345] Mar 2025/);
+  });
+
+  it("keeps a date it cannot read as it came", () => {
+    expect(formatFact(fact("date", "soon"), "en")).toBe("soon");
+  });
+
+  it("formats a bare number as a quantity and leaves a number with a unit alone", () => {
+    expect(formatFact(fact("quantity", "1234"), "en")).toBe("1,234");
+    expect(formatFact(fact("quantity", "1234"), "de")).toBe("1.234");
+    expect(formatFact(fact("quantity", "750 g"), "en")).toBe("750 g");
+  });
+
+  it("returns text and badges unchanged", () => {
+    expect(formatFact(fact("text", "Dell"), "en")).toBe("Dell");
+    expect(formatFact(fact("badge", "Deployed"), "en")).toBe("Deployed");
+  });
+});
+
+describe("visibleFacts (1.9.0 P4)", () => {
+  it("drops facts without a value but keeps a person fact, which is the masked row", () => {
+    const rows = visibleFacts([fact("text", "a"), fact("text", null), fact("text", "  "), fact("text", null, { key: "p", person: true })], []);
+    expect(rows.map((r) => r.fact.key)).toEqual(["k", "p"]);
+    expect(rows.map((r) => r.masked)).toEqual([false, true]);
+  });
+
+  it("masks every fact whose key is restricted, even one that carries a value", () => {
+    const [row] = visibleFacts([fact("text", "Canary Person", { key: "assigned_to", person: true })], ["assigned_to"]);
+    expect(row?.masked).toBe(true);
+  });
+});
+
+describe("lowerFirst (1.9.0 P4)", () => {
+  it("lowers the first letter of a phrase and leaves dates alone", () => {
+    expect(lowerFirst("Just now", "en")).toBe("just now");
+    expect(lowerFirst("Gerade eben", "de")).toBe("gerade eben");
+    expect(lowerFirst("8 Dec, 17:05", "en")).toBe("8 Dec, 17:05");
+    expect(lowerFirst("", "en")).toBe("");
+  });
+});

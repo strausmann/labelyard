@@ -55,6 +55,10 @@ import { SheetSection } from "../sheets/print/SheetSection";
 import { notePrintError } from "../printers/coverRefusals";
 import { unsupportedRoll } from "../printers/roll";
 import { linkHost } from "../archive/search";
+import { ImageIcon, InfoIcon } from "../../shell/icons";
+import { DetailsPanel } from "./DetailsPanel";
+import { useItemDetails } from "./details";
+import { ItemImage } from "./ItemImage";
 
 const lookupRoute = getRouteApi("/lookup/$app/$id");
 const STEP = "press grid size-11 shrink-0 place-items-center rounded-r2 border border-line-strong bg-surface text-ink transition-colors duration-150 hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
@@ -217,6 +221,13 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
   const copiesInvalid = copiesDraft !== null && !(/^\d+$/.test(copiesDraft.trim()) && Number(copiesDraft) >= 1);
   const admin = useIsAdmin();
+  // The facts and the picture of the item (#244, #28). Neither is needed to print: a failure shows a calm note.
+  const details = useItemDetails(item.app, item.id);
+  const [pictureFailed, setPictureFailed] = useState(false);
+  // Until the integration has said whether there is a picture, no request is made; an integration that cannot say (no
+  // details) is asked for the picture anyway, and a 404 leaves the quiet placeholder.
+  const pictureKnown = details.data !== undefined;
+  const pictureAsked = pictureKnown ? details.data.image : !details.isFetching;
   const actionsRef = useRef<HTMLDivElement>(null);
   // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
   // the number is changed and the button is out of reach; the browser only brings the field itself into view.
@@ -265,7 +276,18 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex items-center gap-4">
+        <ItemImage
+          app={item.app}
+          id={item.id}
+          size="thumb"
+          edge={72}
+          alt={t`Image from ${appName}`}
+          present={pictureAsked}
+          onFailed={() => setPictureFailed(true)}
+          placeholder={{ icon: <ImageIcon width={30} height={30} />, none: t`No image`, failed: t`Image could not be loaded` }}
+          className="border border-line"
+        />
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="break-words text-title font-bold">{title}</h1>
@@ -290,9 +312,23 @@ function ItemDetail({ item }: { item: LookupResult }) {
         </div>
       </header>
 
-      <div className={pagePrinter ? "grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
+      {pictureFailed && details.data?.image ? (
+        <div role="status" className="flex items-start gap-3 rounded-r2 bg-info-soft p-3 text-small">
+          <InfoIcon width={18} height={18} className="mt-0.5 shrink-0 text-link" />
+          <span>{t`The image could not be loaded from ${appName}. Everything else is shown.`}</span>
+        </div>
+      ) : null}
+
+      {/* Phone: Preview, Print, then the details. Wide: Preview and details on the left, Print on the right, spanning both. */}
+      <div
+        className={
+          pagePrinter
+            ? "grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]"
+            : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_auto_1fr]"
+        }
+      >
         {!pagePrinter && (
-        <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3`}>
+        <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3 lg:col-start-1`}>
           <h2 id="preview-h" className="text-section font-bold">{t`Preview`}</h2>
           {blocked ? (
             <p className="grid min-h-32 place-items-center rounded-r2 bg-sunken p-4 text-ink-2">{t`The label cannot be drawn until its QR code has an address.`}</p>
@@ -312,7 +348,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
         </section>
         )}
 
-        <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4`}>
+        <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4 ${pagePrinter ? "" : "lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start"}`}>
           <h2 id="print-h" className="text-section font-bold">{t`Print`}</h2>
           {blocked && (
             <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn bg-warn-soft p-3">
@@ -478,6 +514,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
         {pagePrinter && selected && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
 
         {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
+
+        <DetailsPanel appName={appName} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
       </div>
     </div>
   );

@@ -3275,6 +3275,10 @@ msgstr "Beschreibung"
 msgid "Details"
 msgstr "Details"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Details from {appName}"
+msgstr "Details aus {appName}"
+
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Device replaced"
 msgstr "Gerät ausgetauscht"
@@ -4026,6 +4030,11 @@ msgstr "Freie Etiketten"
 msgid "freed {0}"
 msgstr "frei {0}"
 
+#. placeholder {0}: lowerFirst(fresh.text, i18n.locale)
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Fresh from {appName}, {0}"
+msgstr "Frisch aus {appName}, {0}"
+
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "From"
 msgstr "Von"
@@ -4221,6 +4230,10 @@ msgstr "Höhe"
 msgid "Held while the device is swapped"
 msgstr "Angehalten, solange das Gerät getauscht ist"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Hidden"
+msgstr "Verborgen"
+
 #: src/features/archive/CatalogTab.tsx
 msgid "Hide details"
 msgstr "Details ausblenden"
@@ -4339,6 +4352,14 @@ msgstr "Bild"
 #: src/features/inbox/InboxLine.tsx
 msgid "Image {width} × {height} px"
 msgstr "Bild {width} × {height} px"
+
+#: src/features/lookup/ItemView.tsx
+msgid "Image could not be loaded"
+msgstr "Bild konnte nicht geladen werden"
+
+#: src/features/lookup/ItemView.tsx
+msgid "Image from {appName}"
+msgstr "Bild aus {appName}"
 
 #: src/features/settings/sections.tsx
 msgid "Image storage (MiB)"
@@ -5337,6 +5358,7 @@ msgstr "Hersteller werden geladen …"
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
 #: src/features/jobs/JobsPage.tsx
+#: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/PrinterPicker.tsx
@@ -5934,6 +5956,10 @@ msgstr "Kein weiterer verworfener Bogen passt."
 #: src/features/printers/PrinterDetail.tsx
 msgid "No hardware identity — device swaps are not detected"
 msgstr "Keine Hardware-Kennung – ein Gerätewechsel wird nicht erkannt"
+
+#: src/features/lookup/ItemView.tsx
+msgid "No image"
+msgstr "Kein Bild"
 
 #: src/features/search/AllResults.tsx
 msgid "No integration answered"
@@ -7220,6 +7246,10 @@ msgstr "PDF auf {pageSize}, Medientyp Etiketten, keine Skalierung"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "PDF printing"
 msgstr "PDF-Druck"
+
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Person names are hidden for {appName}. An admin can show them under Settings › Integrations › {appName}."
+msgstr "Personennamen sind für {appName} ausgeblendet. Ein Admin kann sie unter Einstellungen › Integrationen › {appName} einblenden."
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Pitch"
@@ -10253,6 +10283,10 @@ msgstr "Das Standardfach muss eines der eingeschalteten Fächer sein."
 msgid "The description"
 msgstr "Die Beschreibung"
 
+#: src/features/lookup/DetailsPanel.tsx
+msgid "The details could not be loaded from {appName}. Printing is not affected."
+msgstr "Die Details konnten nicht aus {appName} geladen werden. Das Drucken ist davon nicht betroffen."
+
 #: src/features/scan/GrocycodePage.tsx
 msgid "The details could not be loaded."
 msgstr "Die Details konnten nicht geladen werden."
@@ -10481,6 +10515,10 @@ msgstr "Die ID wird in den {where} gedruckt, mit QR-Code."
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "The ID will not be printed on this printer, add it by hand."
 msgstr "Die ID wird auf diesem Drucker nicht gedruckt, trage sie von Hand ein."
+
+#: src/features/lookup/ItemView.tsx
+msgid "The image could not be loaded from {appName}. Everything else is shown."
+msgstr "Das Bild konnte nicht aus {appName} geladen werden. Alles andere wird angezeigt."
 
 #: src/features/archive/ImportDialog.tsx
 msgid "The import failed."
@@ -12389,6 +12427,7 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
+#: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/scan/CameraScanner.tsx

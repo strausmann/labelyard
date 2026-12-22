@@ -384,9 +384,21 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
             RawField("name", "Name", name, "text"),
             RawField("model", "Model", model or None, "text"),
             RawField("manufacturer", "Manufacturer", "Dell" if found else None, "text"),
+            RawField("serial", "Serial", f"SN{int(tag[3:]):05d}" if found else None, "text"),
+            RawField("category", "Category", "Laptops" if found else None, "text"),
             RawField("status", "Status", status or None, "badge"),
             RawField("assigned_to", "Assigned to", person, "text", person=True),
             RawField("location", "Location", _place_code(place_id), "text"),
+            # Dates and a cost in a currency: the browser formats them from the typed values.
+            RawField("purchase_date", "Purchase date", "2025-03-14" if found else None, "date"),
+            RawField(
+                "purchase_cost",
+                "Purchase cost",
+                "1249.00" if found else None,
+                "money",
+                currency="EUR",
+            ),
+            RawField("last_audit", "Last audit", "2026-10-02" if found else None, "date"),
         ]
         facts, restricted = build_fields(rows, show_person=show_person)
         return ItemDetails(
