@@ -15,6 +15,7 @@ import asyncio
 import json
 import math
 import re
+import time
 import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypedDict, cast
@@ -96,12 +97,35 @@ TEXT_MAX: Final = 200
 _LABEL_LINK = re.compile(r"/(hardware|locations)/([0-9]{1,20})/?")
 _CODE_SEPARATOR = re.compile(rf"\s+[{_TITLE_SEPARATORS}]\s+")
 #: With the person switch off (ADR 0080) a search may only match fields that cannot hold a
-#: person: an asset's tag, name and serial (Snipe-IT's field ``filter``, never its global search,
-#: which also matches the assignee), a location's name and address.
-_PRIVATE_ASSET_FIELDS = ("asset_tag", "name", "serial")
+#: person: the catalogue and place fields of an asset (Snipe-IT's field ``filter``, never its
+#: global search, which also matches the assignee) and a location's name and address. Never
+#: notes, custom fields, order number, ``assigned_to`` or ``created_by``. The keys were
+#: confirmed against Snipe-IT v8.8.7 (the minimum version for this search, see the docs).
+_PRIVATE_ASSET_KEYS = (
+    "asset_tag",
+    "name",
+    "serial",
+    "model",
+    "model_number",
+    "manufacturer",
+    "category",
+    "status_label",
+    "location",
+    "rtd_location",
+    "company",
+    "supplier",
+)
+#: Of those keys, the ones whose row value is an object with a ``name``.
+_PRIVATE_ASSET_NAMED = frozenset(_PRIVATE_ASSET_KEYS[3:]) - {"model_number"}
 _PRIVATE_LOCATION_FIELDS = ("name", "address", "address2", "city", "state", "zip", "country")
-#: Most location rows such a search reads (two pages); beyond them the answer is ``truncated``.
+#: Most rows of one kind such a search reads (two pages); beyond them the answer is ``truncated``.
 _PRIVATE_LOCATION_ROWS = 200
+_PRIVATE_ASSET_ROWS = 200
+#: How long the bounded read of one text is kept, so the pages of one search cost one read.
+_PRIVATE_TTL_SECONDS = 30.0
+_PRIVATE_CACHE_MAX = 16
+#: Snipe-IT reads these leading markers of a filter value as an operator (negation, exact match).
+_VALUE_OPERATORS = ("is_not:", "not:", "is:", "!")
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _AMOUNT = re.compile(r"[0-9][0-9.,']*")
 
@@ -222,14 +246,38 @@ def _folded(value: object) -> str:
     return _fold(value) if isinstance(value, str) else ""
 
 
+def _neutral(text: str) -> str:
+    """``text`` without a leading Snipe-IT value operator (``!``, ``not:``, ``is:``, ``is_not:``).
+
+    Snipe-IT reads such a prefix in a filter or search value as negation or exact match, so
+    typed text must never start with one. The hub's own literal check keeps the original text.
+    """
+    out = text.strip()
+    while True:
+        lowered = out.casefold()
+        marker = next((m for m in _VALUE_OPERATORS if lowered.startswith(m)), None)
+        if marker is None:
+            return out
+        out = out[len(marker) :].lstrip()
+
+
 def _asset_names(row: object, needle: str) -> bool:
-    """The folded ``needle`` is in the tag, name or serial: no field that holds a person."""
+    """The folded ``needle`` is literally in a catalogue or place field of the asset.
+
+    No field that holds a person is read. Snipe-IT treats ``%`` and ``_`` as wildcards and may
+    answer more rows than the text names; this check keeps only the literal matches.
+    """
     data = _obj(row)
-    return any(needle in _folded(data.get(k)) for k in _PRIVATE_ASSET_FIELDS)
+    for key in _PRIVATE_ASSET_KEYS:
+        value = data.get(key)
+        text = _folded(_obj(value).get("name") if key in _PRIVATE_ASSET_NAMED else value)
+        if needle in text:
+            return True
+    return False
 
 
-def _location_names(row: object, tokens: Sequence[str]) -> bool:
-    """Every folded token is in a field of the location that cannot hold a person.
+def _location_names(row: object, needle: str) -> bool:
+    """The folded ``needle`` (as one phrase) is in one field of the location that holds no person.
 
     Snipe-IT's location search may match more (its own relations); a row it returned for any
     other reason is left out (fail closed, ADR 0080).
@@ -237,7 +285,7 @@ def _location_names(row: object, tokens: Sequence[str]) -> bool:
     data = _obj(row)
     texts = [_folded(data.get(k)) for k in _PRIVATE_LOCATION_FIELDS]
     texts.append(_folded(_obj(data.get("parent")).get("name")))
-    return all(any(t in text for text in texts) for t in tokens)
+    return any(needle in text for text in texts)
 
 
 def _person_name(value: object) -> str | None:
@@ -347,6 +395,8 @@ class SnipeITPlugin(StoreBoundPlugin):
 
     def __init__(self) -> None:
         self._init_live()
+        #: needle -> (read at, location hits, asset hits, truncated); the switch-off search only.
+        self._private_cache: dict[str, tuple[float, list[LookupHit], list[LookupHit], bool]] = {}
 
     def _show_person(self) -> bool:
         """Whether an admin turned on the person names (``show_person_names``, ADR 0080)."""
@@ -755,67 +805,85 @@ class SnipeITPlugin(StoreBoundPlugin):
     async def _search_without_people(self, text: str, *, offset: int, limit: int) -> SearchHits:
         """:meth:`search` with the person switch off: no field that holds a person is matched.
 
-        Assets are asked with Snipe-IT's field ``filter`` on tag, name and serial (``or``), not
-        with its global search, so the upstream total counts no row found through a person and
-        stays the same on every page. Locations are read up to :data:`_PRIVATE_LOCATION_ROWS`
-        and matched by the hub on their name and address; the count of those is the location
-        total. A row that does not name the text in those fields is left out (fail closed: an
-        older Snipe-IT that ignores the filter shows fewer rows, never a person's).
+        The text is one phrase for assets and locations alike. Assets are asked with Snipe-IT's
+        field ``filter`` on the catalogue and place fields (``or``), never its global search,
+        which also reads the assignee. Locations are asked with ``search=`` and matched by the
+        hub on name and address. Both are read up to a bound, then checked literally (folded,
+        so ``%`` and ``_`` cannot widen the result), and the one list is the matching locations
+        followed by the matching assets. ``total`` is its length: the same on every page, and
+        ``truncated`` when a read hit its bound. The read is kept for a short time, so the
+        pages of one search cost one read. A row that does not name the text in a safe field
+        is dropped (fail closed: an old Snipe-IT that ignores the filter shows fewer rows).
         """
         needle = _fold(text)
-        locations, location_base, truncated = await self._private_locations(needle)
-        location_total = len(locations)
-        page_locations = locations[offset : offset + limit]
-        asked = limit - len(page_locations)
-        fields = dict.fromkeys(_PRIVATE_ASSET_FIELDS, text)
-        find = (
-            f"filter={quote(json.dumps(fields, separators=(',', ':')), safe='')}"
-            "&filter_operator=or&"
+        locations, assets, truncated = await self._private_hits(text, needle)
+        everything = [*locations, *assets]
+        return SearchHits(
+            hits=tuple(everything[offset : offset + limit]),
+            total=len(everything),
+            truncated=truncated,
         )
-        asset_rows, asset_total, asset_base = await self._page(
-            "hardware",
-            find,
-            limit=asked or 1,
-            offset=max(0, offset - location_total),
-            order="&sort=updated_at&order=desc",
-            expect=asked,
-        )
-        web = self._web_base()
-        hits = [
-            h
-            for r in page_locations
-            if (h := self._location_hit(r, location_base, web)) is not None
-        ]
-        if asked:
-            roots = (asset_base, web)
-            hits += [
-                h
-                for r in asset_rows
-                if _asset_names(r, needle) and (h := _asset_hit(r, asset_base, roots)) is not None
-            ]
-        return SearchHits(hits=tuple(hits), total=location_total + asset_total, truncated=truncated)
 
-    async def _private_locations(self, needle: str) -> tuple[list[Any], str, bool]:
-        """The locations whose name or address holds every word of ``needle``, and whether the
-        read stopped at :data:`_PRIVATE_LOCATION_ROWS` while Snipe-IT had more."""
-        find = f"search={quote(needle, safe='')}&"
+    async def _private_hits(
+        self, text: str, needle: str
+    ) -> tuple[list[LookupHit], list[LookupHit], bool]:
+        """The location and asset hits of one text with the switch off, read once per TTL."""
+        now = time.monotonic()
+        cached = self._private_cache.get(needle)
+        if cached is not None and now - cached[0] < _PRIVATE_TTL_SECONDS:
+            return cached[1], cached[2], cached[3]
+        typed = _neutral(text)
+        web = self._web_base()
+        location_rows, location_base, location_cut = await self._read_bounded(
+            "locations", f"search={quote(typed, safe='')}&", _PRIVATE_LOCATION_ROWS
+        )
+        fields = dict.fromkeys(_PRIVATE_ASSET_KEYS, typed)
+        asset_rows, asset_base, asset_cut = await self._read_bounded(
+            "hardware",
+            f"filter={quote(json.dumps(fields, separators=(',', ':')), safe='')}"
+            "&filter_operator=or&",
+            _PRIVATE_ASSET_ROWS,
+            order="&sort=updated_at&order=desc",
+        )
+        roots = (asset_base, web)
+        locations = [
+            h
+            for r in location_rows
+            if _location_names(r, needle)
+            and (h := self._location_hit(r, location_base, web)) is not None
+        ]
+        assets = [
+            h
+            for r in asset_rows
+            if _asset_names(r, needle) and (h := _asset_hit(r, asset_base, roots)) is not None
+        ]
+        truncated = location_cut or asset_cut
+        if len(self._private_cache) >= _PRIVATE_CACHE_MAX:
+            self._private_cache.pop(next(iter(self._private_cache)))
+        self._private_cache[needle] = (now, locations, assets, truncated)
+        return locations, assets, truncated
+
+    async def _read_bounded(
+        self, kind: str, find: str, bound: int, *, order: str = ""
+    ) -> tuple[list[Any], str, bool]:
+        """Up to ``bound`` rows of a list route, and whether Snipe-IT had more."""
         rows: list[Any] = []
         base = ""
         offset, total = 0, 0
-        while offset < _PRIVATE_LOCATION_ROWS:
+        while offset < bound:
             page, total, base = await self._page(
-                "locations",
+                kind,
                 find,
                 limit=_LOCATION_PAGE_SIZE,
                 offset=offset,
+                order=order,
                 expect=_LOCATION_PAGE_SIZE,
             )
             rows += page
             offset += len(page)
             if not page or offset >= total:
                 break
-        tokens = needle.split()
-        return [r for r in rows if _location_names(r, tokens)], base, total > offset
+        return rows, base, total > offset
 
     async def _page(
         self,

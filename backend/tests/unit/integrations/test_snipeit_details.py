@@ -10,6 +10,7 @@ the key, the addresses and the person are canaries. The fake upstream fails on a
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from collections.abc import Iterator
 from typing import Any
@@ -30,6 +31,21 @@ BASE = "https://snipe-it.example"
 WEB = "https://snipe.public.example"
 KEY = "canary-snipe-key-0123456789"
 PERSON = "Zed Canary"
+#: The non-person asset keys confirmed against Snipe-IT v8.8.7 (snipeit-spike.md).
+SAFE_KEYS = (
+    "asset_tag",
+    "name",
+    "serial",
+    "model",
+    "model_number",
+    "manufacturer",
+    "category",
+    "status_label",
+    "location",
+    "rtd_location",
+    "company",
+    "supplier",
+)
 SWITCH = "integrations.snipeit.show_person_names"
 
 pytestmark = pytest.mark.asyncio
@@ -321,6 +337,30 @@ def _texts(value: object) -> list[str]:
     return []
 
 
+def _cell(row: dict[str, Any], key: str) -> str | None:
+    """What Snipe-IT's filter compares for ``key``: the name of a related object, else the text."""
+    value = row.get(key)
+    if isinstance(value, dict):
+        value = value.get("name")
+    return None if value in (None, "") else str(value)
+
+
+def _upstream_matches(cell: str | None, term: str) -> bool:
+    """One filter value as Snipe-IT v8.8.7 reads it (measured, snipeit-spike.md)."""
+    low = term.casefold()
+    if low.startswith(("!", "not:")):
+        rest = term[1:] if low.startswith("!") else term[4:]
+        return cell is not None and _fold(rest) not in _fold(cell)
+    if low == "is:null":
+        return cell is None
+    if low.startswith("is:"):
+        return cell is not None and _fold(term[3:]) == _fold(cell)
+    if cell is None:
+        return term == ""
+    pattern = "".join(".*" if c == "%" else "." if c == "_" else re.escape(c) for c in _fold(term))
+    return re.search(pattern, _fold(cell)) is not None
+
+
 class SearchingSnipe:
     """Snipe-IT's list routes with its two matching modes, GET only.
 
@@ -348,7 +388,7 @@ class SearchingSnipe:
             return [
                 r
                 for r in rows
-                if any(_fold(str(v)) in _fold(str(r.get(k) or "")) for k, v in wanted.items())
+                if any(_upstream_matches(_cell(r, k), str(v)) for k, v in wanted.items())
             ]
         return rows
 
@@ -387,7 +427,7 @@ async def test_person_name_finds_nothing_with_switch_off(query: str) -> None:
     # The assets are asked by their own fields only, never by Snipe-IT's global search.
     for read in fake.reads("hardware"):
         assert "search" not in read
-        assert set(json.loads(read["filter"])) == {"asset_tag", "name", "serial"}
+        assert set(json.loads(read["filter"])) == set(SAFE_KEYS)
 
 
 @respx.mock
@@ -471,8 +511,216 @@ async def test_filter_with_ampersand_equals_hash_is_quoted_with_switch_off() -> 
     found = await plugin(show_person=False).search("a&b=c#d", offset=0, limit=10)
     assert [h.id for h in found.hits] == ["AT-1"]
     (read,) = fake.reads("hardware")
-    assert json.loads(read["filter"]) == dict.fromkeys(("asset_tag", "name", "serial"), "a&b=c#d")
+    assert json.loads(read["filter"]) == dict.fromkeys(SAFE_KEYS, "a&b=c#d")
     assert fake.calls[-1].url.fragment == ""
+
+
+@respx.mock
+async def test_the_filter_names_exactly_the_safe_keys_and_never_a_person_key() -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    await plugin(show_person=False).search("canary", offset=0, limit=10)
+    (read,) = fake.reads("hardware")
+    sent = set(json.loads(read["filter"]))
+    assert sent == set(SAFE_KEYS)
+    for key in (
+        "assigned_to",
+        "created_by",
+        "notes",
+        "order_number",
+        "_snipeit_owner_1",
+        "last_checkout",
+    ):
+        assert key not in sent
+
+
+@pytest.mark.parametrize(
+    ("key", "row_over"),
+    [
+        ("model", {"model": {"id": 1, "name": "Zenbook 14"}}),
+        ("model_number", {"model_number": "ZEN-14-QX"}),
+        ("manufacturer", {"manufacturer": {"id": 2, "name": "Zenco"}}),
+        ("category", {"category": {"id": 3, "name": "Zen laptops"}}),
+        ("status_label", {"status_label": {"id": 4, "name": "Zen ready"}}),
+        ("location", {"location": {"id": 5, "name": "Zen hall"}}),
+        ("rtd_location", {"rtd_location": {"id": 6, "name": "Zen store"}}),
+        ("company", {"company": {"id": 7, "name": "Zen Ltd"}}),
+        ("supplier", {"supplier": {"id": 8, "name": "Zen Parts"}}),
+    ],
+)
+@respx.mock
+async def test_each_safe_field_finds_its_asset_and_a_person_only_row_stays_out(
+    key: str, row_over: dict[str, Any]
+) -> None:
+    found_row = _assigned(1, **row_over)
+    person_only = _assigned(2, PERSON)
+    # A field outside the safe list holding the text must not find an asset either.
+    outside = _assigned(3, notes="zen note", order_number="ZEN-1", _snipeit_zen_9="zen")
+    fake = SearchingSnipe([found_row, person_only, outside])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("zen", offset=0, limit=10)
+    assert [h.id for h in found.hits] == ["AT-1"], key
+    assert found.total == 1
+
+
+@pytest.mark.parametrize(
+    ("typed", "sent"),
+    [
+        ("!canary", "canary"),
+        ("not:canary", "canary"),
+        ("NOT:canary", "canary"),
+        ("is:canary", "canary"),
+        ("is_not:canary", "canary"),
+        ("is:null", "null"),
+        ("!!is:not:canary", "canary"),
+        ("  ! canary", "canary"),
+        ("ca!nary", "ca!nary"),
+        ("canary is:x", "canary is:x"),
+    ],
+)
+@respx.mock
+async def test_typed_text_never_becomes_a_snipe_it_operator(typed: str, sent: str) -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")], [full_location(id=3, name="Canary")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    await plugin(show_person=False).search(typed, offset=0, limit=10)
+    (asset_read,) = fake.reads("hardware")
+    assert set(json.loads(asset_read["filter"]).values()) == {sent}
+    (location_read,) = fake.reads("locations")
+    assert location_read["search"] == sent
+
+
+@respx.mock
+async def test_a_leading_bang_is_not_a_negation_and_is_found_literally() -> None:
+    fake = SearchingSnipe(
+        [
+            _assigned(1, name="!urgent rig"),
+            _assigned(2, name="calm rig"),
+            _assigned(3, name="urgent rig"),
+        ]
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("!urgent", offset=0, limit=10)
+    # Upstream is asked for "urgent" (a superset); only the literal "!urgent" survives.
+    assert [h.id for h in found.hits] == ["AT-1"]
+    assert found.total == 1
+
+
+@pytest.mark.parametrize("wild", ["%", "_", "ca_ary", "c%y", "%%"])
+@respx.mock
+async def test_wildcards_cannot_widen_the_result(wild: str) -> None:
+    fake = SearchingSnipe(
+        [
+            _assigned(1, name="Canary rig"),
+            _assigned(2, name="has_underscore 100% sure"),
+            _assigned(3, name="a%b"),
+        ]
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    found = await p.search(wild, offset=0, limit=10)
+    literal = [h.id for h in found.hits]
+    expected = {
+        "%": ["AT-2", "AT-3"],
+        "_": ["AT-2"],
+        "ca_ary": [],
+        "c%y": [],
+        "%%": [],
+    }[wild]
+    assert literal == expected
+    assert found.total == len(expected)
+
+
+@respx.mock
+async def test_the_total_after_the_literal_filter_is_the_same_on_every_page() -> None:
+    names = [f"rig_{i}" if i % 2 else f"rigX{i}" for i in range(1, 61)]
+    fake = SearchingSnipe([_assigned(i + 1, name=n) for i, n in enumerate(names)])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    totals, seen = set(), []
+    for offset in range(0, 40, 10):
+        page = await p.search("rig_", offset=offset, limit=10)
+        totals.add(page.total)
+        seen += [h.id for h in page.hits]
+    # Upstream matches all 60 (``_`` is a wildcard); the literal check keeps the 30 odd ones.
+    assert totals == {30}
+    assert len(seen) == len(set(seen)) == 30
+
+
+@respx.mock
+async def test_a_search_that_exceeds_the_read_bound_says_truncated() -> None:
+    fake = SearchingSnipe([_assigned(i, name=f"Canary rig {i}") for i in range(1, 251)])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    first = await p.search("canary", offset=0, limit=10)
+    last = await p.search("canary", offset=195, limit=10)
+    assert first.truncated and last.truncated
+    assert first.total == last.total == 200
+    assert len(last.hits) == 5
+    assert len(fake.reads("hardware")) == 2  # two pages of 100, the repeat page from the cache
+
+
+@respx.mock
+async def test_words_are_one_phrase_for_assets_and_for_locations() -> None:
+    fake = SearchingSnipe(
+        [
+            _assigned(1, name="Laptop red"),
+            _assigned(2, name="red Laptop"),
+            _assigned(3, name="Laptop in red"),
+        ],
+        [
+            full_location(id=1, name="Laptop room red"),
+            full_location(id=2, name="Red laptop room"),
+            full_location(id=3, name="Store", address="the red laptop corner"),
+        ],
+    )
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("red laptop", offset=0, limit=10)
+    # Phrase, in one field: "Laptop room red" and "Laptop red" are NOT hits for "red laptop".
+    assert [h.id for h in found.hits] == ["loc:2", "loc:3", "AT-2"]
+    assert found.total == 3
+
+
+@respx.mock
+async def test_one_search_reads_each_kind_once_and_its_pages_come_from_the_read() -> None:
+    assets = [_assigned(i, name=f"Canary rig {i}") for i in range(1, 31)]
+    locations = [full_location(id=i, name=f"Canary place {i}") for i in range(1, 6)]
+    fake = SearchingSnipe(assets, locations)
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    for offset in (0, 10, 20, 30):
+        await p.search("canary", offset=offset, limit=10)
+    # Four pages of one search: one location page and one asset page, nothing more.
+    assert len(fake.reads("locations")) == 1
+    assert len(fake.reads("hardware")) == 1
+    # Another text is another read.
+    await p.search("rig", offset=0, limit=10)
+    assert len(fake.reads("locations")) == 2
+    assert len(fake.reads("hardware")) == 2
+
+
+@respx.mock
+async def test_the_read_is_not_kept_beyond_its_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr("app.integrations.snipeit.plugin.time.monotonic", lambda: clock[0])
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    await p.search("canary", offset=0, limit=10)
+    clock[0] += 29
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 1
+    clock[0] += 2
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 2
+
+
+@respx.mock
+async def test_a_long_location_list_reads_a_second_page_only_when_the_first_was_full() -> None:
+    fake = SearchingSnipe([], [full_location(id=i, name=f"Canary {i}") for i in range(1, 151)])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    found = await plugin(show_person=False).search("canary", offset=0, limit=10)
+    assert found.total == 150
+    assert len(fake.reads("locations")) == 2
 
 
 @respx.mock
