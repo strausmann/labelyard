@@ -41,7 +41,7 @@ The search across integrations lives in a dialog with its own field and a **Clos
 - **An app that did not answer** gets a calm notice with **Search \<app\> again** (it says "Still no answer" if the second try fails too; the button and **Show all** wait while the list on screen belongs to older text), and its group says "Not searched this time. This is not “no results”." If no app answered, the box says so and offers **Open Settings › Integrations**.
 - **Show all N** opens that app's page with your text in the field and runs the search there. Kept shows "Show all 6+".
 - **Collecting:** every hit has **Add to print inbox**, as on the app page.
-- Names are searched in every app that can list its items. For an ID, and for apps that cannot list items, the box also offers a direct lookup.
+- Names are searched in every app that can list its items. For an ID, and for apps that cannot list items, the box also offers a direct lookup; a text without spaces that contains a digit is treated as a possible ID.
 
 ## Search in one app
 
@@ -51,7 +51,7 @@ The field takes as an ID: a printed label link, a location such as `loc:12`, a n
 
 Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown; the names of people appear only when the person-names switch in the app's settings is on.
 
-- **Keyboard:** for a name the first hit is active, ahead of any printer or job the top bar also found; for an ID its direct lookup comes first. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
+- **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
 - **Open or collect:** a click on the row opens the item. **Add to print inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
 - **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
 - **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app read only the newest items of a very large collection, the page says so; enter the ID to open an older item.

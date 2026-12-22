@@ -130,6 +130,13 @@ export function useSearch(
       // `aria-activedescendant` scrolls nothing by itself, and a short screen cuts the list.
       document.getElementById(domIdOf(next))?.scrollIntoView?.({ block: "nearest" });
     } else if (event.key === "Enter") {
+      if (extra && !extra.fresh && !moved && startOnExtra?.(value)) {
+        // A name starts on the first hit, which is not here yet: wait for the answer to this text rather than open a
+        // printer or job that happens to match and is about to be pushed down by the hit.
+        event.preventDefault();
+        onUnusedEnter?.();
+        return;
+      }
       const chosen = results[active];
       if (chosen && open) {
         event.preventDefault();

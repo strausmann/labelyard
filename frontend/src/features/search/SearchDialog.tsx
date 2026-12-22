@@ -8,7 +8,8 @@ import { Button, Dialog, DialogTrigger, Modal, ModalOverlay } from "react-aria-c
 import { SearchIcon } from "../../shell/icons";
 import { useBackdropClose } from "../../shell/useBackdropClose";
 import { SECONDARY_BUTTON } from "../ui";
-import { AllResults, hitDomId, type HitsReport } from "./AllResults";
+import { AllResults, hitDomId, useCanSearchAll, type HitsReport } from "./AllResults";
+import { searchTextOf } from "./api";
 import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
 import { mayBeId } from "./idShape";
@@ -29,6 +30,7 @@ function SearchPanel({ close, initial }: { close: () => void; initial: string })
   const { t } = useLingui();
   const router = useRouter();
   const base = useId();
+  const canAsk = useCanSearchAll();
   const [hits, setHits] = useState<HitsReport>(NO_HITS);
   // The text Enter was pressed for before its hits had arrived: the first hit of exactly that text opens when they do.
   const [enterFor, setEnterFor] = useState<string | null>(null);
@@ -45,8 +47,10 @@ function SearchPanel({ close, initial }: { close: () => void; initial: string })
     },
     {
       inDialog: true,
-      // A name starts on its first hit (the search is what the dialog is for); an ID on its direct lookup.
-      startOnExtra: (value) => !mayBeId(value),
+      // A name starts on its first hit (the search is what the dialog is for), and an Enter before the answer waits for it
+      // instead of opening a printer or job that also matches; an ID starts on its direct lookup. Without a search to wait
+      // for (text too short, nothing searchable) the suggestions are all there is.
+      startOnExtra: (value) => canAsk && searchTextOf(value) !== null && !mayBeId(value),
       extra: { count: hits.items.length, fresh: hits.fresh, idOf: (index) => hitDomId(base, index), open: openHit },
       // An Enter the field did not use (a name whose hits are not here yet) waits for them instead of doing nothing.
       onUnusedEnter: () => setEnterFor(search.value.trim()),

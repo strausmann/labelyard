@@ -41,7 +41,7 @@ Die Suche über alle Integrationen steht in einem Dialog mit eigenem Feld und ei
 - **Eine App, die nicht geantwortet hat,** bekommt einen ruhigen Hinweis mit **\<App\> erneut durchsuchen** (scheitert auch der zweite Versuch, steht dort „antwortet weiterhin nicht“; der Knopf und **Alle N anzeigen** warten, solange die Liste auf dem Bildschirm zu einem älteren Text gehört), und ihre Gruppe sagt, dass diesmal nicht gesucht wurde und dass das nicht „keine Ergebnisse“ heißt. Hat keine App geantwortet, sagt der Kasten das und bietet **Einstellungen › Integrationen öffnen** an.
 - **Alle N anzeigen** öffnet die Seite dieser App mit deinem Text im Feld und führt die Suche dort aus. Kept zeigt „Alle 6+ anzeigen“.
 - **Sammeln:** Jeder Treffer hat **In den Druck-Eingang**, wie auf der App-Seite.
-- Namen werden in jeder App gesucht, die ihre Einträge auflisten kann. Für eine ID und für Apps, die keine Einträge auflisten können, bietet der Kasten zusätzlich einen direkten Abruf an.
+- Namen werden in jeder App gesucht, die ihre Einträge auflisten kann. Für eine ID und für Apps, die keine Einträge auflisten können, bietet der Kasten zusätzlich einen direkten Abruf an; ein Text ohne Leerzeichen, der eine Ziffer enthält, gilt als mögliche ID.
 
 ## Suche in einer App
 
@@ -51,7 +51,7 @@ Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:1
 
 Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt; Namen von Personen erscheinen nur, wenn der Schalter für Personennamen in den Einstellungen der App eingeschaltet ist.
 
-- **Tastatur:** Bei einem Namen ist der erste Treffer aktiv, vor Druckern oder Aufträgen, die die Kopfleiste auch fand; bei einer ID steht ihr direkter Abruf zuerst. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
+- **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
 - **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Druck-Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
 - **Schließen:** Die Liste schließt sich, wenn du das Feld verlässt, und kommt wieder, wenn du zurückkehrst. Die Schaltfläche **×** im Feld leert es und lässt den Cursor dort.
 - **Nichts gefunden** ist eine normale Antwort und wird auch so gesagt. Ist die App nicht erreichbar, sagt die Seite das, ohne deinen Text zu wiederholen, und **Erneut suchen** fragt noch einmal. Hat die App nur die neuesten Einträge einer sehr großen Sammlung gelesen, sagt die Seite das; gib die ID ein, um einen älteren Eintrag zu öffnen.

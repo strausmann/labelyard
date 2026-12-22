@@ -146,7 +146,8 @@ function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onA
   // The list on screen answers an older text while the new one is asked (or still resting): its counts, "Show all" and a
   // second ask would be about the wrong text.
   const waiting = all.isPlaceholderData || settled !== typed;
-  const fresh = data !== undefined && !waiting;
+  // A request that failed outright is an answer too (no hits): the keys must not wait for it forever.
+  const fresh = (data !== undefined || all.isError) && !waiting;
 
   // A new text starts clean: no retry error and no "still down" of the text before.
   const { reset } = again;

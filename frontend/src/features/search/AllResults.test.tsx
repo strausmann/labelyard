@@ -379,6 +379,37 @@ describe("search across integrations in the top bar", () => {
     expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188");
   });
 
+  it("Enter on a name before the answer is here does not open a printer that matches too: it waits and opens the first hit", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const gate = new Promise((resolve) => (release = resolve));
+    mockApi({ [SEARCH]: () => gate.then(() => answer([SNIPE])), "GET /api/v1/printers": [PRINTER_A] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "workshop");
+    await screen.findByRole("option", { name: /Search all integrations for workshop/ });
+    await userEvent.keyboard("{Enter}");
+    const box = await dialog();
+    expect(await within(box).findByRole("option", { name: /Workshop PT-P750W/ })).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/");
+    release(null);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188"));
+  });
+
+  it("Enter on a name whose answer has no hits still opens the printer that matches", async () => {
+    mockApi({ [SEARCH]: answer([group("snipeit", "Snipe-IT", [])]), "GET /api/v1/printers": [PRINTER_A] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "workshop");
+    await screen.findByRole("option", { name: /Search all integrations for workshop/ });
+    await userEvent.keyboard("{Enter}");
+    const box = await dialog();
+    expect(await within(box).findByRole("option", { name: /Workshop PT-P750W/ })).toBeVisible();
+    // The answer is in (no hits): the printer is the first suggestion again and Enter opens it.
+    await within(box).findByText(/No results for/);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(router.state.location.pathname).not.toBe("/"));
+    expect(router.state.location.pathname).not.toMatch(/^\/lookup\//);
+  });
+
   it("an Enter that waited is forgotten when the text changes: back at the same text nothing opens by itself", async () => {
     let release: (value: unknown) => void = () => undefined;
     const gate = new Promise((resolve) => (release = resolve));
