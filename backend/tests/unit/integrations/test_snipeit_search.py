@@ -499,11 +499,14 @@ async def test_image_relative_path_with_dotdot_is_none() -> None:
         f"{WEB}/uploads/../api/v1/users",
         "/uploads\\..\\x",
         "uploads/a.png",
+        "/uploads/a.png",
     ):
         route.mock(return_value=httpx.Response(200, json=asset(1, asset_tag="AT-1", image=url)))
         assert await plugin.image("AT-1") is None, url
     route.mock(
-        return_value=httpx.Response(200, json=asset(1, asset_tag="AT-1", image="/uploads/a.png"))
+        return_value=httpx.Response(
+            200, json=asset(1, asset_tag="AT-1", image=f"{WEB}/uploads/a.png")
+        )
     )
     assert await plugin.image("AT-1") == UpstreamImage("/uploads/a.png")
 
@@ -537,3 +540,70 @@ async def test_image_of_an_unknown_item_raises_not_found() -> None:
     respx.get(f"{BASE}/api/v1/hardware/bytag/NOPE").mock(return_value=httpx.Response(404))
     with pytest.raises(SnipeITNotFoundError):
         await bound(SnipeITPlugin).image("NOPE")
+
+
+# -- review round 1 ---------------------------------------------------------------------
+
+
+class ClampedSnipe(FakeSnipe):
+    """Snipe-IT with a lower ``MAX_RESULTS``: it answers at most ``cap`` rows per page."""
+
+    cap = 2
+
+    def _list(self, request: httpx.Request, rows: list[Any], total: int | None) -> httpx.Response:
+        params = request.url.params
+        limit, offset = (
+            min(int(params.get("limit", "50")), self.cap),
+            int(params.get("offset", "0")),
+        )
+        return httpx.Response(
+            200,
+            json={
+                "total": len(rows) if total is None else total,
+                "rows": rows[offset : offset + limit],
+            },
+        )
+
+
+@respx.mock
+async def test_location_page_cut_short_is_a_failure(registered: SnipeITPlugin) -> None:
+    mount(ClampedSnipe([place(i) for i in range(1, 6)], [asset(1), asset(2), asset(3)]))
+    with pytest.raises(LookupFailedError):
+        await AppLookupService().search("snipeit", "", offset=0, limit=5)
+
+
+@respx.mock
+async def test_location_page_within_the_clamp_is_served() -> None:
+    mount(ClampedSnipe([place(i) for i in range(1, 6)], [asset(1)]))
+    found = await search(offset=0, limit=2)
+    assert [h.id for h in found.hits] == ["loc:1", "loc:2"]
+
+
+@respx.mock
+async def test_image_path_the_proxy_would_refuse_is_none() -> None:
+    route = mount_asset("")
+    plugin = bound(SnipeITPlugin)
+    for url in (f"{WEB}/uploads/a b.png", f"{WEB}/uploads/a\x7fb.png"):
+        route.mock(return_value=httpx.Response(200, json=asset(1, asset_tag="AT-1", image=url)))
+        assert await plugin.image("AT-1") is None, url
+
+
+@respx.mock
+async def test_asset_hit_with_a_refused_picture_path_says_no_image() -> None:
+    mount(FakeSnipe([], [asset(1, image=f"{WEB}/uploads/a b.png")]))
+    found = await search()
+    assert [h.image for h in found.hits] == [False]
+
+
+@respx.mock
+async def test_image_of_a_relative_path_is_none() -> None:
+    mount_asset("/uploads/a.png")
+    assert await bound(SnipeITPlugin).image("AT-1") is None
+
+
+@respx.mock
+async def test_image_of_an_ambiguous_location_code_is_none() -> None:
+    respx.get(f"{BASE}/api/v1/locations").mock(
+        side_effect=FakeSnipe([place(1, name="SH-1"), place(2, name="SH-1 \u2013 Again")]).handle
+    )
+    assert await bound(SnipeITPlugin).image("loc:SH-1") is None

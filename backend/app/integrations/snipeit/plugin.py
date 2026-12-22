@@ -18,6 +18,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypedDict, cast
 from urllib.parse import quote, unquote, urlsplit
 
+from app.images.errors import ImageRefused
+from app.images.fetch import check_path
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
 from app.integrations.base import SearchHits
 from app.integrations.links import check_web_url
@@ -29,6 +31,7 @@ from app.services.errors import (
     AmbiguousLookupError,
     AppLookupNotFoundError,
     LookupCandidate,
+    LookupRefusedError,
     LookupTooBroadError,
 )
 
@@ -139,23 +142,23 @@ def _image_path(value: object, roots: Sequence[str]) -> str | None:
 
     Snipe-IT writes the ``image`` field as an absolute address built from its own public
     address. It is accepted when it lies under one of ``roots`` (the configured base address or
-    the web address); only its path is kept, to be joined to the base address again. An address
-    on another host, a scheme-relative one, a path with dot segments or backslashes, and an empty
-    or non-text value give none.
+    the web address); only its path is kept, to be joined to the base address again. A relative
+    path, an address on another host, a scheme-relative one, a path the image proxy refuses (dot
+    segments, backslashes, spaces, control characters), and an empty or non-text value give none.
     """
     if not isinstance(value, str) or not value or value != value.strip():
         return None
     if "\\" in value or any(ord(ch) < 32 for ch in value) or value.startswith("//"):
         return None
-    if value.startswith("/"):
-        path: str | None = urlsplit(value).path
-    else:
-        path = next((p for root in roots if (p := _under(value, root)) is not None), None)
+    path = next((p for root in roots if (p := _under(value, root)) is not None), None)
     if not path or not path.startswith("/"):
         return None
     if {".", ".."} & set(unquote(unquote(path)).split("/")):
         return None
-    return path
+    try:
+        return check_path(path)  # the image proxy's own rule: a hit never promises a refused path
+    except ImageRefused:
+        return None
 
 
 def _location_code(name: str) -> str | None:
@@ -489,7 +492,10 @@ class SnipeITPlugin(StoreBoundPlugin):
         accepted under the base address or the web address, and only its path is kept.
         """
         self._require_configured()
-        payload, base = await self._read_item(identifier)
+        try:
+            payload, base = await self._read_item(identifier)
+        except LookupRefusedError:  # an ambiguous or too broad ``loc:<code>``: no picture
+            return None
         path = _image_path(payload.get("image"), (base, self._web_base()))
         return UpstreamImage(path) if path else None
 
@@ -525,7 +531,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         if offset < location_total:
             taken = min(limit, location_total - offset)
             location_rows, _, location_base = await self._page(
-                "locations", find, limit=taken, offset=offset
+                "locations", find, limit=taken, offset=offset, expect=taken
             )
         # A page full of locations still reads one asset: the asset total is part of ``total``.
         asked = limit - taken
