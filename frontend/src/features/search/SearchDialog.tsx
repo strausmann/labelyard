@@ -11,6 +11,7 @@ import { SECONDARY_BUTTON } from "../ui";
 import { AllResults, hitDomId, type HitsReport } from "./AllResults";
 import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
+import { mayBeId } from "./idShape";
 import { useSearch } from "./useSearch";
 
 const ICON_BUTTON =
@@ -44,6 +45,8 @@ function SearchPanel({ close, initial }: { close: () => void; initial: string })
     },
     {
       inDialog: true,
+      // A name starts on its first hit (the search is what the dialog is for); an ID on its direct lookup.
+      startOnExtra: (value) => !mayBeId(value),
       extra: { count: hits.items.length, fresh: hits.fresh, idOf: (index) => hitDomId(base, index), open: openHit },
       // An Enter the field did not use (a name whose hits are not here yet) waits for them instead of doing nothing.
       onUnusedEnter: () => setEnterFor(search.value.trim()),
@@ -60,6 +63,8 @@ function SearchPanel({ close, initial }: { close: () => void; initial: string })
   }, []);
 
   const text = search.value.trim();
+  // An Enter that waited belongs to the text it was pressed for: other text forgets it, and coming back does not revive it.
+  if (enterFor !== null && enterFor !== text) setEnterFor(null);
   useEffect(() => {
     if (enterFor !== null && enterFor === text && hits.fresh && hits.items.length > 0) openHit(0);
     // `openHit` is rebuilt each render; the inputs it reads are the ones listed.

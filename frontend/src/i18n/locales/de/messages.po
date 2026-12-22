@@ -718,8 +718,8 @@ msgid "{kind}, for example {name}."
 msgstr "{kind}, zum Beispiel {name}."
 
 #: src/features/search/AllResults.tsx
-msgid "{known, plural, one {{results} in # integration} other {{results} in # integrations}}"
-msgstr "{known, plural, one {{results} in # Integration} other {{results} in # Integrationen}}"
+msgid "{known, plural, one {{results} in # integration · each result shows what you need to tell it apart} other {{results} in # integrations · each result shows what you need to tell it apart}}"
+msgstr "{known, plural, one {{results} in # Integration · jedes Ergebnis zeigt, woran du es erkennst} other {{results} in # Integrationen · jedes Ergebnis zeigt, woran du es erkennst}}"
 
 #: src/features/archive/TypeForm.tsx
 msgid "{label} is too long: at most {max} characters."

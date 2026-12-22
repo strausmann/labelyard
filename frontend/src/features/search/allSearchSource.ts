@@ -4,6 +4,7 @@
 import { msg } from "@lingui/core/macro";
 import { i18n } from "@lingui/core";
 import { INFO_KEY, type InfoData } from "../../app/session";
+import { parseLabelUrl } from "../lookup/labelUrl";
 import { searchTextOf } from "./api";
 import type { SearchSource } from "./registry";
 
@@ -17,7 +18,8 @@ export const allSearchSource: SearchSource = {
   // After the lookups of an identifier (order 0), before everything else.
   order: 1,
   async search(query, { queryClient, inDialog }) {
-    if (inDialog || searchTextOf(query) === null) return [];
+    // A pasted label link names its item: it is opened, not searched for.
+    if (inDialog || searchTextOf(query) === null || parseLabelUrl(query) !== null) return [];
     const info = queryClient.getQueryData<InfoData>(INFO_KEY);
     if (!info?.integrations.some((i) => i.configured && i.searchable)) return [];
     const text = query.trim();

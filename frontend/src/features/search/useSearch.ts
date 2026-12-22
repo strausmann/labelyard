@@ -54,7 +54,7 @@ export interface ExtraEntries {
  */
 export function useSearch(
   onGo: (result: SearchResult) => void,
-  { escapeClears = false, inDialog = false, extra, onUnusedEnter }: { escapeClears?: boolean; inDialog?: boolean; extra?: ExtraEntries; onUnusedEnter?: () => void } = {},
+  { escapeClears = false, inDialog = false, extra, onUnusedEnter, startOnExtra }: { escapeClears?: boolean; inDialog?: boolean; extra?: ExtraEntries; onUnusedEnter?: () => void; startOnExtra?: (text: string) => boolean } = {},
 ): Search {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -62,19 +62,27 @@ export function useSearch(
   const listId = `${id}-list`;
   const [value, setValue] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [active, setActive] = useState(0);
+  const [rawActive, setRawActive] = useState(0);
+  // Until the keys or the pointer have moved the active entry, a name starts on the first hit, ahead of the suggestions.
+  const [moved, setMoved] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const latest = useRef(0);
 
   const domIdOf = (index: number) => (index < results.length || !extra ? `${id}-opt-${index}` : extra.idOf(index - results.length));
   const open = results.length > 0 && !dismissed;
   const extras = extra?.count ?? 0;
+  const moveTo = (index: number) => {
+    setRawActive(index);
+    setMoved(true);
+  };
+  const active = !moved && extras > 0 && startOnExtra?.(value) ? results.length : rawActive;
   const entries = results.length + extras;
 
   const update = (next: string) => {
     setValue(next);
     setDismissed(false);
-    setActive(0);
+    setRawActive(0);
+    setMoved(false);
     const ticket = ++latest.current;
     if (next.trim() === "") {
       setResults([]);
@@ -89,7 +97,8 @@ export function useSearch(
     latest.current++;
     setValue("");
     setResults([]);
-    setActive(0);
+    setRawActive(0);
+    setMoved(false);
     setDismissed(false);
   };
 
@@ -117,7 +126,7 @@ export function useSearch(
       if (dismissed) setDismissed(false);
       const step = event.key === "ArrowDown" ? 1 : -1;
       const next = (Math.min(active, entries - 1) + step + entries) % entries;
-      setActive(next);
+      moveTo(next);
       // `aria-activedescendant` scrolls nothing by itself, and a short screen cuts the list.
       document.getElementById(domIdOf(next))?.scrollIntoView?.({ block: "nearest" });
     } else if (event.key === "Enter") {
@@ -153,7 +162,7 @@ export function useSearch(
     reopen: () => setDismissed(false),
     clear,
     setText: update,
-    setActive,
+    setActive: moveTo,
     inputProps: {
       type: "search",
       role: "combobox",
@@ -182,7 +191,7 @@ export function useSearch(
         tabIndex: -1,
         onKeyDown: (event) => event.key === "Enter" && go(result),
         onClick: () => go(result),
-        onMouseEnter: () => setActive(index),
+        onMouseEnter: () => moveTo(index),
       };
     },
   };

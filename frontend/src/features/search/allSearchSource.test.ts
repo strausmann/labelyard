@@ -28,6 +28,11 @@ describe("search across integrations as a suggestion", () => {
     expect(allSearchSource.order).toBeGreaterThan(0);
   });
 
+  it("is not offered for a pasted label link, which names its item", async () => {
+    await initI18n("en");
+    expect(await allSearchSource.search("https://hub.example.invalid/asset/AT-0042", context())).toEqual([]);
+  });
+
   it("is not offered for one character, inside the dialog, or when nothing can list its items", async () => {
     await initI18n("en");
     expect(await allSearchSource.search("t", context())).toEqual([]);

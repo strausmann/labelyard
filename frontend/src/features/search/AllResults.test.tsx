@@ -12,7 +12,7 @@ import { INFO_KEY, SESSION_KEY } from "../../app/session";
 import { initI18n } from "../../i18n";
 import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { reloadRecent } from "../lookup/recent";
-import { mockApi, seedCart } from "../test-api";
+import { mockApi, PRINTER_A, seedCart } from "../test-api";
 import { useState } from "react";
 import { AllResults } from "./AllResults";
 
@@ -62,6 +62,7 @@ const FAILED_GROCY = group("grocy", "Grocy", [], { status: "timeout" });
 
 interface Options {
   query?: string;
+  onHits?: (report: { items: { app: string; id: string }[]; fresh: boolean }) => void;
   routes?: Record<string, unknown>;
 }
 
@@ -73,7 +74,7 @@ async function renderAll(o: Options = {}) {
   const Host = () => {
     const [query, set] = useState(o.query ?? "teal");
     setQuery = set;
-    return <AllResults query={query} onNavigate={onNavigate} />;
+    return <AllResults query={query} onNavigate={onNavigate} {...(o.onHits ? { onHits: o.onHits } : {})} />;
   };
   const root = createRootRoute({ component: Host });
   const item = createRoute({ getParentRoute: () => root, path: "/lookup/$app/$id", component: () => <p>item view</p> });
@@ -363,6 +364,38 @@ describe("search across integrations in the top bar", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188"));
   });
 
+  it("in the dialog the first hit, not a printer, is active for a name", async () => {
+    mockApi({ [SEARCH]: answer([SNIPE]), "GET /api/v1/printers": [PRINTER_A] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "workshop");
+    await screen.findByRole("option", { name: /Search all integrations for workshop/ });
+    await userEvent.keyboard("{Enter}");
+    const box = await dialog();
+    // The printer is listed (suggestions come first) but the first hit is the entry the keys start on.
+    expect(await within(box).findByRole("option", { name: /Workshop PT-P750W/ })).toHaveAttribute("aria-selected", "false");
+    const link = await within(box).findByRole("link", { name: /Teal USB-C cable/ });
+    expect(link).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(router.state.location.pathname).toBe("/lookup/snipeit/AT-0188");
+  });
+
+  it("an Enter that waited is forgotten when the text changes: back at the same text nothing opens by itself", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const gate = new Promise((resolve) => (release = resolve));
+    mockApi({ [SEARCH]: () => gate.then(() => answer([SNIPE])), "GET /api/v1/printers": [] });
+    const { router } = await renderApp({ path: "/" });
+    await userEvent.type(topField(), "teal{Enter}");
+    const box = await dialog();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("x{Backspace}");
+    expect(within(box).getByRole("combobox", { name: "Search" })).toHaveValue("teal");
+    release(null);
+    await within(box).findByRole("region", { name: "Snipe-IT" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(router.state.location.pathname).toBe("/");
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeVisible();
+  });
+
   it("Show all and Search again wait while the list on screen belongs to older text", async () => {
     let hold = false;
     let release: (value: unknown) => void = () => undefined;
@@ -408,6 +441,22 @@ describe("AllResults: retry and partial hits", () => {
     await renderAll({ routes: { [SEARCH]: answer([SNIPE, slow]) } });
     await screen.findByRole("region", { name: "Grocy" });
     expect(summary()).toHaveTextContent("3+ results in 1 of 2 integrations");
+  });
+
+  it("the summary of an all-answered search ends with the mockup's hint", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, GROCY]) } });
+    await screen.findByRole("region", { name: "Snipe-IT" });
+    expect(summary()).toHaveTextContent("3 results in 2 integrations · each result shows what you need to tell it apart");
+  });
+
+  it("no hit is offered to the keys when every integration failed, even with partial hits", async () => {
+    const slow = (app: string, name: string) => group(app, name, [hit("9", `${name} partial`)], { status: "timeout" });
+    const reports: { items: unknown[] }[] = [];
+    await renderAll({ onHits: (report) => reports.push(report), routes: { [SEARCH]: answer([slow("snipeit", "Snipe-IT"), slow("grocy", "Grocy")]) } });
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Snipe-IT partial")).toBeNull();
+    // Whatever was reported last: nothing the person cannot see.
+    expect(reports.at(-1)?.items).toEqual([]);
   });
 
   it("a group of an integration without item pages is left out", async () => {

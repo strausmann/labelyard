@@ -49,6 +49,10 @@ describe("lookup search source", () => {
     expect((await lookupSource.search("teal", withIntegrations(mixed))).map((r) => r.href)).toEqual(["/lookup/grocy/teal"]);
     // An identifier is still offered everywhere: its item may be one that no search lists.
     expect((await lookupSource.search("AT-0107", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+    // So is a text that may be one: no space and a digit in it, in a format the hub does not know by shape.
+    expect((await lookupSource.search("HH-AK0042", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+    // A phrase with a digit in it is a name.
+    expect((await lookupSource.search("laptop 14", withIntegrations(mixed))).map((r) => r.href)).toEqual(["/lookup/grocy/laptop%2014"]);
     // Too short to search: the lookups stay.
     expect((await lookupSource.search("t", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
   });

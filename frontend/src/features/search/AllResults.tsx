@@ -64,7 +64,9 @@ function layoutOf(data: AggregateSearch, lookupApps: readonly string[]): Layout 
   const answered = data.groups.filter((g) => g.status === "ok");
   const shown = answered.map(view).filter((g) => g.rows.length > 0 || g.total > 0);
   const failed = data.groups.filter((g) => g.status !== "ok").map(view);
-  const byApp = new Map([...shown, ...failed].map((g) => [g.group.app, g]));
+  // With every integration failed nothing but the alert is on screen, so no partial hit is there for the keys either.
+  const allFailed = data.groups.length > 0 && failed.length === data.groups.length;
+  const byApp = new Map([...shown, ...(allFailed ? [] : failed)].map((g) => [g.group.app, g]));
   const flat = [...exact, ...data.groups.flatMap((g) => byApp.get(g.app)?.rows ?? [])];
   return { exact, shown, failed, answered, flat };
 }
@@ -239,7 +241,10 @@ function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onA
   } else if (failed.length > 0) {
     summary = t`${results} in ${got} of ${known} integrations`;
   } else {
-    summary = plural(known, { one: `${results} in # integration`, other: `${results} in # integrations` });
+    summary = plural(known, {
+      one: `${results} in # integration · each result shows what you need to tell it apart`,
+      other: `${results} in # integrations · each result shows what you need to tell it apart`,
+    });
   }
   const names = new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(data.groups.map((g) => g.display_name));
 

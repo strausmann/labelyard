@@ -13,3 +13,9 @@ export const looksLikeId = (text: string): boolean => {
   const trimmed = text.trim();
   return trimmed !== "" && (parseLabelUrl(trimmed) !== null || ID_SHAPES.some((shape) => shape.test(trimmed)));
 };
+
+/**
+ * Text that may be an identifier even though its shape is not one the hub knows (an asset tag in a house format such as
+ * `HH-AK0042`): no space and a digit in it. A phrase with a digit (`laptop 14`) is a name.
+ */
+export const mayBeId = (text: string): boolean => looksLikeId(text) || /^\S*\d\S*$/.test(text.trim());

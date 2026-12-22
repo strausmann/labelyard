@@ -50,8 +50,11 @@ test.describe("integrations", () => {
     const apps = await lookupIntegrations(page);
     await page.getByRole("combobox", { name: "Search" }).fill("HH-AK0042");
     const options = page.getByRole("option");
-    await expect(options).toHaveCount(apps.length);
+    // One lookup per integration come first; an identifier is also offered the search across integrations after them.
+    await expect(options.filter({ hasText: /^Look up / })).toHaveCount(apps.length);
+    await expect(options).toHaveCount(apps.length + 1);
     await expect(options.first()).toHaveText(`Look up HH-AK0042 in ${apps[0]!.label}`);
+    await expect(options.last()).toHaveText("Search all integrations for HH-AK0042");
     await shot(page, "eint-search-desktop.png");
 
     // On a phone the search is a magnifier that opens a dialog (#320).
