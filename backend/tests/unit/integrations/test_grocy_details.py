@@ -69,6 +69,7 @@ def stock(**over: Any) -> dict[str, Any]:
 class FakeGrocy:
     def __init__(self, answer: dict[str, Any] | None = None) -> None:
         self.answer = stock() if answer is None else answer
+        self.group: Any = None  # None: the normal answer; an exception or a Response to send
         self.calls: list[httpx.Request] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -80,6 +81,10 @@ class FakeGrocy:
         if path == "/api/stock/products/by-barcode/ABC-12":
             return httpx.Response(200, json=self.answer)
         if path == "/api/objects/product_groups/3":
+            if isinstance(self.group, Exception):
+                raise self.group
+            if self.group is not None:
+                return self.group
             return httpx.Response(200, json={"id": 3, "name": "Breakfast", "description": PERSON})
         if path == "/api/stock/products/401":
             return httpx.Response(401, json={"error_message": f"denied for {PERSON}"})
@@ -150,13 +155,79 @@ async def test_best_before_default_forms(days: int, shown: str | None) -> None:
 @respx.mock
 async def test_grocy_barcodes_listed() -> None:
     answer = stock(
-        product_barcodes=[{"barcode": f"B{i:03d}"} for i in range(40)] + [{"barcode": ""}, {}]
+        product_barcodes=[{"barcode": f"B{i:03d}"} for i in range(30)]
+        + [{"barcode": "B000"}, {"barcode": ""}, {}]
     )
     mount(FakeGrocy(answer))
     got = {f.key: f.value for f in (await plugin().details("7")).fields}
-    listed = (got["barcodes"] or "").split(", ")
-    assert listed[:3] == ["B000", "B001", "B002"]
-    assert 1 <= len(listed) <= 20  # bounded, whatever Grocy sends
+    expected = ", ".join(f"B{i:03d}" for i in range(20)) + ", and 10 more"
+    assert got["barcodes"] == expected  # 30 distinct, 20 shown; the repeat is not counted
+
+
+@respx.mock
+async def test_twenty_barcodes_have_no_more_row() -> None:
+    answer = stock(product_barcodes=[{"barcode": f"B{i:03d}"} for i in range(20)])
+    mount(FakeGrocy(answer))
+    got = {f.key: f.value for f in (await plugin().details("7")).fields}
+    assert got["barcodes"] == ", ".join(f"B{i:03d}" for i in range(20))
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        httpx.Response(500, json={"error_message": f"boom {PERSON}"}),
+        httpx.Response(403, json={"error_message": "no right"}),
+        httpx.Response(200, content=b"<html>not json</html>"),
+        httpx.Response(200, json=["not", "an", "object"]),
+        httpx.ReadTimeout("timed out"),
+        httpx.ConnectError("refused"),
+    ],
+    ids=["500", "403", "not-json", "not-object", "timeout", "network"],
+)
+@respx.mock
+async def test_failing_group_read_only_omits_the_group(group: Any) -> None:
+    fake = FakeGrocy()
+    fake.group = group
+    mount(fake)
+    details = await plugin().details("7")
+    keys = [f.key for f in details.fields]
+    assert "product_group" not in keys
+    assert keys == ["name", "location", "stock", "best_before_default", "barcodes"]
+    assert details.title == "Oat Flakes"
+    assert PERSON not in details.model_dump_json()
+
+
+@respx.mock
+async def test_failing_first_read_still_fails_when_the_group_would_fail_too() -> None:
+    fake = FakeGrocy()
+    fake.group = httpx.Response(500)
+    mount(fake)
+    with pytest.raises(httpx.HTTPStatusError):
+        await plugin().details("500")
+
+
+@pytest.mark.parametrize(
+    ("days", "shown"),
+    [
+        ("30", "30 days"),
+        ("1", "1 day"),
+        ("-1", "Does not spoil"),
+        ("0", None),
+        ("abc", None),
+        ("", None),
+        ("999999", None),
+        (True, None),
+        (None, None),
+        (2.5, None),
+    ],
+)
+@respx.mock
+async def test_best_before_default_text_values(days: Any, shown: str | None) -> None:
+    answer = stock()
+    answer["product"]["default_best_before_days"] = days
+    mount(FakeGrocy(answer))
+    got = {f.key: f.value for f in (await plugin().details("7")).fields}
+    assert got.get("best_before_default") == shown
 
 
 @respx.mock

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 import re
 import unicodedata
 from collections.abc import Mapping
@@ -19,6 +20,8 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Protocol, runtime_checkable
 from urllib.parse import quote, urlsplit
+
+import httpx
 
 from app.images.errors import ImageRefused
 from app.images.fetch import check_path
@@ -32,6 +35,9 @@ from app.schemas.label_data import LabelData
 from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import person_switch_key_of
+
+_log = logging.getLogger(__name__)
+_DAYS = re.compile(r"[-+]?[0-9]{1,5}")
 
 
 class GrocyNotFoundError(AppLookupNotFoundError):
@@ -147,7 +153,9 @@ def _best_before(value: object) -> str | None:
 
     0 is Grocy's unset default and is left out.
     """
-    days = _row_id(value) if isinstance(value, str) else value
+    days: object = value
+    if isinstance(value, str):
+        days = int(value) if _DAYS.fullmatch(value.strip()) else None
     if isinstance(days, bool) or not isinstance(days, int):
         return None
     if days == -1:
@@ -161,12 +169,16 @@ def _barcodes(value: object) -> str | None:
     """The product's barcodes, each cut, without repeats, at most ``_BARCODES_MAX``."""
     if not isinstance(value, list):
         return None
-    found = dict.fromkeys(
-        code
-        for row in value
-        if (code := _hit_text(_obj(row).get("barcode"), _BARCODE_TEXT_MAX)) is not None
+    found = list(
+        dict.fromkeys(
+            code
+            for row in value
+            if (code := _hit_text(_obj(row).get("barcode"), _BARCODE_TEXT_MAX)) is not None
+        )
     )
-    return ", ".join(list(found)[:_BARCODES_MAX]) or None
+    shown = ", ".join(found[:_BARCODES_MAX])
+    cut = len(found) - _BARCODES_MAX
+    return f"{shown}, and {cut} more" if cut > 0 and shown else shown or None
 
 
 def _origin(url: str) -> tuple[str, str, int] | None:
@@ -336,11 +348,18 @@ class GrocyPlugin(StoreBoundPlugin):
         gid = _row_id(group_id)
         if gid is None:
             return None
-        response, _ = await self._get(f"/api/objects/product_groups/{gid}", self._headers)
-        if response.status_code in (400, 404):
+        # The group name only decorates the answer: whatever goes wrong with this second read
+        # (a key without the right, a 5xx, a timeout, an unreadable body) omits the row. The
+        # first read keeps failing as before. Only the error class is logged.
+        try:
+            response, _ = await self._get(f"/api/objects/product_groups/{gid}", self._headers)
+            if response.status_code in (400, 404):
+                return None
+            response.raise_for_status()
+            return _hit_text(_obj(await read_json_bounded(response)).get("name"))
+        except (httpx.HTTPError, ValueError) as exc:
+            _log.warning("grocy product group read failed: %s", type(exc).__name__)
             return None
-        response.raise_for_status()
-        return _hit_text(_obj(await read_json_bounded(response)).get("name"))
 
     async def _read_barcode(self, barcode: str) -> tuple[dict[str, Any], str]:
         """``GET /api/stock/products/by-barcode/{barcode}`` (per Grocy's own OpenAPI file).
