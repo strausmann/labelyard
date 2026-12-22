@@ -381,7 +381,7 @@ class GrocyPlugin(StoreBoundPlugin):
         text = query.strip()
         start, size = max(0, offset), max(0, min(limit, MAX_LIMIT))
         by_barcode = await self._barcode_products(text) if text else []
-        rows, truncated, base = await self._name_rows(text)
+        rows, truncated, base = await self._name_rows_cased(text)
         merged: dict[str, Mapping[str, Any]] = {}
         for row in [*by_barcode, *rows]:
             if (pid := _row_id(_obj(row).get("id"))) is not None and pid not in merged:
@@ -403,6 +403,33 @@ class GrocyPlugin(StoreBoundPlugin):
             raise ValueError(f"Grocy answered an incomplete {what} listing")
         return body, base
 
+    async def _name_rows_cased(self, text: str) -> tuple[list[Any], bool, str]:
+        """Name matches with Grocy's quirks undone (4.7.1: LIKE wildcards, ASCII-only folding).
+
+        Grocy treats ``%`` and ``_`` in the filter as wildcards and folds only ASCII case, so a
+        query with non-ASCII letters is also asked as its lower-case and first-letter-upper
+        forms (merged by id), and every row is then kept only when its name contains the
+        query literally, casefolded.
+        """
+        forms = [text]
+        if text and not text.isascii():
+            forms = list(dict.fromkeys([text, text.lower(), text[:1].upper() + text[1:].lower()]))
+        merged: dict[str, Any] = {}
+        truncated, base = False, ""
+        for form in forms:
+            rows, cut, base = await self._name_rows(form)
+            truncated = truncated or cut
+            for row in rows:
+                key = _row_id(_obj(row).get("id"))
+                merged.setdefault(key if key is not None else f"#{len(merged)}", row)
+        needle = text.casefold()
+        kept = [
+            row
+            for row in merged.values()
+            if not needle or needle in str(_obj(row).get("name") or "").casefold()
+        ]
+        return kept, truncated, base
+
     async def _name_rows(self, text: str) -> tuple[list[Any], bool, str]:
         """The products matching ``text`` by name (all when blank), the cap flag, the base used."""
         find = f"&query[]=name~{quote(text, safe='')}" if text else ""
@@ -412,17 +439,17 @@ class GrocyPlugin(StoreBoundPlugin):
             page, base = await self._list(
                 f"/api/objects/products?limit={PAGE_ROWS}&offset={at}&order=name{find}", "product"
             )
+            if not page:
+                break  # only an empty page ends the read: a clamped page size loses no rows
             rows.extend(page)
             if len(page) > PAGE_ROWS:
                 # Grocy ignored the limit: this one answer is the whole list, nothing follows.
                 if at:
                     raise ValueError("Grocy answered an inconsistent product listing")
                 break
-            if len(page) < PAGE_ROWS:
-                break
-            at += PAGE_ROWS
+            at += len(page)  # by what came back, not by what was asked
             if at >= MAX_ROWS:
-                return rows, True, base
+                return rows[:MAX_ROWS], True, base
         return rows[:MAX_ROWS], len(rows) > MAX_ROWS, base
 
     async def _barcode_products(self, text: str) -> list[Any]:
@@ -435,14 +462,23 @@ class GrocyPlugin(StoreBoundPlugin):
         ids = dict.fromkeys(
             pid for row in rows if (pid := _row_id(_obj(row).get("product_id"))) is not None
         )
-        found: list[Any] = []
-        for pid in list(ids)[:BARCODE_ROWS]:
-            response, _ = await self._get(f"/api/objects/products/{pid}", self._headers)
+        gate = asyncio.Semaphore(_STOCK_PARALLEL)
+
+        async def one(pid: str) -> Any:
+            async with gate:
+                response, _ = await self._get(f"/api/objects/products/{pid}", self._headers)
             if response.status_code in (400, 404):  # a barcode of a product that is gone
-                continue
+                return None
             response.raise_for_status()
-            found.append(await read_json_bounded(response))
-        return found
+            return await read_json_bounded(response)
+
+        done = await asyncio.gather(
+            *(one(p) for p in list(ids)[:BARCODE_ROWS]), return_exceptions=True
+        )
+        for outcome in done:
+            if isinstance(outcome, BaseException):
+                raise outcome
+        return [row for row in done if row is not None]
 
     async def _stocks(self, product_ids: list[str]) -> list[Mapping[str, Any] | None]:
         """``GET /api/stock/products/<id>`` of each product, ``None`` where Grocy has no stock."""
@@ -451,10 +487,15 @@ class GrocyPlugin(StoreBoundPlugin):
         async def one(pid: str) -> Mapping[str, Any] | None:
             async with gate:
                 response, _ = await self._get(f"/api/stock/products/{pid}", self._headers)
-            if response.status_code in (400, 404):
+            if response.status_code in (400, 404, 500):
+                # Stock only decorates a hit: a product Grocy cannot compute stock for (a 500
+                # on a broken unit or a deleted location) must not hide the rest of the page.
                 return None
-            response.raise_for_status()
-            return _obj(await read_json_bounded(response))
+            response.raise_for_status()  # 401/403/429/502-504 are systemic: fail the search
+            try:
+                return _obj(await read_json_bounded(response))
+            except ValueError:  # an unreadable body of this one product
+                return None
 
         done = await asyncio.gather(*(one(p) for p in product_ids), return_exceptions=True)
         for outcome in done:
@@ -469,9 +510,7 @@ class GrocyPlugin(StoreBoundPlugin):
         where = None
         facts: list[Fact] = []
         if stock is not None:
-            where = _hit_text(_obj(stock.get("default_location")).get("name")) or _hit_text(
-                _obj(stock.get("location")).get("name")
-            )
+            where = _hit_text(_obj(stock.get("location")).get("name"))
             amount = _quantity(stock.get("stock_amount"), _obj(stock.get("quantity_unit_stock")))
             facts = [
                 Fact(key="location", label="Location", value=where, kind="text"),

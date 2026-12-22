@@ -11,7 +11,9 @@ total, ``400`` for an unknown object) and fails on anything but a GET.
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import re
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import quote
@@ -70,11 +72,14 @@ def stock(amount: object = "2.0000", **over: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
         "stock_amount": amount,
         "quantity_unit_stock": {"id": "3", "name": "Pack", "name_plural": "Packs"},
-        "default_location": {"id": "4", "name": "Pantry"},
         "location": {"id": "4", "name": "Pantry"},
     }
     body.update(over)
     return body
+
+
+def _ascii_lower(text: str) -> str:
+    return re.sub(r"[A-Z]", lambda m: m[0].lower(), text)
 
 
 class FakeGrocy:
@@ -85,7 +90,9 @@ class FakeGrocy:
         products: list[Any] | None = None,
         barcodes: list[Any] | None = None,
         stocks: dict[str, Any] | None = None,
+        cap: int | None = None,
     ) -> None:
+        self.cap = cap  # an upstream (or proxy) that answers at most this many rows a page
         self.products = products or []
         self.barcodes = barcodes or []
         self.stocks = stocks if stocks is not None else {}
@@ -95,8 +102,16 @@ class FakeGrocy:
     def _filter(rows: list[Any], conditions: list[str]) -> list[Any]:
         for cond in conditions:
             if "~" in cond:
+                # Grocy's LIKE: % and _ are wildcards, only ASCII letters fold case (4.7.1 spike)
                 field, value = cond.split("~", 1)
-                rows = [r for r in rows if value.lower() in str(r.get(field, "")).lower()]
+                pattern = re.compile(
+                    "".join(
+                        ".*" if c == "%" else "." if c == "_" else re.escape(_ascii_lower(c))
+                        for c in value
+                    ),
+                    re.DOTALL,
+                )
+                rows = [r for r in rows if pattern.search(_ascii_lower(str(r.get(field, ""))))]
             else:
                 field, value = cond.split("=", 1)
                 rows = [r for r in rows if str(r.get(field)) == value]
@@ -126,9 +141,10 @@ class FakeGrocy:
                 rows, key=lambda r: str(r["name"]) if isinstance(r, dict) and "name" in r else ""
             )
         offset, limit = int(params.get("offset", "0")), params.get("limit")
-        return httpx.Response(
-            200, json=rows[offset:] if limit is None else rows[offset:][: int(limit)]
-        )
+        size = None if limit is None else int(limit)
+        if self.cap is not None:
+            size = self.cap if size is None else min(size, self.cap)
+        return httpx.Response(200, json=rows[offset:] if size is None else rows[offset:][:size])
 
     def reads(self, kind: str) -> list[httpx.Request]:
         return [c for c in self.calls if c.url.path == f"/api/objects/{kind}"]
@@ -179,10 +195,57 @@ async def test_search_by_name_and_by_barcode_merged_without_duplicates() -> None
     assert [h.id for h in found.hits] == ["1", "3", "2"]
     assert len({h.id for h in found.hits}) == len(found.hits) == found.total == 3
     names = [c.url.params.get_list("query[]") for c in fake.reads("products")]
-    assert names == [["name~Milch"]]
+    assert names == [["name~Milch"]] * 2  # the list page, then the empty one that ends it
     assert [c.url.params.get_list("query[]") for c in fake.reads("product_barcodes")] == [
         ["barcode=Milch"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("query", "want"),
+    [("%", ["100% Saft", "a%c"]), ("ab_de", ["ab_de"]), ("a%c", ["a%c"]), ("_", ["ab_de", "a_"])],
+)
+@respx.mock
+async def test_percent_and_underscore_in_the_query_match_literally(
+    query: str, want: list[str]
+) -> None:
+    names = ["100% Saft", "Milch", "abcde", "ab_de", "a%c", "abc", "a_"]
+    mount(FakeGrocy([product(i, name=n) for i, n in enumerate(names, 1)]))
+    found = await search(query, limit=50)
+    assert sorted(h.name for h in found.hits) == sorted(want)
+    assert found.total == len(want)
+
+
+@pytest.mark.parametrize(
+    ("query", "stored"),
+    [("äpfel", "Äpfel"), ("ÄPFEL", "Äpfel"), ("Äpfel", "äpfel"), ("öl", "Öl 1l")],
+)
+@respx.mock
+async def test_non_ascii_query_finds_the_other_case_and_dedupes(query: str, stored: str) -> None:
+    fake = FakeGrocy([product(1, name=stored), product(2, name="Milch")])
+    mount(fake)
+    found = await search(query, limit=50)
+    assert [h.name for h in found.hits] == [stored] and found.total == 1
+    # the query, its lower-case and its first-letter-upper form were each asked for
+    asked = {c.url.params.get_list("query[]")[0] for c in fake.reads("products")}
+    assert {
+        f"name~{v}" for v in {query, query.lower(), query[:1].upper() + query[1:].lower()}
+    } == asked
+
+
+@respx.mock
+async def test_a_name_found_by_two_case_variants_counts_once() -> None:
+    mount(FakeGrocy([product(1, name="Äpfel äpfel")]))
+    found = await search("äpfel", limit=50)
+    assert [h.id for h in found.hits] == ["1"] and found.total == 1
+
+
+@respx.mock
+async def test_ascii_query_asks_once() -> None:
+    fake = FakeGrocy([product(1, name="Milch")])
+    mount(fake)
+    await search("milch", limit=50)
+    assert len({c.url.params.get_list("query[]")[0] for c in fake.reads("products")}) == 1
 
 
 @respx.mock
@@ -280,7 +343,8 @@ async def test_a_short_page_ends_the_read_and_is_not_truncated(
     mount(fake)
     found = await search(limit=50)
     assert found.truncated is False and found.total == 5
-    assert [c.url.params["offset"] for c in fake.reads("products")] == ["0", "3"]
+    # the read ends only on an empty page: 3 rows, 2 rows, then the empty one at offset 5
+    assert [c.url.params["offset"] for c in fake.reads("products")] == ["0", "3", "5"]
 
 
 @respx.mock
@@ -297,6 +361,49 @@ async def test_upstream_that_ignores_the_limit_gives_the_whole_list_once(
     )
     found = await search(limit=50)
     assert [h.id for h in found.hits] == ["1", "2", "3", "4", "5"] and found.total == 5
+
+
+@respx.mock
+async def test_a_clamped_page_size_loses_no_rows() -> None:
+    fake = FakeGrocy([product(i, name=f"n{i:03d}") for i in range(1, 251)], cap=40)
+    mount(fake)
+    found = await search(limit=50)
+    assert found.total == 250 and found.truncated is False
+    assert len(found.hits) == 50
+    # advances by what came back (40), and ends on the empty page at offset 250
+    offsets = [int(c.url.params["offset"]) for c in fake.reads("products")]
+    assert offsets == [0, 40, 80, 120, 160, 200, 240, 250]
+
+
+@respx.mock
+async def test_a_clamped_read_still_says_truncated_at_the_row_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(grocy_module, "MAX_ROWS", 100)
+    mount(FakeGrocy([product(i, name=f"n{i:03d}") for i in range(1, 251)], cap=40))
+    found = await search(limit=50)
+    assert found.truncated is True and found.total == 100
+
+
+@respx.mock
+async def test_an_empty_list_is_one_read_and_no_hits() -> None:
+    fake = FakeGrocy([])
+    mount(fake)
+    found = await search(limit=50)
+    assert found.total == 0 and found.hits == () and found.truncated is False
+    assert len(fake.reads("products")) == 1
+
+
+@respx.mock
+async def test_exactly_one_full_page_needs_a_second_read_that_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(grocy_module, "PAGE_ROWS", 3)
+    fake = FakeGrocy([product(i, name=f"n{i}") for i in range(1, 4)])
+    mount(fake)
+    found = await search(limit=50)
+    assert found.total == 3 and found.truncated is False
+    assert [c.url.params["offset"] for c in fake.reads("products")] == ["0", "3"]
 
 
 @respx.mock
@@ -325,7 +432,7 @@ async def test_text_bounded_and_hidden_characters_dropped() -> None:
     long = "x" * 10_000
     fake = FakeGrocy(
         [product(1, name="A‮B​C" + long)],
-        stocks={"1": stock(default_location={"name": long})},
+        stocks={"1": stock(location={"name": long})},
     )
     mount(fake)
     (hit,) = (await search()).hits
@@ -393,9 +500,9 @@ async def test_search_timeout_maps_to_lookup_failed(
     assert KEY not in str(caught.value) and BASE not in str(caught.value)
 
 
-@pytest.mark.parametrize("status", [401, 500])
+@pytest.mark.parametrize("status", [401, 403, 429, 502, 503, 504])
 @respx.mock
-async def test_stock_call_failing_other_than_400_fails_the_search(
+async def test_stock_call_failing_systemically_fails_the_search(
     registered: GrocyPlugin, status: int
 ) -> None:
     respx.route(host="grocy.example", path="/api/objects/products").mock(
@@ -406,6 +513,66 @@ async def test_stock_call_failing_other_than_400_fails_the_search(
     )
     with pytest.raises(LookupFailedError):
         await AppLookupService().search("grocy", "", offset=0, limit=10)
+
+
+@pytest.mark.parametrize("bad", [httpx.Response(500), httpx.Response(200, text="<html>no json")])
+@respx.mock
+async def test_one_product_with_broken_stock_gives_no_facts_not_a_failed_search(
+    bad: httpx.Response,
+) -> None:
+    respx.route(host="grocy.example", path="/api/objects/products").mock(
+        return_value=httpx.Response(200, json=[product(1), product(2), product(3)])
+    )
+    respx.route(host="grocy.example", path="/api/stock/products/2").mock(return_value=bad)
+    respx.route(host="grocy.example", path__regex=r"/api/stock/products/[13]").mock(
+        return_value=httpx.Response(200, json=stock())
+    )
+    found = await search(limit=10)
+    assert [h.id for h in found.hits] == ["1", "2", "3"]
+    assert [bool(h.facts) for h in found.hits] == [True, False, True]
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout("slow"), httpx.ConnectError("refused")])
+@respx.mock
+async def test_stock_transport_error_fails_the_search(failure: Exception) -> None:
+    respx.route(host="grocy.example", path="/api/objects/products").mock(
+        return_value=httpx.Response(200, json=[product(1)])
+    )
+    respx.route(host="grocy.example", path__startswith="/api/stock/").mock(side_effect=failure)
+    with pytest.raises(httpx.TransportError):
+        await search(limit=10)
+
+
+@respx.mock
+async def test_barcode_products_are_read_in_parallel() -> None:
+    live = peak = 0
+
+    async def one(request: httpx.Request) -> httpx.Response:
+        nonlocal live, peak
+        live += 1
+        peak = max(peak, live)
+        await asyncio.sleep(0.02)
+        live -= 1
+        pid = request.url.path.rsplit("/", 1)[1]
+        return httpx.Response(200, json=product(int(pid)))
+
+    respx.route(host="grocy.example", path="/api/objects/product_barcodes").mock(
+        return_value=httpx.Response(
+            200, json=[{"product_id": str(i), "barcode": "4001"} for i in range(1, 9)]
+        )
+    )
+    respx.route(host="grocy.example", path__regex=r"/api/objects/products/\d+").mock(
+        side_effect=one
+    )
+    respx.route(host="grocy.example", path="/api/objects/products").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+    respx.route(host="grocy.example", path__startswith="/api/stock/").mock(
+        return_value=httpx.Response(400, json={})
+    )
+    found = await search("4001", limit=50)
+    assert [h.id for h in found.hits] == [str(i) for i in range(1, 9)]  # barcode order kept
+    assert peak > 1, "the barcode products were read one after the other"
 
 
 @respx.mock

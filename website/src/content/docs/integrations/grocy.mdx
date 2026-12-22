@@ -95,7 +95,9 @@ Open the Grocy list in Labelyard and type into the search box. The hub asks Groc
 
 Each row shows the product's name, its location and the stock with its unit (for example "2 Packs"), with the product's picture when Grocy has one. A product without stock still shows, just without those two facts.
 
-The pictures are fetched by the hub with the same API key. The hub asks Grocy for `/api/files/productpictures/<file name in base64>`. A file name whose base64 form contains a `/` cannot be fetched safely; that product shows no picture.
+The name search is literal: `%` and `_` in what you type are ordinary characters, although Grocy's own filter treats them as wildcards (the hub drops the extra matches). Grocy folds upper and lower case only for plain A-Z; the hub also asks for the lower-case and capitalised forms of a search with umlauts, so `äpfel` finds `Äpfel`.
+
+The pictures are fetched by the hub with the same API key. The hub asks Grocy for `/api/files/productpictures/<file name in base64>`. A file name whose base64 form contains a `/` cannot be fetched safely (the picture route takes the name as one path segment); that product shows no picture.
 
 A product number such as `42`, or a link to a product page under the **Public web address**, is recognised as that product. A barcode is not taken for a product number: the search finds it.
 

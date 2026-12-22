@@ -95,7 +95,9 @@ Druckst du von der Druckseite auf denselben Bogen, während ein Grocy-Etikett un
 
 Jede Zeile zeigt den Namen des Produkts, seinen Standort und den Bestand mit Einheit (zum Beispiel „2 Packungen“), dazu das Bild, wenn Grocy eines hat. Ein Produkt ohne Bestand erscheint trotzdem, nur ohne diese beiden Angaben.
 
-Die Bilder holt der Hub mit demselben API-Schlüssel. Er fragt Grocy nach `/api/files/productpictures/<Dateiname in Base64>`. Ein Dateiname, dessen Base64-Form ein `/` enthält, lässt sich nicht sicher holen; dieses Produkt zeigt kein Bild.
+Die Namenssuche ist wörtlich: `%` und `_` in deiner Eingabe sind gewöhnliche Zeichen, obwohl Grocys eigener Filter sie als Platzhalter behandelt (der Hub verwirft die zusätzlichen Treffer). Grocy unterscheidet Groß- und Kleinschreibung nur für einfache Buchstaben A-Z nicht; bei einer Suche mit Umlauten fragt der Hub deshalb auch nach der kleingeschriebenen und der großgeschriebenen Form, sodass `äpfel` auch `Äpfel` findet.
+
+Die Bilder holt der Hub mit demselben API-Schlüssel. Er fragt Grocy nach `/api/files/productpictures/<Dateiname in Base64>`. Ein Dateiname, dessen Base64-Form ein `/` enthält, lässt sich nicht sicher holen (die Bildadresse nimmt den Namen als ein Pfadsegment); dieses Produkt zeigt kein Bild.
 
 Eine Produktnummer wie `42` oder ein Link auf eine Produktseite unter der **Öffentlichen Webadresse** erkennt der Hub als dieses Produkt. Ein Barcode gilt nicht als Produktnummer: ihn findet die Suche.
 
