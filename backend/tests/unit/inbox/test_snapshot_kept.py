@@ -204,7 +204,12 @@ def _line(
     )
 
 
-def test_the_inbox_read_says_whether_a_kept_line_has_or_can_get_facts() -> None:
+@pytest.mark.parametrize("freshness", ["fresh_with_fallback", "fresh", "snapshot"])
+@pytest.mark.parametrize("refreshable", [True, False])
+@pytest.mark.parametrize("stored", ["facts", "pending", "rc2", "none"])
+def test_the_inbox_read_says_whether_the_print_will_draw_a_kept_style(
+    freshness: str, refreshable: bool, stored: str
+) -> None:
     from app.schemas.inbox import item_read
 
     with_facts = to_snapshot(LabelData(source_app="kept", **RAW.model_dump()))
@@ -212,18 +217,17 @@ def test_the_inbox_read_says_whether_a_kept_line_has_or_can_get_facts() -> None:
         LabelData(source_app="kept", **RAW.model_copy(update={"kept": None}).model_dump())
     )
     # An rc.2 line: the snapshot has no ``kept`` key at all.
-    rc2 = {k: v for k, v in dict(with_facts).items() if k != "kept"}
-    assert "kept" not in rc2
-    assert item_read(_line(dict(with_facts))).has_kept_facts is True
-    # Refreshable: the print looks the item up again and gets facts.
-    assert item_read(_line(dict(pending))).has_kept_facts is True
-    assert item_read(_line(rc2)).has_kept_facts is True
-    assert item_read(_line(None)).has_kept_facts is True
-    # Stored only and without stored facts: it really has none.
-    assert item_read(_line(dict(pending), refreshable=False)).has_kept_facts is False
-    assert item_read(_line(rc2, refreshable=False)).has_kept_facts is False
-    assert item_read(_line(None, refreshable=False)).has_kept_facts is False
-    # Stored facts alone are enough (counter-test).
-    assert item_read(_line(dict(with_facts), refreshable=False)).has_kept_facts is True
-    # Another integration never has Kept facts.
-    assert item_read(_line(dict(with_facts), source_app="grocy")).has_kept_facts is False
+    snapshot = {
+        "facts": dict(with_facts),
+        "pending": dict(pending),
+        "rc2": {k: v for k, v in dict(with_facts).items() if k != "kept"},
+        "none": None,
+    }[stored]
+    # The print looks a refreshable line up again unless the setting says "snapshot".
+    gets_facts = refreshable and freshness != "snapshot"
+    want = stored == "facts" or gets_facts  # stored facts alone suffice
+    read = item_read(_line(snapshot, refreshable=refreshable), freshness=freshness)
+    assert read.has_kept_facts is want
+    # Another integration never has Kept facts (counter-test).
+    other = _line(snapshot, source_app="grocy", refreshable=refreshable)
+    assert item_read(other, freshness=freshness).has_kept_facts is False

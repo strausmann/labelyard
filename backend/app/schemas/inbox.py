@@ -245,11 +245,12 @@ class InboxItemRead(BaseModel):
     has_kept_facts: bool = Field(
         default=False,
         description=(
-            "Whether a Kept line has, or will get at print time, the facts a style and a direction "
-            "apply to: the stored snapshot carries them, or the line is refreshable (the print "
-            "looks the item up again and builds them, so a line parked before styles existed or "
-            "while its short ID was pending qualifies). False for a stored-only Kept line "
-            "without stored facts, and for every other integration."
+            "Whether a Kept line has, or will get at print time, the facts a style and a "
+            "direction apply to: the stored snapshot carries them, or the line is refreshable "
+            "and `inbox.freshness` is not `snapshot` (the print then looks the item up again and "
+            "builds them, so a line parked before styles existed or while its short ID was "
+            "pending qualifies). False for a Kept line that prints from its stored data without "
+            "stored facts, and for every other integration."
         ),
     )
     refreshable: bool
@@ -310,7 +311,11 @@ def _aware(dt: datetime) -> datetime:
 
 
 def item_read(
-    item: InboxItem, *, image: InboxImageRead | None = None, now: datetime | None = None
+    item: InboxItem,
+    *,
+    freshness: str,
+    image: InboxImageRead | None = None,
+    now: datetime | None = None,
 ) -> InboxItemRead:
     """The one serialiser of a stored line."""
     snapshot = item.snapshot if isinstance(item.snapshot, dict) else None
@@ -340,7 +345,11 @@ def item_read(
         snapshot_at=item.snapshot_at,
         snapshot_complete=item.snapshot_complete,
         has_kept_facts=item.source_app == "kept"
-        and ((snapshot is not None and snapshot.get("kept") is not None) or item.refreshable),
+        and (
+            (snapshot is not None and snapshot.get("kept") is not None)
+            # The print looks a refreshable line up again under every setting but ``snapshot``.
+            or (item.refreshable and freshness != "snapshot")
+        ),
         refreshable=item.refreshable,
         version=item.version,
         origin=item.origin,

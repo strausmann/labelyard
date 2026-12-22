@@ -341,6 +341,68 @@ async def test_a_kept_style_line_without_facts_prints_its_generic_label(rig: Rig
     assert job.payload["content_type"] in ("qr_two_lines", "qr_three_lines")
 
 
+async def test_an_rc2_refreshable_line_prints_the_kept_variant_under_fresh_with_fallback(
+    rig: Rig,
+) -> None:
+    """A line parked before styles (no Kept facts in the snapshot) is looked up again and drawn."""
+    from app.schemas.label_data import LabelData
+
+    await _tape(rig)
+    rig.hub.plugin.behaviour = lambda ident: LabelData(
+        source_app=FAKE_APP,
+        title="Cordless drill",
+        primary_id="Cordless drill",
+        qr_payload=ADDRESS,
+        kept=facts(),
+    )
+    rc2 = await seed_line(
+        "Cordless drill",
+        source_app=FAKE_APP,
+        item_ref=CODE,
+        layout=TOWER,
+        refreshable=True,
+        extra={"secondary": [f"Kept {CODE}"], "qr_payload": ADDRESS},
+    )
+    printed = await rig.print([(rc2, 1)])
+    assert printed.status_code == 202, printed.text
+    (job,) = rig.jobs[:1]
+    assert job.payload["content_type"] == "kept_label"
+    assert job.payload["label_data"]["kept"]["style"] == "tower"
+
+
+async def test_under_the_snapshot_setting_an_rc2_line_shows_the_note_and_prints_generic(
+    rig: Rig,
+) -> None:
+    """``inbox.freshness = snapshot`` never looks the item up: no Kept facts, no editor."""
+    import app.db.engine as engine_module
+
+    await _tape(rig)
+    reader = await rig.hub.make_key("print")
+    rc2 = await seed_line(
+        "Cordless drill",
+        source_app="kept",
+        item_ref=CODE,
+        layout=TOWER,
+        refreshable=True,
+        extra={"secondary": [f"Kept {CODE}"], "qr_payload": ADDRESS},
+    )
+
+    async def has_kept_facts() -> bool:
+        read = await rig.hub.client.get("/api/v1/inbox", headers=reader)
+        assert read.status_code == 200, read.text
+        (line,) = [i for i in read.json()["items"] if i["id"] == str(rc2)]
+        return bool(line["has_kept_facts"])
+
+    assert await has_kept_facts() is True  # the default looks it up again: editor shown
+    async with engine_module.async_session() as s:
+        await rig.hub.app.state.settings_store.set_many(s, {"inbox.freshness": "snapshot"})
+    assert await has_kept_facts() is False  # the note, no editor
+    printed = await rig.print([(rc2, 1)])
+    assert printed.status_code == 202, printed.text
+    (job,) = rig.jobs[:1]
+    assert job.payload["content_type"] in ("qr_two_lines", "qr_three_lines")
+
+
 async def test_a_line_with_a_stored_generic_layout_still_prints_as_stored(rig: Rig) -> None:
     await _tape(rig)
     stored = await _seed_kept_line({"kind": "content_type", "content_type": "qr_two_lines"})

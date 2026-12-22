@@ -194,7 +194,10 @@ async def get_inbox(request: Request, session: SessionDep, _auth: ReadAuth) -> I
     limits = InboxLimits.from_store(store)
     return InboxRead(
         revision=summary.revision,
-        items=[item_read(item, image=images.get(item.id)) for item in items],
+        items=[
+            item_read(item, image=images.get(item.id), freshness=str(store.get("inbox.freshness")))
+            for item in items
+        ],
         limits=_limits_read(limits),
         freshness=str(store.get("inbox.freshness")),
         summary=summary_read(summary),
@@ -1021,17 +1024,19 @@ _CLEAR_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-async def _line_detail(session: AsyncSession, item: InboxItem) -> dict[str, Any]:
+async def _line_detail(session: AsyncSession, item: InboxItem, freshness: str) -> dict[str, Any]:
     """A line as the API shows it, for an error detail: never the model raw (no QR payload)."""
     images = await _image_metadata(session)
-    return item_read(item, image=images.get(item.id)).model_dump(mode="json")
+    return item_read(item, image=images.get(item.id), freshness=freshness).model_dump(mode="json")
 
 
-async def _changed_error(session: AsyncSession, exc: InboxItemChangedError) -> HTTPException:
+async def _changed_error(
+    session: AsyncSession, exc: InboxItemChangedError, freshness: str
+) -> HTTPException:
     current = await session.get(InboxItem, exc.item_id, populate_existing=True)
     if current is None:  # removed in between: the caller's line is gone
         return _error(404, "inbox_item_not_found", "The inbox line does not exist.")
-    return _error(409, exc.error_code, exc.message, await _line_detail(session, current))
+    return _error(409, exc.error_code, exc.message, await _line_detail(session, current, freshness))
 
 
 async def _publish_removed(request: Request, session: AsyncSession, removed: list[UUID]) -> int:
@@ -1082,7 +1087,9 @@ async def patch_item(
             )
             await session.commit()
     except InboxItemChangedError as exc:
-        raise await _changed_error(session, exc) from None
+        raise await _changed_error(
+            session, exc, str(request.app.state.settings_store.get("inbox.freshness"))
+        ) from None
     if item.version != body.version:  # a request that changed nothing announces nothing
         summary: InboxSummary = await inbox_summary(session)
         publish_changed(
@@ -1095,7 +1102,11 @@ async def patch_item(
             waiting=summary.waiting,
         )
     images = await _image_metadata(session)
-    return item_read(item, image=images.get(item.id))
+    return item_read(
+        item,
+        image=images.get(item.id),
+        freshness=str(request.app.state.settings_store.get("inbox.freshness")),
+    )
 
 
 @router.delete(
@@ -1143,7 +1154,9 @@ async def _remove(
             removed = await remove_lines(session, refs)
             await session.commit()
     except InboxItemChangedError as exc:
-        raise await _changed_error(session, exc) from None
+        raise await _changed_error(
+            session, exc, str(request.app.state.settings_store.get("inbox.freshness"))
+        ) from None
     revision = await _publish_removed(request, session, removed)
     return InboxRemoveResponse(revision=revision, removed=removed)
 
