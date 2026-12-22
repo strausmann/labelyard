@@ -12,6 +12,7 @@ shape.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -100,7 +101,7 @@ _CODE_SEPARATOR = re.compile(rf"\s+[{_TITLE_SEPARATORS}]\s+")
 #: person: the catalogue and place fields of an asset (Snipe-IT's field ``filter``, never its
 #: global search, which also matches the assignee) and a location's name and address. Never
 #: notes, custom fields, order number, ``assigned_to`` or ``created_by``. The keys were
-#: confirmed against Snipe-IT v8.8.7 (the minimum version for this search, see the docs).
+#: confirmed against Snipe-IT v8.8.7 (verified on that version only, see the docs).
 _PRIVATE_ASSET_KEYS = (
     "asset_tag",
     "name",
@@ -123,6 +124,8 @@ _PRIVATE_LOCATION_ROWS = 200
 _PRIVATE_ASSET_ROWS = 200
 #: How long the bounded read of one text is kept, so the pages of one search cost one read.
 _PRIVATE_TTL_SECONDS = 30.0
+#: Most reads one kind may take (Snipe-IT may clamp a page below the size asked).
+_PRIVATE_READS = 8
 _PRIVATE_CACHE_MAX = 16
 #: Snipe-IT reads these leading markers of a filter value as an operator (negation, exact match).
 _VALUE_OPERATORS = ("is_not:", "not:", "is:", "!")
@@ -829,7 +832,8 @@ class SnipeITPlugin(StoreBoundPlugin):
     ) -> tuple[list[LookupHit], list[LookupHit], bool]:
         """The location and asset hits of one text with the switch off, read once per TTL."""
         now = time.monotonic()
-        cached = self._private_cache.get(needle)
+        key = self._private_key(needle)
+        cached = self._private_cache.get(key)
         if cached is not None and now - cached[0] < _PRIVATE_TTL_SECONDS:
             return cached[1], cached[2], cached[3]
         typed = _neutral(text)
@@ -860,30 +864,35 @@ class SnipeITPlugin(StoreBoundPlugin):
         truncated = location_cut or asset_cut
         if len(self._private_cache) >= _PRIVATE_CACHE_MAX:
             self._private_cache.pop(next(iter(self._private_cache)))
-        self._private_cache[needle] = (now, locations, assets, truncated)
+        self._private_cache[key] = (now, locations, assets, truncated)
         return locations, assets, truncated
+
+    def _private_key(self, needle: str) -> str:
+        """The cache key: the text and the connection it was read over (never the token itself)."""
+        secret = hashlib.sha256(self._api_key.encode()).hexdigest()[:16]
+        return "\x00".join((self._base_url, self._web_base(), secret, needle))
 
     async def _read_bounded(
         self, kind: str, find: str, bound: int, *, order: str = ""
     ) -> tuple[list[Any], str, bool]:
-        """Up to ``bound`` rows of a list route, and whether Snipe-IT had more."""
+        """Up to ``bound`` rows of a list route, and whether Snipe-IT had more.
+
+        Snipe-IT may answer fewer rows than asked (a lower ``MAX_RESULTS``), so the read advances
+        by what came back and stops at the bound, an empty page, the end, or a budget of
+        :data:`_PRIVATE_READS` reads; a read that ends early with rows left is ``truncated``.
+        """
         rows: list[Any] = []
         base = ""
-        offset, total = 0, 0
-        while offset < bound:
+        total = 0
+        for _ in range(_PRIVATE_READS):
             page, total, base = await self._page(
-                kind,
-                find,
-                limit=_LOCATION_PAGE_SIZE,
-                offset=offset,
-                order=order,
-                expect=_LOCATION_PAGE_SIZE,
+                kind, find, limit=_LOCATION_PAGE_SIZE, offset=len(rows), order=order
             )
             rows += page
-            offset += len(page)
-            if not page or offset >= total:
+            if not page or len(rows) >= min(bound, total):
                 break
-        return rows, base, total > offset
+        del rows[bound:]
+        return rows, base, total > len(rows)
 
     async def _page(
         self,

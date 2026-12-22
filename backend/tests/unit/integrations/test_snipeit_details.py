@@ -376,6 +376,7 @@ class SearchingSnipe:
         self.assets = assets
         self.locations = locations or []
         self.ignores_filter = False
+        self.clamp = 1000  # Snipe-IT's MAX_RESULTS: rows per page, whatever limit is asked
         self.calls: list[httpx.Request] = []
 
     def _match(self, rows: list[dict[str, Any]], params: httpx.QueryParams) -> list[Any]:
@@ -398,7 +399,10 @@ class SearchingSnipe:
         params = request.url.params
         rows = self.locations if request.url.path.endswith("/locations") else self.assets
         found = self._match(rows, params)
-        limit, offset = int(params.get("limit", "50")), int(params.get("offset", "0"))
+        limit, offset = (
+            min(int(params.get("limit", "50")), self.clamp),
+            int(params.get("offset", "0")),
+        )
         return httpx.Response(
             200, json={"total": len(found), "rows": found[offset : offset + limit]}
         )
@@ -721,6 +725,56 @@ async def test_a_long_location_list_reads_a_second_page_only_when_the_first_was_
     found = await plugin(show_person=False).search("canary", offset=0, limit=10)
     assert found.total == 150
     assert len(fake.reads("locations")) == 2
+
+
+@pytest.mark.parametrize("clamp", [50, 7, 1])
+@respx.mock
+async def test_an_upstream_page_limit_below_the_page_size_still_searches(clamp: int) -> None:
+    fake = SearchingSnipe(
+        [_assigned(i, name=f"Canary rig {i}") for i in range(1, 121)],
+        [full_location(id=i, name=f"Canary place {i}") for i in range(1, 11)],
+    )
+    fake.clamp = clamp
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    found = await p.search("canary", offset=0, limit=200)
+    reads = len(fake.reads("locations")) + len(fake.reads("hardware"))
+    assert reads <= 16  # a read budget of 8 per kind
+    if clamp == 50:
+        assert found.total == 130 and not found.truncated
+        assert len(found.hits) == 130
+    else:
+        # Too many small reads for the budget: a shorter list that says it is cut.
+        assert found.truncated
+        assert 0 < found.total <= 130
+        assert len({h.id for h in found.hits}) == len(found.hits)
+
+
+@respx.mock
+async def test_the_cached_read_is_not_reused_after_the_connection_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    respx.route(host="snipe-other.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    await p.search("canary", offset=0, limit=10)
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 1
+    p._api_key = "another-canary-key-0123456789"
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 2
+    p._base_url = "https://snipe-other.example"
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 3
+    monkeypatch.setenv("LABELYARD_SNIPEIT_WEB_URL", "https://snipe.other-public.example")
+    get_settings.cache_clear()
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 4
+    # No cache key holds the credential itself.
+    assert all(
+        "canary-key" not in repr(k) and "another-canary" not in repr(k) for k in p._private_cache
+    )
 
 
 @respx.mock
