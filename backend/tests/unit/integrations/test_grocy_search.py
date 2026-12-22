@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
+import unicodedata
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import quote
@@ -238,6 +239,16 @@ async def test_non_ascii_query_finds_the_other_case_in_one_request(query: str, s
     assert [c.url.params.get_list("query[]") for c in fake.reads("products")][:1] == [
         [f"name~{wild}"]
     ] and len(fake.reads("products")) == 2  # the list page, then the empty one
+
+
+@respx.mock
+async def test_decomposed_query_still_matches() -> None:
+    fake = FakeGrocy([product(1, name="Äpfel"), product(2, name="Milch")])
+    mount(fake)
+    found = await search(unicodedata.normalize("NFD", "äpfel"), limit=50)
+    assert [h.id for h in found.hits] == ["1"]
+    # the request carries one wildcard for the one precomposed letter, not two characters
+    assert fake.reads("products")[0].url.params.get_list("query[]") == ["name~_pfel"]
 
 
 @respx.mock

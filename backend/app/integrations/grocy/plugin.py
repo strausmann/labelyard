@@ -378,7 +378,7 @@ class GrocyPlugin(StoreBoundPlugin):
         slice of that list; only its hits get a stock read (``MAX_LIMIT`` at most).
         """
         self._require_configured()
-        text = query.strip()
+        text = unicodedata.normalize("NFC", query).strip()
         start, size = max(0, offset), max(0, min(limit, MAX_LIMIT))
         by_barcode = await self._barcode_products(text) if text else []
         rows, truncated, base = await self._name_rows_cased(text)
@@ -417,7 +417,10 @@ class GrocyPlugin(StoreBoundPlugin):
         rows, truncated, base = await self._name_rows(asked, [MAX_ROWS // PAGE_ROWS + 1])
         needle = text.casefold()
         kept = [
-            r for r in rows if not needle or needle in str(_obj(r).get("name") or "").casefold()
+            r
+            for r in rows
+            if not needle
+            or needle in unicodedata.normalize("NFC", str(_obj(r).get("name") or "")).casefold()
         ]
         return kept, truncated, base
 
