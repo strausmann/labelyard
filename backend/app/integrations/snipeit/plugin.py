@@ -12,9 +12,10 @@ shape.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Final, TypedDict, cast
 from urllib.parse import quote, unquote, urlsplit
 
@@ -22,10 +23,11 @@ from app.images.errors import ImageRefused
 from app.images.fetch import check_path
 from app.images.source import ImageSource, ImageTarget, UpstreamImage, make_base_key
 from app.integrations.base import SearchHits
+from app.integrations.details import RawField, build_fields
 from app.integrations.links import check_web_url
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import Fact, LookupHit
+from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.services.errors import (
     MAX_LOOKUP_CANDIDATES,
     AmbiguousLookupError,
@@ -34,6 +36,7 @@ from app.services.errors import (
     LookupRefusedError,
     LookupTooBroadError,
 )
+from app.settings_store.registry import person_switch_key_of
 
 
 class _SnipeITAssetResponse(TypedDict, total=False):
@@ -91,6 +94,25 @@ TEXT_MAX: Final = 200
 #: ``/hardware/<id>`` and ``/locations/<id>`` under the web address: the links a label carries.
 _LABEL_LINK = re.compile(r"/(hardware|locations)/([0-9]{1,20})/?")
 _CODE_SEPARATOR = re.compile(rf"\s+[{_TITLE_SEPARATORS}]\s+")
+#: The keys of a Snipe-IT row that name a person (ADR 0080, milestone decision D10). Their values
+#: are copied into an answer only by ``details`` and only while the person switch is on; with it
+#: off a search only compares against them, to leave out rows that matched a person alone.
+_PERSON_KEYS = frozenset(
+    {
+        "assigned_to",
+        "assigned_user",
+        "checked_out_to",
+        "created_by",
+        "updated_by",
+        "deleted_by",
+        "manager",
+        "user",
+        "admin",
+    }
+)
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_CURRENCY = re.compile(r"[A-Z]{3}")
+_AMOUNT = re.compile(r"[0-9][0-9.,']*")
 
 
 def _as_object(response_json: object, what: str) -> dict[str, Any]:
@@ -159,6 +181,103 @@ def _image_path(value: object, roots: Sequence[str]) -> str | None:
         return check_path(path)  # the image proxy's own rule: a hit never promises a refused path
     except ImageRefused:
         return None
+
+
+def _date(value: object) -> str | None:
+    """An ISO date (``YYYY-MM-DD``) from Snipe-IT's ``{date|datetime, formatted}`` or a string.
+
+    The client formats it in the viewer's locale; Snipe-IT's own ``formatted`` text is not used.
+    """
+    raw = value.get("date") or value.get("datetime") if isinstance(value, Mapping) else value
+    if not isinstance(raw, str):
+        return None
+    found = _ISO_DATE.match(raw.strip())
+    return found[0] if found else None
+
+
+def _money(value: object) -> str | None:
+    """An amount as a plain decimal (``1234.50``) from Snipe-IT's formatted cost, else ``None``.
+
+    Snipe-IT formats the cost with the separators of its own settings (``1,234.50`` or
+    ``1.234,50``). The last separator followed by one or two digits is the decimal mark; a group
+    of three digits after it is a thousands group.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value) if math.isfinite(value) else None
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not _AMOUNT.fullmatch(text):
+        return None
+    mark = max(text.rfind("."), text.rfind(","))
+    whole, fraction = (text, "") if mark < 0 else (text[:mark], text[mark + 1 :])
+    if fraction and not (len(fraction) in (1, 2) and fraction.isdigit()):
+        whole, fraction = text, ""
+    digits = "".join(ch for ch in whole if ch.isdigit())
+    return f"{digits}.{fraction}" if fraction else digits
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Every text (and number, as text) inside ``value``, case-folded."""
+    if isinstance(value, str):
+        yield value.casefold()
+    elif isinstance(value, int | float) and not isinstance(value, bool):
+        yield str(value)
+    elif isinstance(value, Mapping):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _matched_a_person_only(row: object, needle: str) -> bool:
+    """Snipe-IT returned ``row`` for ``needle`` only because of a person in it.
+
+    Snipe-IT's search also matches the assignee's name, so with the person switch off a person's
+    name would still find their assets. A row is left out when the text is in a person field and
+    in no other field of the row (ADR 0080).
+    """
+    data = _obj(row)
+    in_person = any(needle in text for k in _PERSON_KEYS for text in _strings(data.get(k)))
+    if not in_person:
+        return False
+    rest = {k: v for k, v in data.items() if k not in _PERSON_KEYS}
+    return not any(needle in text for text in _strings(rest))
+
+
+def _person_name(value: object) -> str | None:
+    """The display name of a Snipe-IT person object (read only while the switch is on)."""
+    data = _obj(value)
+    first, last = _text(data.get("first_name")), _text(data.get("last_name"))
+    return _text(data.get("name")) or _text(" ".join(p for p in (first, last) if p))
+
+
+def _named(value: object) -> str | None:
+    return _text(_obj(value).get("name"))
+
+
+def _address(data: Mapping[str, Any]) -> str | None:
+    town = " ".join(t for t in (_text(data.get("zip")), _text(data.get("city"))) if t)
+    parts = (_text(data.get("address")), _text(data.get("address2")), town or None)
+    rest = (_text(data.get("state")), _text(data.get("country")))
+    joined = ", ".join(p for p in (*parts, *rest) if p)
+    return joined[:TEXT_MAX] or None
+
+
+def _asset_count(data: Mapping[str, Any]) -> int | None:
+    return next(
+        (
+            c
+            for k in ("assets_count", "assigned_assets_count")
+            if (c := _int_id(data.get(k))) is not None
+        ),
+        None,
+    )
 
 
 def _location_code(name: str) -> str | None:
@@ -233,8 +352,16 @@ class SnipeITPlugin(StoreBoundPlugin):
 
     secret_suffix = "api_key"
 
+    #: The facts that name a person (ADR 0080): masked unless ``show_person_names`` is on.
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+
     def __init__(self) -> None:
         self._init_live()
+
+    def _show_person(self) -> bool:
+        """Whether an admin turned on the person names (``show_person_names``, ADR 0080)."""
+        store = self._store
+        return store is not None and store.get(person_switch_key_of(self.name)) is True
 
     @staticmethod
     def _headers(key: str) -> dict[str, str]:
@@ -523,6 +650,79 @@ class SnipeITPlugin(StoreBoundPlugin):
             raise SnipeITNotFoundError(f"Location {identifier!r} not found")
         return await self._find_location_by_code(identifier, location)
 
+    # -- details ------------------------------------------------------------------------
+
+    async def details(self, identifier: str) -> ItemDetails:
+        """The fixed fields of an asset or a location (spec 6.1), people masked by default.
+
+        The assignee is a person (milestone decision D10, ADR 0080): with the switch off the row
+        keeps its key and loses its value, and its name is never read from the payload.
+        """
+        self._require_configured()
+        payload, base = await self._read_item(identifier)
+        show_person = self._show_person()
+        if identifier.startswith(LOCATION_PREFIX):
+            title = _text(payload.get("name")) or f"Location {_int_id(payload.get('id'))}"
+            rows, kind = self._location_rows(payload), "location"
+        else:
+            tag = _text(payload.get("asset_tag"), 64)
+            title = _text(payload.get("name")) or tag or identifier
+            rows, kind = self._asset_rows(payload, show_person=show_person), "asset"
+        facts, restricted = build_fields(rows, show_person=show_person)
+        return ItemDetails(
+            title=title,
+            kind=kind,
+            fields=facts,
+            image=_image_path(payload.get("image"), (base, self._web_base())) is not None,
+            restricted=restricted,
+        )
+
+    @staticmethod
+    def _asset_rows(data: Mapping[str, Any], *, show_person: bool) -> list[RawField]:
+        assignee = _obj(data.get("assigned_to"))
+        # The name is read only inside the branch where the switch is on; with it off only the
+        # existence of an assignee is known, so the masked row can say that there is one.
+        person = _person_name(assignee) if show_person else ("hidden" if assignee else None)
+        currency = _text(data.get("currency"), 3)
+        return [
+            RawField("tag", "Asset tag", _text(data.get("asset_tag"), 64), "text"),
+            RawField("name", "Name", _text(data.get("name")), "text"),
+            RawField("model", "Model", _named(data.get("model")), "text"),
+            RawField("manufacturer", "Manufacturer", _named(data.get("manufacturer")), "text"),
+            RawField("serial", "Serial", _text(data.get("serial")), "text"),
+            RawField("category", "Category", _named(data.get("category")), "text"),
+            RawField("status", "Status", _named(data.get("status_label")), "badge"),
+            RawField("assigned_to", "Assigned to", person, "text", person=True),
+            RawField("location", "Location", _named(data.get("location")), "text"),
+            RawField(
+                "default_location", "Default location", _named(data.get("rtd_location")), "text"
+            ),
+            RawField("company", "Company", _named(data.get("company")), "text"),
+            RawField("supplier", "Supplier", _named(data.get("supplier")), "text"),
+            RawField("purchase_date", "Purchase date", _date(data.get("purchase_date")), "date"),
+            RawField(
+                "purchase_cost",
+                "Purchase cost",
+                _money(data.get("purchase_cost")),
+                "money",
+                currency=currency if currency and _CURRENCY.fullmatch(currency) else None,
+            ),
+            RawField("last_audit", "Last audit", _date(data.get("last_audit_date")), "date"),
+            RawField("next_audit", "Next audit", _date(data.get("next_audit_date")), "date"),
+        ]
+
+    @staticmethod
+    def _location_rows(data: Mapping[str, Any]) -> list[RawField]:
+        name = _text(data.get("name"))
+        count = _asset_count(data)
+        return [
+            RawField("name", "Name", name, "text"),
+            RawField("code", "Code", _location_code(name) if name else None, "text"),
+            RawField("parent", "Parent", _named(data.get("parent")), "text"),
+            RawField("address", "Address", _address(data), "text"),
+            RawField("asset_count", "Assets", None if count is None else str(count), "quantity"),
+        ]
+
     # -- search -------------------------------------------------------------------------
 
     async def search(self, query: str, *, offset: int, limit: int) -> SearchHits:
@@ -557,6 +757,16 @@ class SnipeITPlugin(StoreBoundPlugin):
             order="&sort=updated_at&order=desc",
             expect=asked,
         )
+        hidden = 0
+        if text and not self._show_person():
+            # Snipe-IT matches a person's name too (the assignee): with the switch off such rows
+            # are left out (ADR 0080). Their number on later pages is unknown, so the total then
+            # ends at what this page shows instead of counting rows nobody may see.
+            needle = text.casefold()
+            kept_locations = [r for r in location_rows if not _matched_a_person_only(r, needle)]
+            kept_assets = [r for r in asset_rows if not _matched_a_person_only(r, needle)]
+            hidden = len(location_rows) - len(kept_locations) + len(asset_rows) - len(kept_assets)
+            location_rows, asset_rows = kept_locations, kept_assets
         web = self._web_base()
         hits = [
             h for r in location_rows if (h := self._location_hit(r, location_base, web)) is not None
@@ -564,7 +774,8 @@ class SnipeITPlugin(StoreBoundPlugin):
         if asked:
             roots = (asset_base, web)
             hits += [h for r in asset_rows if (h := _asset_hit(r, asset_base, roots)) is not None]
-        return SearchHits(hits=tuple(hits), total=location_total + asset_total)
+        total = offset + len(hits) if hidden else location_total + asset_total
+        return SearchHits(hits=tuple(hits), total=total)
 
     async def _page(
         self,

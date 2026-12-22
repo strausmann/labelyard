@@ -6373,6 +6373,46 @@
         "title": "IppConnection",
         "type": "object"
       },
+      "ItemDetails": {
+        "description": "What the item page shows: title, kind, facts, whether a picture exists.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "image": {
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "restricted": {
+            "description": "Keys of facts left out because the caller may not see them",
+            "items": {
+              "type": "string"
+            },
+            "title": "Restricted",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "image"
+        ],
+        "title": "ItemDetails",
+        "type": "object"
+      },
       "JobRead": {
         "description": "Serialised view of a Job DB row.",
         "properties": {
@@ -21204,6 +21244,69 @@
           }
         ],
         "summary": "Resolve an integration entity",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/{app}/{entity_id}/details": {
+      "get": {
+        "description": "The facts the item page shows (#244): a fixed set of fields per integration, empty ones left out, money and dates as typed values for the client to format.  A field that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in ``restricted`` unless an admin turned on the integration's ``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image route has a picture.  404 when the item does not exist or the integration gives no details (``integration_details_unsupported``); 503 when it is not set up; 502 with a fixed text when it fails or does not answer in time.  Needs read scope.",
+        "operationId": "item_details_api_v1_lookup__app___entity_id__details_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman",
+                "kept"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The item does not exist, or the integration has no item details (``integration_details_unsupported``)."
+          },
+          "422": {
+            "description": "The request names an integration this hub does not have."
+          },
+          "502": {
+            "description": "The integration failed or its upstream could not be reached."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Read the details of an integration item",
         "tags": [
           "lookup"
         ]

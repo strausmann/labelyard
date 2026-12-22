@@ -44,6 +44,15 @@ WEB = {
     "spoolman": "https://spools.example.invalid/sm/",
     "kept": "https://kept-public.example.invalid/k/",
 }
+#: The person of the detailed asset: a canary that must not leave the hub while the switch is off.
+ASSIGNEE = "Zed Canary"
+DETAILED_ASSET = {
+    "id": 77,
+    "name": "Laptop Seven",
+    "asset_tag": "D-1",
+    "status_label": {"id": 4, "name": "Deployed", "status_meta": "deployed"},
+    "assigned_to": {"id": 9, "name": ASSIGNEE, "username": "zcanary", "type": "user"},
+}
 ITEM = {"snipeit": "A-1", "grocy": "7", "spoolman": "3"}
 PATH = {"snipeit": "/hardware/42", "grocy": "/product/7", "spoolman": "/spool/show/3"}
 
@@ -56,6 +65,14 @@ def _upstream(router: respx.MockRouter) -> None:
     # The error text names the internal address: it must reach no answer (CWE-209).
     router.get(f"{SNIPE}/api/v1/hardware/bytag/SLOW").mock(
         side_effect=httpx.ReadTimeout(f"timed out reading {SNIPE}/api/v1/hardware/bytag/SLOW")
+    )
+    # Item details (1.9.0 P4 Task 8b): an asset with an assignee, and two failing upstreams.
+    router.get(f"{SNIPE}/api/v1/hardware/bytag/D-1").respond(200, json=DETAILED_ASSET)
+    router.get(f"{SNIPE}/api/v1/hardware/bytag/DENIED").respond(
+        401, json={"messages": f"Unauthenticated at {SNIPE}"}
+    )
+    router.get(f"{SNIPE}/api/v1/hardware/bytag/BROKEN").respond(
+        500, json={"messages": f"stack trace for {ASSIGNEE}"}
     )
     router.get(f"{GROCY}/api/objects/products/7").respond(200, json={"id": 7, "name": "Oat Flakes"})
     router.get(f"{GROCY}/api/batteries/4").respond(
@@ -92,6 +109,8 @@ class Hub:
     printer_id: UUID
     #: The fake Kept of the running hub (set by ``running``); it records every request.
     kept: FakeKept | None = None
+    #: The respx router of the running hub (set by ``running``): it records every request.
+    router: respx.MockRouter | None = None
 
     def web(self, *apps: str) -> None:
         for name in apps:
@@ -113,6 +132,7 @@ class Hub:
         keys = await _keys()
         with respx.mock(assert_all_called=False) as router:
             _upstream(router)
+            self.router = router
             self.kept = FakeKept(router)
             async with (
                 inner.router.lifespan_context(inner),

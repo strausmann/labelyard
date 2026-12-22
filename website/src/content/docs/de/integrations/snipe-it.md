@@ -39,3 +39,11 @@ Die Bilder holt der Hub mit demselben Token. Snipe-IT schreibt die Adresse eines
 Das Token braucht nur Lesezugriff: Der Hub schickt nur `GET`-Anfragen an Snipe-IT.
 
 Aus einem Skript listet und sucht `GET /api/v1/lookup/snipeit?q=…`. Siehe die [API-Referenz](/de/developers/api/).
+
+## Details zum Eintrag
+
+Die Seite eines Eintrags zeigt unter den Druckknöpfen **Details aus Snipe-IT**. Bei einem Asset: Inventarnummer, Name, Modell, Hersteller, Seriennummer, Kategorie, Status, ausgegeben an, Standort, Standard-Standort, Firma, Lieferant, Kaufdatum, Kaufpreis, letzte und nächste Prüfung. Bei einem Standort: Name, Code, übergeordneter Standort, Adresse und Zahl der Assets. Felder, die in Snipe-IT leer sind, werden nicht gezeigt. Datumsangaben und der Preis erscheinen im Format deiner Sprache.
+
+**„Ausgegeben an“ ist standardmäßig verborgen.** Das Feld nennt eine Person; die Zeile sagt deshalb nur, dass das Asset ausgegeben ist, nicht an wen, bis ein Admin **Personennamen anzeigen** im Bereich **Details zum Eintrag** unter **Einstellungen > Integrationen > Snipe-IT** einschaltet (die Einstellung `integrations.snipeit.show_person_names`, standardmäßig aus). Solange sie aus ist, liest der Hub den Namen gar nicht erst aus Snipe-IT: Er steht in keiner Antwort, keinem Suchergebnis, keiner Logzeile und keiner Fehlermeldung, und ein in die Suche getippter Personenname findet nichts (die Suche von Snipe-IT fände die ausgegebenen Assets; der Hub lässt diese Zeilen weg). Der Status, etwa „Deployed“, ist nicht personenbezogen und wird immer gezeigt. Wer den Schalter einschaltet, sieht die Namen ab dann; solange er aus war, wurde nichts gespeichert.
+
+Aus einem Skript: `GET /api/v1/lookup/snipeit/{tag}/details` (Lesezugriff). Ein verborgenes Feld hat `value: null`, sein Schlüssel steht in `restricted`. Siehe die [API-Referenz](/de/developers/api/).

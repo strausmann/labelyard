@@ -1069,6 +1069,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/{app}/{entity_id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the details of an integration item
+         * @description The facts the item page shows (#244): a fixed set of fields per integration, empty ones left out, money and dates as typed values for the client to format.  A field that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in ``restricted`` unless an admin turned on the integration's ``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image route has a picture.  404 when the item does not exist or the integration gives no details (``integration_details_unsupported``); 503 when it is not set up; 502 with a fixed text when it fails or does not answer in time.  Needs read scope.
+         */
+        get: operations["item_details_api_v1_lookup__app___entity_id__details_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup/{app}/{entity_id}/image": {
         parameters: {
             query?: never;
@@ -5608,6 +5628,28 @@ export interface components {
             tls_verify: boolean;
             /** Uri */
             uri: string;
+        };
+        /**
+         * ItemDetails
+         * @description What the item page shows: title, kind, facts, whether a picture exists.
+         */
+        ItemDetails: {
+            /** Fields */
+            fields?: components["schemas"]["Fact"][];
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             */
+            image: boolean;
+            /** Kind */
+            kind: string;
+            /**
+             * Restricted
+             * @description Keys of facts left out because the caller may not see them
+             */
+            restricted?: string[];
+            /** Title */
+            title: string;
         };
         /**
          * JobRead
@@ -12861,6 +12903,50 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LookupResult"];
                 };
+            };
+            /** @description The request names an integration this hub does not have. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration failed or its upstream could not be reached. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    item_details_api_v1_lookup__app___entity_id__details_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemDetails"];
+                };
+            };
+            /** @description The item does not exist, or the integration has no item details (``integration_details_unsupported``). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request names an integration this hub does not have. */
             422: {

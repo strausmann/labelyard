@@ -8,6 +8,7 @@ Routes
 GET /api/v1/lookup/search — search across all integrations (AggregateSearch)
 GET /api/v1/lookup/{app} — list or search the integration's items, newest first (LookupPage)
 GET /api/v1/lookup/{app}/{id} — resolve an integration entity and return LookupResult
+GET /api/v1/lookup/{app}/{id}/details — the item's facts, person names hidden (ItemDetails)
 GET /api/v1/lookup/grocy/batteries/{id} — a few facts about one Grocy battery
 GET /api/v1/lookup/grocy/chores/{id} — a few facts about one Grocy chore
 
@@ -59,6 +60,7 @@ from app.schemas.lookup import (
     LOOKUP_PAGE_SIZE_MAX,
     LOOKUP_QUERY_MAX,
     AggregateSearch,
+    ItemDetails,
     LookupHit,
     LookupPage,
     LookupResult,
@@ -67,6 +69,7 @@ from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
 from app.services.errors import LookupRefusedError
 from app.services.lookup_service import (
     AppLookupService,
+    DetailsUnsupportedError,
     LookupFailedError,
     SearchUnsupportedError,
     UnknownAppError,
@@ -319,6 +322,45 @@ async def lookup(
             if source.get("line") == "qr":
                 source["value"] = url
     return result.model_copy(update={"url": url})
+
+
+@router.get(
+    "/{app}/{entity_id}/details",
+    response_model=ItemDetails,
+    responses={
+        **_ERROR_RESPONSES,
+        404: {
+            "description": "The item does not exist, or the integration has no item details "
+            "(``integration_details_unsupported``)."
+        },
+    },
+    summary="Read the details of an integration item",
+    description=(
+        "The facts the item page shows (#244): a fixed set of fields per integration, empty "
+        "ones left out, money and dates as typed values for the client to format.  A field "
+        "that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in "
+        "``restricted`` unless an admin turned on the integration's "
+        "``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image "
+        "route has a picture.  404 when the item does not exist or the integration gives no "
+        "details (``integration_details_unsupported``); 503 when it is not set up; 502 with a "
+        "fixed text when it fails or does not answer in time.  Needs read scope."
+    ),
+)
+async def item_details(
+    app: AppLiteral,
+    entity_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
+    _auth: ReadAuthDep,
+) -> ItemDetails:
+    try:
+        return await answered(_lookup_service.details(app, entity_id))
+    except DetailsUnsupportedError as exc:
+        raise HTTPException(
+            404,
+            detail={
+                "error_code": "integration_details_unsupported",
+                "error_message": "This integration has no item details.",
+            },
+        ) from exc
 
 
 @router.get(

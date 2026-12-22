@@ -338,6 +338,11 @@ def _inbox() -> list[SettingDef]:
     return defs
 
 
+def person_switch_key_of(name: str) -> str:
+    """The key of the person-names switch of ``name`` (ADR 0080), whether it exists or not."""
+    return f"integrations.{name}.show_person_names"
+
+
 def _images() -> list[SettingDef]:
     """ADR 0078: the picture cache's budget, time to live and per-integration share."""
     defaults = {
@@ -355,6 +360,9 @@ _DEFS: list[SettingDef] = [
     # D4: shown read-only, always taken from the environment.
     SettingDef("general.public_url", "url", "", "public_url"),
     *_integration("snipeit", secrets=(("api_key", "snipeit_api_key"),), web=True),
+    # ADR 0080 (milestone decision D10): person names are hidden unless an admin turns this on.
+    # Only an integration whose plugin declares a person fact has one (``person_switch_key``).
+    SettingDef(person_switch_key_of("snipeit"), "bool", False, None),
     *_integration("grocy", secrets=(("api_key", "grocy_api_key"),), web=True),
     *_grocy_label(),
     *_integration(
@@ -395,6 +403,17 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}
 ALWAYS_LOCKED: frozenset[str] = frozenset({"general.public_url"})
 
 INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "kept", "paperless")
+
+
+def person_switch_key(app: str) -> str | None:
+    """The setting that shows ``app``'s person names (ADR 0080); ``None`` when it has none.
+
+    Only an integration whose plugin declares a person fact has the switch; the person-names
+    guard (``tests/integration/api/test_person_names_guard.py``) fails when a plugin returns a
+    person fact without one.
+    """
+    key = person_switch_key_of(app)
+    return key if key in SETTINGS else None
 
 
 def integration_url_key(name: str) -> str:

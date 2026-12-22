@@ -28,7 +28,7 @@ from typing import Final
 # app.integrations yet. The discovery is idempotent (registry
 # rejects duplicates), so multiple imports are safe.
 import app.integrations  # noqa: F401
-from app.integrations.base import SearchablePlugin, SearchHits
+from app.integrations.base import DetailsPlugin, SearchablePlugin, SearchHits
 from app.integrations.grocy.plugin import GrocyObjectReader
 from app.integrations.registry import (
     IntegrationNotFoundError,
@@ -36,7 +36,7 @@ from app.integrations.registry import (
 )
 from app.schemas.grocy_object import GrocyBatteryResult, GrocyChoreResult
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import LookupHit
+from app.schemas.lookup import ItemDetails, LookupHit
 from app.schemas.print_request import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
@@ -48,10 +48,12 @@ from app.services.errors import (
     IntegrationNotConfiguredError,
     LookupFailedError,
 )
+from app.services.lookup_gate import lookup_gate
 
 __all__ = [
     "LOOKUP_DEADLINE_S",
     "AppLookupService",
+    "DetailsUnsupportedError",
     "LookupFailedError",
     "SearchUnsupportedError",
     "UnknownAppError",
@@ -121,6 +123,10 @@ class SearchUnsupportedError(Exception):
     """The integration can look items up by id but cannot list or search them (HTTP 404)."""
 
 
+class DetailsUnsupportedError(Exception):
+    """The integration gives no item details (HTTP 404 ``integration_details_unsupported``)."""
+
+
 def _shortened_or_none(text: str | None) -> str | None:
     return None if text is None else _shortened(text)
 
@@ -176,6 +182,29 @@ class AppLookupService:
         # The texts come from the integration: held to the caps of a label's text.
         hits = tuple(cap_hit_text(hit) for hit in found.hits[:limit])
         return SearchHits(hits=hits, total=found.total, truncated=found.truncated)
+
+    async def details(self, source_app: str, identifier: str) -> ItemDetails:
+        """The details of one item (#244); errors map like :meth:`lookup`.
+
+        The plugin decides what a person may see (ADR 0080). The call takes a slot of the
+        process-wide lookup gate, and :data:`LOOKUP_DEADLINE_S` covers the wait for it too.
+
+        Raises:
+            UnknownAppError: no plugin is registered for ``source_app``.
+            DetailsUnsupportedError: the plugin has no ``details``.
+        """
+        try:
+            plugin = IntegrationRegistry.get(source_app)
+        except IntegrationNotFoundError as e:
+            raise UnknownAppError(str(e)) from e
+        if not isinstance(plugin, DetailsPlugin):
+            raise DetailsUnsupportedError(f"{source_app} has no item details")
+
+        async def gated() -> ItemDetails:
+            async with lookup_gate():
+                return await plugin.details(identifier)
+
+        return await self._run(gated(), f"{source_app} details")
 
     async def grocy_battery(self, battery_id: str) -> GrocyBatteryResult:
         """Read-only details of one Grocy battery; errors map exactly like :meth:`lookup`."""

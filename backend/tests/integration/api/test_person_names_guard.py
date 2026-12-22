@@ -1,0 +1,500 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The person-names guard (1.9.0 P4 Task 8b, #244, ADR 0080, spec 6.2).
+
+Every DTO the hub builds from an integration's data is registered here in ``GUARDED_DTOS`` as a
+``(name, builder)`` pair, ``name`` being ``<app>.<surface>``. The builders run against invented
+upstreams in which a person, ``Zed Canary``, sits in every field that can name one (an asset's
+assignee, a location's manager, a Kept thing's owner and borrower, a photo's uploader). With the
+person switch off the canary must appear in no answer, no log line and no exception text.
+
+A later task that adds a DTO with upstream data appends a builder here; the route test at the
+bottom fails while a response model of the lookup routes is missing (it reads the real route
+registration, not a list).
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import logging
+import traceback
+from collections.abc import Awaitable, Callable, Iterator
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from app.api.routes.lookup import _label_data_to_result
+from app.api.webhook_call_log import RECORDED_PATHS, _projected_payload
+from app.config import get_settings
+from app.inbox.lookup import lookup_snapshot
+from app.inbox.sources import RULE_SOURCES, declared_properties
+from app.integrations.base import IntegrationPlugin
+from app.integrations.grocy.plugin import GrocyPlugin
+from app.integrations.kept.plugin import KeptPlugin
+from app.integrations.registry import IntegrationRegistry
+from app.integrations.snipeit.plugin import SnipeITPlugin
+from app.schemas.lookup import Fact, ItemDetails, LookupPage
+from app.services.lookup_gate import BatchDeadline
+from app.services.lookup_service import AppLookupService
+from app.services.search_service import search_all
+from app.settings_store.registry import person_switch_key
+from pydantic import BaseModel
+
+from tests.helpers import fake_kept
+from tests.helpers.fake_kept import BOX_CODE, DRILL_CODE, SHELF_CODE, FakeKept
+from tests.helpers.routes import iter_api_routes
+from tests.unit.integrations._bound import bound
+
+CANARY = "Zed Canary"
+SNIPE = "https://snipe-guard.example.invalid"
+GROCY = "https://grocy-guard.example.invalid"
+SWITCH = "integrations.snipeit.show_person_names"
+
+pytestmark = pytest.mark.asyncio
+
+assert fake_kept.OWNER == CANARY, "the fake Kept must carry the same canary"
+
+
+def _plugin_classes() -> dict[str, type[Any]]:
+    """The bundled and installed plugins, from the entry points (not from the registry state)."""
+    found: dict[str, type[Any]] = {}
+    for ep in importlib.metadata.entry_points(group="label_hub.integrations"):
+        cls = ep.load()
+        found[cls.name] = cls
+    return found
+
+
+#: The integrations that declare a person fact (``person_fact_keys``): only they get a switch.
+PERSON_FACT_APPS: frozenset[str] = frozenset(
+    name for name, cls in _plugin_classes().items() if getattr(cls, "person_fact_keys", None)
+)
+
+
+# -- the invented upstreams ---------------------------------------------------------------
+
+_PERSON = {
+    "id": 9,
+    "name": CANARY,
+    "username": "zcanary",
+    "first_name": "Zed",
+    "last_name": "Canary",
+    "email": "zed.canary@example.invalid",
+    "type": "user",
+}
+
+
+def _asset(i: int) -> dict[str, Any]:
+    return {
+        "id": i,
+        "name": f"Laptop {i}",
+        "asset_tag": f"AT-{i}",
+        "serial": f"SN-{i}",
+        "model": {"id": 1, "name": "ThinkPad X1"},
+        "status_label": {"id": 4, "name": "Deployed", "status_meta": "deployed"},
+        "assigned_to": dict(_PERSON),
+        "created_by": dict(_PERSON),
+        "location": {"id": 5, "name": "SH-A"},
+        "rtd_location": {"id": 6, "name": "Store room"},
+        "purchase_cost": "10.00",
+        "notes": "",
+        "image": "",
+    }
+
+
+_LOCATION = {
+    "id": 5,
+    "name": "SH-5 - Shelf five",
+    "parent": {"id": 1, "name": "Cellar"},
+    "manager": dict(_PERSON),
+    "assets_count": 2,
+    "image": "",
+}
+
+
+def _snipe(request: httpx.Request) -> httpx.Response:
+    assert request.method == "GET"
+    path = request.url.path
+    if path == "/api/v1/hardware/bytag/AT-1":
+        return httpx.Response(200, json=_asset(1))
+    if path == "/api/v1/hardware/bytag/BROKEN":
+        return httpx.Response(500, json={"messages": f"failed for {CANARY}"})
+    if path == "/api/v1/locations/5":
+        return httpx.Response(200, json=_LOCATION)
+    if path == "/api/v1/locations":
+        return httpx.Response(200, json={"total": 1, "rows": [_LOCATION]})
+    if path == "/api/v1/hardware":
+        return httpx.Response(200, json={"total": 2, "rows": [_asset(1), _asset(2)]})
+    return httpx.Response(404, json={"messages": f"no asset of {CANARY}"})
+
+
+def _grocy(router: respx.MockRouter) -> None:
+    router.get(f"{GROCY}/api/batteries/4").respond(
+        200, json={"battery": {"name": "Smoke Alarm"}, "charge_cycles_count": 2}
+    )
+    router.get(f"{GROCY}/api/chores/7").respond(200, json={"chore": {"name": "Water Plants"}})
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[respx.MockRouter]:
+    """Snipe-IT, Kept and Grocy answered by invented upstreams; the real plugins, switch off."""
+    monkeypatch.setenv("LABELYARD_SNIPEIT_URL", SNIPE)
+    monkeypatch.setenv("LABELYARD_SNIPEIT_API_KEY", "snipe-guard-key")
+    monkeypatch.setenv("LABELYARD_KEPT_URL", fake_kept.BASE)
+    monkeypatch.setenv("LABELYARD_KEPT_TOKEN", fake_kept.TOKEN)
+    monkeypatch.setenv("LABELYARD_GROCY_URL", GROCY)
+    monkeypatch.setenv("LABELYARD_GROCY_API_KEY", "grocy-guard-key")
+    get_settings.cache_clear()
+    saved = IntegrationRegistry.all()
+    IntegrationRegistry.clear()
+    IntegrationRegistry.register(bound(SnipeITPlugin))
+    IntegrationRegistry.register(bound(KeptPlugin))
+    IntegrationRegistry.register(bound(GrocyPlugin))
+    with respx.mock(assert_all_called=False) as router:
+        router.route(host="snipe-guard.example.invalid").mock(side_effect=_snipe)
+        FakeKept(router)
+        _grocy(router)
+        yield router
+    IntegrationRegistry.clear()
+    for plugin in saved.values():
+        IntegrationRegistry.register(plugin)
+    get_settings.cache_clear()
+
+
+# -- the builders -------------------------------------------------------------------------
+
+Builder = Callable[[], Awaitable[list[object]]]
+_lookup = AppLookupService()
+
+
+async def _errors(*calls: Callable[[], Awaitable[object]]) -> list[object]:
+    """The text of every exception the calls raise, with its chain and traceback."""
+    texts: list[object] = []
+    for call in calls:
+        try:
+            await call()
+        except Exception as exc:
+            texts.append("".join(traceback.format_exception(exc)))
+    return texts
+
+
+async def _snipe_details() -> list[object]:
+    return [await _lookup.details("snipeit", "AT-1"), await _lookup.details("snipeit", "loc:5")]
+
+
+async def _search(app: str, query: str) -> list[object]:
+    found = await _lookup.search(app, query, offset=0, limit=10)
+    return [
+        LookupPage(app=app, items=list(found.hits), page=1, page_size=10, total=found.total)  # type: ignore[arg-type]
+    ]
+
+
+async def _aggregate(app: str, query: str) -> list[object]:
+    return [await search_all(query, 5, frozenset({app}))]
+
+
+async def _label(app: str, identifier: str) -> list[object]:
+    data = await _lookup.lookup(app, identifier)
+    return [data, data.model_dump(mode="json"), _label_data_to_result(app, identifier, data)]  # type: ignore[arg-type]
+
+
+async def _snapshot(app: str, identifier: str) -> list[object]:
+    return [await lookup_snapshot(_lookup, app, identifier, BatchDeadline(10.0))]
+
+
+def _kept_delivery() -> dict[str, Any]:
+    """A label delivery of Kept with every person field Kept could send set to the canary."""
+    return {
+        "event": "label.print",
+        "kind": "thing",
+        "short_code": DRILL_CODE,
+        "name": "Cordless Drill",
+        "path": ["Garage", "Shelf 2"],
+        "location": {"name": "Home", "owner": CANARY},
+        "copies": 1,
+        "details": {
+            "type": "tool",
+            "brand": "Acme",
+            "tags": ["power"],
+            "owner": CANARY,
+            "borrower": CANARY,
+            "belongsTo": {"displayName": CANARY},
+            "loanLine": {"counterpartyName": CANARY},
+        },
+        "owner": CANARY,
+        "borrower": CANARY,
+        "uploader": {"displayName": CANARY},
+        "createdBy": {"displayName": CANARY},
+    }
+
+
+async def _kept_rule_properties() -> list[object]:
+    source = RULE_SOURCES["kept"]
+    raw = source.extract_properties(_kept_delivery())
+    return [raw, declared_properties(source, raw)]
+
+
+async def _kept_call_log() -> list[object]:
+    route = RECORDED_PATHS["/api/v1/webhook/kept/label"]
+    raw = json.dumps(_kept_delivery()).encode()
+    return [_projected_payload(raw, route, keyed=True), _projected_payload(raw, route, keyed=False)]
+
+
+async def _grocy_objects() -> list[object]:
+    return [await _lookup.grocy_battery("4"), await _lookup.grocy_chore("7")]
+
+
+GUARDED_DTOS: list[tuple[str, Builder]] = [
+    # Snipe-IT: the integration with a person fact (assigned to).
+    ("snipeit.details", _snipe_details),
+    ("snipeit.search", lambda: _search("snipeit", "")),
+    ("snipeit.search_by_person", lambda: _search("snipeit", CANARY)),
+    ("snipeit.aggregate", lambda: _aggregate("snipeit", "laptop")),
+    ("snipeit.aggregate_by_person", lambda: _aggregate("snipeit", CANARY)),
+    ("snipeit.exact_hit", lambda: _aggregate("snipeit", "AT-1")),
+    ("snipeit.label", lambda: _label("snipeit", "AT-1")),
+    ("snipeit.location_label", lambda: _label("snipeit", "loc:5")),
+    ("snipeit.inbox_snapshot", lambda: _snapshot("snipeit", "AT-1")),
+    (
+        "snipeit.errors",
+        lambda: _errors(
+            lambda: _lookup.details("snipeit", "BROKEN"),
+            lambda: _lookup.details("snipeit", "NOPE"),
+            lambda: _lookup.lookup("snipeit", "BROKEN"),
+        ),
+    ),
+    # Kept: no person fact at all, but its upstream carries owner, borrower and uploader.
+    (
+        "kept.details",
+        lambda: _many(
+            _lookup.details("kept", BOX_CODE),
+            _lookup.details("kept", DRILL_CODE),
+            _lookup.details("kept", SHELF_CODE),
+        ),
+    ),
+    ("kept.thing_hits", lambda: _search("kept", "")),
+    ("kept.place_hits", lambda: _search("kept", "shelf")),
+    ("kept.search_by_person", lambda: _search("kept", CANARY)),
+    ("kept.aggregate", lambda: _aggregate("kept", "drill")),
+    ("kept.exact_hit", lambda: _aggregate("kept", BOX_CODE)),
+    ("kept.label_facts", lambda: _label("kept", BOX_CODE)),
+    ("kept.place_label_facts", lambda: _label("kept", SHELF_CODE)),
+    ("kept.inbox_snapshot", lambda: _snapshot("kept", DRILL_CODE)),
+    ("kept.rule_properties", _kept_rule_properties),
+    ("kept.webhook_call_log", _kept_call_log),
+    (
+        "kept.errors",
+        lambda: _errors(
+            lambda: _lookup.details("kept", "ZZZZZ2"),
+            lambda: _lookup.lookup("kept", "ZZZZZ2"),
+        ),
+    ),
+    # Grocy: registered for the route coverage below; it declares no person fact.
+    ("grocy.objects", _grocy_objects),
+]
+
+
+async def _many(*calls: Awaitable[object]) -> list[object]:
+    return [await c for c in calls]
+
+
+def _apps(entries: list[tuple[str, Builder]]) -> set[str]:
+    return {name.partition(".")[0] for name, _ in entries}
+
+
+def _text(value: object) -> str:
+    if isinstance(value, BaseModel):
+        return value.model_dump_json()
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, default=str, ensure_ascii=False)
+
+
+def _models(value: object) -> Iterator[BaseModel]:
+    """Every model instance inside ``value`` (nested fields, lists, dicts, tuples)."""
+    if isinstance(value, BaseModel):
+        yield value
+        for name in type(value).model_fields:
+            yield from _models(getattr(value, name))
+    elif isinstance(value, list | tuple | set):
+        for item in value:
+            yield from _models(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _models(item)
+
+
+def person_fact_problems(app: str, plugin: object, outputs: list[object]) -> list[str]:
+    """Why a ``person: true`` fact of ``app`` is not covered by a switch (empty: it is)."""
+    problems: list[str] = []
+    declared: frozenset[str] = getattr(plugin, "person_fact_keys", frozenset())
+    for model in (m for out in outputs for m in _models(out)):
+        if isinstance(model, Fact) and model.person:
+            if person_switch_key(app) is None:
+                problems.append(f"{app}: person fact {model.key!r} but no switch setting")
+            if model.key not in declared:
+                problems.append(f"{app}: person fact {model.key!r} not in person_fact_keys")
+    return problems
+
+
+async def _run(names: set[str], caplog: pytest.LogCaptureFixture) -> dict[str, list[object]]:
+    caplog.set_level(logging.DEBUG)
+    built: dict[str, list[object]] = {}
+    for name, build in GUARDED_DTOS:
+        if name.partition(".")[0] in names:
+            built[name] = await build()
+            assert built[name], f"{name} built nothing"
+    return built
+
+
+def _assert_no_canary(built: dict[str, list[object]], caplog: pytest.LogCaptureFixture) -> None:
+    for name, outputs in built.items():
+        for out in outputs:
+            text = _text(out)
+            for part in (CANARY, "zcanary", "zed.canary@"):
+                assert part not in text, f"{name} carries the person: {text[:300]}"
+    assert CANARY not in caplog.text, "a log line carries the person"
+
+
+# -- the guards ---------------------------------------------------------------------------
+
+
+async def test_canary_never_appears_with_switch_off(
+    world: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert {"snipeit"} == PERSON_FACT_APPS
+    assert _apps(GUARDED_DTOS) >= PERSON_FACT_APPS
+    built = await _run(set(PERSON_FACT_APPS), caplog)
+    _assert_no_canary(built, caplog)
+    # The masked row is there (the switch hides the value, not the fact that there is one).
+    details = built["snipeit.details"][0]
+    assert isinstance(details, ItemDetails) and details.restricted == ["assigned_to"]
+    for app in PERSON_FACT_APPS:
+        outputs = [o for n, outs in built.items() if n.startswith(f"{app}.") for o in outs]
+        assert person_fact_problems(app, IntegrationRegistry.get(app), outputs) == []
+
+
+async def test_canary_reaches_details_with_switch_on(world: respx.MockRouter) -> None:
+    """The fixture really carries the person: with the switch on the details name them."""
+    plugin = IntegrationRegistry.get("snipeit")
+    store = plugin._store  # type: ignore[attr-defined]
+    store._values[SWITCH] = True
+    details = await _lookup.details("snipeit", "AT-1")
+    assert CANARY in details.model_dump_json()
+    found = await _lookup.search("snipeit", CANARY, offset=0, limit=10)
+    assert found.hits  # and a search by the name finds the assets again
+
+
+async def test_kept_canary_never_appears_anywhere(
+    world: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert "kept" in _apps(GUARDED_DTOS)
+    assert "kept" not in PERSON_FACT_APPS
+    built = await _run({"kept"}, caplog)
+    for surface in (
+        "details",
+        "thing_hits",
+        "place_hits",
+        "label_facts",
+        "inbox_snapshot",
+        "rule_properties",
+        "webhook_call_log",
+        "errors",
+    ):
+        assert f"kept.{surface}" in built
+    _assert_no_canary(built, caplog)
+    assert (
+        person_fact_problems(
+            "kept", IntegrationRegistry.get("kept"), [o for outs in built.values() for o in outs]
+        )
+        == []
+    )
+
+
+async def test_kept_details_flag_is_true_after_the_route_exists() -> None:
+    from app.integrations.capabilities import CAPABILITIES
+
+    assert CAPABILITIES["kept"].details is True
+    assert CAPABILITIES["snipeit"].details is True
+
+
+class _Leaky:
+    """A plugin that returns a person fact without any switch for it."""
+
+    name = "leakyapp"
+    display_name = "Leaky"
+    person_fact_keys: frozenset[str] = frozenset({"owner"})
+
+    async def details(self, identifier: str) -> ItemDetails:
+        fact = Fact(key="owner", label="Owner", value=CANARY, kind="text", person=True)
+        return ItemDetails(title="T", kind="thing", fields=[fact], image=False)
+
+
+async def test_person_fact_without_switch_fails() -> None:
+    leaky = _Leaky()
+    problems = person_fact_problems(leaky.name, leaky, [await leaky.details("1")])
+    assert problems == ["leakyapp: person fact 'owner' but no switch setting"]
+    # A person fact under a key the plugin does not declare fails as well, switch or not.
+    undeclared = Fact(key="buyer", label="Buyer", value=None, kind="text", person=True)
+    snipe = SnipeITPlugin()
+    assert person_fact_problems("snipeit", snipe, [undeclared]) == [
+        "snipeit: person fact 'buyer' not in person_fact_keys"
+    ]
+
+
+async def test_every_person_fact_app_has_a_switch() -> None:
+    for app in PERSON_FACT_APPS:
+        assert person_switch_key(app) == f"integrations.{app}.show_person_names"
+
+
+#: Response models of the lookup routes that carry nothing from an integration.
+_NO_UPSTREAM_DATA: dict[str, str] = {
+    "ImageCachePurge": "two counters of the hub's own cache (admin route)",
+}
+
+
+def _route_models() -> set[type[BaseModel]]:
+    """Every model a ``/api/v1/lookup`` route answers, nested ones included."""
+    from app.main import create_app
+
+    found: set[type[BaseModel]] = set()
+
+    def walk(model: object) -> None:
+        if isinstance(model, type) and issubclass(model, BaseModel) and model not in found:
+            found.add(model)
+            for field in model.model_fields.values():
+                for arg in _annotation_types(field.annotation):
+                    walk(arg)
+
+    for route in iter_api_routes(create_app()._app.routes):
+        if route.path.startswith("/api/v1/lookup") and route.response_model is not None:
+            walk(route.response_model)
+    return found
+
+
+def _annotation_types(annotation: Any) -> Iterator[Any]:
+    from typing import get_args
+
+    yield annotation
+    for arg in get_args(annotation):
+        yield from _annotation_types(arg)
+
+
+async def test_every_lookup_dto_is_registered_with_the_guard(
+    world: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    required = {m for m in _route_models() if m.__name__ not in _NO_UPSTREAM_DATA}
+    assert required, "no lookup route found"
+    built = await _run(_apps(GUARDED_DTOS), caplog)
+    produced = {type(m) for outs in built.values() for out in outs for m in _models(out)}
+    missing = sorted(m.__name__ for m in required - produced)
+    assert missing == [], f"lookup DTOs without a builder in GUARDED_DTOS: {missing}"
+
+
+async def test_guarded_apps_are_registered_plugins() -> None:
+    plugins: dict[str, type[Any]] = _plugin_classes()
+    for app in _apps(GUARDED_DTOS):
+        assert app in plugins
+        assert isinstance(plugins[app](), IntegrationPlugin)

@@ -39,3 +39,11 @@ The pictures are fetched by the hub with the same token. Snipe-IT writes a pictu
 The token needs only read access: the hub sends nothing but `GET` requests to Snipe-IT.
 
 From a script, `GET /api/v1/lookup/snipeit?q=…` lists or searches. See the [API reference](/developers/api/).
+
+## Item details
+
+The item page shows **Details from Snipe-IT** below the print controls. For an asset: tag, name, model, manufacturer, serial, category, status, assigned to, location, default location, company, supplier, purchase date, purchase cost, last audit and next audit. For a location: name, code, parent, address and the number of assets. Fields Snipe-IT leaves empty are not shown. Dates and the cost are shown in your language's format.
+
+**Assigned to is hidden by default.** It names a person, so the row says that the asset is assigned without saying to whom, until an admin turns on **Show person names** in the **Item details** panel of **Settings > Integrations > Snipe-IT** (the setting `integrations.snipeit.show_person_names`, off by default). While it is off, the hub does not read the name from Snipe-IT at all: it appears in no answer, search result, log line or error, and a person's name typed into the search finds nothing (Snipe-IT's own search would match the assignee; the hub leaves those rows out). The status, such as "Deployed", is not personal and always shows. Turning the switch on shows names from then on; nothing was stored while it was off.
+
+From a script: `GET /api/v1/lookup/snipeit/{tag}/details` (read scope). A hidden field has `value: null` and its key in `restricted`. See the [API reference](/developers/api/).

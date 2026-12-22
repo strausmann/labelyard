@@ -207,11 +207,12 @@ async def test_info_integrations_follow_is_configured(
 
 
 async def test_info_flags_reflect_what_the_api_serves(api_client_with_seed) -> None:
-    """``details`` is false for every app until ``GET /lookup/{app}/{id}/details`` exists (P4 8b
-    flips it for Kept); ``label_defaults`` is true exactly for the apps with hub-side defaults."""
+    """``details`` is true exactly for the apps ``GET /lookup/{app}/{id}/details`` serves (P4 8b:
+    Snipe-IT and Kept; Grocy and Spoolman join with Task 9); ``label_defaults`` is true exactly
+    for the apps with hub-side defaults."""
     body = (await api_client_with_seed.get("/api/v1/info")).json()
     by_name = {i["name"]: i for i in body["integrations"]}
-    assert not any(i["details"] for i in by_name.values())
+    assert {n for n, i in by_name.items() if i["details"]} == {"snipeit", "kept"}
     assert {n for n, i in by_name.items() if i["label_defaults"]} == {"kept"}
 
 
