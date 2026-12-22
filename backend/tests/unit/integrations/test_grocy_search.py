@@ -382,7 +382,26 @@ async def test_a_clamped_read_still_says_truncated_at_the_row_cap(
     monkeypatch.setattr(grocy_module, "MAX_ROWS", 100)
     mount(FakeGrocy([product(i, name=f"n{i:03d}") for i in range(1, 251)], cap=40))
     found = await search(limit=50)
-    assert found.truncated is True and found.total == 100
+    assert found.truncated is True and found.total == 80  # two reads of 40: the page budget
+
+
+@respx.mock
+async def test_a_one_row_per_page_upstream_costs_a_bounded_number_of_requests() -> None:
+    fake = FakeGrocy([product(i, name=f"n{i:04d}") for i in range(1, 301)], cap=1)
+    mount(fake)
+    found = await search(limit=50)
+    budget = grocy_module.MAX_ROWS // grocy_module.PAGE_ROWS + 1
+    assert len(fake.reads("products")) == budget
+    assert found.truncated is True and found.total == budget
+
+
+@respx.mock
+async def test_the_page_budget_is_shared_by_the_case_variant_reads() -> None:
+    fake = FakeGrocy([product(i, name=f"Äpfel {i:04d}") for i in range(1, 301)], cap=1)
+    mount(fake)
+    found = await search("äpfel", limit=50)
+    assert len(fake.reads("products")) == grocy_module.MAX_ROWS // grocy_module.PAGE_ROWS + 1
+    assert found.truncated is True
 
 
 @respx.mock

@@ -416,8 +416,11 @@ class GrocyPlugin(StoreBoundPlugin):
             forms = list(dict.fromkeys([text, text.lower(), text[:1].upper() + text[1:].lower()]))
         merged: dict[str, Any] = {}
         truncated, base = False, ""
+        # One budget of list reads for the whole search: an upstream that answers a row per
+        # page (or a query asked in several forms) cannot turn one search into ~1000 requests.
+        budget = [MAX_ROWS // PAGE_ROWS + 1]
         for form in forms:
-            rows, cut, base = await self._name_rows(form)
+            rows, cut, base = await self._name_rows(form, budget)
             truncated = truncated or cut
             for row in rows:
                 key = _row_id(_obj(row).get("id"))
@@ -430,12 +433,15 @@ class GrocyPlugin(StoreBoundPlugin):
         ]
         return kept, truncated, base
 
-    async def _name_rows(self, text: str) -> tuple[list[Any], bool, str]:
+    async def _name_rows(self, text: str, budget: list[int]) -> tuple[list[Any], bool, str]:
         """The products matching ``text`` by name (all when blank), the cap flag, the base used."""
         find = f"&query[]=name~{quote(text, safe='')}" if text else ""
         rows: list[Any] = []
         base, at = "", 0
         while True:
+            if budget[0] <= 0:
+                return rows[:MAX_ROWS], True, base  # out of reads: say so, keep what was read
+            budget[0] -= 1
             page, base = await self._list(
                 f"/api/objects/products?limit={PAGE_ROWS}&offset={at}&order=name{find}", "product"
             )
