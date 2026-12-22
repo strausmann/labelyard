@@ -25,7 +25,7 @@ import { byLabelOrder, distinctItems, swatchBackground, useItemList, type Lookup
 export const FILTER_DEBOUNCE_MS = 300;
 
 const HEADING = { snipeit: msg`All items`, grocy: msg`All items`, spoolman: msg`All spools`, kept: msg`All items` };
-/** The list's own field filters the items loaded below it; the field above the list searches the integration. */
+/** The list's own field narrows this list: it asks the hub for the items matching the words (`q`, every word must match). The field above the list searches the integration for hits to open or add one by one. */
 const FILTER_LABEL = {
   snipeit: msg`Filter this list`,
   grocy: msg`Filter this list`,
