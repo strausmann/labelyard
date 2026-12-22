@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useState } from "react";
+import type { LookupApp } from "./cart";
+
+/** The long edge the image route produces; the box is square so the list never jumps when the picture arrives. */
+const EDGE = { thumb: 160, detail: 640 } as const;
+
+export interface ItemImageProps {
+  app: LookupApp;
+  id: string;
+  size: keyof typeof EDGE;
+  alt: string;
+  className?: string;
+}
+
+/**
+ * An item's picture from the hub's image route (the app's address and token never reach the browser).
+ * The box has its size from the first paint; a 404 (no picture) or any failure leaves a quiet placeholder
+ * in the same box.
+ */
+export function ItemImage({ app, id, size, alt, className = "" }: ItemImageProps) {
+  // The failure belongs to one picture: a changed item or size starts with a fresh try, without an effect.
+  const source = `/api/v1/lookup/${app}/${encodeURIComponent(id)}/image?size=${size}`;
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const failed = failedSource === source;
+  const edge = EDGE[size];
+  const box = { width: edge, height: edge, maxWidth: "100%" } as const;
+  const base = `shrink-0 overflow-hidden rounded-md bg-sunken ${className}`;
+  if (failed) return <div data-testid="item-image-placeholder" aria-hidden="true" className={base} style={box} />;
+  return (
+    <div className={base} style={box}>
+      <img
+        src={source}
+        alt={alt}
+        width={edge}
+        height={edge}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedSource(source)}
+        className="size-full object-contain"
+      />
+    </div>
+  );
+}

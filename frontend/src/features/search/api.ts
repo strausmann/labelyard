@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "../../api/client";
+import { queryString } from "../../api/queryString";
+import type { components } from "../../api/schema.gen";
+import { useInfo } from "../../app/session";
+import { useDebounced } from "../layout/ql";
+import type { LookupApp } from "../lookup/cart";
+
+export type LookupPage = components["schemas"]["LookupPage"];
+export type AggregateSearch = components["schemas"]["AggregateSearch"];
+export type SearchGroup = components["schemas"]["SearchGroup"];
+
+/** How long the text must rest before it is sent: typing fast must not ask an integration per key. */
+export const SEARCH_DEBOUNCE_MS = 300;
+/** The API takes 2 to 200 characters; one character is never sent. */
+export const SEARCH_MIN_CHARS = 2;
+export const SEARCH_MAX_CHARS = 200;
+
+/** The text the query runs on, or null while it is too short. The raw text stays out of the query key's logs by being the only variable part. */
+function useSearchText(q: string): string | null {
+  const settled = useDebounced(q.trim(), SEARCH_DEBOUNCE_MS).slice(0, SEARCH_MAX_CHARS);
+  return settled.length >= SEARCH_MIN_CHARS ? settled : null;
+}
+
+/** One integration's items matching `q` (`GET /lookup/{app}`); only for an integration that can list its items. */
+export function useIntegrationSearch(app: LookupApp, q: string, page = 1) {
+  const text = useSearchText(q);
+  const { data: info } = useInfo();
+  const capable = info?.integrations.find((i) => i.name === app)?.searchable !== false;
+  return useQuery({
+    queryKey: ["lookup-search", app, text, page] as const,
+    queryFn: ({ signal }) => apiFetch<LookupPage>(`/api/v1/lookup/${app}${queryString({ q: text, page })}`, { signal }),
+    enabled: text !== null && capable,
+    retry: false,
+  });
+}
+
+/** Every searchable integration at once (`GET /lookup/search`); a slow or failing one is a group with a status, never an error. */
+export function useSearchAll(q: string) {
+  const text = useSearchText(q);
+  const query = useQuery({
+    queryKey: ["lookup-search-all", text] as const,
+    queryFn: ({ signal }) => apiFetch<AggregateSearch>(`/api/v1/lookup/search${queryString({ q: text })}`, { signal }),
+    enabled: text !== null,
+    retry: false,
+  });
+  /** The status of one integration's group, undefined when it has none (not searchable, not asked). */
+  const groupStatus = (app: string): SearchGroup["status"] | undefined => query.data?.groups.find((g) => g.app === app)?.status;
+  return { ...query, groupStatus };
+}
