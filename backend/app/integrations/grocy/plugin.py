@@ -406,30 +406,18 @@ class GrocyPlugin(StoreBoundPlugin):
     async def _name_rows_cased(self, text: str) -> tuple[list[Any], bool, str]:
         """Name matches with Grocy's quirks undone (4.7.1: LIKE wildcards, ASCII-only folding).
 
-        Grocy treats ``%`` and ``_`` in the filter as wildcards and folds only ASCII case, so a
-        query with non-ASCII letters is also asked as its lower-case and first-letter-upper
-        forms (merged by id), and every row is then kept only when its name contains the
-        query literally, casefolded.
+        Grocy folds only ASCII case and treats ``%`` and ``_`` as wildcards. So the one request
+        carries every non-ASCII character of the query as ``_`` (one character, any case), and
+        each returned row is kept only when its name contains the query literally, casefolded.
+        One request keeps Grocy's name order, the row cap and the page budget.
         """
-        forms = [text]
-        if text and not text.isascii():
-            forms = list(dict.fromkeys([text, text.lower(), text[:1].upper() + text[1:].lower()]))
-        merged: dict[str, Any] = {}
-        truncated, base = False, ""
-        # One budget of list reads for the whole search: an upstream that answers a row per
-        # page (or a query asked in several forms) cannot turn one search into ~1000 requests.
-        budget = [MAX_ROWS // PAGE_ROWS + 1]
-        for form in forms:
-            rows, cut, base = await self._name_rows(form, budget)
-            truncated = truncated or cut
-            for row in rows:
-                key = _row_id(_obj(row).get("id"))
-                merged.setdefault(key if key is not None else f"#{len(merged)}", row)
+        asked = "".join(c if c.isascii() else "_" for c in text)
+        # One budget of list reads per search: an upstream that answers a row per page cannot
+        # turn one search into ~1000 requests.
+        rows, truncated, base = await self._name_rows(asked, [MAX_ROWS // PAGE_ROWS + 1])
         needle = text.casefold()
         kept = [
-            row
-            for row in merged.values()
-            if not needle or needle in str(_obj(row).get("name") or "").casefold()
+            r for r in rows if not needle or needle in str(_obj(r).get("name") or "").casefold()
         ]
         return kept, truncated, base
 

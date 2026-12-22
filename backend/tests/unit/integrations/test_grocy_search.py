@@ -218,26 +218,59 @@ async def test_percent_and_underscore_in_the_query_match_literally(
 
 @pytest.mark.parametrize(
     ("query", "stored"),
-    [("äpfel", "Äpfel"), ("ÄPFEL", "Äpfel"), ("Äpfel", "äpfel"), ("öl", "Öl 1l")],
+    [
+        ("äpfel", "Äpfel"),
+        ("ÄPFEL", "Äpfel"),
+        ("Äpfel", "äpfel"),
+        ("öl", "Öl 1l"),
+        ("käse", "KÄSE"),
+        ("pizza äpfel", "Pizza Äpfel"),
+    ],
 )
 @respx.mock
-async def test_non_ascii_query_finds_the_other_case_and_dedupes(query: str, stored: str) -> None:
+async def test_non_ascii_query_finds_the_other_case_in_one_request(query: str, stored: str) -> None:
     fake = FakeGrocy([product(1, name=stored), product(2, name="Milch")])
     mount(fake)
     found = await search(query, limit=50)
     assert [h.name for h in found.hits] == [stored] and found.total == 1
-    # the query, its lower-case and its first-letter-upper form were each asked for
-    asked = {c.url.params.get_list("query[]")[0] for c in fake.reads("products")}
-    assert {
-        f"name~{v}" for v in {query, query.lower(), query[:1].upper() + query[1:].lower()}
-    } == asked
+    # one request: every non-ASCII character is Grocy's one-character wildcard
+    wild = "".join(c if c.isascii() else "_" for c in query)
+    assert [c.url.params.get_list("query[]") for c in fake.reads("products")][:1] == [
+        [f"name~{wild}"]
+    ] and len(fake.reads("products")) == 2  # the list page, then the empty one
 
 
 @respx.mock
-async def test_a_name_found_by_two_case_variants_counts_once() -> None:
-    mount(FakeGrocy([product(1, name="Äpfel äpfel")]))
+async def test_the_wildcard_for_a_non_ascii_letter_does_not_over_match() -> None:
+    mount(FakeGrocy([product(1, name="Äpfel"), product(2, name="Opfel"), product(3, name="Apfel")]))
     found = await search("äpfel", limit=50)
-    assert [h.id for h in found.hits] == ["1"] and found.total == 1
+    assert [h.name for h in found.hits] == ["Äpfel"]
+
+
+@respx.mock
+async def test_non_ascii_hits_stay_sorted_by_name() -> None:
+    names = ["Zäpfchen", "äpfel", "Äpfel Mus", "Käse äh", "bäh"]
+    mount(FakeGrocy([product(i, name=n) for i, n in enumerate(names, 1)]))
+    found = await search("ä", limit=50)
+    assert [h.name for h in found.hits] == sorted(h.name for h in found.hits)
+    assert len(found.hits) == 5
+
+
+@respx.mock
+async def test_integer_ids_as_grocy_4_7_1_sends_them() -> None:
+    mount(FakeGrocy([product(7, id=7, name="Milch")], stocks={"7": stock(1)}))
+    found = await search("milch", limit=50)
+    assert [h.id for h in found.hits] == ["7"] and found.total == 1
+    assert found.hits[0].facts
+
+
+@respx.mock
+async def test_many_matches_with_non_ascii_query_keep_the_row_cap_and_the_budget() -> None:
+    fake = FakeGrocy([product(i, name=f"Äpfel {i:04d}") for i in range(1, 2501)])
+    mount(fake)
+    found = await search("äpfel", limit=50)
+    assert found.truncated is True and found.total == grocy_module.MAX_ROWS
+    assert len(fake.reads("products")) <= grocy_module.MAX_ROWS // grocy_module.PAGE_ROWS + 1
 
 
 @respx.mock
@@ -396,7 +429,7 @@ async def test_a_one_row_per_page_upstream_costs_a_bounded_number_of_requests() 
 
 
 @respx.mock
-async def test_the_page_budget_is_shared_by_the_case_variant_reads() -> None:
+async def test_the_page_budget_holds_for_a_non_ascii_query_too() -> None:
     fake = FakeGrocy([product(i, name=f"Äpfel {i:04d}") for i in range(1, 301)], cap=1)
     mount(fake)
     found = await search("äpfel", limit=50)
