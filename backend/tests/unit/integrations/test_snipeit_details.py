@@ -9,6 +9,7 @@ the key, the addresses and the person are canaries. The fake upstream fails on a
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -789,6 +790,59 @@ async def test_the_same_connection_is_served_from_the_cache(
     _change_setting(monkeypatch, p, "api_key", KEY)  # a settings event that changes nothing
     await p.search("canary", offset=0, limit=10)
     assert len(fake.reads("hardware")) == 1
+
+
+async def _search_while_rotating(
+    monkeypatch: pytest.MonkeyPatch, rotations: list[str]
+) -> tuple[SearchingSnipe, SnipeITPlugin]:
+    """Start a switch-off search, hold its first request, apply ``rotations``, then release it.
+
+    Returns the fake and the plugin once the held search has finished. The first request is
+    held on an event, so the settings change lands while the read is in flight.
+    """
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    entered, release = asyncio.Event(), asyncio.Event()
+    held = False
+
+    async def gated(request: httpx.Request) -> httpx.Response:
+        nonlocal held
+        if not held:
+            held = True
+            entered.set()
+            await release.wait()
+        return fake.handle(request)
+
+    respx.route(host="snipe-it.example").mock(side_effect=gated)
+    p = plugin(show_person=False)
+    task = asyncio.create_task(p.search("canary", offset=0, limit=10))
+    await entered.wait()
+    for key in rotations:
+        _change_setting(monkeypatch, p, "api_key", key)
+    release.set()
+    await task
+    return fake, p
+
+
+@respx.mock
+async def test_a_read_in_flight_over_the_old_key_is_not_cached_for_the_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake, p = await _search_while_rotating(monkeypatch, ["rotated-canary-key-0123456789"])
+    assert len(fake.reads("hardware")) == 1
+    assert not p._private_cache
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 2
+
+
+@respx.mock
+async def test_a_read_in_flight_across_a_to_b_to_a_is_not_cached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake, p = await _search_while_rotating(monkeypatch, ["rotated-canary-key-0123456789", KEY])
+    assert len(fake.reads("hardware")) == 1
+    assert not p._private_cache
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 2
 
 
 @respx.mock

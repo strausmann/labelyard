@@ -441,7 +441,9 @@ class SnipeITPlugin(StoreBoundPlugin):
         #: needle -> (read at, location hits, asset hits, truncated); the switch-off search only.
         self._private_cache: dict[str, tuple[float, list[LookupHit], list[LookupHit], bool]] = {}
         #: the (address, token) the cache was read over; a change empties the cache.
-        self._private_scope: tuple[str, str] | None = None
+        self._private_scope: tuple[str, str, str] | None = None
+        #: bumped whenever the connection changes; a read keeps the one it started under.
+        self._generation = 0
 
     def _show_person(self) -> bool:
         """Whether an admin turned on the person names (``show_person_names``, ADR 0080)."""
@@ -966,6 +968,7 @@ class SnipeITPlugin(StoreBoundPlugin):
     ) -> tuple[list[LookupHit], list[LookupHit], bool]:
         """The location and asset hits of one text with the switch off, read once per TTL."""
         now = time.monotonic()
+        generation = self._generation  # before the first await: the connection this read is for
         key = self._private_key(needle)
         cached = self._private_cache.get(key)
         if cached is not None and now - cached[0] < _PRIVATE_TTL_SECONDS:
@@ -996,6 +999,9 @@ class SnipeITPlugin(StoreBoundPlugin):
             if _asset_names(r, needle) and (h := _asset_hit(r, asset_base, roots)) is not None
         ]
         truncated = location_cut or asset_cut
+        if generation != self._generation:
+            # The connection changed while this read was in flight: it belongs to the old one.
+            return locations, assets, truncated
         if len(self._private_cache) >= _PRIVATE_CACHE_MAX:
             self._private_cache.pop(next(iter(self._private_cache)))
         self._private_cache[key] = (now, locations, assets, truncated)
@@ -1004,17 +1010,19 @@ class SnipeITPlugin(StoreBoundPlugin):
     def _private_key(self, needle: str) -> str:
         """The cache key: the text and the addresses it was read over.
 
-        The credential is not part of the key and never hashed; :meth:`_refresh` empties the
-        cache whenever the address or the token changes, so no entry outlives its connection.
+        The credential is not part of the key and never hashed. The connection generation is:
+        :meth:`_refresh` bumps it and empties the cache whenever the address or the token
+        changes, and a read that started under an older generation is never stored.
         """
-        return "\x00".join((self._base_url, self._web_base(), needle))
+        return "\x00".join((str(self._generation), self._base_url, self._web_base(), needle))
 
     def _refresh(self) -> None:
-        """Take the settings; a read kept for the old address or token is dropped."""
+        """Take the settings; a read kept for, or still running over, the old connection is out."""
         super()._refresh()
-        scope = (self._base_url, self._api_key)
+        scope = (self._base_url, self._web_base(), self._api_key)
         if scope != self._private_scope:
             self._private_scope = scope
+            self._generation += 1
             self._private_cache.clear()
 
     async def _read_bounded(
