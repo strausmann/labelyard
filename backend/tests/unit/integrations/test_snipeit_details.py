@@ -9,6 +9,7 @@ the key, the addresses and the person are canaries. The fake upstream fails on a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -750,6 +751,61 @@ async def test_an_upstream_page_limit_below_the_page_size_still_searches(clamp: 
         assert len({h.id for h in found.hits}) == len(found.hits)
 
 
+def _change_setting(
+    monkeypatch: pytest.MonkeyPatch, p: SnipeITPlugin, suffix: str, value: str
+) -> None:
+    """Change a connection setting the way the store reports it: new value, then the event.
+
+    The connection settings are locked by the environment in these tests, so the new value
+    comes from the (patched) environment, exactly as a restart or a settings reload shows it.
+    """
+    monkeypatch.setenv(f"LABELYARD_SNIPEIT_{suffix.upper()}", value)
+    get_settings.cache_clear()
+    p._on_settings_changed({f"integrations.snipeit.{suffix}"})
+
+
+@respx.mock
+async def test_the_cache_is_dropped_when_the_api_key_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 1
+    _change_setting(monkeypatch, p, "api_key", "rotated-canary-key-0123456789")
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 2
+
+
+@respx.mock
+async def test_the_same_connection_is_served_from_the_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    await p.search("canary", offset=0, limit=10)
+    _change_setting(monkeypatch, p, "api_key", KEY)  # a settings event that changes nothing
+    await p.search("canary", offset=0, limit=10)
+    assert len(fake.reads("hardware")) == 1
+
+
+@respx.mock
+async def test_the_cache_key_holds_no_part_of_the_api_key_nor_a_hash_of_it() -> None:
+    fake = SearchingSnipe([_assigned(1, name="Canary rig")])
+    respx.route(host="snipe-it.example").mock(side_effect=fake.handle)
+    p = plugin(show_person=False)
+    await p.search("canary", offset=0, limit=10)
+    digest = hashlib.sha256(KEY.encode()).hexdigest()
+    assert p._private_cache
+    for k in p._private_cache:
+        assert KEY not in k
+        assert KEY[:8] not in k
+        assert digest[:16] not in k
+        assert digest not in k
+
+
 @respx.mock
 async def test_the_cached_read_is_not_reused_after_the_connection_changes(
     monkeypatch: pytest.MonkeyPatch,
@@ -761,10 +817,10 @@ async def test_the_cached_read_is_not_reused_after_the_connection_changes(
     await p.search("canary", offset=0, limit=10)
     await p.search("canary", offset=0, limit=10)
     assert len(fake.reads("hardware")) == 1
-    p._api_key = "another-canary-key-0123456789"
+    _change_setting(monkeypatch, p, "api_key", "another-canary-key-0123456789")
     await p.search("canary", offset=0, limit=10)
     assert len(fake.reads("hardware")) == 2
-    p._base_url = "https://snipe-other.example"
+    _change_setting(monkeypatch, p, "url", "https://snipe-other.example")
     await p.search("canary", offset=0, limit=10)
     assert len(fake.reads("hardware")) == 3
     monkeypatch.setenv("LABELYARD_SNIPEIT_WEB_URL", "https://snipe.other-public.example")

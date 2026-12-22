@@ -76,6 +76,15 @@ LOOKUP_DEADLINE_S: Final = 15.0
 _log = logging.getLogger(__name__)
 
 
+def _log_safe(value: str) -> str:
+    """``value`` with every control or line-breaking character replaced, safe in one log line.
+
+    A caller-supplied value (an app name, an id) must not end a log record and start a forged
+    one: CR, LF, escape sequences and the Unicode line separators all become ``?``.
+    """
+    return "".join(c if c.isprintable() else "?" for c in value)
+
+
 def _shortened(text: str) -> str:
     """``text`` cut to :data:`RAW_TEXT_MAX` characters, the last one an ellipsis."""
     if len(text) <= RAW_TEXT_MAX:
@@ -281,7 +290,7 @@ class AppLookupService:
             raise
         except Exception as e:
             if deadline.expired():
-                _log.warning("%s exceeded its deadline", what)
+                _log.warning("%s exceeded its deadline", _log_safe(what))
                 raise LookupFailedError(f"{what} exceeded its deadline") from None
             raise LookupFailedError(f"{what} failed ({type(e).__name__})") from None
 

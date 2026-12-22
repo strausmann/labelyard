@@ -12,7 +12,6 @@ shape.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import math
 import re
@@ -441,6 +440,8 @@ class SnipeITPlugin(StoreBoundPlugin):
         self._init_live()
         #: needle -> (read at, location hits, asset hits, truncated); the switch-off search only.
         self._private_cache: dict[str, tuple[float, list[LookupHit], list[LookupHit], bool]] = {}
+        #: the (address, token) the cache was read over; a change empties the cache.
+        self._private_scope: tuple[str, str] | None = None
 
     def _show_person(self) -> bool:
         """Whether an admin turned on the person names (``show_person_names``, ADR 0080)."""
@@ -1001,9 +1002,20 @@ class SnipeITPlugin(StoreBoundPlugin):
         return locations, assets, truncated
 
     def _private_key(self, needle: str) -> str:
-        """The cache key: the text and the connection it was read over (never the token itself)."""
-        secret = hashlib.sha256(self._api_key.encode()).hexdigest()[:16]
-        return "\x00".join((self._base_url, self._web_base(), secret, needle))
+        """The cache key: the text and the addresses it was read over.
+
+        The credential is not part of the key and never hashed; :meth:`_refresh` empties the
+        cache whenever the address or the token changes, so no entry outlives its connection.
+        """
+        return "\x00".join((self._base_url, self._web_base(), needle))
+
+    def _refresh(self) -> None:
+        """Take the settings; a read kept for the old address or token is dropped."""
+        super()._refresh()
+        scope = (self._base_url, self._api_key)
+        if scope != self._private_scope:
+            self._private_scope = scope
+            self._private_cache.clear()
 
     async def _read_bounded(
         self,
