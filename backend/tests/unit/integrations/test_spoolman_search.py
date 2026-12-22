@@ -306,7 +306,7 @@ async def test_without_a_total_header_the_cap_still_marks_the_search_truncated(
 
 
 @respx.mock
-async def test_without_a_total_header_a_short_page_is_the_end(
+async def test_without_a_total_header_a_short_page_is_not_the_end_an_empty_one_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(spoolman_plugin, "SCAN_PAGE", 2)
@@ -315,7 +315,7 @@ async def test_without_a_total_header_a_short_page_is_the_end(
     found = await bound(SpoolmanPlugin).search("pla", offset=0, limit=50)
     assert ids(found) == ["12", "11"]
     assert found.truncated is False  # the cap was not what stopped it
-    assert route.call_count == 3  # a short page is not the end: the empty third page is
+    assert route.call_count == 3  # the short second page does not end it: the empty third does
 
 
 class Clock:
@@ -778,3 +778,30 @@ async def test_decomposed_text_matches_in_query_and_stored_name() -> None:
     for query in (nfc, nfd):
         found = await bound(SpoolmanPlugin).search(query, offset=0, limit=50)
         assert ids(found) == ["2", "1"], query
+
+
+# -- re-review R1-R3: the blank listing's fill loop ------------------------------------
+
+
+@respx.mock
+async def test_a_blank_listing_that_runs_out_of_reads_raises_instead_of_a_short_page() -> None:
+    route = serve_clamped(many(300), cap=1, header=True)
+    with pytest.raises(ValueError, match="cut the spool listing short"):
+        await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert route.call_count == 16
+
+
+@respx.mock
+async def test_a_blank_listing_stops_when_the_total_is_reached() -> None:
+    route = serve(many(5))
+    found = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert (len(found.hits), found.total) == (5, 5)
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_an_upstream_that_ignores_offset_gives_no_copies() -> None:
+    rows = many(5)
+    respx.get(LIST_URL).mock(return_value=httpx.Response(200, json=rows))
+    found = await bound(SpoolmanPlugin).search("", offset=0, limit=50)
+    assert ids(found) == ["5", "4", "3", "2", "1"]

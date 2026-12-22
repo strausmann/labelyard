@@ -422,6 +422,7 @@ class SpoolmanPlugin(StoreBoundPlugin):
         one), whether the end was not seen, and the address the pages were read from.
         """
         rows: list[Mapping[str, Any]] = []
+        seen: set[int] = set()
         total: int | None = None
         base: str | None = None
         more = True
@@ -439,7 +440,21 @@ class SpoolmanPlugin(StoreBoundPlugin):
             if not page:
                 more = False
                 break
-            rows.extend(page)
+            # An upstream that ignores the offset repeats itself: take each spool once, and stop
+            # when a page brings nothing new.
+            fresh = [s for s in page if (i := _spool_id(s)) is None or i not in seen]
+            seen.update(i for s in fresh if (i := _spool_id(s)) is not None)
+            rows.extend(fresh)
+            if not fresh:
+                break
+            if total is not None and offset + len(rows) >= total:
+                more = False
+                break
+        else:
+            if len(rows) < limit:
+                # Every read answered less than asked: a short page would skip the rows between
+                # its end and the next page's start, so no page is better than a wrong one.
+                raise ValueError("Spoolman cut the spool listing short")
         if base is None:
             base = self._base_url
         if total is not None:
