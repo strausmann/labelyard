@@ -26,7 +26,16 @@ export function SearchResults({ search, className }: { search: Search; className
   if (!search.open) return null;
   const { results } = search;
   return (
-    <div id={search.listId} role="listbox" aria-label={t`Search results`} className={className}>
+    <div
+      id={search.listId}
+      role="listbox"
+      aria-label={t`Search results`}
+      // Out of the tab order (a scrolling box would otherwise join it): Tab leaves the search.
+      tabIndex={-1}
+      // The field keeps focus: a press on an option, a heading or the box itself must not blur it before the click lands.
+      onMouseDown={(event) => event.preventDefault()}
+      className={className}
+    >
       {results.map((result, index) => {
         const heading = result.group !== results[index - 1]?.group ? result.group : null;
         return (

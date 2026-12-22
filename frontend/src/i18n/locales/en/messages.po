@@ -2648,6 +2648,7 @@ msgstr "Clear the list"
 msgid "Clear the printer list of {0}"
 msgstr "Clear the printer list of {0}"
 
+#: src/features/search/SearchField.tsx
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "Clear the search"
 msgstr "Clear the search"

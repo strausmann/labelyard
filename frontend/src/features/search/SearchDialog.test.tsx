@@ -111,6 +111,30 @@ describe("search dialog (below 1024 px)", () => {
     await waitFor(() => expect(magnifier()).toHaveFocus());
   });
 
+  it("the clear button empties the field and keeps the dialog open with the field focused", async () => {
+    mockApi({});
+    await renderApp({ path: "/", info: { integrations: set(true, false, false) } });
+    await openDialog();
+    expect(within(dialog()).queryByRole("button", { name: "Clear the search" })).toBeNull();
+    await userEvent.type(field(), "42");
+    await screen.findByRole("listbox");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Clear the search" }));
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(dialog()).toBeVisible();
+  });
+
+  it("the results stay when the focus leaves the field inside the dialog (keyboard put away, Tab)", async () => {
+    mockApi({});
+    await renderApp({ path: "/", info: { integrations: set(true, false, false) } });
+    await openDialog();
+    await userEvent.type(field(), "42");
+    await screen.findByRole("listbox");
+    act(() => field().blur());
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
   it("the close button closes it", async () => {
     mockApi({});
     await renderApp({ path: "/", info: { integrations: set(true, false, false) } });

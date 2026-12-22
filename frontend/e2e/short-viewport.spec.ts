@@ -335,6 +335,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectInSight(page, searchField(), "the search field");
         await expectInSight(page, first, "the first result");
         await expectInSight(page, dialog.getByRole("button", { name: "Close" }), "the close button");
+        await expectInSight(page, dialog.getByRole("button", { name: "Clear the search" }), "the clear button");
         await expectInSight(page, dialog, "the dialog");
         // The first Escape closes the results, the second the dialog; the magnifier has the focus again.
         await page.keyboard.press("Escape");

@@ -172,6 +172,60 @@ test.describe("shell", () => {
     });
   });
 
+  test("desktop: the search list closes when the person leaves, and the field can be cleared", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const field = page.getByRole("combobox", { name: "Search" });
+    const list = page.getByRole("listbox", { name: "Search results" });
+    const clear = page.getByRole("button", { name: "Clear the search" });
+    await expect(clear).toHaveCount(0);
+    await field.fill("workshop");
+    await expect(list).toBeVisible();
+    // A press on a heading is still inside the search.
+    await list.getByRole("presentation").first().click();
+    await expect(field).toBeFocused();
+    await expect(list).toBeVisible();
+    // Outside.
+    await page.locator("body").click({ position: { x: 700, y: 600 } });
+    await expect(list).toHaveCount(0);
+    await field.click();
+    await expect(list).toBeVisible();
+    // Tab: the clear button still belongs to the search, the next stop does not.
+    await page.keyboard.press("Tab");
+    await expect(clear).toBeFocused();
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(list).toHaveCount(0);
+    await clear.click();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(clear).toHaveCount(0);
+  });
+
+  test("phone with the keyboard up (390x500): the clear button is a 44 px target beside Close", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.locator("header").getByRole("button", { name: "Search", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    const field = dialog.getByRole("combobox", { name: "Search" });
+    await field.fill("workshop");
+    await expect(dialog.getByRole("option").first()).toBeVisible();
+    const clear = dialog.getByRole("button", { name: "Clear the search" });
+    const [box, input, close] = await Promise.all([clear.boundingBox(), field.boundingBox(), dialog.getByRole("button", { name: "Close" }).boundingBox()]);
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    // Inside the field, clear of the dialog's own close button.
+    expect(box!.x + box!.width).toBeLessThanOrEqual(input!.x + input!.width + 1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(close!.x);
+    if (SHOTS) {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: resolve(SHOTS, "search-clear-phone.png") });
+    }
+    await clear.click();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(dialog.getByRole("listbox")).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  });
+
   test("phone: the magnifier opens the search, Escape returns focus to it", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const header = page.locator("header");

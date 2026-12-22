@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { Button, Dialog, DialogTrigger, Modal, ModalOverlay } from "react-aria-components";
 import { CloseIcon, SearchIcon } from "../../shell/icons";
 import { useBackdropClose } from "../../shell/useBackdropClose";
+import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
 import { useSearch } from "./useSearch";
 
@@ -28,12 +29,7 @@ function SearchPanel({ close }: { close: () => void }) {
     <>
       <div className="flex shrink-0 items-center gap-1 p-2">
         <div role="search" className="relative min-w-0 flex-1">
-          <SearchIcon width={18} height={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" />
-          <input
-            {...search.inputProps}
-            ref={field}
-            className="h-11 w-full rounded-r2 border border-line-strong bg-sunken pr-3 pl-10 text-ink placeholder:text-ink-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link [&::-webkit-search-cancel-button]:appearance-none"
-          />
+          <SearchField search={search} field={field} />
         </div>
         <Button slot="close" aria-label={t`Close`} className={ICON_BUTTON}>
           <CloseIcon width={20} height={20} />

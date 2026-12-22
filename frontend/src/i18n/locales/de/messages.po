@@ -2648,6 +2648,7 @@ msgstr "Liste leeren"
 msgid "Clear the printer list of {0}"
 msgstr "Druckerliste von {0} leeren"
 
+#: src/features/search/SearchField.tsx
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "Clear the search"
 msgstr "Suche leeren"

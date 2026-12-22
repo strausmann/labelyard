@@ -17,6 +17,14 @@ export interface Search {
   /** Everything an option needs except `className` and its content. */
   optionProps: (index: number) => HTMLAttributes<HTMLDivElement>;
   listId: string;
+  /** The keys of the field; the clear button forwards its Escape here. */
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  /** Closes the list and keeps the text (the person left the search). */
+  dismiss: () => void;
+  /** Shows the list again (the person came back). */
+  reopen: () => void;
+  /** Empties the field and the list; a search still on its way is dropped. */
+  clear: () => void;
 }
 
 /**
@@ -25,8 +33,10 @@ export interface Search {
  *
  * An Escape that closes the list is consumed (`preventDefault` and `stopPropagation`), so a dialog around the field stays
  * open for it; an Escape with no list open is left to propagate and closes the dialog.
+ *
+ * With `escapeClears` (the inline field, which has no dialog to close) an Escape with no list open empties the field.
  */
-export function useSearch(onGo: (result: SearchResult) => void): Search {
+export function useSearch(onGo: (result: SearchResult) => void, { escapeClears = false } = {}): Search {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const id = useId();
@@ -53,20 +63,26 @@ export function useSearch(onGo: (result: SearchResult) => void): Search {
     });
   };
 
-  const go = (result: SearchResult) => {
+  const clear = () => {
     latest.current++;
     setValue("");
     setResults([]);
     setActive(0);
+    setDismissed(false);
+  };
+
+  const go = (result: SearchResult) => {
+    clear();
     onGo(result);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
-      if (open) {
+      if (open || (escapeClears && value !== "")) {
         event.preventDefault();
         event.stopPropagation();
-        setDismissed(true);
+        if (open) setDismissed(true);
+        else clear();
       }
       return;
     }
@@ -75,7 +91,10 @@ export function useSearch(onGo: (result: SearchResult) => void): Search {
       event.preventDefault();
       if (dismissed) setDismissed(false);
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((i) => (i + step + results.length) % results.length);
+      const next = (active + step + results.length) % results.length;
+      setActive(next);
+      // `aria-activedescendant` scrolls nothing by itself, and a short screen cuts the list.
+      document.getElementById(`${id}-opt-${next}`)?.scrollIntoView?.({ block: "nearest" });
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
       const chosen = results[active];
@@ -89,6 +108,10 @@ export function useSearch(onGo: (result: SearchResult) => void): Search {
     active,
     open,
     listId,
+    onKeyDown,
+    dismiss: () => setDismissed(true),
+    reopen: () => setDismissed(false),
+    clear,
     inputProps: {
       type: "search",
       role: "combobox",
@@ -116,8 +139,6 @@ export function useSearch(onGo: (result: SearchResult) => void): Search {
         // Focus stays in the field (combobox pattern); the option is only a pointer target.
         tabIndex: -1,
         onKeyDown: (event) => event.key === "Enter" && go(result),
-        // The field keeps focus: pointer-down must not blur it before the click lands.
-        onMouseDown: (event) => event.preventDefault(),
         onClick: () => go(result),
         onMouseEnter: () => setActive(index),
       };
