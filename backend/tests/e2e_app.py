@@ -43,6 +43,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -50,7 +51,7 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.requests import Request
@@ -134,12 +135,67 @@ _LOOKUP_SUFFIX = ""
 item was renamed since a line of the print inbox stored it, so a refresh finds a change to show."""
 
 
+class _Person:
+    """An invented person the fakes hold; the switch-off branches never read ``name``."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+_ALEX = "Alex Example"
+#: Who an asset is assigned to, by tag (the fake Snipe-IT; a test swaps it for a tripwire).
+_ASSIGNEES: dict[str, Any] = {"AT-0001": _Person(_ALEX), "AT-0002": _Person(_ALEX)}
+#: The user the fake Grocy assigns every chore to.
+_CHORE_ASSIGNEE: Any = _Person(_ALEX)
+
+#: Where the fake pictures live (``start_fake_image_server``); set by ``register_e2e_integrations``.
+_IMAGE_BASE: str | None = None
+
+#: What ``POST /__e2e/location-state`` set: the answer of the fake Snipe-IT location route.
+_LOCATION_STATES = ("ok", "several", "notfound", "down", "too-broad")
+_LOCATION_STATE = "ok"
+_LOCATION_TRUNCATED = False
+_LOCATION_CODE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_SNIPE_TAG = re.compile(r"AT-[0-9]{4}")
+_DIGITS = re.compile(r"[0-9]{1,7}")
+
+
+def _invented_png(color: str) -> bytes:
+    """A plain swatch in ``color`` (RRGGBB): what the fake Spoolman draws for a spool."""
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (96, 72), f"#{color}").save(out, "PNG")
+    return out.getvalue()
+
+
+class _ImageTargetMixin:
+    """The fake image server as the place pictures are fetched from (Snipe-IT and Grocy)."""
+
+    name: str
+
+    def image_target(self) -> Any:
+        """The fake image server, no credential."""
+        from app.images.source import ImageTarget, make_base_key
+
+        if _IMAGE_BASE is None:
+            return None
+        return ImageTarget(
+            base_url=_IMAGE_BASE,
+            base_key=make_base_key(_IMAGE_BASE, f"e2e-fake-{self.name}"),
+            auth_headers=dict,
+        )
+
+
 class _FakeIntegration:
     """In-memory stand-in for an integration plugin (satisfies ``IntegrationPlugin``)."""
+
+    person_fact_keys: frozenset[str] = frozenset()
 
     def __init__(self, name: str, display_name: str) -> None:
         self.name = name
         self.display_name = display_name
+        self._store: Any = None
 
     async def lookup(self, identifier: str) -> Any:
         from app.schemas.label_data import LabelData
@@ -152,7 +208,7 @@ class _FakeIntegration:
         )
 
     def bind(self, store: Any) -> None:
-        return None
+        self._store = store
 
     async def reconfigure(self) -> None:
         return None
@@ -160,9 +216,266 @@ class _FakeIntegration:
     def is_configured(self) -> bool:
         return True
 
+    def _show_person(self) -> bool:
+        """Like the real plugins: only an explicit ``True`` of the switch shows a person."""
+        from app.settings_store.registry import person_switch_key_of
 
-class _FakeGrocy(_FakeIntegration):
-    """The Grocy fake, which also reads batteries and chores (the scan page's Grocycode view)."""
+        store = self._store
+        return store is not None and store.get(person_switch_key_of(self.name)) is True
+
+    @staticmethod
+    def _slice(hits: list[Any], offset: int, limit: int) -> Any:
+        from app.integrations.base import SearchHits
+
+        return SearchHits(hits=tuple(hits[offset : offset + limit]), total=len(hits))
+
+    @staticmethod
+    def _matches(words: list[str], text: str) -> bool:
+        return all(w in text.casefold() for w in words)
+
+
+#: The invented Dell assets: tag, name, model, status, picture type (``None``: no picture), place.
+_ASSETS: tuple[tuple[str, str, str, str, str | None, int], ...] = (
+    ("AT-0001", "Dell Latitude 7440", "Latitude 7440", "Ready to deploy", "jpg", 1),
+    ("AT-0002", "Dell Precision 5680", "Precision 5680", "Deployed", "png", 1),
+    ("AT-0003", "Dell UltraSharp U2723QE", "UltraSharp U2723QE", "Ready to deploy", "webp", 1),
+    ("AT-0004", "Dell Dock WD22TB4", "WD22TB4", "Pending", None, 2),
+)
+#: The invented locations: id and name (``<code> <words>``; the child code is ``<code>-A``).
+_PLACES: tuple[tuple[int, str], ...] = (
+    (1, "DE-HAM-01 Server room"),
+    (2, "DE-HAM-01-A Rack A"),
+)
+
+
+def _place_code(place_id: int) -> str:
+    return dict(_PLACES)[place_id].split(" ", 1)[0]
+
+
+class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
+    """Snipe-IT: invented Dell assets and two locations; the assignee is a person (ADR 0080)."""
+
+    #: The facts that name a person: masked unless ``show_person_names`` is on.
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+    _WEB = "https://snipeit.example.invalid"
+
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip()
+        if text.startswith("loc:"):
+            return text if _DIGITS.fullmatch(text[4:]) else None
+        return text if _SNIPE_TAG.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def search(self, query: str, *, offset: int, limit: int) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        words = query.casefold().split()
+        hits = [
+            LookupHit(
+                id=f"loc:{i}",
+                name=name,
+                url=f"{self._WEB}/locations/{i}",
+                kind="location",
+                location=_place_code(i),
+            )
+            for i, name in _PLACES
+            if self._matches(words, name)
+        ]
+        hits += [self._asset_hit(a) for a in _ASSETS if self._matches(words, f"{a[0]} {a[1]}")]
+        return self._slice(hits, offset, limit)
+
+    def _asset_hit(self, asset: tuple[str, str, str, str, str | None, int]) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        tag, name, model, _status, picture, place = asset
+        return LookupHit(
+            id=tag,
+            name=name,
+            url=f"{self._WEB}/hardware/{int(tag[3:])}",
+            detail=model,
+            location=_place_code(place),
+            kind="asset",
+            image=picture is not None,
+        )
+
+    async def details(self, identifier: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.integrations.snipeit.plugin import SnipeITNotFoundError
+        from app.schemas.lookup import ItemDetails
+
+        show_person = self._show_person()
+        if identifier.startswith("loc:"):
+            place_id = int(identifier[4:]) if _DIGITS.fullmatch(identifier[4:]) else 0
+            place = dict(_PLACES).get(place_id)
+            if place is None:
+                raise SnipeITNotFoundError(f"Location {identifier!r} not found")
+            code = place.split(" ", 1)[0]
+            rows = [
+                RawField("name", "Name", place, "text"),
+                RawField("code", "Code", code, "text"),
+                RawField("asset_count", "Assets", str(len(_ASSETS)), "quantity"),
+            ]
+            facts, restricted = build_fields(rows, show_person=show_person)
+            return ItemDetails(
+                title=place, kind="location", fields=facts, image=False, restricted=restricted
+            )
+        found = {a[0]: a for a in _ASSETS}.get(identifier)
+        if identifier == "404":
+            raise SnipeITNotFoundError(f"Asset {identifier!r} not found")
+        tag, name, model, status, picture, place_id = found or (
+            identifier,
+            f"{self.display_name} item",
+            "",
+            "",
+            None,
+            1,
+        )
+        # The name is read only inside the branch where the switch is on; with it off only the
+        # existence of an assignee is known, so the masked row can say that there is one.
+        assignee = _ASSIGNEES.get(tag)
+        person = assignee.name if show_person and assignee else ("hidden" if assignee else None)
+        rows = [
+            RawField("tag", "Asset tag", tag, "text"),
+            RawField("name", "Name", name, "text"),
+            RawField("model", "Model", model or None, "text"),
+            RawField("manufacturer", "Manufacturer", "Dell" if found else None, "text"),
+            RawField("status", "Status", status or None, "badge"),
+            RawField("assigned_to", "Assigned to", person, "text", person=True),
+            RawField("location", "Location", _place_code(place_id), "text"),
+        ]
+        facts, restricted = build_fields(rows, show_person=show_person)
+        return ItemDetails(
+            title=name,
+            kind="asset",
+            fields=facts,
+            image=picture is not None,
+            restricted=restricted,
+        )
+
+    async def image(self, identifier: str) -> Any:
+        from app.images.source import UpstreamImage
+
+        picture = {a[0]: a[4] for a in _ASSETS}.get(identifier)
+        return UpstreamImage(f"/img/{identifier}.{picture}") if picture else None
+
+    async def location_assets(
+        self, code_or_id: str, *, offset: int, limit: int, include_sublocations: bool
+    ) -> Any:
+        """The answer ``POST /__e2e/location-state`` chose, shaped like the real plugin's."""
+        from app.integrations.base import LocationAssets
+        from app.integrations.snipeit.plugin import (
+            SnipeITAmbiguousLocationError,
+            SnipeITInvalidLocationCodeError,
+            SnipeITLocationSearchTruncatedError,
+            SnipeITNotFoundError,
+        )
+        from app.services.errors import LookupCandidate, LookupFailedError
+
+        if not _LOCATION_CODE.fullmatch(code_or_id):  # the real plugin asks Snipe-IT nothing
+            raise SnipeITInvalidLocationCodeError("not a location code")
+        if _LOCATION_STATE == "notfound":
+            raise SnipeITNotFoundError("Location not found")
+        if _LOCATION_STATE == "down":
+            raise LookupFailedError("Snipe-IT did not answer")
+        if _LOCATION_STATE == "too-broad":
+            raise SnipeITLocationSearchTruncatedError("too many locations match")
+        if _LOCATION_STATE == "several":
+            candidates: list[LookupCandidate] = [
+                {"id": i, "name": name} for i, name in ((1, _PLACES[0][1]), (3, "DE-HAM-01 Annex"))
+            ]
+            raise SnipeITAmbiguousLocationError("Several locations", candidates, total=2)
+        wanted = {1, 2} if include_sublocations else {1}
+        assets = [self._asset_hit(a) for a in _ASSETS if a[5] in wanted]
+        assets = [
+            h.model_copy(update={"location": _place_code(2)}) if h.id == "AT-0004" else h
+            for h in assets
+        ]
+        places = {i: self._place_hit(i, n) for i, n in _PLACES}
+        return LocationAssets(
+            location=places[1],
+            sublocations=[places[2]],
+            hits=assets[offset : offset + limit],
+            total=len(assets),
+            truncated=_LOCATION_TRUNCATED,
+        )
+
+    def _place_hit(self, place_id: int, name: str) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        return LookupHit(
+            id=f"loc:{place_id}",
+            name=name,
+            url=f"{self._WEB}/locations/{place_id}",
+            kind="location",
+        )
+
+
+#: The invented products of the fake Grocy: id, name, product group, picture type.
+_PRODUCTS: tuple[tuple[int, str, str, str | None], ...] = (
+    (1, "Oat milk", "Dairy alternatives", "png"),
+    (2, "AA batteries", "Household", None),
+    (3, "Olive oil", "Pantry", None),
+)
+
+
+class _FakeGrocy(_ImageTargetMixin, _FakeIntegration):
+    """The Grocy fake: invented products, and batteries and chores (the Grocycode view)."""
+
+    #: A chore's assigned user is a person (ADR 0080).
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip()
+        return str(int(text)) if _DIGITS.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def search(self, query: str, *, offset: int, limit: int) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        words = query.casefold().split()
+        hits = [
+            LookupHit(
+                id=str(i),
+                name=name,
+                url=f"https://grocy.example.invalid/product/{i}",
+                detail=group,
+                kind="product",
+                image=picture is not None,
+            )
+            for i, name, group, picture in _PRODUCTS
+            if self._matches(words, f"{i} {name} {group}")
+        ]
+        return self._slice(hits, offset, limit)
+
+    async def details(self, identifier: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.schemas.lookup import ItemDetails
+
+        found = {str(p[0]): p for p in _PRODUCTS}.get(identifier)
+        _id, name, group, picture = found or (0, f"{self.display_name} item", "", None)
+        rows = [
+            RawField("name", "Name", name, "text"),
+            RawField("group", "Product group", group or None, "text"),
+            RawField("stock", "In stock", "4" if found else None, "quantity"),
+        ]
+        facts, restricted = build_fields(rows, show_person=self._show_person())
+        return ItemDetails(
+            title=name,
+            kind="product",
+            fields=facts,
+            image=picture is not None,
+            restricted=restricted,
+        )
+
+    async def image(self, identifier: str) -> Any:
+        from app.images.source import UpstreamImage
+
+        picture = {str(p[0]): p[3] for p in _PRODUCTS}.get(identifier)
+        return UpstreamImage(f"/img/product-{identifier}.{picture}") if picture else None
 
     async def battery(self, battery_id: str) -> Any:
         from app.schemas.grocy_object import GrocyBatteryResult
@@ -182,11 +495,15 @@ class _FakeGrocy(_FakeIntegration):
     async def chore(self, chore_id: str) -> Any:
         from app.schemas.grocy_object import GrocyChoreResult
 
+        show_person = self._show_person()
+        assigned = _CHORE_ASSIGNEE
+        # Like the real plugin: the name is read only while the switch is on.
         return GrocyChoreResult(
             id=chore_id,
             name="Water the plants",
             url=f"https://grocy.example.invalid/chore/{chore_id}",
-            assigned_to="Anna B.",
+            assigned_to=assigned.name if show_person and assigned else None,
+            restricted=["assigned_to"] if not show_person and assigned else [],
         )
 
 
@@ -222,6 +539,44 @@ class _FakeSpoolman(_FakeIntegration):
             if all(w == i or w in f"{n} {m} {loc or ''}".casefold() for w in words)
         )
         return SearchHits(hits=hits[offset : offset + limit], total=len(hits))
+
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip().removeprefix("#")
+        return str(int(text)) if _DIGITS.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def details(self, identifier: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.schemas.lookup import ItemDetails
+
+        found = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        _id, name, material, grams, _colors, place = found or (
+            identifier,
+            f"{self.display_name} item",
+            "",
+            0,
+            (),
+            None,
+        )
+        rows = [
+            RawField("name", "Name", name, "text"),
+            RawField("material", "Material", material or None, "text"),
+            RawField("remaining", "Remaining (g)", str(grams) if found else None, "quantity"),
+            RawField("location", "Location", place, "text"),
+        ]
+        facts, restricted = build_fields(rows, show_person=False)
+        return ItemDetails(
+            title=name, kind="spool", fields=facts, image=True, restricted=restricted
+        )
+
+    async def image(self, identifier: str) -> Any:
+        """A swatch the hub gets drawn, nothing to fetch (so no ``image_target``)."""
+        from app.images.source import Generated
+
+        found = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        return Generated(_invented_png(found[4][0] if found and found[4] else "9E9E9E"))
 
     async def lookup(self, identifier: str) -> Any:
         from app.schemas.label_data import LabelData
@@ -543,6 +898,30 @@ def _reset_fake(fake: Any) -> None:
     fake.received.clear()
 
 
+class _PersonNames(BaseModel):
+    """Body of ``POST /__e2e/person-names``: which app's person switch, and its new value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    app: Literal["snipeit", "grocy"]
+    show: bool
+
+
+class _LocationState(BaseModel):
+    """Body of ``POST /__e2e/location-state``: what the fake Snipe-IT location route answers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["ok", "several", "notfound", "down", "too-broad"]
+    truncated: bool = False
+
+
+def _set_location_state(body: _LocationState) -> dict[str, Any]:
+    global _LOCATION_STATE, _LOCATION_TRUNCATED
+    _LOCATION_STATE, _LOCATION_TRUNCATED = body.state, body.truncated
+    return {"state": _LOCATION_STATE, "truncated": _LOCATION_TRUNCATED}
+
+
 class _KeptDelivery(BaseModel):
     """Body of ``POST /__e2e/kept-delivery``: one signed Kept label, every field optional."""
 
@@ -683,6 +1062,20 @@ class E2EApp:
         outcome = answer.json().get("outcome") if is_json else None
         return JSONResponse({"status": answer.status_code, "outcome": outcome})
 
+    async def _person_names(self, request: Request) -> Response:
+        """Switch ``integrations.<app>.show_person_names`` (Snipe-IT and Grocy have one)."""
+        from app.db.engine import async_session
+        from app.settings_store.registry import person_switch_key_of
+
+        try:
+            body = _PersonNames.model_validate(await request.json())
+        except (ValueError, ValidationError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=422)
+        store = getattr(self.inner, "_app", self.inner).state.settings_store
+        async with async_session() as session:
+            await store.set_many(session, {person_switch_key_of(body.app): body.show})
+        return JSONResponse({"app": body.app, "show": body.show})
+
     async def _control(self, scope: Any, receive: Any, send: Any) -> None:
         request = Request(scope, receive)
         path = request.url.path.rstrip("/")
@@ -724,6 +1117,7 @@ class E2EApp:
                 response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/lookup/reset" and method == "POST":
             _LOOKUP_SUFFIX = ""
+            _set_location_state(_LocationState(state="ok"))
             response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/tape-printer/state" and method == "POST":
             try:
@@ -737,6 +1131,15 @@ class E2EApp:
             _reset_tape_state()
             await self._resume_tape_printers()
             response = JSONResponse({"backends": len(_TAPE_BACKENDS)})
+        elif path == "/__e2e/person-names" and method == "POST":
+            response = await self._person_names(request)
+        elif path == "/__e2e/location-state" and method == "POST":
+            try:
+                response = JSONResponse(
+                    _set_location_state(_LocationState.model_validate(await request.json()))
+                )
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
         elif path == "/__e2e/kept-delivery" and method == "POST":
             response = await self._kept_delivery(request)
         else:
@@ -890,6 +1293,23 @@ async def _pin_fixture_time() -> None:
         await session.commit()
 
 
+def register_e2e_integrations(image_base: str) -> None:
+    """Register the fakes (and the real Kept plugin) in the now empty integration registry.
+
+    ``image_base`` is the fake image server the fakes of Snipe-IT and Grocy fetch pictures from.
+    """
+    from app.integrations.kept.plugin import KeptPlugin
+    from app.integrations.registry import IntegrationRegistry
+
+    global _IMAGE_BASE
+    _IMAGE_BASE = image_base
+    IntegrationRegistry.register(_FakeSnipeIt("snipeit", "Snipe-IT"))
+    IntegrationRegistry.register(_FakeGrocy("grocy", "Grocy"))
+    IntegrationRegistry.register(_FakeSpoolman("spoolman", "Spoolman"))
+    # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
+    IntegrationRegistry.register(KeptPlugin())
+
+
 def build_e2e_app() -> ASGIApp:
     """Build the app against a fresh temp database; see the module docstring."""
     workdir = Path(tempfile.mkdtemp(prefix="lph-e2e-"))
@@ -932,19 +1352,10 @@ def build_e2e_app() -> ASGIApp:
     rebind(status_probe_producer, "query_preflight", _fake_preflight)
     rebind(status_probe_producer, "query_identity", _fake_identity)
     IntegrationRegistry.clear()  # importing app.main discovered the real plugins
-    for name, display in (("snipeit", "Snipe-IT"), ("grocy", "Grocy"), ("spoolman", "Spoolman")):
-        fake: Any
-        if name == "grocy":
-            fake = _FakeGrocy(name, display)
-        elif name == "spoolman":
-            fake = _FakeSpoolman(name, display)
-        else:
-            fake = _FakeIntegration(name, display)
-        IntegrationRegistry.register(fake)
-    # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
-    from app.integrations.kept.plugin import KeptPlugin
+    from tests.helpers.fake_image_server import start_fake_image_server
 
-    IntegrationRegistry.register(KeptPlugin())
+    image_base, _images = start_fake_image_server()
+    register_e2e_integrations(image_base)
 
     if key_file is not None:
         key = os.environ["LABELYARD_BOOTSTRAP_ADMIN_KEY"] if bootstrap else admin_key

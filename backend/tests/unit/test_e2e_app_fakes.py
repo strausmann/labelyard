@@ -1,0 +1,256 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The fakes of the e2e app answer like the real plugins do (1.9.0 P4 Task 11b).
+
+The e2e hub registers invented stand-ins for Snipe-IT, Grocy and Spoolman (and the real Kept
+plugin against its fake). They must offer the same optional parts as the real plugins, or the
+browser tests would drive a hub that cannot search, show details or serve pictures.
+"""
+
+from __future__ import annotations
+
+import io
+import threading
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import pytest
+from app.integrations.base import (
+    DetailsPlugin,
+    ImagePlugin,
+    LocationAssetsPlugin,
+    RecognisingPlugin,
+    SearchablePlugin,
+)
+from app.integrations.registry import IntegrationRegistry
+from app.integrations.snipeit.plugin import SnipeITNotFoundError
+from app.services.errors import (
+    AmbiguousLookupError,
+    LookupFailedError,
+    LookupRefusedError,
+    LookupTooBroadError,
+)
+from PIL import Image
+
+from tests import e2e_app
+from tests.helpers.fake_image_server import start_fake_image_server
+
+
+@pytest.fixture
+def registry() -> Iterator[None]:
+    """The e2e registry, built the way ``build_e2e_app`` builds it, and put back afterwards."""
+    saved = IntegrationRegistry.all()
+    IntegrationRegistry.clear()
+    e2e_app.register_e2e_integrations("http://127.0.0.1:9")
+    yield
+    IntegrationRegistry.clear()
+    for plugin in saved.values():
+        IntegrationRegistry.register(plugin)
+
+
+class _Store:
+    """Just enough of the settings store for a fake: a ``get``."""
+
+    def __init__(self, **values: bool) -> None:
+        self.values = {f"integrations.{k}.show_person_names": v for k, v in values.items()}
+
+    def get(self, key: str) -> Any:
+        return self.values.get(key)
+
+    def credential_id(self, key: str) -> str:
+        return "cred"
+
+
+def test_e2e_fakes_satisfy_the_plugin_protocols(registry: None) -> None:
+    plugins = IntegrationRegistry.all()
+    assert {"snipeit", "grocy", "spoolman", "kept"} <= set(plugins)  # Kept is the real plugin
+    for name, plugin in plugins.items():
+        assert isinstance(plugin, SearchablePlugin), name
+        assert isinstance(plugin, DetailsPlugin), name
+        assert isinstance(plugin, ImagePlugin), name
+        assert isinstance(plugin, RecognisingPlugin), name
+    assert isinstance(plugins["snipeit"], LocationAssetsPlugin)
+
+
+async def test_fake_search_returns_invented_hits_only(registry: None) -> None:
+    snipe = IntegrationRegistry.get("snipeit")
+    hits = (await snipe.search("", offset=0, limit=50)).hits  # type: ignore[attr-defined]
+    assert {h.kind for h in hits} == {"asset", "location"}
+    assert any("Dell" in h.name for h in hits)
+    spools = (await IntegrationRegistry.get("spoolman").search("", offset=0, limit=50)).hits  # type: ignore[attr-defined]
+    assert spools, "a spool"
+    products = (await IntegrationRegistry.get("grocy").search("", offset=0, limit=50)).hits  # type: ignore[attr-defined]
+    assert products, "a product"
+    for hit in (*hits, *spools, *products):
+        assert hit.url is None or "example.invalid" in hit.url
+    narrowed = await snipe.search("dell", offset=0, limit=50)  # type: ignore[attr-defined]
+    assert 0 < narrowed.total < len(hits)
+
+
+def test_fake_image_server_serves_a_valid_jpeg_and_a_304() -> None:
+    base, server = start_fake_image_server()
+    first = httpx.get(f"{base}/img/AT-0001.jpg")
+    assert first.status_code == 200
+    assert first.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(first.content)).format == "JPEG"
+    etag = first.headers["etag"]
+    again = httpx.get(f"{base}/img/AT-0001.jpg", headers={"If-None-Match": etag})
+    assert again.status_code == 304 and again.content == b""
+    other = httpx.get(f"{base}/img/AT-0001.jpg", headers={"If-None-Match": '"nope"'})
+    assert other.status_code == 200
+    kinds = {
+        "png": ("image/png", "PNG"),
+        "webp": ("image/webp", "WEBP"),
+    }
+    for ext, (content_type, fmt) in kinds.items():
+        got = httpx.get(f"{base}/img/x.{ext}")
+        assert got.headers["content-type"] == content_type
+        assert Image.open(io.BytesIO(got.content)).format == fmt
+    svg = httpx.get(f"{base}/img/x.svg")
+    assert svg.headers["content-type"] == "image/svg+xml" and b"<svg" in svg.content
+    assert httpx.get(f"{base}/img/missing.gif").status_code == 404
+    assert server is not None
+
+
+@pytest.fixture
+def control(monkeypatch: pytest.MonkeyPatch, registry: None, async_session_factory: Any) -> Any:
+    """The e2e wrapper over a stub hub whose settings store is a real ``SettingsStore``."""
+    import app.db.engine as engine
+    from app.settings_store import SettingsStore
+
+    store = SettingsStore()
+    monkeypatch.setattr(engine, "async_session", async_session_factory)
+    inner = SimpleNamespace(state=SimpleNamespace(settings_store=store))
+    inner._app = inner
+    app = e2e_app.E2EApp(inner)
+    for name in ("snipeit", "grocy"):
+        IntegrationRegistry.get(name).bind(store)
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://e2e")
+    return SimpleNamespace(client=client, store=store)
+
+
+async def test_person_names_control_route_switches_the_setting(control: Any) -> None:
+    store, client = control.store, control.client
+    for name in ("snipeit", "grocy"):
+        key = f"integrations.{name}.show_person_names"
+        assert store.get(key) is False
+        on = await client.post("/__e2e/person-names", json={"app": name, "show": True})
+        assert on.status_code == 200 and on.json() == {"app": name, "show": True}
+        assert store.get(key) is True
+        await client.post("/__e2e/person-names", json={"app": name, "show": False})
+        assert store.get(key) is False
+    assert store.get("integrations.snipeit.show_person_names") is False  # each app on its own
+    await client.post("/__e2e/person-names", json={"app": "grocy", "show": True})
+    assert store.get("integrations.snipeit.show_person_names") is False
+    for body in ({"app": "kept", "show": True}, {"app": "snipeit"}, {"show": True}):
+        assert (await client.post("/__e2e/person-names", json=body)).status_code == 422
+
+
+async def test_the_switch_decides_whether_the_fake_names_the_person(control: Any) -> None:
+    snipe, grocy = IntegrationRegistry.get("snipeit"), IntegrationRegistry.get("grocy")
+    off = await snipe.details("AT-0001")  # type: ignore[attr-defined]
+    (fact,) = [f for f in off.fields if f.key == "assigned_to"]
+    assert fact.person is True and fact.value is None and off.restricted == ["assigned_to"]
+    assert "Alex Example" not in off.model_dump_json()
+    chore = await grocy.chore("3")  # type: ignore[attr-defined]
+    assert chore.assigned_to is None and chore.restricted == ["assigned_to"]
+    await control.client.post("/__e2e/person-names", json={"app": "snipeit", "show": True})
+    await control.client.post("/__e2e/person-names", json={"app": "grocy", "show": True})
+    on = await snipe.details("AT-0001")  # type: ignore[attr-defined]
+    assert [f.value for f in on.fields if f.key == "assigned_to"] == ["Alex Example"]
+    assert on.restricted == []
+    assert (await grocy.chore("3")).assigned_to == "Alex Example"  # type: ignore[attr-defined]
+
+
+async def test_the_switch_off_branch_never_reads_the_person(
+    registry: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Untouchable:
+        def __bool__(self) -> bool:
+            return True
+
+        def __getattr__(self, name: str) -> Any:
+            raise AssertionError(f"the person was read ({name})")
+
+    snipe = IntegrationRegistry.get("snipeit")
+    snipe.bind(_Store(snipeit=False))  # type: ignore[arg-type]
+    monkeypatch.setattr(e2e_app, "_ASSIGNEES", {"AT-0001": Untouchable()})
+    off = await snipe.details("AT-0001")  # type: ignore[attr-defined]
+    assert off.restricted == ["assigned_to"]
+
+
+async def test_location_state_control_route_switches_the_answer(control: Any) -> None:
+    snipe, client = IntegrationRegistry.get("snipeit"), control.client
+
+    async def ask(code: str = "DE-HAM-01") -> Any:
+        return await snipe.location_assets(  # type: ignore[attr-defined]
+            code, offset=0, limit=50, include_sublocations=True
+        )
+
+    ok = await ask()
+    assert ok.location.id == "loc:1" and ok.hits and ok.sublocations and ok.truncated is False
+    assert all("example.invalid" in (h.url or "example.invalid") for h in ok.hits)
+    expected: dict[str, type[Exception]] = {
+        "several": AmbiguousLookupError,
+        "notfound": SnipeITNotFoundError,
+        "down": LookupFailedError,
+        "too-broad": LookupTooBroadError,
+    }
+    for state, error in expected.items():
+        answer = await client.post("/__e2e/location-state", json={"state": state})
+        assert answer.json() == {"state": state, "truncated": False}
+        with pytest.raises(error) as raised:
+            await ask()
+        if state == "down":
+            assert not isinstance(raised.value, LookupRefusedError)  # an outage, not a refusal
+        if state == "several":
+            assert raised.value.total == 2 and len(raised.value.candidates) == 2  # type: ignore[attr-defined]
+    await client.post("/__e2e/location-state", json={"state": "ok", "truncated": True})
+    assert (await ask()).truncated is True
+    await client.post("/__e2e/location-state", json={"state": "ok"})
+    assert (await ask()).truncated is False
+    with pytest.raises(LookupRefusedError) as invalid:  # not a code: nothing was asked
+        await ask("a b/../c")
+    assert invalid.value.code == "location_code_invalid"
+    assert (await client.post("/__e2e/location-state", json={"state": "x"})).status_code == 422
+
+
+def test_fakes_declare_person_fact_keys_and_image_targets(registry: None) -> None:
+    snipe, grocy, spool = (IntegrationRegistry.get(n) for n in ("snipeit", "grocy", "spoolman"))
+    assert snipe.person_fact_keys == {"assigned_to"}  # type: ignore[attr-defined]
+    assert grocy.person_fact_keys == {"assigned_to"}  # type: ignore[attr-defined]
+    assert spool.person_fact_keys == frozenset()  # type: ignore[attr-defined]
+    snipe.bind(_Store())  # type: ignore[arg-type]
+    for plugin in (snipe, grocy):
+        target = plugin.image_target()  # type: ignore[attr-defined]
+        assert target is not None and target.base_url == "http://127.0.0.1:9"
+        assert dict(target.auth_headers()) == {}
+    assert not hasattr(spool, "image_target")  # a swatch is drawn, nothing is fetched
+
+
+async def test_the_pictures_come_from_the_image_server_or_are_drawn(registry: None) -> None:
+    from app.images.source import Generated, UpstreamImage
+
+    snipe, spool = IntegrationRegistry.get("snipeit"), IntegrationRegistry.get("spoolman")
+    first = await snipe.image("AT-0001")  # type: ignore[attr-defined]
+    assert isinstance(first, UpstreamImage) and first.path.startswith("/img/")
+    assert await snipe.image("AT-0004") is None  # an asset without a picture  # type: ignore[attr-defined]
+    drawn = await spool.image("37")  # type: ignore[attr-defined]
+    assert isinstance(drawn, Generated) and Image.open(io.BytesIO(drawn.png)).format == "PNG"
+
+
+def test_the_fakes_recognise_their_own_identifiers(registry: None) -> None:
+    snipe = IntegrationRegistry.get("snipeit")
+    assert snipe.canonical_id("AT-0001") == "AT-0001"  # type: ignore[attr-defined]
+    assert snipe.canonical_id("loc:1") == "loc:1"  # type: ignore[attr-defined]
+    assert snipe.canonical_id("two words") is None  # type: ignore[attr-defined]
+    assert IntegrationRegistry.get("spoolman").canonical_id("#37") == "37"  # type: ignore[attr-defined]
+    assert IntegrationRegistry.get("grocy").recognises("12")  # type: ignore[attr-defined]
+
+
+def test_the_image_server_runs_in_its_own_thread() -> None:
+    _, _ = start_fake_image_server()
+    assert any(t.name == "e2e-fake-images" for t in threading.enumerate())
