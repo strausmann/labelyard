@@ -676,7 +676,7 @@ Task numbers stay as written below; only the order changes. After Tasks 1-3 (don
 
 ### Task 30: ASN frontend: job, numbers, label (P4-7a/b/c)
 
-> **Waits for the maintainer's approval of mockup p4-07d (requested 2026-12-22).** Not recorded yet; do not start this task before it is.
+> **Mockup p4-07d approved by the maintainer on 2026-12-22 ("as drawn").**
 
 **Existing, replace instead of adding (pre-flight scan):** `router.tsx` has `page("/asn", AsnPage)` and `pages/placeholders.tsx` holds the `AsnPage` placeholder; `shell/labels.ts` has "Paperless ASN"; `shell.spec.ts` (around line 35) asserts the sidebar has **no** ASN link; `test-utils.tsx` has `features.asn` false. This task replaces the `AsnPage` placeholder, shows the sidebar entry only when `features.asn` is true, and keeps the `shell.spec.ts` assertion data-driven (it reads `/api/v1/info`), not hard-coded either way.
 
@@ -696,7 +696,7 @@ Task numbers stay as written below; only the order changes. After Tasks 1-3 (don
 
 ### Task 31: Connections and series settings UI (P4-7d)
 
-> **Waits for the maintainer's approval of mockup p4-07d (requested 2026-12-22).** Not recorded yet; do not start this task before it is. Today the Paperless tabs are `[CONNECTION]` only (`tabs.ts`) and `TabId` is `connection | labels | webhook`: extend `TabId` only if a new tab is added; otherwise render the connection and series list inside `ConnectionTab`.
+> **Mockup p4-07d approved by the maintainer on 2026-12-22 ("as drawn").** Today the Paperless tabs are `[CONNECTION]` only (`tabs.ts`) and `TabId` is `connection | labels | webhook`: extend `TabId` only if a new tab is added; otherwise render the connection and series list inside `ConnectionTab`.
 
 **Files:**
 - Modify (docs): `website/src/content/docs/integrations/paperless.md` and `de/…`
