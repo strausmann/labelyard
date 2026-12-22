@@ -268,7 +268,7 @@ async def test_slow_integration_is_timeout_group_others_still_answer() -> None:
 
 async def test_failing_integration_is_group_with_fixed_status() -> None:
     _register(
-        _Fake("down", search_error=httpx.ConnectError("boom at http://10.0.0.5/secret-path")),
+        _Fake("down", search_error=httpx.ConnectError("boom at http://192.0.2.5/secret-path")),
         _Fake("late", search_error=httpx.ReadTimeout("slow")),
         _Fake("odd", search_error=RuntimeError("password=hunter2")),
         _Fake("refused", search_error=LookupFailedError("upstream text")),
@@ -283,7 +283,7 @@ async def test_failing_integration_is_group_with_fixed_status() -> None:
         "fine": "ok",
     }
     assert "hunter2" not in found.model_dump_json()
-    assert "10.0.0.5" not in found.model_dump_json()
+    assert "192.0.2.5" not in found.model_dump_json()
 
 
 async def test_all_failing_is_still_an_answer_with_all_groups_failed() -> None:
