@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import { queryString } from "../../api/queryString";
 import type { components } from "../../api/schema.gen";
@@ -35,7 +35,8 @@ export function useIntegrationSearch(app: LookupApp, q: string, page = 1) {
     queryKey: ["lookup-search", app, text, page] as const,
     queryFn: ({ signal }) => apiFetch<LookupPage>(`/api/v1/lookup/${app}${queryString({ q: text, page })}`, { signal }),
     enabled: text !== null && capable,
-    placeholderData: keepPreviousData, // no blank list between keystrokes
+    // No blank list between keystrokes, but only for the same app and a text that is still valid: another app's items, or the list of a cleared search, are never shown.
+    placeholderData: (previous, previousQuery) => (text !== null && previousQuery?.queryKey[1] === app ? previous : undefined),
     retry: false,
   });
 }
@@ -47,7 +48,7 @@ export function useSearchAll(q: string) {
     queryKey: ["lookup-search-all", text] as const,
     queryFn: ({ signal }) => apiFetch<AggregateSearch>(`/api/v1/lookup/search${queryString({ q: text })}`, { signal }),
     enabled: text !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous) => (text !== null ? previous : undefined),
     retry: false,
   });
 }

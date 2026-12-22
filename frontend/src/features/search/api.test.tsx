@@ -182,3 +182,47 @@ describe("round 1 (1.9.0 P4)", () => {
     expect(renders).toBe(before);
   });
 });
+
+describe("round 2: old results are kept only for the same app and a valid text (1.9.0 P4)", () => {
+  it("clearing the text or going below two characters drops the old results", async () => {
+    mockApi({ "GET /api/v1/lookup/spoolman": () => page("first") });
+    const { result, rerender } = renderHook(({ q }) => useIntegrationSearch("spoolman", q), { wrapper, initialProps: { q: "pl" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    expect(result.current.data?.items[0]?.name).toBe("first");
+    rerender({ q: "p" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data).toBeUndefined(); // one character: no list of an older text
+    rerender({ q: "pl" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    rerender({ q: "" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("switching the app never shows the previous app's items", async () => {
+    mockApi({
+      "GET /api/v1/lookup/spoolman": () => page("a spool"),
+      "GET /api/v1/lookup/grocy": () => new Promise(() => {}), // still on its way
+    });
+    const { result, rerender } = renderHook(({ app }) => useIntegrationSearch(app, "pl"), { wrapper, initialProps: { app: "spoolman" as "spoolman" | "grocy" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    expect(result.current.data?.items[0]?.name).toBe("a spool");
+    rerender({ app: "grocy" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("useSearchAll drops the old groups when the text becomes invalid", async () => {
+    mockApi({ "GET /api/v1/lookup/search": () => ({ exact: [], groups: [group("kept", "ok")], query_is_exact_id: false }) });
+    const { result, rerender } = renderHook(({ q }) => useSearchAll(q), { wrapper, initialProps: { q: "pl" } });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    await answered();
+    expect(result.current.data?.groups).toHaveLength(1);
+    rerender({ q: "p" });
+    await settle(SEARCH_DEBOUNCE_MS + 10);
+    expect(result.current.data).toBeUndefined();
+  });
+});

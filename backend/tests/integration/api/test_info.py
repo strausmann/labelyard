@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
+from pathlib import Path
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -383,3 +385,24 @@ async def test_features_are_computed_per_request(api_client_with_seed) -> None:
     assert one is not two
     assert two["jobs"] is True
     assert info_module._STATIC_FEATURES["jobs"] is True
+
+
+#: The capabilities the web UI's unit tests build their ``/info`` fixture from.
+CAPABILITIES_SNAPSHOT = (
+    Path(__file__).resolve().parents[4] / "frontend" / "src" / "test-fixtures" / "info-capabilities.json"
+)
+
+
+async def test_info_capabilities_equal_the_frontend_snapshot(api_client_with_seed) -> None:
+    """Drift in either direction goes red: a changed capability, a new field, a new integration.
+
+    ``configured`` depends on the installation, so it is the one field left out of the comparison.
+    """
+    resp = await api_client_with_seed.get("/api/v1/info")
+    live = [
+        {key: value for key, value in entry.items() if key != "configured"}
+        for entry in resp.json()["integrations"]
+    ]
+    assert live == json.loads(CAPABILITIES_SNAPSHOT.read_text(encoding="utf-8")), (
+        "the /info capabilities changed: update frontend/src/test-fixtures/info-capabilities.json"
+    )
