@@ -71,6 +71,17 @@ class SnipeITLocationSearchTruncatedError(LookupTooBroadError):
     """The location search matched too many rows to read them all, so no answer is certain."""
 
 
+class SnipeITInvalidLocationCodeError(LookupRefusedError):
+    """The text cannot be a location code, so nothing was asked of Snipe-IT (HTTP 422).
+
+    Distinct from "not found": that answer comes only from a search that was made.
+    """
+
+    status = 422
+    code = "location_code_invalid"
+    message = "This is not a valid location code."
+
+
 #: ``loc:<id>`` addresses a location; every other value is an asset (tag or numeric id).
 LOCATION_PREFIX = "loc:"
 # Identifiers go into URL paths. quote() leaves dots alone and httpx collapses dot-segments, so
@@ -329,10 +340,16 @@ def _location_code(name: str) -> str | None:
 
 
 #: Most child locations and most assets one location listing reads (Task 10); beyond them the
-#: answer is ``truncated``. Assets are read 200 rows at a time (five reads cover the bound).
+#: answer is ``truncated``. Assets are requested 200 rows at a time (five reads cover the bound).
+#: If Snipe-IT clamps a page lower (``MAX_RESULTS``), the reader advances by the rows that came
+#: back, so the bound is reached later and the answer says ``truncated``; nothing is skipped.
 _CHILD_ROWS = 200
 _ASSET_ROWS = 1000
 _ASSET_STEP = 200
+#: Asset reads of the whole request (the location and its children together). A child whose row
+#: says it holds no assets is not read; when the budget ends with readable children left, the
+#: answer is ``truncated``, never a timeout.
+_ASSET_READS = 24
 
 
 @dataclass(frozen=True)
@@ -342,6 +359,13 @@ class ResolvedLocation:
     id: int
     row: Mapping[str, Any]
     base: str
+
+
+class _ReadBudget:
+    """Reads left for one request; shared by every :meth:`SnipeITPlugin._read_bounded` of it."""
+
+    def __init__(self, left: int) -> None:
+        self.left = left
 
 
 class _SearchProgress:
@@ -498,7 +522,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         elif _ASSET_TAG.fullmatch(value):
             row, base = await self._find_location_by_code(code_or_id, value)
         else:
-            raise SnipeITNotFoundError("Location not found")
+            raise SnipeITInvalidLocationCodeError("Not a location code")
         loc_id = _int_id(row.get("id"))
         if loc_id is None:
             raise ValueError("Snipe-IT answered a location without a usable id")
@@ -815,7 +839,7 @@ class SnipeITPlugin(StoreBoundPlugin):
         if location is None:  # resolve_location checked the id
             raise ValueError("Snipe-IT answered a location without a usable id")
         code = _location_code(_text(resolved.row.get("name"), 200) or "")
-        children: list[tuple[LookupHit, str | None]] = []
+        children: list[tuple[LookupHit, str | None, int | None]] = []
         truncated = False
         if code is not None:
             prefix = f"{code}-".casefold()
@@ -827,15 +851,19 @@ class SnipeITPlugin(StoreBoundPlugin):
                 name = _text(_obj(row).get("name"), 200)
                 hit = self._location_hit(row, base, web)
                 if hit is not None and name and name.strip().casefold().startswith(prefix):
-                    children.append((hit, _location_code(name)))
+                    children.append((hit, _location_code(name), _asset_count(_obj(row))))
         assets: list[LookupHit] = []
         targets: list[tuple[int, str | None]] = [(resolved.id, None)]
         if include_sublocations:
-            targets += [(int(h.id.removeprefix(LOCATION_PREFIX)), c) for h, c in children]
+            # A child whose row counts no assets is listed but never read.
+            targets += [
+                (int(h.id.removeprefix(LOCATION_PREFIX)), c) for h, c, n in children if n != 0
+            ]
+        budget = _ReadBudget(_ASSET_READS)
         for loc_id, child_code in targets:
             room = _ASSET_ROWS - len(assets)
-            if room <= 0:
-                truncated = True
+            if room <= 0 or budget.left <= 0:
+                truncated = True  # a location that may hold assets is left unread
                 break
             rows, base, cut = await self._read_bounded(
                 "hardware",
@@ -843,6 +871,7 @@ class SnipeITPlugin(StoreBoundPlugin):
                 room,
                 order="&sort=updated_at&order=desc",
                 step=_ASSET_STEP,
+                budget=budget,
             )
             truncated = truncated or cut
             roots = (base, web)
@@ -856,7 +885,7 @@ class SnipeITPlugin(StoreBoundPlugin):
                     )
         return LocationAssets(
             location=location,
-            sublocations=[h for h, _ in children],
+            sublocations=[h for h, _, _ in children],
             hits=assets[offset : offset + limit],
             total=len(assets),
             truncated=truncated,
@@ -975,7 +1004,14 @@ class SnipeITPlugin(StoreBoundPlugin):
         return "\x00".join((self._base_url, self._web_base(), secret, needle))
 
     async def _read_bounded(
-        self, kind: str, find: str, bound: int, *, order: str = "", step: int = _LOCATION_PAGE_SIZE
+        self,
+        kind: str,
+        find: str,
+        bound: int,
+        *,
+        order: str = "",
+        step: int = _LOCATION_PAGE_SIZE,
+        budget: _ReadBudget | None = None,
     ) -> tuple[list[Any], str, bool]:
         """Up to ``bound`` rows of a list route, and whether Snipe-IT had more.
 
@@ -987,6 +1023,10 @@ class SnipeITPlugin(StoreBoundPlugin):
         base = ""
         total = 0
         for _ in range(_PRIVATE_READS):
+            if budget is not None:
+                if budget.left <= 0:
+                    break
+                budget.left -= 1
             page, total, base = await self._page(
                 kind, find, limit=step, offset=len(rows), order=order
             )

@@ -12895,7 +12895,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The code matches too many locations (``app-lookup-too-broad``). */
+            /** @description The text is no location code (``location_code_invalid``), or the code matches too many locations (``app-lookup-too-broad``). */
             422: {
                 headers: {
                     [name: string]: unknown;

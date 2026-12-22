@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.integrations.base import LocationAssetsPlugin
 from app.integrations.snipeit.plugin import (
     SnipeITAmbiguousLocationError,
+    SnipeITInvalidLocationCodeError,
     SnipeITLocationSearchTruncatedError,
     SnipeITNotFoundError,
     SnipeITPlugin,
@@ -180,3 +181,61 @@ async def test_truncated_search_is_too_broad() -> None:
     rows = [place(i, f"SH-{i}") for i in range(2500)]
     with pytest.raises(SnipeITLocationSearchTruncatedError):
         await run(FakeSnipeLocations(rows, []), "SH")
+
+
+# -- round 1: bounded walk, honest truncated, malformed code, clamped pages ----------------
+
+
+async def test_children_without_assets_are_listed_but_not_read() -> None:
+    children = [place(100 + i, f"SH-A01-D{i:03d}", assets_count=0) for i in range(200)]
+    fake = FakeSnipeLocations([PARENT, *children], [asset(1, PARENT)])
+    found = await run(fake, sub=True)
+    assert len(found.sublocations) == 200
+    assert [h.name for h in found.hits] == ["Laptop 1"]
+    assert len(fake.reads("hardware")) == 1  # the location itself; no child was read
+
+
+async def test_a_child_with_assets_is_still_read_next_to_empty_ones() -> None:
+    kids = [place(100, "SH-A01-D001", assets_count=0), place(101, "SH-A01-D002", assets_count=1)]
+    fake = FakeSnipeLocations([PARENT, *kids], [asset(1, PARENT), asset(2, kids[1])])
+    found = await run(fake, sub=True)
+    assert [h.name for h in found.hits] == ["Laptop 1", "Laptop 2"]
+    assert sorted(p["location_id"] for p in fake.reads("hardware")) == ["10", "101"]
+
+
+async def test_read_budget_bounds_the_walk_and_sets_truncated() -> None:
+    kids = [place(100 + i, f"SH-A01-D{i:03d}", assets_count=1) for i in range(100)]
+    assets = [asset(1000 + i, k) for i, k in enumerate(kids)]
+    fake = FakeSnipeLocations([PARENT, *kids], assets)
+    found = await run(fake, sub=True)
+    assert len(fake.reads("hardware")) == 24  # the budget of one request
+    assert found.truncated is True
+    assert found.total == 23  # the budget ended; nothing is reported as read that was not
+
+
+async def test_truncated_only_when_assets_were_left_unread() -> None:
+    full = [asset(i, PARENT) for i in range(1, 1001)]
+    empty = place(100, "SH-A01-D001", assets_count=0)
+    found = await run(FakeSnipeLocations([PARENT, empty], full), sub=True)
+    assert found.total == 1000 and found.truncated is False
+    busy = place(100, "SH-A01-D001", assets_count=1)
+    found = await run(FakeSnipeLocations([PARENT, busy], [*full, asset(2000, busy)]), sub=True)
+    assert found.total == 1000 and found.truncated is True
+
+
+@pytest.mark.parametrize("code", ["", "a b", "%", "x/y", ".."])
+async def test_a_malformed_code_is_refused_without_a_request(code: str) -> None:
+    fake = shelf()
+    with pytest.raises(SnipeITInvalidLocationCodeError):
+        await run(fake, code)
+    assert fake.calls == []
+
+
+async def test_a_clamped_page_limit_stays_honest() -> None:
+    many = FakeSnipeLocations([PARENT], [asset(i, PARENT) for i in range(1, 1501)], clamp=100)
+    found = await run(many)
+    assert found.total == 800 and found.truncated is True  # 8 reads of 100, nothing skipped
+    assert [h.name for h in found.hits[:2]] == ["Laptop 1", "Laptop 2"]
+    few = FakeSnipeLocations([PARENT], [asset(i, PARENT) for i in range(1, 301)], clamp=100)
+    found = await run(few)
+    assert found.total == 300 and found.truncated is False

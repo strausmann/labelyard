@@ -372,7 +372,10 @@ async def item_details(
         **_ERROR_RESPONSES,
         404: {"description": "No Snipe-IT location has the code (``location_not_found``)."},
         409: {"description": "Several locations have the code (``app-lookup-ambiguous``)."},
-        422: {"description": "The code matches too many locations (``app-lookup-too-broad``)."},
+        422: {
+            "description": "The text is no location code (``location_code_invalid``), or the "
+            "code matches too many locations (``app-lookup-too-broad``)."
+        },
     },
     summary="List the assets at a Snipe-IT location",
     description=(

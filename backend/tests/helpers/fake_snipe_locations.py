@@ -45,17 +45,21 @@ class FakeSnipeLocations:
         assets: list[dict[str, Any]],
         *,
         loose_search: bool = False,
+        clamp: int | None = None,
     ) -> None:
         self.locations = locations
         self.assets = assets
         #: Answer every location search with all rows (a Snipe-IT that matches more loosely).
         self.loose_search = loose_search
+        #: A Snipe-IT whose ``MAX_RESULTS`` is lower than the page asked for.
+        self.clamp = clamp
         self.calls: list[httpx.Request] = []
 
-    @staticmethod
-    def _slice(request: httpx.Request, rows: list[Any]) -> httpx.Response:
+    def _slice(self, request: httpx.Request, rows: list[Any]) -> httpx.Response:
         params = request.url.params
         limit, offset = int(params.get("limit", "50")), int(params.get("offset", "0"))
+        if self.clamp is not None:
+            limit = min(limit, self.clamp)
         return httpx.Response(200, json={"total": len(rows), "rows": rows[offset : offset + limit]})
 
     def handle(self, request: httpx.Request) -> httpx.Response:

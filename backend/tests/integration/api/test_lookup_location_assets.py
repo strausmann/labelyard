@@ -194,3 +194,16 @@ async def test_request_takes_a_gate_slot_and_one_deadline(
     assert r.status_code == 502 and r.json()["detail"] == FAILED
     assert waited == 0  # the deadline ran out while waiting for a slot
     assert ok.status_code == 200
+
+
+@pytest.mark.parametrize("code", ["%25", "a%20b", "x%3Fy"])
+async def test_a_malformed_code_is_422_without_an_upstream_request(hub: Hub, code: str) -> None:
+    async with hub.running() as (client, keys):
+        f = fake()
+        f.mount(SNIPE, hub.router)
+        r = await client.get(url(code), headers=h(keys.read))
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert detail["error_code"] == "location_code_invalid"
+    assert detail["error_code"] != "location_not_found"
+    assert f.calls == []
