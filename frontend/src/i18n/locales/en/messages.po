@@ -1993,7 +1993,12 @@ msgid "Assets"
 msgstr "Assets"
 
 #: src/features/lookup/factLabels.ts
+msgid "Assigned to"
+msgstr "Assigned to"
+
+#: src/features/lookup/factLabels.ts
 #: src/features/scan/GrocycodePage.tsx
+msgctxt "chore"
 msgid "Assigned to"
 msgstr "Assigned to"
 

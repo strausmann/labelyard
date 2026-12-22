@@ -37,6 +37,13 @@ describe("useFactLabel (1.9.0 P4)", () => {
     expect(label("some_new_key", "Their word")).toBe("Their word");
   });
 
+  it("labels assigned_to by app: an asset is checked out (German), a chore is assigned", async () => {
+    const en = await labels("en");
+    expect([en("assigned_to", "x", "snipeit"), en("assigned_to", "x", "grocy"), en("assigned_to", "x")]).toEqual(["Assigned to", "Assigned to", "Assigned to"]);
+    const de = await labels("de");
+    expect([de("assigned_to", "x", "snipeit"), de("assigned_to", "x", "grocy"), de("assigned_to", "x")]).toEqual(["Ausgegeben an", "Zugewiesen an", "Ausgegeben an"]);
+  });
+
   it("translates a few labels exactly", async () => {
     const label = await labels("de");
     expect([label("tag", "x"), label("assigned_to", "x"), label("purchase_cost", "x"), label("checked_out", "x")]).toEqual([

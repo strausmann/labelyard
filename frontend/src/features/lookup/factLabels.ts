@@ -9,7 +9,7 @@ import { useMemo } from "react";
  * English word and only the fallback for a key this build does not know. Every key the integrations send is listed in
  * `src/test-fixtures/fact-keys.json`; a backend test keeps that list complete and a frontend test keeps this map complete.
  */
-export function useFactLabel(): (key: string, fallback: string) => string {
+export function useFactLabel(): (key: string, fallback: string, app?: string) => string {
   const { t } = useLingui();
   return useMemo(() => {
     const known: Record<string, string> = {
@@ -58,6 +58,11 @@ export function useFactLabel(): (key: string, fallback: string) => string {
       tags: t`Tags`,
       lifecycle: t`State`,
     };
-    return (key, fallback) => known[key] ?? fallback;
+    // The same key can mean another thing in another app: a Snipe-IT asset is checked out to a user (German
+    // "Ausgegeben an"), a Grocy chore is assigned to one ("Zugewiesen an"). The label is chosen by (app, key).
+    const byApp: Record<string, Record<string, string>> = {
+      grocy: { assigned_to: t({ message: "Assigned to", context: "chore" }) },
+    };
+    return (key, fallback, app) => (app ? byApp[app]?.[key] : undefined) ?? known[key] ?? fallback;
   }, [t]);
 }

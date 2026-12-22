@@ -88,7 +88,7 @@ function RowValue({ row, appName, locale }: { row: DisplayRow; appName: string; 
  * controls on a phone, so it never pushes them down, and a failure here says so calmly: printing does not depend on it.
  * `heading` is the page's own heading: a name row that only repeats it is left out.
  */
-export function DetailsPanel({ appName, heading, query, className = "" }: { appName: string; heading: string; query: UseQueryResult<ItemDetails>; className?: string }) {
+export function DetailsPanel({ app, appName, heading, query, className = "" }: { app: string; appName: string; heading: string; query: UseQueryResult<ItemDetails>; className?: string }) {
   const { t, i18n } = useLingui();
   const factLabel = useFactLabel();
   const fresh = useRelativeTime(query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : "");
@@ -98,7 +98,7 @@ export function DetailsPanel({ appName, heading, query, className = "" }: { appN
   const rows = groupRows(facts);
   // An answer without a single fact has nothing to show: no panel, not a heading over an empty box.
   if (query.data && rows.length === 0) return null;
-  const labelOf = (row: DisplayRow) => (row.kind === "purchase" ? t`Purchased` : factLabel(row.main.key, row.main.label));
+  const labelOf = (row: DisplayRow) => (row.kind === "purchase" ? t`Purchased` : factLabel(row.main.key, row.main.label, app));
   return (
     <section aria-labelledby="details-h" className={`${PANEL} flex flex-col gap-2 ${className}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

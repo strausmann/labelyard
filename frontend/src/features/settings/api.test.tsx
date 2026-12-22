@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLookup } from "../lookup/api";
 import { webAddressVersion } from "../inbox/useInboxCheck";
-import { mockApi, settingsList } from "../test-api";
+import { detailsKey, useItemDetails } from "../lookup/details";
+import { mockApi, respond, settingsList } from "../test-api";
 import { useSaveSettings } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -113,6 +114,38 @@ describe("saving the person switch (ADR 0080, #244)", () => {
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     expect(cached(client, ["grocy-object", "battery", "4"])).toBeUndefined();
     expect(cached(client, ["lookup", "grocy", "42", "details"])).toBeUndefined();
+  });
+
+  it("drops the names also when the answer of the save is lost (the hub may have committed it)", async () => {
+    const { client, hook } = withNames();
+    mockApi({ "PUT /api/v1/settings": () => respond(500, { detail: "lost" }) });
+    await act(async () => hook.result.current.mutate({ "integrations.snipeit.show_person_names": false }));
+    await waitFor(() => expect(hook.result.current.isError).toBe(true));
+    expect(cached(client, ["lookup", "snipeit", "42", "details"])).toBeUndefined();
+    expect(cached(client, ["lookup-search", "snipeit", "sam", 1])).toBeUndefined();
+  });
+
+  it("an answer that arrives after the reset does not put the name back, and an open page asks again", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const named = { title: "Laptop", kind: "asset", image: false, restricted: [], fields: [{ key: "assigned_to", label: "Assigned to", kind: "text", person: true, value: "Sam Example" }] };
+    const masked = { ...named, restricted: ["assigned_to"], fields: [{ key: "assigned_to", label: "Assigned to", kind: "text", person: true, value: null }] };
+    let asked = 0;
+    let release: (body: unknown) => void = () => undefined;
+    mockApi({
+      // the first request is still open when the switch is saved; the second one is the page asking again
+      "GET /api/v1/lookup/snipeit/42/details": () => (++asked === 1 ? new Promise((resolve) => (release = resolve)) : masked),
+      "PUT /api/v1/settings": () => settingsList(),
+    });
+    const { result } = renderHook(() => ({ details: useItemDetails("snipeit", "42"), save: useSaveSettings() }), { wrapper });
+    await waitFor(() => expect(asked).toBe(1));
+    await act(async () => result.current.save.mutate({ "integrations.snipeit.show_person_names": false }));
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
+    release(named); // the answer that was asked for under the old setting, arriving late
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(result.current.details.data?.restricted).toEqual(["assigned_to"]));
+    expect(JSON.stringify(client.getQueryData(detailsKey("snipeit", "42")))).not.toContain("Sam Example");
+    expect(JSON.stringify(result.current.details.data)).not.toContain("Sam Example");
   });
 
   it("is not triggered by another setting", async () => {

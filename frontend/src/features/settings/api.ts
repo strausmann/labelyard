@@ -43,18 +43,6 @@ export function useSaveSettings() {
       // A public web address (#247) decides the "Open in" link and the code a print carries. What an open item, its
       // preview (cached for a minute) and the cart's verdicts hold was drawn under the old address, so it is asked again.
       for (const key of Object.keys(values)) {
-        // The person switch (ADR 0080): after it is turned off no name and no checkout day may come from this browser's
-        // cache, not even until a new answer arrives. The entries are dropped, not marked stale (a stale answer is still
-        // shown while it is asked again). Items and details (`["lookup", app, ...]`), the item lists, the searches of the
-        // app and the search across the apps (its groups hold this app's hits), and Grocy's own object pages hold names.
-        // The inbox and the previews never do: the person-names guard sweeps them (`test_person_names_guard.py`).
-        const person = /^integrations\.([a-z]+)\.show_person_names$/.exec(key)?.[1];
-        if (person) {
-          for (const queryKey of [["lookup", person], ["lookup-list", person], ["lookup-search", person], ["lookup-search-all"]]) {
-            void client.resetQueries({ queryKey });
-          }
-          if (person === "grocy") void client.resetQueries({ queryKey: ["grocy-object"] });
-        }
         const app = /^integrations\.([a-z]+)\.web_url$/.exec(key)?.[1];
         if (!app) continue;
         void client.invalidateQueries({ queryKey: ["lookup", app] });
@@ -63,6 +51,24 @@ export function useSaveSettings() {
         void client.invalidateQueries({ queryKey: ["lookup-list", app] });
         bumpWebAddressVersion(client);
         if (app === "grocy") void client.invalidateQueries({ queryKey: ["grocy-object"] });
+      }
+    },
+    // The person switch (ADR 0080): after it is turned off no name and no checkout day may come from this browser's
+    // cache, not even until a new answer arrives. The entries are dropped, not marked stale (a stale answer is still
+    // shown while it is asked again), and a request still open is cancelled, so its answer cannot write the name back.
+    // Items and details (`["lookup", app, ...]`), the item lists, the searches of the app and the search across the apps
+    // (its groups hold this app's hits), and Grocy's own object pages hold names. The inbox and the previews never do:
+    // the person-names guard sweeps them (`test_person_names_guard.py`). `onSettled`, not `onSuccess`: a save the hub
+    // committed whose answer was lost leaves the same names in the cache, and a reset after a refused save is harmless.
+    // Only this tab is reached; another open page keeps what it shows until it loads again.
+    onSettled: (_fresh, _error, values) => {
+      for (const key of Object.keys(values)) {
+        const person = /^integrations\.([a-z]+)\.show_person_names$/.exec(key)?.[1];
+        if (!person) continue;
+        for (const queryKey of [["lookup", person], ["lookup-list", person], ["lookup-search", person], ["lookup-search-all"]]) {
+          void client.resetQueries({ queryKey });
+        }
+        if (person === "grocy") void client.resetQueries({ queryKey: ["grocy-object"] });
       }
     },
   });

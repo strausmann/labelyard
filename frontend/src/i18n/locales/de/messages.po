@@ -1993,9 +1993,14 @@ msgid "Assets"
 msgstr "Assets"
 
 #: src/features/lookup/factLabels.ts
-#: src/features/scan/GrocycodePage.tsx
 msgid "Assigned to"
 msgstr "Ausgegeben an"
+
+#: src/features/lookup/factLabels.ts
+#: src/features/scan/GrocycodePage.tsx
+msgctxt "chore"
+msgid "Assigned to"
+msgstr "Zugewiesen an"
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "At a crossing, look where the middle of the gap (across) or the cut (down) falls on the scale, and count its distance from the printed line. Between two ticks, estimate to 0.1 mm by eye."

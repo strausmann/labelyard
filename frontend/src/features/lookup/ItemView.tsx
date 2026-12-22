@@ -517,7 +517,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
         {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
 
-        <DetailsPanel appName={appName} heading={title} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
+        <DetailsPanel app={item.app} appName={appName} heading={title} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
       </div>
     </div>
   );
