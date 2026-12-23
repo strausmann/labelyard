@@ -490,6 +490,40 @@ async def test_stop_sets_done_event_for_in_flight_jobs() -> None:
 
 
 @pytest.mark.asyncio
+async def test_stop_returns_when_a_worker_ignores_the_cancel() -> None:
+    """After the cancel, stop() waits for the workers only a short, bounded time: a task that
+    swallows the cancel (a driver that catches ``BaseException``) must not keep the hub up."""
+    printing_started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _stubborn_print(image, *, tape_mm, **kw):
+        printing_started.set()
+        while not release.is_set():
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                continue  # swallowed
+
+    fake_printer = MagicMock()
+    fake_printer.id = _PT750W_ID
+    fake_printer.print_image = AsyncMock(side_effect=_stubborn_print)
+    queue = PrintQueue([fake_printer])
+    await queue.start()
+    job_id = await queue.submit(_PT750W_ID, Image.new("1", (300, 76)), tape_mm=12)
+    await printing_started.wait()
+
+    # Not ``wait_for``/``timeout``: cancelling a stop that waits for a stubborn task waits too.
+    stopper = asyncio.create_task(queue.stop(timeout_s=0.05))
+    done, _ = await asyncio.wait({stopper}, timeout=10.0)
+    release.set()  # let the stubborn worker end, whatever happened
+    await asyncio.gather(stopper, return_exceptions=True)
+
+    assert stopper in done, "stop() was still waiting for a worker that ignores the cancel"
+    job = await asyncio.wait_for(queue.wait_for_job(job_id, timeout_s=5.0), timeout=1.0)
+    assert job.state == JobState.FAILED
+
+
+@pytest.mark.asyncio
 async def test_stop_syncs_legacy_error_msg_for_in_flight_jobs() -> None:
     """stop() must keep the legacy error_msg field in sync with error_message.
 

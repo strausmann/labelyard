@@ -40,6 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app import shutdown
 from app.config import MAX_HELD_RUNS_PER_KEY_PER_PRINTER as _MAX_HELD_RUNS_PER_KEY_PER_PRINTER
 from app.config import MAX_HELD_RUNS_PER_PRINTER as _MAX_HELD_RUNS_PER_PRINTER
 from app.integrations.links import bound_settings, rebased_job_payload
@@ -1305,7 +1306,9 @@ class PrintQueue:
         job still in PRINTING state is transitioned to FAILED with
         error_code='shutdown' and its _done_event is set. This releases any
         caller blocked in wait_for_job() so they receive a FAILED result
-        immediately instead of hanging until their own timeout fires.
+        immediately instead of hanging until their own timeout fires. The
+        stored row of such a job says ``failed_restart`` (outcome unknown): it
+        was cut off while it was being sent and may have printed.
         """
         self._stopping = True
         # Wake up any worker waiting on a paused resume event so it sees the
@@ -1324,16 +1327,24 @@ class PrintQueue:
             if page_task is not None and not page_task.done():
                 page_task.cancel()
         if self._workers:
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(*self._workers.values(), return_exceptions=True),
-                    timeout=timeout_s,
-                )
-            except TimeoutError:
-                for task in self._workers.values():
-                    if not task.done():
-                        task.cancel()
-                await asyncio.gather(*self._workers.values(), return_exceptions=True)
+            # ``asyncio.wait``, not ``wait_for(gather(...))``: on a timeout ``wait_for`` cancels
+            # the gather and then waits for it to end, which a worker that swallows the cancel (a
+            # driver that catches ``BaseException``) never does: the hub would not end at ``docker
+            # stop``. ``wait`` returns at the timeout and leaves the tasks to this method.
+            workers = set(self._workers.values())
+            _done, pending = await asyncio.wait(workers, timeout=timeout_s)
+            if pending:
+                for task in pending:
+                    task.cancel()
+                _done, stubborn = await asyncio.wait(pending, timeout=shutdown.STOP_CANCEL_GRACE_S)
+                if stubborn:
+                    logger.error(
+                        "%d print worker(s) ignored the cancel at stop() and are left behind",
+                        len(stubborn),
+                    )
+            for task in workers:  # a worker's own error is not for stop() to raise
+                if task.done() and not task.cancelled():
+                    task.exception()
         self._workers.clear()
         self._running = False
         self._stopping = False
@@ -1354,7 +1365,13 @@ class PrintQueue:
                 try:
                     JobStateMachine.transition(job, JobState.FAILED)
                     try:
-                        await self._store.mark_failed(UUID(job.id), "shutdown")
+                        # Cut off while it was being sent: the printer may have printed it. The
+                        # row says so (``failed_restart``, as the restart recovery writes it for
+                        # the same job after a crash), not "failed": nothing is claimed that is
+                        # not known, and nobody is invited to print the label a second time.
+                        await self._store.mark_failed_restart(
+                            UUID(job.id), "outcome_unknown: shutdown"
+                        )
                     except BaseException:
                         self._unpersisted.add(job.id)
                         raise
@@ -1363,7 +1380,7 @@ class PrintQueue:
                     # worker — just ensure _done_event is set.
                     job._done_event.set()
                 logger.warning(
-                    "Job %s left in PRINTING state after stop(); marked FAILED(shutdown)",
+                    "Job %s left in PRINTING state after stop(); recorded as outcome unknown",
                     job.id,
                 )
 

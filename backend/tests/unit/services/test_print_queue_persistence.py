@@ -105,13 +105,14 @@ async def test_printqueue_calls_mark_failed_on_printer_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_stop_marks_inflight_jobs_as_failed_in_db() -> None:
-    """stop() muss PRINTING-Jobs per store.mark_failed(id, 'shutdown') in DB persistieren.
+async def test_stop_records_a_cut_off_print_as_outcome_unknown_in_db() -> None:
+    """stop() persists a job that was still PRINTING as ``failed_restart``, not as ``failed``.
 
-    Spec-Errata C2: Der In-Memory-Zustand wurde bereits vor diesem Fix korrekt
-    auf FAILED gesetzt — aber der DB-Store-Aufruf fehlte (C-1 Fix).
-    Dieser Test verifiziert dass stop() await self._store.mark_failed(UUID(job.id), 'shutdown')
-    aufruft wenn ein Job beim Shutdown noch in PRINTING war.
+    The hub cut the job off while it was sent: the printer may have printed it. ``failed`` would
+    say "nothing was printed" (and a user would print it again); ``failed_restart`` is what the
+    restart recovery writes for the same job after a crash (``mark_printing_as_failed_restart``),
+    so the record does not depend on whether the hub ended cleanly or was killed. The in-memory
+    job still ends FAILED with ``error_code='shutdown'``: its waiters get an answer at once.
     """
     import asyncio
 
@@ -145,20 +146,11 @@ async def test_stop_marks_inflight_jobs_as_failed_in_db() -> None:
     else:
         pytest.fail("Job erreichte PRINTING-State nicht innerhalb der Wartezeit")
 
-    # stop() soll den Worker cancellen und dann PRINTING→FAILED + mark_failed aufrufen.
+    # stop() cancels the worker; the job that was being sent is recorded as outcome unknown.
     await queue.stop(timeout_s=0.1)
 
-    # Verifizierung: mark_failed muss mit der richtigen UUID und
-    # error='shutdown' aufgerufen worden sein.
     expected_uuid = UUID(job_id)
-    # mark_failed kann mehrfach aufgerufen werden (einmal durch Worker-CancelledError-Pfad
-    # und einmal durch stop()-Cleanup) — mindestens ein Call muss (uuid, 'shutdown') sein.
-    shutdown_calls = [
-        call
-        for call in store.mark_failed.call_args_list
-        if call.args == (expected_uuid, "shutdown")
-    ]
-    assert shutdown_calls, (
-        f"store.mark_failed(UUID(job_id), 'shutdown') wurde nicht aufgerufen. "
-        f"Tatsächliche Calls: {store.mark_failed.call_args_list}"
-    )
+    # The code the job page already words as "it may or may not have printed" (``outcome_unknown``).
+    store.mark_failed_restart.assert_awaited_once_with(expected_uuid, "outcome_unknown: shutdown")
+    failed = [c for c in store.mark_failed.call_args_list if c.args[0] == expected_uuid]
+    assert not failed, f"a cut-off print was recorded as definitely failed: {failed}"

@@ -24,6 +24,7 @@ import app.printer_models.ql  # noqa: F401 — registers the QL driver
 import httpx
 import pytest
 import pytest_asyncio
+from app import shutdown
 from app.config import get_settings
 from app.models.job import Job as DbJob
 from app.models.job import JobState as DbJobState
@@ -337,7 +338,64 @@ async def test_shutdown_wait_uses_attached_timeouts(env: Env) -> None:
 
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
-    assert calls == [90.0]
+    # The largest timeout is 90 s: far above what ``docker stop`` allows, so the cap decides.
+    assert calls == [shutdown.QUEUE_WAIT_S]
+
+
+async def test_shutdown_wait_keeps_a_timeout_below_the_cap(env: Env) -> None:
+    await _start(env)
+    await env.runtime.attach(_ipp(queue_timeout_s=1))
+    calls: list[float] = []
+    real_stop = env.queue.stop
+
+    async def _stop(timeout_s: float = 30.0) -> None:
+        calls.append(timeout_s)
+        await real_stop(timeout_s=1.0)
+
+    with patch.object(env.queue, "stop", _stop):
+        await env.runtime.stop()
+    assert calls == [1.0]
+    assert shutdown.QUEUE_WAIT_S > 1.0  # the premise: the cap is above this printer's timeout
+
+
+async def test_stop_returns_and_closes_the_clients_when_the_queue_stop_hangs(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every await of the stop is bounded: a queue that does not stop is logged and left behind,
+    the page clients are closed, and the caller gets control back."""
+    monkeypatch.setattr(shutdown, "RUNTIME_BODY_S", 0.2)
+    await _start(env)
+    await env.runtime.attach(_ipp(slug="page-a"))
+
+    async def _hang(timeout_s: float = 30.0) -> None:
+        await asyncio.Event().wait()
+
+    with patch.object(env.queue, "stop", _hang), caplog.at_level(logging.ERROR):
+        async with asyncio.timeout(TEST_TIMEOUT_S):  # a hang fails here, it does not stall the run
+            await env.runtime.stop()
+
+    assert all(t.closed for t in env.transports)
+    assert any("Printer runtime stop ran out of time" in r.getMessage() for r in caplog.records)
+
+
+async def test_stop_returns_when_closing_a_page_client_hangs(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(shutdown, "RUNTIME_CLOSE_S", 0.2)
+    await _start(env)
+    await env.runtime.attach(_ipp(slug="page-a"))
+
+    async def _hang(_wiring: object) -> None:
+        await asyncio.Event().wait()
+
+    with (
+        patch.object(env.runtime, "_close_page_client", _hang),
+        caplog.at_level(logging.ERROR),
+    ):
+        async with asyncio.timeout(TEST_TIMEOUT_S):
+            await env.runtime.stop()
+
+    assert any("closing a page client" in r.getMessage().lower() for r in caplog.records)
 
 
 # --- tape printers ------------------------------------------------------------------------
@@ -588,7 +646,7 @@ async def test_stop_stops_queue_once_and_closes_clients(env: Env) -> None:
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
         await env.runtime.stop()  # a second stop is a no-op
-    assert calls == [30.0]
+    assert calls == [shutdown.QUEUE_WAIT_S]  # the timeouts are 30 s: the cap decides
     assert len(env.transports) == 4
     assert all(t.closed for t in env.transports)
 
@@ -722,7 +780,7 @@ async def test_reconcile_tape_timeout_only_change_takes_over_the_timeout(env: En
 
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
-    assert calls == [90.0]
+    assert calls == [shutdown.QUEUE_WAIT_S]  # 90 s is above the cap; the edit is still read
 
 
 async def test_stored_layout_defaults_reach_the_service_and_follow_an_edit(env: Env) -> None:

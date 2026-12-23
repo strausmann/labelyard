@@ -213,6 +213,7 @@ from app.sheets.naming import reserve_static_segments
 from app.sheets.outcome import SheetCellsOutcome, sweep_orphan_reservations
 from app.sheets.sheet_page import render_sheet_page
 from app.sheets.sweep import SheetReservationSweep
+from app.shutdown import ShutdownSteps, ShutdownWatch
 from app.web.api_docs import mount_api_docs
 from app.web.no_store import add_no_store
 from app.web.spa import add_security_headers, mount_spa
@@ -322,6 +323,21 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
                     response["content"] = ref
 
 
+async def _close_integration_plugins() -> None:
+    """Close the shared HTTP clients held by integration plugins that support it.
+
+    Plugins that pre-date connection pooling may not have ``aclose()``; they are skipped, and one
+    plugin that fails to close does not keep the others from closing.
+    """
+    for name, plugin in list(IntegrationRegistry.all().items()):
+        aclose = getattr(plugin, "aclose", None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception:
+                _log.exception("Closing the integration plugin '%s' failed", name)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Wire all application-level singletons into app.state.
@@ -343,10 +359,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Shutdown sequence
     -----------------
     The reservation sweep stops first. ``PrinterRuntime.stop()`` stops the producers, then
-    ``queue.stop()`` once (it drains in-flight jobs up to the longest attached queue timeout,
-    then cancels the rest), then closes the page clients.
+    ``queue.stop()`` once (it lets in-flight jobs finish for ``QUEUE_WAIT_S`` at most, then cancels
+    the rest; a job cut off is recorded as outcome unknown), then closes the page clients. Every
+    step has a cap (``app.shutdown.STEP_CAPS_S``); a step that fails or runs out of time is logged
+    by name and the later ones still run.
     """
     settings = get_settings()
+    # Told to stop (SIGTERM from ``docker stop``): the open event streams end themselves, or uvicorn
+    # would wait for them (up to their idle timeout) before it reached the shutdown below.
+    shutdown_watch = ShutdownWatch()
+    app.state.shutdown_watch = shutdown_watch
+    stop_following_signals = shutdown_watch.follow_uvicorn_signals()
     warn_legacy_env(report_from_process(), _log)
     if (port_warning := listen_port_warning(os.environ)) is not None:
         _log.warning(port_warning)
@@ -541,27 +564,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await reservation_sweep.start()
         yield
     finally:
+        stop_following_signals()
+        # Every step has a cap and a name in the log; one that fails or runs out of time never
+        # keeps the later ones from running (``engine.dispose()`` always does). The caps add up
+        # to clearly less than ``docker stop``'s 10 s (``app/shutdown.py``).
+        steps = ShutdownSteps()
         # The sweep first: it asks the queue, which the runtime stops. Then the producers, the
-        # queue (once, longest attached timeout), then the page clients.
-        await reservation_sweep.stop()
+        # queue (once, at most ``QUEUE_WAIT_S``), then the page clients.
+        await steps.run("sheet reservation sweep", reservation_sweep.stop)
         # Before the runtime and the outcome handler go: a Grocy sheet label not handed off
         # yet ends ``deferred_interrupted`` and frees its cell (R-281-16).
-        await grocy_sheet_labels.cancel_pending()
-        await runtime.stop()
-        await cleanup_task.stop()
+        await steps.run("pending Grocy sheet labels", grocy_sheet_labels.cancel_pending)
+        await steps.run("printer runtime", runtime.stop)
+        await steps.run("cleanup task", cleanup_task.stop)
         # Every Paperless client of every connection; a call after this is "unavailable".
-        await paperless_connections.aclose()
+        await steps.run("Paperless connections", paperless_connections.aclose)
         unregister_outcome_handler("sheet_page", sheet_outcome)
         unregister_recovery_check("sheet_page", sheet_recovery)
         for _run_kind in RUN_PAGE_KINDS:
             unregister_media_source_listener(_run_kind, run_media_source)
-        await engine.dispose()
-        # Close shared HTTP clients held by integration plugins that support it.
-        # Plugins that pre-date connection pooling may not have aclose(); skip them.
-        for _plugin in IntegrationRegistry.all().values():
-            _aclose = getattr(_plugin, "aclose", None)
-            if callable(_aclose):
-                await _aclose()
+        await steps.run("database engine", engine.dispose)
+        await steps.run("integration plugins", _close_integration_plugins)
         # Clear the registry so that subsequent lifespan runs (e.g. during test
         # suite execution or server hot-reload) discover and instantiate fresh
         # plugin instances rather than reusing stale ones whose httpx pools have
@@ -571,6 +594,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         integration_links.bind_settings(_previous_link_settings)
         inbox_events.bind_warning_days(_previous_warning_days)
         sheet_limits.bind_caps(_previous_sheet_caps)
+        steps.finish()  # a cancel of the whole shutdown is passed on after the steps ran
 
 
 class _LifespanManager:

@@ -444,6 +444,38 @@ class FailingTransport(httpx.AsyncBaseTransport):
         await self.inner.aclose()
 
 
+class HangingTransport(httpx.AsyncBaseTransport):
+    """Wraps a transport; the named operation reaches the printer, its answer never comes.
+
+    The request (with the document) is handed to ``inner``, which records it as a real printer
+    would that has received the document and may print it; then this waits for ever: a hub that is
+    cut off now does not know the outcome. ``reached`` is set when the operation has arrived.
+    """
+
+    def __init__(self, inner: httpx.AsyncBaseTransport, hang_on: str) -> None:
+        self.inner = inner
+        self.hang_on = hang_on
+        self.reached = asyncio.Event()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = await request.aread()
+        response = await self.inner.handle_async_request(request)
+        try:
+            msg, _document = decode(body)
+        except IppDecodeError:  # pragma: no cover - the client sends well-formed requests
+            return response
+        if _OPERATION_NAMES.get(msg.code) != self.hang_on:
+            return response
+        await response.aread()
+        await response.aclose()
+        self.reached.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    async def aclose(self) -> None:
+        await self.inner.aclose()
+
+
 async def serve_on_loopback(fake: FakeIppPrinter) -> tuple[str, Callable[[], Awaitable[None]]]:
     """Serve ``fake`` with uvicorn on ``127.0.0.1:<free port>``.
 
