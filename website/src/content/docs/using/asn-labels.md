@@ -88,12 +88,12 @@ A refused action answers a fixed error with the state of the number. Repeating a
 
 An ASN label is a QR code with the same text beside it, for example `ASN-GEM-20107`, drawn on the whole label less a margin of half a millimetre. The modules of the QR code are never smaller than a quarter of a millimetre (three dots at 300 dpi, six at 600), and a text that does not fit is never cut. When it does not fit in one line the number gets a line of its own below the head (`ASN-GEM-` and `20107`); the hub cuts the text where the prefix and the marker end and the number starts, so a prefix that ends in a digit, such as `ASN2`, is never split inside.
 
-On the 25.4 x 10 mm cell of the A4 sheet with 189 labels a prefix of up to ten characters fits with any marker and padding. A longer prefix, or a text that needs a larger QR code, may not. The hub then refuses the job before it reserves anything, with one of two fixed answers, both `422`:
+On the 25.4 x 10 mm cell of the A4 sheet with 189 labels the usual texts, such as `ASN` and `ASN-GEM-`, fit at 300 and at 600 dpi. No length is guaranteed: whether a text fits depends on the width of its letters, the padding and the resolution of the printer, so a long prefix or a marker of wide letters may not fit. The hub tells you before it reserves anything and refuses the job with one of two fixed answers, both `422`:
 
 - `asn_label_qr_too_small`: the QR code for this text would have modules below the floor in this cell.
 - `asn_label_text_too_long`: the text does not fit in full next to the QR code.
 
-Shorten the prefix or the marker, or choose a sheet type with larger cells. A sheet type without QR codes and round cells are refused for ASN labels. If you set a font with `LABELYARD_PDF_FONT` whose digits have different widths, the hub checks the widest digit, so a number never fails after its cells were reserved.
+Use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. A sheet type without QR codes and round cells are refused for ASN labels. If you set a font with `LABELYARD_PDF_FONT` whose digits have different widths, the hub checks the widest digit, so a number never fails after its cells were reserved.
 
 ## Reading a large archive
 

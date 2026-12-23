@@ -51,9 +51,12 @@ carries the head (``asn.text.head``) in ``title`` and the text in ``primary_id``
   line does not fit at the floor, the number gets a line of its own below the head
   (``ASN-GEM-`` / ``20107``), and when that does not fit either the head is split after its last
   hyphen (``ASN-`` / ``ABCDEFGH-`` / ``0000020107``), the head lines in one size, the number
-  largest. When even that does not fit the label is refused: a prefix of up to ten characters
-  fits with any marker and padding at both resolutions, a longer one (the settings allow 32) may
-  not. ``asn_cell_fits`` tells the job before it reserves anything.
+  largest. When even that does not fit the label is refused. There is **no length that always
+  fits** (review 28a, I2): the answer depends on the prefix, the marker, the padding, the width of
+  the letters and the resolution (ten capital ``A`` fit at 300 dpi and not at 600; a marker of
+  eight ``W`` is refused with a short prefix). Real texts (``ASN``, ``ASN-GEM-``) fit at both. The
+  remedy is a shorter prefix or marker. ``asn_series_fits`` tells the job before it reserves
+  anything.
 """
 
 from __future__ import annotations
@@ -122,7 +125,10 @@ class AsnLabelDoesNotFitError(ContentTypeDataMismatchError):
             content_type=ASN_CONTENT_TYPE,
             missing_fields=("qr_payload",) if reason == "qr" else ("primary_id",),
         )
-        self.args = (f"the ASN label {text!r} does not fit the cell: {reason}",)
+        # The text of the label is left out of the message on purpose (review 28a, N4): a log line
+        # of the error must not print a label's text, and the caller knows it anyway.
+        del text
+        self.args = (f"the ASN label does not fit the cell: {reason}",)
 
 
 #: ``reason`` of :class:`AsnLabelDoesNotFitError` -> the registered code (``app.asn.errors``).

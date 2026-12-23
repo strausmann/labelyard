@@ -32,13 +32,13 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     "asn_label_qr_too_small": (
         422,
         "The label text is too long for a QR code that the cell can hold at a size a scanner "
-        "reads: shorten the prefix or the marker, or choose a sheet type with larger cells.",
+        "reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger "
+        "cells.",
     ),
     "asn_label_text_too_long": (
         422,
-        "The label text is too long to be set in full in the cell: shorten the prefix or the "
-        "marker (a prefix of up to ten characters fits the 25.4 x 10 mm cell), or choose a "
-        "sheet type with larger cells.",
+        "The label text is too long to be set in full in the cell: use a shorter prefix or a "
+        "shorter marker, or choose a sheet type with larger cells.",
     ),
     "asn_marker_has_digits": (
         422,

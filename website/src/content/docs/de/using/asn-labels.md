@@ -88,12 +88,12 @@ Eine abgelehnte Aktion antwortet mit einem festen Fehler und dem Zustand der Num
 
 Ein ASN-Etikett ist ein QR-Code mit demselben Text daneben, zum Beispiel `ASN-GEM-20107`, gezeichnet auf das ganze Etikett abzüglich eines halben Millimeters Rand. Die Module des QR-Codes sind nie kleiner als ein Viertelmillimeter (drei Punkte bei 300 dpi, sechs bei 600), und ein Text, der nicht passt, wird nie abgeschnitten. Passt er nicht in eine Zeile, bekommt die Nummer unter dem Kopf eine eigene Zeile (`ASN-GEM-` und `20107`); der Hub trennt den Text dort, wo Präfix und Kennung enden und die Nummer beginnt, ein Präfix, das auf eine Ziffer endet, etwa `ASN2`, wird also nie mittendrin geteilt.
 
-Auf der Zelle von 25,4 x 10 mm des A4-Bogens mit 189 Etiketten passt ein Präfix bis zu zehn Zeichen mit jeder Kennung und jeder Stellenzahl. Ein längeres Präfix oder ein Text, der einen größeren QR-Code braucht, passt womöglich nicht. Der Hub weist den Auftrag dann ab, bevor er etwas reserviert, mit einer von zwei festen Antworten, beide `422`:
+Auf der Zelle von 25,4 x 10 mm des A4-Bogens mit 189 Etiketten passen die üblichen Texte, etwa `ASN` und `ASN-GEM-`, bei 300 und bei 600 dpi. Eine Länge ist nicht garantiert: Ob ein Text passt, hängt von der Breite seiner Buchstaben, der Stellenzahl und der Auflösung des Druckers ab, ein langes Präfix oder eine Kennung aus breiten Buchstaben passt also womöglich nicht. Der Hub sagt es dir, bevor er etwas reserviert, und weist den Auftrag mit einer von zwei festen Antworten ab, beide `422`:
 
 - `asn_label_qr_too_small`: Der QR-Code für diesen Text hätte in dieser Zelle Module unter der Untergrenze.
 - `asn_label_text_too_long`: Der Text passt nicht vollständig neben den QR-Code.
 
-Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen. Ein Bogentyp ohne QR-Codes und runde Zellen werden für ASN-Etiketten abgewiesen. Setzt du mit `LABELYARD_PDF_FONT` eine Schrift, deren Ziffern verschieden breit sind, prüft der Hub die breiteste Ziffer, damit eine Nummer nie scheitert, nachdem ihre Zellen reserviert wurden.
+Nimm ein kürzeres Präfix oder eine kürzere Kennung, oder wähle einen Bogentyp mit größeren Zellen. Ein Bogentyp ohne QR-Codes und runde Zellen werden für ASN-Etiketten abgewiesen. Setzt du mit `LABELYARD_PDF_FONT` eine Schrift, deren Ziffern verschieden breit sind, prüft der Hub die breiteste Ziffer, damit eine Nummer nie scheitert, nachdem ihre Zellen reserviert wurden.
 
 ## Ein großes Archiv lesen
 

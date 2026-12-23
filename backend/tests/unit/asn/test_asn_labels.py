@@ -193,13 +193,56 @@ def test_the_measured_design_of_every_text(dpi: int, key: str) -> None:
 
 
 @pytest.mark.parametrize("dpi", DPIS)
-@pytest.mark.parametrize("tail", ["00107", "-GEM-20107", "-ABCDEFGH-0000020107"])
-def test_a_prefix_of_up_to_ten_characters_fits_every_series_shape(dpi: int, tail: str) -> None:
-    """The measured reach of the text: a prefix of ten capitals with any marker and padding is
-    drawn at both resolutions (the settings allow 32; the longer ones are refused, never cut)."""
+@pytest.mark.parametrize("padding", [3, 5, 7, 10])
+@pytest.mark.parametrize(
+    "head",
+    ["ASN", "ASN-GEM-", "ASN-BASEMENT-", "ASN-WORKSHOP-", "ASN-INVOICES-"],
+)
+def test_the_texts_a_person_really_uses_fit_at_both_resolutions(
+    dpi: int, padding: int, head: str
+) -> None:
+    """The real texts (review 28a, I2): the default prefix, the examples of the docs and markers
+    of eight letters are drawn at 300 and 600 dpi with every padding."""
     w, h = cell(dpi)
-    head, number = ("P" * 10 + tail[: tail.rfind("-") + 1], tail[tail.rfind("-") + 1 :])
-    assert asn_cell_fits(head, number, w, h, dpi)
+    assert asn_series_fits(head, padding, w, h, dpi)
+
+
+@pytest.mark.parametrize(
+    ("head", "padding", "dpi", "fits"),
+    [
+        # Ten capital A and no marker: the boundary lies between the two resolutions.
+        ("A" * 10, 5, 300, True),
+        ("A" * 10, 5, 600, False),
+        # A prefix of ten wide capitals is refused at both: no length is promised anywhere.
+        ("W" * 10, 5, 300, False),
+        ("W" * 10, 5, 600, False),
+        # A marker of eight wide letters after a short prefix is refused at both resolutions.
+        ("ASN-" + "W" * 8 + "-", 5, 300, False),
+        ("ASN-" + "W" * 8 + "-", 5, 600, False),
+        # The same marker in narrow letters fits: the width of the letters decides, not the count.
+        ("ASN-" + "I" * 8 + "-", 5, 300, True),
+        ("ASN-" + "I" * 8 + "-", 5, 600, True),
+    ],
+)
+def test_the_boundary_of_the_text_is_measured_not_promised(
+    head: str, padding: int, dpi: int, fits: bool
+) -> None:
+    """Review 28a, I2: there is no length that always fits (it depends on the letters, the
+    padding and the resolution), so the test pins the real boundary instead of a slogan. A label
+    that does not fit is refused before anything is reserved, never cut."""
+    w, h = cell(dpi)
+    assert asn_series_fits(head, padding, w, h, dpi) is fits
+
+
+def test_no_text_of_the_labels_promises_a_length_that_fits() -> None:
+    """The refusal texts name the remedy (a shorter prefix or marker) and promise no number: the
+    promise "up to ten characters fit" was false (review 28a, I2)."""
+    for code in ("asn_label_qr_too_small", "asn_label_text_too_long"):
+        text = ERRORS[code][1]
+        assert "shorter prefix" in text and "shorter marker" in text, code
+        assert not any(ch.isdigit() for ch in text), code
+    source = (Path(__file__).parents[3] / "app" / "asn" / "labels.py").read_text(encoding="utf-8")
+    assert "up to ten characters" not in source
 
 
 @pytest.mark.parametrize("dpi", DPIS)
@@ -459,6 +502,16 @@ def test_the_refusal_is_a_content_mismatch_not_a_value_error() -> None:
     with pytest.raises(AsnLabelDoesNotFitError) as small:
         plan_cell(*PARTS["longest_lower"], w, h, 300)
     assert small.value.missing_fields == ("qr_payload",)
+
+
+def test_the_message_of_the_refusal_carries_no_label_text() -> None:
+    """A log line of the error must not print the text of a label (review 28a, N4)."""
+    w, h = cell(300)
+    head, number = PARTS["longest_upper"]
+    with pytest.raises(AsnLabelDoesNotFitError) as refused:
+        plan_cell(head, number, w, h, 300)
+    assert head not in str(refused.value) and number not in str(refused.value)
+    assert "text" in str(refused.value)  # the reason is there
 
 
 @pytest.mark.parametrize(
