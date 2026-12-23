@@ -31,10 +31,10 @@ from pathlib import Path
 
 import httpx
 
+from tests.conftest import SETTINGS_ENV_PREFIXES
+
 BACKEND = Path(__file__).resolve().parents[2]
 DOCKERFILE = BACKEND / "Dockerfile"
-
-_OWN_PREFIXES = ("LABELYARD_", "PRINTER_HUB_")
 
 
 def dockerfile_command() -> str:
@@ -103,7 +103,9 @@ def running_hub(
     workdir = tmp_path / "work"
     (workdir / "data").mkdir(parents=True)
     database = workdir / "data" / "hub.db"
-    child_env = {k: v for k, v in os.environ.items() if not k.upper().startswith(_OWN_PREFIXES)}
+    child_env = {
+        k: v for k, v in os.environ.items() if not k.upper().startswith(SETTINGS_ENV_PREFIXES)
+    }
     child_env["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{child_env.get('PATH', '')}"
     child_env["PYTHONPATH"] = str(BACKEND)
     child_env.update(

@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import SETTINGS_ENV_PREFIXES
+
 BACKEND = Path(__file__).resolve().parents[2]
 
 _PROBE = """
@@ -40,7 +42,7 @@ print("INSTALLED" if event.contains(Pool, "connect", _stop_once) else "MISSING")
 
 def _interpreter(code: str, database: Path) -> str:
     """Run ``code`` in a fresh interpreter in ``backend/`` and return its last line of output."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("LABELYARD_", "PRINTER_HUB_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(SETTINGS_ENV_PREFIXES)}
     env["LABELYARD_DATABASE_URL"] = f"sqlite+aiosqlite:///{database}"
     # Obviously fake, derived at runtime from readable text (no high-entropy literal), as in the
     # conftest: the settings and the sealing migration need a key to start.
