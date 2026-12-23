@@ -18,15 +18,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from uuid import UUID
 
 import pytest
 from app.sheets import print_service
 from app.sheets.reservation import ReservedPage
+from app.sheets.sheet_page import AsnPageRef
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.integration.api.test_asn_sheets import _asn_sheet
 from tests.integration.api.test_page_job_retry import _fail_cleanly, _retry
-from tests.integration.api.test_sheet_print_api import _body, _cells, running
+from tests.integration.api.test_sheet_print_api import _body, _cells, _sheet, running
 
 pytestmark = pytest.mark.asyncio
 
@@ -94,3 +96,59 @@ async def test_retry_sheet_page_hands_on_reserved_to_the_reservation(
         assert page.sheet_code == code
         assert [a.cell for a in page.assignments] == [5, 6, 7]
         assert recorder.reserved_cells_seen == [5, 6, 7]
+
+
+# ------------------------------------------------------- the page reference (review 28a, G5)
+def _with_page_reference(monkeypatch: pytest.MonkeyPatch, ref: AsnPageRef) -> None:
+    """Run ``print_sheets`` as the ASN job runs it, naming the connection and series of the page."""
+    real = print_service.print_sheets
+
+    async def wrapped(*args: Any, **kwargs: Any) -> Any:
+        return await real(*args, allow_asn=True, asn_page=ref, **kwargs)
+
+    monkeypatch.setattr(print_service, "print_sheets", wrapped)
+
+
+REF = AsnPageRef(connection="archive", series=UUID("00000000-0000-4000-8000-000000000151"))
+STORED = {"connection": "archive", "series": "00000000-0000-4000-8000-000000000151"}
+
+
+async def test_print_sheets_stores_the_asn_page_reference_in_the_page_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reservations of a clean failure are gone and the cells carry the number in ``ref``
+    only, so the retry needs the connection and series from the payload (Task 28, R3)."""
+    _with_page_reference(monkeypatch, REF)
+    async with running() as rig:
+        code = await _asn_sheet(used=5)
+
+        resp = await rig.print(_body(code, 2))
+
+        assert resp.status_code == 202, resp.text
+        (page,) = resp.json()["pages"]
+        assert (await rig.job_payload(page["job_id"]))["detail"]["asn"] == STORED
+
+
+async def test_a_page_printed_without_the_reference_stores_none() -> None:
+    async with running() as rig:
+        code = await _sheet(used=5)
+
+        resp = await rig.print(_body(code, 2))
+
+        (page,) = resp.json()["pages"]
+        assert (await rig.job_payload(page["job_id"]))["detail"].get("asn") is None
+
+
+async def test_a_retry_keeps_the_asn_page_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``SheetPageDetail`` ignores unknown keys and ``retry_sheet_page`` rebuilds the detail:
+    only a field of the model survives the retry, so the second retry still knows its series."""
+    _with_page_reference(monkeypatch, REF)
+    async with running() as rig:
+        code = await _asn_sheet(used=4)
+        job_id, _ = await _fail_cleanly(rig, _body(code, 3))
+        _as_the_asn_job(monkeypatch, Recorder(), "retry_sheet_page")
+
+        resp = await _retry(rig, job_id)
+
+        assert resp.status_code == 201, resp.text
+        assert (await rig.job_payload(resp.json()["id"]))["detail"]["asn"] == STORED
