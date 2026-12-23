@@ -18,12 +18,19 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from app.settings_store.probes import ProbeOutcome
+from app.settings_store.registry import PAPERLESS_NAME_MAX
 
 #: Whether the token's user sees every document (spec 10.5); a warning, never a refusal.
 Visibility = Literal["ok", "hidden_documents", "unverified"]
 TokenState = Literal["ok", "not_set", "undecryptable"]
+#: What a connection list shows: a probe outcome, or ``checking`` while none is known yet (a probe
+#: runs in the background and the list never waits for it). One flat enumeration, so that the
+#: generated client has one type; a test keeps it equal to ``ProbeOutcome`` plus ``checking``.
+ConnectionState = Literal[
+    "connected", "not_configured", "access_denied", "not_reachable", "error", "checking"
+]
 
-NAME_MAX = 64
+NAME_MAX = PAPERLESS_NAME_MAX
 SLUG_MAX = 32
 URL_MAX = 2048
 TOKEN_MAX = 4096
@@ -98,7 +105,11 @@ class ConnectionView(BaseModel):
     id: str = Field(description="The identifier; `default` is the connection of the settings.")
     name: str
     prefix: str
-    state: ProbeOutcome
+    state: ConnectionState = Field(
+        description="The last known probe outcome (cached for a minute), or `checking` while "
+        "none is known: a probe runs in the background, so this answer never waits for "
+        "Paperless. Ask again until it is not `checking`."
+    )
     visibility: Visibility | None = Field(
         default=None,
         description="Set when the probe connected: whether the token's user sees every "

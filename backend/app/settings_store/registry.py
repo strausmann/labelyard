@@ -186,6 +186,9 @@ def _kept_label() -> list[SettingDef]:
 
 PAPERLESS_ASN_PREFIX_KEY = "integrations.paperless.asn_prefix"
 PAPERLESS_ASN_STALE_DAYS_KEY = "integrations.paperless.asn_stale_days"
+PAPERLESS_NAME_KEY = "integrations.paperless.name"
+PAPERLESS_NAME_MAX = 64
+"""The most characters of a connection's name: the table's ``name`` and this setting alike."""
 PAPERLESS_ASN_PREFIX_MAX = 32
 PAPERLESS_ASN_STALE_DAYS_RANGE: tuple[int, int] = (1, 3650)
 
@@ -193,10 +196,12 @@ PAPERLESS_ASN_STALE_DAYS_RANGE: tuple[int, int] = (1, 3650)
 def _paperless_asn() -> list[SettingDef]:
     """1.9.0 P4 (#151, spec 10.4 and 10.7): the ASN label settings of the connection ``default``.
 
-    Further connections carry their own ``prefix`` and ``stale_days`` in their table row. There
+    Further connections carry their own ``name``, ``prefix`` and ``stale_days`` in their table
+    row; the ``name`` of ``default`` is a setting too (its identifier stays ``default``). There
     is no padding setting: the padding belongs to a series. No environment variable locks them.
     """
     return [
+        SettingDef(PAPERLESS_NAME_KEY, "str", "Paperless", None),
         SettingDef(PAPERLESS_ASN_PREFIX_KEY, "str", "ASN", None),
         SettingDef(PAPERLESS_ASN_STALE_DAYS_KEY, "int", 30, None),
     ]

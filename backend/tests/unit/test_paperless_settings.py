@@ -42,6 +42,39 @@ def test_asn_settings_defaults(store) -> None:
     assert SETTINGS[STALE].env_field is None
 
 
+NAME = "integrations.paperless.name"
+
+
+def test_the_default_connection_has_a_display_name_setting(store) -> None:
+    """The approved mockup shows a name the person chose; the slug stays ``default``."""
+    assert (SETTINGS[NAME].kind, SETTINGS[NAME].default) == ("str", "Paperless")
+    assert SETTINGS[NAME].env_field is None  # not an environment setting: nothing locks it
+    assert store.get(NAME) == "Paperless"
+
+
+async def test_the_name_is_saved_cleaned_and_read_back(store, async_session_factory) -> None:
+    async with async_session_factory() as s:
+        await store.set_many(s, {NAME: "  Family Paperless  "})
+    assert store.get(NAME) == "Family Paperless"  # the cleaning of a connection's name
+
+
+@pytest.mark.parametrize("bad", ["", "   ", "​", "n" * 65, 5, True])
+async def test_the_name_is_a_short_text(store, async_session_factory, bad) -> None:
+    async with async_session_factory() as s:
+        with pytest.raises(InvalidSettingValueError):
+            await store.set_many(s, {NAME: bad})
+    assert store.get(NAME) == "Paperless"
+
+
+async def test_the_name_has_the_limit_of_the_table_name(store, async_session_factory) -> None:
+    from app.schemas.asn import NAME_MAX
+
+    assert NAME_MAX == 64
+    async with async_session_factory() as s:
+        await store.set_many(s, {NAME: "n" * NAME_MAX})
+    assert store.get(NAME) == "n" * NAME_MAX
+
+
 def test_no_asn_padding_setting_exists() -> None:
     assert not [key for key in SETTINGS if "padding" in key]
     assert "integrations.paperless.asn_padding" not in SETTINGS

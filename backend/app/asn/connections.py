@@ -22,6 +22,17 @@ review, finding 4):
 - :meth:`aclose` (the lifespan's shutdown) closes all of them, and a call after it is
   ``PaperlessUnavailableError``, never a bare ``RuntimeError``.
 
+**Probes (fix round 1, review finding 2).** A Paperless can hang for the whole timeout, so nothing
+waits for it while it holds a pooled database connection or a transaction (ADR 0069, rule 3):
+
+- one probe per connection runs at a time, as a task of its own; the list, the detail and an
+  explicit probe share it, and a caller that is cancelled does not stop it;
+- the list and the detail answer at once with the last known state (``checking`` while none is
+  known) and start a probe in the background when the state is out of date;
+- a save follows the pattern of ``PUT /api/v1/settings`` for the other integrations: write,
+  invalidate the cached state, answer, without asking Paperless; the next read asks. It answers
+  ``checking`` first.
+
 The tokens of the table connections are held in memory in plain text after :meth:`load`, as the
 settings store holds its secrets; no view, error, log line or representation shows one.
 """
@@ -30,14 +41,18 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import ipaddress
 import logging
 import re
+import string
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import Any, Final, cast
 from urllib.parse import urlsplit
 
+import httpx
+import idna
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,6 +67,7 @@ from app.integrations.paperless.client import (
 )
 from app.integrations.urls import base_url as normalise_base_url
 from app.models.asn import (
+    ASN_HELD_STATES,
     AsnPrefixConfirmation,
     AsnReservation,
     AsnSeries,
@@ -62,6 +78,7 @@ from app.schemas.asn import (
     ConnectionCreate,
     ConnectionDetail,
     ConnectionPatch,
+    ConnectionState,
     ConnectionView,
     ProbeAnswer,
     ProbeIn,
@@ -70,11 +87,17 @@ from app.schemas.asn import (
 )
 from app.security.secret_box import SecretBox, UndecryptableSecret
 from app.services.errors import IntegrationNotConfiguredError
-from app.settings_store import InvalidSettingValueError, SettingsStore, validate_setting_value
+from app.settings_store import (
+    InvalidSettingValueError,
+    SettingsStore,
+    strip_userinfo,
+    validate_setting_value,
+)
 from app.settings_store.probes import ProbeOutcome, probe_integration
 from app.settings_store.registry import (
     PAPERLESS_ASN_PREFIX_KEY,
     PAPERLESS_ASN_STALE_DAYS_KEY,
+    PAPERLESS_NAME_KEY,
 )
 from app.settings_store.status_cache import StatusCache
 from app.sheets.text import sanitise_text
@@ -83,7 +106,6 @@ _log = logging.getLogger(__name__)
 
 DEFAULT_ID: Final = "default"
 """The slug of the connection that the settings hold: reserved, never a row."""
-DEFAULT_NAME: Final = "Default"
 MAX_CONNECTIONS: Final = 20
 """The most connections the table holds (the connection ``default`` is not counted)."""
 SLUG_PATTERN: Final = re.compile(r"[a-z][a-z0-9-]{0,31}")
@@ -97,6 +119,9 @@ _CLIENT_KEYS: Final = frozenset({URL_KEY, TOKEN_KEY, TIMEOUT_KEY})
 _PROBE_KEYS: Final = _CLIENT_KEYS | {PAPERLESS_ASN_PREFIX_KEY}
 
 ClientFactory = Callable[[str, str, float], PaperlessClient]
+
+AddressKey = tuple[str, int | None, str]
+"""Host, port (``None`` for the default ports) and path: what :func:`address_key` returns."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,10 +140,21 @@ class _Config:
 
 @dataclass(frozen=True, slots=True)
 class _Probed:
-    outcome: ProbeOutcome
+    outcome: ConnectionState
     status: int | None
     visibility: Visibility | None
     detail: str
+
+
+_CHECKING: Final = _Probed("checking", None, None, "checking")
+
+
+@dataclass(frozen=True, slots=True)
+class _Running:
+    """The probe that runs for a connection, and the generation of its values it started with."""
+
+    generation: int
+    task: asyncio.Task[_Probed]
 
 
 def _invalid(name: str) -> AsnApiError:
@@ -155,7 +191,9 @@ def location(url: str) -> tuple[str, str, int | None, str]:
     """Where a request to ``url`` goes: scheme, host, port and path of the client's base address.
 
     Compared as such, so ``HTTPS://Host:443/`` and ``https://host`` are one place, and a changed
-    scheme, host, port or path is another: the token goes with the address only.
+    scheme, host, port or path is another: the token goes with the address only. This is the
+    strict question (where may the token be sent), not "which Paperless is that"
+    (:func:`address_key`).
     """
     parts = urlsplit(normalise_base_url(url, strip_api=True))
     scheme = parts.scheme.lower()
@@ -163,28 +201,70 @@ def location(url: str) -> tuple[str, str, int | None, str]:
     return scheme, (parts.hostname or "").lower(), port, parts.path
 
 
-def address_key(url: str) -> tuple[str, int | None, str]:
-    """The place an address names, whatever the scheme: host (lower case), effective port, path.
+_UNRESERVED: Final = frozenset(string.ascii_letters + string.digits + "-._~")
+_ESCAPE: Final = re.compile(r"%([0-9A-Fa-f]{2})")
+_DEFAULT_PORTS: Final = frozenset({80, 443})
 
-    Two connections with the same key are one Paperless (``http://h:443`` and ``https://h`` too).
-    A trailing slash, a trailing ``/api`` and the case of the host do not matter. Another DNS name
-    or an IP of the same host cannot be told apart: every connection must be a different
-    Paperless, and the documentation says so.
+
+def _unescape_unreserved(path: str) -> str:
+    """RFC 3986 6.2.2.2: decode the escapes of unreserved characters, upper-case all others.
+
+    ``%64`` is ``d``, ``%2e`` is ``.``; ``%2f`` stays an escape (a slash that is not a separator).
     """
-    _scheme, host, port, path = location(url)
-    return host, port, path
+
+    def one(match: re.Match[str]) -> str:
+        char = chr(int(match.group(1), 16))
+        return char if char in _UNRESERVED else match.group(0).upper()
+
+    return _ESCAPE.sub(one, path)
 
 
-def _without_userinfo(url: str) -> str:
+def _host_key(host: str) -> str:
+    """The host as one text: no trailing dot, an IP in its compressed form, a name in IDNA form."""
+    host = host.removesuffix(".")
     try:
-        parts = urlsplit(url)
-        if parts.username is None and parts.password is None:
-            return url
-        host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else (parts.hostname or "")
-        netloc = host if parts.port is None else f"{host}:{parts.port}"
-        return parts._replace(netloc=netloc).geturl()
+        return ipaddress.ip_address(host).compressed
     except ValueError:
-        return ""
+        pass
+    try:
+        return idna.encode(host, uts46=True).decode("ascii")
+    except idna.IDNAError:
+        return host.lower()
+
+
+def address_key(url: str) -> AddressKey | None:
+    """What an address names, whatever the scheme: host, port and path, normalised.
+
+    Two connections with the same key are one Paperless. The scheme does not count; the host is
+    lower case, without one trailing dot, an IPv6 address in its compressed text form and a name
+    in its IDNA form; an explicit default port (80 or 443) and no port are one, and the two
+    default ports are one; the path has its unreserved percent-escapes decoded and the others in
+    upper case, dot segments removed, no trailing slash and no trailing ``/api``; the query and
+    the fragment count for nothing. The parsing is the HTTP library's (``httpx``), the IDNA form
+    the ``idna`` package's, the IPv6 form ``ipaddress``'s: no parser of our own.
+
+    The address itself is stored and used as typed; only this comparison is normalised. Another
+    DNS name or an IP of the same host cannot be told apart from the text: aliases stay
+    undetectable, and the documentation says so.
+
+    Returns ``None`` for an address that cannot be read (an environment address bypasses the
+    settings check): "no address", never an exception.
+    """
+    try:
+        base = normalise_base_url(url)
+        _ = urlsplit(base).port  # a port that is not a number or out of range raises here
+        parsed = httpx.URL(base)
+        if parsed.scheme not in ("http", "https") or not parsed.host:
+            return None
+        # httpx has removed the dot segments it can see; decoding the unreserved escapes may
+        # show new ones (``%2e%2e``), so the path is put through the parser once more.
+        path = _unescape_unreserved(parsed.raw_path.decode("ascii"))
+        path = httpx.URL(f"http://x{path}").raw_path.decode("ascii")
+        path = urlsplit(normalise_base_url(f"http://x{path}", strip_api=True)).path
+        port = None if parsed.port in _DEFAULT_PORTS else parsed.port
+        return _host_key(parsed.host), port, path
+    except (ValueError, httpx.InvalidURL, UnicodeError):
+        return None
 
 
 class PaperlessConnections:
@@ -206,6 +286,9 @@ class PaperlessConnections:
         self._clients: dict[str, PaperlessClient] = {}
         self._retiring: set[asyncio.Task[None]] = set()
         self._status = StatusCache(ttl=probe_ttl, clock=clock)
+        self._known: dict[str, _Probed] = {}
+        self._probes: dict[str, _Running] = {}
+        self._probe_tasks: set[asyncio.Task[_Probed]] = set()
         self._closed = False
         store.subscribe(self._on_settings_changed)
 
@@ -273,6 +356,13 @@ class PaperlessConnections:
         self.require(connection_id)
         return self._configs[connection_id].stale_days
 
+    def _name(self, connection_id: str) -> str:
+        """The display name: ``default`` has the one of its setting, a row has its own."""
+        if connection_id == DEFAULT_ID:
+            return str(self._store.get(PAPERLESS_NAME_KEY))
+        self.require(connection_id)
+        return self._configs[connection_id].name
+
     def _ids(self) -> Sequence[str]:
         rows = sorted(self._configs.values(), key=lambda c: (c.name.casefold(), c.slug))
         return [DEFAULT_ID, *(c.slug for c in rows)]
@@ -298,26 +388,28 @@ class PaperlessConnections:
         return {slug: int(n) for slug, n in result.all()}
 
     async def list(self, session: AsyncSession) -> builtins.list[ConnectionView]:
-        """``default`` first, then the table connections; no address, no token."""
-        counts = await self._series_counts(session)
-        ids = self._ids()
-        probed = await asyncio.gather(*(self._state(slug) for slug in ids))
-        return [
-            self._view(slug, p, counts.get(slug, 0))
-            for slug, p in zip(ids, probed, strict=True)
-            if self._exists(slug)  # one removed while the probes ran is not listed
-        ]
+        """``default`` first, then the table connections; no address, no token.
 
-    async def detail(self, session: AsyncSession, connection_id: str) -> ConnectionDetail:
+        Answers at once: the state of each is the last known one, or ``checking`` while none is
+        known (a probe is started in the background when the state is out of date).
+        """
+        counts = await self._series_counts(session)
+        # Read after the await: a connection removed while the counts were read is not listed.
+        return [self._view(slug, self._answer(slug), counts.get(slug, 0)) for slug in self._ids()]
+
+    async def detail(
+        self, session: AsyncSession, connection_id: str, *, probe: bool = True
+    ) -> ConnectionDetail:
+        """One connection with its address. ``probe=False`` (a save's answer) starts no probe."""
         self.require(connection_id)
         counts = await self._series_counts(session)
-        return self._detail(connection_id, await self._state(connection_id), counts)
+        self.require(connection_id)  # removed while the counts were read: not found, not a 500
+        return self._detail(connection_id, self._answer(connection_id, start=probe), counts)
 
     def _view(self, connection_id: str, probed: _Probed, series_count: int) -> ConnectionView:
-        name = DEFAULT_NAME if connection_id == DEFAULT_ID else self._configs[connection_id].name
         return ConnectionView(
             id=connection_id,
-            name=name,
+            name=self._name(connection_id),
             prefix=self.prefix(connection_id),
             state=probed.outcome,
             visibility=probed.visibility,
@@ -327,12 +419,11 @@ class PaperlessConnections:
 
     def _shares_address(self, connection_id: str) -> bool:
         """Whether another connection points to the same address (a warning, see the schema)."""
-        mine = self._stored(connection_id)[0]
-        if not mine:
+        key = address_key(self._stored(connection_id)[0])
+        if key is None:
             return False
-        key = address_key(mine)
         others = [self._stored(other)[0] for other in self._ids() if other != connection_id]
-        return any(url and address_key(url) == key for url in others)
+        return any(address_key(url) == key for url in others)
 
     def _detail(
         self, connection_id: str, probed: _Probed, counts: dict[str, int]
@@ -341,9 +432,11 @@ class PaperlessConnections:
         url, token, timeout = self._stored(connection_id)
         if connection_id == DEFAULT_ID:
             state: TokenState = "ok" if token else "not_set"
-            if self._store.secret_state(TOKEN_KEY) == "undecryptable":
+            # A token the environment sets shadows a stored one that cannot be opened.
+            from_environment = self._store.is_locked(TOKEN_KEY)
+            if self._store.secret_state(TOKEN_KEY) == "undecryptable" and not from_environment:
                 state = "undecryptable"
-            url = _without_userinfo(url)
+            url = strip_userinfo(url)
         else:
             state = self._configs[connection_id].token_state
         return ConnectionDetail(
@@ -394,7 +487,9 @@ class PaperlessConnections:
         """Build the new client and publish it (or none, when unconfigured); return the old one.
 
         The old client is not closed here: the caller retires it after this call, which is the
-        order *build, publish, retire* (a request in flight on it finishes).
+        order *build, publish, retire* (a request in flight on it finishes). The state of the
+        connection is out of date with its values: it is dropped, so that a fixed token is not
+        shown as "access denied" for another minute.
         """
         old = self._clients.get(connection_id)
         new = None if self._closed else self._build(connection_id)
@@ -402,13 +497,18 @@ class PaperlessConnections:
             self._clients.pop(connection_id, None)
         else:
             self._clients[connection_id] = new
-        self._status.invalidate(connection_id)
+        self._invalidate(connection_id)
         return old
+
+    def _invalidate(self, connection_id: str) -> None:
+        """Drop the state of a connection: a result that is still on its way is refused later."""
+        self._status.invalidate(connection_id)
+        self._known.pop(connection_id, None)
 
     def _on_settings_changed(self, keys: set[str]) -> None:
         """The ``default`` connection follows its settings: swap its client, retire the old one."""
         if keys & _PROBE_KEYS:
-            self._status.invalidate(DEFAULT_ID)
+            self._invalidate(DEFAULT_ID)
         if not keys & _CLIENT_KEYS:
             return
         old = self._swap(DEFAULT_ID)
@@ -424,10 +524,20 @@ class PaperlessConnections:
     async def aclose(self) -> None:
         """Close every client (the lifespan's shutdown). Safe to call more than once."""
         self._closed = True
+        probes = list(self._probe_tasks)
+        for task in probes:
+            task.cancel()
         clients = list(self._clients.values())
         self._clients.clear()
         retiring = list(self._retiring)
-        await asyncio.gather(*(c.aclose() for c in clients), *retiring, return_exceptions=True)
+        await asyncio.gather(
+            *probes, *(c.aclose() for c in clients), *retiring, return_exceptions=True
+        )
+
+    async def idle(self) -> None:
+        """Wait until no probe is running (tests, and anything that must not leave one behind)."""
+        while self._probe_tasks:
+            await asyncio.gather(*list(self._probe_tasks), return_exceptions=True)
 
     # -- writes ----------------------------------------------------------------------------
 
@@ -478,7 +588,7 @@ class PaperlessConnections:
         self._configs[slug] = self._config_of(row, plain=token)
         self._swap(slug)  # nothing to retire: the connection is new
         audit("connection created", actor=actor, connection=slug)
-        return await self.detail(session, slug)
+        return await self.detail(session, slug, probe=False)
 
     async def update(
         self, session: AsyncSession, connection_id: str, data: ConnectionPatch, *, actor: str
@@ -511,12 +621,19 @@ class PaperlessConnections:
                 row = await self._row_locked(session, connection_id)
                 if url is not None and token is None and location(url) != location(row.url):
                     raise AsnApiError("paperless_token_required", field="token")
-                if (
-                    url is not None
-                    and address_key(url) != address_key(row.url)
-                    and await self._address_taken_locked(session, url, own=connection_id)
+                moved = url is not None and address_key(url) != address_key(row.url)
+                if moved and await self._address_taken_locked(
+                    session, url or "", own=connection_id
                 ):
                     raise AsnApiError("paperless_connection_address_in_use", field="url")
+                if moved:
+                    # The confirmation says "this prefix matches this Paperless": another
+                    # Paperless needs a new one (spec 10.1).
+                    await session.execute(
+                        delete(AsnPrefixConfirmation).where(
+                            col(AsnPrefixConfirmation.connection_id) == connection_id
+                        )
+                    )
                 if name is not None:
                     row.name = name
                 if url is not None:
@@ -539,11 +656,16 @@ class PaperlessConnections:
         self._configs[connection_id] = self._config_of(row, plain=token if token else kept)
         old = self._swap(connection_id)
         if old is not None:
-            await old.aclose()
+            await old.aclose()  # the transaction has ended: no database connection is held here
         audit("connection changed", actor=actor, connection=connection_id, fields=sent)
-        return await self.detail(session, connection_id)
+        return await self.detail(session, connection_id, probe=False)
 
     async def delete(self, session: AsyncSession, connection_id: str, *, actor: str) -> None:
+        """Remove a connection that has no series; ``default`` cannot be removed.
+
+        Its released numbers (free again) and its prefix confirmation go with it, in the same
+        transaction. A held number keeps it, as it keeps a series.
+        """
         if connection_id == DEFAULT_ID:
             raise AsnApiError("paperless_connection_in_use")
         self.require(connection_id)
@@ -557,15 +679,21 @@ class PaperlessConnections:
                         .where(col(AsnSeries.connection_id) == connection_id)
                     )
                 ).scalar_one()
-                reservations = (
+                held = (
                     await session.execute(
                         select(func.count())
                         .select_from(AsnReservation)
-                        .where(col(AsnReservation.connection_id) == connection_id)
+                        .where(
+                            col(AsnReservation.connection_id) == connection_id,
+                            col(AsnReservation.state).in_(ASN_HELD_STATES),
+                        )
                     )
                 ).scalar_one()
-                if series or reservations:
+                if series or held:
                     raise AsnApiError("paperless_connection_in_use")
+                await session.execute(
+                    delete(AsnReservation).where(col(AsnReservation.connection_id) == connection_id)
+                )  # what is left is released
                 await session.execute(
                     delete(AsnPrefixConfirmation).where(
                         col(AsnPrefixConfirmation.connection_id) == connection_id
@@ -579,7 +707,7 @@ class PaperlessConnections:
         self._configs.pop(connection_id, None)
         old = self._swap(connection_id)
         if old is not None:
-            await old.aclose()
+            await old.aclose()  # the transaction has ended: no database connection is held here
         audit("connection deleted", actor=actor, connection=connection_id)
 
     async def _address_taken_locked(
@@ -588,9 +716,12 @@ class PaperlessConnections:
         """Inside a write transaction: another connection (``default`` too) has this address.
 
         The rows are read from the database, so a connection added a moment ago by another
-        request is seen: two creates of one address cannot both pass.
+        request is seen: two creates of one address cannot both pass. An address that cannot be
+        read (``default`` from a bad environment variable) is no address: it takes nothing.
         """
         key = address_key(url)
+        if key is None:
+            return False
         default_url = str(self._store.get(URL_KEY) or "")
         if own != DEFAULT_ID and default_url and address_key(default_url) == key:
             return True
@@ -610,30 +741,63 @@ class PaperlessConnections:
 
     # -- the probe -------------------------------------------------------------------------
 
-    async def _state(self, connection_id: str) -> _Probed:
-        """The probe result of the saved connection, cached for a minute."""
-        cached = self._status.get(connection_id)
-        if cached is not None:
-            return cached  # type: ignore[no-any-return]
+    def _local(self, url: str, token: str) -> _Probed | None:
+        """The answer that needs no request: nothing to ask, or an address that cannot be read."""
+        if not url or not token:
+            return _Probed("not_configured", None, None, "no address or token")
+        if address_key(url) is None:
+            return _Probed("error", None, None, "the address is not usable")
+        return None
+
+    def _answer(self, connection_id: str, *, start: bool = True) -> _Probed:
+        """The state of the saved connection **at once**: it never waits for Paperless.
+
+        A fresh result is returned as it is. Otherwise the last known result is (``checking``
+        when there is none), and a probe starts in the background unless ``start`` is false or the
+        holder is shut down. Several callers share the one probe.
+        """
+        url, token, _timeout = self._stored(connection_id)
+        local = self._local(url, token)
+        if local is not None:
+            return local
+        fresh: _Probed | None = self._status.get(connection_id)
+        if fresh is not None:
+            return fresh
+        if start and not self._closed:
+            self._ensure_probe(connection_id)
+        return self._known.get(connection_id, _CHECKING)
+
+    def _ensure_probe(self, connection_id: str) -> asyncio.Task[_Probed]:
+        """The running probe of a connection, started when there is none for its current values."""
         generation = self._status.generation(connection_id)
-        try:
-            probed = await self._probe_values(
-                connection_id, *self._stored(connection_id), saved=True
-            )
-        except Exception:
-            _log.warning("a Paperless probe failed unexpectedly")
-            probed = _Probed("error", None, None, "error")
-        self._status.put(connection_id, probed, generation)
-        return probed
+        running = self._probes.get(connection_id)
+        if running is not None and running.generation == generation and not running.task.done():
+            return running.task
+        values = self._stored(connection_id)  # one snapshot: address, token and timeout together
+        task = asyncio.get_running_loop().create_task(
+            self._run(connection_id, values, generation, saved=True)
+        )
+        self._probes[connection_id] = _Running(generation, task)
+        self._probe_tasks.add(task)
+        task.add_done_callback(self._probe_done)
+        return task
+
+    def _probe_done(self, task: asyncio.Task[_Probed]) -> None:
+        self._probe_tasks.discard(task)
+        for connection_id, running in list(self._probes.items()):
+            if running.task is task:
+                del self._probes[connection_id]
 
     async def probe(self, connection_id: str, unsaved: ProbeIn | None = None) -> ProbeAnswer:
         """Test a connection, with its saved values or with unsaved ones.
 
-        The saved token goes only to the saved address: unsaved values that name another place
-        (scheme, host, port or path) need a token of their own, else nothing is sent and the
-        answer is ``paperless_token_required``. The answer carries the outcome, Paperless' HTTP
-        status and the fixed detail of the probe; the visibility warning of a connected probe
-        never changes the outcome.
+        With the saved values the probe is the one that runs for the connection (shared with the
+        list and the detail); a caller that is cancelled does not stop it. The saved token goes
+        only to the saved address: unsaved values that name another place (scheme, host, port or
+        path) need a token of their own, else nothing is sent and the answer is
+        ``paperless_token_required``. The answer carries the outcome, Paperless' HTTP status and
+        the fixed detail of the probe; the visibility warning of a connected probe never changes
+        the outcome. The result of unsaved values is never kept as the state of the connection.
         """
         self.require(connection_id)
         typed = unsaved is not None and any(
@@ -641,9 +805,10 @@ class PaperlessConnections:
         )
         if connection_id == DEFAULT_ID and typed:
             raise AsnApiError("paperless_connection_default_in_settings")
-        url, token, timeout = self._stored(connection_id)
-        saved = True
-        if unsaved is not None and typed:
+        if unsaved is None or not typed:
+            probed = await asyncio.shield(self._ensure_probe(connection_id))
+        else:
+            url, token, timeout = self._stored(connection_id)
             if unsaved.url is not None:
                 new_url = _check(URL_KEY, unsaved.url, "url")
                 if location(new_url) != location(url) and unsaved.token is None:
@@ -653,23 +818,41 @@ class PaperlessConnections:
                 token = _clean_token(unsaved.token)
             if unsaved.timeout is not None:
                 timeout = float(_check(TIMEOUT_KEY, unsaved.timeout, "timeout"))
-            saved = False
-        generation = self._status.generation(connection_id)
-        probed = await self._probe_values(connection_id, url, token, timeout, saved=saved)
-        if saved:
-            self._status.put(connection_id, probed, generation)
+            generation = self._status.generation(connection_id)
+            probed = await self._run(connection_id, (url, token, timeout), generation, saved=False)
         return ProbeAnswer(
-            outcome=probed.outcome,
+            outcome=cast(ProbeOutcome, probed.outcome),  # a finished probe is never ``checking``
             status=probed.status,
             visibility=probed.visibility,
             detail=probed.detail,
         )
 
+    async def _run(
+        self,
+        connection_id: str,
+        values: tuple[str, str, float],
+        generation: int,
+        *,
+        saved: bool,
+    ) -> _Probed:
+        """One probe. Only the result of the **saved** values is kept as the state, and only when
+        no save or settings change came in since it started (``generation``)."""
+        url, token, timeout = values
+        try:
+            probed = await self._probe_values(connection_id, url, token, timeout, saved=saved)
+        except Exception:
+            _log.warning("a Paperless probe failed unexpectedly")
+            probed = _Probed("error", None, None, "error")
+        if saved and self._status.put(connection_id, probed, generation):
+            self._known[connection_id] = probed
+        return probed
+
     async def _probe_values(
         self, connection_id: str, url: str, token: str, timeout: float, *, saved: bool
     ) -> _Probed:
-        if not url or not token:
-            return _Probed("not_configured", None, None, "no address or token")
+        local = self._local(url, token)
+        if local is not None:
+            return local
         result = await probe_integration("paperless", url=url, secret=token, timeout=timeout)
         visibility: Visibility | None = None
         if result.outcome == "connected":

@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -79,15 +79,31 @@ def validate_series(
     except ValueError:
         raise SeriesInvalidError("asn_marker_invalid", field="marker") from None
     low, high = candidate.range_from, candidate.range_to
-    if not (_is_int(low) and _is_int(high)) or not 1 <= low <= high <= MAX_NUMBER:
+    # The error names the field that is wrong: a start outside the ASN space is the start's fault;
+    # an end outside it, or below the start, is the end's.
+    if not _is_int(low) or not 1 <= low <= MAX_NUMBER:
         raise SeriesInvalidError("asn_series_range_invalid", field="range_from")
+    if not _is_int(high) or not low <= high <= MAX_NUMBER:
+        raise SeriesInvalidError("asn_series_range_invalid", field="range_to")
     if not _is_int(candidate.padding) or not MIN_PADDING <= candidate.padding <= MAX_PADDING:
         raise SeriesInvalidError("asn_series_padding_invalid", field="padding")
-    for other in existing:
+    # The lowest series the range runs into is named, so that the answer does not flicker.
+    for other in sorted(existing, key=lambda s: (s.range_from, str(s.id))):
         if other.connection_id != connection_id or other.id == editing:
             continue
         if low <= other.range_to and other.range_from <= high:  # touching ends overlap too
-            raise SeriesInvalidError("asn_series_overlap", field="range_from")
+            raise SeriesInvalidError(
+                "asn_series_overlap",
+                field="range_from",
+                extra={
+                    "overlaps": {
+                        "series_id": str(other.id),
+                        "name": other.name,
+                        "range_from": other.range_from,
+                        "range_to": other.range_to,
+                    }
+                },
+            )
 
 
 def example_text(prefix: str, series: AsnSeries) -> str:
@@ -231,17 +247,24 @@ async def delete_series(
     *,
     actor: str,
 ) -> None:
-    """Delete a series without reservations.
+    """Delete a series that holds no number.
 
-    The composite foreign key of ``asn_reservations`` refuses the delete too; the explicit check
-    comes first so that the person gets the 422 and not an ``IntegrityError``.
+    A number in a held state (``pending``, ``printed``, ``seen``, ``lost``) keeps the series. A
+    series whose reservations are all ``released`` is deleted, and those rows go with it in the
+    same transaction under the write lock: a released number is free again, so it holds nothing.
+    The composite foreign key of ``asn_reservations`` refuses a delete that leaves a row behind
+    too; the explicit check comes first so that the person gets the 422 and not an
+    ``IntegrityError``.
     """
     try:
         async with write_transaction(session):
             await connections.ensure_row_locked(session, connection_id)
             row = await _get_locked(session, connection_id, series_id)
-            if await _reservation_count(session, row.id):
+            if await _held_count(session, row.id):
                 raise AsnApiError("asn_series_in_use")
+            await session.execute(
+                delete(AsnReservation).where(col(AsnReservation.series_id) == row.id)
+            )  # what is left is released
             await session.delete(row)
             await session.flush()
             await session.commit()
@@ -250,11 +273,17 @@ async def delete_series(
     audit("series deleted", actor=actor, connection=connection_id, series=series_id)
 
 
-async def _reservation_count(session: AsyncSession, series_id: UUID) -> int:
+async def _held_count(session: AsyncSession, series_id: UUID) -> int:
+    """The numbers of the series in a held state (a ``released`` number holds nothing)."""
     result = await session.execute(
         select(func.count())
         .select_from(AsnReservation)
-        .where(col(AsnReservation.series_id) == series_id)
+        .where(
+            and_(
+                col(AsnReservation.series_id) == series_id,
+                col(AsnReservation.state).in_(ASN_HELD_STATES),
+            )
+        )
     )
     return int(result.scalar_one())
 

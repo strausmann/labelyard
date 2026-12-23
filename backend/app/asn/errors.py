@@ -5,13 +5,15 @@
 
 Every error is a code with a fixed status and a fixed text, answered in the hub's error envelope
 (``{"detail": {"error_code", "error_message", "error_detail"}}``). The texts never carry a value
-the caller sent (an address, a token, a name) and never an answer of Paperless: the one thing a
-detail may name is the field that was refused.
+the caller sent (an address, a token, a name) and never an answer of Paperless. A detail names the
+field that was refused and, for an overlap, the series the range runs into (what the hub stored:
+its id, name and range), so that the form can say which one.
 """
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 from fastapi import HTTPException
 
@@ -25,7 +27,10 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "the number.",
     ),
     "asn_marker_invalid": (422, "A marker is up to eight letters, A to Z."),
-    "asn_series_in_use": (422, "The series has reservations and cannot be deleted."),
+    "asn_series_in_use": (
+        422,
+        "The series has numbers that are not released and cannot be deleted.",
+    ),
     "asn_series_limit": (422, "The connection has the most series it can hold."),
     "asn_series_not_found": (404, "Series not found."),
     "asn_series_overlap": (422, "The range overlaps another series of the connection."),
@@ -72,18 +77,27 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
 
 
 class AsnApiError(Exception):
-    """A refusal of the connection or series API: a known ``code`` and, at most, a field name."""
+    """A refusal of the connection or series API: a known ``code``, a field name and, where the
+    form needs it to build its sentence, structured ``extra`` fields.
 
-    def __init__(self, code: str, *, field: str | None = None) -> None:
+    ``extra`` holds only what the hub itself stored (the series an overlap runs into: its id, its
+    name and its range), never a value the caller sent.
+    """
+
+    def __init__(
+        self, code: str, *, field: str | None = None, extra: Mapping[str, Any] | None = None
+    ) -> None:
         if code not in ERRORS:
             raise ValueError(f"unknown ASN error code {code!r}")
         self.code = code
         self.field = field
+        self.extra: dict[str, Any] = dict(extra or {})
         self.status, self.message = ERRORS[code]
         super().__init__(self.message)
 
     def to_http(self) -> HTTPException:
-        detail = {"field": self.field} if self.field is not None else None
+        fields: dict[str, Any] = {"field": self.field} if self.field is not None else {}
+        detail = {**fields, **self.extra} or None
         return HTTPException(
             status_code=self.status,
             detail={

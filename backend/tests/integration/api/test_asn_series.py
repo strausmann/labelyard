@@ -14,7 +14,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from app.asn.series import MAX_SERIES_PER_CONNECTION
-from app.models.asn import AsnReservation
+from app.models.asn import AsnReservation, AsnSeries
 from app.repositories.write_lock import write_transaction
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -420,3 +420,131 @@ async def test_deleting_a_series_while_a_number_of_it_is_reserved_leaves_no_orph
         assert (deleted.status_code, reserved) in {(204, "refused"), (422, "reserved")}
         series_ids = {str(r.id) for r in await series_rows()}
         assert {str(r.series_id) for r in await _reservations()} <= series_ids
+
+
+# ------------------------------------------------------------------- what an error tells the form
+async def test_an_overlap_names_the_other_series_and_its_range(hub: Hub) -> None:
+    """The form builds the sentence ("overlaps the series Mine, 1 to 9999") from these fields."""
+    admin = await _admin(hub)
+    mine = await make_series(hub, admin, name="Mine", marker="", range_from=1, range_to=9999)
+    await make_series(hub, admin, name="Other", marker="", range_from=20000, range_to=20999)
+    created = await hub.client.post(
+        _url(),
+        json=series_body(name="New", marker="", range_from=9999, range_to=12000),
+        headers=admin,
+    )
+    assert (created.status_code, _code(created)) == (422, "asn_series_overlap")
+    assert created.json()["detail"]["error_detail"] == {
+        "field": "range_from",
+        "overlaps": {"series_id": mine["id"], "name": "Mine", "range_from": 1, "range_to": 9999},
+    }
+    third = await make_series(hub, admin, name="Third", marker="", range_from=30000, range_to=30100)
+    edited = await hub.client.patch(
+        _url(series=third["id"]), json={"range_from": 500, "range_to": 40000}, headers=admin
+    )
+    assert (edited.status_code, _code(edited)) == (422, "asn_series_overlap")
+    other = edited.json()["detail"]["error_detail"]["overlaps"]
+    assert other["name"] in {"Mine", "Other"}  # the first one the range runs into
+    assert (other["range_from"], other["range_to"]) in {(1, 9999), (20000, 20999)}
+
+
+@pytest.mark.parametrize(
+    ("over", "wrong"),
+    [
+        ({"range_from": 0}, "range_from"),
+        ({"range_from": 4294967296, "range_to": 4294967296}, "range_from"),
+        ({"range_to": 4294967296}, "range_to"),  # only the end is too large
+        ({"range_to": 0}, "range_to"),
+        ({"range_from": 10, "range_to": 9}, "range_to"),  # an end below the start
+        ({"padding": 2}, "padding"),
+    ],
+)
+async def test_a_range_error_names_the_field_that_is_wrong(
+    hub: Hub, over: dict[str, Any], wrong: str
+) -> None:
+    admin = await _admin(hub)
+    response = await hub.client.post(_url(), json=series_body(**over), headers=admin)
+    assert response.status_code == 422
+    assert response.json()["detail"]["error_detail"] == {"field": wrong}
+
+
+# ----------------------------------------------------- released numbers go with their series
+@pytest.mark.parametrize("states", [["released"], ["released", "released", "released"]])
+async def test_a_series_whose_reservations_are_all_released_can_be_deleted(
+    hub: Hub, states: list[str]
+) -> None:
+    admin = await _admin(hub)
+    row = await make_series(hub, admin)
+    keep = await make_series(
+        hub, admin, name="Keep", marker="", range_from=1, range_to=100
+    )  # another series with a held number: untouched
+    await reserve("default", keep["id"], 5)
+    for n, state in enumerate(states):
+        await reserve("default", row["id"], 20105 + n, state=state)
+    deleted = await hub.client.delete(_url(series=row["id"]), headers=admin)
+    assert deleted.status_code == 204, deleted.text
+    assert [str(s.id) for s in await series_rows()] == [keep["id"]]
+    assert [(r.number, r.state) for r in await _reservations()] == [(5, "printed")]
+
+
+@pytest.mark.parametrize("held", ["pending", "printed", "seen", "lost"])
+async def test_one_held_number_keeps_the_series_and_all_its_rows(hub: Hub, held: str) -> None:
+    admin = await _admin(hub)
+    row = await make_series(hub, admin)
+    await reserve("default", row["id"], 20105, state="released")
+    await reserve("default", row["id"], 20106, state=held)
+    refused = await hub.client.delete(_url(series=row["id"]), headers=admin)
+    assert (refused.status_code, _code(refused)) == (422, "asn_series_in_use")
+    assert len(await series_rows()) == 1
+    assert sorted(r.number for r in await _reservations()) == [20105, 20106]  # nothing removed
+
+
+async def test_the_released_rows_leave_in_the_same_transaction_as_the_series(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure of the series delete must not leave the released rows deleted without it."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    admin = await _admin(hub)
+    row = await make_series(hub, admin)
+    await reserve("default", row["id"], 20105, state="released")
+    real_delete = AsyncSession.delete
+
+    async def failing_delete(self: Any, instance: Any) -> None:
+        if isinstance(instance, AsnSeries):
+            raise IntegrityError("statement", {}, Exception("constraint"))
+        await real_delete(self, instance)
+
+    monkeypatch.setattr(AsyncSession, "delete", failing_delete)
+    refused = await hub.client.delete(_url(series=row["id"]), headers=admin)
+    assert refused.status_code == 409  # asn_write_conflict, never a 500
+    monkeypatch.setattr(AsyncSession, "delete", real_delete)
+    assert len(await series_rows()) == 1
+    assert [(r.number, r.state) for r in await _reservations()] == [(20105, "released")]
+
+
+# --------------------------------------------------------------------- what the OpenAPI promises
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("patch", "/api/v1/asn/connections/{connection}"),
+        ("post", "/api/v1/asn/connections/{connection}/series"),
+        ("patch", "/api/v1/asn/connections/{connection}/series/{series_id}"),
+        ("delete", "/api/v1/asn/connections/{connection}/series/{series_id}"),
+    ],
+)
+async def test_a_write_conflict_is_part_of_the_contract_of_every_write_that_can_raise_it(
+    hub: Hub, method: str, path: str
+) -> None:
+    schema = (await hub.client.get("/openapi.json")).json()
+    responses = schema["paths"][path][method]["responses"]
+    assert "409" in responses, sorted(responses)
+    assert "asn_write_conflict" in responses["409"]["description"]
+
+
+async def test_the_overlap_response_documents_the_structured_detail(hub: Hub) -> None:
+    schema = (await hub.client.get("/openapi.json")).json()
+    text = schema["paths"]["/api/v1/asn/connections/{connection}/series"]["post"]["responses"][
+        "422"
+    ]["description"]
+    assert "asn_series_overlap" in text and "overlaps" in text

@@ -2899,12 +2899,14 @@
             "type": "integer"
           },
           "state": {
+            "description": "The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.",
             "enum": [
               "connected",
               "not_configured",
               "access_denied",
               "not_reachable",
-              "error"
+              "error",
+              "checking"
             ],
             "title": "State",
             "type": "string"
@@ -3080,12 +3082,14 @@
             "type": "integer"
           },
           "state": {
+            "description": "The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.",
             "enum": [
               "connected",
               "not_configured",
               "access_denied",
               "not_reachable",
-              "error"
+              "error",
+              "checking"
             ],
             "title": "State",
             "type": "string"
@@ -18764,7 +18768,7 @@
     },
     "/api/v1/asn/connections": {
       "get": {
-        "description": "`default` first, then the others. Each carries its probe state (cached for a minute), the\nvisibility warning of a connected probe and the number of its series; never an address.",
+        "description": "`default` first, then the others. Each carries its last known probe state (`checking` while\nnone is known: the answer never waits for Paperless, ask again), the visibility warning of a\nconnected probe, the `address_shared` warning and the number of its series; never an\naddress.",
         "operationId": "list_connections_api_v1_asn_connections_get",
         "responses": {
           "200": {
@@ -19005,6 +19009,16 @@
             },
             "description": "`paperless_connection_not_found`: Connection not found."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -19216,6 +19230,16 @@
             },
             "description": "`paperless_connection_not_found`: Connection not found."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -19224,7 +19248,7 @@
                 }
               }
             },
-            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold."
+            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold."
           }
         },
         "security": [
@@ -19240,6 +19264,7 @@
     },
     "/api/v1/asn/connections/{connection}/series/{series_id}": {
       "delete": {
+        "description": "A series whose reservations are all released is deleted together with those rows; any other reservation (pending, printed, seen, lost) refuses the delete.",
         "operationId": "delete_series_api_v1_asn_connections__connection__series__series_id__delete",
         "parameters": [
           {
@@ -19279,6 +19304,16 @@
             },
             "description": "`asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -19287,7 +19322,7 @@
                 }
               }
             },
-            "description": "`asn_series_in_use`: The series has reservations and cannot be deleted."
+            "description": "`asn_series_in_use`: The series has numbers that are not released and cannot be deleted."
           }
         },
         "security": [
@@ -19295,7 +19330,7 @@
             "APIKeyHeader": []
           }
         ],
-        "summary": "Delete a series that has no reservations",
+        "summary": "Delete a series that holds no number",
         "tags": [
           "asn"
         ]
@@ -19358,6 +19393,16 @@
             },
             "description": "`asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -19366,7 +19411,7 @@
                 }
               }
             },
-            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it."
+            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it."
           }
         },
         "security": [

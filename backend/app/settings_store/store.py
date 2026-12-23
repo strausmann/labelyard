@@ -46,6 +46,8 @@ from app.settings_store.registry import (
     PAPERLESS_ASN_PREFIX_MAX,
     PAPERLESS_ASN_STALE_DAYS_KEY,
     PAPERLESS_ASN_STALE_DAYS_RANGE,
+    PAPERLESS_NAME_KEY,
+    PAPERLESS_NAME_MAX,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -58,7 +60,7 @@ from app.settings_store.registry import (
     integration_url_key,
 )
 from app.sheets.limits import MAX_ACTIVE_LIMIT
-from app.sheets.text import check_http_url
+from app.sheets.text import check_http_url, sanitise_text
 
 _log = logging.getLogger(__name__)
 
@@ -104,8 +106,12 @@ def _norm_url(url: str) -> str:
     return url.strip().rstrip("/")
 
 
-def _strip_userinfo(url: str) -> str:
-    """Remove ``user:pass@`` from a URL before it is shown anywhere."""
+def strip_userinfo(url: str) -> str:
+    """Remove ``user:pass@`` from a URL before it is shown anywhere.
+
+    The one helper: the settings description and the detail of a Paperless connection use it.
+    An address that cannot be read gives ``""`` (it is not shown at all).
+    """
     try:
         parts = urlsplit(url)
         if parts.username is None and parts.password is None:
@@ -221,6 +227,12 @@ def _validate(d: SettingDef, value: Any) -> Any:
                 raise bad(str(exc)) from None
         return _norm_url(text)
     # str
+    if d.key == PAPERLESS_NAME_KEY:
+        # The name of a connection, cleaned as the name of a table connection is (one rule).
+        try:
+            return sanitise_text(value, max_len=PAPERLESS_NAME_MAX, required=True)
+        except ValueError:
+            raise bad(f"must be 1 to {PAPERLESS_NAME_MAX} characters") from None
     if len(text) > 256:
         raise bad("too long")
     if d.key == _SPOOLMAN_HEADER_NAME_KEY and text:
@@ -378,7 +390,7 @@ class SettingsStore:
                 is_set = locked or key in self._values
                 value = self.get(key)
                 if d.kind == "url" and isinstance(value, str):
-                    value = _strip_userinfo(value)
+                    value = strip_userinfo(value)
             state = "ok"
             if key in self._undecryptable and not locked:
                 state = "undecryptable"

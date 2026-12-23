@@ -18,7 +18,18 @@ The token is tied to the address you saved it with: if the address changes, ente
 
 Labelyard can use more than one Paperless instance. Each one is a **connection** with its own address, token, prefix and number space. The connection **default** is the one in the settings above. Add more under **Settings > Integrations > Paperless**: name, address, token and prefix, then test it.
 
-**Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice. Labelyard refuses a second connection with the same address and warns when a settings change makes the default address equal to another connection. It cannot tell that two names or an IP address lead to the same Paperless: that is yours to check.
+**Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice. Labelyard refuses a second connection that points to the same place as another one, the default included. It compares host, port and path, and it ignores how they are written:
+
+- the scheme (`http` or `https`) and the case of the host name;
+- a trailing dot after the host name, the spelling of an IPv6 address, and an internationalised host name against its `xn--` form;
+- the default ports 80 and 443, with or without the port;
+- percent-encoded letters and digits in the path, `/./` and `/../`, a trailing slash and a trailing `/api`.
+
+Labelyard warns on both connections when a settings change makes the default address equal to another connection. Nothing is blocked then. It cannot tell that another DNS name or an IP address leads to the same Paperless: that is yours to check.
+
+Labelyard holds at most 20 connections besides the default, and at most 16 series per connection.
+
+The default connection has a name you can choose (the setting **Name**, see below). Its identifier stays `default`.
 
 A connection prints through **series**. A series has a name, a marker, a range of numbers and a padding. A connection without a series cannot print: add a series first.
 
@@ -28,7 +39,13 @@ A connection prints through **series**. A series has a name, a marker, a range o
 | Range | From 1 up to 4294967295. A series takes numbers only inside its range. Ranges of one connection never overlap, touching ends included. Ranges of different connections may be equal. |
 | Padding | 3 to 10 digits. The number is filled with zeros up to this width. |
 
-A series can be changed later: a new marker keeps every number that was printed. A new range is refused when it leaves a printed number outside. A series with printed numbers cannot be deleted, and a connection with series cannot be removed.
+A series can be changed later: a new marker keeps every number that was printed. A new range is refused when it leaves a printed number outside. If a range overlaps another series, the message names that series and its range.
+
+A series can be deleted when all its numbers are released. Labelyard removes those released numbers with it. A series with a number that is reserved, printed, seen or lost cannot be deleted. A connection with series cannot be removed. Changing the address of a connection to another Paperless, or removing it, also drops its confirmation of the prefix.
+
+### The state of a connection
+
+Labelyard tests each connection in the background. A list or a save shows **Checking** until the result is there, so ask again after a moment. A slow Paperless never holds up Labelyard. One test per connection runs at a time, no matter how many people look at the list, and it goes on when a page is closed. A result is reused for a minute.
 
 ### The label text
 
@@ -52,10 +69,11 @@ Labelyard reads at most 100,000 numbered documents. With more, the read stops wi
 
 ## The ASN settings
 
-These settings describe the Paperless connection **default**. Further connections carry their own prefix and number of days.
+These settings describe the Paperless connection **default**. Further connections carry their own name, prefix and number of days.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| Name | `Paperless` | The name of the default connection in lists, 1 to 64 characters, the limit of the name of any other connection. |
 | ASN prefix | `ASN` | The text before the number in the barcode. It must match `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` of Paperless (or the prefix set in the Paperless admin). One to 32 visible characters, no space. |
 | Days until a number counts as not scanned | 30 | A printed number that Paperless has not seen after this many days is listed as not scanned (1 to 3650). |
 

@@ -93,6 +93,9 @@ async def test_the_print_list_shows_nothing_of_a_failed_probe(hub: Hub) -> None:
         router.route(host="paperless-b.example.invalid").mock(
             side_effect=httpx.ConnectError("no route to paperless-b.example.invalid")
         )
+        first = await hub.client.get(CONNECTIONS, headers=printer)  # answers at once: checking
+        assert next(r for r in first.json() if r["id"] == "archive")["state"] == "checking"
+        await hub.app.state.paperless_connections.idle()
         response = await hub.client.get(CONNECTIONS, headers=printer)
     row = next(r for r in response.json() if r["id"] == "archive")
     assert row["state"] == "not_reachable"
@@ -227,6 +230,58 @@ async def test_token_never_in_response_logs_or_errors(
         await call("POST", f"{CONNECTIONS}/archive/probe", json={"token": [CANARY]}, headers=admin)
         await call("POST", CONNECTIONS, json=body("x", HOST_C), headers=printer)  # 403
         await call("POST", f"{CONNECTIONS}/archive/series", json={"name": CANARY}, headers=admin)
+        # The paths of the fix round: the state answers at once and the probe runs behind it;
+        # typed values; the default with a token of its own; the series errors with detail.
+        holder = hub.app.state.paperless_connections
+        await call("GET", CONNECTIONS, headers=printer)  # checking
+        await holder.idle()
+        await call("GET", CONNECTIONS, headers=printer)  # the result
+        await call("GET", f"{CONNECTIONS}/archive", headers=admin)
+        typed = {"token": CANARY, "timeout": 3}
+        await call("POST", f"{CONNECTIONS}/archive/probe", json=typed, headers=admin)
+        await call(
+            "POST",
+            f"{CONNECTIONS}/archive/probe",
+            json={"url": HOST_C, "token": CANARY},
+            headers=admin,
+        )
+        await call(
+            "PUT",
+            "/api/v1/settings",
+            json={
+                "values": {
+                    "integrations.paperless.url": HOST_C,
+                    "integrations.paperless.token": CANARY,
+                    "integrations.paperless.name": "Mine",
+                }
+            },
+            headers=admin,
+        )
+        await call("GET", f"{CONNECTIONS}/default", headers=admin)  # checking
+        await holder.idle()
+        await call("GET", f"{CONNECTIONS}/default", headers=admin)
+        await call("GET", CONNECTIONS, headers=printer)
+        await call("POST", f"{CONNECTIONS}/default/probe", headers=admin)
+        first = await call(
+            "POST",
+            f"{CONNECTIONS}/archive/series",
+            json={"name": "One", "marker": "ONE", "range_from": 1, "range_to": 100, "padding": 5},
+            headers=admin,
+        )
+        assert first.status_code == 201
+        await call(  # an overlap names the other series
+            "POST",
+            f"{CONNECTIONS}/archive/series",
+            json={"name": "Two", "marker": "TWO", "range_from": 50, "range_to": 150, "padding": 5},
+            headers=admin,
+        )
+        await call(
+            "PATCH",
+            f"{CONNECTIONS}/archive/series/{first.json()['id']}",
+            json={"range_to": 0},
+            headers=admin,
+        )
+        await call("DELETE", f"{CONNECTIONS}/archive/series/{first.json()['id']}", headers=admin)
         await call("DELETE", f"{CONNECTIONS}/archive", headers=admin)
         await call("GET", "/openapi.json")
     assert any(a.status_code == 422 for a in answers)
@@ -808,3 +863,61 @@ async def test_the_lifespan_closes_every_client(hub: Hub) -> None:
 
     with pytest.raises(PaperlessUnavailableError):
         holder.client("default")
+
+
+# ------------------------------------------------------------------- the name of the default
+NAME_KEY = "integrations.paperless.name"
+
+
+async def test_the_default_connection_has_the_name_of_its_setting(hub: Hub) -> None:
+    """The approved mockup shows a name the person chose ("Family Paperless"), not a fixed word."""
+    admin = await _admin(hub)
+    printer = await hub.make_key("print")
+    first = (await hub.client.get(f"{CONNECTIONS}/default", headers=admin)).json()
+    assert (first["id"], first["name"]) == ("default", "Paperless")  # the default of the setting
+    saved = await hub.client.put(
+        "/api/v1/settings", json={"values": {NAME_KEY: "Family Paperless"}}, headers=admin
+    )
+    assert saved.status_code == 200, saved.text
+    detail = (await hub.client.get(f"{CONNECTIONS}/default", headers=admin)).json()
+    assert (detail["id"], detail["name"]) == ("default", "Family Paperless")  # the slug stays
+    listed = (await hub.client.get(CONNECTIONS, headers=printer)).json()
+    assert [(r["id"], r["name"]) for r in listed] == [("default", "Family Paperless")]
+
+
+@pytest.mark.parametrize("value", ["", "   ", "x" * 65, 5, "line\nbreak" * 20])
+async def test_the_name_of_the_default_is_a_short_text(hub: Hub, value: Any) -> None:
+    admin = await _admin(hub)
+    refused = await hub.client.put(
+        "/api/v1/settings", json={"values": {NAME_KEY: value}}, headers=admin
+    )
+    assert refused.status_code == 422, refused.text
+    detail = (await hub.client.get(f"{CONNECTIONS}/default", headers=admin)).json()
+    assert detail["name"] == "Paperless"
+
+
+async def test_the_name_of_the_default_has_the_limit_of_the_name_of_a_table_connection(
+    hub: Hub,
+) -> None:
+    """One limit for both: what a table connection may be called, the default may be called."""
+    admin = await _admin(hub)
+    for limit_ok in ("n" * 64,):
+        saved = await hub.client.put(
+            "/api/v1/settings", json={"values": {NAME_KEY: limit_ok}}, headers=admin
+        )
+        assert saved.status_code == 200
+        created = await hub.client.post(
+            CONNECTIONS, json={**body("archive", HOST_B), "name": limit_ok}, headers=admin
+        )
+        assert created.status_code == 201
+    too_long = "n" * 65
+    assert (
+        await hub.client.put(
+            "/api/v1/settings", json={"values": {NAME_KEY: too_long}}, headers=admin
+        )
+    ).status_code == 422
+    assert (
+        await hub.client.post(
+            CONNECTIONS, json={**body("other", HOST_C), "name": too_long}, headers=admin
+        )
+    ).status_code == 422

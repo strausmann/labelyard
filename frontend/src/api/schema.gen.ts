@@ -253,8 +253,10 @@ export interface paths {
         };
         /**
          * List the Paperless connections
-         * @description `default` first, then the others. Each carries its probe state (cached for a minute), the
-         *     visibility warning of a connected probe and the number of its series; never an address.
+         * @description `default` first, then the others. Each carries its last known probe state (`checking` while
+         *     none is known: the answer never waits for Paperless, ask again), the visibility warning of a
+         *     connected probe, the `address_shared` warning and the number of its series; never an
+         *     address.
          */
         get: operations["list_connections_api_v1_asn_connections_get"];
         put?: never;
@@ -339,7 +341,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a series that has no reservations */
+        /**
+         * Delete a series that holds no number
+         * @description A series whose reservations are all released is deleted together with those rows; any other reservation (pending, printed, seen, lost) refuses the delete.
+         */
         delete: operations["delete_series_api_v1_asn_connections__connection__series__series_id__delete"];
         options?: never;
         head?: never;
@@ -4274,9 +4279,10 @@ export interface components {
             stale_days: number;
             /**
              * State
+             * @description The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.
              * @enum {string}
              */
-            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error" | "checking";
             /** Timeout */
             timeout: number;
             /**
@@ -4342,9 +4348,10 @@ export interface components {
             series_count: number;
             /**
              * State
+             * @description The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.
              * @enum {string}
              */
-            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error" | "checking";
             /**
              * Visibility
              * @description Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.
@@ -11281,6 +11288,15 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
             /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. `paperless_connection_slug_immutable`: The identifier of a connection cannot be changed. `paperless_connection_default_in_settings`: The default connection is changed in the settings. */
             422: {
                 headers: {
@@ -11412,7 +11428,16 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold. */
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11452,7 +11477,16 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_series_in_use`: The series has reservations and cannot be deleted. */
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_series_in_use`: The series has numbers that are not released and cannot be deleted. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11498,7 +11532,16 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it. */
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it. */
             422: {
                 headers: {
                     [name: string]: unknown;

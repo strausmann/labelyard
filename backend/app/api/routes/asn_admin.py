@@ -46,11 +46,21 @@ ConnectionPath = Annotated[
 ]
 
 
+_DETAIL_NOTES = {
+    "asn_series_overlap": (
+        "`error_detail.overlaps` names the series the range runs into: `series_id`, `name`, "
+        "`range_from` and `range_to`."
+    ),
+    "asn_series_range_invalid": "`error_detail.field` names the range field that is wrong.",
+}
+
+
 def _codes(*codes: str) -> dict[int | str, dict[str, Any]]:
     """The documented refusals: one entry per status, the fixed texts of its codes."""
     grouped: dict[int, list[str]] = {}
     for code in codes:
-        grouped.setdefault(ERRORS[code][0], []).append(f"`{code}`: {ERRORS[code][1]}")
+        note = f" {_DETAIL_NOTES[code]}" if code in _DETAIL_NOTES else ""
+        grouped.setdefault(ERRORS[code][0], []).append(f"`{code}`: {ERRORS[code][1]}{note}")
     return {code: {"description": " ".join(texts)} for code, texts in grouped.items()}
 
 
@@ -66,8 +76,10 @@ def _holder(request: Request) -> PaperlessConnections:
 async def list_connections(
     request: Request, session: SessionDep, _auth: PrintDep
 ) -> list[ConnectionView]:
-    """`default` first, then the others. Each carries its probe state (cached for a minute), the
-    visibility warning of a connected probe and the number of its series; never an address."""
+    """`default` first, then the others. Each carries its last known probe state (`checking` while
+    none is known: the answer never waits for Paperless, ask again), the visibility warning of a
+    connected probe, the `address_shared` warning and the number of its series; never an
+    address."""
     return await _holder(request).list(session)
 
 
@@ -117,6 +129,7 @@ async def get_connection(
         "paperless_connection_slug_immutable",
         "paperless_connection_default_in_settings",
         "paperless_connection_not_found",
+        "asn_write_conflict",
     ),
 )
 async def update_connection(
@@ -162,9 +175,14 @@ async def delete_connection(
 async def probe_connection(
     connection: ConnectionPath,
     request: Request,
+    session: SessionDep,
     _auth: AdminDep,
     body: ProbeIn | None = None,
 ) -> ProbeAnswer:
+    # The check of the key left a read transaction on this request's session: end it, so that no
+    # pooled connection waits while Paperless answers (ADR 0069, rule 3).
+    if session.in_transaction():
+        await session.commit()
     return await _holder(request).probe(connection, body)
 
 
@@ -201,7 +219,9 @@ _SERIES_RULES = (
     response_model=SeriesRow,
     status_code=status.HTTP_201_CREATED,
     summary="Add a series",
-    responses=_codes(*_SERIES_RULES, "asn_series_limit", "paperless_connection_not_found"),
+    responses=_codes(
+        *_SERIES_RULES, "asn_series_limit", "paperless_connection_not_found", "asn_write_conflict"
+    ),
 )
 async def create_series(
     connection: ConnectionPath,
@@ -228,6 +248,7 @@ async def create_series(
         "asn_series_range_excludes_reservations",
         "asn_series_not_found",
         "paperless_connection_not_found",
+        "asn_write_conflict",
     ),
 )
 async def update_series(
@@ -246,8 +267,17 @@ async def update_series(
 @router.delete(
     "/{connection}/series/{series_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a series that has no reservations",
-    responses=_codes("asn_series_in_use", "asn_series_not_found", "paperless_connection_not_found"),
+    summary="Delete a series that holds no number",
+    description=(
+        "A series whose reservations are all released is deleted together with those rows; any "
+        "other reservation (pending, printed, seen, lost) refuses the delete."
+    ),
+    responses=_codes(
+        "asn_series_in_use",
+        "asn_series_not_found",
+        "paperless_connection_not_found",
+        "asn_write_conflict",
+    ),
 )
 async def delete_series(
     connection: ConnectionPath,

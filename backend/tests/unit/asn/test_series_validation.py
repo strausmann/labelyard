@@ -237,6 +237,47 @@ def test_the_overlap_is_also_refused_on_edit() -> None:
     )
 
 
+def test_an_overlap_carries_the_series_it_runs_into_as_structured_fields() -> None:
+    """The form builds its sentence from fields: the id, the name and the range of the other one."""
+    mine = _row(1, 9999)
+    with pytest.raises(SeriesInvalidError) as caught:
+        validate_series("default", _candidate(range_from=9999, range_to=12000), [mine])
+    detail: Any = caught.value.to_http().detail
+    assert detail["error_detail"] == {
+        "field": "range_from",
+        "overlaps": {
+            "series_id": str(mine.id),
+            "name": "Existing",
+            "range_from": 1,
+            "range_to": 9999,
+        },
+    }
+
+
+def test_the_lowest_series_the_range_runs_into_is_named() -> None:
+    """Several overlaps: always the same one (the lowest start), so the text stays the same."""
+    low, high = _row(100, 200), _row(300, 400)
+    with pytest.raises(SeriesInvalidError) as caught:
+        validate_series("default", _candidate(range_from=1, range_to=1000), [high, low])
+    assert caught.value.extra["overlaps"]["range_from"] == 100
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "wrong"),
+    [
+        (0, 100, "range_from"),
+        (4294967296, 4294967297, "range_from"),
+        (1, 4294967296, "range_to"),  # only the end is too large
+        (1, 0, "range_to"),
+        (10, 9, "range_to"),
+    ],
+)
+def test_a_range_error_names_the_field_that_is_wrong(low: int, high: int, wrong: str) -> None:
+    with pytest.raises(SeriesInvalidError) as caught:
+        validate_series("default", _candidate(range_from=low, range_to=high), [])
+    assert (caught.value.code, caught.value.field) == ("asn_series_range_invalid", wrong)
+
+
 # --------------------------------------------------------------------------------- the errors
 def test_every_series_rule_has_a_fixed_code_status_and_text() -> None:
     for code in (

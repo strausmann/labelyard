@@ -18,7 +18,18 @@ Das Token gehört zu der Adresse, mit der es gespeichert wurde: Ändert sich die
 
 Labelyard kann mehrere Paperless-Instanzen nutzen. Jede ist eine **Verbindung** mit eigener Adresse, eigenem Token, eigenem Präfix und eigenem Nummernraum. Die Verbindung **default** ist die aus den Einstellungen oben. Weitere legst du unter **Einstellungen > Integrationen > Paperless** an: Name, Adresse, Token und Präfix, danach testest du sie.
 
-**Jede Verbindung muss ein anderes Paperless sein.** Labelyard hält die Nummern jeder Verbindung getrennt, deshalb könnten zwei Verbindungen auf dasselbe Paperless dieselbe Nummer zweimal drucken. Labelyard lehnt eine zweite Verbindung mit derselben Adresse ab und warnt, wenn eine Änderung der Einstellungen die Adresse von default einer anderen Verbindung gleich macht. Es kann nicht erkennen, dass zwei Namen oder eine IP-Adresse zum selben Paperless führen: Das prüfst du selbst.
+**Jede Verbindung muss ein anderes Paperless sein.** Labelyard hält die Nummern jeder Verbindung getrennt, deshalb könnten zwei Verbindungen auf dasselbe Paperless dieselbe Nummer zweimal drucken. Labelyard lehnt eine zweite Verbindung ab, die auf dieselbe Stelle zeigt wie eine andere, default eingeschlossen. Es vergleicht Host, Port und Pfad und ignoriert, wie sie geschrieben sind:
+
+- das Schema (`http` oder `https`) und die Groß- und Kleinschreibung des Hostnamens;
+- einen Punkt am Ende des Hostnamens, die Schreibweise einer IPv6-Adresse und einen internationalisierten Hostnamen gegen seine `xn--`-Form;
+- die Standardports 80 und 443, mit oder ohne Portangabe;
+- prozentkodierte Buchstaben und Ziffern im Pfad, `/./` und `/../`, einen Schrägstrich am Ende und ein angehängtes `/api`.
+
+Labelyard warnt an beiden Verbindungen, wenn eine Änderung der Einstellungen die Adresse von default einer anderen Verbindung gleich macht. Blockiert wird dann nichts. Es kann nicht erkennen, dass ein anderer DNS-Name oder eine IP-Adresse zum selben Paperless führt: Das prüfst du selbst.
+
+Labelyard verwaltet höchstens 20 Verbindungen neben default und höchstens 16 Serien je Verbindung.
+
+Die Verbindung default hat einen Namen, den du wählen kannst (die Einstellung **Name**, siehe unten). Ihre Kennung bleibt `default`.
 
 Eine Verbindung druckt über **Serien**. Eine Serie hat einen Namen, eine Markierung, einen Nummernbereich und eine Auffüllung. Eine Verbindung ohne Serie kann nicht drucken: Leg zuerst eine Serie an.
 
@@ -28,7 +39,13 @@ Eine Verbindung druckt über **Serien**. Eine Serie hat einen Namen, eine Markie
 | Bereich | Von 1 bis 4294967295. Eine Serie nimmt Nummern nur aus ihrem Bereich. Bereiche einer Verbindung überlappen nie, auch nicht an den Enden. Bereiche verschiedener Verbindungen dürfen gleich sein. |
 | Auffüllung | 3 bis 10 Stellen. Die Nummer wird mit Nullen auf diese Breite aufgefüllt. |
 
-Eine Serie kannst du später ändern: Eine neue Markierung behält alle gedruckten Nummern. Ein neuer Bereich wird abgelehnt, wenn er eine gedruckte Nummer ausschließt. Eine Serie mit gedruckten Nummern lässt sich nicht löschen, und eine Verbindung mit Serien lässt sich nicht entfernen.
+Eine Serie kannst du später ändern: Eine neue Markierung behält alle gedruckten Nummern. Ein neuer Bereich wird abgelehnt, wenn er eine gedruckte Nummer ausschließt. Überlappt ein Bereich eine andere Serie, nennt die Meldung diese Serie und ihren Bereich.
+
+Eine Serie lässt sich löschen, wenn alle ihre Nummern freigegeben sind. Labelyard entfernt diese freigegebenen Nummern mit. Eine Serie mit einer Nummer, die reserviert, gedruckt, gesehen oder verloren ist, lässt sich nicht löschen. Eine Verbindung mit Serien lässt sich nicht entfernen. Änderst du die Adresse einer Verbindung auf ein anderes Paperless oder entfernst du sie, verfällt auch ihre Bestätigung des Präfixes.
+
+### Der Zustand einer Verbindung
+
+Labelyard testet jede Verbindung im Hintergrund. Eine Liste oder ein Speichern zeigt **Wird geprüft**, bis das Ergebnis da ist; frag nach einem Moment noch einmal. Ein langsames Paperless hält Labelyard nie auf. Je Verbindung läuft ein Test zur Zeit, egal wie viele die Liste ansehen. Er läuft weiter, wenn eine Seite geschlossen wird. Ein Ergebnis gilt eine Minute lang.
 
 ### Der Text des Etiketts
 
@@ -52,10 +69,11 @@ Labelyard liest höchstens 100.000 Dokumente mit Nummer. Bei mehr bricht das Les
 
 ## Die ASN-Einstellungen
 
-Diese Einstellungen beschreiben die Paperless-Verbindung **default**. Weitere Verbindungen tragen ihr eigenes Präfix und ihre eigene Tageszahl.
+Diese Einstellungen beschreiben die Paperless-Verbindung **default**. Weitere Verbindungen tragen ihren eigenen Namen, ihr eigenes Präfix und ihre eigene Tageszahl.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
+| Name | `Paperless` | Der Name der Verbindung default in Listen, 1 bis 64 Zeichen, die Grenze für den Namen jeder anderen Verbindung. |
 | ASN-Präfix | `ASN` | Der Text vor der Nummer im Barcode. Er muss zu `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` von Paperless passen (oder zum Präfix, das im Paperless-Admin gesetzt ist). Ein bis 32 sichtbare Zeichen, kein Leerzeichen. |
 | Tage, bis eine Nummer als nicht gescannt gilt | 30 | Eine gedruckte Nummer, die Paperless nach so vielen Tagen nicht gesehen hat, wird als nicht gescannt aufgelistet (1 bis 3650). |
 
