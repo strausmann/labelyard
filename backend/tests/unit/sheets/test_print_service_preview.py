@@ -1717,6 +1717,22 @@ async def test_preview_draws_an_asn_item_in_its_label_box_by_its_own_design(
     assert crop.tobytes() == expected.convert("1").tobytes()
 
 
+async def test_preview_refuses_an_asn_item_on_a_sheet_type_without_qr_codes(
+    session: AsyncSession,
+) -> None:
+    """Review 28a, I1: the preview asks the same fit check as the print, so a type the job refuses
+    (no QR codes: the item would be mapped to text) is refused in the preview too, with the item
+    and ``qr_payload``, and not drawn as if it would print. Round cells are the same call
+    (``test_cell_dispatch``)."""
+    printer = await make_printer(session, record(dpis=[600]))
+    code = await make_sheet(session, key=KEY_SMALL)  # QR switched off on the type
+
+    with pytest.raises(ItemContentMismatchError) as err:
+        await run_preview(session, printer, _asn_request(code), lookup=FakeLookup())
+
+    assert err.value.detail == {"item_index": 0, "missing_fields": ["qr_payload"]}
+
+
 async def test_cut_swatch_cell_is_marked_shortened(session: AsyncSession) -> None:
     from tests.helpers.spool_swatch import Z6121, seed_geometry
 

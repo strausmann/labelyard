@@ -1461,6 +1461,19 @@ async def preview(
         for cell in page.item_cells:
             item = items[next_item]
             content_type, was_mapped = map_content_type(item.content_type, view.allow_qr)
+            if cell_dispatch.is_asn_cell(item.meta.source):
+                # Review 28a, I1: the preview asks what the print asks, so a type the job refuses
+                # (no QR codes, round cells) is not drawn as if it would print. Only an ASN item
+                # is asked here: every other source keeps the preview as it was.
+                await asyncio.to_thread(
+                    check_item_fits,
+                    item,
+                    next_item,
+                    allow_qr=view.allow_qr,
+                    geometry=view.geometry,
+                    cell=cell,
+                    render_dpi=facts.render_dpi,
+                )
             jobs.append(_CellJob(cell, content_type, item.label, next_item, item.meta.source))
             purposes[cell] = (next_item, item.meta.purpose)
             if was_mapped:

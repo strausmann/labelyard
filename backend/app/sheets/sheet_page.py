@@ -573,14 +573,16 @@ def render_preview_png(
     margin: MarginIdPayload | None,
     *,
     render_dpi: int,
+    sources: Mapping[int, str | None],
     feed_mark: FeedMarkPayload | None = None,
     margin_rect: MarginRect | None = None,
-    sources: Mapping[int, str | None] | None = None,
 ) -> bytes:
     """1-bit PNG of the page at 150 dpi (spec 12): only the new content, at nominal positions.
 
-    ``sources`` is the source of each cell by number: an ASN cell's picture is the whole label
-    (``cell_dispatch.cell_box``), every other cell's the content box.
+    ``sources`` is the source of each cell by number and **required** (review 28a, M5): an ASN
+    cell's picture is the whole label (``cell_dispatch.cell_box``), every other cell's the content
+    box, so a caller that forgot the sources would paste an ASN picture half a millimetre off with
+    no refusal. A cell missing from the mapping is a generic cell; pass ``{}`` when none is ASN.
 
     The page size comes from ``geometry``. The preview is never calibrated. ``cells`` carry
     images rendered at ``PREVIEW_DPI`` for their content boxes. ``render_dpi`` is the job's
@@ -595,7 +597,7 @@ def render_preview_png(
 
     page = Image.new("1", (px(geometry.page_w), px(geometry.page_h)), 1)
     for n, cell in cells:
-        box = cell_box(geometry, n, (sources or {}).get(n))
+        box = cell_box(geometry, n, sources.get(n))
         page.paste(cell.image, (px(box.x), px(box.y)))
     if margin is not None:
         # The decision is the job's (stored flag); the preview only draws it.

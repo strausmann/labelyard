@@ -142,7 +142,12 @@ def test_mark_at_the_left_end_renders_at_its_x() -> None:
     assert round(x / (72 / 25.4) * 100) == 985  # the stored x, nothing re-placed
     assert _ops_digest(_pdf(without_end)) == _ops_digest(pdf)  # the end key is only a report
     png = render_preview_png(
-        L4736, [], None, render_dpi=600, feed_mark=FeedMarkPayload(**detail["feed_mark"])
+        L4736,
+        [],
+        None,
+        render_dpi=600,
+        sources={},
+        feed_mark=FeedMarkPayload(**detail["feed_mark"]),
     )
     ink = Image.open(io.BytesIO(png)).convert("L").point(lambda v: 255 - v)
     k = PREVIEW_DPI / 2540

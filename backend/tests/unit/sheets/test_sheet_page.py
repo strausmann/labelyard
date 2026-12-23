@@ -298,7 +298,7 @@ def _cell_image(g: Geometry, n: int, dpi: int = 150) -> CellImage:
 
 
 def test_preview_png_size_and_mode() -> None:
-    png = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600)
+    png = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600, sources={})
     im = Image.open(io.BytesIO(png))
     assert im.size == (1240, 1754)
     assert im.mode == "1"
@@ -322,7 +322,7 @@ def test_preview_letter_size_and_margin_id() -> None:
         "Letter", 21590, 27940, 4570, 2120, 4, 12, 4820, 2120, 2130, 985, None, "rectangle"
     )
     margin = MarginIdPayload(text="L-1", qr_payload="https://h/s/L-1", usable_hmm=1530)
-    png = render_preview_png(g, [], margin, render_dpi=600)
+    png = render_preview_png(g, [], margin, render_dpi=600, sources={})
     im = Image.open(io.BytesIO(png))
     assert im.size == (1275, 1650)
     inv = Image.eval(im.convert("L"), lambda v: 255 - v)
@@ -332,8 +332,8 @@ def test_preview_letter_size_and_margin_id() -> None:
 
 
 def test_preview_is_never_calibrated() -> None:
-    a = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600)
-    b = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600)
+    a = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600, sources={})
+    b = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600, sources={})
     assert a == b
 
 
@@ -429,7 +429,7 @@ def test_long_margin_text_shrinks_then_is_shortened_inside_the_grid() -> None:
 
 def test_preview_text_only_margin_id_draws_inside_the_top_margin() -> None:
     png = render_preview_png(
-        L4736, [], MarginIdPayload(text="L4736-0001", usable_hmm=700), render_dpi=600
+        L4736, [], MarginIdPayload(text="L4736-0001", usable_hmm=700), render_dpi=600, sources={}
     )
     inv = Image.eval(Image.open(io.BytesIO(png)).convert("L"), lambda v: 255 - v)
     bbox = inv.getbbox()
@@ -455,8 +455,8 @@ def _preview_has_qr(margin: MarginIdPayload, g: Geometry = L4736) -> bool:
     """A QR moves the text next to it and fills the square: the page differs from the same
     margin ID without a payload."""
     text_only = margin.model_copy(update={"qr_payload": None, "qr_allowed": None})
-    return render_preview_png(g, [], margin, render_dpi=600) != render_preview_png(
-        g, [], text_only, render_dpi=600
+    return render_preview_png(g, [], margin, render_dpi=600, sources={}) != render_preview_png(
+        g, [], text_only, render_dpi=600, sources={}
     )
 
 
@@ -520,7 +520,7 @@ def test_preview_matches_job_on_margin_band_and_qr(
         )
     assert _preview_has_qr(margin, g) == placement.qr
 
-    left, top, right, bottom = _ink_box(render_preview_png(g, [], margin, render_dpi=600))
+    left, top, right, bottom = _ink_box(render_preview_png(g, [], margin, render_dpi=600, sources={}))
     s = 150 / 2540
     assert left >= round(x * s) - 1 and right <= round((x + w) * s) + 1
     assert top >= round(y * s) - 1 and bottom <= round((y + h) * s) + 1
@@ -629,10 +629,10 @@ def test_preview_draws_stored_band() -> None:
     bottom = margin_id_payload(
         "L4736-0001", _URL, MarginPlacement("bottom", "bottom_left", 1530, True)
     )
-    _, top, _, low = _ink_box(render_preview_png(L4736, [], bottom, render_dpi=600))
+    _, top, _, low = _ink_box(render_preview_png(L4736, [], bottom, render_dpi=600, sources={}))
     assert top >= round(27670 * s) - 1 and low <= round(29200 * s) + 1
     right = margin_id_payload("L4736-0001", _URL, MarginPlacement("right", "top_right", 2000, True))
-    left, _, edge, _ = _ink_box(render_preview_png(WIDE_RIGHT, [], right, render_dpi=600))
+    left, _, edge, _ = _ink_box(render_preview_png(WIDE_RIGHT, [], right, render_dpi=600, sources={}))
     assert left >= round(18500 * s) - 1 and edge <= round(20500 * s) + 1
 
 
@@ -720,7 +720,7 @@ def test_text_end_applies_to_the_top_band_only() -> None:
 def test_preview_draws_feed_mark() -> None:
     from app.sheets import sheet_page
 
-    png = render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600)
+    png = render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600, sources={})
     ink = _ink(png)
     bbox = ink.getbbox()
     assert bbox is not None
@@ -741,16 +741,16 @@ def test_id_strips_never_cover_the_feed_mark_in_the_preview() -> None:
     # (a) both share the top band, the case the planner produces for L4736REV
     top = margin_id_payload("L4736-0001", _URL, MarginPlacement("top", "top_left", 1530, True),
                             text_end_hmm=17100)  # fmt: skip
-    alone = _black(render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600))
-    both = _black(render_preview_png(L4736, [], top, feed_mark=_mark(), render_dpi=600))
+    alone = _black(render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600, sources={}))
+    both = _black(render_preview_png(L4736, [], top, feed_mark=_mark(), render_dpi=600, sources={}))
     assert alone and alone <= both
     # (b) a rotated ID, with a stored mark placed where the rotated text's paste would land:
     # the mark's ink must stay even though the turned text is a separate image
     right = margin_id_payload("L4736-0001-" + "x" * 30, _URL,
                               MarginPlacement("right", "top_right", 2000, False))  # fmt: skip
     under = _mark(x_hmm=18600, baseline_y_hmm=WIDE_RIGHT.margin_top + 1500)
-    only_mark = _black(render_preview_png(WIDE_RIGHT, [], None, feed_mark=under, render_dpi=600))
-    with_id = _black(render_preview_png(WIDE_RIGHT, [], right, feed_mark=under, render_dpi=600))
+    only_mark = _black(render_preview_png(WIDE_RIGHT, [], None, feed_mark=under, render_dpi=600, sources={}))
+    with_id = _black(render_preview_png(WIDE_RIGHT, [], right, feed_mark=under, render_dpi=600, sources={}))
     assert only_mark and only_mark <= with_id
 
 
@@ -767,14 +767,14 @@ async def test_stored_mark_text_wins(
     detail = _detail(cells=(), feed_mark=_mark(text=DE_MARK, x_hmm=16508))
     before_pdf = _pdf(detail)
     before_png = render_preview_png(
-        L4736, [], None, feed_mark=_mark(text=DE_MARK, x_hmm=16508), render_dpi=600
+        L4736, [], None, feed_mark=_mark(text=DE_MARK, x_hmm=16508), render_dpi=600, sources={}
     )
     async with async_session_factory() as s:
         await store.set_many(s, {"general.language": "en"})
     assert store.get("general.language") == "en"
     assert pi.texts(_pdf(detail)) == [DE_MARK] == pi.texts(before_pdf)
     again = render_preview_png(
-        L4736, [], None, feed_mark=_mark(text=DE_MARK, x_hmm=16508), render_dpi=600
+        L4736, [], None, feed_mark=_mark(text=DE_MARK, x_hmm=16508), render_dpi=600, sources={}
     )
     assert again == before_png
 
@@ -881,9 +881,9 @@ def test_id_and_mark_never_overlap_over_a_sweep_of_narrow_widths() -> None:
                 continue
             assert x / PT_PER_MM * 100 + text_width_mm(t, 6.0) * 100 <= mark.x_hmm - 200 + 1, page_w
         # Preview: the ID's ink and the mark's ink share no pixel
-        only_mark = _black(render_preview_png(g, [], None, feed_mark=mp, render_dpi=600))
-        only_id = _black(render_preview_png(g, [], mid, feed_mark=None, render_dpi=600))
-        both = _black(render_preview_png(g, [], mid, feed_mark=mp, render_dpi=600))
+        only_mark = _black(render_preview_png(g, [], None, feed_mark=mp, render_dpi=600, sources={}))
+        only_id = _black(render_preview_png(g, [], mid, feed_mark=None, render_dpi=600, sources={}))
+        both = _black(render_preview_png(g, [], mid, feed_mark=mp, render_dpi=600, sources={}))
         assert only_mark and not (only_mark & only_id), page_w
         assert both == only_mark | only_id, page_w
 
@@ -897,9 +897,9 @@ def test_preview_without_qr_draws_text(monkeypatch: pytest.MonkeyPatch) -> None:
 
     margin = MarginIdPayload(text="L4736-0001", qr_payload=_URL, usable_hmm=1100)
     monkeypatch.setattr(sheet_page, "build_qr_preview", lambda *a, **k: None)
-    png = render_preview_png(L4736, [], margin, render_dpi=600)
+    png = render_preview_png(L4736, [], margin, render_dpi=600, sources={})
     text_only = MarginIdPayload(text="L4736-0001", usable_hmm=1100)
-    assert png == render_preview_png(L4736, [], text_only, render_dpi=600)
+    assert png == render_preview_png(L4736, [], text_only, render_dpi=600, sources={})
     left, _, right, bottom = _ink_box(png)
     assert right - left > 20  # the code is drawn
     assert bottom <= round(L4736.margin_top * 150 / 2540)
@@ -937,7 +937,7 @@ def test_preview_margin_text_width_matches_pdf() -> None:
         margin = MarginIdPayload(text=text, usable_hmm=usable)
         lay = _margin_layout(L4736, margin, with_qr=False)
         want_mm = pdf_ink_mm(lay.text, lay.size_pt)
-        left, _, right, _ = _ink_box(render_preview_png(L4736, [], margin, render_dpi=600))
+        left, _, right, _ = _ink_box(render_preview_png(L4736, [], margin, render_dpi=600, sources={}))
         got_mm = (right - left) * 25.4 / 150
         assert abs(got_mm - want_mm) <= 0.3, (usable, lay.size_pt, got_mm, want_mm)
 
@@ -949,6 +949,18 @@ def test_render_preview_png_needs_the_render_dpi() -> None:
     param = inspect.signature(render_preview_png).parameters["render_dpi"]
     assert param.default is inspect.Parameter.empty
     assert param.kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_render_preview_png_needs_the_sources_of_its_cells() -> None:
+    """Review 28a, M5: no default, so a caller that forgot the sources fails loudly instead of
+    pasting an ASN picture at the generic content box (half a millimetre off, no refusal)."""
+    import inspect
+
+    param = inspect.signature(render_preview_png).parameters["sources"]
+    assert param.default is inspect.Parameter.empty
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY
+    with pytest.raises(TypeError, match="sources"):
+        render_preview_png(L4736, [], None, render_dpi=600)  # type: ignore[call-arg]
 
 
 def test_the_preview_font_is_read_from_disk_once_per_size(monkeypatch: pytest.MonkeyPatch) -> None:
