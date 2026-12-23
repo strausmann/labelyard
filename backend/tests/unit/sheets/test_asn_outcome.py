@@ -609,6 +609,21 @@ async def test_an_error_after_the_cell_change_of_a_hand_resolve_rolls_the_reserv
     assert (await reservation_states(async_session_factory))[101] == "pending"
 
 
+def test_a_run_prints_one_sheet_while_asn_reservations_settle_per_page_job() -> None:
+    """ADR 0082 item 5: the numbers of an ASN job follow the outcome of their own page job. With
+    one page per run that is the same as "partly printed keeps all its numbers" (spec 10.2). A
+    run of several pages would free the numbers of a page that was never sent while the pages that
+    were sent keep theirs, which reads the second sentence of 10.2 differently. Raising the
+    constant forces that decision (a new ADR) before it ships."""
+    from app.sheets.print_service import MAX_SHEETS_PER_RUN
+
+    assert MAX_SHEETS_PER_RUN <= 1, (
+        "MAX_SHEETS_PER_RUN is above 1 while ASN reservations settle per page job: decide it "
+        "first in a new ADR that supersedes ADR 0082 item 5 (docs/decisions/"
+        "0082-asn-numbers-come-from-four-sets.md), then change this test"
+    )
+
+
 async def test_a_settlement_must_say_why_it_settles(session: AsyncSession) -> None:
     """``job_outcome`` plus ``free`` deletes the number, so a caller that forgets the cause must
     fail, not silently get the one cause that frees."""
