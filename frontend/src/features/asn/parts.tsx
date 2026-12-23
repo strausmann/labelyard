@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { Radio } from "react-aria-components";
+import { useRelativeTime } from "../../shell/relativeTime";
+import { StatusBadge, type BadgeState } from "../../shell/StatusBadge";
+import type { Connection } from "./api";
+
+const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
+
+export type Tone = "info" | "warn" | "bad" | "ok";
+
+const TONE: Record<Tone, string> = {
+  info: "border-transparent bg-info-soft",
+  warn: "border-warn bg-sunken",
+  bad: "border-bad bg-sunken",
+  ok: "border-ok bg-sunken",
+};
+const TONE_SHAPE: Record<Tone, string> = { info: "text-link", warn: "text-warn", bad: "text-bad", ok: "text-ok" };
+
+/** A note: a shape (never colour alone), a bold first line and the rest. `alert` makes a screen reader read it out at once. */
+export function Callout({ tone, title, children, alert, id }: { tone: Tone; title: string; children?: ReactNode; alert?: boolean; id?: string }) {
+  const diamond = tone === "warn";
+  return (
+    <div
+      id={id}
+      {...(alert ? { role: "alert" } : { role: "note" })}
+      data-tone={tone}
+      className={`flex min-w-0 items-start gap-3 rounded-r2 border p-4 ${TONE[tone]}`}
+    >
+      <svg viewBox="0 0 10 10" width="12" height="12" aria-hidden="true" focusable="false" className={`mt-1.5 shrink-0 fill-current ${TONE_SHAPE[tone]}`}>
+        {diamond ? <polygon points="5,0 10,5 5,10 0,5" /> : <circle cx="5" cy="5" r="5" />}
+      </svg>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-bold text-ink [overflow-wrap:anywhere]">{title}</p>
+        {children ? <div className="text-ink [overflow-wrap:anywhere]">{children}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+/** One choice of a radio group, drawn as a card: a title and a line under it; a disabled card says why in its line. */
+export function RadioCard({ value, title, children, isDisabled }: { value: string; title: ReactNode; children?: ReactNode; isDisabled?: boolean }) {
+  return (
+    <Radio
+      value={value}
+      isDisabled={isDisabled}
+      className={`group flex min-h-11 min-w-0 cursor-default items-start gap-3 rounded-r2 border border-line-strong bg-surface p-3 text-ink transition-colors duration-150 data-[selected]:border-link data-[selected]:bg-info-soft data-[disabled]:border-line data-[disabled]:bg-sunken data-[disabled]:text-ink-2 ${FOCUS}`}
+    >
+      <span
+        aria-hidden="true"
+        className="mt-1 size-4 shrink-0 rounded-full border-2 border-line-strong group-data-[selected]:border-[5px] group-data-[selected]:border-link group-data-[disabled]:border-line"
+      />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="font-bold [overflow-wrap:anywhere]">{title}</span>
+        {children ? <span className="text-small text-ink-2 [overflow-wrap:anywhere]">{children}</span> : null}
+      </span>
+    </Radio>
+  );
+}
+
+/** "Paperless › Print ASN labels": the first crumb leads to the numbers page. */
+export function Crumbs({ here, via }: { here: string; via?: { label: string; to: "/asn" | "/asn/print"; search?: Record<string, string> } }) {
+  const { t } = useLingui();
+  return (
+    <nav aria-label={t`Breadcrumb`} className="text-small text-ink-3">
+      <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
+        <li>
+          <Link to="/asn" className="text-link underline underline-offset-2">
+            {t`Paperless`}
+          </Link>
+        </li>
+        {via ? (
+          <>
+            <li aria-hidden="true">›</li>
+            <li>
+              <Link to={via.to} {...(via.search ? { search: via.search } : {})} className="text-link underline underline-offset-2">
+                {via.label}
+              </Link>
+            </li>
+          </>
+        ) : null}
+        <li aria-hidden="true">›</li>
+        <li aria-current="page" className="font-bold text-ink">
+          {here}
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
+/** The probe state of a connection in words, as a shape plus a word. `checking` is calm: it is not an error. */
+export function ConnectionBadge({ connection }: { connection: Connection | undefined }) {
+  const { t } = useLingui();
+  if (!connection) return null;
+  const words: Record<Connection["state"], [BadgeState, string]> = {
+    connected: ["ok", t`Connected`],
+    checking: ["idle", t`Checking the connection`],
+    not_reachable: ["warn", t`Not reachable`],
+    access_denied: ["bad", t`Access denied`],
+    error: ["bad", t`Connection error`],
+    not_configured: ["idle", t`Not set up`],
+  };
+  const [state, label] = words[connection.state];
+  return <StatusBadge state={state} label={label} />;
+}
+
+/** "Checked just now" / "checked 2 min ago": the relative phrase of the shell, in lower case so it reads as part of a sentence. */
+export function useAgo(iso: string | null): string {
+  const phrase = useRelativeTime(iso ?? "");
+  return phrase.text === "" ? "" : phrase.text.charAt(0).toLocaleLowerCase() + phrase.text.slice(1);
+}
+
+export const LINK = "text-link underline underline-offset-2";

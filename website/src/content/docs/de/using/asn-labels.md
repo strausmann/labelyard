@@ -24,6 +24,16 @@ Der Druck selbst läuft wie jeder andere Bogendruck, über das Netzwerk an den D
 
 **Das Präfix.** Paperless liest ein Etikett nur, wenn sein Text mit dem Präfix beginnt, das Paperless erwartet. Der Auftrag wird abgewiesen, wenn das Präfix nicht passt (`asn_prefix_mismatch`), und, wenn Paperless sein Präfix nicht nennt, bis du es einmal bestätigt hast (`asn_prefix_unconfirmed`). Siehe [Die Präfix-Prüfung](#die-präfix-prüfung).
 
+## Die ASN-Seiten
+
+Drei Seiten gehören zu den ASN-Etiketten. Der Eintrag **Paperless ASN** in der Seitenleiste erscheint, sobald eine Paperless-Verbindung eingerichtet und ein Seitendrucker aktiviert ist; er öffnet die Nummernseite.
+
+- **ASN-Etiketten drucken** (`/asn/print`) ist der Auftrag. Zuerst kommen die Serien, jede mit Verbindung, Bereich und nächster freier Nummer. Eine Serie mit aufgebrauchtem Bereich steht in der Liste, lässt sich aber nicht wählen und nennt den Grund. Eine Verbindung ohne Serie sagt „Zuerst eine Serie anlegen“. Danach wählst du Bogentyp, neuen oder angebrochenen Bogen, Nummerierung und Seitendrucker. Das Feld rechts nennt die Nummern, ihre Anzahl und das Ende der Liste. Es zeichnet den Bogen als Karte: benutzte Zellen, Zellen dieses Auftrags, freie Zellen. Der Knopf nennt, was gedruckt wird. Solange eine Verbindung noch getestet wird, steht dort nur „Verbindung wird geprüft“. Die Seite warnt, wenn zwei Verbindungen auf dasselbe Paperless zeigen oder das Token vielleicht nicht alle Dokumente sieht. Drucken bleibt dann möglich. Antwortet Paperless nicht, sagt die Seite das, und Start bleibt aus.
+- **ASN-Nummern** (`/asn`) zeigt die drei Mengen mit ihren Zahlen, den Nummernstrahl, die gedruckten und nie gescannten Nummern und die verlorenen. Gibt es mehrere Verbindungen oder Serien, wählst du oben eine aus. Nummern, deren Seite du als nicht gedruckt markiert hast, stehen getrennt mit ihrem Grund. **Als verloren markieren** ist der schlichte Knopf und fragt nichts. **Freigeben** verlangt, dass du das Vernichten des alten Etiketts ankreuzt. Nach beiden nennt die Seite Bogen und Zelle der Nummer.
+- **ASN-Etikett** (`/asn/label`) zeigt ein Etikett in der Nahansicht mit QR-Code und Text, drei Etiketten in etwa echter Größe, die Werte des Bogens und die Bogenkarte.
+
+**Drücke Start nur einmal.** Die Seite sendet je Druck eine Anfrage. Solange die Antwort aussteht, ist der Knopf aus. Kommt die Antwort nie an, sagt die Seite, dass der Auftrag vielleicht existiert, und verweist auf die Aufträge-Seite. Sie sendet nichts noch einmal, bis du sagst, dass du nachgesehen hast.
+
 ## ASN-Bögen bleiben für sich
 
 Ein Bogen, den der ASN-Auftrag gedruckt hat, ist ein **ASN-Bogen**. Er nimmt nur Etiketten vom ASN-Auftrag auf, damit ein Bogen mit nummerierten Etiketten nie mit Grocy-Etiketten, Etiketten aus dem Druckeingang oder Etiketten vermischt wird, die du von Hand auf der Artikelseite druckst.

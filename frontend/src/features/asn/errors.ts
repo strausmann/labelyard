@@ -24,6 +24,8 @@ export function useAsnErrorText(): (error: unknown, fallback?: string) => string
           return t`The server cannot be reached.`;
         case "integration_lookup_failed":
           return t`Paperless did not answer.`;
+        case "hub_stopping":
+          return t`The hub is restarting and takes no new print. Nothing was printed. Try again in a minute.`;
         case "asn_busy":
           return t`The hub is reading other number ranges right now. Try again in a moment.`;
         case "asn_too_many_documents":

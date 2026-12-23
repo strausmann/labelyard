@@ -24,6 +24,16 @@ The print itself goes out like any other sheet print, over the network to the pr
 
 **The prefix.** Paperless reads a label only when its text starts with the prefix that Paperless expects. The job is refused when the prefix does not match (`asn_prefix_mismatch`), and, when Paperless does not tell its prefix, until you confirmed it once (`asn_prefix_unconfirmed`). See [The prefix check](#the-prefix-check).
 
+## The ASN pages
+
+Three pages belong to the ASN labels. The sidebar entry **Paperless ASN** appears once a Paperless connection is set up and a page printer is enabled; it opens the numbers page.
+
+- **Print ASN labels** (`/asn/print`) is the job. The series come first, each with its connection, its range and its next free number. A series whose range is used up is listed but cannot be chosen, and says why. A connection without a series says "Add a series first". Then you choose the sheet type, a new or a started sheet, the numbering and the page printer. The panel on the right names the numbers, the count and where the list ends. It draws the sheet as a map: cells already used, cells this job fills, cells that stay free. The button names what it will print. While a connection is still being tested, the page says "Checking the connection" and nothing more. It warns when two connections point to the same Paperless, or when the token may not see every document. Printing stays possible then. When Paperless does not answer, the page says so and Start stays off.
+- **ASN numbers** (`/asn`) shows the three sets with their counts, the number line, the numbers that were printed and never scanned, and the lost numbers. Pick another connection or series at the top if you have more than one. Numbers whose page you marked as not printed are listed apart, with their reason. **Mark lost** is the plain button and needs no question. **Release** asks you to tick that the old label is destroyed; after either one the page names the sheet and the cell of the number.
+- **ASN label** (`/asn/label`) shows one label close up with its QR code and text, three labels at about true size, the values of the sheet and the sheet map.
+
+**Press Start once.** The page sends one request per press. While the answer is awaited, the button is off. When the answer never arrives, the page says that the job may exist and links to the Jobs page. It sends nothing again until you say you looked.
+
 ## ASN sheets are kept apart
 
 A sheet that the ASN job printed is an **ASN sheet**. It takes labels from the ASN job only. A sheet of numbered labels never ends up mixed with Grocy labels, inbox labels or labels you print by hand from an item page.

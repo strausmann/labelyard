@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { BOOTSTRAP, MAIN } from "./env";
-import { bootstrapKey, expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
+import { asnOffered, bootstrapKey, expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
@@ -31,8 +31,10 @@ test.describe("shell", () => {
     ] as const) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
-    // Entries of modules that have not shipped stay hidden (features from /api/v1/info): ASN. Kept is an integration entry (read from /api/v1/info below), not a module.
-    await expect(sidebar.getByRole("link", { name: "Paperless ASN" })).toHaveCount(0);
+    // The ASN entry shows exactly when /api/v1/info offers it (a connection and a page printer); the e2e hub does, a hub without either does not.
+    const asn = sidebar.getByRole("link", { name: "Paperless ASN" });
+    if (await asnOffered(page)) await expect(asn).toHaveAttribute("href", "/asn");
+    else await expect(asn).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Scan" }).first()).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
     if (SHOTS) {
@@ -98,7 +100,7 @@ test.describe("shell", () => {
 
     test("an admin reaches every sidebar destination", async ({ signedInPage: page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      // The e2e hub ships these; ASN is off there (as in the desktop sidebar test); Kept is one of the integrations.
+      // What the hub offers: the integrations from /api/v1/info, and the ASN entry when it says so (it is the last of the group).
       const expected = [
         "/",
         "/printers",
@@ -107,6 +109,7 @@ test.describe("shell", () => {
         "/sheets/archive",
         "/calibration",
         ...(await lookupIntegrations(page)).map((a) => `/integrations/${a.name}`),
+        ...((await asnOffered(page)) ? ["/asn"] : []),
         "/settings",
         "/settings/printers",
         "/settings/integrations",
@@ -283,6 +286,7 @@ test.describe("shell", () => {
       "Sheet archive",
       "Calibration",
       ...(await lookupIntegrations(page)).map((a) => a.label),
+      ...((await asnOffered(page)) ? ["Paperless ASN"] : []),
       "Settings",
     ]);
 

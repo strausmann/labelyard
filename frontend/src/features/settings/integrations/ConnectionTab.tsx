@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
@@ -66,7 +67,13 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const personKey = `integrations.${app}.show_person_names`;
   const personView = draft.view(personKey);
   const showDetails = (info?.person_facts?.length ?? 0) > 0 && personView !== undefined;
-  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : []), ...(showDetails ? [personKey] : [])];
+  // Paperless numbers its labels: the prefix of the default connection's labels and the days after which a printed number
+  // that was never scanned is listed (1.9.0 P4, #151). Neither is part of the connection, so a test never carries them.
+  const prefixKey = "integrations.paperless.asn_prefix";
+  const staleKey = "integrations.paperless.asn_stale_days";
+  const asnViews = app === "paperless" ? [draft.view(prefixKey), draft.view(staleKey)] : [];
+  const showAsn = asnViews.length === 2 && asnViews.every(Boolean);
+  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : []), ...(showDetails ? [personKey] : []), ...(showAsn ? [prefixKey, staleKey] : [])];
   const urlView = draft.view(urlKey);
   const secretView = secretKey ? draft.view(secretKey) : undefined;
 
@@ -243,7 +250,38 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           {draft.view(timeoutKey) ? (
             <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
           ) : null}
+          {showAsn ? (
+            <>
+              <SettingField
+                view={draft.view(prefixKey)!}
+                label={t`Label prefix`}
+                value={draft.valueOf(prefixKey)}
+                onChange={change(prefixKey)}
+                mono
+                description={t`What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX).`}
+                error={fieldRefusal(prefixKey)}
+              />
+              <SettingField
+                view={draft.view(staleKey)!}
+                label={t`Days until a printed number is listed as not scanned`}
+                value={draft.valueOf(staleKey)}
+                onChange={change(staleKey)}
+                error={fieldRefusal(staleKey)}
+              />
+            </>
+          ) : null}
         </div>
+        {showAsn ? (
+          <p className="text-small text-ink-2">
+            <Link to="/asn" className="text-link underline underline-offset-2">
+              {t`Open the ASN numbers`}
+            </Link>{" "}
+            ·{" "}
+            <Link to="/asn/print" className="text-link underline underline-offset-2">
+              {t`Print ASN labels`}
+            </Link>
+          </p>
+        ) : null}
       </div>
       {showDetails && personView ? <ItemDetailsPanel app={app} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
       <div className={showDetails ? ACTION_BAR_LOOSE : ACTION_BAR}>

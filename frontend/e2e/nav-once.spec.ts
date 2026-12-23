@@ -3,7 +3,7 @@
 
 import type { Page } from "@playwright/test";
 import { MAIN } from "./env";
-import { expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
+import { asnOffered, expect, lookupIntegrations, mainKey, signInWith, test } from "./fixtures";
 
 // Guards the navigation layout chosen for #341, not the fault itself. On an Android tablet (installed app, landscape)
 // the lower sidebar sections were seen drawn again below the sidebar on the item page of a spool. Headless Chromium
@@ -42,7 +42,7 @@ test.describe.serial("navigation layout: each entry once, one sidebar scroller (
     await page.goto("/");
     await signInWith(page, mainKey());
     await expect(page.getByRole("navigation", { name: /^(Main|Tabs)$/ }).first()).toBeVisible();
-    SIDEBAR = [...SIDEBAR_BEFORE, ...(await lookupIntegrations(page)).map((a) => a.label), "Settings"];
+    SIDEBAR = [...SIDEBAR_BEFORE, ...(await lookupIntegrations(page)).map((a) => a.label), ...((await asnOffered(page)) ? ["Paperless ASN"] : []), "Settings"];
     // The page printer makes the item page long: the sheet preview sits under the label.
     const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
     const id = printers.find((p) => p.name === "Office page printer")!.id;

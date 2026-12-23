@@ -3697,6 +3697,10 @@ msgstr "Data when printing"
 msgid "Date"
 msgstr "Date"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Days until a printed number is listed as not scanned"
+msgstr "Days until a printed number is listed as not scanned"
+
 #. placeholder {0}: index + 1
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Decision {0}"
@@ -5496,6 +5500,10 @@ msgstr "Label layout on {layoutWidth} mm tape"
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "Label now"
 msgstr "Label now"
+
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "Label prefix"
+msgstr "Label prefix"
 
 #: src/features/lookup/LabelPreview.tsx
 msgid "Label preview"
@@ -7859,6 +7867,7 @@ msgid "Open the {name} connection"
 msgstr "Open the {name} connection"
 
 #: src/features/jobs/RetryError.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Open the ASN numbers"
 msgstr "Open the ASN numbers"
 
@@ -8418,6 +8427,7 @@ msgstr "Print again"
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnLabelMap.tsx
 #: src/features/asn/AsnNumbersPage.tsx
+#: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Print ASN labels"
 msgstr "Print ASN labels"
 
@@ -11678,6 +11688,7 @@ msgstr "the hub is not connected to this printer"
 msgid "The hub is reading other number ranges right now. Try again in a moment."
 msgstr "The hub is reading other number ranges right now. Try again in a moment."
 
+#: src/features/asn/errors.ts
 #: src/features/jobs/RetryError.tsx
 #: src/features/printers/printErrorText.ts
 msgid "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
@@ -12728,6 +12739,10 @@ msgstr "The server did not accept this. Check the field and try again."
 #: src/features/archive/ImportDialog.tsx
 msgid "The server refused the file: it is larger than 64 KB."
 msgstr "The server refused the file: it is larger than 64 KB."
+
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "The sets of numbers"
+msgstr "The sets of numbers"
 
 #: src/features/settings/sections.tsx
 msgid "The settings could not be loaded."
@@ -14385,6 +14400,10 @@ msgstr "What did you see?"
 #: src/features/settings/SectionForm.tsx
 msgid "What each choice does"
 msgstr "What each choice does"
+
+#: src/features/settings/integrations/ConnectionTab.tsx
+msgid "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
+msgstr "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
 
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx

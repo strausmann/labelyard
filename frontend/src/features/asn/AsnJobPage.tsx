@@ -1,0 +1,477 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { plural } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Button, Radio, RadioGroup } from "react-aria-components";
+import { ApiError } from "../../api/client";
+import { useInfo } from "../../app/session";
+import { PRIMARY_BUTTON } from "../../shell/SignIn";
+import { useIsAdmin } from "../integrations/api";
+import { usePrinters } from "../printers/api";
+import { SelectField, TextInput } from "../settings/controls";
+import { formatMm } from "../sheets/cellState";
+import { useSheet } from "../sheets/api";
+import { PrintResult } from "../sheets/print/PrintResult";
+import { useDebounced } from "../sheets/print/useDebounced";
+import { typeLabel } from "../sheets/typeLabel";
+import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
+import { previewKey, refreshAfterRefusal, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type PreviewAnswer } from "./api";
+import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
+import { useAsnErrorText } from "./errors";
+import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } from "./job";
+import { AsnSheetMap, planCells } from "./AsnSheetMap";
+import { PrefixConfirmDialog } from "./PrefixConfirmDialog";
+import { PrefixRows, usePrefixState } from "./PrefixRows";
+import { Callout, ConnectionBadge, Crumbs, LINK, RadioCard, useAgo } from "./parts";
+import { SeriesPicker } from "./SeriesPicker";
+import { rememberedType, useAsnSheetTypes } from "./sheetType";
+import { labelText } from "./text";
+import { NumbersLine } from "./NumbersLine";
+
+const jobRoute = getRouteApi("/asn/print");
+
+/** A press on Start that waits longer than this says so: the hub asks Paperless and reserves the numbers, which takes a moment. */
+const SLOW_START_MS = 6_000;
+/** The count field waits for the person to stop typing before the preview is asked for again. */
+const PREVIEW_DEBOUNCE_MS = 400;
+
+export function AsnJobPage() {
+  const { t } = useLingui();
+  const info = useInfo();
+  const search = jobRoute.useSearch();
+  const series = useSeriesEntries();
+  const admin = useIsAdmin();
+
+  if (info.isPending || series.loading) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
+  if (info.data?.features.asn !== true || (series.connections.length === 0 && !series.error)) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Crumbs here={t`Print ASN labels`} />
+        <Callout tone="info" title={t`Paperless ASN is not available`}>
+          <p>{t`It needs a Paperless connection and at least one enabled page printer.`}</p>
+          {admin ? (
+            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK}>
+              {t`Set up Paperless`}
+            </Link>
+          ) : (
+            <p className="text-ink-2">{t`Ask an admin to set it up.`}</p>
+          )}
+        </Callout>
+      </div>
+    );
+  }
+  return <JobForm series={series} initial={search.connection && search.series ? entryKey(search.connection, search.series) : null} />;
+}
+
+type Series = ReturnType<typeof useSeriesEntries>;
+
+function JobForm({ series, initial }: { series: Series; initial: string | null }) {
+  const { t, i18n } = useLingui();
+  const client = useQueryClient();
+  const errorText = useAsnErrorText();
+  const { entries, noSeries } = series;
+
+  // --- what the person chose; null means "the default derived from what exists" ---
+  const [seriesPick, setSeriesPick] = useState<string | null>(initial);
+  const [typePick, setTypePick] = useState<string | null>(null);
+  const [modePick, setModePick] = useState<"new" | "use_up">("new");
+  const [sheetPick, setSheetPick] = useState<string | null>(null);
+  const [complete, setComplete] = useState(false);
+  const [countText, setCountText] = useState("50");
+  const [numberMode, setNumberMode] = useState<"fill_gaps" | "continue">("fill_gaps");
+  const [printerPick, setPrinterPick] = useState<string | null>(null);
+
+  const selectable = entries.filter((e) => e.summary?.exhausted !== true);
+  const selected: SeriesEntry | null = entries.find((e) => e.key === seriesPick && e.summary?.exhausted !== true) ?? selectable[0] ?? null;
+
+  const { offered, type } = useAsnSheetTypes(typePick);
+  const capacity = type ? capacityOf(type.geometry) : 0;
+
+  const started = useAsnSheets(type?.key ?? null).data ?? [];
+  const mode: "new" | "use_up" = started.length === 0 ? "new" : modePick;
+  const startedSheet = started.find((s) => s.id === sheetPick) ?? started[0] ?? null;
+  const sheetRead = useSheet(mode === "use_up" && startedSheet ? startedSheet.code : "");
+
+  const printers = (usePrinters().data ?? []).filter((p) => p.backend === "ipp" && p.enabled);
+  const printer = printers.find((p) => p.id === printerPick) ?? printers[0] ?? null;
+
+  const typed = wholeNumber(countText);
+  const countValid = typed !== null && typed >= 1 && typed <= Math.max(capacity, 1);
+  const continueOnly = selected?.summary?.continue_exhausted === true;
+  const effectiveNumberMode = continueOnly ? "fill_gaps" : numberMode;
+
+  const draft: JobDraft | null =
+    selected && type && printer
+      ? {
+          connection: selected.connection.id,
+          series: selected.series.id,
+          sheetType: type.key,
+          printerId: printer.id,
+          mode,
+          numberMode: effectiveNumberMode,
+          complete,
+          count: countValid ? typed : null,
+          sheetId: mode === "use_up" ? (startedSheet?.id ?? null) : null,
+        }
+      : null;
+  const request = previewRequest(draft);
+  const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
+  const previewQuery = useAsnPreview(settled.value);
+  const current = settled.value !== null && !settled.pending;
+  const answer: PreviewAnswer | undefined = current ? previewQuery.data : undefined;
+  const previewError = current && previewQuery.error instanceof ApiError ? previewQuery.error : null;
+
+  // --- the connection's own state: prefix, visibility, shared address, Paperless down ---
+  const connection = selected?.connection ?? null;
+  const prefix = usePrefixState(connection?.id ?? null);
+  // Down is what the hub just found out (a summary or a preview that Paperless did not answer), never the cached probe state of the
+  // connection: that is up to a minute old, and a Paperless that is back must not keep Start off.
+  const down = previewError?.code === "integration_lookup_failed" || selected?.down === true;
+
+  // --- starting ---
+  const start = useStartJob();
+  const pressed = useRef(false);
+  const [result, setResult] = useState<AsnJobOut | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; stale: boolean } | null>(null);
+  // An answer that never came: the job may exist. Start stays off until the person has looked and says so.
+  const [lost, setLost] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  // The start (by its submission time) that has been out longer than SLOW_START_MS.
+  const [slowAt, setSlowAt] = useState<number | null>(null);
+  const [printedAt, setPrintedAt] = useState(0);
+
+  useEffect(() => {
+    if (!start.isPending) return;
+    const submitted = start.submittedAt;
+    const timer = setTimeout(() => setSlowAt(submitted), SLOW_START_MS);
+    return () => clearTimeout(timer);
+  }, [start.isPending, start.submittedAt]);
+  const slow = start.isPending && slowAt === start.submittedAt;
+
+  const ready = answer?.kind === "ready" ? answer.preview : null;
+  // After a job the numbers changed: Start waits for a preview that was read after it.
+  const freshEnough = ready !== null && previewQuery.dataUpdatedAt > printedAt;
+  const blocked = prefix.state === "mismatch";
+  const canStart = request !== null && ready !== null && freshEnough && !down && !blocked && !lost && !start.isPending && !settled.pending && !previewQuery.isFetching;
+
+  const press = () => {
+    // One press, one request: a second press while the first is out, or while its answer is unknown, never reaches the hub.
+    if (pressed.current || !canStart || request === null || ready === null) return;
+    if (prefix.needsConfirmation) {
+      setConfirming(true);
+      return;
+    }
+    pressed.current = true;
+    setRefusal(null);
+    setResult(null);
+    start.mutate(jobRequest(request, ready), {
+      onSuccess: (out) => {
+        setPrintedAt(Date.now());
+        setResult(out);
+      },
+      onError: (failure) => {
+        if (startOutcomeUnknown(failure)) {
+          setLost(true);
+          return;
+        }
+        const fresh = stalePreviewOf(failure);
+        if (fresh?.kind === "ready") client.setQueryData(previewKey(request), fresh);
+        else if (fresh) void client.invalidateQueries({ queryKey: previewKey(request) });
+        if (failure instanceof ApiError && failure.code === "asn_prefix_unconfirmed") setConfirming(true);
+        setRefusal({ text: errorText(failure), stale: fresh !== null });
+        // A refusal says what the hub holds now: read it again.
+        refreshAfterRefusal(client);
+      },
+      onSettled: () => {
+        pressed.current = false;
+      },
+    });
+  };
+
+  if (entries.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Header connection={connection} />
+        <SeriesPicker entries={entries} selected={null} onSelect={() => {}} noSeries={noSeries} />
+      </div>
+    );
+  }
+
+  const total = type ? type.geometry.cols * type.geometry.rows : 0;
+  const idCell = type ? (type.id_cell !== null && type.id_cell >= 1 && type.id_cell <= total ? type.id_cell : 1) : null;
+  const shownCount = ready?.count ?? (mode === "use_up" ? (startedSheet?.free_cells ?? 0) : complete ? capacity : (typed ?? 0));
+  const usedCells = mode === "use_up" ? (sheetRead.data?.cells.map((c) => c.cell) ?? []) : [];
+  const map = type ? planCells(total, usedCells, shownCount, mode === "use_up" ? null : idCell) : null;
+  const startText =
+    mode === "use_up" && startedSheet
+      ? plural(shownCount, { one: `Print # label onto ${startedSheet.code}`, other: `Print # labels onto ${startedSheet.code}` })
+      : plural(shownCount, { one: "Print # label onto a new sheet", other: "Print # labels onto a new sheet" });
+
+  return (
+    <div className="flex flex-col gap-6 pb-24 lg:pb-0">
+      <Header connection={connection && down ? { ...connection, state: "not_reachable" } : connection} />
+      {down ? (
+        <Callout tone="warn" alert title={t`Paperless did not answer.`}>
+          {t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved.`}
+        </Callout>
+      ) : null}
+      {connection?.address_shared ? (
+        <Callout tone="warn" title={t`Another connection points to the same Paperless`}>
+          {t`Labelyard keeps the numbers of each connection apart, so a number could be printed twice. Every connection has to be a different Paperless: change or remove one of the addresses. Printing stays possible.`}
+        </Callout>
+      ) : null}
+      {connection && (connection.visibility === "hidden_documents" || connection.visibility === "unverified") ? (
+        <Callout tone="warn" title={connection.visibility === "hidden_documents" ? t`This token does not see every document` : t`It is not known whether this token sees every document`}>
+          {connection.visibility === "hidden_documents"
+            ? t`A number that a hidden document holds can look free. Use a user in Paperless who sees all documents. Printing stays possible.`
+            : t`Labelyard could not check it. A number that a hidden document holds can look free. Printing stays possible.`}
+        </Callout>
+      ) : null}
+      {lost ? (
+        <Callout tone="bad" alert title={t`No answer came back.`}>
+          <p>{t`The hub may have started the job. Look at the Jobs page before you print again: a second press would print a second sheet with other numbers.`}</p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <Link to="/jobs" className={SECONDARY_BUTTON}>
+              {t`Open Jobs`}
+            </Link>
+            <Button className={SECONDARY_BUTTON} onPress={() => setLost(false)}>
+              {t`I checked, allow Start again`}
+            </Button>
+          </div>
+        </Callout>
+      ) : null}
+      {refusal ? (
+        <Callout tone={refusal.stale ? "warn" : "bad"} alert title={refusal.stale ? t`The numbers changed` : t`The job was not started`}>
+          {refusal.text}
+        </Callout>
+      ) : null}
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <SeriesPicker entries={entries} selected={selected?.key ?? null} onSelect={setSeriesPick} noSeries={noSeries} />
+
+          <section aria-labelledby="asn-sheet-h" className={`${PANEL} flex flex-col gap-4`}>
+            <h2 id="asn-sheet-h" className={SECTION_HEADING}>
+              {t`Sheet`}
+            </h2>
+            <div className="flex flex-col gap-1.5">
+              <SelectField
+                label={t`Sheet type`}
+                value={type?.key ?? ""}
+                options={offered.map((x) => ({ id: x.key, label: `${typeLabel(x)} · ${formatMm(x.geometry.label_w, i18n.locale)} × ${formatMm(x.geometry.label_h, i18n.locale)} · ${plural(x.geometry.cols * x.geometry.rows, { one: "# per sheet", other: "# per sheet" })}` }))}
+                onChange={(key) => {
+                  setTypePick(key);
+                  rememberedType.set(key);
+                  setSheetPick(null);
+                }}
+                placeholder={t`No sheet type can carry a QR code`}
+              />
+              <p className="text-small text-ink-2">{t`Only sheet types whose labels can carry a QR code are offered. ASN labels print on sheets, never on tape or QL rolls.`}</p>
+            </div>
+            <RadioGroup aria-label={t`Which sheet`} value={mode} onChange={(v) => setModePick(v as "new" | "use_up")} className="flex flex-col gap-2">
+              <RadioCard value="new" title={t`Prepare a new sheet`}>
+                {t`A fresh sheet of this type, printed completely or partly. The rest stays free for later.`}
+              </RadioCard>
+              <RadioCard value="use_up" title={t`Use up a started sheet`} isDisabled={started.length === 0}>
+                {started.length === 0 ? t`There is no started ASN sheet of this type with a free cell.` : t`Fills every free cell of a partly used sheet, so it is finished.`}
+              </RadioCard>
+            </RadioGroup>
+            {mode === "new" ? (
+              <div className="flex flex-col gap-3">
+                <RadioGroup aria-label={t`How much`} orientation="horizontal" value={complete ? "complete" : "partly"} onChange={(v) => setComplete(v === "complete")} className="flex min-h-11 items-stretch gap-1 self-start rounded-r2 border border-line-strong bg-surface p-0.5">
+                  <SegmentOption value="complete">{t`Complete sheet (${capacity})`}</SegmentOption>
+                  <SegmentOption value="partly">{t`Partly`}</SegmentOption>
+                </RadioGroup>
+                {!complete ? (
+                  <div className="scroll-mt-20 max-lg:scroll-mb-44">
+                    <TextInput
+                      label={t`How many labels`}
+                      value={countText}
+                      onChange={setCountText}
+                      inputMode="numeric"
+                      mono
+                      invalid={!countValid}
+                      validationBehavior="aria"
+                      description={
+                        countValid && typed !== null
+                          ? t`The sheet then holds ${typed} labels and its sheet code, and ${Math.max(0, capacity - typed)} cells stay free. At most ${capacity}.`
+                          : t`Enter a whole number from 1 to ${capacity}.`
+                      }
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={setSheetPick} className="flex flex-col gap-2">
+                {started.map((s) => (
+                  <RadioCard key={s.id} value={s.id} title={<span className="font-mono">{s.code}</span>}>
+                    {s.last_printed_at
+                      ? t`${s.free_cells} free cells of ${s.total_cells} · last printed ${new Date(s.last_printed_at).toLocaleDateString(i18n.locale)}`
+                      : t`${s.free_cells} free cells of ${s.total_cells}`}
+                  </RadioCard>
+                ))}
+              </RadioGroup>
+            )}
+          </section>
+
+          <section aria-labelledby="asn-numbers-h" className={`${PANEL} flex flex-col gap-4`}>
+            <h2 id="asn-numbers-h" className={SECTION_HEADING}>
+              {t`Numbers`}
+            </h2>
+            <NumbersChoice entry={selected} value={effectiveNumberMode} onChange={setNumberMode} />
+            {selected ? <PrefixRows entry={selected} state={prefix} onConfirm={() => setConfirming(true)} /> : null}
+          </section>
+
+          <section aria-labelledby="asn-printer-h" className={`${PANEL} flex flex-col gap-3`}>
+            <h2 id="asn-printer-h" className={SECTION_HEADING}>
+              {t`Printer`}
+            </h2>
+            <SelectField label={t`Page printer`} value={printer?.id ?? ""} options={printers.map((p) => ({ id: p.id, label: p.name }))} onChange={setPrinterPick} placeholder={t`No page printer is enabled`} />
+            <p className="text-small text-ink-2">{t`Page printers only. Prints over IPP, no browser print dialog. Calibration of this printer is applied.`}</p>
+          </section>
+        </div>
+
+        <aside aria-label={t`What will be printed`} className="flex min-w-0 flex-col gap-4">
+          {result ? <PrintResult pages={result.pages} {...(printer ? { printerId: printer.id } : {})} /> : null}
+          <section aria-labelledby="asn-preview-h" className={`${PANEL} flex flex-col gap-3`}>
+            <h2 id="asn-preview-h" className={SECTION_HEADING}>
+              {t`What will be printed`}
+            </h2>
+            <PreviewBody
+              entry={selected}
+              ready={ready}
+              loading={request !== null && ready === null && previewError === null && !down}
+              reading={answer?.kind === "reading"}
+              down={down}
+              error={previewError && previewError.code !== "integration_lookup_failed" ? errorText(previewError) : null}
+              incomplete={request === null}
+              mode={mode}
+              freeCells={startedSheet?.free_cells ?? 0}
+              checkedAt={previewQuery.dataUpdatedAt}
+            />
+            {map && type && !down ? (
+              <AsnSheetMap geometry={type.geometry} state={map} label={mode === "use_up" && startedSheet ? startedSheet.code : t`New sheet`} />
+            ) : null}
+            <div className="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] max-lg:z-10 max-lg:border-t max-lg:border-line max-lg:bg-surface max-lg:p-3">
+              <Button
+                isDisabled={!canStart}
+                onPress={press}
+                aria-describedby="asn-start-note"
+                className={`${PRIMARY_BUTTON} w-full`}
+              >
+                {start.isPending ? t`Starting…` : startText}
+              </Button>
+              {slow ? (
+                <p role="status" className="mt-2 text-small text-ink-2">
+                  {t`This takes a moment: the hub asks Paperless and reserves the numbers. Do not press Start again.`}
+                </p>
+              ) : null}
+            </div>
+            <p id="asn-start-note" className="text-small text-ink-2">
+              {t`These numbers are held for this job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page.`}
+            </p>
+          </section>
+        </aside>
+      </div>
+      {connection && prefix.check ? <PrefixConfirmDialog connection={connection.id} prefix={prefix.check.configured} isOpen={confirming} onClose={() => setConfirming(false)} /> : null}
+    </div>
+  );
+}
+
+function Header({ connection }: { connection: SeriesEntry["connection"] | null }) {
+  const { t } = useLingui();
+  return (
+    <div className="flex flex-col gap-2">
+      <Crumbs here={t`Print ASN labels`} />
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-title font-bold">{t`Paperless`}</h1>
+        <ConnectionBadge connection={connection ?? undefined} />
+      </header>
+    </div>
+  );
+}
+
+/** One half of the segmented control: ink-filled when chosen, quiet otherwise; 40 px tall inside a 44 px group. */
+function SegmentOption({ value, children }: { value: string; children: React.ReactNode }) {
+  return (
+    <Radio
+      value={value}
+      className="press flex min-h-10 cursor-default items-center justify-center rounded-r1 px-3 text-center text-small font-bold text-ink-2 select-none [touch-action:manipulation] transition-colors duration-150 data-[selected]:bg-ink data-[selected]:text-surface data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-link"
+    >
+      {children}
+    </Radio>
+  );
+}
+
+function NumbersChoice({ entry, value, onChange }: { entry: SeriesEntry | null; value: "fill_gaps" | "continue"; onChange: (v: "fill_gaps" | "continue") => void }) {
+  const { t } = useLingui();
+  const summary = entry?.summary ?? null;
+  const gaps = summary?.gaps ?? null;
+  const startsAt = entry && summary ? labelText(entry.head, entry.series.padding, summary.highest === null ? entry.series.range_from : summary.highest + 1) : null;
+  return (
+    <RadioGroup aria-label={t`Numbering`} value={value} onChange={(v) => onChange(v as "fill_gaps" | "continue")} className="flex flex-col gap-2">
+      <RadioCard value="fill_gaps" title={t`Fill gaps`}>
+        {gaps === null
+          ? t`Prints the free numbers below the highest one first, then continues. Pick this when gaps are not on purpose.`
+          : gaps === 0
+            ? t`There is no gap below the highest number, so it just continues. Pick this when gaps are not on purpose.`
+            : t`Prints the free numbers below the highest one first (${gaps} here), then continues. Pick this when gaps are not on purpose.`}
+      </RadioCard>
+      <RadioCard value="continue" title={t`Only continue after the highest number`} isDisabled={summary?.continue_exhausted === true}>
+        {summary?.continue_exhausted === true
+          ? t`Nothing is left above the highest number of this series.`
+          : startsAt
+            ? t`Leaves gaps alone, for example numbers of deleted documents. Starts at ${startsAt}.`
+            : t`Leaves gaps alone, for example numbers of deleted documents.`}
+      </RadioCard>
+    </RadioGroup>
+  );
+}
+
+function PreviewBody({
+  entry,
+  ready,
+  loading,
+  reading,
+  down,
+  error,
+  incomplete,
+  mode,
+  freeCells,
+  checkedAt,
+}: {
+  entry: SeriesEntry | null;
+  ready: AsnPreview | null;
+  loading: boolean;
+  reading: boolean;
+  down: boolean;
+  error: string | null;
+  incomplete: boolean;
+  mode: "new" | "use_up";
+  freeCells: number;
+  checkedAt: number;
+}) {
+  const { t } = useLingui();
+  const ago = useAgo(checkedAt > 0 ? new Date(checkedAt).toISOString() : null);
+  if (down) return <p className="text-ink-2">{t`Not available while Paperless does not answer.`}</p>;
+  if (error) {
+    return (
+      <p role="alert" className="font-bold text-bad [overflow-wrap:anywhere]">
+        {error}
+      </p>
+    );
+  }
+  if (incomplete) return <p className="text-ink-2">{t`Choose how many labels to print to see their numbers.`}</p>;
+  if (reading || loading || ready === null || entry === null) {
+    return (
+      <p role="status" className="text-ink-2">
+        {reading ? t`Paperless holds many documents: the numbers are still being read. This page asks again by itself.` : t`Reading the numbers from Paperless…`}
+      </p>
+    );
+  }
+  return <NumbersLine preview={ready} mode={mode} freeCells={freeCells} ago={ago} />;
+}
