@@ -1293,9 +1293,13 @@ async def test_the_cache_is_stamped_when_the_read_starts(router, make) -> None:
     assert route.call_count == 4  # the numbers were 80 s old when the read ended: read again
 
 
-async def test_a_failure_nobody_awaits_any_more_is_consumed_not_logged(
+async def test_a_failed_read_whose_callers_were_all_cancelled_is_not_logged(
     router, make, caplog
 ) -> None:
+    # ``asyncio.shield`` marks the inner exception as retrieved when its caller was cancelled, so
+    # the client keeps no retrieval of its own; this pins the outcome (nothing is logged).
+    handled: list[object] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: handled.append(ctx))
     route, started, release = held_read(router, BIG, status=500)
     client = make()
     caller = asyncio.ensure_future(client.assigned_asns())
@@ -1308,8 +1312,13 @@ async def test_a_failure_nobody_awaits_any_more_is_consumed_not_logged(
     await asyncio.wait({task})
     await asyncio.sleep(0)
     del task
-    gc.collect()
+    del client, caller  # nothing may keep the finished read alive: a collected task logs it
+    for _ in range(3):
+        gc.collect()
+        await asyncio.sleep(0)
+    asyncio.get_running_loop().set_exception_handler(None)
     assert "never retrieved" not in caplog.text
+    assert not handled
     assert route.call_count == 1
 
 
@@ -1330,14 +1339,21 @@ async def test_retiring_the_client_ends_a_running_read_and_leaks_no_task(router)
 
 
 async def test_a_read_that_is_cancelled_by_the_retirement_is_not_logged(router, caplog) -> None:
+    # The loop's own exception handler is what sees a callback that raises (a bare
+    # ``CancelledError`` out of the done callback is logged as "Exception in callback"): record it.
+    handled: list[object] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: handled.append(ctx))
     _route, started, _release = held_read(router, BIG)
     client = PaperlessClient(BASE, TOKEN, 5.0)
     waiting = asyncio.ensure_future(client.assigned_asns())
     await started.wait()
     await client.aclose()
     await asyncio.gather(waiting, return_exceptions=True)
+    await asyncio.sleep(0)
     gc.collect()
+    asyncio.get_running_loop().set_exception_handler(None)
     assert "never retrieved" not in caplog.text
+    assert not handled
 
 
 async def test_a_caller_with_a_larger_cap_does_not_inherit_a_smaller_cap_failure(
@@ -1474,7 +1490,7 @@ async def test_reads_of_too_many_ranges_at_once_are_refused_not_queued(router, m
     await asyncio.sleep(0.05)
     assert len(client._reads) == most  # all running (the gate lets only eight send at once)
     sent = entered.call_count
-    with pytest.raises(PaperlessUnavailableError):
+    with pytest.raises(client_module.TooManyRangesError):
         await client.assigned_asns(within=(9001, 9005))
     assert entered.call_count == sent  # nothing was sent for it
     assert len(client._reads) == most
@@ -1846,3 +1862,274 @@ async def test_taken_among_only_sends_get_and_the_token_to_the_host_only(router,
     assert all(call.request.headers["authorization"] == f"Token {TOKEN}" for call in route.calls)
     assert all(call.request.headers["accept"].endswith("version=10") for call in route.calls)
     assert route.call_count >= 2
+
+
+# -- review round: fresh reads, own errors, hygiene (F7, F10 to F13, F15, F16, F18) -------------
+
+
+def snapshot_read(
+    router: respx.MockRouter, asns: list[int]
+) -> tuple[Entered, asyncio.Event, asyncio.Event]:
+    """Like ``held_read``, but each answer is the state of ``asns`` when the request *arrived*."""
+    started, release, entered = asyncio.Event(), asyncio.Event(), Entered()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        entered.call_count += 1
+        body = keyset(list(asns), request)
+        started.set()
+        await release.wait()
+        return httpx.Response(200, json=body)
+
+    router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    return entered, started, release
+
+
+async def test_a_fresh_read_ignores_the_cache(router, make) -> None:
+    asns = [5]
+    route = serve(router, asns)
+    client = make(clock=Clock())
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
+    asns.append(6)
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})  # the cache
+    assert await client.assigned_asns(within=(1, 10), fresh=True) == frozenset({5, 6})
+    assert route.call_count == 2
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5, 6})  # it refilled the cache
+    assert route.call_count == 2
+
+
+async def test_a_fresh_read_does_not_join_a_read_that_began_before_the_call(router, make) -> None:
+    asns = [5]
+    entered, started, release = snapshot_read(router, asns)
+    client = make()
+    early = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    asns.append(6)  # a document gets 6 after the running read has asked
+    fresh = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fresh=True))
+    await asyncio.sleep(0.05)
+    release.set()
+    assert await early == frozenset({5})  # the early read saw the old state
+    assert await fresh == frozenset({5, 6})  # the fresh one started its own read after the call
+    assert entered.call_count == 2
+
+
+async def test_fresh_callers_that_waited_for_an_old_read_share_the_next_one(router, make) -> None:
+    asns = [5]
+    entered, started, release = snapshot_read(router, asns)
+    client = make()
+    old = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    asns.append(6)
+    first = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fresh=True))
+    second = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fresh=True))
+    await asyncio.sleep(0.05)
+    release.set()
+    assert await old == frozenset({5})
+    assert await first == await second == frozenset({5, 6})
+    assert entered.call_count == 2  # the old read and one new read, not one each
+
+
+async def test_a_fresh_read_still_obeys_the_cap_and_the_errors(router, make) -> None:
+    serve(router, SPREAD)
+    client = make()
+    with pytest.raises(TooManyDocumentsError):
+        await client.assigned_asns(within=(1, 100), cap=10, fresh=True)
+    router.get(BASE + "/api/documents/").respond(500)
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns(within=(1, 100), fresh=True)
+
+
+async def test_a_fresh_read_on_a_closed_client_is_unavailable(router) -> None:
+    route = serve(router, SPREAD)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    await client.aclose()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns(within=(1, 10), fresh=True)
+    assert not route.called
+
+
+async def test_a_fresh_caller_that_is_cancelled_leaves_the_read_it_waited_for(router, make) -> None:
+    entered, started, release = snapshot_read(router, [5])
+    client = make()
+    old = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    fresh = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fresh=True))
+    await asyncio.sleep(0.02)
+    fresh.cancel()
+    await asyncio.gather(fresh, return_exceptions=True)
+    release.set()
+    assert await old == frozenset({5})
+    assert entered.call_count == 1  # the cancelled fresh caller started nothing
+
+
+async def test_the_refused_range_has_an_own_error_not_a_did_not_answer(router, make) -> None:
+    _entered, started, release = held_read(router, SPREAD)
+    client = make()
+    most = client_module.MAX_RANGE_KEYS
+    running = [
+        asyncio.ensure_future(client.assigned_asns(within=(i * 10 + 1, i * 10 + 5)))
+        for i in range(most)
+    ]
+    await started.wait()
+    await asyncio.sleep(0.05)
+    with pytest.raises(client_module.TooManyRangesError) as refused:
+        await client.assigned_asns(within=(9001, 9005))
+    assert not isinstance(refused.value, (PaperlessUnavailableError, LookupFailedError))
+    assert "did not answer" not in str(refused.value)
+    release.set()
+    await asyncio.gather(*running)
+
+
+async def test_expired_cache_entries_are_dropped_when_another_is_stored(router, make) -> None:
+    clock = Clock()
+    serve(router, SPREAD)
+    client = make(clock=clock)
+    for i in range(5):
+        await client.assigned_asns(within=(i * 10 + 1, i * 10 + 5))
+    assert len(client._cached) == 5
+    clock.now += 31.0
+    await client.assigned_asns(within=(101, 105))
+    assert list(client._cached) == [(101, 105)]  # the five expired ones went with the insert
+
+
+async def test_a_huge_collection_is_refused_without_being_copied(router, make) -> None:
+    route = serve(router, SPREAD)
+    for huge in (range(10**10), set(range(2000))):
+        started = time.monotonic()
+        with pytest.raises(ValueError):
+            await make().taken_among(huge)
+        assert time.monotonic() - started < 2
+    assert not route.called
+
+
+async def test_retiring_while_waiting_for_the_reads_still_closes_the_http_client(router) -> None:
+    _entered, started, release = held_read(router, SPREAD)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    http = client._slot.client
+    waiting = asyncio.ensure_future(client.assigned_asns())
+    await started.wait()
+    closing = asyncio.ensure_future(client.aclose())
+    await asyncio.sleep(0)
+    closing.cancel()  # the caller of aclose gives up while it waits for the read to end
+    await asyncio.gather(closing, waiting, return_exceptions=True)
+    release.set()
+    await asyncio.sleep(0.05)
+    assert http.is_closed
+
+
+async def test_the_shared_read_does_not_inherit_the_context_of_its_first_caller(
+    router, make
+) -> None:
+    import contextvars
+
+    owner: contextvars.ContextVar[str] = contextvars.ContextVar("owner", default="nobody")
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(owner.get())
+        return httpx.Response(200, json=keyset(SPREAD, request))
+
+    router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    owner.set("the first caller")
+    await make().assigned_asns(within=(1, 10))
+    assert seen == ["nobody"]  # the read runs in an empty context, not the caller's
+
+
+async def test_callers_of_one_failed_read_get_their_own_exception_objects(router, make) -> None:
+    async def hanging(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.05)
+        return httpx.Response(500)
+
+    router.get(BASE + "/api/documents/").mock(side_effect=hanging)
+    client = make()
+    first, second = await asyncio.gather(
+        client.assigned_asns(), client.assigned_asns(), return_exceptions=True
+    )
+    assert isinstance(first, PaperlessUnavailableError)
+    assert isinstance(second, PaperlessUnavailableError)
+    assert first is not second  # no traceback stacked on a shared instance
+    assert first.args == second.args
+    assert first.__cause__ is None and first.__context__ is None
+    assert second.__cause__ is None and second.__context__ is None
+
+
+async def test_a_cancelled_caller_stays_cancelled_when_the_read_is_retired_at_the_same_time(
+    router,
+) -> None:
+    held_read(router, SPREAD)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    caller = asyncio.ensure_future(client.assigned_asns())
+    await asyncio.sleep(0)  # the caller waits for the read, which has not taken its first step
+    task = client._read_task
+    assert task is not None
+    caller.cancel()  # the caller is cancelled ...
+    await client.aclose()  # ... and the read, cancelled before it began, is a cancelled task
+    assert task.cancelled()
+    with pytest.raises(asyncio.CancelledError):  # the caller's own cancellation, not "unavailable"
+        await caller
+
+
+async def _canary_failures(calls: list[Callable[[], Any]]) -> list[BaseException]:
+    failures: list[BaseException] = []
+    for call in calls:
+        try:
+            await call()
+        except BaseException as exc:  # the canary looks at every kind of failure
+            failures.append(exc)
+    return failures
+
+
+def _assert_no_token(failures: list[BaseException], caplog, client: PaperlessClient) -> None:
+    assert failures
+    own = (PaperlessUnavailableError, client_module.TooWideToCheckError)
+    for exc in failures:
+        assert isinstance(exc, own), type(exc)  # every failure is one of the client's own errors
+        rendered = "".join(traceback.format_exception(exc))
+        for text in (str(exc), repr(exc), repr(exc.args), rendered):
+            assert TOKEN not in text
+        assert exc.__cause__ is None and exc.__context__ is None
+    assert TOKEN not in caplog.text
+    assert TOKEN not in repr(client) and TOKEN not in str(client)
+
+
+async def test_token_never_in_errors_or_logs_of_ranges_and_checks(router, make, caplog) -> None:
+    caplog.set_level(logging.DEBUG)
+    client = make()
+    calls: list[Callable[[], Any]] = []
+    for status in (401, 403, 406, 500):
+        router.route(host="paperless.example.invalid").respond(status)
+        calls += [
+            lambda: client.assigned_asns(within=(1, 10)),
+            lambda: client.assigned_asns(within=(1, 10), fresh=True),
+            lambda: client.taken_among([1, 5000]),
+        ]
+        calls.append(client.highest_asn)
+    router.route(host="paperless.example.invalid").mock(side_effect=httpx.ConnectError("boom"))
+    calls += [lambda: client.taken_among([5]), lambda: client.assigned_asns(within=(1, 10))]
+    failures = await _canary_failures(calls)
+    # the own errors too: too wide to check, and a spread that cannot be checked one by one
+    full_fake(router)
+    too_wide = [i * 2000 for i in range(client_module.TAKEN_MAX_REQUESTS + 1)]
+    failures += await _canary_failures([lambda: client.taken_among(too_wide)])
+    assert any(isinstance(f, client_module.TooWideToCheckError) for f in failures)
+    await client.taken_among([1, 2])  # and a success leaves nothing behind either
+    _assert_no_token(failures, caplog, client)
+
+
+async def test_token_never_in_errors_or_logs_of_retired_and_cancelled_reads(router, caplog) -> None:
+    caplog.set_level(logging.DEBUG)
+    _entered, started, _release = held_read(router, SPREAD)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    waiting = [
+        asyncio.ensure_future(client.assigned_asns(within=(1, 10))),
+        asyncio.ensure_future(client.assigned_asns(within=(1, 10), fresh=True)),
+    ]
+    await started.wait()
+    await asyncio.sleep(0.02)
+    await client.aclose()
+    failures = list(await asyncio.gather(*waiting, return_exceptions=True))
+    failures += await _canary_failures([lambda: client.assigned_asns(), client.next_asn])
+    assert all(isinstance(f, PaperlessUnavailableError) for f in failures)
+    _assert_no_token([f for f in failures if isinstance(f, BaseException)], caplog, client)
+    await asyncio.sleep(0)
+    gc.collect()
+    assert "never retrieved" not in caplog.text

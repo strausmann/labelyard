@@ -24,8 +24,9 @@ The numbers are read by key, not by page number (``archive_serial_number__gt`` o
 read, verified for 3.6.3: it is in the filter set and strict). The ASN is unique, so the order is
 total and a cursor on it is exact: a delete or an add before the cursor shifts nothing. This is
 **not a snapshot**: a number that is added below the cursor while the read runs is missed, and a
-number deleted after it was read stays in the set (the safe side). What covers the rest is the
-hub's own reservations and Paperless itself, which refuses a scanned page whose number is taken.
+number deleted after it was read stays in the set (the safe side). What covers the rest: the hub's
+own reservations cover only the numbers the hub printed itself; for every other number the one
+guard is Paperless, which refuses a scanned page whose number is taken.
 The ``count`` of an answer after the first one is the number of rows left above the cursor, so
 each answer is checked on its own (rows against count, strictly above the cursor and ascending),
 never against the first count.
@@ -48,6 +49,7 @@ texts, and the token is neither in an error, a log line nor the representation o
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import logging
 import time
@@ -134,6 +136,14 @@ class TooManyDocumentsError(Exception):
     """More documents carry an ASN than the full read accepts; no partial set is returned."""
 
 
+class TooManyRangesError(Exception):
+    """:data:`MAX_RANGE_KEYS` other ranges are being read, so one more is refused, not queued.
+
+    Not :class:`PaperlessUnavailableError`: Paperless is fine, the hub is busy, and the person must
+    not read "Paperless did not answer". The caller asks again a moment later.
+    """
+
+
 class TooWideToCheckError(Exception):
     """The numbers lie too far apart, or among too many assigned ones, to be checked one by one.
 
@@ -163,6 +173,8 @@ class _Cached:
 class _Running:
     task: asyncio.Task[frozenset[int]]
     cap: int
+    seq: int
+    """Which read of this client it is (1, 2, ...); a read begun after a call has a higher one."""
 
 
 class _Budget:
@@ -268,6 +280,7 @@ class PaperlessClient:
         # MAX_RANGE_KEYS of each.
         self._cached: dict[_Key, _Cached] = {}
         self._reads: dict[_Key, _Running] = {}
+        self._seq = 0  # reads started so far, for ``fresh``
 
     @property
     def _read_task(self) -> asyncio.Task[frozenset[int]] | None:
@@ -288,12 +301,14 @@ class PaperlessClient:
         """
         self._closed = True
         reads = [running.task for running in self._reads.values() if not running.task.done()]
-        for read in reads:
-            read.cancel()
-        if reads:
-            await asyncio.wait(reads)
-        if self._slot.retire():
-            await self._slot.client.aclose()
+        try:
+            for read in reads:
+                read.cancel()
+            if reads:
+                await asyncio.wait(reads)
+        finally:  # a caller that gives up on ``aclose`` must not leave the HTTP client open
+            if self._slot.retire():
+                await self._slot.client.aclose()
 
     # -- one request ----------------------------------------------------------------------
 
@@ -383,7 +398,11 @@ class PaperlessClient:
         return params
 
     async def assigned_asns(
-        self, *, within: tuple[int, int] | None = None, cap: int = ASSIGNED_CAP
+        self,
+        *,
+        within: tuple[int, int] | None = None,
+        cap: int = ASSIGNED_CAP,
+        fresh: bool = False,
     ) -> frozenset[int]:
         """Every ASN a document carries, or those inside ``within`` (the trash is not read).
 
@@ -401,9 +420,16 @@ class PaperlessClient:
         the **range's** count: a series of a few hundred numbers is read in a request or two on
         an archive of 100,000. The whole archive and each range are separate keys: each has its
         own shared read and its own cache entry, at most :data:`MAX_RANGE_KEYS` of each (the
-        oldest cached set goes; a read of one more range than that is refused with
-        :class:`PaperlessUnavailableError` while that many run, so a caller cannot make the
-        client hold ever more).
+        oldest cached set goes, expired ones first; a read of one more range than that is refused
+        with :class:`TooManyRangesError` while that many run, so a caller cannot make the client
+        hold ever more).
+
+        ``fresh=True`` is for the read directly before printing (the fallback when
+        :meth:`taken_among` is too wide): it never uses the cache and starts or joins only a read
+        that **began after the call**. A read that is already running began before it, so the
+        caller waits for it to end (a cancelled caller does not cancel it) and then starts one
+        itself, or joins one that another fresh caller started meanwhile. The result fills the
+        cache like any other read.
 
         A read is **one shared task** that the callers of its key await (through a shield): a
         caller that is cancelled, the first one too, neither stops it nor loses it, and its
@@ -416,23 +442,30 @@ class PaperlessClient:
 
         Raises:
             TooManyDocumentsError: more than ``cap`` documents carry an ASN (in the range).
-            PaperlessUnavailableError: Paperless did not answer, or not consistently, the client
-                was closed, or too many other ranges are being read.
+            PaperlessUnavailableError: Paperless did not answer, or not consistently, or the
+                client was closed.
+            TooManyRangesError: too many other ranges are being read right now.
             ValueError: ``cap`` is not a whole number from 0 up, or ``within`` is not a range.
         """
         if not _is_int(cap) or cap < 0:
             raise ValueError("cap must be a whole number from 0 up")
         key = _checked_range(within) if within is not None else None
+        floor = self._seq  # a read with a higher number began after this call
         while True:
             if self._closed:
                 raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
             cached = self._cached.get(key)
-            if cached is not None and self._clock() - cached.at < CACHE_SECONDS:
+            if not fresh and cached is not None and self._clock() - cached.at < CACHE_SECONDS:
                 found = cached.asns
                 break
             running = self._reads.get(key)
             if running is None or running.task.done():
                 read = self._start_read(key, cap)
+            elif fresh and running.seq <= floor:
+                # It began before this call, so its numbers may be older than the call: let it
+                # end (a cancelled caller does not cancel it) and read after it.
+                await asyncio.wait({running.task})
+                continue
             elif running.cap < cap:
                 # A read with a smaller cap may refuse what this caller accepts: let it end
                 # (a cancelled caller does not cancel it), then look again.
@@ -450,16 +483,27 @@ class PaperlessClient:
         busy = [k for k, running in self._reads.items() if k != key and not running.task.done()]
         if len(busy) >= MAX_RANGE_KEYS:
             _log.warning("Paperless: too many ranges are being read at once")
-            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
-        read = asyncio.get_running_loop().create_task(self._read_and_cache(key, cap))
-        self._reads[key] = _Running(read, cap)
+            raise TooManyRangesError("Too many number ranges are being read at once")
+        # An empty context: the read outlives the caller that started it, so it must not keep that
+        # caller's context variables (a request's owner, a render slot) alive.
+        read = asyncio.get_running_loop().create_task(
+            self._read_and_cache(key, cap), context=contextvars.Context()
+        )
+        self._seq += 1
+        self._reads[key] = _Running(read, cap, self._seq)
         read.add_done_callback(functools.partial(self._read_done, key))
         return read
 
     def _read_done(self, key: _Key, read: asyncio.Task[frozenset[int]]) -> None:
-        """Forget a finished read, and consume its failure: nobody may be left to await it."""
+        """Forget a finished read, and consume its failure: nobody may be left to await it.
+
+        ``asyncio.shield`` does not do it: when its caller is cancelled while the read still runs,
+        the shield drops its callback on the read, so a read that then fails would be logged as
+        "exception was never retrieved" (tested). A read that was cancelled has no exception to
+        retrieve, and asking for it would raise ``CancelledError`` out of this callback.
+        """
         if not read.cancelled():
-            read.exception()  # marks it retrieved, so asyncio does not log it as never retrieved
+            read.exception()
         running = self._reads.get(key)
         if running is not None and running.task is read:
             del self._reads[key]
@@ -467,6 +511,8 @@ class PaperlessClient:
     async def _read_and_cache(self, key: _Key, cap: int) -> frozenset[int]:
         started = self._clock()  # the numbers are as old as the start of the read
         found = await self._read_assigned(key, cap)
+        for expired in [k for k, c in self._cached.items() if started - c.at >= CACHE_SECONDS]:
+            del self._cached[expired]  # an expired set is never a hit, so it need not stay
         while key not in self._cached and len(self._cached) >= MAX_RANGE_KEYS:
             del self._cached[min(self._cached, key=lambda k: self._cached[k].at)]  # the oldest
         self._cached[key] = _Cached(found, started)
@@ -476,6 +522,7 @@ class PaperlessClient:
     async def _join(read: asyncio.Task[frozenset[int]]) -> frozenset[int]:
         """Await the shared read without owning it: cancelling this caller leaves it running."""
         ended = False
+        failure: PaperlessUnavailableError | TooManyDocumentsError | None = None
         try:
             return await asyncio.shield(read)
         except asyncio.CancelledError:
@@ -483,6 +530,12 @@ class PaperlessClient:
             if not read.cancelled() or (me is not None and me.cancelling() > 0):
                 raise  # this caller was cancelled, the read goes on
             ended = True  # the read was ended by ``aclose``
+        except (PaperlessUnavailableError, TooManyDocumentsError) as exc:
+            failure = exc
+        if failure is not None:
+            # A copy for each caller, raised outside the handler: the joiners of one read do not
+            # stack their tracebacks on one shared instance, and no context is chained.
+            raise type(failure)(*failure.args)
         if ended:
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         raise AssertionError("unreachable")  # pragma: no cover
@@ -503,7 +556,9 @@ class PaperlessClient:
     async def _read_by_key(self, within: _Key, cap: int) -> frozenset[int]:
         found: list[int] = []
         cursor: int | None = None
-        for _request in range(-(-cap // PAGE_SIZE) + 2):  # ceil(cap / 1000) and two more, no more
+        # ceil(cap / 1000) pages and two more, no more; a page whose count and rows disagree is
+        # asked once more, so the bound on *requests* is twice that.
+        for _request in range(-(-cap // PAGE_SIZE) + 2):
             count, rows = await self._read_page(cursor, within)
             found.extend(rows)
             if len(found) + (count - len(rows)) > cap:  # the first answer: count > cap
@@ -569,12 +624,16 @@ class PaperlessClient:
         """
         if not isinstance(numbers, Collection) or isinstance(numbers, str | bytes):
             raise ValueError("numbers must be a collection of ASNs")
-        items = list(numbers)
-        if not all(_is_int(n) and 0 <= n <= ASN_MAX for n in items):
-            raise ValueError("every number must be an ASN")
-        wanted = sorted(set(items))
-        if len(wanted) > TAKEN_MAX_NUMBERS:
-            raise ValueError(f"at most {TAKEN_MAX_NUMBERS} numbers can be checked at once")
+        distinct: set[int] = set()
+        for (
+            number
+        ) in numbers:  # never a copy of the whole collection: a range of billions stops here
+            if not (_is_int(number) and 0 <= number <= ASN_MAX):
+                raise ValueError("every number must be an ASN")
+            distinct.add(number)
+            if len(distinct) > TAKEN_MAX_NUMBERS:
+                raise ValueError(f"at most {TAKEN_MAX_NUMBERS} numbers can be checked at once")
+        wanted = sorted(distinct)
         if self._closed:
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         if not wanted:
