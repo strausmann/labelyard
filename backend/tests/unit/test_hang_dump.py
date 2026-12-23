@@ -79,6 +79,27 @@ def test_a_task_listing_that_fails_still_leaves_the_thread_stacks(tmp_path: Path
     assert "pending asyncio tasks could not be listed (ZeroDivisionError)" in text
 
 
+def test_a_dump_directory_that_cannot_be_made_says_so_and_the_stacks_go_to_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """N-2: ``mkdir`` raising in the watchdog thread was an unhandled, unlogged thread error, and
+    the stacks of the hung test were lost. The reason and the stacks are written to stderr."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, so nothing can be made below it", encoding="utf-8")
+    monkeypatch.setenv(hang_dump.DUMP_DIR_ENV, str(blocker / "dumps"))
+    pause = threading.Event()
+    seen = ""
+    with hang_dump.watch("tests/x.py::test_no_directory", after_s=0.05):
+        for _ in range(400):  # bounded: 20 s
+            seen += capfd.readouterr().err
+            if "pending asyncio tasks" in seen:
+                break
+            pause.wait(0.05)
+    assert "could not be written" in seen and "tests/x.py::test_no_directory" in seen, seen
+    assert "NotADirectoryError" in seen or "FileExistsError" in seen, seen
+    assert "tests/x.py::test_no_directory has run for" in seen, "the stacks were lost"
+
+
 @pytest.mark.parametrize("value", ["soon", "", "-5", "nan"])
 def test_a_malformed_dump_delay_does_not_break_the_test_run(
     value: str, monkeypatch: pytest.MonkeyPatch

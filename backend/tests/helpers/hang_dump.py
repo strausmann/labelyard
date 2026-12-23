@@ -106,7 +106,17 @@ def watch(nodeid: str, after_s: float | None = None) -> Iterator[None]:
     def watchdog() -> None:
         if finished.wait(limit):
             return
-        out, owned = _open_target(directory)
+        try:
+            out, owned = _open_target(directory)
+        except OSError as exc:
+            # A directory that cannot be made must not eat the stacks of the hung test (N-2): say
+            # why, and write them to stderr like an unset directory.
+            stderr = sys.__stderr__ or sys.stderr
+            stderr.write(
+                f"hang dump of {nodeid} could not be written to {directory} "
+                f"({type(exc).__name__}); the stacks follow here\n"
+            )
+            out, owned = stderr, False
         try:
             write_dump(out, nodeid, time.monotonic() - started)
         finally:
