@@ -5,14 +5,14 @@
 
 The cap is the module ``RateLimiter`` of ``kept_execute`` (key ``kept-webhook``, 120 a minute).
 Tests that count tokens freeze the limiter's clock, so a refill cannot blur an exact count; the
-5 second budget is proved with a printer that never answers, not with a stopwatch. Every name,
+5 second budget is proved with a printer that never answers, by order and not by a stopwatch
+(``tests/helpers/bounds.py``). Every name,
 code and id is invented.
 """
 
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -22,6 +22,7 @@ from app.integrations.kept import once
 from app.models.inbox import InboxItem
 from app.models.job import Job
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, frozen_cap, gate_preflight
 from tests.integration.api.test_kept_label_webhook_routing import (
     CARRIER,
@@ -150,13 +151,11 @@ async def test_30_concurrent_print_now_deliveries_are_all_accepted_with_distinct
         # The call-log row is written after the answer, outside the gate, and a failing write is
         # only logged: all 30 must be there, with no "could not record" warning.
         await until(logged, timeout=30.0)
-        # What the client sees is the time to the end of the answer, which the call log records
-        # (the test client also waits for the log write after the answer, so its own clock lies).
-        rows_ = sorted(
-            ((c.duration_ms, c.http_status, c.reason) for c in await calls()), reverse=True
-        )
-        slowest_ms = rows_[0][0]
-        assert slowest_ms < 5000, slowest_ms  # the answer budget, whoever had to wait
+        # No duration is asserted here: the 5 second budget is proved by order with a silent
+        # printer (``test_every_answer_completes_while_the_printer_is_still_silent``), and a
+        # limit on real work fails on a slow runner for nothing. The call log must still hold a
+        # duration for every call (the operator reads it in the call list).
+        assert all(c.duration_ms >= 0 for c in await calls())
         # every refusal on the way was the admission bound, so a rise in refusals stays visible
         refused = [c for c in await calls() if c.http_status == 429]
         assert {c.reason for c in refused} <= {"admission_busy"}, [c.reason for c in refused]
@@ -232,27 +231,33 @@ async def test_a_delivery_that_cannot_get_a_place_in_time_answers_429_and_stores
     monkeypatch.setattr(PrintService, "accept_deferred_job", held_accept)
     total = kept_execute.ADMISSION + 2
 
-    async def timed(i: int) -> tuple[Any, float]:
-        started = time.monotonic()
-        answer = await rig.send(
+    async def sent(i: int) -> Any:
+        return await rig.send(
             body(code=code_n(i), name=f"Held {i}", target_id=f"held-{i}"),
             t=now_t(),
             delivery=f"held-{i}",
         )
-        return answer, time.monotonic() - started
 
     async with rig_with_web(_tape_backend) as rig:
         await set_rules(INBOX, COPIES5)
-        sends = [asyncio.create_task(timed(i)) for i in range(total)]
-        # A timeout that fails the test (never hangs it): without the deadline nothing finishes.
-        done, _pending = await asyncio.wait(sends, timeout=kept_execute.ADMISSION_WAIT_S + 2.0)
-        results = [t.result() for t in done]
-        if len(results) != 2:  # let the held deliveries end, so the rig can shut down
-            gate.set()
-            await asyncio.wait(sends, timeout=30.0)
-        assert len(results) == 2, f"{len(results)} answers in time"
-        refused = [answer for answer, _took in results]
-        assert all(took < kept_execute.ADMISSION_WAIT_S + 1.0 for _answer, took in results)
+        sends = [asyncio.create_task(sent(i)) for i in range(total)]
+
+        async def two_refused() -> bool:
+            return sum(1 for send in sends if send.done()) >= 2
+
+        # By order, not by a stopwatch: with the gate still closed the two deliveries that cannot
+        # get a place are answered by the bound of the wait (``ADMISSION_WAIT_S``); the bound here
+        # only turns "never answered" into a failure, and is no claim about how long it took.
+        try:
+            await until(two_refused, timeout=HANG_BOUND_S)
+        finally:
+            done = [send for send in sends if send.done()]
+            if len(done) != 2:  # let the held deliveries end, so the rig can shut down
+                gate.set()
+                await asyncio.wait(sends, timeout=30.0)
+        assert len(done) == 2, f"{len(done)} answers with the gate closed"
+        assert not gate.is_set()
+        refused = [send.result() for send in done]
         for answer in refused:
             assert (answer.status_code, code_of(answer)) == (429, "rate_limit_exceeded")
             assert answer.headers["Retry-After"] == "2"
@@ -261,7 +266,7 @@ async def test_a_delivery_that_cannot_get_a_place_in_time_answers_429_and_stores
         assert len(states) == kept_execute.ADMISSION
         assert tokens_left() == float(kept_execute.CAP_PER_MINUTE - kept_execute.ADMISSION)
         gate.set()
-        rest = [answer for answer, _took in await asyncio.gather(*sends)]
+        rest = list(await asyncio.gather(*sends))
         assert sorted(a.status_code for a in rest) == [202] * kept_execute.ADMISSION + [429] * 2
 
         async def logged() -> bool:
@@ -272,23 +277,28 @@ async def test_a_delivery_that_cannot_get_a_place_in_time_answers_429_and_stores
     assert len(await jobs()) == kept_execute.ADMISSION  # one copy each, none for the refused two
 
 
-async def test_every_answer_is_within_the_5_second_budget_with_a_slow_printer(
+async def test_every_answer_completes_while_the_printer_is_still_silent(
     _tape_backend,
 ) -> None:
-    # The printer never answers its status query until the test lets it. An answer that waited
-    # for the printer would hang on the gate, so the time limit below cannot pass by accident
-    # and cannot flake on a slow runner: the margin is the whole gate.
+    """The property behind Kept's 5 second budget is that an answer does not wait for the printer.
+    It is proved by **order**, not by a stopwatch: the printer never answers its status query
+    until the test lets it, every answer completes while that gate is still closed, and only then
+    is the gate opened. An answer that waited for the printer would hang on the gate. The bound
+    on each send only turns such a hang into a failure; it is not the property, so a runner that
+    is two or three times slower cannot turn a correct hub red (CI of 1.9.0 P4: one delivery
+    needed over 5 seconds on a slow runner and failed the test for nothing)."""
     release = gate_preflight(_tape_backend)
     async with rig_with_web(_tape_backend) as rig:
         try:
             await set_rules(INBOX, COPIES5)
             for i in range(10):
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(HANG_BOUND_S):
                     resp = await rig.send(
                         body(code=code_n(i), name=f"Slow {i}", copies=2),
                         t=now_t(),
                         delivery=f"slow-{i}",
                     )
+                assert not release.is_set()  # the answer came with the printer still silent
                 assert resp.status_code == 202, resp.text
                 assert len(resp.json()["job_ids"]) == 2
             # Every answer came while the printer was silent: the 20 jobs exist and none ended.

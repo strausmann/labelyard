@@ -33,6 +33,8 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
+from tests.helpers.bounds import HANG_BOUND_S
+
 KEY = b"test-secret-key-0123456789abcdef"
 KEY_B = b"other-secret-key-0123456789abcde"
 URL = "integrations.paperless.url"
@@ -373,7 +375,7 @@ async def test_a_rename_or_a_prefix_edit_keeps_the_client_and_the_read_in_flight
     with respx.mock(assert_all_called=False) as router:
         host = serve(router, HOST_B, FakeHost(TOKEN_B, mode="read"))
         reader = asyncio.create_task(old.taken_among([5]))
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         await rig.patch("beta", name="Renamed", prefix="DOC", stale_days=90)
         assert rig.holder.client("beta") is old
         host.gate.set()
@@ -426,10 +428,10 @@ async def test_a_superseded_probe_is_cancelled_not_left_hanging(rig: Rig) -> Non
     with respx.mock(assert_all_called=False) as router:
         host = serve(router, HOST_B, FakeHost(TOKEN_B, mode="probe"))
         await _states(rig.holder, rig.factory)
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         (task,) = rig.holder._probe_tasks
         await rig.patch("beta", timeout=9.0)  # the values the probe asks with are gone
-        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 1)
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), HANG_BOUND_S)
         assert task.cancelled()
         assert not rig.holder._probe_tasks
 
@@ -442,9 +444,9 @@ async def test_an_explicit_probe_waiting_on_a_superseded_probe_answers_for_the_n
     with respx.mock(assert_all_called=False) as router:
         host = serve(router, HOST_B, FakeHost(TOKEN_B, mode="probe", holds_left=1))
         caller = asyncio.create_task(rig.holder.probe("beta"))
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         await rig.patch("beta", timeout=9.0)
-        answer = await asyncio.wait_for(caller, 2)
+        answer = await asyncio.wait_for(caller, HANG_BOUND_S)
     assert answer.outcome == "connected"
 
 
@@ -454,7 +456,7 @@ async def test_a_cancelled_explicit_probe_caller_is_still_cancelled(rig: Rig) ->
     with respx.mock(assert_all_called=False) as router:
         host = serve(router, HOST_B, FakeHost(TOKEN_B, mode="probe"))
         caller = asyncio.create_task(rig.holder.probe("beta"))
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         caller.cancel()
         with pytest.raises(asyncio.CancelledError):
             await caller
@@ -476,7 +478,7 @@ async def test_a_probe_ends_at_its_deadline_whatever_the_connection_timeout(
     with respx.mock(assert_all_called=False) as router:
         serve(router, HOST_B, FakeHost(TOKEN_B, mode="probe"))
         await _states(holder, factory)
-        await asyncio.wait_for(holder.idle(), 3)
+        await asyncio.wait_for(holder.idle(), HANG_BOUND_S)
         assert (await _states(holder, factory))["beta"].state == "not_reachable"
     await holder.aclose()
 
@@ -491,7 +493,7 @@ async def test_a_hanging_visibility_check_ends_at_the_deadline_and_keeps_the_out
     with respx.mock(assert_all_called=False) as router:
         serve(router, HOST_B, FakeHost(TOKEN_B, mode="visibility"))
         await _states(holder, factory)
-        await asyncio.wait_for(holder.idle(), 3)
+        await asyncio.wait_for(holder.idle(), HANG_BOUND_S)
         beta = (await _states(holder, factory))["beta"]
     assert (beta.state, beta.visibility) == ("connected", "unverified")
     await holder.aclose()
@@ -513,7 +515,8 @@ async def test_shutdown_cancels_a_probe_that_hangs(rig: Rig) -> None:
     with respx.mock(assert_all_called=False) as router:
         host = serve(router, HOST_B, FakeHost(TOKEN_B, mode="probe"))
         await _states(rig.holder, rig.factory)
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         (task,) = rig.holder._probe_tasks
-        await asyncio.wait_for(rig.holder.aclose(), 2)  # waits for the probe, so it must cancel it
+        # waits for the probe, so it must cancel it (a probe left running would hang here)
+        await asyncio.wait_for(rig.holder.aclose(), HANG_BOUND_S)
         assert task.cancelled()

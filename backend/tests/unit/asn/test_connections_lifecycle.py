@@ -31,6 +31,8 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
+from tests.helpers.bounds import HANG_BOUND_S
+
 KEY = b"test-secret-key-0123456789abcdef"
 URL = "integrations.paperless.url"
 TOKEN = "integrations.paperless.token"
@@ -256,7 +258,7 @@ async def test_an_invalidated_client_finishes_its_request_in_flight_then_closes(
         router.route(host="paperless-a.example.invalid").mock(side_effect=slow)
         old = rig.holder.client(DEFAULT_ID)
         request = asyncio.create_task(old.taken_among([5]))
-        await asyncio.wait_for(started.wait(), 2)
+        await asyncio.wait_for(started.wait(), HANG_BOUND_S)
         await rig.save({TOKEN: "token-two-bbbbbbbb"})  # swaps the client while the request runs
         await asyncio.sleep(0.05)
         assert rig.holder.client(DEFAULT_ID) is not old
@@ -358,7 +360,7 @@ async def test_swapping_a_client_builds_publishes_then_retires_the_old_one(
     with respx.mock(assert_all_called=False) as router:
         router.route(host="paperless-b.example.invalid").mock(side_effect=slow)
         reader = asyncio.create_task(old.assigned_asns())  # a read of the numbers is running
-        await asyncio.wait_for(started.wait(), 2)
+        await asyncio.wait_for(started.wait(), HANG_BOUND_S)
         await rig.patch("beta", timeout=9.0)
         release.set()
         with pytest.raises(PaperlessUnavailableError):  # aclose ends the read of the old client

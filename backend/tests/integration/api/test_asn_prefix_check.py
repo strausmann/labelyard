@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -34,6 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.integration.api.asn_support import (
     CANARY,
     CONNECTIONS,
@@ -360,13 +360,15 @@ async def test_a_paperless_that_hangs_is_bounded_and_answers_the_fixed_text(
         await release.wait()
 
     s.default.on_request = hold
-    started = time.monotonic()
     try:
-        checked = await s.check()
-        confirmed = await s.confirm()
+        # Bounded by the deadline of the read, not by the release: both answers come while
+        # Paperless is still held shut. That order is the proof; the hang bound is no duration.
+        async with asyncio.timeout(HANG_BOUND_S):
+            checked = await s.check()
+            confirmed = await s.confirm()
+        assert not release.is_set()
     finally:
         release.set()
-    assert time.monotonic() - started < 5
     for response in (checked, confirmed):
         assert response.status_code == 502 and _code(response) == "integration_lookup_failed"
     assert await confirmation_row("default") is None
@@ -899,10 +901,11 @@ async def test_a_saturated_gate_is_asn_busy_after_a_bounded_wait_and_paperless_i
     s = await _setup(hub, router)
     monkeypatch.setattr(service, "PREFIX_GATE_WAIT_S", 0.2)
     monkeypatch.setattr(client_module, "lookup_gate", lambda: asyncio.Semaphore(0))  # all taken
-    started = time.monotonic()
-    checked = await s.check()
-    confirmed = await s.confirm()
-    assert time.monotonic() - started < 5
+    async with asyncio.timeout(
+        HANG_BOUND_S
+    ):  # every slot is taken for ever: only the bound ends it
+        checked = await s.check()
+        confirmed = await s.confirm()
     for response in (checked, confirmed):
         assert (response.status_code, _code(response)) == (409, "asn_busy"), response.text
     assert not s.default.requests

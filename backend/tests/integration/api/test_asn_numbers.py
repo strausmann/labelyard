@@ -32,6 +32,7 @@ from app.models.asn import AsnReservation
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.integration.api.asn_support import (
     CANARY,
     CONNECTIONS,
@@ -591,7 +592,7 @@ async def test_a_cancelled_numbers_request_does_not_stop_the_read(
     s.archive.numbers = {LOW, LOW + 1}
     s.archive.on_list = hold
     request = asyncio.create_task(s.numbers())
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(HANG_BOUND_S):
         await started.wait()
     request.cancel()  # a closed browser tab, a proxy timeout
     with contextlib.suppress(asyncio.CancelledError):
@@ -673,7 +674,9 @@ async def test_no_transaction_and_no_write_lock_is_held_while_paperless_is_read(
         pool: Any = engine_module.engine.sync_engine.pool
         free = True
         try:
-            async with asyncio.timeout(1):
+            # A held lock would stay held until this probe returns (the read is held by it), so the
+            # bound only has to be finite; it is no claim about how fast the lock is taken.
+            async with asyncio.timeout(HANG_BOUND_S):
                 async with engine_module.async_session() as other, write_transaction(other):
                     await other.rollback()
         except TimeoutError:
