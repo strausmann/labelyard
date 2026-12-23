@@ -298,7 +298,9 @@ def _cell_image(g: Geometry, n: int, dpi: int = 150) -> CellImage:
 
 
 def test_preview_png_size_and_mode() -> None:
-    png = render_preview_png(L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600, sources={})
+    png = render_preview_png(
+        L4736, [(18, _cell_image(L4736, 18))], None, render_dpi=600, sources={}
+    )
     im = Image.open(io.BytesIO(png))
     assert im.size == (1240, 1754)
     assert im.mode == "1"
@@ -520,7 +522,9 @@ def test_preview_matches_job_on_margin_band_and_qr(
         )
     assert _preview_has_qr(margin, g) == placement.qr
 
-    left, top, right, bottom = _ink_box(render_preview_png(g, [], margin, render_dpi=600, sources={}))
+    left, top, right, bottom = _ink_box(
+        render_preview_png(g, [], margin, render_dpi=600, sources={})
+    )
     s = 150 / 2540
     assert left >= round(x * s) - 1 and right <= round((x + w) * s) + 1
     assert top >= round(y * s) - 1 and bottom <= round((y + h) * s) + 1
@@ -632,7 +636,9 @@ def test_preview_draws_stored_band() -> None:
     _, top, _, low = _ink_box(render_preview_png(L4736, [], bottom, render_dpi=600, sources={}))
     assert top >= round(27670 * s) - 1 and low <= round(29200 * s) + 1
     right = margin_id_payload("L4736-0001", _URL, MarginPlacement("right", "top_right", 2000, True))
-    left, _, edge, _ = _ink_box(render_preview_png(WIDE_RIGHT, [], right, render_dpi=600, sources={}))
+    left, _, edge, _ = _ink_box(
+        render_preview_png(WIDE_RIGHT, [], right, render_dpi=600, sources={})
+    )
     assert left >= round(18500 * s) - 1 and edge <= round(20500 * s) + 1
 
 
@@ -741,7 +747,9 @@ def test_id_strips_never_cover_the_feed_mark_in_the_preview() -> None:
     # (a) both share the top band, the case the planner produces for L4736REV
     top = margin_id_payload("L4736-0001", _URL, MarginPlacement("top", "top_left", 1530, True),
                             text_end_hmm=17100)  # fmt: skip
-    alone = _black(render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600, sources={}))
+    alone = _black(
+        render_preview_png(L4736, [], None, feed_mark=_mark(), render_dpi=600, sources={})
+    )
     both = _black(render_preview_png(L4736, [], top, feed_mark=_mark(), render_dpi=600, sources={}))
     assert alone and alone <= both
     # (b) a rotated ID, with a stored mark placed where the rotated text's paste would land:
@@ -749,8 +757,12 @@ def test_id_strips_never_cover_the_feed_mark_in_the_preview() -> None:
     right = margin_id_payload("L4736-0001-" + "x" * 30, _URL,
                               MarginPlacement("right", "top_right", 2000, False))  # fmt: skip
     under = _mark(x_hmm=18600, baseline_y_hmm=WIDE_RIGHT.margin_top + 1500)
-    only_mark = _black(render_preview_png(WIDE_RIGHT, [], None, feed_mark=under, render_dpi=600, sources={}))
-    with_id = _black(render_preview_png(WIDE_RIGHT, [], right, feed_mark=under, render_dpi=600, sources={}))
+    only_mark = _black(
+        render_preview_png(WIDE_RIGHT, [], None, feed_mark=under, render_dpi=600, sources={})
+    )
+    with_id = _black(
+        render_preview_png(WIDE_RIGHT, [], right, feed_mark=under, render_dpi=600, sources={})
+    )
     assert only_mark and only_mark <= with_id
 
 
@@ -881,7 +893,9 @@ def test_id_and_mark_never_overlap_over_a_sweep_of_narrow_widths() -> None:
                 continue
             assert x / PT_PER_MM * 100 + text_width_mm(t, 6.0) * 100 <= mark.x_hmm - 200 + 1, page_w
         # Preview: the ID's ink and the mark's ink share no pixel
-        only_mark = _black(render_preview_png(g, [], None, feed_mark=mp, render_dpi=600, sources={}))
+        only_mark = _black(
+            render_preview_png(g, [], None, feed_mark=mp, render_dpi=600, sources={})
+        )
         only_id = _black(render_preview_png(g, [], mid, feed_mark=None, render_dpi=600, sources={}))
         both = _black(render_preview_png(g, [], mid, feed_mark=mp, render_dpi=600, sources={}))
         assert only_mark and not (only_mark & only_id), page_w
@@ -937,7 +951,9 @@ def test_preview_margin_text_width_matches_pdf() -> None:
         margin = MarginIdPayload(text=text, usable_hmm=usable)
         lay = _margin_layout(L4736, margin, with_qr=False)
         want_mm = pdf_ink_mm(lay.text, lay.size_pt)
-        left, _, right, _ = _ink_box(render_preview_png(L4736, [], margin, render_dpi=600, sources={}))
+        left, _, right, _ = _ink_box(
+            render_preview_png(L4736, [], margin, render_dpi=600, sources={})
+        )
         got_mm = (right - left) * 25.4 / 150
         assert abs(got_mm - want_mm) <= 0.3, (usable, lay.size_pt, got_mm, want_mm)
 

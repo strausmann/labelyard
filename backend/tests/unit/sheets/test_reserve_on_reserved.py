@@ -519,9 +519,28 @@ async def test_the_guarded_session_is_an_allowlist_not_a_list_of_known_bad_names
 
 @pytest.mark.parametrize(
     "name",
-    ["execute", "scalar", "scalars", "get", "add", "add_all", "delete", "flush", "refresh"]
-    + ["merge", "expire", "expire_all", "expunge", "in_transaction", "info", "get_bind"]
-    + ["stream", "stream_scalars"],
+    sorted(
+        [
+            "add",
+            "add_all",
+            "delete",
+            "execute",
+            "expire",
+            "expire_all",
+            "expunge",
+            "flush",
+            "get",
+            "get_bind",
+            "in_transaction",
+            "info",
+            "merge",
+            "refresh",
+            "scalar",
+            "scalars",
+            "stream",
+            "stream_scalars",
+        ]
+    ),
 )
 async def test_the_guarded_session_passes_what_a_check_and_insert_needs(
     session: AsyncSession, name: str
@@ -534,7 +553,7 @@ async def test_the_guarded_session_passes_what_a_check_and_insert_needs(
 
     await _do_reserve(session, 1, on_reserved=probe)
 
-    assert seen and callable(seen[0]) or name == "info"
+    assert (seen and callable(seen[0])) or name == "info"
 
 
 async def test_a_raw_commit_statement_cannot_be_refused_and_the_text_says_so(
