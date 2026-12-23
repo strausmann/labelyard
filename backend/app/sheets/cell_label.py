@@ -212,17 +212,25 @@ def _asn_preview(data: LabelData, box_w_mm: float, box_h_mm: float, size: tuple[
     """The picture of an ASN cell: its own design in the label box, at the preview's resolution,
     or at the finest print resolution and reduced when the symbol is too fine for the preview's
     (the same rule as the generic cells). A label that the design refuses at the finest
-    resolution too raises ``AsnLabelDoesNotFitError``, a ``ContentTypeDataMismatchError``."""
+    resolution too raises ``AsnLabelDoesNotFitError``, a ``ContentTypeDataMismatchError``.
+
+    The picture is made at 300 dpi whatever the printer's resolution, like the spool cells'
+    (re-review 28a, N2): whether a text fits is not monotone in the resolution (ten capital ``A``
+    fit at 300 dpi and not at 600), so a cell printed at 300 dpi whose text fits only there
+    answers ``cell_preview_unavailable`` when the picture falls back to 600 dpi. The print itself
+    is decided at the page job's own resolution."""
     box = BoxHmm(0, 0, round(box_w_mm * 100), round(box_h_mm * 100))
     drawn = None
     try:
         drawn = cell_dispatch.draw(ASN_CELL_SOURCE, data, box, PREVIEW_DPI)
     except AsnLabelDoesNotFitError:
         fine = cell_dispatch.draw(ASN_CELL_SOURCE, data, box, FINE_DPI)
-        assert fine is not None  # the source is the ASN source
+        if fine is None:  # the source is the ASN source: never reached, never an ``assert``
+            raise AssertionError("the ASN source was not drawn by its own design") from None
         image = fine.image.convert("L").resize(size, Image.Resampling.LANCZOS)
     else:
-        assert drawn is not None
+        if drawn is None:
+            raise AssertionError("the ASN source was not drawn by its own design")
         image = drawn.image
     out = io.BytesIO()
     image.save(out, format="PNG", optimize=True)

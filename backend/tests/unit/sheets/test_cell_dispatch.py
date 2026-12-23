@@ -22,7 +22,7 @@ from uuid import uuid4
 
 import pytest
 import zxingcpp
-from app.asn.labels import AsnLabelDoesNotFitError, asn_label
+from app.asn.labels import AsnLabelDoesNotFitError, asn_label, label_parts
 from app.models.asn import AsnSeries
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.content_type import ContentType
@@ -150,6 +150,16 @@ def test_an_asn_item_whose_text_does_not_fit_is_refused_with_the_text_reason() -
     with pytest.raises(AsnLabelDoesNotFitError) as refused:
         check_item_fits(_item(label), 0, allow_qr=True, geometry=L4731, cell=3, render_dpi=300)
     assert refused.value.reason == "text"
+
+
+@pytest.mark.parametrize("dpi", [300, 600])
+def test_a_stored_cell_without_a_title_is_a_one_line_label_at_every_resolution(dpi: int) -> None:
+    """Re-review 28a, N5: the head in ``title`` is what cuts the cell by its parts. A cell stored
+    without one is a one-line label by design; the retry at another resolution checks it as such
+    (the same text both times: no guess about where the number starts)."""
+    label = _label().model_copy(update={"title": None})
+    check_item_fits(_item(label), 0, allow_qr=True, geometry=L4731, cell=3, render_dpi=dpi)
+    assert label_parts(label) == ("", "ASN00107")
 
 
 @pytest.mark.parametrize("geometry", [L4731, ROUND])

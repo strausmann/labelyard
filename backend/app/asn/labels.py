@@ -206,6 +206,12 @@ def label_parts(data: LabelData) -> tuple[str, str]:
     head (``title`` empty) has no known split: ``("", text)``, set in one line. Raises
     :class:`ContentTypeDataMismatchError` for a label that is not one (the texts differ, the head
     is not the start of the text, the rest is not digits).
+
+    The head in ``title`` is load-bearing (re-review 28a, N5): it is how the cell is cut by its
+    parts and never by its digits. A stored cell written without a title (none exists before
+    1.9.0, and the job always writes it) is a one-line label **by design**, not a defect: it is
+    drawn, checked and retried at another resolution the same way, and a text that needs the two
+    line layout is refused instead of being guessed apart.
     """
     text = data.qr_payload or ""
     if not text or data.primary_id != text:
