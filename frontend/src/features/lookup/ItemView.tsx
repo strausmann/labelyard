@@ -48,6 +48,7 @@ import { LabelPreview } from "./LabelPreview";
 import { LabelSources } from "./LabelSources";
 import { lookupIdFromQrPath } from "./labelUrl";
 import { GateNotice } from "./GateNotice";
+import { LocationPage } from "./LocationPage";
 import { recordRecent } from "./recent";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
@@ -74,8 +75,20 @@ const assetApi = getRouteApi("/asset/$id");
 const spoolApi = getRouteApi("/spool/$id");
 const productApi = getRouteApi("/product/$id");
 
+/**
+ * `/loc/<code>`, the path printed in a Snipe-IT location label: the location page with its assets (#236). The other
+ * label paths below open one item.
+ */
+export function LocPage() {
+  const { t } = useLingui();
+  const gate = useLookupAppGate();
+  const code = locApi.useParams().id;
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  if (!gate.isLookupApp(QR_PATH_APP.loc)) return <NotFound heading={t`Not found`} id={lookupIdFromQrPath("loc", code)} />;
+  return <LocationPage code={code} />;
+}
+
 /** The paths printed in QR codes (same mapping as `backend/app/api/routes/qr.py`). */
-export const LocPage = () => <ItemRoute app={QR_PATH_APP.loc} id={lookupIdFromQrPath("loc", locApi.useParams().id)} />;
 export const AssetPage = () => <ItemRoute app={QR_PATH_APP.asset} id={assetApi.useParams().id} />;
 export const SpoolPage = () => <ItemRoute app={QR_PATH_APP.spool} id={spoolApi.useParams().id} />;
 export const ProductPage = () => <ItemRoute app={QR_PATH_APP.product} id={productApi.useParams().id} />;

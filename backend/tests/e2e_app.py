@@ -268,6 +268,11 @@ _PLACES: tuple[tuple[int, str], ...] = (
 )
 
 
+#: The parent of each invented location, by name (a site above the first, the first above the
+#: second).
+_PLACE_PARENTS: dict[int, str] = {1: "Hamburg site", 2: _PLACES[0][1]}
+
+
 def _place_code(place_id: int) -> str:
     return dict(_PLACES)[place_id].split(" ", 1)[0]
 
@@ -460,7 +465,16 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
                 {"id": i, "name": name} for i, name in ((1, _PLACES[0][1]), (3, "DE-HAM-01 Annex"))
             ]
             raise SnipeITAmbiguousLocationError("Several locations", candidates, total=2)
-        wanted = {1, 2} if include_sublocations else {1}
+        # A numeric id or the code of the child is the child's own page; any other valid code is the first place.
+        place_id = next(
+            (
+                i
+                for i, _ in _PLACES
+                if value == str(i) or value.casefold() == _place_code(i).casefold()
+            ),
+            1,
+        )
+        wanted = {1, 2} if include_sublocations and place_id == 1 else {place_id}
         assets = [self._asset_hit(a) for a in _ASSETS if a[5] in wanted]
         assets = [
             h.model_copy(update={"location": _place_code(2)}) if h.id == "AT-0004" else h
@@ -468,21 +482,34 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
         ]
         places = {i: self._place_hit(i, n) for i, n in _PLACES}
         return LocationAssets(
-            location=places[1],
-            sublocations=[places[2]],
+            location=places[place_id],
+            sublocations=[places[2]] if place_id == 1 else [],
             hits=assets[offset : offset + limit],
             total=len(assets),
             truncated=_LOCATION_TRUNCATED,
         )
 
     def _place_hit(self, place_id: int, name: str) -> Any:
-        from app.schemas.lookup import LookupHit
+        from app.schemas.lookup import Fact, LookupHit
 
+        # The facts of the real plugin's location hit (`_location_hit`): code, parent, asset count.
+        facts = [
+            Fact(key="code", label="Code", value=_place_code(place_id), kind="text"),
+            Fact(key="parent", label="Parent", value=_PLACE_PARENTS[place_id], kind="text"),
+            Fact(
+                key="asset_count",
+                label="Assets",
+                value=str(sum(1 for a in _ASSETS if a[5] == place_id)),
+                kind="quantity",
+            ),
+        ]
         return LookupHit(
             id=f"loc:{place_id}",
             name=name,
-            url=f"{self._WEB}/locations/{place_id}",
+            # Under the internal base (``https://example.invalid``): rebased onto the web address.
+            url=f"https://example.invalid/locations/{place_id}",
             kind="location",
+            facts=facts,
         )
 
 

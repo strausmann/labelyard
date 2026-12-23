@@ -83,7 +83,7 @@ describe("ItemView", () => {
       },
     });
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": ambiguous });
-    await renderApp({ path: "/loc/SH-A01-D03" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH-A01-D03" });
     expect(await screen.findByRole("heading", { name: "Several entries match in Snipe-IT" })).toBeVisible();
     expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible(); // Snipe-IT's own noun
     expect(screen.getByText("loc:SH-A01-D03")).toBeVisible();
@@ -102,7 +102,7 @@ describe("ItemView", () => {
         detail: { error_code: "app-lookup-ambiguous", error_message: "x", error_detail: { candidates: [{ id: 4, name }], total: 1 } },
       }),
     });
-    await renderApp({ path: "/loc/SH-A01-D03" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH-A01-D03" });
     expect(await screen.findByText(name)).toHaveClass("break-words");
   });
 
@@ -117,7 +117,7 @@ describe("ItemView", () => {
   it("422 app-lookup-too-broad asks for a longer code, with no retry", async () => {
     const broad = respond(422, { detail: { error_code: "app-lookup-too-broad", error_message: "The identifier matches too many items in the integration; use a longer one." } });
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH": broad });
-    await renderApp({ path: "/loc/SH" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH" });
     expect(await screen.findByRole("heading", { name: "The code is too short for Snipe-IT" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
@@ -149,7 +149,7 @@ describe("ItemView", () => {
 
   it.each([
     ["/asset/42", "snipeit", "42"],
-    ["/loc/5", "snipeit", "loc%3A5"],
+    ["/lookup/snipeit/loc:5", "snipeit", "loc%3A5"],
     ["/spool/7", "spoolman", "7"],
     ["/product/3", "grocy", "3"],
     ["/lookup/grocy/11", "grocy", "11"],

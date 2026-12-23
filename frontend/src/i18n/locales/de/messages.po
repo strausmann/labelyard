@@ -203,6 +203,7 @@ msgstr "{0, plural, one {# unbestätigtes Feld} other {# unbestätigte Felder}}"
 
 #. placeholder {0}: added.already
 #: src/features/integrations/ItemList.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "{0, plural, one {# was already in it.} other {# were already in it.}}"
 msgstr "{0, plural, one {# war schon drin.} other {# waren schon drin.}}"
 
@@ -318,6 +319,11 @@ msgstr "{0} hat keine Bögen. Beim Löschen verschwinden der Typ und alle seine 
 msgid "{0} is offline"
 msgstr "{0} ist offline"
 
+#. placeholder {0}: problem.total
+#: src/features/lookup/LocationProblem.tsx
+msgid "{0} locations in {name} carry the code <0>{code}</0>. Choose the one you scanned."
+msgstr "{0} Standorte in {name} tragen den Code <0>{code}</0>. Wähle den, den du gescannt hast."
+
 #. placeholder {0}: call.duration_ms
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
@@ -419,6 +425,14 @@ msgstr "Ergebnisse aus {appName}"
 #: src/features/archive/MarginPlacement.tsx
 msgid "{areas, plural, one {# area} other {# areas}}"
 msgstr "{areas, plural, one {# Bereich} other {# Bereiche}}"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{assetCount, plural, one {# asset here} other {# assets here}}"
+msgstr "{assetCount, plural, one {# Asset hier} other {# Assets hier}}"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{assets, plural, one {# asset} other {# assets}}"
+msgstr "{assets, plural, one {# Asset} other {# Assets}}"
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "{band}, {along} mm from the left"
@@ -524,6 +538,10 @@ msgstr "{count, plural, one {# Regel, in dieser Reihenfolge geprüft. Die erste,
 msgid "{count, plural, one {# rule} other {# rules}}"
 msgstr "{count, plural, one {# Regel} other {# Regeln}}"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "{count, plural, one {Print # label} other {Print # labels}}"
+msgstr "{count, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "{count, plural, one {Release cell {list} on sheet {sheetCode}?} other {Release cells {list} on sheet {sheetCode}?}}"
 msgstr "{count, plural, one {Zelle {list} auf Bogen {sheetCode} freigeben?} other {Zellen {list} auf Bogen {sheetCode} freigeben?}}"
@@ -543,6 +561,10 @@ msgstr "{count} Exemplare"
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "{count} of {needed} cells chosen"
 msgstr "{count} von {needed} Zellen gewählt"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{count} of {total} selected"
+msgstr "{count} von {total} ausgewählt"
 
 #: src/features/search/AllResults.tsx
 msgid "{count} result"
@@ -651,6 +673,10 @@ msgstr "{freeAfter} danach frei"
 #: src/features/lookup/keptStyle.tsx
 msgid "{from} is not available on this tape. Drawn as {drawnStyle}."
 msgstr "{from} ist auf diesem Band nicht verfügbar. Gezeichnet als {drawnStyle}."
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{from}–{to} of {total} shown"
+msgstr "{from}–{to} von {total} angezeigt"
 
 #: src/features/integrations/SearchHitRow.tsx
 msgid "{g} g left"
@@ -845,6 +871,10 @@ msgstr "{name} hat mit einem Fehler geantwortet."
 msgid "{name} cannot be printed with this layout: {fields} is missing. Choose another layout."
 msgstr "{name} lässt sich mit diesem Layout nicht drucken: {fields} fehlt. Wähle ein anderes Layout."
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "{name} could not be reached"
+msgstr "{name} ist nicht erreichbar"
+
 #: src/features/search/AllResults.tsx
 msgid "{name} could not be reached."
 msgstr "{name} war nicht erreichbar."
@@ -856,6 +886,10 @@ msgstr "{name} hat nicht rechtzeitig geantwortet."
 #: src/features/lookup/ItemView.tsx
 msgid "{name} did not answer, or refused the request. Check its address and API key under Settings › Integrations, then try again."
 msgstr "{name} hat nicht geantwortet oder die Anfrage abgelehnt. Prüfe Adresse und API-Schlüssel unter Einstellungen › Integrationen und versuche es dann erneut."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "{name} did not answer, so nothing is known about this code. This is not “not found”."
+msgstr "{name} hat nicht geantwortet, deshalb ist über diesen Code nichts bekannt. Das ist nicht „nicht gefunden“."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{name} has no web address yet, so the QR code of this label cannot be printed: a print now on a tape printer would be refused. The picture shows the label without the code."
@@ -869,13 +903,25 @@ msgstr "{name} hat zu viele Nachkommastellen."
 msgid "{name} is not a number."
 msgstr "{name} ist keine Zahl."
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "{name} is not set up"
+msgstr "{name} ist nicht eingerichtet"
+
 #: src/features/lookup/ItemView.tsx
 msgid "{name} is not set up yet, so this item cannot be shown."
 msgstr "{name} ist noch nicht eingerichtet, deshalb kann dieser Eintrag nicht angezeigt werden."
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "{name} is not set up yet, so this location cannot be shown."
+msgstr "{name} ist noch nicht eingerichtet, deshalb kann dieser Standort nicht angezeigt werden."
+
 #: src/features/calibration/errors.ts
 msgid "{name} must stay between {min} and {max}. More than that is a fault of the printer, not something to correct."
 msgstr "{name} muss zwischen {min} und {max} bleiben. Mehr ist ein Fehler des Druckers, nichts, was man ausgleicht."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "{name} was asked and answered. Check the code on the label, or search for the location by name."
+msgstr "{name} wurde gefragt und hat geantwortet. Prüfe den Code auf dem Etikett oder suche den Standort nach Namen."
 
 #. placeholder {0}: appName(shown.app)
 #: src/features/sheets/CellPanel.tsx
@@ -1011,6 +1057,14 @@ msgstr "{rows, plural, one {# Listenzeile} other {# Listenzeilen}}"
 #: src/features/inbox/InboxPage.tsx
 msgid "{sentLabels, plural, one {# label sent to} other {# labels sent to}}"
 msgstr "{sentLabels, plural, one {# Etikett gesendet an} other {# Etiketten gesendet an}}"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{shown} of {total} shown"
+msgstr "{shown} von {total} angezeigt"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "{siblings, plural, one {Includes the assets of # sub-location. Their location is shown after each asset.} other {Includes the assets of # sub-locations. Their location is shown after each asset.}}"
+msgstr "{siblings, plural, one {Enthält die Assets von # Unterstandort. Sein Standort steht hinter jedem Asset.} other {Enthält die Assets von # Unterstandorten. Ihr Standort steht hinter jedem Asset.}}"
 
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
@@ -1593,6 +1647,7 @@ msgstr "Füge diese Zeilen in Grocys <0>data/config.php</0> ein und ersetze <1><
 #: src/features/integrations/ItemList.tsx
 #: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Add to print inbox"
 msgstr "In den Druck-Eingang"
@@ -1620,6 +1675,7 @@ msgstr "Mit diesem Präfix hinzufügen"
 
 #. placeholder {0}: added.added
 #: src/features/integrations/ItemList.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "Added {0} to the print inbox."
 msgstr "{0} in den Druck-Eingang gelegt."
 
@@ -1992,6 +2048,10 @@ msgstr "Inventarnummer"
 msgid "Assets"
 msgstr "Assets"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Assets here"
+msgstr "Assets hier"
+
 #: src/features/lookup/factLabels.ts
 msgid "Assigned to"
 msgstr "Ausgegeben an"
@@ -2218,6 +2278,7 @@ msgstr "Marke"
 msgid "Brand and model"
 msgstr "Marke und Modell"
 
+#: src/features/lookup/LocationProblem.tsx
 #: src/features/settings/integrations/IntegrationSettingsPage.tsx
 #: src/features/settings/rules/parts.tsx
 msgid "Breadcrumb"
@@ -2374,6 +2435,10 @@ msgstr "{queued} wartende abbrechen"
 #: src/features/settings/webhooklog/words.ts
 msgid "Cancelled"
 msgstr "Abgebrochen"
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "cannot be a {name} location code. It was not sent to {name}."
+msgstr "kann kein Standortcode von {name} sein. Er wurde nicht an {name} geschickt."
 
 #: src/features/archive/ArchivePage.tsx
 msgid "Catalog"
@@ -4543,6 +4608,10 @@ msgstr "Jetzt in Gebrauch"
 msgid "inbox"
 msgstr "Eingang"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Include sub-locations"
+msgstr "Unterstandorte einbeziehen"
+
 #: src/features/inbox/InboxLine.tsx
 msgid "Incomplete"
 msgstr "Unvollständig"
@@ -5446,6 +5515,7 @@ msgstr "Hersteller werden geladen …"
 #: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 #: src/features/lookup/PrinterPicker.tsx
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/printers/PrinterGrid.tsx
@@ -5479,6 +5549,7 @@ msgstr "Standort"
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/factLabels.ts
+#: src/features/lookup/LocationPage.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Location"
 msgstr "Standort"
@@ -5487,6 +5558,10 @@ msgstr "Standort"
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Location settings › Label webhook › Secret: paste it and save. Leave Header name empty. The address is <0>{0}</0>."
 msgstr "Standort-Einstellungen › Etikett-Webhook › Geheimnis: einfügen und speichern. Header-Name leer lassen. Die Adresse lautet <0>{0}</0>."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Locations"
+msgstr "Standorte"
 
 #: src/features/archive/TypeDetail.tsx
 #: src/features/archive/TypeLog.tsx
@@ -5923,6 +5998,10 @@ msgstr "Nächste Ladung"
 msgid "Next due"
 msgstr "Nächste Fälligkeit"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Next page"
+msgstr "Nächste Seite"
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Next sheet"
 msgstr "Nächster Bogen"
@@ -5961,6 +6040,10 @@ msgstr "Keine Antwort innerhalb des Zeitlimits. Prüfe die Adresse und ob der Co
 #: src/features/sheets/print/PrinterRow.tsx
 msgid "No answer yet"
 msgstr "Noch keine Antwort"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "No assets at this location."
+msgstr "An diesem Standort sind keine Assets."
 
 #: src/features/calibration/RunPicker.tsx
 msgid "No calibration page of this type was printed on this tray yet. The readings are saved without a print."
@@ -6114,6 +6197,14 @@ msgstr "Für diese Zelle ist kein Etikett mehr gespeichert."
 msgid "No links shown"
 msgstr "Keine Links"
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "No location in {name} has the code “<0>{code}</0>”."
+msgstr "Kein Standort in {name} hat den Code „<0>{code}</0>“."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "No location with this code"
+msgstr "Kein Standort mit diesem Code"
+
 #: src/features/settings/webhooklog/words.ts
 msgid "No longer in the inbox"
 msgstr "Nicht mehr im Eingang"
@@ -6179,6 +6270,10 @@ msgstr "Kein Drucker verfügbar"
 #: src/features/integrations/ItemList.tsx
 msgid "No printer chosen yet: drawn for {tapeMm} mm tape."
 msgstr "Noch kein Drucker gewählt: gezeichnet für {tapeMm}-mm-Band."
+
+#: src/features/lookup/LocationPage.tsx
+msgid "No printer is set up, so labels can only be added to the print inbox."
+msgstr "Es ist kein Drucker eingerichtet, deshalb kannst du Etiketten nur in den Druck-Eingang legen."
 
 #: src/features/overview/OverviewPage.tsx
 #: src/features/printers/PrinterGrid.tsx
@@ -6387,6 +6482,7 @@ msgid "Not every part of this label could be handled, and a part may already hav
 msgstr "Nicht jeder Teil dieses Etiketts ließ sich verarbeiten, und ein Teil kann schon gedruckt sein. Sieh zuerst am Drucker nach. „Try again“ in Kept schickt das Etikett als neuen Druck noch einmal: Setz die Kopien auf das, was fehlt."
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationProblem.tsx
 msgid "Not found"
 msgstr "Nicht gefunden"
 
@@ -6649,6 +6745,7 @@ msgid "Nothing needs attention."
 msgstr "Nichts braucht Aufmerksamkeit."
 
 #: src/features/integrations/ItemList.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "Nothing new for the print inbox."
 msgstr "Nichts Neues für den Druck-Eingang."
 
@@ -7006,10 +7103,20 @@ msgstr "Nur diese Drucker"
 msgid "open"
 msgstr "öffnen"
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "Open"
+msgstr "Öffnen"
+
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgctxt "integration action"
 msgid "Open"
 msgstr "Öffnen"
+
+#. placeholder {0}: c.name
+#. placeholder {1}: c.id
+#: src/features/lookup/LocationProblem.tsx
+msgid "Open {0} (#{1})"
+msgstr "Öffnen: {0} (#{1})"
 
 #. placeholder {0}: item.name
 #: src/features/integrations/ItemList.tsx
@@ -7048,6 +7155,7 @@ msgstr "Offener Kontrollbogen"
 
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "Open in {appName}"
 msgstr "In {appName} öffnen"
 
@@ -7068,11 +7176,16 @@ msgid "Open printer"
 msgstr "Drucker öffnen"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationProblem.tsx
 #: src/features/overview/OverviewPage.tsx
 #: src/features/scan/GrocycodePage.tsx
 #: src/features/search/AllResults.tsx
 msgid "Open Settings › Integrations"
 msgstr "Einstellungen › Integrationen öffnen"
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Open the {name} connection"
+msgstr "Verbindung zu {name} öffnen"
 
 #: src/features/settings/integrations/shared/LastCalls.tsx
 msgid "Open the call log"
@@ -7093,6 +7206,7 @@ msgstr "Auftrag öffnen"
 
 #: src/features/integrations/IntegrationSearch.tsx
 #: src/features/integrations/ItemList.tsx
+#: src/features/lookup/LocationPage.tsx
 #: src/features/search/AllResults.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 #: src/features/sheets/SheetDetail.tsx
@@ -7221,6 +7335,10 @@ msgstr "Seite {number} von {total}: ein neuer Bogen, voraussichtlich {hint}"
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Page {number}: {code}, cells {cells}"
 msgstr "Seite {number}: {code}, Zellen {cells}"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Page {page} of {pages}. A long list is shown {size} assets at a time."
+msgstr "Seite {page} von {pages}. Eine lange Liste wird mit je {size} Assets angezeigt."
 
 #: src/pages/placeholders.tsx
 msgid "Page not found"
@@ -7487,6 +7605,10 @@ msgstr "Früheres Layout ({previousName})"
 msgid "Previous layout: {previousName}"
 msgstr "Früheres Layout: {previousName}"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Previous page"
+msgstr "Vorherige Seite"
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Previous secret"
 msgstr "Vorheriges Geheimnis"
@@ -7523,6 +7645,10 @@ msgstr "Druck #{0} kam aus {1}"
 #: src/features/calibration/HistoryPanel.tsx
 msgid "print #{n}"
 msgstr "Druck #{n}"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Print a label for this location"
+msgstr "Etikett für diesen Standort drucken"
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Print a test label"
@@ -7872,6 +7998,7 @@ msgstr "Zum Drucken braucht es einen Druck-Schlüssel."
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Printing needs a print or admin key."
 msgstr "Zum Drucken ist ein Druck- oder Admin-Schlüssel nötig."
@@ -8975,6 +9102,10 @@ msgstr "Berechtigungen"
 msgid "Search"
 msgstr "Suchen"
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "Search {name}"
+msgstr "{name} durchsuchen"
+
 #: src/features/search/AllResults.tsx
 msgid "Search {name} again"
 msgstr "{name} erneut durchsuchen"
@@ -9040,15 +9171,26 @@ msgstr "Aufträge ansehen"
 msgid "seed"
 msgstr "mitgeliefert"
 
+#. placeholder {0}: hit.name
 #. placeholder {0}: item.name
+#. placeholder {1}: hit.id
 #. placeholder {1}: item.id
 #: src/features/integrations/ItemList.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "Select {0} (#{1})"
 msgstr "{0} (#{1}) auswählen"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Select {name}"
 msgstr "{name} auswählen"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Select all"
+msgstr "Alle auswählen"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Select all {total} assets"
+msgstr "Alle {total} Assets auswählen"
 
 #: src/features/inbox/InboxPage.tsx
 msgid "Select all lines"
@@ -9058,6 +9200,10 @@ msgstr "Alle Zeilen auswählen"
 #: src/features/integrations/ItemList.tsx
 msgid "Select all shown ({0})"
 msgstr "Alle angezeigten auswählen ({0})"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Select page by page: a selection covers at most {limit} assets."
+msgstr "Wähle seitenweise aus: Eine Auswahl umfasst höchstens {limit} Assets."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Select the lines to print onto the sheet."
@@ -9071,6 +9217,14 @@ msgstr "Wähle, was gedruckt wird. Die Auswahl bleibt auf diesem Gerät."
 msgid "Selected cell"
 msgstr "Gewählte Zelle"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Selecting…"
+msgstr "Wird ausgewählt …"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Selection"
+msgstr "Auswahl"
+
 #: src/features/printers/TestPrintButton.tsx
 msgid "Sending the test print. The hub checks the printer first; this can take a few seconds."
 msgstr "Der Testdruck wird gesendet. Der Hub prüft zuerst den Drucker; das kann ein paar Sekunden dauern."
@@ -9080,6 +9234,7 @@ msgid "Sending…"
 msgstr "Wird gesendet …"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "Sent to {printerName}."
 msgstr "An {printerName} gesendet."
 
@@ -9869,6 +10024,10 @@ msgstr "Stil {0} ({1}, {2})"
 msgid "Style changed"
 msgstr "Stil geändert"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "Sub-locations"
+msgstr "Unterstandorte"
+
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Success"
 msgstr "Erfolg"
@@ -10216,6 +10375,10 @@ msgstr "Die App kennt diesen Eintrag nicht mehr."
 msgid "The areas are the ones in this form, not saved yet. The sheet code is drawn where the saved rules put it on the first page printer; saving can move it."
 msgstr "Die Bereiche sind die aus diesem Formular, noch nicht gespeichert. Der Bogencode steht dort, wo ihn die gespeicherten Regeln auf dem ersten Seitendrucker hinsetzen; Speichern kann ihn verschieben."
 
+#: src/features/lookup/LocationPage.tsx
+msgid "The assets could not be loaded."
+msgstr "Die Assets konnten nicht geladen werden."
+
 #: src/features/archive/errors.ts
 msgid "The backing design of this type was changed here and differs from the catalog's. Nothing was changed."
 msgstr "Das Trägerdesign dieses Typs wurde hier geändert und weicht vom Katalog ab. Nichts wurde geändert."
@@ -10355,6 +10518,7 @@ msgid "The code is the same."
 msgstr "Der Code ist derselbe."
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationProblem.tsx
 msgid "The code is too short for {name}"
 msgstr "Der Code ist zu kurz für {name}"
 
@@ -10925,6 +11089,10 @@ msgstr "Der Link im QR-Code ist für dieses Layout zu lang."
 msgid "The list could not be loaded."
 msgstr "Die Liste konnte nicht geladen werden."
 
+#: src/features/lookup/LocationPage.tsx
+msgid "The list is not complete: the hub reads at most {assetBound} assets and {childBound} sub-locations per request."
+msgstr "Die Liste ist nicht vollständig: Der Hub liest pro Anfrage höchstens {assetBound} Assets und {childBound} Unterstandorte."
+
 #: src/features/settings/sections.tsx
 msgid "The list of labels that waits for printing, shared by every device and every app that adds to it."
 msgstr "Die Liste der Etiketten, die auf den Druck warten, geteilt von jedem Gerät und jeder App, die etwas hinzufügt."
@@ -10956,6 +11124,14 @@ msgstr "Das eingelegte Band passt nicht zum Etikett. Lege das richtige Band ein 
 #: src/features/printers/printErrorText.ts
 msgid "The loaded tape does not match this label."
 msgstr "Das eingelegte Band passt nicht zu diesem Etikett."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "The location “<0>{code}</0>” could not be looked up."
+msgstr "Der Standort „<0>{code}</0>“ konnte nicht nachgeschlagen werden."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "The location could not be loaded."
+msgstr "Der Standort konnte nicht geladen werden."
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/settings/System.tsx
@@ -11311,6 +11487,10 @@ msgstr "Der Drucker meldet nicht, welches Papier im Fach liegt. Stelle das Papie
 msgid "The printer for this label is off, unknown or has no default. Check the Kept rules and the printers."
 msgstr "Der Drucker für dieses Etikett ist aus, unbekannt oder es gibt keinen Standard. Prüfe die Kept-Regeln und die Drucker."
 
+#: src/features/lookup/LocationPage.tsx
+msgid "The printer is a page printer: it prints onto sheets from the print inbox, so add the labels there."
+msgstr "Der Drucker ist ein Seitendrucker: Er druckt aus dem Druck-Eingang auf Bögen. Lege die Etiketten deshalb dorthin."
+
 #: src/features/printers/printErrorText.ts
 msgid "The printer is not reachable. Check that it is switched on and connected, then try again."
 msgstr "Der Drucker ist nicht erreichbar. Prüfe, ob er eingeschaltet und verbunden ist, und versuche es noch einmal."
@@ -11472,6 +11652,10 @@ msgstr "Die Rolle wurde noch einmal gewechselt, während du ausgewählt hast. W�
 msgid "The roll could not be read."
 msgstr "Die Rolle konnte nicht gelesen werden."
 
+#: src/features/lookup/LocationPage.tsx
+msgid "The roll in the printer cannot be printed on yet. Choose another printer on an item page."
+msgstr "Auf der Rolle im Drucker lässt sich noch nicht drucken. Wähle auf der Seite eines Eintrags einen anderen Drucker."
+
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll was changed"
 msgstr "Die Rolle wurde gewechselt"
@@ -11532,6 +11716,10 @@ msgstr "Das Geheimnis ließ sich nicht speichern."
 msgid "The secret was not saved"
 msgstr "Das Geheimnis wurde nicht gespeichert"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "The selection was cleared because the list changed."
+msgstr "Die Auswahl wurde geleert, weil sich die Liste geändert hat."
+
 #: src/i18n/messages.ts
 msgid "The self-hosted Label Printer Hub for all your labels"
 msgstr "Der selbst gehostete Label Printer Hub für all deine Etiketten"
@@ -11539,6 +11727,7 @@ msgstr "Der selbst gehostete Label Printer Hub für all deine Etiketten"
 #: src/app/router.tsx
 #: src/features/archive/errors.ts
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationProblem.tsx
 #: src/features/printers/printErrorText.ts
 #: src/features/settings/feedback.tsx
 #: src/i18n/messages.ts
@@ -12052,6 +12241,10 @@ msgstr "Diesen Code kennt der Hub nicht. Sein Text:"
 msgid "This code matches too many entries in {name} to tell them apart. Scan the label again or use a longer code:"
 msgstr "Dieser Code passt auf zu viele Einträge in {name}, um sie zu unterscheiden. Scanne das Etikett erneut oder nimm einen längeren Code:"
 
+#: src/features/lookup/LocationProblem.tsx
+msgid "This code matches too many locations in {name} to tell them apart. Scan the label again or use a longer code:"
+msgstr "Dieser Code passt auf zu viele Standorte in {name}, um sie zu unterscheiden. Scanne das Etikett erneut oder nimm einen längeren Code:"
+
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "This happens on an address without https. Select the secret above and copy it yourself: it is selected for you."
 msgstr "Das passiert bei einer Adresse ohne https. Markiere das Geheimnis oben und kopiere es selbst: Es ist für dich markiert."
@@ -12075,6 +12268,10 @@ msgstr "Das ist das Beispiel von {name} aus „Webhook testen“. Hier getestet 
 #: src/features/calibration/errors.ts
 msgid "This is a tape printer. Calibration is only for page printers."
 msgstr "Das ist ein Banddrucker. Die Kalibrierung gibt es nur für Seitendrucker."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "This is not a location code"
+msgstr "Das ist kein Standortcode"
 
 #: src/features/archive/ImportDialog.tsx
 msgid "This is not a sheet type export file."
@@ -12602,6 +12799,7 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 #: src/features/lookup/DetailsPanel.tsx
 #: src/features/lookup/GateNotice.tsx
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationProblem.tsx
 #: src/features/scan/CameraScanner.tsx
 #: src/features/scan/GrocycodePage.tsx
 #: src/features/settings/integrations/KeptSecretDialog.tsx
@@ -12647,6 +12845,10 @@ msgstr "Bogen an der langen Kante umdrehen, dann mit der oberen Kante zuerst ein
 #: src/features/lookup/ItemView.tsx
 msgid "Two labels: one for each side of the box."
 msgstr "Zwei Etiketten: eines für jede Seite der Kiste."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Two locations in {name} carry the code <0>{code}</0>. Choose the one you scanned."
+msgstr "Zwei Standorte in {name} tragen den Code <0>{code}</0>. Wähle den, den du gescannt hast."
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "type"
@@ -13023,6 +13225,7 @@ msgid "View job for page {number}"
 msgstr "Auftrag für Seite {number} ansehen"
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LocationPage.tsx
 msgid "View the job"
 msgstr "Auftrag ansehen"
 
@@ -13235,6 +13438,10 @@ msgstr "Wo der Hersteller auf die Vorderseite des Bogens gedruckt hat. Der Hub h
 #: src/features/settings/PrinterForm.tsx
 msgid "Where to report it"
 msgstr "Wo du ihn meldest"
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Which location?"
+msgstr "Welcher Standort?"
 
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "Which sheet?"

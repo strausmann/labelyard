@@ -389,6 +389,29 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await emptyInbox(page);
       });
 
+      test("Location page (#236): the selection bar sticks below the top bar, and Add and Print stay in sight and work", async () => {
+        await prepare(mode);
+        await emptyInbox(page);
+        await page.goto("/loc/DE-HAM-01");
+        await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+        await page.getByRole("checkbox", { name: "Select all" }).check();
+        await keyboard(mode);
+        // Down to the end of the page: the bar holds its place instead of scrolling away with the list.
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const bar = page.getByRole("region", { name: "Selection" });
+        await expectInSightOnceSettled(page, bar, "the selection bar");
+        const add = page.getByRole("button", { name: "Add to print inbox" });
+        const print = page.getByRole("button", { name: "Print 3 labels" });
+        await expectInSight(page, add, "Add to print inbox");
+        await expectInSight(page, print, "Print 3 labels");
+        // Nothing of the bar sits under the top bar: its top is at or below the header's bottom edge.
+        const header = (await page.locator("header").first().boundingBox())!;
+        expect((await bar.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+        await add.click();
+        await expect(page.getByText(/Added 3 to the print inbox/)).toBeVisible();
+        await emptyInbox(page);
+      });
+
       test("Discard sheet (a confirmation): its buttons are in sight", async () => {
         await prepare(mode);
         await page.goto("/sheets");

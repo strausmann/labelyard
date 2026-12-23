@@ -1,0 +1,712 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
+import { apiErrorBody, mockApi, PAGE_PRINTER, pageStatus, PRINTER_A, respond, seedCart, status, type Call } from "../test-api";
+
+beforeEach(() => {
+  localStorage.clear();
+  seedCart();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const CODE = "SH-A01-D03";
+const BATCH = "cccccccc-0000-4000-8000-000000000001";
+const JOB = "jjjjjjjj-0000-4000-8000-000000000001";
+
+const fact = (key: string, label: string, value: string, kind = "text") => ({ key, label, value, kind });
+const place = (id: number, name: string, facts: ReturnType<typeof fact>[]) => ({
+  id: `loc:${id}`,
+  name,
+  url: `https://snipeit.example.invalid/locations/${id}`,
+  kind: "location",
+  image: false,
+  facts,
+});
+const LOCATION = place(7, `${CODE} - Desk drawer 3`, [fact("code", "Code", CODE), fact("parent", "Parent", "Shelf A01"), fact("asset_count", "Assets", "6", "quantity")]);
+const SUB_A = place(8, `${CODE}-A - Left tray`, [fact("code", "Code", `${CODE}-A`), fact("asset_count", "Assets", "4", "quantity")]);
+const SUB_B = place(9, `${CODE}-B - Right tray`, [fact("code", "Code", `${CODE}-B`), fact("asset_count", "Assets", "2", "quantity")]);
+
+const tag = (n: number) => `AT-${String(n).padStart(4, "0")}`;
+const asset = (n: number, over: Record<string, unknown> = {}) => ({
+  id: tag(n),
+  name: `Asset ${n}`,
+  url: `https://snipeit.example.invalid/hardware/${n}`,
+  detail: `Model ${n}`,
+  kind: "asset",
+  image: false,
+  location: CODE,
+  facts: [fact("tag", "Asset tag", tag(n)), fact("model", "Model", `Model ${n}`), fact("status", "Status", n % 2 ? "Deployed" : "Ready to deploy", "badge")],
+  ...over,
+});
+const assets = (count: number, from = 1) => Array.from({ length: count }, (_, i) => asset(from + i));
+
+interface Setup {
+  /** What the location holds directly. */
+  direct?: unknown[];
+  /** What the sub-locations add when the switch is on. */
+  children?: unknown[];
+  sublocations?: unknown[];
+  truncated?: boolean;
+  location?: typeof LOCATION;
+}
+
+/** The fake hub route: pages and the sub-location switch like the real one (page, page_size, include_sublocations). */
+function assetsRoute(setup: Setup = {}) {
+  const direct = setup.direct ?? assets(6);
+  const children = setup.children ?? [];
+  return (_init: RequestInit, url: URL) => {
+    const size = Number(url.searchParams.get("page_size") ?? 50);
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const all = url.searchParams.get("include_sublocations") === "true" ? [...direct, ...children] : direct;
+    return {
+      items: all.slice((page - 1) * size, page * size),
+      location: setup.location ?? LOCATION,
+      sublocations: setup.sublocations ?? [SUB_A, SUB_B],
+      page,
+      page_size: size,
+      total: all.length,
+      truncated: setup.truncated ?? false,
+    };
+  };
+}
+
+const assetsPath = (code = CODE) => `/api/v1/lookup/snipeit/loc/${encodeURIComponent(code)}/assets`;
+const problem = (status_: number, code: string, message = "x", detail?: Record<string, unknown>) => respond(status_, apiErrorBody(code, message, detail));
+
+function routes(setup: Setup = {}, extra: Record<string, unknown> = {}) {
+  return {
+    [`GET ${assetsPath()}`]: assetsRoute(setup),
+    "GET /api/v1/printers": [PRINTER_A],
+    [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id),
+    [`POST /api/v1/print/${PRINTER_A.id}/batch`]: { batch_id: BATCH, printer_id: PRINTER_A.id, queued_at: "2026-11-04T10:00:00Z", job_ids: [JOB] },
+    ...extra,
+  };
+}
+
+const main = () => screen.getByRole("main");
+const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
+const rowBox = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^Select ${name} `) });
+const bar = () => screen.getByRole("region", { name: "Selection" });
+const countText = () => within(bar()).getByRole("status");
+const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.path === path).map((c) => JSON.parse(c.body ?? "{}") as Record<string, unknown>);
+/** Opens the page; by default also waits until the printers are known, so a print button is as it will stay. */
+const open = async (setup: Setup = {}, extra: Record<string, unknown> = {}, { printable = true, path = `/loc/${CODE}` } = {}) => {
+  const api = mockApi(routes(setup, extra));
+  const app = await renderApp({ path });
+  await screen.findByRole("heading", { level: 1 });
+  if (printable) await waitFor(() => expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeEnabled());
+  return { ...api, ...app };
+};
+
+describe("LocationPage: the assets at a location (default state)", () => {
+  it("names the location, its parent and asset count, and links to Snipe-IT", async () => {
+    await open();
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title).toHaveTextContent(`${CODE} — Desk drawer 3`);
+    expect(within(title).getByText(CODE)).toHaveClass("font-mono");
+    expect(screen.getByText("Location", { selector: "span" })).toBeVisible();
+    expect(main()).toHaveTextContent("Shelf A01 · 6 assets here");
+    expect(screen.getByRole("link", { name: /Open in Snipe-IT/ })).toHaveAttribute("href", "https://snipeit.example.invalid/locations/7");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Snipe-IT" })).toHaveAttribute("href", "/integrations/snipeit");
+    expect(within(crumbs).getByText(CODE)).toHaveAttribute("aria-current", "page");
+  });
+
+  it("lists the assets with tag and model, status and no checkbox ticked", async () => {
+    await open();
+    expect(await screen.findByRole("heading", { level: 2, name: "Assets here" })).toBeVisible();
+    const row = rowBox("Asset 1").closest("li")!;
+    expect(row).toHaveTextContent("Asset 1");
+    expect(within(row).getByText("AT-0001").tagName).toBe("CODE");
+    expect(row).toHaveTextContent("Model 1");
+    expect(row).toHaveTextContent("Deployed");
+    expect(screen.getAllByRole("checkbox", { name: /^Select Asset/ })).toHaveLength(6);
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(main()).toHaveTextContent("6 of 6 shown");
+    expect(countText()).toHaveTextContent("0 of 6 selected");
+  });
+
+  it("lists the sub-locations as links to their own pages", async () => {
+    await open();
+    const section = screen.getByRole("heading", { level: 2, name: "Sub-locations" }).closest("section")!;
+    const left = within(section).getByRole("link", { name: /Left tray/ });
+    expect(left).toHaveAttribute("href", "/loc/8");
+    expect(left).toHaveTextContent(`${CODE}-A — Left tray · 4 assets`);
+    expect(within(section).getByRole("link", { name: /Right tray/ })).toHaveAttribute("href", "/loc/9");
+  });
+
+  it("shows no Sub-locations section for a location without children", async () => {
+    await open({ sublocations: [] });
+    expect(screen.queryByRole("heading", { name: "Sub-locations" })).toBeNull();
+  });
+
+  it("a row carries no person name, whatever the answer holds (ADR 0080)", async () => {
+    const leaky = asset(1, { facts: [...asset(1).facts, fact("assigned_to", "Assigned to", "Alex Example")], detail: "Alex Example" });
+    await open({ direct: [leaky, ...assets(2, 2)] });
+    expect(await screen.findByText("Asset 1")).toBeVisible();
+    expect(screen.queryByText(/Alex Example/)).toBeNull();
+  });
+
+  it("a long asset name wraps instead of widening the page", async () => {
+    const name = `Asset ${"very-long-name-".repeat(20)}`;
+    await open({ direct: [asset(1, { name })] });
+    expect(await screen.findByText(name)).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
+  it("the buttons that stand together have different names, the visible text first", async () => {
+    await open();
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+    const mine = names.filter((n) => /print|inbox/i.test(n));
+    expect(mine).toEqual(expect.arrayContaining(["Print a label for this location", "Add to print inbox", "Print 0 labels"]));
+    expect(new Set(mine).size).toBe(mine.length);
+  });
+});
+
+describe("LocationPage: selecting", () => {
+  it("select all selects the shown page and states the count", async () => {
+    await open();
+    await userEvent.click(selectAll());
+    expect(screen.getAllByRole("checkbox", { name: /^Select Asset/, checked: true })).toHaveLength(6);
+    expect(selectAll()).toBeChecked();
+    expect(countText()).toHaveTextContent("6 of 6 selected");
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("0 of 6 selected");
+  });
+
+  it("some rows ticked make the box mixed, and the count follows each tick politely", async () => {
+    await open();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(rowBox("Asset 3"));
+    expect(selectAll()).toBePartiallyChecked();
+    expect(countText()).toHaveTextContent("3 of 6 selected");
+    // role=status is a polite live region: a change is announced after what is being said.
+    expect(countText()).toHaveAttribute("role", "status");
+    expect(countText().closest("[aria-live=assertive]")).toBeNull();
+  });
+
+  it("the keyboard does it all: Space on the box and on a row", async () => {
+    await open();
+    selectAll().focus();
+    await userEvent.keyboard(" ");
+    expect(countText()).toHaveTextContent("6 of 6 selected");
+    rowBox("Asset 2").focus();
+    await userEvent.keyboard(" ");
+    expect(countText()).toHaveTextContent("5 of 6 selected");
+    expect(selectAll()).toBePartiallyChecked();
+  });
+
+  it("with nothing selected the two print buttons of the bar wait, the location label does not", async () => {
+    await open();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeEnabled();
+  });
+
+  it("with an empty list the box has nothing to select", async () => {
+    await open({ direct: [] });
+    expect(await screen.findByText("No assets at this location.")).toBeVisible();
+    expect(selectAll()).toBeDisabled();
+  });
+});
+
+describe("LocationPage: adding and printing", () => {
+  it("add to inbox sends the selected asset ids and says how many went in", async () => {
+    const { calls } = await open();
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(rowBox("Asset 4"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByText(/Added 2 to the print inbox/)).toBeVisible();
+    const sent = posts(calls, "/api/v1/inbox/items").map((b) => (b.items as { lookup: { app: string; identifier: string } }[])[0]!.lookup);
+    expect(sent).toEqual([
+      { app: "snipeit", identifier: "AT-0002" },
+      { app: "snipeit", identifier: "AT-0004" },
+    ]);
+    expect(screen.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
+    // What went in is done with: the selection is empty again.
+    expect(countText()).toHaveTextContent("0 of 6 selected");
+  });
+
+  it("an add that fails for one asset keeps only that one selected and says why", async () => {
+    let requests = 0;
+    const { calls } = await open(
+      {},
+      {
+        "POST /api/v1/inbox/items": () => (++requests === 2 ? problem(500, "internal_error") : { results: [{ index: 0, item_id: "x", outcome: "parked", duplicate: false }], revision: requests }),
+      },
+    );
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(rowBox("Asset 3"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(posts(calls, "/api/v1/inbox/items")).toHaveLength(3);
+    // The two that went in are done with; the one that failed is still ticked, so a second press does not add the rest twice.
+    expect(countText()).toHaveTextContent("1 of 6 selected");
+    expect(rowBox("Asset 2")).toBeChecked();
+    expect(main()).toHaveTextContent("Added 2 to the print inbox.");
+  });
+
+  it("print 3 labels sends the three assets as one batch to the usual printer", async () => {
+    const { calls } = await open();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(rowBox("Asset 3"));
+    await userEvent.click(screen.getByRole("button", { name: "Print 3 labels" }));
+    expect(await screen.findByText(/Sent to Workshop PT-P750W/)).toBeVisible();
+    const [body] = posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`) as { items: { lookup: unknown; content_type: string; options: { copies: number } }[] }[];
+    expect(body!.items.map((i) => i.lookup)).toEqual([
+      { app: "snipeit", identifier: "AT-0001" },
+      { app: "snipeit", identifier: "AT-0002" },
+      { app: "snipeit", identifier: "AT-0003" },
+    ]);
+    expect(body!.items.every((i) => i.content_type === "qr_two_lines" && i.options.copies === 1)).toBe(true);
+    expect(screen.getByRole("link", { name: "View the job" })).toHaveAttribute("href", `/jobs/${JOB}`);
+  });
+
+  it("one selected asset reads Print 1 label", async () => {
+    await open();
+    await userEvent.click(rowBox("Asset 1"));
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeEnabled();
+  });
+
+  it("print location label prints the location's own label", async () => {
+    const { calls } = await open();
+    await userEvent.click(screen.getByRole("button", { name: "Print a label for this location" }));
+    expect(await screen.findByText(/Sent to Workshop PT-P750W/)).toBeVisible();
+    const [body] = posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`) as { items: { lookup: unknown }[] }[];
+    expect(body!.items).toHaveLength(1);
+    expect(body!.items[0]!.lookup).toEqual({ app: "snipeit", identifier: "loc:7" });
+  });
+
+  it("shows why a print was refused, in the app's words", async () => {
+    await open({}, { [`POST /api/v1/print/${PRINTER_A.id}/batch`]: problem(409, "printer_offline", "The printer is offline.") });
+    await userEvent.click(screen.getByRole("button", { name: "Print a label for this location" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The printer is not reachable.");
+  });
+
+  it("a read key looks and adds, but cannot print: the buttons say so before the press", async () => {
+    mockApi(routes());
+    await renderApp({ path: `/loc/${CODE}`, session: { ...SIGNED_IN, scope: "read" } });
+    await screen.findByRole("heading", { level: 1 });
+    await screen.findByText("Asset 1");
+    await userEvent.click(rowBox("Asset 1"));
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+    expect(main()).toHaveTextContent("Printing needs a print or admin key.");
+  });
+
+  it("without a printer printing is off and the page says what still works", async () => {
+    await open({}, { "GET /api/v1/printers": [] }, { printable: false });
+    await userEvent.click(rowBox("Asset 1"));
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(await screen.findByText(/No printer is set up/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+  });
+
+  it("a page printer prints onto sheets from the inbox, so printing here is off with the reason", async () => {
+    await open({}, { "GET /api/v1/printers": [PAGE_PRINTER], [`GET /api/v1/printers/${PAGE_PRINTER.id}/status`]: pageStatus(PAGE_PRINTER.id) }, { printable: false });
+    await userEvent.click(rowBox("Asset 1"));
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(await screen.findByText(/page printer/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+  });
+});
+
+describe("LocationPage: sub-locations switch", () => {
+  const children = [asset(21, { location: `${CODE}-B`, name: "Docking station" }), asset(22, { location: `${CODE}-B`, name: "HDMI cable" })];
+
+  it("sublocations toggle re-queries with include_sublocations and shows the child code after the asset", async () => {
+    const { calls } = await open({ children });
+    const first = calls.find((c) => c.path === assetsPath())!;
+    expect(new URLSearchParams(first.search).get("include_sublocations")).not.toBe("true");
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    const dock = (await screen.findByText("Docking station")).closest("li")!;
+    expect(dock).toHaveTextContent(`AT-0021 · Model 21 · ${CODE}-B`);
+    const asked = calls.filter((c) => c.path === assetsPath()).map((c) => new URLSearchParams(c.search).get("include_sublocations"));
+    expect(asked.at(-1)).toBe("true");
+    expect(main()).toHaveTextContent("Includes the assets of 2 sub-locations. Their location is shown after each asset.");
+    expect(main()).toHaveTextContent("8 of 8 shown");
+    expect(countText()).toHaveTextContent("0 of 8 selected");
+    // The assets of the location itself carry no place after them.
+    expect(rowBox("Asset 1").closest("li")).not.toHaveTextContent(`· ${CODE}`);
+  });
+
+  it("is off by default and says nothing about sub-locations then", async () => {
+    await open({ children });
+    expect(screen.getByRole("switch", { name: "Include sub-locations" })).not.toBeChecked();
+    expect(screen.queryByText(/Includes the assets of/)).toBeNull();
+  });
+
+  it("switching drops the selection and says so, so no hidden id is sent", async () => {
+    const { calls } = await open({ children });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await screen.findByText("Docking station");
+    expect(countText()).toHaveTextContent("0 of 8 selected");
+    expect(await screen.findByText("The selection was cleared because the list changed.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+    expect(posts(calls, "/api/v1/inbox/items")).toHaveLength(0);
+  });
+});
+
+describe("LocationPage: long lists", () => {
+  it("a list over 50 rows is paged and says so, with Previous and Next", async () => {
+    const { calls } = await open({ direct: assets(120) });
+    expect(main()).toHaveTextContent("1–50 of 120 shown");
+    expect(main()).toHaveTextContent("Page 1 of 3. A long list is shown 50 assets at a time.");
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.getAllByRole("checkbox", { name: /^Select Asset/ })).toHaveLength(50);
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Asset 51")).toBeVisible();
+    expect(main()).toHaveTextContent("51–100 of 120 shown");
+    expect(calls.some((c) => c.path === assetsPath() && new URLSearchParams(c.search).get("page") === "2")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Asset 101")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  });
+
+  it("a short list has no paging at all", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.queryByText(/A long list is shown/)).toBeNull();
+  });
+
+  it("changing the page drops the selection and says so: ids the person no longer sees are never sent", async () => {
+    const { calls } = await open({ direct: assets(120) });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    expect(countText()).toHaveTextContent("0 of 120 selected");
+    expect(screen.getByText("The selection was cleared because the list changed.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
+    expect(posts(calls, "/api/v1/inbox/items")).toHaveLength(0);
+  });
+
+  it("a note for a cleared selection goes away with the next tick", async () => {
+    await open({ direct: assets(120) });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    expect(screen.getByText("The selection was cleared because the list changed.")).toBeVisible();
+    await userEvent.click(rowBox("Asset 51"));
+    expect(screen.queryByText("The selection was cleared because the list changed.")).toBeNull();
+  });
+
+  it("offers Select all N only up to the bulk limit, and then selects every asset of the list", async () => {
+    const { calls } = await open({ direct: assets(80) });
+    expect(screen.queryByRole("button", { name: /^Select all 80/ })).toBeNull();
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("50 of 80 selected");
+    await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+    await waitFor(() => expect(countText()).toHaveTextContent("80 of 80 selected"));
+    // One request for all of them, not one per page.
+    expect(calls.filter((c) => c.path === assetsPath() && new URLSearchParams(c.search).get("page_size") === "80")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByText(/Added 80 to the print inbox/);
+    const ids = posts(calls, "/api/v1/inbox/items").map((b) => (b.items as { lookup: { identifier: string } }[])[0]!.lookup.identifier);
+    expect(ids).toHaveLength(80);
+    expect(new Set(ids).size).toBe(80);
+  });
+
+  it("over the bulk limit there is no Select all N: the page is the unit, and the note says so", async () => {
+    await open({ direct: assets(150) });
+    await userEvent.click(selectAll());
+    expect(screen.queryByRole("button", { name: /^Select all 150/ })).toBeNull();
+    expect(main()).toHaveTextContent("Select page by page: a selection covers at most 100 assets.");
+  });
+
+  it("a Select all N that arrives after the page changed does not select anything", async () => {
+    let release: (answer: unknown) => void = () => {};
+    const slow = new Promise<unknown>((resolve) => (release = resolve));
+    const direct = assets(80);
+    const normal = assetsRoute({ direct });
+    await open(
+      { direct },
+      {
+        [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => (url.searchParams.get("page_size") === "80" ? slow : normal(init, url)),
+      },
+    );
+    await userEvent.click(selectAll());
+    await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    await act(async () => release(normal({}, new URL("http://x/?page_size=80&page=1"))));
+    await act(async () => {});
+    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(screen.getByRole("checkbox", { name: "Select all" })).not.toBeChecked();
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+  });
+
+  it("a truncation note is shown when the response is truncated", async () => {
+    await open({ truncated: true });
+    expect(await screen.findByText(/The list is not complete/)).toBeVisible();
+    expect(main()).toHaveTextContent("at most 1000 assets and 200 sub-locations");
+  });
+
+  it("no truncation note for a complete list", async () => {
+    await open();
+    expect(screen.queryByText(/The list is not complete/)).toBeNull();
+  });
+
+  it("a truncated list offers no Select all N: its total is only what was read", async () => {
+    await open({ direct: assets(80), truncated: true });
+    await userEvent.click(selectAll());
+    expect(screen.queryByRole("button", { name: /^Select all 80/ })).toBeNull();
+  });
+});
+
+describe("LocationPage: answers that arrive late never replace the current list", () => {
+  const defer = () => {
+    let resolve: (value: unknown) => void = () => {};
+    const promise = new Promise<unknown>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+  const named = (name: string, direct: unknown[]) => assetsRoute({ direct, location: { ...LOCATION, name } as typeof LOCATION });
+
+  it("for another code: scanning a second label while the first is still being read", async () => {
+    const first = defer();
+    const api = mockApi({
+      ...routes(),
+      [`GET ${assetsPath("AAA-111")}`]: () => first.promise,
+      [`GET ${assetsPath("BBB-222")}`]: named("BBB-222 - Second place", [asset(31, { name: "Second asset" })]),
+    });
+    const app = await renderApp({ path: "/loc/AAA-111" });
+    await act(async () => {
+      await app.router.navigate({ to: "/loc/$id", params: { id: "BBB-222" } });
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: /Second place/ })).toBeVisible();
+    await act(async () => first.resolve(named("AAA-111 - First place", [asset(30, { name: "First asset" })])({}, new URL("http://x/"))));
+    await act(async () => {});
+    expect(screen.getByRole("heading", { level: 1, name: /Second place/ })).toBeVisible();
+    expect(screen.queryByText("First asset")).toBeNull();
+    expect(screen.getByText("Second asset")).toBeVisible();
+    expect(api.calls.length).toBeGreaterThan(0);
+  });
+
+  it("for another page: the old page's answer does not replace the new page", async () => {
+    const pageOne = defer();
+    const normal = assetsRoute({ direct: assets(120) });
+    let slowFirst = true;
+    mockApi(
+      routes(
+        { direct: assets(120) },
+        {
+          [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => {
+            // Page 1 is answered at once; page 2 is held, then page 1 is asked again and held longer than page 2.
+            if (url.searchParams.get("page") === "1" && !slowFirst) return pageOne.promise;
+            slowFirst = false;
+            return normal(init, url);
+          },
+        },
+      ),
+    );
+    await renderApp({ path: `/loc/${CODE}` });
+    await screen.findByText("Asset 1");
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Asset 51")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Asset 51")).toBeVisible();
+    await act(async () => pageOne.resolve(normal({}, new URL("http://x/?page=1&page_size=50"))));
+    await act(async () => {});
+    expect(screen.getByText("Asset 51")).toBeVisible();
+    expect(screen.queryByText("Asset 1")).toBeNull();
+  });
+
+  it("for the switch: the answer without the children does not replace the one with them", async () => {
+    const without = defer();
+    const normal = assetsRoute({ direct: assets(2), children: [asset(21, { name: "Child asset", location: `${CODE}-B` })] });
+    let first = true;
+    mockApi(
+      routes(
+        {},
+        {
+          [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => {
+            if (first) {
+              first = false;
+              return normal(init, url);
+            }
+            // Switch on: answered at once. Switch off again later: its stale twin arrives last.
+            return url.searchParams.get("include_sublocations") === "true" ? normal(init, url) : without.promise;
+          },
+        },
+      ),
+    );
+    await renderApp({ path: `/loc/${CODE}` });
+    await screen.findByText("Asset 1");
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    expect(await screen.findByText("Child asset")).toBeVisible();
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    expect(await screen.findByText("Child asset")).toBeVisible();
+    await act(async () => without.resolve(normal({}, new URL("http://x/?include_sublocations=false"))));
+    await act(async () => {});
+    expect(screen.getByText("Child asset")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Include sub-locations" })).toBeChecked();
+  });
+});
+
+describe("LocationPage: the honest states", () => {
+  it("notfound shows the code as text and never says Not found in Snipe-IT for an unsent value", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("SH-Z99")}`]: problem(404, "location_not_found", "No location with this code was found.") }));
+    await renderApp({ path: "/loc/SH-Z99" });
+    expect(await screen.findByRole("heading", { level: 1, name: "No location with this code" })).toBeVisible();
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("No location in Snipe-IT has the code “SH-Z99”.");
+    expect(within(note).getByText("SH-Z99")).toBeVisible();
+    expect(note).toHaveTextContent("Snipe-IT was asked and answered. Check the code on the label, or search for the location by name.");
+    expect(screen.getByRole("link", { name: "Search Snipe-IT" })).toHaveAttribute("href", "/integrations/snipeit?q=SH-Z99");
+    expect(screen.queryByText(/Not found in Snipe-IT/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("a code that cannot be a location code is not looked up, and the page does not claim Snipe-IT searched", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("a b")}`]: problem(422, "location_code_invalid", "This is not a location code.") }));
+    await renderApp({ path: "/loc/a%20b" });
+    expect(await screen.findByRole("heading", { level: 1, name: "This is not a location code" })).toBeVisible();
+    expect(main()).toHaveTextContent("a b");
+    expect(main()).toHaveTextContent("It was not sent to Snipe-IT.");
+    expect(screen.queryByText(/No location in Snipe-IT/)).toBeNull();
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+  });
+
+  it("several lists the structured candidates (id and name, at most 10) and the total and asks which one", async () => {
+    const candidates = Array.from({ length: 10 }, (_, i) => ({ id: 20 + i, name: `SH-A01 - Shelf copy ${i + 1}` }));
+    mockApi(routes({}, { [`GET ${assetsPath("SH-A01")}`]: problem(409, "app-lookup-ambiguous", "x", { candidates, total: 12 }) }));
+    await renderApp({ path: "/loc/SH-A01" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Which location?" })).toBeVisible();
+    expect(main()).toHaveTextContent("12 locations in Snipe-IT carry the code SH-A01. Choose the one you scanned.");
+    const rows = screen.getAllByRole("listitem").filter((li) => within(li).queryByRole("link", { name: /^Open / }));
+    expect(rows).toHaveLength(10);
+    expect(within(rows[0]!).getByRole("link", { name: "Open SH-A01 - Shelf copy 1 (#20)" })).toHaveAttribute("href", "/loc/20");
+    expect(rows[0]).toHaveTextContent("SH-A01 — Shelf copy 1");
+    expect(main()).toHaveTextContent("and 2 more");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("two candidates read Two locations", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("SH-A01")}`]: problem(409, "app-lookup-ambiguous", "x", { candidates: [{ id: 1, name: "SH-A01 - Shelf A01" }, { id: 3, name: "SH-A01 - Shelf A01 (old)" }], total: 2 }) }));
+    await renderApp({ path: "/loc/SH-A01" });
+    expect(await screen.findByText(/Two locations in Snipe-IT carry the code/)).toBeVisible();
+    expect(main()).not.toHaveTextContent("more");
+  });
+
+  it("a long candidate name wraps instead of overflowing", async () => {
+    const name = `SH-A01 - ${"very-long-title-".repeat(30)}`;
+    mockApi(routes({}, { [`GET ${assetsPath("SH-A01")}`]: problem(409, "app-lookup-ambiguous", "x", { candidates: [{ id: 4, name }], total: 1 }) }));
+    await renderApp({ path: "/loc/SH-A01" });
+    expect(await screen.findByText(/very-long-title-/)).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
+  it("a 422 app-lookup-too-broad shows the calm 'use a longer code' notice (not the down state)", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("SH")}`]: problem(422, "app-lookup-too-broad", "x") }));
+    await renderApp({ path: "/loc/SH" });
+    expect(await screen.findByRole("heading", { level: 1, name: "The code is too short for Snipe-IT" })).toBeVisible();
+    expect(main()).toHaveTextContent("This code matches too many locations in Snipe-IT to tell them apart. Scan the label again or use a longer code: SH");
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("down says Snipe-IT could not be reached, and that this is not Not found", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(502, "integration_lookup_failed", "The integration failed or could not be reached.") }));
+    await renderApp({ path: `/loc/${CODE}` });
+    expect(await screen.findByRole("heading", { level: 1, name: "Snipe-IT could not be reached" })).toBeVisible();
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent(`The location “${CODE}” could not be looked up.`);
+    expect(note).toHaveTextContent("Snipe-IT did not answer, so nothing is known about this code. This is not “not found”.");
+    expect(screen.getByRole("link", { name: "Open the Snipe-IT connection" })).toHaveAttribute("href", "/settings/integrations/snipeit/connection");
+    expect(screen.queryByText(/No location/)).toBeNull();
+  });
+
+  it("Try again asks Snipe-IT again, and the page then shows the location", async () => {
+    let answers = 0;
+    const { calls } = mockApi(
+      routes(
+        {},
+        {
+          [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => (++answers === 1 ? problem(502, "integration_lookup_failed") : assetsRoute()(init, url)),
+        },
+      ),
+    );
+    await renderApp({ path: `/loc/${CODE}` });
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { level: 1, name: new RegExp(CODE) })).toBeVisible();
+    expect(calls.filter((c) => c.path === assetsPath())).toHaveLength(2);
+  });
+
+  it("Snipe-IT that is not set up is its own message, with the way to Settings", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(503, "integration_not_configured", "Snipe-IT is not configured") }));
+    await renderApp({ path: `/loc/${CODE}` });
+    expect(await screen.findByRole("heading", { level: 1, name: "Snipe-IT is not set up" })).toBeVisible();
+    expect(main()).toHaveTextContent("so this location cannot be shown");
+    expect(screen.getByRole("link", { name: "Open Settings › Integrations" })).toHaveAttribute("href", "/settings/integrations");
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+    expect(screen.queryByText(/No location in Snipe-IT/)).toBeNull();
+  });
+
+  it("a hub that cannot be reached is not blamed on Snipe-IT", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: () => Promise.reject(new TypeError("Failed to fetch")) }));
+    await renderApp({ path: `/loc/${CODE}` });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server cannot be reached.");
+    expect(screen.queryByText(/Snipe-IT could not be reached/)).toBeNull();
+  });
+
+  it("any other failure is a calm 'could not be loaded' with Try again", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(500, "internal_error") }));
+    await renderApp({ path: `/loc/${CODE}` });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The location could not be loaded.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("shows Loading… while the answer is on its way", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: () => new Promise<never>(() => {}) }));
+    await renderApp({ path: `/loc/${CODE}` });
+    expect(await within(main()).findByText("Loading…")).toBeVisible();
+  });
+
+  it("without a Snipe-IT page in /info the location is not found, as before", async () => {
+    mockApi({});
+    await renderApp({ path: `/loc/${CODE}`, info: { integrations: INFO.integrations.filter((i) => i.name !== "snipeit") } });
+    expect(await screen.findByRole("heading", { name: "Not found" })).toBeVisible();
+  });
+});
+
+describe("LocationPage: German", () => {
+  it("is complete in German, with du", async () => {
+    mockApi(routes());
+    await renderApp({ path: `/loc/${CODE}`, language: "de" });
+    expect(await screen.findByRole("heading", { level: 2, name: "Assets hier" })).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Alle auswählen" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Unterstandorte einbeziehen" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Etikett für diesen Standort drucken" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "0 Etiketten drucken" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "In den Druck-Eingang" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Auswahl" })).toHaveTextContent("0 von 6 ausgewählt");
+    expect(main()).toHaveTextContent("6 von 6 angezeigt");
+    expect(main()).toHaveTextContent("Unterstandorte");
+  });
+
+  it("the not-found state in German names the code and does not claim a search that did not happen", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("SH-Z99")}`]: problem(404, "location_not_found") }));
+    await renderApp({ path: "/loc/SH-Z99", language: "de" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Kein Standort mit diesem Code" })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("Kein Standort in Snipe-IT hat den Code „SH-Z99“.");
+  });
+
+  it("the down state in German says Snipe-IT could not be reached, not that nothing was found", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(502, "integration_lookup_failed") }));
+    await renderApp({ path: `/loc/${CODE}`, language: "de" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Snipe-IT ist nicht erreichbar" })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("Das ist nicht „nicht gefunden“.");
+  });
+});

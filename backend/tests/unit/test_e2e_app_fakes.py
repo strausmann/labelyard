@@ -355,6 +355,38 @@ async def test_location_state_control_route_switches_the_answer(control: Any) ->
     assert (await client.post("/__e2e/location-state", json={"state": "x"})).status_code == 422
 
 
+async def test_the_location_fake_carries_the_facts_the_page_reads(registry: None) -> None:
+    """A location hit has a code, a parent and an asset count, like the real plugin's."""
+    snipe = IntegrationRegistry.get("snipeit")
+    answer = await snipe.location_assets(  # type: ignore[attr-defined]
+        "DE-HAM-01", offset=0, limit=50, include_sublocations=False
+    )
+
+    def facts(hit: Any) -> dict[str, str | None]:
+        return {f.key: f.value for f in hit.facts}
+
+    assert facts(answer.location) == {
+        "code": "DE-HAM-01",
+        "parent": "Hamburg site",
+        "asset_count": "3",
+    }
+    (child,) = answer.sublocations
+    assert facts(child) == {
+        "code": "DE-HAM-01-A",
+        "parent": "DE-HAM-01 Server room",
+        "asset_count": "1",
+    }
+    assert all(f.person is False for h in (answer.location, child) for f in h.facts)
+
+    # The child is a page of its own, by id (the link on the parent's page) or by code.
+    for value in ("2", "loc:2", "de-ham-01-a"):
+        own = await snipe.location_assets(  # type: ignore[attr-defined]
+            value, offset=0, limit=50, include_sublocations=True
+        )
+        assert own.location.id == "loc:2", value
+        assert own.sublocations == [] and [h.id for h in own.hits] == ["AT-0004"], value
+
+
 def test_fakes_declare_person_fact_keys_and_image_targets(registry: None) -> None:
     snipe, grocy, spool = (IntegrationRegistry.get(n) for n in ("snipeit", "grocy", "spoolman"))
     assert snipe.person_fact_keys == {"assigned_to"}  # type: ignore[attr-defined]

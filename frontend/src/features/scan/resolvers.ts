@@ -67,6 +67,15 @@ registerScanResolver({
 // nothing runs before the registry above exists.
 registerScanResolver(sheetResolver);
 
+// A Snipe-IT location code as plain text (`loc:<code or id>`, the lookup API's own form): the location page (#236). A
+// printed location label carries a link instead, which the label-link resolver above sends to the same page.
+const LOCATION_TEXT = /^loc:\s*(\S.*)$/i;
+registerScanResolver({
+  id: "snipeit-location",
+  match: (hit) => LOCATION_TEXT.test(hit.text.trim()),
+  resolve: (hit) => `/loc/${encodeURIComponent(LOCATION_TEXT.exec(hit.text.trim())![1]!.trim())}`,
+});
+
 registerScanResolver({
   id: "grocycode",
   match: (hit) => parseGrocycode(hit.text) !== null,
