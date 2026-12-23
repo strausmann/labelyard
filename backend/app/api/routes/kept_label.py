@@ -186,8 +186,10 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     503: {
         "description": (
-            "``kept_label_disabled``, ``kept_label_printer_unavailable`` or "
-            "``kept_label_sheet_type_unavailable``."
+            "``kept_label_disabled``, ``kept_label_printer_unavailable``, "
+            "``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; "
+            "nothing was stored or printed, with ``Retry-After``: press Try again in Kept after "
+            "the restart)."
         )
     },
 }

@@ -463,11 +463,17 @@ class PrinterRuntime:
             return
         self._closed = True
         wirings = list(self._wired.values())
+        now = shutdown.monotonic()
+        # One deadline (``app.shutdown``): a print in flight is cut off at the signal plus
+        # ``PRINT_WAIT_AFTER_SIGNAL_S``; the body, the queue's wait and the lifespan's cap for this
+        # step all derive from it.
+        deadline = shutdown.print_deadline(self._signalled_at(), now)
+        body_cap_s = shutdown.runtime_body_cap_s(deadline, now)
         try:
             try:
-                # Every await of the stop has a bound (``app.shutdown``): the whole body, then
-                # each of the two closes. A body that is cut is logged and the closes still run.
-                async with asyncio.timeout(shutdown.RUNTIME_BODY_S):
+                # Every await of the stop has a bound: the whole body, then each of the two
+                # closes. A body that is cut is logged and the closes still run.
+                async with asyncio.timeout(body_cap_s):
                     for lock in list(self._locks.values()):
                         async with lock:
                             pass
@@ -475,7 +481,7 @@ class PrinterRuntime:
                         await self._cancel_retry(printer_id)
                     for wiring in wirings:
                         if wiring.service is not None:
-                            await wiring.service.cancel_deferred()  # #281: they end failed_restart
+                            await self._end_deferred(wiring.service)  # #281: failed_restart
                         await self._stop_producer(wiring)
                     await self._queue().stop(
                         # A print in flight is not waited for as long as its printer allows: the
@@ -485,13 +491,13 @@ class PrinterRuntime:
                                 [w.queue_timeout_s for w in wirings if w.kind == "tape"],
                                 [w.queue_timeout_s for w in wirings if w.kind == "page"],
                             ),
-                            shutdown.QUEUE_WAIT_S,
+                            shutdown.queue_wait_s(deadline, shutdown.monotonic()),
                         )
                     )
             except TimeoutError:
                 _log.error(
                     "Printer runtime stop ran out of time after %.1f s; what is left is cut",
-                    shutdown.RUNTIME_BODY_S,
+                    body_cap_s,
                 )
         finally:  # 263-16: a failing queue stop must not leave the page clients open
             try:
@@ -500,6 +506,34 @@ class PrinterRuntime:
                 )  # #398: before the engine goes away
             finally:  # #398 (review N-2): a cancel during that wait must not skip them either
                 await self._bounded_close("closing a page client", self._close_page_client, wirings)
+
+    def _signalled_at(self) -> float | None:
+        """The moment of the stop signal (``app.state.shutdown_watch``), ``None`` without one."""
+        watch = getattr(self._app.state, "shutdown_watch", None)
+        signalled_at = getattr(watch, "signalled_at", None)
+        return signalled_at if isinstance(signalled_at, float) else None
+
+    def stop_step_cap_s(self) -> float:
+        """The cap the lifespan gives the "printer runtime" step; it follows the print deadline."""
+        now = shutdown.monotonic()
+        return shutdown.runtime_step_cap_s(shutdown.print_deadline(self._signalled_at(), now), now)
+
+    @staticmethod
+    async def _end_deferred(service: PrintService) -> None:
+        """End the deferred jobs of one printer, for at most ``DEFERRED_CANCEL_S``.
+
+        ``cancel_deferred`` has a budget of its own (2 s), larger than what the body leaves; a
+        slow database must not eat the wait of the print in flight. What is not ended here is
+        ended by the start-up recovery (``failed_restart``, ``deferred_interrupted``).
+        """
+        try:
+            async with asyncio.timeout(shutdown.DEFERRED_CANCEL_S):
+                await service.cancel_deferred()
+        except TimeoutError:
+            _log.error(
+                "Ending the deferred jobs ran out of time after %.1f s; the next start ends them",
+                shutdown.DEFERRED_CANCEL_S,
+            )
 
     @staticmethod
     async def _bounded_close(

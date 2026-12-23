@@ -51,6 +51,7 @@ from app.printer_backends.exceptions import (
 )
 from app.services.errors import (
     AmbiguousLookupError,
+    HubStoppingError,
     LookupDeadlineError,
     LookupTooBroadError,
     WebAddressRequiredError,
@@ -133,6 +134,7 @@ def _sample(cls: type[Exception]) -> Exception:
             loaded_kind="die_cut", media_raw="29mm x 90mm"
         ),
         PrinterReportedError: lambda: PrinterReportedError(["jammed", "serviceRequested"]),
+        HubStoppingError: HubStoppingError,  # 1.9.0 P4 (#151): the hub was told to stop
     }
     return samples[cls]()
 

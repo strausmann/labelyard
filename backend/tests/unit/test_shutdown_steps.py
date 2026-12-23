@@ -142,11 +142,11 @@ def _lifespan_finally() -> tuple[list[ast.stmt], Path]:
     path = Path(app.main.__file__)
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "lifespan":
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_serve":
             tries = [n for n in node.body if isinstance(n, ast.Try) and n.finalbody]
             assert tries, "the lifespan has no try/finally any more"
             return tries[-1].finalbody, path
-    raise AssertionError("no lifespan function in app/main.py")
+    raise AssertionError("no _serve function (the body of the lifespan) in app/main.py")
 
 
 def _is_steps_run(node: ast.AST) -> bool:
@@ -210,3 +210,56 @@ def test_every_step_of_the_lifespan_shutdown_has_a_cap_and_every_cap_a_step() ->
         "steps.run names in app/main.py and shutdown.STEP_CAPS_S differ"
     )
     assert len(names) == len(set(names)), "a step name is used twice"
+
+
+def test_the_steps_run_in_the_order_the_budget_counts_them() -> None:
+    """The budget treats the steps before the runtime as part of the print's window and the ones
+    after it as extra time: the order in ``app/main.py`` is what makes that true."""
+    finalbody, _ = _lifespan_finally()
+
+    names = _step_names(finalbody)
+
+    expected = [
+        *shutdown.STEPS_BEFORE_RUNTIME,
+        shutdown.RUNTIME_STEP,
+        *shutdown.STEPS_AFTER_RUNTIME,
+    ]
+    assert names == expected
+
+
+# ----------------------------------------------------------------------------- N-1: whose timeout
+
+
+async def test_a_timeout_raised_by_the_step_itself_is_a_failure_not_a_cap(
+    small_caps: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A pool timeout inside ``engine.dispose`` is the step failing, not the step running out of
+    its cap: the log must not say the cap was hit (and hide the traceback)."""
+
+    async def _own_timeout() -> None:
+        raise TimeoutError("pool timed out")
+
+    with caplog.at_level(logging.ERROR):
+        assert await ShutdownSteps().run("step", _own_timeout) is False
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("failed" in m for m in messages), messages
+    assert not any("ran out of time" in m for m in messages), messages
+    assert any(r.exc_info for r in caplog.records), "the traceback is logged"
+
+
+async def test_a_step_cut_by_its_cap_is_still_reported_as_out_of_time(
+    small_caps: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.ERROR):
+        assert await ShutdownSteps().run("step", _hang) is False
+
+    assert any("ran out of time" in r.getMessage() for r in caplog.records)
+
+
+async def test_a_step_may_pass_its_own_cap(caplog: pytest.LogCaptureFixture) -> None:
+    """The printer runtime's cap follows the deadline, so the lifespan passes it in."""
+    with caplog.at_level(logging.ERROR):
+        assert await ShutdownSteps().run("step", _hang, cap_s=0.2) is False
+
+    assert any("after 0.2 s" in r.getMessage() for r in caplog.records)

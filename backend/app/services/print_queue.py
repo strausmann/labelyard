@@ -65,6 +65,7 @@ from app.printer_backends.exceptions import (
 from app.printer_backends.ipp.client import JobInfo
 from app.printer_backends.ipp.errors import IppError, IppNotFoundError
 from app.printer_backends.ipp.job_attrs import is_own_job, wire_job_name
+from app.services.errors import HubStoppingError
 from app.services.job_lifecycle import (
     InvalidStateTransitionError,
     Job,
@@ -586,6 +587,10 @@ class PrintQueue:
         self._workers: dict[UUID, asyncio.Task[None]] = {}
         self._running: bool = False
         self._stopping: bool = False
+        # 1.9.0 P4 (#151): set when the hub is told to stop (``begin_drain``, from the signal).
+        # From then on no way into the queue accepts a print and no worker takes a job; what waits
+        # stays ``queued`` and prints after the restart. Never reset: a drained hub is ending.
+        self._draining: bool = False
         # #224: printers being removed at runtime. Their workers leave a taken job untouched
         # (it stays ``queued`` in the store) and exit; submits for them are refused.
         self._stopping_printers: set[UUID] = set()
@@ -621,6 +626,49 @@ class PrintQueue:
     def is_identity_held(self, printer_id: UUID) -> bool:
         """True while the device behind *printer_id* is flagged as swapped."""
         return printer_id in self._identity_holds
+
+    # --- drain (1.9.0 P4, #151) ---------------------------------------------
+
+    @property
+    def draining(self) -> bool:
+        """True from the moment the hub was told to stop: nothing new is accepted or started."""
+        return self._draining
+
+    @property
+    def _leaving(self) -> bool:
+        """A worker stops taking work: ``stop()`` is running or the drain began."""
+        return self._stopping or self._draining
+
+    def begin_drain(self) -> None:
+        """No new print from now on, on any path (called from the stop signal, on the loop).
+
+        Every way into the queue (``submit*``, ``enqueue*``, a run's next part, a reprint, a
+        page job, a deferred hand-off) refuses with ``HubStoppingError``; a worker that takes an
+        item afterwards leaves it where it is. A print that is already being sent runs on until
+        ``stop()`` cuts it off at the deadline. Jobs still waiting stay ``queued`` in the store:
+        the next start prints them (they were never sent, so nothing about them is unknown).
+        Idempotent; paused workers are woken so they see it and leave.
+        """
+        if self._draining:
+            return
+        self._draining = True
+        logger.info("Print queue draining: no new print starts, a print in flight finishes")
+        for ev in self._worker_resume_events.values():
+            ev.set()
+
+    def _refuse_while_draining(self) -> None:
+        if self._draining:
+            raise HubStoppingError
+
+    def require_accepting(self) -> None:
+        """Raise ``HubStoppingError`` once the drain began, and do nothing before.
+
+        For the callers that write a ``queued`` row **before** they hand the job to the queue
+        (the print service, a retry, a deferred Grocy label): they ask first, or a refused call
+        would leave a row behind that prints after the restart although the client was told "try
+        again" (and would print twice when it does).
+        """
+        self._refuse_while_draining()
 
     # --- lifecycle ----------------------------------------------------------
 
@@ -1177,6 +1225,10 @@ class PrintQueue:
                 payload = PagePayload.model_validate(row.payload)
             except ValueError:
                 payload = None
+            if payload is not None and result.get("phase") == "rendering" and ipp_job_id is None:
+                # Cut off while the page was drawn (1.9.0 P4, #151): nothing reached the printer.
+                await self._end_unsent_page_job(row.id, payload.kind)
+                continue
             # "uploading" is an unknown outcome even if the hub never saw the printer accept
             # the document: it may have (R1). Same for a job without an IPP job id.
             if (
@@ -1193,6 +1245,23 @@ class PrintQueue:
             self._resuming[row.id] = False
             logger.info("Recovery: page job %s on %s resumes tracking", row.id, printer_id)
         self._to_resume[printer_id] = resumable
+
+    async def _end_unsent_page_job(self, job_id: UUID, kind: str) -> None:
+        """A page job a stop or a crash cut off while its page was drawn, before the send.
+
+        It ends ``failed`` with ``not_started`` and ``started: False``; the outcome handler frees
+        what it reserved (a sheet page: its cells and ASN numbers). Not ``failed_restart``: that
+        says "may have printed" and would hold the cells and numbers for nothing.
+        """
+        logger.warning("Recovery: page job %s was cut off before it was sent; ended", job_id)
+        await self._store.mark_failed_code(
+            job_id,
+            "not_started",
+            "The hub stopped before the page was sent. Nothing was printed.",
+            None,
+            result={"phase": "ended", "started": False},
+        )
+        await notify_ended(kind, job_id, state="failed", started=False, error_code="not_started")
 
     async def settle_page_jobs_in_flight(self, printer_id: UUID) -> int:
         """End the PRINTING page jobs of *printer_id* as unknown when it is no page printer.
@@ -1303,12 +1372,13 @@ class PrintQueue:
         print.
 
         After all workers have stopped (gracefully or via cancellation), any
-        job still in PRINTING state is transitioned to FAILED with
-        error_code='shutdown' and its _done_event is set. This releases any
-        caller blocked in wait_for_job() so they receive a FAILED result
-        immediately instead of hanging until their own timeout fires. The
-        stored row of such a job says ``failed_restart`` (outcome unknown): it
-        was cut off while it was being sent and may have printed.
+        job still in PRINTING state is transitioned to FAILED and its _done_event
+        is set. This releases any caller blocked in wait_for_job() so they
+        receive a FAILED result immediately instead of hanging until their own
+        timeout fires. A job that may have reached the printer ends
+        ``outcome_unknown`` (the stored row says ``failed_restart``); one that
+        surely did not ends ``not_started`` (``failed``). Jobs that were only
+        waiting are untouched: they stay ``queued`` and print after the restart.
         """
         self._stopping = True
         # Wake up any worker waiting on a paused resume event so it sees the
@@ -1342,9 +1412,15 @@ class PrintQueue:
                         "%d print worker(s) ignored the cancel at stop() and are left behind",
                         len(stubborn),
                     )
-            for task in workers:  # a worker's own error is not for stop() to raise
-                if task.done() and not task.cancelled():
-                    task.exception()
+            for task in workers:
+                # A worker's own error is not for stop() to raise, but it is the only trace of a
+                # worker that died on its own: log it (the class only, as for a failed job).
+                if task.done() and not task.cancelled() and (error := task.exception()):
+                    logger.warning(
+                        "A print worker had ended with %s before the stop",
+                        type(error).__name__,
+                        exc_info=error,
+                    )
         self._workers.clear()
         self._running = False
         self._stopping = False
@@ -1359,30 +1435,64 @@ class PrintQueue:
                 job._done_event.set()
                 continue
             if job.state == JobState.PRINTING:
-                job.error_code = "shutdown"
-                job.error_message = "Print queue stopped during job execution"
-                job.error_msg = job.error_message  # keep legacy field in sync (see line 466)
-                try:
-                    JobStateMachine.transition(job, JobState.FAILED)
-                    try:
-                        # Cut off while it was being sent: the printer may have printed it. The
-                        # row says so (``failed_restart``, as the restart recovery writes it for
-                        # the same job after a crash), not "failed": nothing is claimed that is
-                        # not known, and nobody is invited to print the label a second time.
-                        await self._store.mark_failed_restart(
-                            UUID(job.id), "outcome_unknown: shutdown"
-                        )
-                    except BaseException:
-                        self._unpersisted.add(job.id)
-                        raise
-                except InvalidStateTransitionError:
-                    # Defensive: job already moved to a terminal state by the
-                    # worker — just ensure _done_event is set.
-                    job._done_event.set()
-                logger.warning(
-                    "Job %s left in PRINTING state after stop(); recorded as outcome unknown",
-                    job.id,
-                )
+                await self._end_cut_off(job)
+
+    def _send_may_have_begun(self, job: Job) -> bool:
+        """Whether what the printer saw of *job* is unknown (it may have printed).
+
+        ``False`` only when it surely never reached the printer: the worker was not inside the
+        printer call yet (it was writing the row or opening the picture), or the backend says its
+        send had not begun (the status read before sending). A printer that cannot say (a test
+        double, a backend without the hook) counts as "may have": when in doubt, it is unknown.
+        """
+        if not job.send_entered:
+            return False
+        printer = self._printers.get(job.printer_id)
+        began = getattr(type(printer), "send_began", None)
+        if began is None:
+            return True
+        try:
+            return bool(began(printer))
+        except Exception:
+            return True
+
+    async def _end_cut_off(self, job: Job) -> None:
+        """End a tape job a stop cut off while it was PRINTING, and say what is known.
+
+        Sent, or possibly sent: ``failed_restart`` / ``outcome_unknown`` (as the restart recovery
+        writes it for the same job after a crash): nothing is claimed that is not known, and
+        nobody is invited to print the label a second time. Surely not sent: ``failed`` /
+        ``not_started``, so the operator knows to print it again. The in-memory job carries the
+        same code the row does; the old ``shutdown`` code is only left in rows written before.
+        """
+        unknown = self._send_may_have_begun(job)
+        code = "outcome_unknown" if unknown else "not_started"
+        job.error_code = code
+        job.error_message = (
+            "The hub stopped while this label was being sent. It may or may not have printed."
+            if unknown
+            else "The hub stopped before this label was sent. Nothing was printed."
+        )
+        job.error_msg = job.error_message  # keep legacy field in sync (see line 466)
+        try:
+            JobStateMachine.transition(job, JobState.FAILED)
+            try:
+                if unknown:
+                    await self._store.mark_failed_restart(UUID(job.id), "outcome_unknown: shutdown")
+                else:
+                    await self._store.mark_failed(UUID(job.id), "not_started: shutdown")
+            except BaseException:
+                self._unpersisted.add(job.id)
+                raise
+        except InvalidStateTransitionError:
+            # Defensive: job already moved to a terminal state by the
+            # worker — just ensure _done_event is set.
+            job._done_event.set()
+        logger.warning(
+            "Job %s left in PRINTING state after stop(); recorded as %s",
+            job.id,
+            "outcome unknown" if unknown else "not started",
+        )
 
     # --- job CRUD -----------------------------------------------------------
 
@@ -1633,9 +1743,11 @@ class PrintQueue:
         """Start the next sub-job of a run that waits for the user's confirmation.
 
         Raises:
+            HubStoppingError: the hub was told to stop (``begin_drain``); the run keeps waiting.
             KeyError: the run is unknown or finished, or its printer is gone.
             RunStateError: ``run_not_awaiting_confirmation``.
         """
+        self._refuse_while_draining()
         run = self._live_run(run_id)
         while True:
             if run.state != "awaiting_confirmation":
@@ -1673,9 +1785,11 @@ class PrintQueue:
         tape end paused is resumed. A manual pause stays.
 
         Raises:
+            HubStoppingError: the hub was told to stop (``begin_drain``); the run stays stopped.
             KeyError: the run is unknown or finished, or its printer is gone.
             RunStateError: ``run_not_stopped``, ``label_out_of_range``.
         """
+        self._refuse_while_draining()
         printer_id = self._live_run(run_id).printer_id
         # I2: hold the printer's membership while the rows are written: a removal waits for the
         # reprint (and an add or removal in progress is waited for first), so no new job can be
@@ -2150,7 +2264,9 @@ class PrintQueue:
         return drawn
 
     def _require_tape(self, printer_id: UUID) -> None:
-        """D18: tape submission paths refuse page printers; a printer being removed is unknown."""
+        """The tape submission paths' gate: not while the hub stops (``HubStoppingError``), not for
+        a page printer (D18), and a printer being removed is unknown."""
+        self._refuse_while_draining()
         if self._removing(printer_id):
             raise KeyError(f"Unknown printer: {printer_id}")
         if printer_id in self._page_printers:
@@ -2185,9 +2301,11 @@ class PrintQueue:
         stored on the row; ``None`` for every other page.
 
         Raises:
+            HubStoppingError: the hub was told to stop (``begin_drain``).
             MediaKindMismatchError: *printer_id* is a tape printer.
             KeyError: *printer_id* is unknown to the queue.
         """
+        self._refuse_while_draining()
         if self._removing(printer_id):
             raise KeyError(f"Unknown printer: {printer_id}")
         if printer_id in self._printers:
@@ -2244,10 +2362,12 @@ class PrintQueue:
         and the hand-off to the worker is settled by ``cancel()`` itself; nothing is enqueued.
 
         Raises:
+            HubStoppingError: the hub was told to stop (``begin_drain``); the row stays as it is.
             MediaKindMismatchError: *printer_id* is a tape printer.
             KeyError: *printer_id* is unknown to the queue.
             JobNoLongerQueuedError: the row is unknown or no longer ``queued``.
         """
+        self._refuse_while_draining()
         if self._removing(printer_id):
             raise KeyError(f"Unknown printer: {printer_id}")
         if printer_id in self._printers:
@@ -2742,6 +2862,11 @@ class PrintQueue:
                 # (A single job is also guarded below; the batch dispatch right after this needs
                 # this check, so it stays for single jobs too.)
                 return
+            if self._draining:
+                # 1.9.0 P4 (#151): the hub was told to stop. Taken, not started: the job (or
+                # batch) stays ``queued`` in memory and in the store and prints after the
+                # restart; nothing about it is unknown.
+                return
 
             # Phase 1k.2: BatchJob vs Job — dispatch per isinstance
             if isinstance(item, BatchJob):
@@ -2761,11 +2886,11 @@ class PrintQueue:
             drawn = False
             while True:
                 while self._worker_states[printer_id] == PrinterWorkerState.PAUSED:
-                    if self._stopping or self._removing(printer_id):
+                    if self._leaving or self._removing(printer_id):
                         return
                     await self._wait_for_resume(printer_id)
-                if self._removing(printer_id):
-                    return  # resumed and removed at once
+                if self._removing(printer_id) or self._draining:
+                    return  # resumed and removed (or told to stop) at once
                 if drawn:
                     break
                 if not await self._materialise(job):
@@ -2811,6 +2936,7 @@ class PrintQueue:
                     raise RuntimeError(f"Job {job.id} has no image payload")
                 image = await asyncio.to_thread(Image.open, BytesIO(job.image_payload))
                 try:
+                    job.send_entered = True  # from here a stop cannot tell what the printer saw
                     await printer.print_image(image, tape_mm=job.tape_mm, **job.options)
                 finally:
                     # #389: the job records the roll it was sent to (a retry, a reprint or a
@@ -2992,11 +3118,11 @@ class PrintQueue:
             if self._removing(printer_id):
                 return  # #224: taken, not started: the row stays ``queued``
             while self._worker_states[printer_id] == PrinterWorkerState.PAUSED:
-                if self._stopping or self._removing(printer_id):
+                if self._leaving or self._removing(printer_id):
                     return
                 await self._wait_for_resume(printer_id)
-            if self._stopping or self._removing(printer_id):
-                return
+            if self._leaving or self._removing(printer_id):
+                return  # told to stop: taken, not started; the row stays ``queued`` (#151)
             if item.job.state != JobState.QUEUED:
                 continue  # cancelled (or cleared) while waiting
             if item.payload.kind in IDENTITY_HELD_KINDS and printer_id in self._identity_holds:
@@ -3111,7 +3237,7 @@ class PrintQueue:
             logger.info("Recovery: %s could not list its jobs (%s)", printer_id, type(exc).__name__)
             listed = None
         for item in items:
-            if self._stopping or self._removing(printer_id):
+            if self._leaving or self._removing(printer_id):
                 return
             ipp_job_id = (item.resume_result or {})["ipp_job_id"]
             expected = wire_job_name(item.payload.job_name, item.job.id)
@@ -3206,7 +3332,7 @@ class PrintQueue:
                         drew = True
                         await self._materialise(member)
                 if (start > 0 or drew) and (
-                    self._stopping
+                    self._leaving
                     or self._removing(printer_id)
                     or not await self._wait_until_active(printer_id)
                 ):
@@ -3220,6 +3346,8 @@ class PrintQueue:
                 images: list[Image.Image] = list(raw_images)
                 later = [str(j) for j in batch.job_ids[group.stop :]]
                 try:
+                    for member in active:
+                        member.send_entered = True  # a stop from here cannot tell what was seen
                     await printer.print_images(images, tape_mm=batch.tape_mm, **batch.options)
                 except asyncio.CancelledError:
                     raise
@@ -3301,7 +3429,7 @@ class PrintQueue:
         """Wait while the printer is paused; ``False`` when the worker must leave instead."""
         waited = False
         while self._worker_states.get(printer_id) == PrinterWorkerState.PAUSED:
-            if self._stopping or self._removing(printer_id):
+            if self._leaving or self._removing(printer_id):
                 return False
             waited = True
             await self._wait_for_resume(printer_id)
@@ -3319,7 +3447,7 @@ class PrintQueue:
         if (
             self._worker_resume_events.get(printer_id) is event
             and self._worker_states.get(printer_id) == PrinterWorkerState.PAUSED
-            and not self._stopping
+            and not self._leaving
             and not self._removing(printer_id)
         ):
             event.clear()

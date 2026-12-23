@@ -74,7 +74,12 @@ from app.schemas.content_type import ContentType, has_qr
 from app.schemas.kept_label import KeptLabelPayload, copies_for_line
 from app.schemas.label_data import LabelDefaults
 from app.schemas.print_request import PrintOptions, RawLabelData
-from app.services.errors import WebAddressRequiredError
+from app.services.errors import (
+    HUB_STOPPING_CODE,
+    HUB_STOPPING_MESSAGE,
+    HUB_STOPPING_RETRY_AFTER_S,
+    WebAddressRequiredError,
+)
 from app.services.rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
@@ -238,8 +243,23 @@ async def admission(request: Request) -> AsyncIterator[None]:
 
     Waits at most ``ADMISSION_WAIT_S``, then raises ``429 rate_limit_exceeded`` (``Retry-After``,
     call-log reason ``admission_busy``): nothing was stored and no cap token was taken.
+
+    From the stop signal on a delivery is refused at the door, ``503 hub_stopping`` with
+    ``Retry-After`` (call-log reason ``hub_stopping``): nothing is stored or printed, and the
+    delivery is not remembered, so Kept's Try again after the restart is a new print, not a
+    duplicate (1.9.0 P4, #151).
     """
     state = request.app.state
+    queue = getattr(state, "print_queue", None)
+    if queue is not None and getattr(queue, "draining", False) is True:
+        raise _refuse(
+            request,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            HUB_STOPPING_CODE,
+            HUB_STOPPING_MESSAGE,
+            "hub_stopping",
+            headers={"Retry-After": str(HUB_STOPPING_RETRY_AFTER_S)},
+        )
     gate: asyncio.Semaphore | None = getattr(state, "kept_admission", None)
     if gate is None:
         gate = state.kept_admission = asyncio.Semaphore(ADMISSION)

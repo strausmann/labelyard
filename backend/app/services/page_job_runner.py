@@ -10,12 +10,15 @@ at the printer). The sequence:
    error, any blocking reason, or ``printer-is-accepting-jobs = false``
    raises ``Deferred``; the job never left ``queued`` (there is no ``PRINTING -> QUEUED``
    edge) and the queue holds it and pauses the printer.
-2. ``mark_printing`` and ``result = {"phase": "uploading", "started": false}``.
+2. ``mark_printing`` and ``result = {"phase": "rendering", "started": false}``.
 3. Render the page from the payload (in a thread). A render error ends ``failed/render_failed``,
    a render past ``LABELYARD_RENDER_TIMEOUT_S`` ends ``failed/render_timeout`` (#293), as
    does a job whose key has a stuck render already; no render slot free in time ends
-   ``failed/render_unavailable``.
-4. Print-Job. The error contract is in ``app.printer_backends.ipp.errors``: nothing sent or a
+   ``failed/render_unavailable``. A stop or a crash while the page is drawn leaves the row
+   ``printing`` in phase ``rendering``: nothing reached the printer, and the next start ends it
+   ``failed``/``not_started`` (``PrintQueue._recover_in_flight_page_jobs``), freeing its cells.
+4. ``result["phase"] = "uploading"`` is written (a cut-off from here is unknown), then Print-Job.
+   The error contract is in ``app.printer_backends.ipp.errors``: nothing sent or a
    refusal ends ``failed`` with ``started=False`` (``ipp_unreachable``, ``ipp_busy``,
    ``ipp_rejected``); an exchange that broke after the document went out, or an unusable
    answer, ends ``failed/interrupted`` with ``started=True`` persisted (the page may print).
@@ -240,7 +243,10 @@ class PageJobRunner:
                     error_code="cancelled",
                 )
                 return
-            result: dict[str, Any] = {"phase": "uploading", "started": False}
+            # ``rendering``: the page is drawn before it is sent. A stop or a crash in this phase
+            # cut off nothing the printer saw, so a restart ends the job as "not started" and
+            # frees its cells; ``uploading`` (set just before the send) is the unknown one.
+            result: dict[str, Any] = {"phase": "rendering", "started": False}
             await self._store.set_result(job_id, result)
             await self._upload_and_track(page_job, active, summary, result)
         finally:
@@ -348,6 +354,10 @@ class PageJobRunner:
         if active.cancel_requested:
             await self._cancelled(page_job)
             return
+        # From here the document may reach the printer: written before the send, so a cut-off in
+        # the upload is "unknown" and one before this write is "never sent".
+        result["phase"] = "uploading"
+        await self._store.set_result(job_id, result)
         ops, job_attrs = print_job_attributes(
             summary,
             media=payload.media,

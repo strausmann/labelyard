@@ -43,6 +43,7 @@ from app.schemas.sheet_print import (
     SheetPrintRequest,
     SheetRawLabelData,
 )
+from app.services.errors import HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, HubStoppingError
 from app.services.job_store import JobStore
 from app.services.lookup_service import AppLookupService
 from app.services.page_jobs import notify_ended
@@ -163,6 +164,9 @@ class GrocySheetLabels:
         the row and the page payload of the hand-off carry it. ``source``: the integration the label
         comes from (``grocy`` or ``kept``): the label data, the payload's ``source`` (a retry reads
         it) and, in ``_complete``, the sheet's source, actor and item hint."""
+        gate = getattr(self._queue, "require_accepting", None)
+        if gate is not None:
+            gate()  # 503 before the row: the hub was told to stop (1.9.0 P4, #151)
         label = LabelData(
             source_app=source,
             title=raw.title,
@@ -336,6 +340,10 @@ class GrocySheetLabels:
     async def _fail(self, job_id: UUID, printer_id: UUID, exc: Exception) -> None:
         if isinstance(exc, SheetApiError):
             code, message, detail = exc.error_code, exc.message, exc.detail
+        elif isinstance(exc, HubStoppingError):
+            # The stop came after the row was stored: nothing was sent, the reservation is freed
+            # by ``print_sheets``; the operator prints the label again after the restart.
+            code, message, detail = HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, None
         else:
             code, message, detail = "internal_error", _FAILED_FALLBACK, None
             # The type only: a database error quotes its parameters, the label data (266-13).

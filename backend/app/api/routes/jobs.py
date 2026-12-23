@@ -75,6 +75,7 @@ from app.schemas.grocy_label import grocycode_ref, is_grocycode
 from app.schemas.job import CellsReleased, JobRead
 from app.schemas.print_request import PrintOptions, RawLabelData
 from app.schemas.problem import ProblemDetail
+from app.services.errors import HubStoppingError
 from app.services.page_jobs import IDENTITY_HELD_KINDS, PagePayload
 from app.services.print_queue import UnrenderableJobError
 from app.services.producers.print_queue_producer import publish_job_state_changed
@@ -602,6 +603,10 @@ async def retry_job(
             detail=problem.model_dump(exclude_none=True),
         )
     queue = getattr(request.app.state, "print_queue", None)
+    if queue is not None:
+        # The stop signal came (1.9.0 P4, #151): 503 before any row is written, or the retry
+        # would print after the restart although the caller was told to try again.
+        queue.require_accepting()
     if is_page_payload(job.payload):
         return await _retry_page_job(request, session, queue, job, _auth)
     if is_deferred_sheet(job.payload):
@@ -628,6 +633,10 @@ async def retry_job(
     if queue is not None:
         try:
             await queue.enqueue_persisted(new_job)
+        except HubStoppingError:
+            # The stop came between the check above and the hand-off: the row is withdrawn.
+            await _fail_unqueued(session, new_job.id, "hub_stopping: not queued")
+            raise
         except UnrenderableJobError as exc:
             await _fail_unqueued(session, new_job.id, "retry_unrenderable_payload")
             raise _retry_rejected(

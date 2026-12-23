@@ -22,6 +22,27 @@ class IntegrationNotConfiguredError(Exception):
     """Raised when a lookup targets an integration without URL (or key) in the settings."""
 
 
+HUB_STOPPING_CODE = "hub_stopping"
+HUB_STOPPING_MESSAGE = "The hub is stopping and takes no new print. Try again in a minute."
+"""The fixed text of ``hub_stopping`` (HTTP 503, with ``Retry-After``): every way into the print
+queue refuses with it from the moment the hub is told to stop (1.9.0 P4, #151)."""
+
+HUB_STOPPING_RETRY_AFTER_S = 30
+"""The ``Retry-After`` of a ``hub_stopping`` answer: a restart takes about this long (migrations
+included); a sender that tries again then finds the hub up."""
+
+
+class HubStoppingError(Exception):
+    """The hub was told to stop (SIGTERM) and takes no new print; a restart will.
+
+    Raised by every way into the ``PrintQueue`` once ``begin_drain`` ran. Nothing was stored or
+    printed by the refused call: the caller (a browser, a webhook sender) tries again later.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(HUB_STOPPING_MESSAGE)
+
+
 LOOKUP_TIMEOUT_CODE = "lookup-timeout"
 LOOKUP_TIMEOUT_MESSAGE = "The integration lookups did not finish in time."
 """The fixed text of ``lookup-timeout``, for every route and the render check (#405)."""

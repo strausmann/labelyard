@@ -20,6 +20,8 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -31,6 +33,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from tests.helpers.hub_process import Hub, dockerfile_command, running_hub, wait_until_healthy
 
 END_BOUND_S = 30.0
+#: A stop without a print is about a second at most, and a fraction of the runner's own start.
+STOP_FLOOR_S = 1.0
+STOP_VS_START = 0.1
 STREAM_URL = "/api/v1/events"
 _log = logging.getLogger(__name__)
 
@@ -64,10 +69,22 @@ async def _read_until_hello(lines: object) -> None:
     raise AssertionError("the stream ended before its greeting")
 
 
-async def _stop_with_an_open_stream(tmp_path: Path, command: str) -> tuple[float | None, bool, str]:
-    """Open one stream, send SIGTERM; return (seconds to end, stream ended by itself, log)."""
+@dataclass(frozen=True)
+class Stop:
+    seconds: float | None
+    """From SIGTERM to the end of the process; ``None``: still running at ``END_BOUND_S``."""
+    stream_ended: bool
+    log: str
+    start_s: float
+    """How long this machine took to start the hub: the yardstick of a slow runner."""
+
+
+async def _stop_with_an_open_stream(tmp_path: Path, command: str) -> Stop:
+    """Open one stream, send SIGTERM; the seconds to the end, whether the stream ended by itself."""
     with running_hub(tmp_path, command=command) as hub:
+        began = time.monotonic()
         await asyncio.to_thread(wait_until_healthy, hub)
+        start_s = time.monotonic() - began
         key = await _create_read_key(hub)
         async with (
             httpx.AsyncClient(base_url=hub.base_url, timeout=None) as client,
@@ -90,15 +107,32 @@ async def _stop_with_an_open_stream(tmp_path: Path, command: str) -> tuple[float
                 drain.cancel()
             with contextlib.suppress(asyncio.CancelledError, httpx.HTTPError):
                 await drain
-        return seconds, ended_by_itself, hub.log_text()
+        return Stop(seconds, ended_by_itself, hub.log_text(), start_s)
 
 
 async def test_sigterm_with_an_open_event_stream_ends_the_hub(tmp_path: Path) -> None:
-    seconds, stream_ended, log = await _stop_with_an_open_stream(tmp_path, dockerfile_command())
+    stop = await _stop_with_an_open_stream(tmp_path, dockerfile_command())
 
-    assert seconds is not None, f"the hub is still running {END_BOUND_S} s after SIGTERM"
-    assert "Application shutdown complete" in log, "the lifespan shutdown never ran"
-    assert stream_ended, "the client's stream was not ended in an orderly way"
+    assert stop.seconds is not None, f"the hub is still running {END_BOUND_S} s after SIGTERM"
+    assert "Application shutdown complete" in stop.log, "the lifespan shutdown never ran"
+    assert stop.stream_ended, "the client's stream was not ended in an orderly way"
+
+
+async def test_a_stop_without_a_print_takes_a_fraction_of_a_start_not_the_print_deadline(
+    tmp_path: Path,
+) -> None:
+    """Nothing is printing, so nothing is waited for: the stop is about a second at most, and on
+    a slow runner a fraction of that runner's own start (a start runs migrations; a stop only
+    ends the streams, the idle worker and the pool). The defect this catches is a stop that waits
+    for the deadline (5 s) or for uvicorn's flag although nothing needs it."""
+    stop = await _stop_with_an_open_stream(tmp_path, dockerfile_command())
+
+    bound = max(STOP_FLOOR_S, stop.start_s * STOP_VS_START)
+    assert stop.seconds is not None
+    assert stop.seconds < bound, (
+        f"the stop took {stop.seconds:.2f} s; a start took {stop.start_s:.2f} s: bound {bound:.2f}"
+    )
+    _log.info("idle stop %.2f s (start %.2f s)", stop.seconds, stop.start_s)
 
 
 async def test_the_hub_ends_without_the_uvicorn_bound_when_streams_end_themselves(
@@ -108,8 +142,8 @@ async def test_the_hub_ends_without_the_uvicorn_bound_when_streams_end_themselve
     command = re.sub(r"--timeout-graceful-shutdown\s+\S+", "", dockerfile_command())
     assert "timeout-graceful-shutdown" not in command
 
-    seconds, stream_ended, log = await _stop_with_an_open_stream(tmp_path, command)
+    stop = await _stop_with_an_open_stream(tmp_path, command)
 
-    assert seconds is not None, f"the hub is still running {END_BOUND_S} s after SIGTERM"
-    assert "Application shutdown complete" in log
-    assert stream_ended
+    assert stop.seconds is not None, f"the hub is still running {END_BOUND_S} s after SIGTERM"
+    assert "Application shutdown complete" in stop.log
+    assert stop.stream_ended

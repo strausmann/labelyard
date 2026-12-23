@@ -348,6 +348,7 @@ class BrotherQLBackend:
 
         if not media_checked:
             self.last_send_status = None
+            self.send_state.mark_unsent()
         ql_label = _ql_label_of(tape_spec, self._model_id)
         image, length = _prepare_label(
             image,
@@ -432,6 +433,11 @@ class BrotherQLBackend:
         """The roll the last send was checked against (#389), for the job record."""
         return roll_record(self.last_send_status)
 
+    def send_began(self) -> bool:
+        """The last print reached its send (the bytes may be at the printer): false while it is
+        still reading the printer's status. The queue's stop reads it (1.9.0 P4, #151)."""
+        return self.send_state.entered
+
     async def print_images(
         self,
         images: list[Image.Image],
@@ -452,6 +458,7 @@ class BrotherQLBackend:
         """
         # #389: one media check for the whole batch, not one per label (no probe storm).
         self.last_send_status = None
+        self.send_state.mark_unsent()
         ql_label = _ql_label_of(tape_spec, self._model_id)
         prepared = [
             _prepare_label(

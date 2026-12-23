@@ -9,6 +9,7 @@ job) is refused before anything reaches the printer, like the PT backend already
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -196,6 +197,46 @@ async def test_the_send_records_the_roll_and_the_bits_it_was_checked_against(
         "media_kind": "continuous",
     }
     assert backend.flags_before_send == frozenset({"lowPaper"})
+
+
+async def test_the_backend_says_its_send_had_not_begun_while_it_reads_the_printer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """1.9.0 P4 (#151): a stop that lands in the status read before the send cut off nothing the
+    printer saw, and the flag of the print before must not say otherwise."""
+    reading, release = asyncio.Event(), asyncio.Event()
+
+    async def blocked_preflight(host: str, **_: Any) -> PreflightStatus:
+        reading.set()
+        await release.wait()
+        return PreflightStatus(
+            hr_printer_status="idle", loaded_tape_mm=29, error_flags=[], media_raw="29mm"
+        )
+
+    monkeypatch.setattr(
+        "app.printer_backends.brother_ql_backend.query_preflight", blocked_preflight
+    )
+    monkeypatch.setattr(
+        "app.printer_backends.brother_ql_backend._helpers_send",
+        lambda data, identifier, **_: {"outcome": "sent"},
+    )
+    backend = BrotherQLBackend(host="192.0.2.11", model_id="QL-820NWB")
+    backend.send_state._probed = False  # no IPP probe: the raw send
+
+    first = asyncio.create_task(backend.print_image(_image(), _spec(29)))
+    await asyncio.wait_for(reading.wait(), 10.0)
+    assert backend.send_began() is False
+    release.set()
+    await asyncio.wait_for(first, 10.0)
+    assert backend.send_began() is True
+
+    reading.clear()
+    release.clear()
+    second = asyncio.create_task(backend.print_image(_image(), _spec(29)))
+    await asyncio.wait_for(reading.wait(), 10.0)
+    assert backend.send_began() is False, "the flag of the print before was not reset"
+    release.set()
+    await asyncio.wait_for(second, 10.0)
 
 
 async def test_a_roll_without_tape_is_no_tape_not_a_mismatch(

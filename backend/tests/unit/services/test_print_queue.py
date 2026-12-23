@@ -455,7 +455,8 @@ async def test_stop_sets_done_event_for_in_flight_jobs() -> None:
     3. Call stop() with a short timeout so the worker is cancelled before
        the slow print finishes.
     4. Assert wait_for_job() returns the job in FAILED state with
-       error_code='shutdown' (not TimeoutError from its own deadline).
+       error_code='outcome_unknown' (not TimeoutError from its own deadline): the printer call
+       was entered, so what the printer saw is not known (1.9.0 P4, #151).
     """
     printing_started = asyncio.Event()
     stop_print = asyncio.Event()
@@ -486,7 +487,7 @@ async def test_stop_sets_done_event_for_in_flight_jobs() -> None:
     job = await asyncio.wait_for(queue.wait_for_job(job_id, timeout_s=5.0), timeout=1.0)
 
     assert job.state == JobState.FAILED, f"Expected FAILED after shutdown, got {job.state}"
-    assert job.error_code == "shutdown", f"Expected error_code='shutdown', got {job.error_code!r}"
+    assert job.error_code == "outcome_unknown", f"got error_code {job.error_code!r}"
 
 
 @pytest.mark.asyncio
@@ -561,4 +562,4 @@ async def test_stop_syncs_legacy_error_msg_for_in_flight_jobs() -> None:
     assert job.error_msg == job.error_message, (
         f"error_msg {job.error_msg!r} != error_message {job.error_message!r}"
     )
-    assert job.error_msg == "Print queue stopped during job execution"
+    assert job.error_msg and "may or may not have printed" in job.error_msg

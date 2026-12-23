@@ -338,8 +338,97 @@ async def test_shutdown_wait_uses_attached_timeouts(env: Env) -> None:
 
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
-    # The largest timeout is 90 s: far above what ``docker stop`` allows, so the cap decides.
-    assert calls == [shutdown.QUEUE_WAIT_S]
+    # The largest timeout is 90 s: far above what ``docker stop`` allows, so the deadline decides
+    # (without a signal: the fallback, a little less of it by the time the queue is asked).
+    assert len(calls) == 1 and 1.0 < calls[0] <= shutdown.NO_SIGNAL_WAIT_S
+
+
+class _Watch:
+    """What the runtime reads of ``app.state.shutdown_watch``: the moment of the signal."""
+
+    def __init__(self, signalled_at: float | None) -> None:
+        self.signalled_at = signalled_at
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The deadline's clock, set by the test (no sleeping)."""
+    now = [1000.0]
+    monkeypatch.setattr(shutdown, "monotonic", lambda: now[0])
+    return now
+
+
+@pytest.mark.parametrize(
+    ("seconds_since_signal", "expected_wait"),
+    [
+        (0.0, 5.0),
+        (2.0, 3.0),
+        (4.9, shutdown.QUEUE_WAIT_FLOOR_S),
+        (30.0, shutdown.QUEUE_WAIT_FLOOR_S),
+    ],
+)
+async def test_a_print_in_flight_is_waited_for_until_five_seconds_after_the_signal(
+    env: Env, clock: list[float], seconds_since_signal: float, expected_wait: float
+) -> None:
+    """The wait is anchored to the signal, not to the start of the stop: what uvicorn and the
+    steps before the runtime used is not taken from the print (and what is left is never less
+    than the floor)."""
+    await _start(env)
+    await env.runtime.attach(_ipp(queue_timeout_s=30))
+    env.app.state.shutdown_watch = _Watch(signalled_at=1000.0)
+    clock[0] = 1000.0 + seconds_since_signal
+    calls: list[float] = []
+
+    async def _stop(timeout_s: float = 30.0) -> None:
+        calls.append(timeout_s)
+
+    with patch.object(env.queue, "stop", _stop):
+        await env.runtime.stop()
+
+    assert calls == [pytest.approx(expected_wait)]
+
+
+async def test_the_runtime_step_cap_follows_the_same_deadline(env: Env, clock: list[float]) -> None:
+    env.app.state.shutdown_watch = _Watch(signalled_at=1000.0)
+    clock[0] = 1002.0
+
+    cap = env.runtime.stop_step_cap_s()
+
+    assert cap == pytest.approx(shutdown.runtime_step_cap_s(deadline=1005.0, now=1002.0))
+    assert cap < shutdown.STEP_CAPS_S[shutdown.RUNTIME_STEP]
+
+
+async def test_a_hanging_end_of_the_deferred_jobs_is_bounded_and_the_queue_still_stops(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """M-1: ``cancel_deferred`` has a budget of its own that is larger than what is left of the
+    body; one that hangs must not eat the queue's wait or keep the queue from being stopped."""
+    monkeypatch.setattr(shutdown, "DEFERRED_CANCEL_S", 0.05)
+    await _start(env)
+    tape = _tape()
+    await _store_row(env.factory, tape)
+    await env.runtime.attach(tape)
+    service = env.runtime.print_service_for(tape.id)
+    assert service is not None
+
+    async def _hang() -> None:
+        await asyncio.Event().wait()
+
+    stopped: list[float] = []
+
+    async def _stop(timeout_s: float = 30.0) -> None:
+        stopped.append(timeout_s)
+
+    with (
+        patch.object(service, "cancel_deferred", _hang),
+        patch.object(env.queue, "stop", _stop),
+        caplog.at_level(logging.ERROR),
+    ):
+        async with asyncio.timeout(TEST_TIMEOUT_S):
+            await env.runtime.stop()
+
+    assert len(stopped) == 1, "the queue was not stopped behind a hanging deferred cancel"
+    assert any("deferred" in r.getMessage().lower() for r in caplog.records)
 
 
 async def test_shutdown_wait_keeps_a_timeout_below_the_cap(env: Env) -> None:
@@ -355,7 +444,7 @@ async def test_shutdown_wait_keeps_a_timeout_below_the_cap(env: Env) -> None:
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
     assert calls == [1.0]
-    assert shutdown.QUEUE_WAIT_S > 1.0  # the premise: the cap is above this printer's timeout
+    assert shutdown.NO_SIGNAL_WAIT_S > 1.0  # the premise: the cap is above this printer's timeout
 
 
 async def test_stop_returns_and_closes_the_clients_when_the_queue_stop_hangs(
@@ -363,7 +452,7 @@ async def test_stop_returns_and_closes_the_clients_when_the_queue_stop_hangs(
 ) -> None:
     """Every await of the stop is bounded: a queue that does not stop is logged and left behind,
     the page clients are closed, and the caller gets control back."""
-    monkeypatch.setattr(shutdown, "RUNTIME_BODY_S", 0.2)
+    monkeypatch.setattr(shutdown, "runtime_body_cap_s", lambda _deadline, _now: 0.2)
     await _start(env)
     await env.runtime.attach(_ipp(slug="page-a"))
 
@@ -646,7 +735,8 @@ async def test_stop_stops_queue_once_and_closes_clients(env: Env) -> None:
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
         await env.runtime.stop()  # a second stop is a no-op
-    assert calls == [shutdown.QUEUE_WAIT_S]  # the timeouts are 30 s: the cap decides
+    # the timeouts are 30 s: the deadline decides
+    assert len(calls) == 1 and 1.0 < calls[0] <= shutdown.NO_SIGNAL_WAIT_S
     assert len(env.transports) == 4
     assert all(t.closed for t in env.transports)
 
@@ -780,7 +870,8 @@ async def test_reconcile_tape_timeout_only_change_takes_over_the_timeout(env: En
 
     with patch.object(env.queue, "stop", _stop):
         await env.runtime.stop()
-    assert calls == [shutdown.QUEUE_WAIT_S]  # 90 s is above the cap; the edit is still read
+    # 90 s is above the deadline; the edit is still read
+    assert len(calls) == 1 and 1.0 < calls[0] <= shutdown.NO_SIGNAL_WAIT_S
 
 
 async def test_stored_layout_defaults_reach_the_service_and_follow_an_edit(env: Env) -> None:

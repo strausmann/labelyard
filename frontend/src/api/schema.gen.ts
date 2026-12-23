@@ -13994,7 +13994,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15502,7 +15502,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15959,7 +15959,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -17302,6 +17302,13 @@ export interface operations {
             };
             /** @description Known printer or render errors: `integration-lookup-failed`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19775,7 +19782,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20054,7 +20061,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``. */
+            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20131,7 +20138,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
                     [name: string]: unknown;

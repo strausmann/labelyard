@@ -31,7 +31,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.print_errors import print_error_problem, problem_response
+from app.api.print_errors import print_error_problem, problem_response, retry_headers
 from app.asn.errors import RETRY_AFTER_S, AsnApiError
 from app.inbox.layouts import InboxApiError
 from app.printer_backends.exceptions import (
@@ -111,7 +111,7 @@ async def _asn_error_handler(_request: Request, exc: Exception) -> JSONResponse:
 
 
 async def _known_print_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return problem_response(print_error_problem(exc, request))
+    return problem_response(print_error_problem(exc, request), retry_headers(exc))
 
 
 SHEET_PREFIXES = ("/api/v1/sheet-types", "/api/v1/sheets", "/api/v1/sheet-cells")

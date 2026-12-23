@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -199,6 +200,106 @@ async def test_a_page_job_cut_off_by_the_shutdown_is_recovered_as_unknown_and_ke
     finally:
         if step_is_cut:  # the cut step left its workers running: end them for real
             await real_stop(first.state.printer_runtime)
+
+
+async def test_the_stop_signal_closes_the_queue_to_new_prints() -> None:
+    """The lifespan wires the watch to the queue: the signal is what begins the drain."""
+    app = _app(FakeIppPrinter())
+    async with app.router.lifespan_context(app):
+        queue, watch = app.state.print_queue, app.state.shutdown_watch
+        assert not queue.draining
+
+        watch.trigger()
+        await asyncio.wait_for(watch.wait(), BOUND_S)
+
+        assert queue.draining
+        assert watch.signalled_at is not None
+
+
+async def test_a_failed_startup_puts_the_signal_handlers_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The wrapper is installed before the startup work: a startup that fails must not leave it."""
+    import signal
+
+    import app.main as main
+    import uvicorn
+
+    server = uvicorn.Server(uvicorn.Config(app="app.main:app"))
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
+    for sig in saved:
+        signal.signal(sig, server.handle_exit)
+
+    async def _fail() -> None:
+        raise RuntimeError("the migration failed")
+
+    monkeypatch.setattr(main, "run_migrations", _fail)
+    app = _app(FakeIppPrinter())
+    try:
+        with pytest.raises(RuntimeError, match="migration failed"):
+            async with app.router.lifespan_context(app):
+                pass
+        assert signal.getsignal(signal.SIGTERM) == server.handle_exit
+        assert signal.getsignal(signal.SIGINT) == server.handle_exit
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+
+
+async def test_a_page_job_cut_off_while_it_is_drawn_never_reached_the_printer_and_frees_its_cells(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page is drawn before it is uploaded. A stop that lands while it is drawn cut off nothing
+    the printer saw: the row says so (``phase: rendering``), and the next start ends the job as
+    "not started": the cells are free and the numbers go back to the series, not "unconfirmed"
+    and "held" as for a page that may have printed (1.9.0 P4, #151)."""
+    pid = await _printer()
+    jid, code, numbers = await _seed(pid)
+    drawing, release = threading.Event(), threading.Event()
+
+    def _draw(_payload: object) -> bytes:
+        drawing.set()
+        release.wait(BOUND_S)  # a thread cannot be cancelled: it is let go at the end
+        return PDF
+
+    monkeypatch.setitem(page_jobs._RENDERERS, "sheet_page", _draw)
+    fake = FakeIppPrinter(job_script=[9])
+    first = _app(fake)
+    cm = first.router.lifespan_context(first)
+    await cm.__aenter__()
+    try:
+        await first.state.print_queue.submit_page_job(
+            pid, payload("sheet_page", sheet_code=code), api_key_id=None, source_ip=None, job_id=jid
+        )
+        assert await asyncio.to_thread(drawing.wait, BOUND_S), "the page was never drawn"
+    finally:
+        async with asyncio.timeout(BOUND_S):
+            await cm.__aexit__(None, None, None)
+        release.set()
+
+    row = await _row(jid)
+    assert (row.state, (row.result or {}).get("phase")) == ("printing", "rendering")
+    assert "Print-Job" not in [r.operation for r in fake.received]
+
+    restarted = FakeIppPrinter(job_script=[9])
+    second = _app(restarted)
+    async with second.router.lifespan_context(second):
+        await _until(_is_state(jid, "failed"))
+
+    row = await _row(jid)
+    assert (row.error or "").startswith("not_started"), row.error
+    assert await cell_states(_factory()) == {}, "the cells of a page that never left are free"
+    assert await reservation_states(_factory()) == {}
+    async with _factory()() as s:
+        assert not set(numbers) & await held_numbers(s, CONNECTION, RANGE)
+    assert "Print-Job" not in [r.operation for r in restarted.received]
+
+
+def _is_state(jid: UUID, state: str) -> Any:
+    async def _check() -> bool:
+        return (await _row(jid)).state == state
+
+    return _check
 
 
 def _is_failed_restart(jid: UUID) -> Any:

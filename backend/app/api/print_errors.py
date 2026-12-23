@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 
 from app.printer_backends.exceptions import PrinterDisabledError
 from app.schemas.problem import ProblemDetail
+from app.services.errors import HUB_STOPPING_RETRY_AFTER_S, HubStoppingError
 from app.services.print_error_codes import (
     KNOWN_PRINT_ERROR_TYPES,
     SYNC_ERROR_MAP,
@@ -46,6 +47,14 @@ def _log_refusal(request: Request, code: str, cause: str | None = None) -> None:
         _log.warning("refused %s %s: %s (%s)", request.method, request.url.path, code, cause)
     else:
         _log.warning("refused %s %s: %s", request.method, request.url.path, code)
+
+
+def retry_headers(exc: Exception) -> dict[str, str] | None:
+    """``Retry-After`` for the one known error that is worth trying again (the hub is stopping):
+    a webhook sender or a script that honours it sends the print again after the restart."""
+    if isinstance(exc, HubStoppingError):
+        return {"Retry-After": str(HUB_STOPPING_RETRY_AFTER_S)}
+    return None
 
 
 def _envelope(exc: Exception, request: Request) -> tuple[int, dict[str, object]]:
@@ -68,13 +77,13 @@ def print_error_response(exc: Exception, request: Request) -> JSONResponse:
             status_code=known.status, content={"error": known.code, "slug": exc.slug}
         )
     status, body = _envelope(exc, request)
-    return JSONResponse(status_code=status, content=body)
+    return JSONResponse(status_code=status, content=body, headers=retry_headers(exc))
 
 
 def print_error_http(exc: Exception, request: Request) -> HTTPException:
     """The envelope under ``detail`` (shape c), raised by the caller."""
     status, body = _envelope(exc, request)
-    return HTTPException(status, detail=body)
+    return HTTPException(status, detail=body, headers=retry_headers(exc))
 
 
 def print_error_problem(
@@ -99,9 +108,11 @@ def print_error_problem(
     )
 
 
-def problem_response(problem: ProblemDetail) -> JSONResponse:
+def problem_response(problem: ProblemDetail, headers: dict[str, str] | None = None) -> JSONResponse:
     """A problem as the top-level body, as the global handlers answer."""
-    return JSONResponse(status_code=problem.status, content=problem.model_dump(exclude_none=True))
+    return JSONResponse(
+        status_code=problem.status, content=problem.model_dump(exclude_none=True), headers=headers
+    )
 
 
 _SHAPE_TEXT = {

@@ -340,6 +340,26 @@ async def _close_integration_plugins() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """The app's lifespan: the stop watch and the signal wrapper around :func:`_serve`.
+
+    Told to stop (SIGTERM from ``docker stop``), the hub refuses new prints, the open event
+    streams end themselves (or uvicorn would wait for them, up to their idle timeout, before it
+    reached the shutdown) and a print in flight gets until the signal plus
+    ``PRINT_WAIT_AFTER_SIGNAL_S`` (``app.shutdown``). The signal handlers are put back when the
+    lifespan ends, also when its startup failed.
+    """
+    shutdown_watch = ShutdownWatch()
+    app.state.shutdown_watch = shutdown_watch
+    stop_following_signals = shutdown_watch.follow_uvicorn_signals()
+    try:
+        async with _serve(app, shutdown_watch):
+            yield
+    finally:
+        stop_following_signals()
+
+
+@asynccontextmanager
+async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[None]:
     """Wire all application-level singletons into app.state.
 
     Startup sequence
@@ -359,17 +379,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Shutdown sequence
     -----------------
     The reservation sweep stops first. ``PrinterRuntime.stop()`` stops the producers, then
-    ``queue.stop()`` once (it lets in-flight jobs finish for ``QUEUE_WAIT_S`` at most, then cancels
-    the rest; a job cut off is recorded as outcome unknown), then closes the page clients. Every
+    ``queue.stop()`` once (it lets in-flight jobs finish until the print deadline of
+    ``app.shutdown``, then cancels the rest; a job cut off is recorded as outcome unknown, or as
+    not started when it surely never reached the printer), then closes the page clients. Every
     step has a cap (``app.shutdown.STEP_CAPS_S``); a step that fails or runs out of time is logged
     by name and the later ones still run.
     """
     settings = get_settings()
-    # Told to stop (SIGTERM from ``docker stop``): the open event streams end themselves, or uvicorn
-    # would wait for them (up to their idle timeout) before it reached the shutdown below.
-    shutdown_watch = ShutdownWatch()
-    app.state.shutdown_watch = shutdown_watch
-    stop_following_signals = shutdown_watch.follow_uvicorn_signals()
     warn_legacy_env(report_from_process(), _log)
     if (port_warning := listen_port_warning(os.environ)) is not None:
         _log.warning(port_warning)
@@ -497,6 +513,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         on_run_change=pq_producer.handle_run_change,
     )
     app.state.print_queue = queue
+    # From the moment of the stop signal no way into the queue accepts a print (``app.shutdown``).
+    shutdown_watch.on_signal(queue.begin_drain)
     # #281 R-281-16: Grocy labels onto the sheets of page printers (deferred, tracked tasks).
     grocy_sheet_labels = GrocySheetLabels(
         async_session, queue, job_store, event_bus, settings_store
@@ -564,18 +582,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await reservation_sweep.start()
         yield
     finally:
-        stop_following_signals()
         # Every step has a cap and a name in the log; one that fails or runs out of time never
         # keeps the later ones from running (``engine.dispose()`` always does). The caps add up
         # to clearly less than ``docker stop``'s 10 s (``app/shutdown.py``).
         steps = ShutdownSteps()
         # The sweep first: it asks the queue, which the runtime stops. Then the producers, the
-        # queue (once, at most ``QUEUE_WAIT_S``), then the page clients.
+        # queue (once, until the print deadline), then the page clients.
         await steps.run("sheet reservation sweep", reservation_sweep.stop)
         # Before the runtime and the outcome handler go: a Grocy sheet label not handed off
         # yet ends ``deferred_interrupted`` and frees its cell (R-281-16).
         await steps.run("pending Grocy sheet labels", grocy_sheet_labels.cancel_pending)
-        await steps.run("printer runtime", runtime.stop)
+        # The runtime's cap follows the print's deadline, not a fixed number.
+        await steps.run("printer runtime", runtime.stop, cap_s=runtime.stop_step_cap_s())
         await steps.run("cleanup task", cleanup_task.stop)
         # Every Paperless client of every connection; a call after this is "unavailable".
         await steps.run("Paperless connections", paperless_connections.aclose)
