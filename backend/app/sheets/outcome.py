@@ -107,7 +107,8 @@ async def _settle_locked(
     jobs: dict[UUID, Job],
     *,
     actor: str = ACTOR,
-    cause: SettleCause = "job_outcome",
+    cause: SettleCause,
+    undecided: Sequence[SheetCell] = (),
 ) -> list[SheetTouched]:
     """Apply the decisions. The caller holds the write lock and commits.
 
@@ -116,8 +117,11 @@ async def _settle_locked(
     nothing. Nothing is committed here, so cells and the flags always land together.
 
     The ASN reservations of the settled ``paperless-asn`` cells are settled in the same
-    transaction (``settle_asn_reservations``; ``cause`` says why the cells are settled), so a
-    failure of either rolls back both. A cell of another source costs no query.
+    transaction (``settle_asn_reservations``; ``cause`` says why the cells are settled and has no
+    default: ``job_outcome`` with a freed cell deletes the number, so a caller must choose it), so a
+    failure of either rolls back both. A cell of another source costs no query. ``undecided`` are
+    cells of the same call that stay as they are (a sweep spared them): their reservations are not
+    settled with the job.
     """
     now = datetime.now(UTC)
     changed: dict[UUID, list[int]] = {}
@@ -134,6 +138,7 @@ async def _settle_locked(
             if row.source == ASN_CELL_SOURCE
         ],
         cause,
+        undecided={(r.sheet_id, r.cell_no) for r in undecided if r.source == ASN_CELL_SOURCE},
     )
     for row, outcome in decisions:
         changed.setdefault(row.sheet_id, []).append(row.cell_no)
@@ -342,11 +347,13 @@ async def sweep_reservations(
         jobs = await repo.jobs_by_id(session, sorted({r.job_id for r in reserved if r.job_id}))
         cutoff = datetime.now(UTC) - grace
         decisions: list[tuple[SheetCell, Outcome]] = []
+        left: list[SheetCell] = []
         for row in reserved:
             job = jobs.get(row.job_id) if row.job_id is not None else None
             if job is None:
                 if not settle_jobless or _aware(row.updated_at) > cutoff:
                     report.spared += 1
+                    left.append(row)
                 else:
                     # T5-1: the row may have been purged by retention after the page printed,
                     # so "never saved" cannot be told from "printed and forgotten": say so.
@@ -355,9 +362,12 @@ async def sweep_reservations(
             outcome = _decide(job)
             if outcome is None or (keep is not None and keep(job)):
                 report.untouched += 1
+                left.append(row)
             else:
                 decisions.append((row, outcome))
-        touched = await _settle_locked(session, decisions, jobs, cause="job_outcome")
+        touched = await _settle_locked(
+            session, decisions, jobs, cause="job_outcome", undecided=left
+        )
         await session.commit()
     for _, outcome in decisions:
         if outcome == "used":

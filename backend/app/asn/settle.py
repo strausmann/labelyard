@@ -36,9 +36,10 @@ outcome, a page that was never sent is released (``queue_rejected``) and frees i
 **Lookup.** The reservation is found by ``(sheet_id, cell_no)`` (the cell's address), never by the
 cell's ``ref``: the same integer can exist in two connections. A row of the same address that
 belongs to another job (an old printed number whose cell was freed by hand and used again) is not
-the cell's reservation and is left alone. A reservation of a job that has no cell among the
-changes (its cell is gone) is settled as the job's cells were. Both oddities are logged once per
-call and never raise.
+the cell's reservation and is left alone, and a cell that names no job never settles a ``pending``
+row. A reservation of a job that has no cell among the changes (its cell is gone) is settled as
+the job's cells were, unless its cell is one the caller left undecided. Both oddities are logged
+once per call and never raise.
 
 **Cost.** A cell of another source is never looked at: a settlement without a
 ``paperless-asn`` cell issues no query here.
@@ -47,7 +48,7 @@ call and never raise.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -94,12 +95,17 @@ def action_for(state: str, outcome: CellOutcome, cause: SettleCause) -> Action:
 
 
 def _belongs_to(row: AsnReservation, cell: SettledCell) -> bool:
-    """The row of this cell: the same address, and the same job where both name one."""
-    return (
-        row.sheet_id == cell.sheet_id
-        and row.cell_no == cell.cell_no
-        and (cell.job_id is None or row.job_id is None or row.job_id == cell.job_id)
-    )
+    """The row of this cell: the same address, and the same job where both name one.
+
+    A cell that names no job is the unsafe side: it may only meet a row that is not ``pending``
+    (which is never changed). A ``pending`` row belongs to a job, and only that job's outcome
+    settles it.
+    """
+    if row.sheet_id != cell.sheet_id or row.cell_no != cell.cell_no:
+        return False
+    if cell.job_id is None:
+        return row.state != "pending"
+    return row.job_id is None or row.job_id == cell.job_id
 
 
 async def _rows_at(session: AsyncSession, changes: Sequence[SettledCell]) -> list[AsnReservation]:
@@ -141,22 +147,35 @@ async def _apply(session: AsyncSession, row: AsnReservation, action: Action, now
 
 
 async def settle_asn_reservations(
-    session: AsyncSession, cell_changes: Sequence[SettledCell], cause: SettleCause
+    session: AsyncSession,
+    cell_changes: Sequence[SettledCell],
+    cause: SettleCause,
+    *,
+    undecided: Collection[tuple[UUID, int]] = (),
 ) -> None:
     """Bring the reservations of the settled ``paperless-asn`` cells in line with the cells.
 
     The caller passes only cells of source ``ASN_CELL_SOURCE`` (the callers filter on the row they
     already hold, so a settlement without such a cell costs no query), holds the sheet write lock
     and commits: nothing is committed here, so cells and reservations land together or not at all.
+
+    ``undecided`` holds the addresses ``(sheet_id, cell_no)`` of ASN cells the caller looked at and
+    left as they are (a sweep spares a young cell of a job that has no row). The reservation of
+    such a cell is not "a reservation without a cell" and is not settled with its job.
     """
     if not cell_changes:
         return
     now = datetime.now(UTC)
-    rows = await _rows_at(session, cell_changes)
+    by_address: dict[tuple[UUID, int], list[AsnReservation]] = {}
+    for found in await _rows_at(session, cell_changes):
+        if found.sheet_id is not None and found.cell_no is not None:
+            by_address.setdefault((found.sheet_id, found.cell_no), []).append(found)
     handled: set[tuple[str, int]] = set()
     without_reservation = 0
     for cell in cell_changes:
-        mine = [r for r in rows if _belongs_to(r, cell)]
+        mine = [
+            r for r in by_address.get((cell.sheet_id, cell.cell_no), ()) if _belongs_to(r, cell)
+        ]
         if not mine:
             without_reservation += 1
             continue
@@ -172,6 +191,8 @@ async def settle_asn_reservations(
         for row in await _pending_of_jobs(session, outcome_of_job):
             if (row.connection_id, row.number) in handled or row.job_id is None:
                 continue
+            if (row.sheet_id, row.cell_no) in undecided:
+                continue  # its cell exists and was left alone: not a reservation without a cell
             without_cell += 1
             outcomes = outcome_of_job[row.job_id]
             # One outcome per job in every caller; a mixed set is read as "may have printed".

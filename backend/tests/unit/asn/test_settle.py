@@ -194,3 +194,45 @@ async def test_a_job_without_a_matching_reservation_is_no_error(
     await settle_asn_reservations(session, [stranger], "job_outcome")
 
     assert await reservation_states(async_session_factory) == {}
+
+
+async def test_a_cell_without_a_job_never_settles_a_pending_row_of_a_job(
+    session: AsyncSession, async_session_factory: Factory
+) -> None:
+    """A missing job id is not a wildcard for a ``pending`` row: that row belongs to a job whose
+    own outcome settles it (the unsafe direction: a number a label may sit on is never decided by
+    a cell that names no job)."""
+    job = await seed_asn_job(session, KEY, numbers=[61])
+    jobless = SettledCell(job.sheet_id, 1, None, "free")
+
+    await settle_asn_reservations(session, [jobless], "job_outcome")
+    await session.commit()
+
+    assert await reservation_states(async_session_factory) == {61: "pending"}
+
+
+async def test_the_rows_are_paired_with_the_cells_by_address_not_by_scanning_every_row(
+    session: AsyncSession, async_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pairing runs under the sheet write lock: cells times rows comparisons would take tens
+    of seconds after a long outage (50 sheets of 188 ASN cells)."""
+    import app.asn.settle as settle_module
+
+    cells = 40
+    job = await seed_asn_job(session, KEY, numbers=list(range(1001, 1001 + cells)))
+    changes = [await _cell(job, n, "used") for n in range(1, cells + 1)]
+    comparisons = 0
+    real = settle_module._belongs_to
+
+    def counting(row: Any, cell: Any) -> bool:
+        nonlocal comparisons
+        comparisons += 1
+        return real(row, cell)
+
+    monkeypatch.setattr(settle_module, "_belongs_to", counting)
+
+    await settle_asn_reservations(session, changes, "job_outcome")
+    await session.commit()
+
+    assert comparisons <= 2 * cells, comparisons  # a scan of every row would be cells * cells
+    assert set((await reservation_states(async_session_factory)).values()) == {"printed"}

@@ -12,6 +12,7 @@ number that certainly was not printed does not stay blocked.
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -249,6 +250,32 @@ async def test_a_sweep_that_spares_jobless_cells_leaves_their_reservations_pendi
     assert await reservation_states(async_session_factory) == {101: "pending", 102: "pending"}
 
 
+async def test_a_sweep_settles_the_reservation_of_a_cell_it_decided_and_not_of_one_it_spared(
+    session: AsyncSession, async_session_factory: Factory
+) -> None:
+    """One job with no ``jobs`` row whose cells have different ages: the old cell is settled, the
+    young one is spared (it may belong to a print in flight), and so is its reservation."""
+    sheet = await tagged_sheet(session, KEY)
+    old = await seed_asn_job(
+        session, KEY, numbers=[601], sheet=sheet, job_state=None, age=timedelta(hours=1)
+    )
+    await seed_asn_job(
+        session,
+        KEY,
+        numbers=[602],
+        first_cell=2,
+        sheet=sheet,
+        job_state=None,
+        job_id=old.job_id,
+        age=timedelta(0),
+    )
+
+    await sweep_reservations(async_session_factory)
+
+    assert await cell_states(async_session_factory) == {1: "unconfirmed", 2: "reserved"}
+    assert await reservation_states(async_session_factory) == {601: "printed", 602: "pending"}
+
+
 # ---------------------------------------------------------------------------- the admin's release
 
 
@@ -360,6 +387,42 @@ async def test_resolve_all_cells_keeps_numbers_printed(
     session: AsyncSession, async_session_factory: Factory, outcome: Any
 ) -> None:
     job = await _unconfirmed(session, async_session_factory)
+
+    await ss.resolve_all_cells(session, job.sheet_code, outcome, expected_count=2, actor="tester")
+
+    assert await reservation_states(async_session_factory) == {101: "printed", 102: "printed"}
+
+
+async def _stray_pending(factory: Factory, number: int = 101) -> None:
+    """A reservation still ``pending`` beside a settled cell: what an older version left behind.
+    Only the hook of the hand resolve can turn it into ``printed``: after ``on_unknown`` the
+    reservations are ``printed`` already, so a correct hook changes nothing else."""
+    async with factory() as s:
+        row = await s.get(AsnReservation, (CONNECTION, number))
+        assert row is not None
+        row.state = "pending"
+        await s.commit()
+
+
+@pytest.mark.parametrize("outcome", ["printed", "not_printed"])
+async def test_a_hand_resolve_settles_a_stray_pending_reservation(
+    session: AsyncSession, async_session_factory: Factory, outcome: Any
+) -> None:
+    """Removing the hook from ``_settle_unconfirmed`` leaves the stray row ``pending``."""
+    job = await _unconfirmed(session, async_session_factory)
+    await _stray_pending(async_session_factory)
+
+    await ss.resolve_cells(session, job.sheet_code, [1, 2], outcome, actor="tester")
+
+    assert await reservation_states(async_session_factory) == {101: "printed", 102: "printed"}
+
+
+@pytest.mark.parametrize("outcome", ["printed", "not_printed"])
+async def test_resolve_all_cells_settles_a_stray_pending_reservation(
+    session: AsyncSession, async_session_factory: Factory, outcome: Any
+) -> None:
+    job = await _unconfirmed(session, async_session_factory)
+    await _stray_pending(async_session_factory)
 
     await ss.resolve_all_cells(session, job.sheet_code, outcome, expected_count=2, actor="tester")
 
@@ -511,12 +574,19 @@ async def test_an_error_after_the_cell_change_of_a_hand_resolve_rolls_the_reserv
     session: AsyncSession, async_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job = await _unconfirmed(session, async_session_factory)
-    async with async_session_factory() as s:  # a stray pending row: the settlement would change it
-        row = await s.get(AsnReservation, (CONNECTION, 101))
-        assert row is not None
-        row.state = "pending"
-        await s.commit()
+    await _stray_pending(async_session_factory)  # the settlement would change it
 
+    real_settle = settle_module.settle_asn_reservations
+    state_in_transaction: list[str] = []
+
+    async def settles_and_looks(sess: AsyncSession, changes: Any, cause: Any) -> None:
+        """What the hook did inside the transaction: it ran, and the row was ``printed`` there."""
+        await real_settle(sess, changes, cause)
+        row = await sess.get(AsnReservation, (CONNECTION, 101))
+        assert row is not None
+        state_in_transaction.append(row.state)
+
+    monkeypatch.setattr(ss, "settle_asn_reservations", settles_and_looks)
     real_detail = ss._detail
     calls = 0
 
@@ -532,9 +602,21 @@ async def test_an_error_after_the_cell_change_of_a_hand_resolve_rolls_the_reserv
     with pytest.raises(RuntimeError):
         await ss.resolve_cells(session, job.sheet_code, [1, 2], "not_printed", actor="tester")
     assert calls == 2  # it failed where it was meant to: after the reservations were settled
+    # "ran and was rolled back", not "never ran": inside the transaction the row was printed
+    assert state_in_transaction == ["printed"]
 
     assert await cell_states(async_session_factory) == {1: "unconfirmed", 2: "unconfirmed"}
     assert (await reservation_states(async_session_factory))[101] == "pending"
+
+
+async def test_a_settlement_must_say_why_it_settles(session: AsyncSession) -> None:
+    """``job_outcome`` plus ``free`` deletes the number, so a caller that forgets the cause must
+    fail, not silently get the one cause that frees."""
+    parameter = inspect.signature(outcome_module._settle_locked).parameters["cause"]
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameter.default is inspect.Parameter.empty
+    with pytest.raises(TypeError, match="cause"):
+        await outcome_module._settle_locked(session, [], {})  # type: ignore[call-arg]
 
 
 # ---------------------------------------------------------------------------- allowed pairs
