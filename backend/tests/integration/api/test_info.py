@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import app.models  # noqa: F401
@@ -385,16 +386,20 @@ async def test_info_person_facts_follow_the_plugin(
 async def test_features_are_computed_per_request(api_client_with_seed) -> None:
     """Each request gets its own, freshly built ``features`` dict (no module-level state).
 
-    No feature depends on a setting yet (``asn`` stays false until Task 28 of the P4 plan);
-    Task 28 adds a test that changes a setting between two requests and sees ``asn`` change.
+    ``asn`` follows the Paperless connections and the page printers (``test_asn_features.py``
+    changes a setting between two requests and sees it change); no other feature is computed.
     """
     first = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
     second = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
     assert set(first) == set(info_module._STATIC_FEATURES) | {"asn"}
     assert first == second
 
-    class _Request:  # compute_features reads nothing from the request today
-        pass
+    class _Request:  # ``asn`` asks the holder of the Paperless connections, nothing else
+        app = SimpleNamespace(
+            state=SimpleNamespace(
+                paperless_connections=SimpleNamespace(any_configured=lambda: False)
+            )
+        )
 
     one = await info_module.compute_features(_Request())  # type: ignore[arg-type]
     one["jobs"] = False  # a caller changing its copy must not leak into the next answer

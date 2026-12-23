@@ -20,11 +20,14 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
+from app.db import engine as db_engine
 from app.db.session import get_session
 from app.integrations.base import DetailsPlugin
 from app.integrations.capabilities import capabilities_of
 from app.integrations.registry import IntegrationRegistry
+from app.models.printer import is_page_printer
 from app.observability.log_buffer import LOG_BUFFER, LOG_BUFFER_CAPACITY
+from app.repositories import printers as printers_repo
 from app.schemas.info import Info, InfoAuth, InfoIntegration, LogEntry
 
 router = APIRouter(tags=["info"])
@@ -43,9 +46,22 @@ _STATIC_FEATURES: dict[str, bool] = {
 }
 
 
-async def _asn_available(request: Request) -> bool:  # noqa: ARG001 (Task 28 reads it)
-    """Whether ASN labels can be printed. Filled in with the ASN job (false until then)."""
-    return False
+async def _asn_available(request: Request) -> bool:
+    """Whether the ASN job can be offered: a Paperless connection is **configured** (an address
+    and a token; the default connection counts) and an enabled page printer exists.
+
+    **Reachability is not part of it** (review of Task 28a, G7): the approved "Paperless is not
+    answering" view, with the last known numbers, must stay reachable while Paperless is down, and
+    a probe that is still running at start (``/info`` never probes) would hide the page for the
+    first seconds. So this reads what is saved and the printer list, never a probe or the cached
+    status. The page printer is read like the job does: ``is_page_printer`` and ``enabled``.
+    """
+    holder = request.app.state.paperless_connections
+    if not holder.any_configured():
+        return False
+    async with db_engine.async_session() as session:
+        printers = await printers_repo.list_all(session)  # the enabled ones
+    return any(is_page_printer(printer) for printer in printers)
 
 
 async def compute_features(request: Request) -> dict[str, bool]:

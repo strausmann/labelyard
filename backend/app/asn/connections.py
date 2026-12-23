@@ -437,6 +437,21 @@ class PaperlessConnections:
         cfg = self._configs[connection_id]
         return cfg.url, cfg.token, cfg.timeout
 
+    def any_configured(self) -> bool:
+        """Whether any connection has an address and a token: ``default`` (the settings) or one
+        of the table's. What ``FEATURES["asn"]`` asks (plan P7, review of Task 28a, G7).
+
+        Synchronous on purpose, and **no probe, no client and no cached state**: the shell asks it
+        on every ``/info``, and the approved "Paperless is not answering" view must stay reachable
+        while Paperless is down, so the answer is about what is saved, never about reachability.
+        A table token that cannot be opened is empty here, so that connection does not count.
+        """
+        for connection_id in (DEFAULT_ID, *self._configs):
+            url, token, _timeout = self._stored(connection_id)
+            if url.strip() and token.strip():
+                return True
+        return False
+
     async def _series_counts(self, session: AsyncSession) -> dict[str, int]:
         result = await session.execute(
             select(col(AsnSeries.connection_id), func.count()).group_by(
