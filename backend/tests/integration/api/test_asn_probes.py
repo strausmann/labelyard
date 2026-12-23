@@ -141,16 +141,26 @@ async def test_parallel_requests_make_one_probe_and_hold_no_database_connection(
     await make_connection(hub, admin, "archive", HOST_B)
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
+        # Three explicit probes wait for the hanging Paperless: these requests are in flight
+        # while the numbers are taken, so the check below can fail (a list never waits).
+        waiting = [
+            asyncio.create_task(hub.client.post(f"{CONNECTIONS}/archive/probe", headers=admin))
+            for _ in range(3)
+        ]
         answers = await asyncio.gather(
             *(hub.client.get(CONNECTIONS, headers=printer) for _ in range(6)),
             hub.client.get(f"{CONNECTIONS}/archive", headers=admin),
         )
         assert [a.status_code for a in answers] == [200] * 7
         await asyncio.wait_for(host.started.wait(), 2)
-        assert _checked_out() == 0  # the probe waits, and no request holds a pooled connection
+        await asyncio.sleep(0.1)  # the three have reached the probe and wait for it
+        assert not any(task.done() for task in waiting)
+        assert _checked_out() == 0  # three requests wait, and none holds a pooled connection
         host.release.set()
+        results = await asyncio.gather(*waiting)
+        assert [r.json()["outcome"] for r in results] == ["connected"] * 3
         await _holder(hub).idle()
-    assert len(host.probes()) == 1  # six lists and a detail, one probe
+    assert len(host.probes()) == 1  # three probes, six lists and a detail: one request
 
 
 async def test_a_probe_is_not_repeated_while_its_result_is_fresh(hub: Hub) -> None:
@@ -279,9 +289,7 @@ async def test_the_old_client_is_closed_with_no_database_connection_held(hub: Hu
 
     holder._factory = lambda url, token, timeout: Closing(url, token, timeout)
     await make_connection(hub, admin, "archive", HOST_B)
-    patched = await hub.client.patch(
-        f"{CONNECTIONS}/archive", json={"name": "Renamed"}, headers=admin
-    )
+    patched = await hub.client.patch(f"{CONNECTIONS}/archive", json={"timeout": 9}, headers=admin)
     assert patched.status_code == 200
     deleted = await hub.client.delete(f"{CONNECTIONS}/archive", headers=admin)
     assert deleted.status_code == 204
@@ -451,7 +459,7 @@ async def test_two_address_edits_at_once_onto_one_address_make_one(
         "http://paperless-b.example.invalid",  # another scheme
         "https://paperless-b.example.invalid.",  # a trailing dot
         "HTTPS://PAPERLESS-B.example.invalid:443/api",
-        "http://paperless-b.example.invalid:443",  # the two default ports
+        "http://paperless-b.example.invalid:80",  # the default port of its own scheme
         "https://paperless-b.example.invalid/x/..",  # a dot segment
     ],
 )

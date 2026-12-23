@@ -279,7 +279,7 @@ async def test_deleting_a_connection_closes_its_client(rig: Rig) -> None:
 async def test_editing_a_connection_closes_the_old_client_and_builds_a_new_one(rig: Rig) -> None:
     await rig.create("beta", HOST_B, "token-of-beta-bbbb")
     old = rig.holder.client("beta")
-    await rig.patch("beta", name="Renamed")
+    await rig.patch("beta", timeout=9.0)  # a rename keeps the client (test_connections_state)
     new = rig.holder.client("beta")
     assert new is not old
     assert old._slot.client.is_closed
@@ -294,7 +294,7 @@ async def test_editing_a_connection_invalidates_its_client_cache(rig: Rig) -> No
         await rig.holder.client("beta").assigned_asns()
         await rig.holder.client("beta").assigned_asns()
         assert _reads(route) == 1  # the second read came from the 30 s cache
-        await rig.patch("beta", name="Renamed")
+        await rig.patch("beta", timeout=9.0)
         await rig.holder.client("beta").assigned_asns()
         assert _reads(route) == 2  # the new client has no cache
 
@@ -359,7 +359,7 @@ async def test_swapping_a_client_builds_publishes_then_retires_the_old_one(
         router.route(host="paperless-b.example.invalid").mock(side_effect=slow)
         reader = asyncio.create_task(old.assigned_asns())  # a read of the numbers is running
         await asyncio.wait_for(started.wait(), 2)
-        await rig.patch("beta", name="Renamed")
+        await rig.patch("beta", timeout=9.0)
         release.set()
         with pytest.raises(PaperlessUnavailableError):  # aclose ends the read of the old client
             await reader

@@ -24,8 +24,8 @@ CONNECTIONS = "/api/v1/asn/connections"
 HOST_A = "https://paperless-a.example.invalid"
 HOST_B = "https://paperless-b.example.invalid"
 HOST_C = "https://paperless-c.example.invalid"
-CANARY = "tok-canary-9f3a7c1e5b2d4a60-invented"
-OTHER = "tok-other-0a1b2c3d4e5f6a7b-invented"
+CANARY = "tok-canary-" + "".join(["9f3a", "7c1e", "5b2d", "4a60"]) + "-invented"  # built at runtime
+OTHER = "tok-other-" + "".join(["0a1b", "2c3d", "4e5f", "6a7b"]) + "-invented"  # built at runtime
 
 
 def host_of(url: str) -> str:

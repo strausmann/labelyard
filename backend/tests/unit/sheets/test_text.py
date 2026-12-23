@@ -126,3 +126,56 @@ def test_log_value_removes_other_control_characters() -> None:
     assert log_value("a\x00b\x1bc\x7fd\x85e\u2028f\u2029g\th") == "abcdefgh"
     assert log_value("plain-slug_1") == "plain-slug_1"
     assert "\n" not in log_value("x\ny WARNING forged")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("a\U000000a0b", "a b"),  # no-break space
+        ("a\U00003000b", "a b"),  # ideographic space
+        ("a\U00002009b", "a b"),  # thin space
+        ("a\U0000202fb", "a b"),  # narrow no-break space
+    ],
+)
+def test_log_value_turns_other_space_characters_into_a_space(raw: str, expected: str) -> None:
+    from app.sheets.text import log_value
+
+    assert log_value(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "char",
+    [
+        "\U0000200b",  # zero width space (Cf)
+        "\U0000200d",  # zero width joiner (Cf)
+        "\U0000202e",  # right-to-left override (Cf)
+        "\U00002066",  # left-to-right isolate (Cf)
+        "\U0000e000",  # private use (Co)
+        "\U00000378",  # unassigned (Cn)
+    ],
+)
+def test_log_value_shows_every_other_unprintable_character_as_a_question_mark(char: str) -> None:
+    from app.sheets.text import log_value
+
+    assert log_value(f"a{char}b") == "a?b"
+
+
+def test_log_value_keeps_printable_text_whatever_the_script() -> None:
+    from app.sheets.text import log_value
+
+    assert (
+        log_value("K\U000000fcche \U00005f0f \U0001f600 ok")
+        == "K\U000000fcche \U00005f0f \U0001f600 ok"
+    )
+
+
+def test_log_value_still_removes_line_breaks_with_the_explicit_replaces() -> None:
+    """CodeQL recognises ``.replace("\\r", "")`` and ``.replace("\\n", "")`` only: the helper
+    keeps both, and the control filter is not the only thing that removes a line break."""
+    import inspect
+
+    from app.sheets import text
+
+    source = inspect.getsource(text.log_value)
+    assert '.replace("\\r", "")' in source and '.replace("\\n", "")' in source
+    assert text.log_value("a\r\nb\U00002028c\U00000085d") == "abcd"

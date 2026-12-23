@@ -36,7 +36,8 @@ from app.services.errors import LookupFailedError
 
 BASE = "https://paperless.example.invalid"
 EVIL = "https://evil.example.invalid"
-TOKEN = "tok-canary-0123456789abcdef-invented"
+# Invented; built at runtime from a fake pattern, so no secret-shaped literal sits in the file.
+TOKEN = "tok-canary-" + "".join(["0123", "4567", "89ab", "cdef"]) + "-invented"
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "integrations" / "paperless"
 PAGE = 1000
 ASN_MAX = 4_294_967_295

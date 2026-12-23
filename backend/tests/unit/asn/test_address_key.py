@@ -12,6 +12,8 @@ below pin that limit too. Every host is invented.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 from app.asn import connections
 from app.asn.connections import address_key, location
@@ -25,8 +27,7 @@ BASE = "https://paperless-b.example.invalid"
         ("http://p.example.invalid", "https://p.example.invalid"),  # the scheme
         ("https://p.example.invalid", "https://p.example.invalid:443"),  # a default port
         ("http://p.example.invalid", "http://p.example.invalid:80"),
-        ("http://p.example.invalid:443", "https://p.example.invalid"),  # the two default ports
-        ("https://p.example.invalid:80", "http://p.example.invalid"),
+        ("https://[::1]:443", "http://[::1]"),  # each scheme has its own default port
         ("https://P.Example.INVALID", "https://p.example.invalid"),  # the case of the host
         ("https://p.example.invalid.", "https://p.example.invalid"),  # a trailing dot
         ("https://[::1]", "https://[0:0:0:0:0:0:0:1]"),  # the text form of an IPv6 address
@@ -42,6 +43,13 @@ BASE = "https://paperless-b.example.invalid"
         (f"{BASE}/doc/", f"{BASE}/doc"),  # the trailing slash
         (f"{BASE}/doc/api", f"{BASE}/doc"),  # the API root
         (f"{BASE}/api", BASE),
+        ("http://127.1", "http://127.0.0.1"),  # numeric spellings of one IPv4 address
+        ("http://2130706433", "http://127.0.0.1"),
+        ("http://0x7f.0.0.1", "http://127.0.0.1"),
+        ("http://0x7f000001:8080", "http://127.0.0.1:8080"),
+        ("https://[::ffff:127.0.0.1]", "https://127.0.0.1"),  # IPv4-mapped IPv6
+        ("https://[::ffff:7f00:1]", "https://127.0.0.1"),
+        ("https://[0:0:0:0:0:ffff:7f00:1]:8443", "https://127.0.0.1:8443"),
         (f"{BASE}/doc?x=1#y", f"{BASE}/doc"),  # query and fragment name nothing
     ],
 )
@@ -61,6 +69,18 @@ def test_written_another_way_is_one_address(one: str, other: str) -> None:
         ("https://[::1]", "https://[::2]"),
         ("https://bücher.example.invalid", "https://bucher.example.invalid"),
         (BASE, "https://sub.paperless-b.example.invalid"),
+        ("http://p.example.invalid:443", "https://p.example.invalid"),  # 443 is https' port only
+        ("http://p.example.invalid:443", "http://p.example.invalid"),
+        ("https://p.example.invalid:80", "https://p.example.invalid"),  # 80 is http's port only
+        ("https://p.example.invalid:80", "http://p.example.invalid"),
+        ("http://127.0.0.2", "http://127.0.0.1"),  # another IPv4 address
+        ("http://127.2", "http://127.0.0.1"),
+        ("https://[::ffff:127.0.0.2]", "https://127.0.0.1"),
+        ("https://[::ffff:0:1]", "https://[::1]"),  # the mapped 0.0.0.1 is not ::1
+        ("https://cafe.example.invalid", "https://0xcafe.example.invalid"),  # a name, not a number
+        (f"{BASE}/%61pi", BASE),  # the client drops only a literal ``/api``
+        (f"{BASE}/x/%61pi", f"{BASE}/x"),
+        (f"{BASE}/api%2f", f"{BASE}/api"),
     ],
 )
 def test_another_place_is_another_address(one: str, other: str) -> None:
@@ -99,3 +119,38 @@ def test_one_helper_removes_credentials_from_an_address() -> None:
     assert settings_store.strip_userinfo("https://user:pw@h.example.invalid:8443/x") == (
         "https://h.example.invalid:8443/x"
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "/doc",
+        "/doc/",
+        "/doc/api",
+        "/doc/api/",
+        "/api",
+        "/%61pi",
+        "/x/%61pi",
+        "/apiary",
+        "/x/api/y",
+    ],
+)
+def test_the_key_and_the_client_cut_the_api_root_alike(path: str) -> None:
+    """The client drops a literal trailing ``/api`` (``base_url(strip_api=True)``). The key must cut
+    the same text, not the text after decoding: two addresses are one Paperless only when the
+    client would send their requests to the same place."""
+    from app.integrations.urls import base_url
+
+    url = f"{BASE}{path}"
+    client_path = urlsplit(base_url(url, strip_api=True)).path
+    key = address_key(url)
+    assert key is not None
+    assert key[2] == connections._unescape_unreserved(client_path)
+
+
+def test_a_numeric_host_that_is_no_address_stays_a_name() -> None:
+    key = address_key("https://decade.example.invalid")
+    assert key is not None and key[0] == "decade.example.invalid"
+    key = address_key("https://1e2.example.invalid")
+    assert key is not None and key[0] == "1e2.example.invalid"

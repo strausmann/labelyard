@@ -638,7 +638,8 @@ async def test_two_connections_cannot_point_to_the_same_address(hub: Hub) -> Non
         HOST_B + "/",
         "HTTPS://Paperless-B.example.invalid",
         "https://paperless-b.example.invalid:443",
-        "http://paperless-b.example.invalid:443",  # the scheme does not tell two Paperless apart
+        "http://paperless-b.example.invalid",  # the scheme does not tell two Paperless apart
+        "http://paperless-b.example.invalid:80",  # nor the default port of that scheme
         HOST_B + "/api",
     ):
         refused = await hub.client.post(CONNECTIONS, json=body("twin", same), headers=admin)
