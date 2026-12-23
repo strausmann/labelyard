@@ -49,13 +49,15 @@ Ein Auftrag nimmt seine Nummern auf eine von zwei Arten:
 - **Lücken füllen** nennt zuerst die echten Lücken, danach alles über der höchsten belegten Nummer.
 - **Fortsetzen** beginnt nach der höchsten belegten Nummer des Bereichs und sieht nie auf Lücken darunter.
 
-Die Nummernseite zeigt die freie Liste als Abschnitte, zum Beispiel „ASN00107, 00112, 00118 bis 00121, dann ab 00461“. Eine verlorene oder gedruckte Nummer steht nie darin. Fortsetzen liest von Paperless nur die höchste Nummer, es funktioniert also auch bei einem sehr großen Archiv; die Zahlen der vergebenen und freien Nummern sind dann unbekannt.
+Die Nummernseite zeigt die freie Liste als Abschnitte, zum Beispiel „ASN00107, 00112, 00118 bis 00121, dann ab 00461“. Eine verlorene oder gedruckte Nummer steht nie darin. Fortsetzen liest von Paperless nur die höchste Nummer, es funktioniert also auch bei einem sehr großen Archiv; die Zahlen der vergebenen und freien Nummern sind dann unbekannt, und die Liste überfälliger Nummern ebenso: Sie braucht den Abgleich mit Paperless, den nur „Lücken füllen“ macht.
+
+Neben den Zahlen zeigt die Seite die höchste bisher belegte Nummer, wie viele der freien Nummern echte Lücken darunter sind, auf wie vielen Bögen die gedruckten Nummern stehen (ein entfernter Bogen zählt weiter) und die verlorenen Nummern mit Namen.
 
 Eine Serie kann für Fortsetzen aufgebraucht sein, während Lücken füllen unterhalb der höchsten Nummer noch eine Lücke findet. Die Serienauswahl sagt, welcher der beiden Fälle es ist.
 
 ## Die Liste überfälliger Nummern
 
-Eine gedruckte Nummer, die Paperless 30 Tage lang nicht gezeigt hat, steht in der Liste als „seit N Tagen nicht gescannt“. Die Tage stellst du je Verbindung ein. Die Liste nennt den Bogen und das Feld des Etiketts, auch wenn der Bogen aus dem Archiv entfernt wurde.
+Eine gedruckte Nummer, die Paperless 30 Tage lang nicht gezeigt hat, steht in der Liste als „seit N Tagen nicht gescannt“. Die Tage stellst du je Verbindung ein. Die Liste nennt den Bogen und das Feld des Etiketts, auch wenn der Bogen aus dem Archiv entfernt wurde, und den Tag, an dem die Nummer gedruckt wurde.
 
 Für eine solche Nummer gibt es zwei Aktionen: als verloren markieren oder freigeben.
 
@@ -80,7 +82,7 @@ Eine abgelehnte Aktion antwortet mit einem festen Fehler und dem Zustand der Num
 
 ## Ein großes Archiv lesen
 
-100.000 Nummern aus Paperless zu lesen dauert über eine Minute. Eine Anfrage wartet höchstens 20 Sekunden darauf. Danach lautet die Antwort „Paperless wird gelesen, das dauert einen Moment“, und du fragst noch einmal. Das Lesen läuft im Hintergrund weiter, und die nächste Anfrage nimmt sein Ergebnis. Die Zusammenfassung der Serien liest einen Bereich nach dem anderen.
+100.000 Nummern aus Paperless zu lesen dauert über eine Minute. Eine Anfrage wartet höchstens 20 Sekunden darauf. Danach lautet die Antwort „Paperless wird gelesen, das dauert einen Moment“, und du fragst noch einmal. Das Lesen läuft im Hintergrund weiter, und die nächste Anfrage nimmt sein Ergebnis. Die Antwort trägt den Header `Retry-After` mit 5 Sekunden. Die Zusammenfassung der Serien liest einen Bereich nach dem anderen.
 
 ## Für Entwickler
 
@@ -88,9 +90,9 @@ Eine abgelehnte Aktion antwortet mit einem festen Fehler und dem Zustand der Num
 
 Diese Routen brauchen den Scope `print`:
 
-- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` antwortet mit den Zahlen (`assigned`, `printed`, `lost`, `free`), der freien Liste als `free.runs` (`first`, `last`) mit einem optionalen `free.open_from`, dem Etikettenanfang `head` und dem `padding` sowie der Liste überfälliger Nummern (`number`, `sheet_code`, `cell`, `days`). Sie antwortet nie mit einem Satz. Bei einem großen Archiv antwortet sie mit HTTP 202 und `{"state": "reading"}`.
-- `GET /api/v1/asn/connections/<id>/series/summary` antwortet mit einer Zeile je Serie mit `next_free`, `exhausted`, `continue_exhausted` und `free_count`. Eine Zeile, die noch gelesen wird, hat `state: reading`, und die Antwort ist HTTP 202.
+- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` antwortet mit den Zahlen (`assigned`, `printed`, `lost`, `free` sowie `gaps` und `printed_sheets`), `highest` (die höchste im Bereich belegte oder vergebene Nummer), `lost_numbers` (die niedrigsten 1000 verlorenen Nummern, die Gesamtzahl steht in `counts.lost`), der freien Liste als `free.runs` (`first`, `last`) mit einem optionalen `free.open_from`, dem Etikettenanfang `head` und dem `padding` sowie der Liste überfälliger Nummern (`number`, `sheet_code`, `cell`, `days`, `printed_at`). Mit `mode=continue` sind die Liste überfälliger Nummern, `stale_total`, `assigned`, `free` und `gaps` `null`: Die Liste lies mit `fill_gaps`. Sie antwortet nie mit einem Satz. Bei einem großen Archiv antwortet sie mit HTTP 202, `{"state": "reading"}` und einem Header `Retry-After`.
+- `GET /api/v1/asn/connections/<id>/series/summary` antwortet mit einer Zeile je Serie mit `next_free`, `exhausted`, `continue_exhausted`, `free_count`, `gaps` und `highest`. Eine Zeile, die noch gelesen wird, hat `state: reading` und `null` bei `exhausted`, `continue_exhausted`, `gaps` und `highest`, und die Antwort ist HTTP 202 mit einem Header `Retry-After`. Ein ausgelasteter Hub antwortet mit `asn_busy` (409) und demselben Header.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` markiert eine Nummer als verloren.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/release` gibt eine Nummer frei. Der Body ist `{"confirm_label_destroyed": true}`; ohne ihn lautet die Antwort `422` mit `asn_release_needs_confirmation`.
 
-Beide Aktionen antworten mit `{"number", "state", "changed"}`, und beide werden protokolliert. Die Fehler haben feste Codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, mit dem Zustand in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) und `integration_lookup_failed` (502).
+Beide Aktionen antworten mit `{"number", "state", "changed", "sheet_code", "cell"}`, und beide werden protokolliert. Die Freigabe prüft die Bestätigung, bevor sie die Verbindung oder die Nummer nachschlägt; eine unbekannte Verbindung ohne Bestätigung antwortet also mit `422`, nicht mit `404`. Die Fehler haben feste Codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, mit dem Zustand in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) und `integration_lookup_failed` (502).

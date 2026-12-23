@@ -49,13 +49,15 @@ A job takes its numbers in one of two ways:
 - **Fill gaps** lists the real gaps first, then everything above the highest taken number.
 - **Continue** starts after the highest taken number of the range and never looks at gaps below it.
 
-The numbers page shows the free list as runs, for example "ASN00107, 00112, 00118 to 00121, then from 00461". A lost or printed number is never in it. Continue reads only the highest number from Paperless, so it also works on a very large archive; the counts of assigned and free numbers are then unknown.
+The numbers page shows the free list as runs, for example "ASN00107, 00112, 00118 to 00121, then from 00461". A lost or printed number is never in it. Continue reads only the highest number from Paperless, so it also works on a very large archive; the counts of assigned and free numbers are then unknown, and so is the stale list: it needs the comparison with Paperless that only fill gaps makes.
+
+Next to the counts the page shows the highest number taken so far, how many of the free numbers are real gaps below it, on how many sheets the printed numbers are (a removed sheet still counts), and the lost numbers by name.
 
 A series can be used up for continue while fill gaps still finds a gap below the highest number. The series picker says which of the two it is.
 
 ## The stale list
 
-A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive.
+A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive, and the day the number was printed.
 
 Two actions are possible for such a number: mark it lost, or release it.
 
@@ -80,7 +82,7 @@ A refused action answers a fixed error with the state of the number. Repeating a
 
 ## Reading a large archive
 
-Reading 100,000 numbers from Paperless takes more than a minute. A request waits at most 20 seconds for it. After that the answer is "Reading Paperless, this takes a moment" and you ask again. The read goes on in the background, and the next request takes its result. The summary of the series reads one range after the other.
+Reading 100,000 numbers from Paperless takes more than a minute. A request waits at most 20 seconds for it. After that the answer is "Reading Paperless, this takes a moment" and you ask again. The read goes on in the background, and the next request takes its result. The answer carries a `Retry-After` header of 5 seconds. The summary of the series reads one range after the other.
 
 ## For developers
 
@@ -88,9 +90,9 @@ Reading 100,000 numbers from Paperless takes more than a minute. A request waits
 
 These routes need the `print` scope:
 
-- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` answers the counts (`assigned`, `printed`, `lost`, `free`), the free list as `free.runs` (`first`, `last`) with an optional `free.open_from`, the label `head` and the `padding`, and the stale list (`number`, `sheet_code`, `cell`, `days`). It never answers a sentence. Over a large archive it answers HTTP 202 with `{"state": "reading"}`.
-- `GET /api/v1/asn/connections/<id>/series/summary` answers one row per series with `next_free`, `exhausted`, `continue_exhausted` and `free_count`. A row that is still read has `state: reading`, and the answer is HTTP 202.
+- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` answers the counts (`assigned`, `printed`, `lost`, `free`, and `gaps` and `printed_sheets`), `highest` (the highest number held or assigned in the range), `lost_numbers` (the lowest 1000 lost numbers, the total is `counts.lost`), the free list as `free.runs` (`first`, `last`) with an optional `free.open_from`, the label `head` and the `padding`, and the stale list (`number`, `sheet_code`, `cell`, `days`, `printed_at`). With `mode=continue` the stale list, `stale_total`, `assigned`, `free` and `gaps` are `null`: read the stale list with `fill_gaps`. It never answers a sentence. Over a large archive it answers HTTP 202 with `{"state": "reading"}` and a `Retry-After` header.
+- `GET /api/v1/asn/connections/<id>/series/summary` answers one row per series with `next_free`, `exhausted`, `continue_exhausted`, `free_count`, `gaps` and `highest`. A row that is still read has `state: reading` and `null` for `exhausted`, `continue_exhausted`, `gaps` and `highest`, and the answer is HTTP 202 with a `Retry-After` header. A busy hub answers `asn_busy` (409) with the same header.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` marks a number lost.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/release` releases a number. The body is `{"confirm_label_destroyed": true}`; without it the answer is `422` with `asn_release_needs_confirmation`.
 
-Both actions answer `{"number", "state", "changed"}`, and both are audited. The errors have fixed codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, with the state in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) and `integration_lookup_failed` (502).
+Both actions answer `{"number", "state", "changed", "sheet_code", "cell"}`, and both are audited. The release checks the confirmation before it looks up the connection or the number, so an unknown connection without the confirmation answers `422`, not `404`. The errors have fixed codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, with the state in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) and `integration_lookup_failed` (502).

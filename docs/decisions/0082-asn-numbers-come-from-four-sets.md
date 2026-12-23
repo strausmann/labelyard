@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    5. The only way back for a possibly printed number is the confirmed release of the stale list (the person states that the old label is destroyed); mark lost never frees.
 
    A run prints one sheet today (`MAX_SHEETS_PER_RUN` is 1), so a run is one page job and 1 and 2 together read "partly printed keeps all its numbers" as spec 10.2 says. A guard test fails when the constant is raised, so that a run of several pages gets its own decision.
+
 ## Context
 
 A label printed with a number Paperless already holds is not consumed when scanned, and a number printed twice makes one of its documents unfindable. Paperless knows its own numbers but not the labels the hub printed and nobody scanned yet. Milestone decision D19 of the 1.9.0 design settled how Paperless parses a label and that the hub reads the assigned set live; this record settles how the hub's own numbers are kept and chosen. Documents in the Paperless trash (spec section 10.8) are not decided here.
