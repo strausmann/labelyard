@@ -122,6 +122,11 @@ ENTRY_POINTS: dict[tuple[str, str], tuple[str, ...]] = {
         "sheets/grocy_sheet.py",
     ),
     ("app.sheets.print_service", "retry_sheet_page"): ("api/routes/jobs.py",),
+    # the two halves of the retry (G4 of the review of 28a): ``retry_sheet_page`` is both in a
+    # row; the ASN retry calls them one after the other with Paperless between them. Today only
+    # the print service itself names them.
+    ("app.sheets.print_service", "check_retry_page"): ("sheets/print_service.py",),
+    ("app.sheets.print_service", "execute_retry_page"): ("sheets/print_service.py",),
     ("app.sheets.print_service", "preview"): (
         "api/routes/sheet_print.py",
         "api/routes/inbox_sheet.py",
@@ -505,8 +510,11 @@ def test_only_the_asn_job_passes_on_reserved() -> None:
 
 
 def test_on_reserved_is_declared_and_forwarded_where_the_job_reaches_the_reservation() -> None:
-    """The scan would pass vacuously if the keyword vanished from the layers: ``print_sheets`` and
-    ``retry_sheet_page`` must declare it and hand it on, like ``allow_asn``."""
+    """The scan would pass vacuously if the keyword vanished from the layers: ``print_sheets``,
+    ``retry_sheet_page`` and ``execute_retry_page`` must declare it and hand it on, like
+    ``allow_asn``. ``retry_sheet_page`` only hands it to ``execute_retry_page``; the call of
+    ``reserve_exact`` is in the latter (review 28a re-review, M3: deleting that forwarding left
+    the unit guard green and only an integration test noticed)."""
     declared: set[str] = set()
     handed_on: set[tuple[str, str]] = set()
     for file, source in _app_modules():
@@ -525,10 +533,31 @@ def test_on_reserved_is_declared_and_forwarded_where_the_job_reaches_the_reserva
         "sheets/reservation.py:reserve_exact",
         "sheets/print_service.py:print_sheets",
         "sheets/print_service.py:retry_sheet_page",
+        "sheets/print_service.py:execute_retry_page",
     } <= declared
     assert {
         ("sheets/print_service.py", "print_sheets"),
         ("sheets/print_service.py", "retry_sheet_page"),
+        ("sheets/print_service.py", "execute_retry_page"),
+    } <= handed_on
+
+
+def test_allow_asn_is_handed_down_the_retry_like_on_reserved() -> None:
+    """The same for the tag flag: ``retry_sheet_page`` hands it to ``execute_retry_page``, which
+    hands it to ``reserve_exact``. A forwarding that vanished would refuse the ASN retry's own
+    page with ``sheet_reserved_for_asn``."""
+    handed_on: set[str] = set()
+    for file, source in _app_modules():
+        for fn in ast.walk(ast.parse(source)):
+            if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.Call) and any(
+                        k.arg == "allow_asn" for k in node.keywords
+                    ):
+                        handed_on.add(f"{file}:{fn.name}")
+    assert {
+        "sheets/print_service.py:retry_sheet_page",
+        "sheets/print_service.py:execute_retry_page",
     } <= handed_on
 
 

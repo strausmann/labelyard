@@ -143,6 +143,54 @@ async def test_the_check_part_refuses_a_page_with_nothing_to_print_and_an_unusab
             await _check(rig, job)
 
 
+async def test_the_order_of_the_refusals_is_the_cheap_honest_reason_first() -> None:
+    """Ruling of 2026-12-23 (re-review of 28a, M2): the split moved the sheet checks in front of
+    the printer's part, and that order stays: payload, a page with nothing left, cells that still
+    wait for confirmation, a purged sheet, a discarded sheet, and only then the printer (a removed
+    tray, the fit at the render dpi). A discarded sheet is not helped by a tray choice, so the
+    person hears ``sheet_discarded`` first; before the split they heard ``tray_unknown``."""
+    from app.models.printer_tray import PrinterTray
+
+    async with running() as rig:
+        code = await _sheet(used=4)
+        job_id, _ = await _fail_cleanly(rig, _body(code, 3))
+        job = await _job(job_id)
+        async with _factory()() as s:
+            tray = await s.get(PrinterTray, (rig.printer_id, "auto"))
+            assert tray is not None
+            tray.enabled = False  # the printer's part would answer tray_unknown
+            await s.execute(update(Sheet).where(col(Sheet.code) == code).values(state="discarded"))
+            await s.commit()
+
+        with pytest.raises(SheetDiscardedError):  # not tray_unknown
+            await print_service.execute_retry_page(
+                _factory(),
+                rig.app.state.print_queue,
+                job,
+                actor="tester",
+                settings_store=rig.app.state.settings_store,
+            )
+
+        # An empty page on a purged sheet is `job_not_retryable`: the page is looked at before the
+        # sheet (before the split a purged sheet was named first).
+        empty = copy.deepcopy(dict(job.payload))
+        empty["detail"]["cells"] = []
+        empty["detail"]["id_cell"] = None
+        empty["detail"]["margin_id"] = None
+        job.payload = empty
+        async with _factory()() as s:
+            await s.execute(delete(SheetCell))
+            await s.execute(delete(Sheet).where(col(Sheet.code) == code))
+            await s.commit()
+        with pytest.raises(PageJobNotRetryableError):  # not sheet_purged
+            await _check(rig, job)
+
+        # The same page with its cells back is a purged sheet.
+        job.payload = (await _job(job_id)).payload
+        with pytest.raises(SheetPurgedError):
+            await _check(rig, job)
+
+
 async def test_the_execute_part_checks_again_on_its_own() -> None:
     """The check passed before Paperless was asked; a cell that waits for confirmation by the time
     the execute part runs is refused by the execute part itself, not by a caller that remembered."""

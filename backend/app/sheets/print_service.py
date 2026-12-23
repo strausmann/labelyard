@@ -3288,7 +3288,14 @@ async def execute_retry_page(
     """The execute part of :func:`retry_sheet_page`: it runs :func:`check_retry_page` again on its
     own (the world moves while a caller asks Paperless), then reserves the cells again, decides
     the printer's part again and queues the page. The arguments are those of
-    ``retry_sheet_page``, which is the two parts in a row."""
+    ``retry_sheet_page``, which is the two parts in a row.
+
+    Same texts and codes as before the split; **the order of the refusals is**: an unusable
+    payload, a page with nothing left (or a margin-only page), cells that still wait for
+    confirmation, a purged sheet, a discarded sheet, and only then the printer's part (a removed
+    tray, the fit at the render dpi) and the reservation. The cheap, honest reason comes first: a
+    discarded or purged sheet is not helped by a tray choice (pinned by
+    ``test_the_order_of_the_refusals_is_the_cheap_honest_reason_first``)."""
     checked = await check_retry_page(session_factory, job, settings_store=settings_store)
     payload, detail = checked.payload, checked.detail
     assert detail.sheet_code is not None  # the check part refused a page without a sheet
