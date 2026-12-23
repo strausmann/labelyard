@@ -119,9 +119,28 @@ The confirmation belongs to one connection and counts only for the prefix you sa
 
 The prefix check waits at most 10 seconds for a free lookup slot (the answer is then `asn_busy`: Paperless was not asked) and, once it holds one, at most 20 seconds for Paperless; after that the answer is "Paperless did not answer". The text that Paperless reports is shown as text, limited to 32 printable characters, and is never written to a log.
 
+## When a job is refused
+
+The job checks everything before it reserves anything. A refused job leaves nothing behind: no cell, no sheet, no number. It prints exactly the list of numbers that you saw in the preview; it never picks other numbers on its own.
+
+| Code | Status | What it means | What to do |
+|---|---|---|---|
+| `asn_preview_stale` | 409 | A number of the preview is not free any more: Paperless gave it to a document, another job holds it, the sheet or the series changed, or the list no longer fits the cells. The answer carries a fresh preview. | Look at the new list and print again. |
+| `asn_previewed_invalid` | 422 | The list is not what a preview gives: a value that is no whole number, a number outside the range of the series, a number twice, more than 1000 numbers or more than the cells to fill. | Ask for a new preview. |
+| `asn_reading` | 409 | The hub is still reading the numbers of the series from Paperless. | Ask again in a moment; the answer carries a `Retry-After` header. |
+| `asn_series_exhausted` | 422 | The series has no free number left. | Choose another series or widen the range. |
+| `asn_series_short` | 422 | The series has fewer free numbers left than this job needs. | Print fewer labels. |
+| `asn_sheet_not_usable` | 409 | The sheet to use up is not an active ASN sheet of the chosen sheet type. | Choose another sheet. |
+
+The check of the list has two parts. The hub asks Paperless about exactly the numbers of the list, outside every lock. Then it compares the list with its own records inside the transaction that reserves the cells, so two jobs at the same time never share a number. When the numbers are too far apart to ask about one by one (more than 16 groups of numbers lying more than 1000 apart, which a mature archive reaches with 17 gaps), the hub reads the whole range of the series once instead. That read is as old as it took: seconds for a range of a few hundred numbers, minutes for one that spans a large archive, and a range with more than 100,000 numbered documents answers `asn_too_many_documents` although the numbers could have been checked one by one.
+
+One thing remains that the hub cannot see: a number that a document gets after the check and before you scan its label. Paperless itself refuses a scanned page whose number is taken. That is a failed scan, not a silent duplicate.
+
 ## For developers
 
-`GET /api/v1/asn/sheets?type=<sheet type key>` lists the ASN sheets of a type that still have a free cell, the fullest first: `code`, `free_cells`, `total_cells` and `last_printed_at`. It needs the `print` scope. `GET /api/v1/sheets` shows every sheet with an `asn` flag, and its `asn` filter narrows to ASN sheets (`true`) or to the others (`false`).
+`POST /api/v1/asn/preview` and `POST /api/v1/asn/jobs` need the `print` scope. Both take `connection`, `series`, `sheet_type`, `printer_id`, `mode` (`new` or `use_up`), `sheet_id` (`use_up`), `count` or `complete` (`new`) and `number_mode` (`fill_gaps` or `continue`); the job also takes `previewed`, the numbers of the preview. The preview answers `numbers`, `count`, `free` (`runs` and `open_from`), `head`, `padding`, `ends_at` and `highest`, never a sentence, or HTTP 202 `{"state": "reading"}` with a `Retry-After` header while a large range is read. The job answers HTTP 202 with `batch_id`, `pages` and `numbers`.
+
+`GET /api/v1/asn/sheets?type=<sheet type key>` lists the ASN sheets of a type that still have a free cell, the fullest first: `id` (what a job's `sheet_id` names), `code`, `free_cells`, `total_cells` and `last_printed_at`. It needs the `print` scope. `GET /api/v1/sheets` shows every sheet with an `asn` flag, and its `asn` filter narrows to ASN sheets (`true`) or to the others (`false`).
 
 These routes need the `print` scope:
 

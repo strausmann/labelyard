@@ -52,6 +52,10 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "The number is in a state that does not allow this: a running job still holds it, "
         "Paperless has it, or it was settled the other way.",
     ),
+    "asn_number_taken": (
+        409,
+        "A number of this page is held or assigned now: nothing was reserved.",
+    ),
     "asn_prefix_changed": (
         409,
         "The prefix or the address of the connection changed meanwhile; check it again.",
@@ -66,10 +70,22 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "Paperless does not tell its barcode prefix: confirm that the prefix of the connection "
         "matches it before the first ASN job.",
     ),
+    "asn_preview_stale": (
+        409,
+        "The numbers of the preview are not all free any more: look at the new list and print "
+        "again.",
+    ),
+    "asn_previewed_invalid": (422, "The list of numbers is not valid: ask for a new preview."),
+    "asn_reading": (
+        409,
+        "The hub is still reading the numbers of this series from Paperless; ask again in a "
+        "moment.",
+    ),
     "asn_release_needs_confirmation": (
         422,
         "Confirm that the old label is destroyed before the number is released.",
     ),
+    "asn_series_exhausted": (422, "This series has no free numbers left."),
     "asn_series_in_use": (
         422,
         "The series has numbers that are not released and cannot be deleted.",
@@ -85,6 +101,14 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     "asn_series_range_invalid": (
         422,
         "A range runs from 1 to 4294967295 and its start is not above its end.",
+    ),
+    "asn_series_short": (
+        422,
+        "This series has fewer free numbers left than this job needs: print fewer labels.",
+    ),
+    "asn_sheet_not_usable": (
+        409,
+        "This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type.",
     ),
     "asn_too_many_documents": (
         422,

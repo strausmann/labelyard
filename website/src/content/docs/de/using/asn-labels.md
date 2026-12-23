@@ -119,9 +119,28 @@ Die Bestätigung gehört zu einer Verbindung und gilt nur für das Präfix, das 
 
 Die Präfix-Prüfung wartet höchstens 10 Sekunden auf einen freien Abfrageplatz (die Antwort lautet dann `asn_busy`: Paperless wurde nicht gefragt) und, sobald sie einen hat, höchstens 20 Sekunden auf Paperless; danach lautet die Antwort „Paperless hat nicht geantwortet“. Der Text, den Paperless meldet, wird als Text angezeigt, ist auf 32 druckbare Zeichen begrenzt und wird nie in ein Protokoll geschrieben.
 
+## Wenn ein Auftrag abgewiesen wird
+
+Der Auftrag prüft alles, bevor er etwas reserviert. Ein abgewiesener Auftrag hinterlässt nichts: keine Zelle, keinen Bogen, keine Nummer. Er druckt genau die Liste von Nummern, die du in der Vorschau gesehen hast; er wählt nie von sich aus andere Nummern.
+
+| Code | Status | Was es bedeutet | Was du tun kannst |
+|---|---|---|---|
+| `asn_preview_stale` | 409 | Eine Nummer der Vorschau ist nicht mehr frei: Paperless hat sie einem Dokument gegeben, ein anderer Auftrag hält sie, der Bogen oder die Serie hat sich geändert, oder die Liste passt nicht mehr zu den Zellen. Die Antwort enthält eine frische Vorschau. | Sieh dir die neue Liste an und drucke erneut. |
+| `asn_previewed_invalid` | 422 | Die Liste ist keine, wie eine Vorschau sie liefert: ein Wert, der keine ganze Zahl ist, eine Nummer außerhalb des Bereichs der Serie, eine doppelte Nummer, mehr als 1000 Nummern oder mehr als freie Zellen. | Hole eine neue Vorschau. |
+| `asn_reading` | 409 | Der Hub liest die Nummern der Serie noch aus Paperless. | Frage gleich noch einmal; die Antwort trägt den Header `Retry-After`. |
+| `asn_series_exhausted` | 422 | Die Serie hat keine freie Nummer mehr. | Wähle eine andere Serie oder erweitere den Bereich. |
+| `asn_series_short` | 422 | Die Serie hat weniger freie Nummern, als der Auftrag braucht. | Drucke weniger Etiketten. |
+| `asn_sheet_not_usable` | 409 | Der Bogen zum Aufbrauchen ist kein aktiver ASN-Bogen des gewählten Bogentyps. | Wähle einen anderen Bogen. |
+
+Die Prüfung der Liste hat zwei Teile. Der Hub fragt Paperless nach genau den Nummern der Liste, außerhalb jeder Sperre. Danach vergleicht er die Liste mit seinen eigenen Aufzeichnungen, innerhalb der Transaktion, die die Zellen reserviert, sodass zwei Aufträge zur selben Zeit nie eine Nummer teilen. Liegen die Nummern zu weit auseinander, um einzeln nachzufragen (mehr als 16 Gruppen von Nummern, die mehr als 1000 auseinanderliegen; ein reifes Archiv erreicht das mit 17 Lücken), liest der Hub stattdessen einmal den ganzen Bereich der Serie. Dieser Lesevorgang ist so alt, wie er gedauert hat: Sekunden bei einem Bereich von einigen hundert Nummern, Minuten bei einem, der ein großes Archiv überspannt, und ein Bereich mit mehr als 100.000 nummerierten Dokumenten antwortet mit `asn_too_many_documents`, obwohl sich die Nummern einzeln hätten prüfen lassen.
+
+Eines bleibt, das der Hub nicht sehen kann: eine Nummer, die ein Dokument nach der Prüfung und vor dem Einscannen ihres Etiketts bekommt. Paperless selbst weist eine gescannte Seite ab, deren Nummer vergeben ist. Das ist ein fehlgeschlagener Scan, kein stilles Duplikat.
+
 ## Für Entwickler
 
-`GET /api/v1/asn/sheets?type=<Schlüssel des Bogentyps>` listet die ASN-Bögen eines Typs, die noch ein freies Feld haben, den vollsten zuerst: `code`, `free_cells`, `total_cells` und `last_printed_at`. Die Route braucht den Scope `print`. `GET /api/v1/sheets` zeigt jeden Bogen mit dem Merkmal `asn`, und sein Filter `asn` begrenzt auf ASN-Bögen (`true`) oder auf die übrigen (`false`).
+`POST /api/v1/asn/preview` und `POST /api/v1/asn/jobs` brauchen den Scope `print`. Beide nehmen `connection`, `series`, `sheet_type`, `printer_id`, `mode` (`new` oder `use_up`), `sheet_id` (`use_up`), `count` oder `complete` (`new`) und `number_mode` (`fill_gaps` oder `continue`); der Auftrag nimmt zusätzlich `previewed`, die Nummern der Vorschau. Die Vorschau antwortet mit `numbers`, `count`, `free` (`runs` und `open_from`), `head`, `padding`, `ends_at` und `highest`, nie mit einem Satz, oder mit HTTP 202 `{"state": "reading"}` und einem Header `Retry-After`, solange ein großer Bereich gelesen wird. Der Auftrag antwortet mit HTTP 202 und `batch_id`, `pages` und `numbers`.
+
+`GET /api/v1/asn/sheets?type=<Schlüssel des Bogentyps>` listet die ASN-Bögen eines Typs, die noch ein freies Feld haben, den vollsten zuerst: `id` (was `sheet_id` eines Auftrags nennt), `code`, `free_cells`, `total_cells` und `last_printed_at`. Die Route braucht den Scope `print`. `GET /api/v1/sheets` zeigt jeden Bogen mit dem Merkmal `asn`, und sein Filter `asn` begrenzt auf ASN-Bögen (`true`) oder auf die übrigen (`false`).
 
 Diese Routen brauchen den Scope `print`:
 

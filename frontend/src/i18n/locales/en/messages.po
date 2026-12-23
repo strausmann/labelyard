@@ -9843,6 +9843,10 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP community"
 
+#: src/features/sheets/errors.ts
+msgid "Some of these numbers are not free any more. Look at the new list and print again."
+msgstr "Some of these numbers are not free any more. Look at the new list and print again."
+
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Some of these types have sheets now. Nothing was removed."
@@ -11174,6 +11178,10 @@ msgstr "The list is not complete: the hub reads at most {assetBound} assets and 
 msgid "The list of labels that waits for printing, shared by every device and every app that adds to it."
 msgstr "The list of labels that waits for printing, shared by every device and every app that adds to it."
 
+#: src/features/sheets/errors.ts
+msgid "The list of numbers is not valid. Ask for a new preview."
+msgstr "The list of numbers is not valid. Ask for a new preview."
+
 #: src/features/calibration/RunPicker.tsx
 msgid "The list of prints could not be refreshed; it shows the prints known so far."
 msgstr "The list of prints could not be refreshed; it shows the prints known so far."
@@ -11315,6 +11323,10 @@ msgstr "The number of rows"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
 msgstr "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
+
+#: src/features/sheets/errors.ts
+msgid "The numbers of this series are still being read from Paperless. Try again in a moment."
+msgstr "The numbers of this series are still being read from Paperless. Try again in a moment."
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The numbers on the scale are the value to enter when the middle of the gap (across) or the cut (down) falls there."
@@ -12593,9 +12605,21 @@ msgstr "This rule was deleted elsewhere, so your changes cannot be saved. Go bac
 msgid "This secret is saved for the old URL. Enter it again to use the new URL."
 msgstr "This secret is saved for the old URL. Enter it again to use the new URL."
 
+#: src/features/sheets/errors.ts
+msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
+msgstr "This series has fewer free numbers left than this job needs. Print fewer labels."
+
+#: src/features/sheets/errors.ts
+msgid "This series has no free numbers left."
+msgstr "This series has no free numbers left."
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "This sheet"
 msgstr "This sheet"
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
+msgstr "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "This sheet has no gap between its columns: the S lines sit on the cuts. Peel every other label (checkerboard) if a cut is hard to see."

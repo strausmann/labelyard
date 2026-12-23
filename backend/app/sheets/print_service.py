@@ -68,6 +68,7 @@ from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_la
 from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.print_request import PrintLookupRequest, label_from_raw
 from app.schemas.sheet_print import (
+    MAX_ITEMS,
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
     RAW_SECONDARY_MAX,
@@ -772,6 +773,60 @@ async def _placements(
         out.append(PlacementIn(sheet=view, cells=cells, skip=list(p.skip), count=p.count))
     check_asn_targets([p.sheet for p in out], allow_asn=allow_asn)
     return out, infos, new_views
+
+
+@dataclass(frozen=True)
+class SheetRoom:
+    """What the ASN job needs to know about the one sheet of a run before it asks Paperless."""
+
+    room: int  # the items the sheet takes: its free cells, the ID cell already counted out
+    geometry: Geometry
+    allow_qr: bool
+    render_dpi: int
+    sheet_code: str | None  # ``None``: a sheet this run would create
+
+
+async def sheet_room(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    printer: Printer,
+    placement: PlacementInModel,
+    allow_asn: bool = False,
+) -> SheetRoom:
+    """How many items the one sheet of ``placement`` takes, and what the job needs to size a label.
+
+    The planner answers it (the same one that plans the print: the ID cell of a new sheet and the
+    cells that are not free are already counted out), so the count the ASN preview names is the
+    count the print then places. It reads and writes nothing else; the reservation decides again
+    under the write lock. ``allow_asn`` is the ASN job's alone, as in ``print_sheets``.
+
+    Raises the planner's own refusals: an unknown or discarded sheet or type, a sheet without a
+    free cell (``insufficient_cells``), a printer that is no page printer.
+    """
+    if not is_page_printer(printer):
+        raise MediaKindMismatchError()
+    request = SheetPrintRequest.model_construct(
+        items=[], placements=[placement], tray=None, expected_cells=None
+    )
+    async with session_factory() as session:
+        tray = await calibration_service.resolve_tray(session, printer.id, None)
+        snapshot = await calibration_service.snapshot(session, printer.id, tray)
+        facts: PrinterFacts = await load_printer_facts(session, printer.id)
+        views, _infos, _new = await _placements(session, request, allow_asn=allow_asn)
+        margin = MarginContext(
+            deviation=snapshot_to_deviation(snapshot),
+            scan_payload=scan_payload_builder(str(get_settings().public_url)),
+            render_dpi=facts.render_dpi,
+            language=None,
+        )
+        _plan, placed = await asyncio.to_thread(
+            plan_one_sheet, views, MAX_ITEMS, hw_margins_hmm=facts.margins_hmm, margin=margin
+        )
+        await session.commit()  # no read transaction stays open
+    (view,) = views
+    return SheetRoom(
+        placed, view.sheet.geometry, view.sheet.allow_qr, facts.render_dpi, view.sheet.code
+    )
 
 
 def one_sheet_request(request: SheetPrintRequest) -> SheetPrintRequest:

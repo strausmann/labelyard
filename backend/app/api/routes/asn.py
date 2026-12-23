@@ -19,18 +19,26 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.routes.sheet_common import actor, mapped
-from app.asn import service
+from app.api.identity_hold import ensure_sheet_not_held
+from app.api.routes.sheet_common import actor, mapped, usable_printer
+from app.api.routes.sheet_print import LookupDep
+from app.asn import job, service
 from app.asn.connections import PaperlessConnections
 from app.asn.errors import RETRY_AFTER_S, documented
 from app.asn.numbers import MAX_RANGE_END
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_print
+from app.db import engine as db_engine
 from app.db.session import get_session
+from app.models.printer import Printer
 from app.schemas.asn import (
     NUMBERS_LISTED_MAX,
+    AsnJobIn,
+    AsnJobOut,
     AsnLookupFailed,
     AsnNumbers,
+    AsnPreview,
+    AsnPreviewIn,
     AsnReading,
     AsnSheetRow,
     NumberChange,
@@ -71,6 +79,7 @@ async def list_asn_sheets(
         rows = await ss.list_asn_sheets(session, type_key)
     return [
         AsnSheetRow(
+            id=r.id,
             code=r.code,
             free_cells=r.free_cells,
             total_cells=r.total_cells,
@@ -335,6 +344,175 @@ async def release_number(
         confirmed=body is not None and body.confirm_label_destroyed,
         actor=actor(auth),
     )
+
+
+# -- the preview and the job (Task 28, spec 10.1, 10.2, 10.5; ADR 0082, 0084) ---------------------
+
+_SHEET_ERRORS: dict[int, str] = {
+    403: "The key may not use this printer (`printer_not_allowed`).",
+    404: (
+        "Unknown printer (`printer_not_found`), sheet type (`sheet_type_not_found`) or sheet "
+        "(`sheet_not_found`)."
+    ),
+    409: (
+        "Not a page printer (`media_kind_mismatch`), the printer is switched off "
+        "(`printer_disabled`), or the sheet has no free cell (`insufficient_cells`)."
+    ),
+    422: (
+        "A sheet type without QR codes or with round cells cannot carry ASN labels "
+        "(`content_type_data_mismatch`, `qr_payload`)."
+    ),
+}
+
+
+def _job_failures(
+    *codes: str, notes: dict[str, str] | None = None
+) -> dict[int | str, dict[str, Any]]:
+    """The refusals of the preview and the job: the ASN codes with their fixed texts, the sheet
+    errors of the page machinery, and ``Retry-After`` on the 409s that say "ask again"."""
+    responses = documented(*codes, notes=notes)
+    for status, text in _SHEET_ERRORS.items():
+        merged = " ".join(filter(None, [responses.get(status, {}).get("description"), text]))
+        responses[status] = {"description": merged}
+    responses[409] = {**responses[409], "headers": _RETRY_AFTER_HEADER}
+    return responses
+
+
+_PREVIEW_CODES = (
+    "paperless_connection_not_found",
+    "asn_series_not_found",
+    "asn_sheet_not_usable",
+    "asn_invalid_value",
+    "asn_series_exhausted",
+    "asn_series_short",
+    "asn_label_qr_too_small",
+    "asn_label_text_too_long",
+    "asn_too_many_documents",
+    "integration_lookup_failed",
+    "asn_busy",
+)
+_JOB_CODES = (
+    *_PREVIEW_CODES,
+    "asn_previewed_invalid",
+    "asn_preview_stale",
+    "asn_prefix_changed",
+    "asn_prefix_mismatch",
+    "asn_prefix_unconfirmed",
+    "asn_reading",
+)
+
+
+async def _printer_of(
+    request: Request, session: AsyncSession, auth: AuthContext, key: str
+) -> tuple[Printer, object]:
+    """The printer the request names (it exists, the key may use it, it is switched on) and the
+    hub's language."""
+    printer = await usable_printer(session, auth, key)
+    return printer, request.app.state.settings_store.get("general.language")
+
+
+@router.post(
+    "/preview",
+    response_model=AsnPreview,
+    summary="The numbers an ASN job would take",
+    description=(
+        "Names the numbers (as typed runs and an open tail, `head` and `padding`; never a "
+        "sentence), their count and where the list ends, for a new sheet (`count` labels, or "
+        "`complete`) or for the free cells of a started ASN sheet (`use_up`). `fill_gaps` reads "
+        "the series' range in Paperless, `continue` only its highest number. The preview is "
+        "advisory: the job checks the list again. Nothing is reserved. A type without QR codes "
+        "and round cells are refused the way the job refuses them. "
+        + _CLOSES_SEEN
+        + " "
+        + _READING_NOTE
+    ),
+    responses={
+        202: {
+            "model": AsnReading,
+            "description": "The shared read of the range still runs: ask again.",
+            "headers": _RETRY_AFTER_HEADER,
+        },
+        **_job_failures(
+            *_PREVIEW_CODES,
+            notes={
+                "asn_series_exhausted": (
+                    "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
+                )
+            },
+        ),
+    },
+)
+async def preview_job(
+    body: AsnPreviewIn, request: Request, session: SessionDep, auth: PrintDep
+) -> AsnPreview | JSONResponse:
+    printer, _language = await _printer_of(request, session, auth, body.printer_id)
+    with mapped():
+        result = await job.preview(
+            session, db_engine.async_session, _holder(request), printer=printer, body=body
+        )
+    if isinstance(result, AsnReading):
+        return JSONResponse(
+            status_code=202, content=result.model_dump(mode="json"), headers=_RETRY_AFTER
+        )
+    return result
+
+
+@router.post(
+    "/jobs",
+    status_code=202,
+    response_model=AsnJobOut,
+    summary="Print the ASN labels of a preview onto a sheet",
+    description=(
+        "Prints exactly the numbers the person saw (`previewed`), in the order of the cells, onto "
+        "a new ASN sheet or the free cells of a started one, as one page job. The job checks the "
+        "list instead of computing it again: first without any request (every number an integer "
+        "from 1 to 4294967295 inside the series' range, no duplicate, at most 1000 and at most "
+        "the cells to fill: `asn_previewed_invalid`), then in Paperless, outside every lock (the "
+        "numbers it holds now; for `continue` the highest number), then under the write lock "
+        "against the hub's own records, in the transaction that reserves the cells. The numbers "
+        "are held as `pending` with the cells, together or not at all. A list that is not free any "
+        "more is `asn_preview_stale` and carries a fresh preview in `error_detail.preview` "
+        '(`{"state": "reading"}` while a big range is still read); nothing is reserved and no '
+        "number is ever replaced silently. A prefix Paperless cannot report needs the person's "
+        "confirmation first (`asn_prefix_unconfirmed`)."
+    ),
+    responses=_job_failures(
+        *_JOB_CODES,
+        notes={
+            "asn_preview_stale": (
+                '`error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, '
+                "or `null`."
+            ),
+            "asn_series_exhausted": (
+                "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
+            ),
+        },
+    ),
+)
+async def start_job(
+    body: AsnJobIn,
+    request: Request,
+    session: SessionDep,
+    auth: PrintDep,
+    lookup: LookupDep,
+) -> AsnJobOut:
+    printer, language = await _printer_of(request, session, auth, body.printer_id)
+    ensure_sheet_not_held(getattr(request.app.state, "print_queue", None), printer.id)  # #231
+    with mapped():
+        return await job.run(
+            session,
+            db_engine.async_session,
+            _holder(request),
+            printer=printer,
+            body=body,
+            lookup=lookup,
+            queue=request.app.state.print_queue,
+            actor=actor(auth),
+            api_key_id=auth.api_key_id,
+            source_ip=auth.ip,
+            language=None if language is None else str(language),
+            bus=getattr(request.app.state, "event_bus", None),
+        )
 
 
 # -- the prefix check (Task 29, spec 10.1, 10.5) ---------------------------------------------

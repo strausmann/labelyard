@@ -68,6 +68,46 @@ describe("print dialog error words", () => {
     );
   });
 
+  it("a refused ASN job says what to do, en and de, never the code or the server's words", async () => {
+    const cases: [string, string, string][] = [
+      [
+        "asn_preview_stale",
+        "Some of these numbers are not free any more. Look at the new list and print again.",
+        "Einige dieser Nummern sind nicht mehr frei. Sieh dir die neue Liste an und drucke erneut.",
+      ],
+      [
+        "asn_previewed_invalid",
+        "The list of numbers is not valid. Ask for a new preview.",
+        "Die Liste der Nummern ist ungültig. Hole eine neue Vorschau.",
+      ],
+      [
+        "asn_reading",
+        "The numbers of this series are still being read from Paperless. Try again in a moment.",
+        "Die Nummern dieser Serie werden noch aus Paperless gelesen. Versuche es gleich noch einmal.",
+      ],
+      [
+        "asn_series_exhausted",
+        "This series has no free numbers left.",
+        "Diese Serie hat keine freien Nummern mehr.",
+      ],
+      [
+        "asn_series_short",
+        "This series has fewer free numbers left than this job needs. Print fewer labels.",
+        "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Drucke weniger Etiketten.",
+      ],
+      [
+        "asn_sheet_not_usable",
+        "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type.",
+        "Dieser Bogen kann keine ASN-Etiketten aufnehmen. Wähle einen aktiven ASN-Bogen des gewählten Bogentyps.",
+      ],
+    ];
+    for (const [code, en, de] of cases) {
+      const error = new ApiError(409, code, "server words");
+      expect(await textFor(error)).toBe(en);
+      expect(await textFor(error, "de")).toBe(de);
+    }
+  });
+
   it("an unknown error ends in the fallback, never in the server's words", async () => {
     expect(await textFor(new ApiError(500, null, "HTTP 500"))).toBe("The labels could not be put on the sheet.");
   });

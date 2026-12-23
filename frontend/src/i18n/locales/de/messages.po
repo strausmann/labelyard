@@ -9843,6 +9843,10 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP-Community"
 
+#: src/features/sheets/errors.ts
+msgid "Some of these numbers are not free any more. Look at the new list and print again."
+msgstr "Einige dieser Nummern sind nicht mehr frei. Sieh dir die neue Liste an und drucke erneut."
+
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Einige dieser Typen haben inzwischen Bögen. Nichts wurde entfernt."
@@ -11174,6 +11178,10 @@ msgstr "Die Liste ist nicht vollständig: Der Hub liest pro Anfrage höchstens {
 msgid "The list of labels that waits for printing, shared by every device and every app that adds to it."
 msgstr "Die Liste der Etiketten, die auf den Druck warten, geteilt von jedem Gerät und jeder App, die etwas hinzufügt."
 
+#: src/features/sheets/errors.ts
+msgid "The list of numbers is not valid. Ask for a new preview."
+msgstr "Die Liste der Nummern ist ungültig. Hole eine neue Vorschau."
+
 #: src/features/calibration/RunPicker.tsx
 msgid "The list of prints could not be refreshed; it shows the prints known so far."
 msgstr "Die Liste der Drucke konnte nicht aktualisiert werden; sie zeigt die bisher bekannten Drucke."
@@ -11315,6 +11323,10 @@ msgstr "Die Zeilenzahl"
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
 msgstr "Die Nummern in der Zeichnung folgen dieser Liste. S zählt die Lücken zwischen den Spalten von links, Z die Lücken zwischen den Zeilen von oben."
+
+#: src/features/sheets/errors.ts
+msgid "The numbers of this series are still being read from Paperless. Try again in a moment."
+msgstr "Die Nummern dieser Serie werden noch aus Paperless gelesen. Versuche es gleich noch einmal."
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "The numbers on the scale are the value to enter when the middle of the gap (across) or the cut (down) falls there."
@@ -12593,9 +12605,21 @@ msgstr "Diese Regel wurde an anderer Stelle gelöscht, deine Änderungen lassen 
 msgid "This secret is saved for the old URL. Enter it again to use the new URL."
 msgstr "Dieses Geheimnis ist für die alte URL gespeichert. Gib es erneut ein, um die neue URL zu nutzen."
 
+#: src/features/sheets/errors.ts
+msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
+msgstr "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Drucke weniger Etiketten."
+
+#: src/features/sheets/errors.ts
+msgid "This series has no free numbers left."
+msgstr "Diese Serie hat keine freien Nummern mehr."
+
 #: src/features/sheets/SheetDetail.tsx
 msgid "This sheet"
 msgstr "Dieser Bogen"
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
+msgstr "Dieser Bogen kann keine ASN-Etiketten aufnehmen. Wähle einen aktiven ASN-Bogen des gewählten Bogentyps."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "This sheet has no gap between its columns: the S lines sit on the cuts. Peel every other label (checkerboard) if a cut is hard to see."

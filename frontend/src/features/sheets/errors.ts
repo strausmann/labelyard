@@ -27,6 +27,20 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells.`;
         case "asn_label_text_too_long":
           return t`This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells.`;
+        // The ASN job (1.9.0 P4): the job checks everything before it reserves, so each of these
+        // leaves no cell, no sheet and no number behind.
+        case "asn_preview_stale":
+          return t`Some of these numbers are not free any more. Look at the new list and print again.`;
+        case "asn_previewed_invalid":
+          return t`The list of numbers is not valid. Ask for a new preview.`;
+        case "asn_reading":
+          return t`The numbers of this series are still being read from Paperless. Try again in a moment.`;
+        case "asn_series_exhausted":
+          return t`This series has no free numbers left.`;
+        case "asn_series_short":
+          return t`This series has fewer free numbers left than this job needs. Print fewer labels.`;
+        case "asn_sheet_not_usable":
+          return t`This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type.`;
         case "printer_not_found":
           return t`That printer does not exist.`;
         case "printer_disabled":

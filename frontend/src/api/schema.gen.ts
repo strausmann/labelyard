@@ -457,6 +457,26 @@ export interface paths {
         patch: operations["update_series_api_v1_asn_connections__connection__series__series_id__patch"];
         trace?: never;
     };
+    "/api/v1/asn/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print the ASN labels of a preview onto a sheet
+         * @description Prints exactly the numbers the person saw (`previewed`), in the order of the cells, onto a new ASN sheet or the free cells of a started one, as one page job. The job checks the list instead of computing it again: first without any request (every number an integer from 1 to 4294967295 inside the series' range, no duplicate, at most 1000 and at most the cells to fill: `asn_previewed_invalid`), then in Paperless, outside every lock (the numbers it holds now; for `continue` the highest number), then under the write lock against the hub's own records, in the transaction that reserves the cells. The numbers are held as `pending` with the cells, together or not at all. A list that is not free any more is `asn_preview_stale` and carries a fresh preview in `error_detail.preview` (`{"state": "reading"}` while a big range is still read); nothing is reserved and no number is ever replaced silently. A prefix Paperless cannot report needs the person's confirmation first (`asn_prefix_unconfirmed`).
+         */
+        post: operations["start_job_api_v1_asn_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asn/numbers": {
         parameters: {
             query?: never;
@@ -471,6 +491,26 @@ export interface paths {
         get: operations["get_numbers_api_v1_asn_numbers_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The numbers an ASN job would take
+         * @description Names the numbers (as typed runs and an open tail, `head` and `padding`; never a sentence), their count and where the list ends, for a new sheet (`count` labels, or `complete`) or for the free cells of a started ASN sheet (`use_up`). `fill_gaps` reads the series' range in Paperless, `continue` only its highest number. The preview is advisory: the job checks the list again. Nothing is reserved. A type without QR codes and round cells are refused the way the job refuses them. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
+         */
+        post: operations["preview_job_api_v1_asn_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3279,6 +3319,91 @@ export interface components {
             scopes: string[];
         };
         /**
+         * AsnJobIn
+         * @description The preview's request and the numbers the person saw.
+         *
+         *     ``previewed`` is validated by the job itself, before any request to Paperless, so a bad list
+         *     is the fixed 422 ``asn_previewed_invalid`` and not a validation error of the framework.
+         */
+        AsnJobIn: {
+            /**
+             * Complete
+             * @description Fill the whole new sheet (`new`).
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Connection
+             * @description The connection's identifier.
+             */
+            connection: string;
+            /**
+             * Count
+             * @description How many labels (`new`, not complete).
+             */
+            count?: number | null;
+            /**
+             * Mode
+             * @description `new` sheet, or `use_up` a started ASN sheet.
+             * @enum {string}
+             */
+            mode: "new" | "use_up";
+            /**
+             * Number Mode
+             * @description Take the gaps first, or continue after the highest.
+             * @default fill_gaps
+             * @enum {string}
+             */
+            number_mode: "fill_gaps" | "continue";
+            /**
+             * Previewed
+             * @description The numbers of the preview, in the order of the cells: integers from 1 to 4294967295 inside the series' range, no duplicate, at most 1000 and at most the cells to fill.
+             */
+            previewed: number[];
+            /**
+             * Printer Id
+             * @description The page printer: its id or its slug.
+             */
+            printer_id: string;
+            /**
+             * Series
+             * Format: uuid
+             * @description The series the numbers are taken from.
+             */
+            series: string;
+            /**
+             * Sheet Id
+             * @description The sheet to use up (`use_up` only).
+             */
+            sheet_id?: string | null;
+            /**
+             * Sheet Type
+             * @description The sheet type's key.
+             */
+            sheet_type: string;
+        };
+        /**
+         * AsnJobOut
+         * @description What a started job answers: the page job of the sheet and the numbers it holds.
+         */
+        AsnJobOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * Numbers
+             * @description The numbers of the labels, now held as `pending`.
+             */
+            numbers: number[];
+            /**
+             * Pages
+             * @description The page job, its sheet and cells.
+             */
+            pages: components["schemas"]["PrintedPage"][];
+        };
+        /**
          * AsnLastKnown
          * @description The numbers of the last complete read of Paperless, for the page while it is down.
          */
@@ -3386,6 +3511,105 @@ export interface components {
             state: "ready";
         };
         /**
+         * AsnPreview
+         * @description The numbers a job would take, typed: never a sentence (the client composes the text from
+         *     the runs, ``head`` and ``padding``).
+         */
+        AsnPreview: {
+            /**
+             * Count
+             * @description How many numbers (and labels).
+             */
+            count: number;
+            /**
+             * Ends At
+             * @description The last number of the list; `null` when empty.
+             */
+            ends_at: number | null;
+            /** @description The numbers as runs and an open tail. */
+            free: components["schemas"]["FreeNumbers"];
+            /**
+             * Head
+             * @description The start of every label text: instance prefix and marker.
+             */
+            head: string;
+            /**
+             * Highest
+             * @description The highest number held or assigned in the range; `null` when none.
+             */
+            highest: number | null;
+            /**
+             * Numbers
+             * @description The numbers in the order of the cells.
+             */
+            numbers: number[];
+            /**
+             * Padding
+             * @description Digits of a written number (zero padded).
+             */
+            padding: number;
+        };
+        /**
+         * AsnPreviewIn
+         * @description What a person chose: the series, the sheet, the printer and how many labels.
+         *
+         *     ``new`` prepares a fresh sheet of ``sheet_type``: ``count`` labels, or ``complete`` for every
+         *     free cell (the cell of the sheet ID is not one of them). ``use_up`` fills exactly the free
+         *     cells of the started ASN sheet ``sheet_id`` (of ``sheet_type``).
+         */
+        AsnPreviewIn: {
+            /**
+             * Complete
+             * @description Fill the whole new sheet (`new`).
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Connection
+             * @description The connection's identifier.
+             */
+            connection: string;
+            /**
+             * Count
+             * @description How many labels (`new`, not complete).
+             */
+            count?: number | null;
+            /**
+             * Mode
+             * @description `new` sheet, or `use_up` a started ASN sheet.
+             * @enum {string}
+             */
+            mode: "new" | "use_up";
+            /**
+             * Number Mode
+             * @description Take the gaps first, or continue after the highest.
+             * @default fill_gaps
+             * @enum {string}
+             */
+            number_mode: "fill_gaps" | "continue";
+            /**
+             * Printer Id
+             * @description The page printer: its id or its slug.
+             */
+            printer_id: string;
+            /**
+             * Series
+             * Format: uuid
+             * @description The series the numbers are taken from.
+             */
+            series: string;
+            /**
+             * Sheet Id
+             * @description The sheet to use up (`use_up` only).
+             */
+            sheet_id?: string | null;
+            /**
+             * Sheet Type
+             * @description The sheet type's key.
+             */
+            sheet_type: string;
+        };
+        /**
          * AsnReading
          * @description The answer (HTTP 202) while a long read of Paperless still runs: ask again.
          */
@@ -3412,6 +3636,12 @@ export interface components {
              * @description Cells that are not used, reserved or unconfirmed.
              */
             free_cells: number;
+            /**
+             * Id
+             * Format: uuid
+             * @description The sheet's id, what a job's `sheet_id` names.
+             */
+            id: string;
             /**
              * Last Printed At
              * @description When a label of this sheet last printed; `null` while none has.
@@ -12412,6 +12642,77 @@ export interface operations {
             };
         };
     };
+    start_job_api_v1_asn_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsnJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnJobOut"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`), sheet type (`sheet_type_not_found`) or sheet (`sheet_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. `asn_preview_stale`: The numbers of the preview are not all free any more: look at the new list and print again. `error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, or `null`. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free numbers left. `error_detail` carries `exhausted`, `available`, `requested` and `mode`. `asn_series_short`: This series has fewer free numbers left than this job needs: print fewer labels. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. `asn_previewed_invalid`: The list of numbers is not valid: ask for a new preview. `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     get_numbers_api_v1_asn_numbers_get: {
         parameters: {
             query: {
@@ -12480,6 +12781,88 @@ export interface operations {
                 };
             };
             /** @description `integration_lookup_failed`: Paperless did not answer. The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last complete read and its time `read_at`), or `null` for it when the hub has none; the page marks them as not live. The text stays fixed. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_job_api_v1_asn_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsnPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnPreview"];
+                };
+            };
+            /** @description The shared read of the range still runs: ask again. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnReading"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`), sheet type (`sheet_type_not_found`) or sheet (`sheet_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free numbers left. `error_detail` carries `exhausted`, `available`, `requested` and `mode`. `asn_series_short`: This series has fewer free numbers left than this job needs: print fewer labels. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
             502: {
                 headers: {
                     [name: string]: unknown;

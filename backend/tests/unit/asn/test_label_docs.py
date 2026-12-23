@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from app.asn.errors import ERRORS
+from app.asn.job import JOB_ERROR_CODES
 from app.asn.labels import REFUSAL_CODES
 
 pytestmark = pytest.mark.repo_guard
@@ -42,3 +43,27 @@ def test_the_page_names_both_refusal_codes_and_the_prefix_reach(language: str) -
         assert f"`{code}`" in text, (language, code)
     assert "25.4 x 10" in text or "25,4 x 10" in text  # the cell the reach is stated for
     assert "LABELYARD_PDF_FONT" in text  # the font override and the widest digit
+
+
+FRONTEND_TABLE = REPO / "frontend/src/features/sheets/errors.ts"
+
+
+@pytest.mark.parametrize("language", sorted(PAGES))
+def test_the_page_names_every_refusal_of_the_job(language: str) -> None:
+    """Task 28b1: a refusal the page does not name is one a person cannot act on."""
+    text = PAGES[language].read_text(encoding="utf-8")
+    for code in JOB_ERROR_CODES:
+        assert f"`{code}`" in text, (language, code)
+
+
+def test_every_refusal_of_the_job_is_registered_and_in_the_frontend_table() -> None:
+    table = FRONTEND_TABLE.read_text(encoding="utf-8")
+    for code in JOB_ERROR_CODES:
+        assert code in ERRORS, code
+        assert f'case "{code}":' in table, code
+
+
+def test_the_refusal_texts_of_the_job_name_no_value_and_no_promised_length() -> None:
+    for code in JOB_ERROR_CODES:
+        text = ERRORS[code][1]
+        assert not any(ch.isdigit() for ch in text), code

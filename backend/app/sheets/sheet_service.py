@@ -759,6 +759,7 @@ class AsnSheetInfo:
     free_cells: int
     total_cells: int
     last_printed_at: datetime | None
+    id: UUID
 
 
 async def list_asn_sheets(session: AsyncSession, type_key: str) -> list[AsnSheetInfo]:
@@ -778,7 +779,8 @@ async def list_asn_sheets(session: AsyncSession, type_key: str) -> list[AsnSheet
     roomy = [(sheet, free, cells) for sheet, free, cells in counted if free > 0]
     printed = await repo.last_printed_at(session, [sheet.id for sheet, _free, _cells in roomy])
     out = [
-        AsnSheetInfo(sheet.code, free, cells, printed.get(sheet.id)) for sheet, free, cells in roomy
+        AsnSheetInfo(sheet.code, free, cells, printed.get(sheet.id), sheet.id)
+        for sheet, free, cells in roomy
     ]
     return sorted(out, key=lambda r: (r.free_cells, len(r.code), r.code))
 

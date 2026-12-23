@@ -102,7 +102,9 @@ async def _asn_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, AsnApiError):
         raise TypeError("ASN handler registered for another exception type")
     http = exc.to_http()
-    headers = {"Retry-After": str(RETRY_AFTER_S)} if exc.code == "asn_busy" else None
+    # A busy hub and a read that still runs both mean "ask again in a moment".
+    asks_again = exc.code in {"asn_busy", "asn_reading"}
+    headers = {"Retry-After": str(RETRY_AFTER_S)} if asks_again else None
     return JSONResponse(
         status_code=http.status_code, content={"detail": http.detail}, headers=headers
     )

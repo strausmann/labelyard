@@ -91,6 +91,10 @@ STAYS_ALLOWED: dict[tuple[str, str], str] = {
 
 #: Routes that name a sheet and put no label from another source onto a cell.
 ALLOWLIST: dict[tuple[str, str], str] = {
+    # the ASN job's own routes (Task 28): they take a sheet id and use up an ASN sheet only; an
+    # untagged, discarded or foreign-type sheet is ``asn_sheet_not_usable`` (``test_asn_job.py``)
+    ("POST", "/api/v1/asn/jobs"): "the ASN job: ASN sheets only, anything else is refused",
+    ("POST", "/api/v1/asn/preview"): "the ASN job's preview: ASN sheets only, writes nothing",
     ("GET", "/api/v1/sheets/{code}"): "read",
     ("GET", "/api/v1/sheets/{code}/cells/{n}"): "read",
     ("GET", "/api/v1/sheets/{code}/cells/{n}/preview.png"): "read",
@@ -120,6 +124,8 @@ ENTRY_POINTS: dict[tuple[str, str], tuple[str, ...]] = {
         "api/routes/sheet_print.py",
         "api/routes/inbox_sheet.py",
         "sheets/grocy_sheet.py",
+        # the ASN job (Task 28): the one caller with ``allow_asn``, ``on_reserved`` and ``asn_page``
+        "asn/job.py",
     ),
     ("app.sheets.print_service", "retry_sheet_page"): ("api/routes/jobs.py",),
     # the two halves of the retry (G4 of the review of 28a): ``retry_sheet_page`` is both in a

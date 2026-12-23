@@ -560,8 +560,12 @@ async def read_range(
     *,
     wait: float | None = None,
     turn: asyncio.Lock | None = None,
+    fresh: bool = False,
 ) -> frozenset[int] | None:
     """The assigned numbers of a range, or ``None`` when the shared read still runs after ``wait``.
+
+    ``fresh`` is the job's fallback when its numbers are too wide to check one by one: never the
+    cache, only a read that began after the call (``PaperlessClient.assigned_asns``).
 
     ``wait`` defaults to :data:`ASN_READ_WAIT_S`. The wait is the request's, not the read's: a
     request that gives up (the wait ran out, the browser tab was closed) does not stop the read,
@@ -579,23 +583,41 @@ async def read_range(
     try:
         async with timer:
             if turn is None:
-                return await _assigned(client, rng)
+                return await _assigned(client, rng, fresh=fresh)
             async with turn:
-                return await _assigned(client, rng)
+                return await _assigned(client, rng, fresh=fresh)
     except TimeoutError:
         if timer.expired():
             return None
         raise
 
 
-async def _assigned(client: PaperlessClient, rng: tuple[int, int]) -> frozenset[int]:
+async def continue_highest(client: PaperlessClient, rng: tuple[int, int]) -> int | None:
+    """The highest assigned number ``continue`` goes on from, for the preview and the job alike.
+
+    The highest row inside the range (one descending row, so it works over the cap), and, when
+    the instance's own next number lies inside the range, the number below it: ``next_asn`` is
+    the cross-check (it ignores trashed documents, so it is never the first word: 10.8, open).
+    Never below the highest row; ``None`` when no document of the range has a number and the
+    next number says nothing.
+    """
+    highest = await client.highest_asn(within=rng)
+    following = await client.next_asn()
+    if rng[0] < following <= rng[1] and (highest is None or following - 1 > highest):
+        return following - 1
+    return highest
+
+
+async def _assigned(
+    client: PaperlessClient, rng: tuple[int, int], *, fresh: bool = False
+) -> frozenset[int]:
     """The one place the hub reads the assigned numbers of a range."""
     # Extension point, spec 10.8 (an open operator decision): a document in the Paperless trash
     # keeps its ASN, but neither this read nor ``highest_asn`` (in ``numbers_of_series``) returns
     # it. When the operator picks option A (read the trash too), its numbers join the set here and
     # the highest there, and a follow-up task adds the trash read and its tests. Nothing is built
     # until then, not even a switch.
-    return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP)
+    return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP, fresh=fresh)
 
 
 # ------------------------------------------------------------------------------ the numbers

@@ -13,12 +13,21 @@ write-only in the OpenAPI document.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_serializer
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    field_serializer,
+    model_validator,
+)
 
 from app.schemas._datetime import serialize_datetime_utc
+from app.schemas.sheet_print import PrintedPage
 from app.settings_store.probes import ProbeOutcome
 from app.settings_store.registry import PAPERLESS_NAME_MAX
 
@@ -196,6 +205,7 @@ class ProbeAnswer(BaseModel):
 class AsnSheetRow(BaseModel):
     """A sheet the ASN job printed that still has room: what "use up a started sheet" offers."""
 
+    id: UUID = Field(description="The sheet's id, what a job's `sheet_id` names.")
     code: str = Field(description="The sheet's code, for example `L4731REV-0004`.")
     free_cells: int = Field(description="Cells that are not used, reserved or unconfirmed.")
     total_cells: int = Field(description="Cells of the sheet's pinned type version.")
@@ -507,3 +517,89 @@ class PrefixConfirmIn(BaseModel):
         max_length=PREFIX_INPUT_MAX,
         description="The `configured` prefix of the answer the person looked at.",
     )
+
+
+# -- the preview and the job (Task 28, spec 10.1, 10.2) ---------------------------------------
+
+PREVIEWED_MAX = 1000
+"""The most numbers one job names: what a sheet holds and what Paperless is asked about at once."""
+JobMode = Literal["new", "use_up"]
+
+
+class AsnPreviewIn(BaseModel):
+    """What a person chose: the series, the sheet, the printer and how many labels.
+
+    ``new`` prepares a fresh sheet of ``sheet_type``: ``count`` labels, or ``complete`` for every
+    free cell (the cell of the sheet ID is not one of them). ``use_up`` fills exactly the free
+    cells of the started ASN sheet ``sheet_id`` (of ``sheet_type``).
+    """
+
+    model_config = Strict
+
+    connection: str = Field(max_length=SLUG_MAX, description="The connection's identifier.")
+    series: UUID = Field(description="The series the numbers are taken from.")
+    sheet_type: str = Field(max_length=64, description="The sheet type's key.")
+    printer_id: str = Field(max_length=100, description="The page printer: its id or its slug.")
+    mode: JobMode = Field(description="`new` sheet, or `use_up` a started ASN sheet.")
+    sheet_id: UUID | None = Field(default=None, description="The sheet to use up (`use_up` only).")
+    count: int | None = Field(
+        default=None, ge=1, le=PREVIEWED_MAX, description="How many labels (`new`, not complete)."
+    )
+    complete: StrictBool = Field(default=False, description="Fill the whole new sheet (`new`).")
+    number_mode: Literal["fill_gaps", "continue"] = Field(
+        default="fill_gaps", description="Take the gaps first, or continue after the highest."
+    )
+
+    @model_validator(mode="after")
+    def _shape(self) -> Self:
+        if self.mode == "new":
+            if self.sheet_id is not None:
+                raise ValueError("sheet_id is for use_up")
+            if (self.count is None) == (not self.complete):
+                raise ValueError("a new sheet takes either a count or complete, not both")
+        else:
+            if self.sheet_id is None:
+                raise ValueError("use_up names the sheet")
+            if self.count is not None or self.complete:
+                raise ValueError("use_up fills the free cells of the sheet: no count, not complete")
+        return self
+
+
+class AsnJobIn(AsnPreviewIn):
+    """The preview's request and the numbers the person saw.
+
+    ``previewed`` is validated by the job itself, before any request to Paperless, so a bad list
+    is the fixed 422 ``asn_previewed_invalid`` and not a validation error of the framework.
+    """
+
+    previewed: Any = Field(
+        description=(
+            "The numbers of the preview, in the order of the cells: integers from 1 to "
+            f"4294967295 inside the series' range, no duplicate, at most {PREVIEWED_MAX} and at "
+            "most the cells to fill."
+        ),
+        json_schema_extra={"type": "array", "items": {"type": "integer"}},
+    )
+
+
+class AsnPreview(BaseModel):
+    """The numbers a job would take, typed: never a sentence (the client composes the text from
+    the runs, ``head`` and ``padding``)."""
+
+    numbers: list[int] = Field(description="The numbers in the order of the cells.")
+    count: int = Field(description="How many numbers (and labels).")
+    free: FreeNumbers = Field(description="The numbers as runs and an open tail.")
+    head: str = Field(description="The start of every label text: instance prefix and marker.")
+    padding: int = Field(description="Digits of a written number (zero padded).")
+    ends_at: int | None = Field(description="The last number of the list; `null` when empty.")
+    highest: int | None = Field(
+        description="The highest number held or assigned in the range; `null` when none."
+    )
+
+
+class AsnJobOut(BaseModel):
+    """What a started job answers: the page job of the sheet and the numbers it holds."""
+
+    batch_id: UUID
+    pages: list[PrintedPage] = Field(description="The page job, its sheet and cells.")
+    numbers: list[int] = Field(description="The numbers of the labels, now held as `pending`.")
