@@ -309,6 +309,83 @@
         "title": "ApiKeyRead",
         "type": "object"
       },
+      "AsnLastKnown": {
+        "description": "The numbers of the last complete read of Paperless, for the page while it is down.",
+        "properties": {
+          "numbers": {
+            "$ref": "#/components/schemas/AsnNumbers",
+            "description": "The `fill_gaps` answer built from that read. What Paperless held is as it was at `read_at`; what the hub holds (`counts.printed`, `counts.lost`, the free list) is read from the database when this is answered, so a number the hub holds by now is not shown as free."
+          },
+          "read_at": {
+            "description": "When the hub got that read (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.",
+            "title": "Read At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "read_at",
+          "numbers"
+        ],
+        "title": "AsnLastKnown",
+        "type": "object"
+      },
+      "AsnLookupFailed": {
+        "description": "The 502 of ``GET /asn/numbers`` when Paperless does not answer (fixed text), with what the\npage may show instead: the last known numbers, marked with their time (mockup p4-07b).",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/AsnLookupFailedBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "AsnLookupFailed",
+        "type": "object"
+      },
+      "AsnLookupFailedBody": {
+        "properties": {
+          "error_code": {
+            "const": "integration_lookup_failed",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_detail": {
+            "$ref": "#/components/schemas/AsnLookupFailedDetail"
+          },
+          "error_message": {
+            "title": "Error Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "error_message",
+          "error_detail"
+        ],
+        "title": "AsnLookupFailedBody",
+        "type": "object"
+      },
+      "AsnLookupFailedDetail": {
+        "description": "What ``error_detail`` of a failed numbers read carries.",
+        "properties": {
+          "last_known": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AsnLastKnown"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last complete `fill_gaps` read of this series, or `null` when there is none (the hub keeps it in memory only, so a restart, a changed address, token or range and a deleted series leave none) or when the mode is `continue`."
+          }
+        },
+        "required": [
+          "last_known"
+        ],
+        "title": "AsnLookupFailedDetail",
+        "type": "object"
+      },
       "AsnNumbers": {
         "description": "The numbers of one series: counts, the free list of a mode and the stale list.",
         "properties": {
@@ -20402,7 +20479,7 @@
                 }
               }
             },
-            "description": "`integration_lookup_failed`: Paperless did not answer."
+            "description": "`integration_lookup_failed`: Paperless did not answer. The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last complete read and its time `read_at`), or `null` for it when the hub has none; the page marks them as not live. The text stays fixed."
           }
         },
         "security": [

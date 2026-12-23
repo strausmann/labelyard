@@ -73,6 +73,7 @@ from app.integrations.paperless.client import (
 from app.models.asn import ASN_HELD_STATES, AsnReservation, AsnSeries
 from app.repositories.write_lock import write_transaction
 from app.schemas.asn import (
+    AsnLastKnown,
     AsnNumbers,
     AsnReading,
     FreeNumbers,
@@ -495,14 +496,86 @@ async def numbers_of_series(
     assigned: frozenset[int] | None = None
     highest: int | None = None
     with paperless_errors():
-        if mode == "fill_gaps":
-            assigned = await read_range(client, rng)
-            if assigned is None:
-                return AsnReading()
-        else:
-            highest = await client.highest_asn(within=rng)
-    # Paperless was read; from here on only the hub's own database.
+        try:
+            if mode == "fill_gaps":
+                assigned = await read_range(client, rng)
+                if assigned is None:
+                    return AsnReading()
+            else:
+                highest = await client.highest_asn(within=rng)
+        except PaperlessUnavailableError:
+            # The one place the memory of the last complete read is asked (display only, see
+            # ``app.asn.last_known``): the page shows what it saw last, marked with its time.
+            # `continue` reads one row and compares nothing, so it has no memory to show.
+            known = (
+                connections.last_known.recall(connection_id, series.id, client=client, rng=rng)
+                if mode == "fill_gaps"
+                else None
+            )
+            if known is None:
+                raise AsnApiError("integration_lookup_failed", extra={"last_known": None}) from None
+            shown = await _numbers_answer(
+                session,
+                series=series,
+                connection_id=connection_id,
+                prefix=prefix,
+                days=days,
+                mode=mode,
+                count=count,
+                assigned=known.assigned,
+                highest=None,
+                reconcile=False,  # the page writes nothing on the word of a memory
+            )
+            last_known = AsnLastKnown(read_at=known.read_at, numbers=shown)
+            raise AsnApiError(
+                "integration_lookup_failed",
+                extra={"last_known": last_known.model_dump(mode="json")},
+            ) from None
     if assigned is not None:
+        connections.last_known.remember(
+            connection_id,
+            series.id,
+            client=client,
+            rng=rng,
+            assigned=assigned,
+            read_at=datetime.now(UTC),
+        )
+    # Paperless was read; from here on only the hub's own database.
+    return await _numbers_answer(
+        session,
+        series=series,
+        connection_id=connection_id,
+        prefix=prefix,
+        days=days,
+        mode=mode,
+        count=count,
+        assigned=assigned,
+        highest=highest,
+        reconcile=True,
+    )
+
+
+async def _numbers_answer(
+    session: AsyncSession,
+    *,
+    series: AsnSeries,
+    connection_id: str,
+    prefix: str,
+    days: int,
+    mode: PickMode,
+    count: int,
+    assigned: frozenset[int] | None,
+    highest: int | None,
+    reconcile: bool,
+) -> AsnNumbers:
+    """The answer of :func:`numbers_of_series` from the assigned numbers of Paperless (what was
+    just read, or what was last read) and from the hub's own database, which is read **now**
+    either way: what the hub holds changes in the hub (a job reserves, a person marks a number
+    lost), and a number it holds is never shown as free. ``reconcile`` closes the printed numbers
+    found in ``assigned`` as ``seen``: only a live read may write.
+    """
+    rng = (series.range_from, series.range_to)
+    if assigned is not None and reconcile:
         await reconcile_seen(session, connection_id, assigned)
     by_state = await held_by_state(session, connection_id, rng)
     held = frozenset().union(*by_state.values())
@@ -627,6 +700,14 @@ async def summary_of_connection(
                 waiting = True  # the series after it are not started: the repeat goes on
                 rows.append(_reading(series.id))
                 continue
+            connections.last_known.remember(  # a read of the range the numbers page may show later
+                connection_id,
+                series.id,
+                client=client,
+                rng=rng,
+                assigned=assigned,
+                read_at=datetime.now(UTC),
+            )
             await reconcile_seen(session, connection_id, assigned)
             by_state = await held_by_state(session, connection_id, rng)
             held = frozenset().union(*by_state.values())

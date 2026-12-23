@@ -29,6 +29,7 @@ from app.auth.scope_deps import require_print
 from app.db.session import get_session
 from app.schemas.asn import (
     NUMBERS_LISTED_MAX,
+    AsnLookupFailed,
     AsnNumbers,
     AsnReading,
     AsnSheetRow,
@@ -116,6 +117,29 @@ def _with_retry_after(
     return responses
 
 
+def _numbers_failures() -> dict[int | str, dict[str, Any]]:
+    """The refusals of the numbers route; the 502 names its body, which may carry the last known
+    numbers of the series (mockup p4-07b, ``down``)."""
+    responses = _with_retry_after(
+        documented(
+            "paperless_connection_not_found",
+            "asn_series_not_found",
+            "asn_too_many_documents",
+            "integration_lookup_failed",
+            "asn_busy",
+            notes={
+                "integration_lookup_failed": (
+                    "The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last "
+                    "complete read and its time `read_at`), or `null` for it when the hub has "
+                    "none; the page marks them as not live. The text stays fixed."
+                )
+            },
+        )
+    )
+    responses[502] = {**responses[502], "model": AsnLookupFailed}
+    return responses
+
+
 def _holder(request: Request) -> PaperlessConnections:
     holder: PaperlessConnections = request.app.state.paperless_connections
     return holder
@@ -156,15 +180,7 @@ def _summary_turn(request: Request) -> asyncio.Lock:
             "description": "The shared read of the range still runs: ask again.",
             "headers": _RETRY_AFTER_HEADER,
         },
-        **_with_retry_after(
-            documented(
-                "paperless_connection_not_found",
-                "asn_series_not_found",
-                "asn_too_many_documents",
-                "integration_lookup_failed",
-                "asn_busy",
-            )
-        ),
+        **_numbers_failures(),
     },
 )
 async def get_numbers(

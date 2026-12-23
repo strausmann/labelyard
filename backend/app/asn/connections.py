@@ -61,6 +61,7 @@ from sqlmodel import col
 
 from app.asn.audit import audit
 from app.asn.errors import AsnApiError
+from app.asn.last_known import LastKnown
 from app.integrations.paperless.client import (
     UNAVAILABLE_MESSAGE,
     PaperlessClient,
@@ -324,6 +325,9 @@ class PaperlessConnections:
         self._probes: dict[str, _Running] = {}
         self._probe_tasks: set[asyncio.Task[_Probed]] = set()
         self._closed = False
+        #: The last complete read of each series, for the numbers page while Paperless is down
+        #: (display only, see ``app.asn.last_known``). Dropped with every client swap.
+        self.last_known = LastKnown()
         store.subscribe(self._on_settings_changed)
 
     # -- loading and reading ---------------------------------------------------------------
@@ -543,6 +547,7 @@ class PaperlessConnections:
         (:meth:`probe`).
         """
         self._status.invalidate(connection_id)
+        self.last_known.forget_connection(connection_id)  # the numbers of the old values
         self._known.pop(connection_id, None)
         running = self._probes.pop(connection_id, None)
         if running is not None and not running.task.done():

@@ -3237,6 +3237,46 @@ export interface components {
             scopes: string[];
         };
         /**
+         * AsnLastKnown
+         * @description The numbers of the last complete read of Paperless, for the page while it is down.
+         */
+        AsnLastKnown: {
+            /** @description The `fill_gaps` answer built from that read. What Paperless held is as it was at `read_at`; what the hub holds (`counts.printed`, `counts.lost`, the free list) is read from the database when this is answered, so a number the hub holds by now is not shown as free. */
+            numbers: components["schemas"]["AsnNumbers"];
+            /**
+             * Read At
+             * @description When the hub got that read (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.
+             */
+            read_at: string;
+        };
+        /**
+         * AsnLookupFailed
+         * @description The 502 of ``GET /asn/numbers`` when Paperless does not answer (fixed text), with what the
+         *     page may show instead: the last known numbers, marked with their time (mockup p4-07b).
+         */
+        AsnLookupFailed: {
+            detail: components["schemas"]["AsnLookupFailedBody"];
+        };
+        /** AsnLookupFailedBody */
+        AsnLookupFailedBody: {
+            /**
+             * Error Code
+             * @constant
+             */
+            error_code: "integration_lookup_failed";
+            error_detail: components["schemas"]["AsnLookupFailedDetail"];
+            /** Error Message */
+            error_message: string;
+        };
+        /**
+         * AsnLookupFailedDetail
+         * @description What ``error_detail`` of a failed numbers read carries.
+         */
+        AsnLookupFailedDetail: {
+            /** @description The last complete `fill_gaps` read of this series, or `null` when there is none (the hub keeps it in memory only, so a restart, a changed address, token or range and a deleted series leave none) or when the mode is `continue`. */
+            last_known: components["schemas"]["AsnLastKnown"] | null;
+        };
+        /**
          * AsnNumbers
          * @description The numbers of one series: counts, the free list of a mode and the stale list.
          */
@@ -12214,7 +12254,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            /** @description `integration_lookup_failed`: Paperless did not answer. The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last complete read and its time `read_at`), or `null` for it when the hub has none; the page marks them as not live. The text stays fixed. */
             502: {
                 headers: {
                     [name: string]: unknown;

@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The last known numbers of a series: process memory, bounded, dropped by every change that makes
+them wrong (1.9.0 P4, #151, spec 10.5, mockup p4-07b ``down``).
+
+The store holds the assigned numbers of a series' range exactly as one complete read answered them,
+with the time of that read. It holds nothing else: what the hub itself holds is read from the
+database when the numbers are shown, never from here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from app.asn.last_known import LAST_KNOWN_MAX, LastKnown
+
+AT = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+RANGE = (20001, 20100)
+
+
+class _Client:
+    """Stands in for a Paperless client: only its identity matters."""
+
+
+def _remember(
+    store: LastKnown,
+    connection: str,
+    series: UUID,
+    client: object,
+    *,
+    assigned: Collection[int] = (20001, 20002, 20050),
+) -> None:
+    store.remember(connection, series, client=client, rng=RANGE, assigned=assigned, read_at=AT)
+
+
+def test_a_remembered_read_comes_back_exactly_with_the_time_of_the_read() -> None:
+    store, client, series = LastKnown(), _Client(), uuid4()
+    _remember(store, "archive", series, client)
+    known = store.recall("archive", series, client=client, rng=RANGE)
+    assert known is not None
+    assert known.assigned == frozenset({20001, 20002, 20050})
+    assert known.read_at == AT
+
+
+def test_nothing_is_known_before_a_read_and_for_another_series_or_connection() -> None:
+    store, client, series = LastKnown(), _Client(), uuid4()
+    assert store.recall("archive", series, client=client, rng=RANGE) is None
+    _remember(store, "archive", series, client)
+    assert store.recall("archive", uuid4(), client=client, rng=RANGE) is None
+    assert store.recall("other", series, client=client, rng=RANGE) is None
+
+
+def test_a_new_client_means_a_changed_address_or_token_and_drops_the_numbers() -> None:
+    """The holder builds a new client when the address, the token or the timeout changes; the
+    numbers of the old one are not the numbers of that Paperless any more."""
+    store, series = LastKnown(), uuid4()
+    _remember(store, "archive", series, _Client())
+    assert store.recall("archive", series, client=_Client(), rng=RANGE) is None
+    # and it is gone, not only hidden: the old client does not bring it back
+    assert len(store) == 0
+
+
+def test_a_changed_range_drops_the_numbers() -> None:
+    store, client, series = LastKnown(), _Client(), uuid4()
+    _remember(store, "archive", series, client)
+    assert store.recall("archive", series, client=client, rng=(20001, 20200)) is None
+    assert len(store) == 0
+
+
+def test_forgetting_a_connection_drops_all_its_series_and_only_its() -> None:
+    store, client = LastKnown(), _Client()
+    one, two, other = uuid4(), uuid4(), uuid4()
+    _remember(store, "archive", one, client)
+    _remember(store, "archive", two, client)
+    _remember(store, "business", other, client)
+    store.forget_connection("archive")
+    assert store.recall("archive", one, client=client, rng=RANGE) is None
+    assert store.recall("archive", two, client=client, rng=RANGE) is None
+    assert store.recall("business", other, client=client, rng=RANGE) is not None
+
+
+def test_forgetting_a_series_drops_that_series_only() -> None:
+    store, client = LastKnown(), _Client()
+    one, two = uuid4(), uuid4()
+    _remember(store, "archive", one, client)
+    _remember(store, "archive", two, client)
+    store.forget_series("archive", one)
+    assert store.recall("archive", one, client=client, rng=RANGE) is None
+    assert store.recall("archive", two, client=client, rng=RANGE) is not None
+
+
+def test_the_store_is_bounded_and_the_oldest_read_goes() -> None:
+    store, client = LastKnown(), _Client()
+    series = [uuid4() for _ in range(LAST_KNOWN_MAX + 3)]
+    for one in series:
+        _remember(store, "archive", one, client)
+    assert len(store) == LAST_KNOWN_MAX
+    assert store.recall("archive", series[0], client=client, rng=RANGE) is None
+    assert store.recall("archive", series[-1], client=client, rng=RANGE) is not None
+
+
+def test_a_newer_read_of_a_series_replaces_the_older_one_and_keeps_it_young() -> None:
+    store, client = LastKnown(), _Client()
+    first = uuid4()
+    _remember(store, "archive", first, client, assigned=frozenset({1}))
+    for _ in range(LAST_KNOWN_MAX - 1):
+        _remember(store, "archive", uuid4(), client)
+    _remember(store, "archive", first, client, assigned=frozenset({1, 2}))  # read again: young
+    _remember(store, "archive", uuid4(), client)  # one over the bound: the oldest goes, not `first`
+    known = store.recall("archive", first, client=client, rng=RANGE)
+    assert known is not None and known.assigned == frozenset({1, 2})
+
+
+def test_a_new_hub_knows_nothing_because_nothing_is_stored() -> None:
+    """Process memory only: a restart is a new object."""
+    old, client, series = LastKnown(), _Client(), uuid4()
+    _remember(old, "archive", series, client)
+    assert LastKnown().recall("archive", series, client=client, rng=RANGE) is None
+
+
+def test_the_read_is_copied_so_a_later_change_of_the_caller_s_set_changes_nothing() -> None:
+    store, client, series = LastKnown(), _Client(), uuid4()
+    mine = {20001, 20002}
+    _remember(store, "archive", series, client, assigned=mine)
+    mine.add(20003)
+    known = store.recall("archive", series, client=client, rng=RANGE)
+    assert known is not None and known.assigned == frozenset({20001, 20002})

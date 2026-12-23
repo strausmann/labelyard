@@ -270,6 +270,7 @@ async def delete_series(
             await session.commit()
     except IntegrityError:
         raise AsnApiError("asn_write_conflict") from None
+    connections.last_known.forget_series(connection_id, series_id)
     audit("series deleted", actor=actor, connection=connection_id, series=series_id)
 
 

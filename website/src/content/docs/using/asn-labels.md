@@ -84,6 +84,10 @@ A refused action answers a fixed error with the state of the number. Repeating a
 
 Reading 100,000 numbers from Paperless takes more than a minute. A request waits at most 20 seconds for it. After that the answer is "Reading Paperless, this takes a moment" and you ask again. The read goes on in the background, and the next request takes its result. The answer carries a `Retry-After` header of 5 seconds. The summary of the series reads one range after the other.
 
+## When Paperless does not answer
+
+The numbers page then says that Paperless did not answer, and shows the numbers of the last check with the time it was made, marked as not current. The hub keeps them in its memory only: a restart, a changed address or token, a changed range or a deleted series leaves none, and then the page shows the message alone. They are only to look at. What a job takes, what a release frees and what is printed is always decided on an answer of Paperless given at that moment, never on these numbers. The numbers the hub holds itself (printed, lost) are read from its database each time, so a number a job took after the last check is not shown as free.
+
 ## For developers
 
 `GET /api/v1/asn/sheets?type=<sheet type key>` lists the ASN sheets of a type that still have a free cell, the fullest first: `code`, `free_cells`, `total_cells` and `last_printed_at`. It needs the `print` scope. `GET /api/v1/sheets` shows every sheet with an `asn` flag, and its `asn` filter narrows to ASN sheets (`true`) or to the others (`false`).
@@ -95,4 +99,4 @@ These routes need the `print` scope:
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` marks a number lost.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/release` releases a number. The body is `{"confirm_label_destroyed": true}`; without it the answer is `422` with `asn_release_needs_confirmation`.
 
-Both actions answer `{"number", "state", "changed", "sheet_code", "cell"}`, and both are audited. The release checks the confirmation before it looks up the connection or the number, so an unknown connection without the confirmation answers `422`, not `404`. The errors have fixed codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, with the state in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) and `integration_lookup_failed` (502).
+Both actions answer `{"number", "state", "changed", "sheet_code", "cell"}`, and both are audited. The release checks the confirmation before it looks up the connection or the number, so an unknown connection without the confirmation answers `422`, not `404`. The errors have fixed codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, with the state in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) and `integration_lookup_failed` (502). On the numbers route the 502 keeps its fixed text, and its `error_detail` is `{"last_known": …}`: the `fill_gaps` answer of the last complete read as `numbers` with its time as `read_at`, or `null` when there is none (also for `mode=continue`).
