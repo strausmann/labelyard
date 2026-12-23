@@ -660,8 +660,39 @@ async def test_retry_of_a_content_error_is_422_without_a_new_row(hub: Hub) -> No
 # --- cancel during the preflight (review F2) ------------------------------------------------
 
 
-async def test_cancel_during_preflight_never_prints(hub: Hub) -> None:
-    hub.slow_preflight(1.0)
+class _Call:
+    """The end of one awaited call of the job store, for a test that must wait for exactly it.
+
+    A cancel racing the preflight can only be proven in order if the preflight is held until the
+    cancel has landed (``gated_preflight``) and the test then waits for the call that settles the
+    deferred job, instead of for a stretch of time. ``results`` holds what the call returned.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+        from app.services.job_store_sqlite import SQLiteJobStore
+
+        self.done = asyncio.Event()
+        self.results: list[Any] = []
+        original = getattr(SQLiteJobStore, name)
+
+        async def wrapper(store: Any, *args: Any, **kwargs: Any) -> Any:
+            result = await original(store, *args, **kwargs)
+            self.results.append(result)
+            self.done.set()
+            return result
+
+        monkeypatch.setattr(SQLiteJobStore, name, wrapper)
+
+    async def wait(self) -> None:
+        async with asyncio.timeout(WAIT_S):
+            await self.done.wait()
+
+
+async def test_cancel_during_preflight_never_prints(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = hub.gated_preflight()
+    handed_over = _Call(monkeypatch, "set_queued_payload")
     async with hub.running() as (client, _app):
         r = await _post(client)
         assert r.status_code == 202, r.text
@@ -670,7 +701,9 @@ async def test_cancel_during_preflight_never_prints(hub: Hub) -> None:
             f"/api/v1/jobs/{job_id}/cancel", headers={"X-Label-Hub-Key": PRINT_KEY}
         )
         assert 200 <= cancel.status_code < 300, cancel.text
-        await asyncio.sleep(1.8)  # past the preflight and the render
+        release.set()
+        await handed_over.wait()  # the render is over and the payload was refused
+        assert handed_over.results == [False]
         row = await _row(job_id)
     assert row.state == "cancelled"
     assert "rendered_tape_mm" not in row.payload
@@ -690,8 +723,22 @@ def _job_events(hub: Hub, job_id: str) -> list[tuple[str, str]]:
     ]
 
 
-async def test_cancelled_job_whose_preflight_fails_is_not_announced_failed(hub: Hub) -> None:
-    hub.slow_preflight(1.0, error=PrinterOfflineError("offline"))
+async def test_cancelled_job_whose_preflight_fails_is_not_announced_failed(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services.print_service import PrintService
+
+    # The cancel must come first, on any runner: the preflight is held until it has landed.
+    release = hub.gated_preflight(error=PrinterOfflineError("offline"))
+    refused = _Call(monkeypatch, "mark_failed_code")
+    announced: list[str] = []
+    original_publish = PrintService._publish_failed
+
+    def recording_publish(service: PrintService, job_id: UUID, error_code: str) -> None:
+        announced.append(error_code)
+        original_publish(service, job_id, error_code)
+
+    monkeypatch.setattr(PrintService, "_publish_failed", recording_publish)
     async with hub.running() as (client, _app):
         r = await _post(client)
         assert r.status_code == 202, r.text
@@ -700,9 +747,13 @@ async def test_cancelled_job_whose_preflight_fails_is_not_announced_failed(hub: 
             f"/api/v1/jobs/{job_id}/cancel", headers={"X-Label-Hub-Key": PRINT_KEY}
         )
         assert 200 <= cancel.status_code < 300, cancel.text
-        await asyncio.sleep(1.5)  # past the failing preflight
+        release.set()
+        await refused.wait()  # the failing preflight reached the job store
+        assert refused.results == [False], "the failure must find the job already cancelled"
         row = await _row(job_id)
     assert row.state == "cancelled"
+    # The publish follows the store call without a pause, so it has happened by now if it will.
+    assert announced == []
     assert ("queued", "failed") not in _job_events(hub, job_id)
 
 
