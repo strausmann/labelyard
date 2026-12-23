@@ -43,12 +43,17 @@ def audit(
     actor: str,
     connection: str,
     series: object | None = None,
+    number: int | None = None,
     fields: Iterable[str] = (),
 ) -> None:
-    """Record one write; ``action`` is a fixed word (``connection created``, ``series deleted``)."""
+    """Record one write; ``action`` is a fixed word (``connection created``, ``series deleted``).
+
+    ``number`` is the ASN of a number action (``number marked lost``, ``number released``)."""
     parts = [f"ASN admin: {action}", f"connection={log_value(connection)}"]
     if series is not None:
         parts.append(f"series={log_value(series)}")
+    if number is not None:
+        parts.append(f"number={log_value(number)}")
     names = ",".join(sorted({_FIELD_WORDS[name] for name in fields if name in _FIELD_WORDS}))
     if names:
         parts.append(f"fields={names}")

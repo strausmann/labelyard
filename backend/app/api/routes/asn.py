@@ -11,16 +11,32 @@ this route is the narrow one the job's picker reads.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.routes.sheet_common import mapped
+from app.api.routes.sheet_common import actor, mapped
+from app.asn import service
+from app.asn.connections import PaperlessConnections
+from app.asn.errors import documented
+from app.asn.numbers import MAX_RANGE_END
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_print
 from app.db.session import get_session
-from app.schemas.asn import AsnSheetRow
+from app.schemas.asn import (
+    NUMBERS_LISTED_MAX,
+    AsnNumbers,
+    AsnReading,
+    AsnSheetRow,
+    NumberChange,
+    NumberMode,
+    ReleaseIn,
+    SeriesSummary,
+)
 from app.sheets import sheet_service as ss
 
 router = APIRouter(prefix="/api/v1/asn", tags=["asn"])
@@ -59,3 +75,206 @@ async def list_asn_sheets(
         )
         for r in rows
     ]
+
+
+# -- the numbers (Task 27, spec 10.2, 10.3, 10.5, ADR 0082) ----------------------------------------
+
+ConnectionPath = Annotated[
+    str, Path(max_length=64, description="The connection's identifier; `default` is the settings.")
+]
+NumberPath = Annotated[
+    int, Path(ge=1, le=MAX_RANGE_END, description="The ASN: an integer from 1 to 4294967295.")
+]
+
+_READING_NOTE = (
+    "While the shared read of a big archive still runs (a read of 100,000 numbers takes over a "
+    'minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": '
+    '"reading"}`; ask again, the repeat joins the running read or takes its result for 30 '
+    "seconds."
+)
+_CLOSES_SEEN = (
+    "Reading the assigned numbers also closes the printed numbers that Paperless now holds as "
+    "`seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` "
+    "number counts as assigned and stays held, also when its document is deleted later."
+)
+
+
+def _holder(request: Request) -> PaperlessConnections:
+    holder: PaperlessConnections = request.app.state.paperless_connections
+    return holder
+
+
+def _summary_turn(request: Request) -> asyncio.Lock:
+    """The one lock of the app that makes the series summaries read one after the other."""
+    state = request.app.state
+    turn: asyncio.Lock | None = getattr(state, "asn_summary_turn", None)
+    if turn is None:
+        turn = state.asn_summary_turn = asyncio.Lock()
+    return turn
+
+
+@router.get(
+    "/numbers",
+    response_model=AsnNumbers,
+    summary="The numbers of a series: counts, the free list of a mode and the stale list",
+    description=(
+        "Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number "
+        "is in exactly one), lists the first `count` free numbers of the mode as typed runs and "
+        "an open tail (never a sentence: the client writes the text from the runs, `head` and "
+        "`padding`) and lists the printed numbers not seen in Paperless for the connection's "
+        "stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; "
+        "`continue` reads only its highest number, so it works over the cap of 100,000 "
+        "documents, but then `assigned` and `free` are `null` and nothing is compared "
+        "(`reconciled` is false). " + _CLOSES_SEEN + " " + _READING_NOTE
+    ),
+    responses={
+        202: {
+            "model": AsnReading,
+            "description": "The shared read of the range still runs: ask again.",
+        },
+        **documented(
+            "paperless_connection_not_found",
+            "asn_series_not_found",
+            "asn_too_many_documents",
+            "integration_lookup_failed",
+            "asn_busy",
+        ),
+    },
+)
+async def get_numbers(
+    request: Request,
+    session: SessionDep,
+    _auth: PrintDep,
+    connection: Annotated[str, Query(max_length=64, description="The connection's identifier.")],
+    series: Annotated[UUID, Query(description="The series.")],
+    mode: Annotated[
+        NumberMode, Query(description="How a job would pick its numbers.")
+    ] = "fill_gaps",
+    count: Annotated[
+        int, Query(ge=1, le=NUMBERS_LISTED_MAX, description="How many free numbers to list.")
+    ] = 20,
+) -> AsnNumbers | JSONResponse:
+    result = await service.numbers_of_series(
+        session, _holder(request), connection, series, mode=mode, count=count
+    )
+    if isinstance(result, AsnReading):
+        return JSONResponse(status_code=202, content=result.model_dump(mode="json"))
+    return result
+
+
+@router.get(
+    "/connections/{connection}/series/summary",
+    response_model=list[SeriesSummary],
+    summary="What the series picker needs: the next free number and whether a series is used up",
+    description=(
+        "One typed row per series of the connection, by range start: the lowest free number, "
+        "`exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left "
+        "above the highest number: a series can be exhausted for `continue` while `fill_gaps` "
+        "still finds a gap), and how many numbers are free. Each range is read in Paperless, one "
+        "after the other, and so are the summaries of two connections. "
+        + _CLOSES_SEEN
+        + " The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so "
+        "far and `state: reading` for the others; ask again, the ranges already read are cached."
+    ),
+    responses={
+        202: {
+            "model": list[SeriesSummary],
+            "description": "Some series are still `reading`: ask again.",
+        },
+        **documented(
+            "paperless_connection_not_found",
+            "asn_too_many_documents",
+            "integration_lookup_failed",
+            "asn_busy",
+        ),
+    },
+)
+async def get_series_summary(
+    connection: ConnectionPath, request: Request, session: SessionDep, _auth: PrintDep
+) -> list[SeriesSummary] | JSONResponse:
+    rows = await service.summary_of_connection(
+        session, _holder(request), connection, _summary_turn(request)
+    )
+    if any(row.state == "reading" for row in rows):
+        return JSONResponse(status_code=202, content=[r.model_dump(mode="json") for r in rows])
+    return rows
+
+
+@router.post(
+    "/connections/{connection}/numbers/{number}/lost",
+    response_model=NumberChange,
+    summary="Mark a printed number lost: it is never used again",
+    description=(
+        "For a number whose label is printed and was not seen in Paperless. A lost number is "
+        "held for good: no later job takes it and `release` does not free it. Paperless is asked "
+        "about exactly this number first; when it holds it, the number is closed as `seen` and "
+        "the call is `asn_number_state_conflict`. A `pending` number belongs to a running job, a "
+        "`seen` one is assigned, a `released` one is free: all are `asn_number_state_conflict` "
+        "with the state in `error_detail`. The same call again answers `changed: false`. "
+        "Audited."
+    ),
+    responses=documented(
+        "paperless_connection_not_found",
+        "asn_number_not_found",
+        "asn_number_state_conflict",
+        "integration_lookup_failed",
+    ),
+)
+async def mark_number_lost(
+    connection: ConnectionPath,
+    number: NumberPath,
+    request: Request,
+    session: SessionDep,
+    auth: PrintDep,
+) -> NumberChange:
+    return await service.change_number(
+        session,
+        _holder(request),
+        connection,
+        number,
+        "lost",
+        confirmed=True,
+        actor=actor(auth),
+    )
+
+
+@router.post(
+    "/connections/{connection}/numbers/{number}/release",
+    response_model=NumberChange,
+    summary="Release a printed number after confirming that the old label is destroyed",
+    description=(
+        "Makes the number free again. The old label may still exist, and a number printed twice "
+        "makes one of its documents unfindable, so the body must carry "
+        "`confirm_label_destroyed: true`; without it the call is refused "
+        "(`asn_release_needs_confirmation`) and nothing is read or changed. Paperless is asked "
+        "about exactly this number first; when it holds it, the number is closed as `seen` and "
+        "never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a "
+        "`seen` one is assigned: all are `asn_number_state_conflict` with the state in "
+        "`error_detail`. The same call again answers `changed: false`, unless a new job took "
+        "the number meanwhile. Audited."
+    ),
+    responses=documented(
+        "paperless_connection_not_found",
+        "asn_number_not_found",
+        "asn_release_needs_confirmation",
+        "asn_number_state_conflict",
+        "integration_lookup_failed",
+    ),
+)
+async def release_number(
+    connection: ConnectionPath,
+    number: NumberPath,
+    request: Request,
+    session: SessionDep,
+    auth: PrintDep,
+    body: ReleaseIn | None = None,
+) -> NumberChange:
+    return await service.change_number(
+        session,
+        _holder(request),
+        connection,
+        number,
+        "release",
+        confirmed=body is not None and body.confirm_label_destroyed,
+        actor=actor(auth),
+    )

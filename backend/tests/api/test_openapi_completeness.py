@@ -175,7 +175,10 @@ def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
       + 1.9.0 P4 (#151, ADR 0083): the Paperless connections (list, add, one, change, remove,
         test: 6) and their ASN series (list, add, change, delete: 4); the routes that the line
         above does not itemise (9) bring the count to 170 before them -> 180
-      Total = 180
+      + 1.9.0 P4 (#151, Task 25): the ASN sheets of a type that still have room (1) -> 181
+      + 1.9.0 P4 (#151, Task 27): the numbers of a series, the series summary, mark lost and
+        release (4) -> 185
+      Total = 185
 
     The upper bound leaves room for 10 more operations, so a new route does not
     have to touch this test; add it to the breakdown above all the same.  The

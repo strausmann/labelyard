@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_serializer
 
 from app.schemas._datetime import serialize_datetime_utc
 from app.settings_store.probes import ProbeOutcome
@@ -206,3 +206,130 @@ class AsnSheetRow(BaseModel):
     @field_serializer("last_printed_at")
     def _ser_last_printed(self, dt: datetime | None, info: Any) -> str | None:
         return None if dt is None else serialize_datetime_utc(dt, info)
+
+
+# -- numbers (Task 27, spec 10.2, 10.3, 10.5) ---------------------------------------------------
+
+NumberMode = Literal["fill_gaps", "continue"]
+NUMBERS_LISTED_MAX = 1000
+"""The most numbers one ``numbers`` answer lists (a sheet holds a few hundred cells)."""
+
+
+class NumberRun(BaseModel):
+    """Neighbouring numbers ``first`` to ``last``, both included (one number: ``first == last``)."""
+
+    first: int
+    last: int
+
+
+class FreeNumbers(BaseModel):
+    """A list of numbers as typed runs and an optional open tail: never a sentence.
+
+    The frontend composes the text in the user's language from the runs, the label head and the
+    padding, for example ``ASN00107, 00112, 00118-00121, then from 00461``.
+    """
+
+    runs: list[NumberRun]
+    open_from: int | None = Field(
+        description="`and then everything from this number on` (the part above the highest "
+        "taken number of the range); `null` when the list never reaches it."
+    )
+
+
+class NumberCounts(BaseModel):
+    """The sets of one series range, each number in exactly one of them.
+
+    `assigned` counts what Paperless holds in the range and the `seen` numbers of the hub (a
+    document that was deleted later still holds its number). `printed` counts the numbers that
+    are reserved or printed and not yet scanned (`pending` and `printed` rows): held, never
+    free. `lost` never comes back. `free` is the rest of the range.
+    """
+
+    assigned: int | None = Field(
+        description="`null` for `continue`: that mode reads only the highest number."
+    )
+    printed: int
+    lost: int
+    free: int | None = Field(description="`null` for `continue`, like `assigned`.")
+
+
+class StaleNumber(BaseModel):
+    """A printed number that was not seen in Paperless for the connection's stale days."""
+
+    number: int
+    sheet_code: str | None = Field(
+        description="The code of the sheet the label is on; kept when the sheet was purged."
+    )
+    cell: int | None = Field(description="The cell of the label on that sheet.")
+    days: int = Field(description="Whole days since the number was recorded as printed.")
+
+
+class AsnNumbers(BaseModel):
+    """The numbers of one series: counts, the free list of a mode and the stale list."""
+
+    state: Literal["ready"] = "ready"
+    mode: NumberMode
+    reconciled: bool = Field(
+        description="True when the answer was compared with the assigned set of the range "
+        "(`fill_gaps`): printed numbers found in Paperless were closed as `seen` first. "
+        "`continue` reads only the highest row, so it compares nothing."
+    )
+    exhausted: bool = Field(
+        description="True when this mode finds no free number at all. `continue` can be "
+        "exhausted while `fill_gaps` still finds a gap below the highest number."
+    )
+    counts: NumberCounts
+    free: FreeNumbers = Field(
+        description="The first `count` free numbers of the mode: the gaps as runs and, when the "
+        "list reaches it, the open tail above the highest taken number."
+    )
+    head: str = Field(description="What precedes the number on the label, `ASN-GEM-` for example.")
+    padding: int
+    stale: list[StaleNumber]
+    stale_total: int = Field(description="All stale numbers; `stale` lists the oldest of them.")
+    stale_days: int = Field(description="The connection's limit in days.")
+
+
+class AsnReading(BaseModel):
+    """The answer (HTTP 202) while a long read of Paperless still runs: ask again."""
+
+    state: Literal["reading"] = "reading"
+
+
+class SeriesSummary(BaseModel):
+    """What the series picker needs of one series, typed fields only."""
+
+    series_id: UUID
+    state: Literal["ready", "reading"] = Field(
+        description="`reading` while the read of the series' range still runs: the other fields "
+        "are empty, ask again."
+    )
+    next_free: int | None = Field(description="The lowest free number; `null` when none is left.")
+    exhausted: bool = Field(description="No free number in the range at all.")
+    continue_exhausted: bool = Field(
+        description="Nothing is left above the highest number of the range: `continue` has no "
+        "number, though `fill_gaps` may still find a gap."
+    )
+    free_count: int | None = Field(description="How many numbers of the range are free.")
+
+
+class ReleaseIn(BaseModel):
+    """The body of a release: the person states that the old label is destroyed."""
+
+    model_config = Strict
+
+    confirm_label_destroyed: StrictBool = Field(
+        default=False,
+        description="Must be `true`: the old label may still exist, and a number printed twice "
+        "makes one of its documents unfindable.",
+    )
+
+
+class NumberChange(BaseModel):
+    """What mark lost or release did to one number."""
+
+    number: int
+    state: Literal["lost", "released"]
+    changed: bool = Field(
+        description="False when the number already was in that state (the repeat is safe)."
+    )

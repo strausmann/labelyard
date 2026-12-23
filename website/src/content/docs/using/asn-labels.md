@@ -3,7 +3,7 @@ title: ASN labels
 description: Print Paperless ASN labels onto sheets and keep those sheets apart from every other label.
 ---
 
-An ASN label carries one archive serial number for [Paperless-ngx](/integrations/paperless/). Labelyard prints these labels onto sheets of a page printer. This page describes how such sheets are kept apart. The numbers, the series and the print job come on later pages of this guide.
+An ASN label carries one archive serial number for [Paperless-ngx](/integrations/paperless/). Labelyard prints these labels onto sheets of a page printer. This page describes how such sheets are kept apart, which numbers exist, and what you can do with a number that was printed and never scanned. The series and the print job come on later pages of this guide.
 
 ## ASN sheets are kept apart
 
@@ -19,7 +19,7 @@ An ASN sheet stays an ASN sheet. When it is used up, keep it as a record, or dis
 
 ## What happens to a number
 
-A number is held for a job from the moment the job is created, so no other job takes it. What happens next depends on what is known about the label:
+A number is held for a job from the moment the job is created, so no other job takes it. What happens next depends on what is known about the label. Each page of a run is its own page job and decides for its own numbers. A page that never reached the printer frees them. A page that was sent follows its own outcome. A run prints one sheet today, so a run is one page.
 
 - **The job completed.** The number is recorded as printed, with its sheet and cell.
 - **Nothing was printed.** The job failed before the printer got the page, was cancelled before it started, or the page never reached the print queue. The number is free again at once.
@@ -27,6 +27,70 @@ A number is held for a job from the moment the job is created, so no other job t
 - **You mark cells as not printed.** The cells become free for other labels. The number does not: your word that a label is not there is no proof, so the number stays held until you release it on purpose and confirm that the old label is destroyed.
 - **You discard a sheet, or the archive removes a discarded sheet.** The numbers on it stay held. A removed sheet keeps its code in the record of the number, so you can still tell where the label was.
 
+## The four sets of numbers
+
+Every number in the range of a series is in exactly one set:
+
+| Set | What it is |
+|---|---|
+| Assigned | A document in Paperless carries it, or a printed number was found there once (state `seen`). The number stays taken when that document is deleted later. |
+| Printed, not yet scanned | Labelyard printed it, or a job is printing it right now, and Paperless does not hold it yet. It is held and never free. |
+| Lost | You marked it lost. It is never used again. |
+| Free | Inside the range and in none of the other sets. Only these numbers are ever printed. |
+
+When the hub reads Paperless and finds a printed number there, it closes that number as `seen`. This is a small bookkeeping write that happens on every such read, and it repeats safely. A document whose number lies in no series of its connection still holds that number for every series whose range covers it.
+
+Documents in the Paperless trash are not read. See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
+
+## Free numbers: fill gaps or continue
+
+A job takes its numbers in one of two ways:
+
+- **Fill gaps** lists the real gaps first, then everything above the highest taken number.
+- **Continue** starts after the highest taken number of the range and never looks at gaps below it.
+
+The numbers page shows the free list as runs, for example "ASN00107, 00112, 00118 to 00121, then from 00461". A lost or printed number is never in it. Continue reads only the highest number from Paperless, so it also works on a very large archive; the counts of assigned and free numbers are then unknown.
+
+A series can be used up for continue while fill gaps still finds a gap below the highest number. The series picker says which of the two it is.
+
+## The stale list
+
+A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive.
+
+Two actions are possible for such a number: mark it lost, or release it.
+
+## Lost or release
+
+- **Mark lost** is the plain button. The number is never used again, whatever happens to the old label. Nothing frees a lost number, not even a release.
+- **Release** is the quiet button. It asks you to tick "I have destroyed the old label". Without the tick the hub refuses the release, in the interface and in the API. A released number is free again.
+
+Both actions ask Paperless about that one number first. When Paperless already holds it, the label was scanned: the hub closes the number as `seen` and refuses the action, so a number that exists is never freed. When Paperless does not answer, nothing changes.
+
+What each action does depends on the state of the number:
+
+| State | Mark lost | Release |
+|---|---|---|
+| Pending | Refused: a job is still printing it. | Refused: the settlement of the job decides. |
+| Printed | The number becomes lost. | The number becomes free, after the confirmation. |
+| Seen | Refused: Paperless holds it. | Refused: Paperless holds it. |
+| Lost | Nothing changes. | Refused: a lost number is never used again. |
+| Released | Refused: the number is free already. | Nothing changes. |
+
+A refused action answers a fixed error with the state of the number. Repeating an action that already happened is safe and changes nothing. Two requests on one number at the same moment have one winner: the other one is refused.
+
+## Reading a large archive
+
+Reading 100,000 numbers from Paperless takes more than a minute. A request waits at most 20 seconds for it. After that the answer is "Reading Paperless, this takes a moment" and you ask again. The read goes on in the background, and the next request takes its result. The summary of the series reads one range after the other.
+
 ## For developers
 
 `GET /api/v1/asn/sheets?type=<sheet type key>` lists the ASN sheets of a type that still have a free cell, the fullest first: `code`, `free_cells`, `total_cells` and `last_printed_at`. It needs the `print` scope. `GET /api/v1/sheets` shows every sheet with an `asn` flag, and its `asn` filter narrows to ASN sheets (`true`) or to the others (`false`).
+
+These routes need the `print` scope:
+
+- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` answers the counts (`assigned`, `printed`, `lost`, `free`), the free list as `free.runs` (`first`, `last`) with an optional `free.open_from`, the label `head` and the `padding`, and the stale list (`number`, `sheet_code`, `cell`, `days`). It never answers a sentence. Over a large archive it answers HTTP 202 with `{"state": "reading"}`.
+- `GET /api/v1/asn/connections/<id>/series/summary` answers one row per series with `next_free`, `exhausted`, `continue_exhausted` and `free_count`. A row that is still read has `state: reading`, and the answer is HTTP 202.
+- `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` marks a number lost.
+- `POST /api/v1/asn/connections/<id>/numbers/<number>/release` releases a number. The body is `{"confirm_label_destroyed": true}`; without it the answer is `422` with `asn_release_needs_confirmation`.
+
+Both actions answer `{"number", "state", "changed"}`, and both are audited. The errors have fixed codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, with the state in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) and `integration_lookup_failed` (502).

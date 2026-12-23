@@ -85,6 +85,15 @@ def _taken_inside(numbers: Iterable[int], low: int, high: int) -> list[int]:
     return sorted({n for n in numbers if low <= n <= high})
 
 
+def top_taken(taken: Iterable[int], rng: tuple[int, int]) -> int:
+    """The highest number of ``taken`` inside the range; ``range_from - 1`` when none lies in it.
+
+    The number after it is where the open tail of the range begins: everything above is free.
+    """
+    low, high = _check_range(rng)
+    return max([low - 1, *_taken_inside(taken, low, high)])
+
+
 def pick_fill_gaps(
     assigned: frozenset[int], held: frozenset[int], rng: tuple[int, int], count: int
 ) -> list[int]:

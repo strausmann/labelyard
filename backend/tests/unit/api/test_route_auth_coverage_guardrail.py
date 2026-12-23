@@ -271,6 +271,10 @@ def test_the_asn_connection_routes_exist_and_need_print_for_reads_and_admin_for_
     printable = {
         ("GET", base),
         ("GET", base + "/{connection}/series"),
+        # The numbers API of Task 27 sits under the same path; its own test checks it.
+        ("GET", base + "/{connection}/series/summary"),
+        ("POST", base + "/{connection}/numbers/{number}/lost"),
+        ("POST", base + "/{connection}/numbers/{number}/release"),
     }
     admin_only = {
         ("POST", base),
@@ -299,3 +303,34 @@ def test_the_asn_connection_routes_exist_and_need_print_for_reads_and_admin_for_
                 continue
             wanted = require_print if (method, route.path) in printable else require_admin
             assert wanted in _collect_dependency_calls(route.dependant), (method, route.path)
+
+
+def test_the_asn_number_routes_need_the_print_scope_and_no_other() -> None:
+    """The numbers API (1.9.0 P4, #151, Task 27): the free-number lists and the two actions on one
+    number are for a key that can print (never ``read``, never ``inbox``), and none is allowlisted.
+    The series summary and the two actions sit under ``/connections`` and are checked here too."""
+    from app.auth.scope_deps import require_print
+
+    routes = iter_api_routes(_build_real_app().routes)
+    base = "/api/v1/asn/connections/{connection}"
+    expected = {
+        ("GET", "/api/v1/asn/numbers"),
+        ("GET", base + "/series/summary"),
+        ("POST", base + "/numbers/{number}/lost"),
+        ("POST", base + "/numbers/{number}/release"),
+    }
+    found = {
+        (method, route.path)
+        for route in routes
+        for method in route.methods or []
+        if (method, route.path) in expected
+    }
+    assert found == expected
+    assert not [key for key in found if key in _PUBLIC_BY_DESIGN]
+    for route in routes:
+        for method in route.methods or []:
+            if (method, route.path) in expected:
+                assert require_print in _collect_dependency_calls(route.dependant), (
+                    method,
+                    route.path,
+                )

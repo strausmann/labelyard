@@ -3,7 +3,7 @@ title: ASN-Etiketten
 description: ASN-Etiketten für Paperless auf Bögen drucken und diese Bögen von allen anderen Etiketten getrennt halten.
 ---
 
-Ein ASN-Etikett trägt eine Archivseriennummer für [Paperless-ngx](/de/integrations/paperless/). Labelyard druckt diese Etiketten auf Bögen eines Seitendruckers. Diese Seite beschreibt, wie solche Bögen getrennt gehalten werden. Die Nummern, die Serien und der Druckauftrag folgen auf weiteren Seiten dieser Anleitung.
+Ein ASN-Etikett trägt eine Archivseriennummer für [Paperless-ngx](/de/integrations/paperless/). Labelyard druckt diese Etiketten auf Bögen eines Seitendruckers. Diese Seite beschreibt, wie solche Bögen getrennt gehalten werden und welche Nummern es gibt. Sie sagt auch, was du mit einer gedruckten, nie gescannten Nummer tun kannst. Die Serien und der Druckauftrag folgen auf weiteren Seiten dieser Anleitung.
 
 ## ASN-Bögen bleiben für sich
 
@@ -19,7 +19,7 @@ Ein ASN-Bogen bleibt ein ASN-Bogen. Ist er aufgebraucht, behalte ihn als Beleg o
 
 ## Was mit einer Nummer geschieht
 
-Eine Nummer ist für einen Auftrag reserviert, sobald der Auftrag angelegt wird, damit kein anderer Auftrag sie nimmt. Was danach geschieht, hängt davon ab, was über das Etikett bekannt ist:
+Eine Nummer ist für einen Auftrag reserviert, sobald der Auftrag angelegt wird, damit kein anderer Auftrag sie nimmt. Was danach geschieht, hängt davon ab, was über das Etikett bekannt ist. Jede Seite eines Laufs ist ein eigener Seitenauftrag und entscheidet über ihre eigenen Nummern. Eine Seite, die den Drucker nie erreicht hat, gibt sie frei. Eine Seite, die gesendet wurde, folgt ihrem eigenen Ergebnis. Ein Lauf druckt heute einen Bogen, also eine Seite.
 
 - **Der Auftrag ist abgeschlossen.** Die Nummer ist als gedruckt vermerkt, mit Bogen und Feld.
 - **Es wurde nichts gedruckt.** Der Auftrag ist gescheitert, bevor der Drucker die Seite bekam, wurde vor dem Start abgebrochen, oder die Seite hat die Druckwarteschlange nie erreicht. Die Nummer ist sofort wieder frei.
@@ -27,6 +27,70 @@ Eine Nummer ist für einen Auftrag reserviert, sobald der Auftrag angelegt wird,
 - **Du markierst Felder als nicht gedruckt.** Die Felder werden für andere Etiketten frei. Die Nummer nicht: Dein Wort, dass kein Etikett da ist, ist kein Beweis. Die Nummer bleibt reserviert, bis du sie bewusst freigibst und bestätigst, dass das alte Etikett vernichtet ist.
 - **Du verwirfst einen Bogen, oder das Archiv entfernt einen verworfenen Bogen.** Die Nummern darauf bleiben reserviert. Ein entfernter Bogen behält seinen Code im Eintrag der Nummer, so dass du weiterhin siehst, wo das Etikett war.
 
+## Die vier Mengen von Nummern
+
+Jede Nummer im Bereich einer Serie liegt in genau einer Menge:
+
+| Menge | Was sie ist |
+|---|---|
+| Vergeben | Ein Dokument in Paperless trägt sie, oder eine gedruckte Nummer wurde dort einmal gefunden (Zustand `seen`). Die Nummer bleibt belegt, auch wenn dieses Dokument später gelöscht wird. |
+| Gedruckt, noch nicht gescannt | Labelyard hat sie gedruckt oder druckt sie gerade, und Paperless hat sie noch nicht. Sie ist belegt und nie frei. |
+| Verloren | Du hast sie als verloren markiert. Sie wird nie wieder verwendet. |
+| Frei | Im Bereich und in keiner der anderen Mengen. Nur diese Nummern werden gedruckt. |
+
+Liest der Hub Paperless und findet dort eine gedruckte Nummer, schließt er sie als `seen`. Das ist ein kleiner Buchhaltungseintrag bei jedem solchen Lesen, und er lässt sich gefahrlos wiederholen. Ein Dokument, dessen Nummer in keiner Serie seiner Verbindung liegt, belegt diese Nummer trotzdem für jede Serie, deren Bereich sie abdeckt.
+
+Dokumente im Papierkorb von Paperless werden nicht gelesen. Siehe [Dokumente im Papierkorb von Paperless](/de/integrations/paperless/#dokumente-im-papierkorb-von-paperless).
+
+## Freie Nummern: Lücken füllen oder fortsetzen
+
+Ein Auftrag nimmt seine Nummern auf eine von zwei Arten:
+
+- **Lücken füllen** nennt zuerst die echten Lücken, danach alles über der höchsten belegten Nummer.
+- **Fortsetzen** beginnt nach der höchsten belegten Nummer des Bereichs und sieht nie auf Lücken darunter.
+
+Die Nummernseite zeigt die freie Liste als Abschnitte, zum Beispiel „ASN00107, 00112, 00118 bis 00121, dann ab 00461“. Eine verlorene oder gedruckte Nummer steht nie darin. Fortsetzen liest von Paperless nur die höchste Nummer, es funktioniert also auch bei einem sehr großen Archiv; die Zahlen der vergebenen und freien Nummern sind dann unbekannt.
+
+Eine Serie kann für Fortsetzen aufgebraucht sein, während Lücken füllen unterhalb der höchsten Nummer noch eine Lücke findet. Die Serienauswahl sagt, welcher der beiden Fälle es ist.
+
+## Die Liste überfälliger Nummern
+
+Eine gedruckte Nummer, die Paperless 30 Tage lang nicht gezeigt hat, steht in der Liste als „seit N Tagen nicht gescannt“. Die Tage stellst du je Verbindung ein. Die Liste nennt den Bogen und das Feld des Etiketts, auch wenn der Bogen aus dem Archiv entfernt wurde.
+
+Für eine solche Nummer gibt es zwei Aktionen: als verloren markieren oder freigeben.
+
+## Verloren oder freigeben
+
+- **Als verloren markieren** ist die schlichte Schaltfläche. Die Nummer wird nie wieder verwendet, was auch mit dem alten Etikett geschieht. Nichts macht eine verlorene Nummer wieder frei, auch keine Freigabe.
+- **Freigeben** ist die zurückhaltende Schaltfläche. Sie verlangt den Haken bei „Ich habe das alte Etikett vernichtet“. Ohne den Haken lehnt der Hub die Freigabe ab, in der Oberfläche und in der API. Eine freigegebene Nummer ist wieder frei.
+
+Beide Aktionen fragen zuerst Paperless nach genau dieser Nummer. Hat Paperless sie schon, wurde das Etikett gescannt: Der Hub schließt die Nummer als `seen` und lehnt die Aktion ab. So wird eine Nummer, die es gibt, nie freigegeben. Antwortet Paperless nicht, ändert sich nichts.
+
+Was eine Aktion tut, hängt vom Zustand der Nummer ab:
+
+| Zustand | Als verloren markieren | Freigeben |
+|---|---|---|
+| Pending | Abgelehnt: Ein Auftrag druckt sie noch. | Abgelehnt: Die Abrechnung des Auftrags entscheidet. |
+| Printed | Die Nummer wird verloren. | Die Nummer wird frei, nach der Bestätigung. |
+| Seen | Abgelehnt: Paperless hat sie. | Abgelehnt: Paperless hat sie. |
+| Lost | Nichts ändert sich. | Abgelehnt: Eine verlorene Nummer wird nie wieder verwendet. |
+| Released | Abgelehnt: Die Nummer ist schon frei. | Nichts ändert sich. |
+
+Eine abgelehnte Aktion antwortet mit einem festen Fehler und dem Zustand der Nummer. Eine Aktion zu wiederholen, die schon geschehen ist, ist gefahrlos und ändert nichts. Zwei Anfragen zur selben Nummer im selben Augenblick haben einen Gewinner: Die andere wird abgelehnt.
+
+## Ein großes Archiv lesen
+
+100.000 Nummern aus Paperless zu lesen dauert über eine Minute. Eine Anfrage wartet höchstens 20 Sekunden darauf. Danach lautet die Antwort „Paperless wird gelesen, das dauert einen Moment“, und du fragst noch einmal. Das Lesen läuft im Hintergrund weiter, und die nächste Anfrage nimmt sein Ergebnis. Die Zusammenfassung der Serien liest einen Bereich nach dem anderen.
+
 ## Für Entwickler
 
 `GET /api/v1/asn/sheets?type=<Schlüssel des Bogentyps>` listet die ASN-Bögen eines Typs, die noch ein freies Feld haben, den vollsten zuerst: `code`, `free_cells`, `total_cells` und `last_printed_at`. Die Route braucht den Scope `print`. `GET /api/v1/sheets` zeigt jeden Bogen mit dem Merkmal `asn`, und sein Filter `asn` begrenzt auf ASN-Bögen (`true`) oder auf die übrigen (`false`).
+
+Diese Routen brauchen den Scope `print`:
+
+- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` antwortet mit den Zahlen (`assigned`, `printed`, `lost`, `free`), der freien Liste als `free.runs` (`first`, `last`) mit einem optionalen `free.open_from`, dem Etikettenanfang `head` und dem `padding` sowie der Liste überfälliger Nummern (`number`, `sheet_code`, `cell`, `days`). Sie antwortet nie mit einem Satz. Bei einem großen Archiv antwortet sie mit HTTP 202 und `{"state": "reading"}`.
+- `GET /api/v1/asn/connections/<id>/series/summary` antwortet mit einer Zeile je Serie mit `next_free`, `exhausted`, `continue_exhausted` und `free_count`. Eine Zeile, die noch gelesen wird, hat `state: reading`, und die Antwort ist HTTP 202.
+- `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` markiert eine Nummer als verloren.
+- `POST /api/v1/asn/connections/<id>/numbers/<number>/release` gibt eine Nummer frei. Der Body ist `{"confirm_label_destroyed": true}`; ohne ihn lautet die Antwort `422` mit `asn_release_needs_confirmation`.
+
+Beide Aktionen antworten mit `{"number", "state", "changed"}`, und beide werden protokolliert. Die Fehler haben feste Codes: `asn_number_not_found` (404), `asn_number_state_conflict` (409, mit dem Zustand in `error_detail`), `asn_too_many_documents` (422), `asn_busy` (409) und `integration_lookup_failed` (502).

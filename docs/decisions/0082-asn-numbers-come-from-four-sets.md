@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-12-23
 - **Deciders:** maintainer
 - **Decision labels:** D73
-- **Applies to:** `backend/app/asn/numbers.py` (`pick_fill_gaps`, `pick_continue`, `held_numbers`, `SeriesExhaustedError`), `backend/app/models/asn.py` (`AsnReservation`), the table `asn_reservations`, the Alembic revision `20261222p1`
+- **Applies to:** `backend/app/asn/numbers.py` (`pick_fill_gaps`, `pick_continue`, `held_numbers`, `SeriesExhaustedError`), `backend/app/asn/service.py` (`compute_numbers`, `reconcile_seen`, `change_number`), `backend/app/models/asn.py` (`AsnReservation`), the table `asn_reservations`, the Alembic revision `20261222p1`
 - **Related:** 0053, 0054
 
 ## Decision
@@ -18,8 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 2. Uniqueness is by integer within one Paperless connection: `asn_reservations` has one row per `(connection_id, number)` as its primary key. Paperless stores only the integer, so the prefix and a series marker are presentation, and changing either keeps every reservation. The same integer in two connections is two rows. A reservation carries the connection of its series: the pair `(series_id, connection_id)` is a foreign key onto the series.
 3. A job takes numbers only inside the range of its series, in one of two modes. *Fill gaps* needs the assigned numbers inside the range and the held numbers. *Continue* needs only the highest assigned number inside the range and the held numbers inside it, so it works at any archive size. A number outside every series of the connection still blocks its integer for a series whose range covers it.
 4. A pick returns exactly the requested count, ascending, or raises `SeriesExhaustedError` ("This series has no free numbers left") and returns nothing, so no number is reserved by a job that cannot be completed.
-5. Only a definite "nothing was printed" frees numbers: a job that failed before any page was sent, or was cancelled before it started, loses its `pending` reservations. A job that ends `unconfirmed` or partly printed keeps all its numbers as `printed`. The only way back for a possibly printed number is the confirmed release of the stale list (the person states that the old label is destroyed); mark lost never frees.
-
+5. Only a definite "nothing was printed" frees numbers, and the rule holds **per page job**: a page job that failed before its page was sent, was cancelled before it started, or whose page never reached the queue loses its `pending` reservations. A page job that ends `unconfirmed` or partly printed keeps all the numbers of its page as `printed`; a run of several pages (none exists yet, one sheet per run) lets each page decide for its own numbers, so a page that was never sent frees them and a page that was sent follows its own outcome. The only way back for a possibly printed number is the confirmed release of the stale list (the person states that the old label is destroyed); mark lost never frees.
 ## Context
 
 A label printed with a number Paperless already holds is not consumed when scanned, and a number printed twice makes one of its documents unfindable. Paperless knows its own numbers but not the labels the hub printed and nobody scanned yet. Milestone decision D19 of the 1.9.0 design settled how Paperless parses a label and that the hub reads the assigned set live; this record settles how the hub's own numbers are kept and chosen. Documents in the Paperless trash (spec section 10.8) are not decided here.
@@ -44,6 +43,7 @@ A label printed with a number Paperless already holds is not consumed when scann
 - `backend/tests/unit/models/test_asn_models.py` (`test_a_reservation_cannot_point_at_a_series_of_another_connection`, `test_a_released_number_can_be_reserved_again_under_the_same_key`)
 - `backend/tests/integration/test_asn_migration.py` (`test_the_migrated_database_refuses_every_bad_row`, `test_the_migrated_tables_are_the_ones_the_models_build`)
 - `backend/tests/unit/sheets/test_asn_outcome.py` (`test_outcome_apply_failed_before_start_deletes_pending`, `test_an_ended_job_keeps_its_numbers_only_when_it_may_have_printed`, `test_hand_resolve_to_free_keeps_the_number_printed`, `test_discard_sheet_keeps_all_its_numbers_printed`, `test_purge_of_a_discarded_sheet_keeps_reservations_and_the_stale_list_shows_the_code`, `test_cell_and_reservation_never_disagree_after_any_path`) and `backend/tests/unit/asn/test_settle.py` (`test_settle_cause_distinguishes_hand_resolve_from_never_started_job`): the outcome rules of item 5 for every path that settles a cell. The ASN job's own settlement tests follow in Task 28.
+- `backend/tests/integration/api/test_asn_numbers.py` (`test_lost_and_release_answer_for_every_state`, `test_lost_number_never_in_later_free_list`, `test_seen_number_whose_document_was_deleted_stays_held`, `test_lost_against_release_on_one_number_has_one_winner`) and `backend/tests/unit/asn/test_service.py` (`test_reconcile_seen_is_idempotent`): which states mark lost and release change (only `printed`), that a `seen` or `lost` number never becomes free, and that two requests on one number have one winner.
 
 ## Revisit when
 

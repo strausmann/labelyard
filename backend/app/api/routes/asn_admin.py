@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes.sheet_common import actor
 from app.asn import series as series_service
 from app.asn.connections import PaperlessConnections
-from app.asn.errors import ERRORS
+from app.asn.errors import documented
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin, require_print
 from app.db.session import get_session
@@ -57,11 +57,7 @@ _DETAIL_NOTES = {
 
 def _codes(*codes: str) -> dict[int | str, dict[str, Any]]:
     """The documented refusals: one entry per status, the fixed texts of its codes."""
-    grouped: dict[int, list[str]] = {}
-    for code in codes:
-        note = f" {_DETAIL_NOTES[code]}" if code in _DETAIL_NOTES else ""
-        grouped.setdefault(ERRORS[code][0], []).append(f"`{code}`: {ERRORS[code][1]}{note}")
-    return {code: {"description": " ".join(texts)} for code, texts in grouped.items()}
+    return documented(*codes, notes=_DETAIL_NOTES)
 
 
 def _holder(request: Request) -> PaperlessConnections:

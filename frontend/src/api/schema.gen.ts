@@ -290,6 +290,46 @@ export interface paths {
         patch: operations["update_connection_api_v1_asn_connections__connection__patch"];
         trace?: never;
     };
+    "/api/v1/asn/connections/{connection}/numbers/{number}/lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a printed number lost: it is never used again
+         * @description For a number whose label is printed and was not seen in Paperless. A lost number is held for good: no later job takes it and `release` does not free it. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and the call is `asn_number_state_conflict`. A `pending` number belongs to a running job, a `seen` one is assigned, a `released` one is free: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`. Audited.
+         */
+        post: operations["mark_number_lost_api_v1_asn_connections__connection__numbers__number__lost_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/numbers/{number}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a printed number after confirming that the old label is destroyed
+         * @description Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.
+         */
+        post: operations["release_number_api_v1_asn_connections__connection__numbers__number__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asn/connections/{connection}/probe": {
         parameters: {
             query?: never;
@@ -331,6 +371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asn/connections/{connection}/series/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the series picker needs: the next free number and whether a series is used up
+         * @description One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), and how many numbers are free. Each range is read in Paperless, one after the other, and so are the summaries of two connections. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others; ask again, the ranges already read are cached.
+         */
+        get: operations["get_series_summary_api_v1_asn_connections__connection__series_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asn/connections/{connection}/series/{series_id}": {
         parameters: {
             query?: never;
@@ -353,6 +413,26 @@ export interface paths {
          * @description A marker change keeps every reservation (the marker is presentation). A range change is refused when it leaves a reservation of the series outside the range.
          */
         patch: operations["update_series_api_v1_asn_connections__connection__series__series_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/asn/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The numbers of a series: counts, the free list of a mode and the stale list
+         * @description Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned` and `free` are `null` and nothing is compared (`reconciled` is false). Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
+         */
+        get: operations["get_numbers_api_v1_asn_numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/asn/sheets": {
@@ -3157,6 +3237,67 @@ export interface components {
             scopes: string[];
         };
         /**
+         * AsnNumbers
+         * @description The numbers of one series: counts, the free list of a mode and the stale list.
+         */
+        AsnNumbers: {
+            counts: components["schemas"]["NumberCounts"];
+            /**
+             * Exhausted
+             * @description True when this mode finds no free number at all. `continue` can be exhausted while `fill_gaps` still finds a gap below the highest number.
+             */
+            exhausted: boolean;
+            /** @description The first `count` free numbers of the mode: the gaps as runs and, when the list reaches it, the open tail above the highest taken number. */
+            free: components["schemas"]["FreeNumbers"];
+            /**
+             * Head
+             * @description What precedes the number on the label, `ASN-GEM-` for example.
+             */
+            head: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "fill_gaps" | "continue";
+            /** Padding */
+            padding: number;
+            /**
+             * Reconciled
+             * @description True when the answer was compared with the assigned set of the range (`fill_gaps`): printed numbers found in Paperless were closed as `seen` first. `continue` reads only the highest row, so it compares nothing.
+             */
+            reconciled: boolean;
+            /** Stale */
+            stale: components["schemas"]["StaleNumber"][];
+            /**
+             * Stale Days
+             * @description The connection's limit in days.
+             */
+            stale_days: number;
+            /**
+             * Stale Total
+             * @description All stale numbers; `stale` lists the oldest of them.
+             */
+            stale_total: number;
+            /**
+             * State
+             * @default ready
+             * @constant
+             */
+            state: "ready";
+        };
+        /**
+         * AsnReading
+         * @description The answer (HTTP 202) while a long read of Paperless still runs: ask again.
+         */
+        AsnReading: {
+            /**
+             * State
+             * @default reading
+             * @constant
+             */
+            state: "reading";
+        };
+        /**
          * AsnSheetRow
          * @description A sheet the ASN job printed that still has room: what "use up a started sheet" offers.
          */
@@ -4702,6 +4843,22 @@ export interface components {
              */
             suggestion_unavailable?: ("same_type" | "no_check_run" | "unknown_correction") | null;
             values: components["schemas"]["CalibrationIn"];
+        };
+        /**
+         * FreeNumbers
+         * @description A list of numbers as typed runs and an optional open tail: never a sentence.
+         *
+         *     The frontend composes the text in the user's language from the runs, the label head and the
+         *     padding, for example ``ASN00107, 00112, 00118-00121, then from 00461``.
+         */
+        FreeNumbers: {
+            /**
+             * Open From
+             * @description `and then everything from this number on` (the part above the highest taken number of the range); `null` when the list never reaches it.
+             */
+            open_from: number | null;
+            /** Runs */
+            runs: components["schemas"]["NumberRun"][];
         };
         /** GeometryMm */
         GeometryMm: {
@@ -6675,6 +6832,59 @@ export interface components {
              */
             hint: "probable";
         };
+        /**
+         * NumberChange
+         * @description What mark lost or release did to one number.
+         */
+        NumberChange: {
+            /**
+             * Changed
+             * @description False when the number already was in that state (the repeat is safe).
+             */
+            changed: boolean;
+            /** Number */
+            number: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "lost" | "released";
+        };
+        /**
+         * NumberCounts
+         * @description The sets of one series range, each number in exactly one of them.
+         *
+         *     `assigned` counts what Paperless holds in the range and the `seen` numbers of the hub (a
+         *     document that was deleted later still holds its number). `printed` counts the numbers that
+         *     are reserved or printed and not yet scanned (`pending` and `printed` rows): held, never
+         *     free. `lost` never comes back. `free` is the rest of the range.
+         */
+        NumberCounts: {
+            /**
+             * Assigned
+             * @description `null` for `continue`: that mode reads only the highest number.
+             */
+            assigned: number | null;
+            /**
+             * Free
+             * @description `null` for `continue`, like `assigned`.
+             */
+            free: number | null;
+            /** Lost */
+            lost: number;
+            /** Printed */
+            printed: number;
+        };
+        /**
+         * NumberRun
+         * @description Neighbouring numbers ``first`` to ``last``, both included (one number: ``first == last``).
+         */
+        NumberRun: {
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+        };
         /** OperatorRead */
         OperatorRead: {
             /** Name */
@@ -8068,6 +8278,18 @@ export interface components {
             unchanged: number;
         };
         /**
+         * ReleaseIn
+         * @description The body of a release: the person states that the old label is destroyed.
+         */
+        ReleaseIn: {
+            /**
+             * Confirm Label Destroyed
+             * @description Must be `true`: the old label may still exist, and a number printed twice makes one of its documents unfindable.
+             * @default false
+             */
+            confirm_label_destroyed: boolean;
+        };
+        /**
          * RenderCheckItem
          * @description One cart item: how it is drawn and which integration item feeds it.
          */
@@ -8521,6 +8743,43 @@ export interface components {
             range_from: number;
             /** Range To */
             range_to: number;
+        };
+        /**
+         * SeriesSummary
+         * @description What the series picker needs of one series, typed fields only.
+         */
+        SeriesSummary: {
+            /**
+             * Continue Exhausted
+             * @description Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap.
+             */
+            continue_exhausted: boolean;
+            /**
+             * Exhausted
+             * @description No free number in the range at all.
+             */
+            exhausted: boolean;
+            /**
+             * Free Count
+             * @description How many numbers of the range are free.
+             */
+            free_count: number | null;
+            /**
+             * Next Free
+             * @description The lowest free number; `null` when none is left.
+             */
+            next_free: number | null;
+            /**
+             * Series Id
+             * Format: uuid
+             */
+            series_id: string;
+            /**
+             * State
+             * @description `reading` while the read of the series' range still runs: the other fields are empty, ask again.
+             * @enum {string}
+             */
+            state: "ready" | "reading";
         };
         /** SessionInfo */
         SessionInfo: {
@@ -9703,6 +9962,29 @@ export interface components {
              * @description Event type string (e.g. 'updated', 'created', 'consumed')
              */
             type: string;
+        };
+        /**
+         * StaleNumber
+         * @description A printed number that was not seen in Paperless for the connection's stale days.
+         */
+        StaleNumber: {
+            /**
+             * Cell
+             * @description The cell of the label on that sheet.
+             */
+            cell: number | null;
+            /**
+             * Days
+             * @description Whole days since the number was recorded as printed.
+             */
+            days: number;
+            /** Number */
+            number: number;
+            /**
+             * Sheet Code
+             * @description The code of the sheet the label is on; kept when the sheet was purged.
+             */
+            sheet_code: string | null;
         };
         /**
          * StripMm
@@ -11372,6 +11654,132 @@ export interface operations {
             };
         };
     };
+    mark_number_lost_api_v1_asn_connections__connection__numbers__number__lost_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                /** @description The ASN: an integer from 1 to 4294967295. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberChange"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    release_number_api_v1_asn_connections__connection__numbers__number__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                /** @description The ASN: an integer from 1 to 4294967295. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReleaseIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberChange"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_release_needs_confirmation`: Confirm that the old label is destroyed before the number is released. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     probe_connection_api_v1_asn_connections__connection__probe_post: {
         parameters: {
             query?: never;
@@ -11512,6 +11920,74 @@ export interface operations {
             };
         };
     };
+    get_series_summary_api_v1_asn_connections__connection__series_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesSummary"][];
+                };
+            };
+            /** @description Some series are still `reading`: ask again. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesSummary"][];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
     delete_series_api_v1_asn_connections__connection__series__series_id__delete: {
         parameters: {
             query?: never;
@@ -11607,6 +12083,80 @@ export interface operations {
             };
             /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_numbers_api_v1_asn_numbers_get: {
+        parameters: {
+            query: {
+                /** @description The connection's identifier. */
+                connection: string;
+                /** @description The series. */
+                series: string;
+                /** @description How a job would pick its numbers. */
+                mode?: "fill_gaps" | "continue";
+                /** @description How many free numbers to list. */
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnNumbers"];
+                };
+            };
+            /** @description The shared read of the range still runs: ask again. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnReading"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

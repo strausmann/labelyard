@@ -1,0 +1,651 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The ASN numbers: counts, free lists, the stale list, mark lost and release (1.9.0 P4, #151).
+
+Spec 10.2 (the sets), 10.3 (stale reservations), 10.5 (reading Paperless), ADR 0082. One module for
+what the numbers routes of Task 27 and the preview and job of Task 28 share, so allocation and the
+typed list exist once: :func:`compute_numbers`.
+
+**Reading Paperless, the rules that bind every caller.**
+
+1. Paperless is read **before** any lock or transaction and never under one: a route ends the
+   read transaction of its session (:func:`end_read`) first, and the writes here take the write
+   lock only after the answer is in. An 80 s read must not block every sheet write.
+2. The shared read (``assigned_asns``) is never wrapped in a batch deadline: it is not owned by
+   the request. The request waits at most :data:`ASN_READ_WAIT_S` for it (:func:`read_range`) and
+   then answers ``reading``; the read goes on and the repeat joins it or takes its cache.
+3. A summary reads one range after the other, and one summary after the other (``turn``).
+
+**What lost and release answer for each state** (the one table; ``using/asn-labels.md`` repeats it
+for people and ``test_asn_numbers.STATE_TABLE`` pins it):
+
+=========  ================================================  ====================================
+state      mark lost                                         release (needs the confirmation)
+=========  ================================================  ====================================
+pending    409: a job is still printing it                   409: the job's settlement decides
+printed    lost, after Paperless was asked about the number  released, after the same question
+seen       409: Paperless has it, it is assigned for good    409, the same
+lost       200, nothing changes (the repeat is safe)         409: a lost number is never reused
+released   409: it is free, there is nothing to lose         200, nothing changes (safe)
+=========  ================================================  ====================================
+
+Only ``printed`` changes, by a conditional update under the write lock (``WHERE state =
+'printed'``): of two requests at once on one number exactly one wins, and a number that a new job
+took after a release is ``pending`` and refuses a repeated release. A ``printed`` number that
+Paperless already holds is closed as ``seen`` and refused, so a label that was scanned is never
+freed. The same action twice answers ``changed: false`` and audits nothing the second time. A
+wrong state is the fixed 409 ``asn_number_state_conflict`` (the state is its ``error_detail``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Final, Literal
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
+
+from app.asn import ranges
+from app.asn.audit import audit
+from app.asn.errors import AsnApiError
+from app.asn.numbers import (
+    PickMode,
+    SeriesExhaustedError,
+    pick_continue,
+    pick_fill_gaps,
+    top_taken,
+)
+from app.asn.text import head as label_head
+from app.integrations.paperless.client import (
+    ASSIGNED_CAP,
+    PaperlessClient,
+    PaperlessUnavailableError,
+    TooManyDocumentsError,
+    TooManyRangesError,
+)
+from app.models.asn import ASN_HELD_STATES, AsnReservation, AsnSeries
+from app.repositories.write_lock import write_transaction
+from app.schemas.asn import (
+    AsnNumbers,
+    AsnReading,
+    FreeNumbers,
+    NumberChange,
+    NumberCounts,
+    NumberRun,
+    SeriesSummary,
+    StaleNumber,
+)
+
+if TYPE_CHECKING:
+    from app.asn.connections import PaperlessConnections
+
+#: The longest a request waits for the shared read of a range before it answers ``reading``. One
+#: named constant: below the time a proxy waits, far below the time a big archive takes (80 s).
+ASN_READ_WAIT_S: Final = 20.0
+#: The most stale numbers one answer lists (the oldest first); the total is always given.
+STALE_LIST_MAX: Final = 1000
+#: Numbers per ``IN`` list of the bookkeeping write (SQLite allows 32766 variables).
+_CHUNK: Final = 500
+
+Action = Literal["lost", "release"]
+_TARGET: Final[Mapping[Action, Literal["lost", "released"]]] = {
+    "lost": "lost",
+    "release": "released",
+}
+_AUDIT_WORDS: Final[Mapping[Action, str]] = {
+    "lost": "number marked lost",
+    "release": "number released",
+}
+
+
+# ------------------------------------------------------------------------------ the numbers
+@dataclass(frozen=True, slots=True)
+class ComputedNumbers:
+    """The numbers a job or a preview would take, and how to show them.
+
+    ``runs`` holds the numbers that lie in gaps below the highest taken number as runs, and the
+    open tail (``open_from``) when the list reaches the part above it. ``head`` and ``padding``
+    let the frontend write the numbers in the user's language; no sentence is built here.
+    """
+
+    numbers: list[int]
+    runs: ranges.NumberRuns
+    head: str
+    padding: int
+    ends_at: int | None
+
+
+def compute_numbers(
+    *,
+    mode: PickMode,
+    series: AsnSeries,
+    prefix: str,
+    count: int,
+    held: frozenset[int],
+    assigned: frozenset[int] | None = None,
+    highest_assigned: int | None = None,
+) -> ComputedNumbers:
+    """The ``count`` numbers of ``mode`` for ``series``, exactly, or ``SeriesExhaustedError``.
+
+    ``fill_gaps`` needs the assigned set of the series' range (``assigned``), ``continue`` needs
+    only the highest assigned number inside it (``highest_assigned``, ``None`` when there is
+    none): the caller read exactly that from Paperless, **outside every lock**, and passes it in.
+    Nothing here reads Paperless or the database, so the job can call it under the write lock.
+    """
+    rng = (series.range_from, series.range_to)
+    if mode == "fill_gaps":
+        if assigned is None:
+            raise TypeError("fill_gaps needs the assigned set of the series' range")
+        numbers = pick_fill_gaps(assigned, held, rng, count)
+        top = top_taken(assigned | held, rng)
+    elif mode == "continue":
+        if assigned is not None:
+            raise TypeError("continue needs only the highest assigned number, not the whole set")
+        numbers = pick_continue(highest_assigned, held, rng, count)
+        top = top_taken(held | ({highest_assigned} if highest_assigned is not None else set()), rng)
+    else:
+        raise ValueError(f"unknown mode {mode!r}")
+    tail = top + 1  # everything from here to the end of the range is free
+    reaches_tail = any(n >= tail for n in numbers)
+    runs = ranges.number_runs(
+        (n for n in numbers if n < tail), open_from=tail if reaches_tail else None
+    )
+    return ComputedNumbers(
+        numbers=numbers,
+        runs=runs,
+        head=label_head(prefix, series.marker),
+        padding=series.padding,
+        ends_at=numbers[-1] if numbers else None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SetCounts:
+    """How many numbers of a range are in each set; ``None`` where the set was not read."""
+
+    assigned: int | None
+    printed: int
+    lost: int
+    free: int | None
+
+
+def count_sets(
+    rng: tuple[int, int],
+    assigned: frozenset[int] | None,
+    by_state: Mapping[str, frozenset[int]],
+) -> SetCounts:
+    """The four sets of a range, disjoint, in this order of precedence.
+
+    1. assigned: what Paperless holds in the range, and the ``seen`` numbers (their documents may
+       be deleted later, the number stays taken);
+    2. lost: a lost number, unless Paperless has it (then it is assigned);
+    3. printed: ``pending`` and ``printed`` rows, held and never free, unless assigned or lost;
+    4. free: the rest.
+
+    Without ``assigned`` (``continue`` reads only the highest number) the assigned and free
+    counts are not known and stay ``None``.
+    """
+    low, high = rng
+    seen = by_state.get("seen", frozenset())
+    lost = by_state.get("lost", frozenset())
+    printed = by_state.get("pending", frozenset()) | by_state.get("printed", frozenset())
+    if assigned is None:
+        return SetCounts(None, len(printed - lost), len(lost), None)
+    taken = {n for n in assigned if low <= n <= high} | seen
+    lost_only = lost - taken
+    printed_only = printed - taken - lost
+    free = (high - low + 1) - len(taken) - len(lost_only) - len(printed_only)
+    return SetCounts(len(taken), len(printed_only), len(lost_only), free)
+
+
+# --------------------------------------------------------------------------- the database
+async def end_read(session: AsyncSession) -> None:
+    """End the read transaction a route's authentication and lookups left on its session.
+
+    Called before every Paperless read: a pooled connection must not wait while Paperless
+    answers, and a read snapshot that later asks for the write lock can fail (ADR 0069).
+    """
+    if session.in_transaction():
+        await session.commit()
+
+
+async def held_by_state(
+    session: AsyncSession, connection_id: str, rng: tuple[int, int]
+) -> dict[str, frozenset[int]]:
+    """The held numbers of a connection inside a range, by state (``released`` is not held)."""
+    low, high = rng
+    result = await session.execute(
+        select(col(AsnReservation.number), col(AsnReservation.state)).where(
+            col(AsnReservation.connection_id) == connection_id,
+            col(AsnReservation.state).in_(ASN_HELD_STATES),
+            col(AsnReservation.number).between(low, high),
+        )
+    )
+    grouped: dict[str, set[int]] = {state: set() for state in ASN_HELD_STATES}
+    for number, state in result.all():
+        grouped[state].add(number)
+    return {state: frozenset(numbers) for state, numbers in grouped.items()}
+
+
+async def reconcile_seen(
+    session: AsyncSession, connection_id: str, assigned: frozenset[int]
+) -> int:
+    """Close the ``printed`` numbers that Paperless now holds as ``seen``; how many were closed.
+
+    The one place of the transition ``printed`` -> ``seen``: every read of the assigned set (the
+    numbers route, the series summary, and Task 28's preview and job) calls it with the set it
+    read. An idempotent bookkeeping write: only a ``printed`` row of this connection changes, a
+    ``seen`` row is never touched again, nothing else ever moves (a ``pending`` number is a
+    running job's, a ``lost`` one stays lost). It writes only when there is something to close,
+    so the usual read takes no write lock. ``seen`` counts as assigned and held: it is never
+    free, also when its document is deleted in Paperless later.
+    """
+    if not assigned:
+        return 0
+    result = await session.execute(
+        select(col(AsnReservation.number)).where(
+            col(AsnReservation.connection_id) == connection_id,
+            col(AsnReservation.state) == "printed",
+            col(AsnReservation.number).between(min(assigned), max(assigned)),
+        )
+    )
+    hits = sorted(set(result.scalars().all()) & assigned)
+    if not hits:
+        return 0
+    now = datetime.now(UTC)
+    closed = 0
+    async with write_transaction(session):
+        for start in range(0, len(hits), _CHUNK):
+            done = await session.execute(
+                update(AsnReservation)
+                .where(
+                    col(AsnReservation.connection_id) == connection_id,
+                    col(AsnReservation.state) == "printed",  # a row that moved on is left alone
+                    col(AsnReservation.number).in_(hits[start : start + _CHUNK]),
+                )
+                .values(state="seen", state_changed_at=now)
+                .returning(col(AsnReservation.number))
+            )
+            closed += len(done.all())
+        await session.commit()
+    return closed
+
+
+async def stale_numbers(
+    session: AsyncSession,
+    connection_id: str,
+    rng: tuple[int, int],
+    days: int,
+    *,
+    now: datetime | None = None,
+) -> tuple[list[StaleNumber], int]:
+    """The printed numbers not seen for ``days`` days, oldest first, and how many there are.
+
+    A row of the number says where its label is (``sheet_code`` and ``cell_no``), also after the
+    sheet was purged. At most :data:`STALE_LIST_MAX` are listed; the total counts all of them.
+    """
+    low, high = rng
+    now = now or datetime.now(UTC)
+    where = (
+        col(AsnReservation.connection_id) == connection_id,
+        col(AsnReservation.state) == "printed",
+        col(AsnReservation.number).between(low, high),
+        col(AsnReservation.state_changed_at) <= now - timedelta(days=days),
+    )
+    total = (
+        await session.execute(select(func.count()).select_from(AsnReservation).where(*where))
+    ).scalar_one()
+    rows = (
+        (
+            await session.execute(
+                select(AsnReservation)
+                .where(*where)
+                .order_by(col(AsnReservation.state_changed_at), col(AsnReservation.number))
+                .limit(STALE_LIST_MAX)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        StaleNumber(
+            number=row.number,
+            sheet_code=row.sheet_code,
+            cell=row.cell_no,
+            days=(now - _utc(row.state_changed_at)).days,
+        )
+        for row in rows
+    ], int(total)
+
+
+def _utc(moment: datetime) -> datetime:
+    """SQLite returns the stored UTC time without its zone."""
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+async def series_of(
+    session: AsyncSession, connections: PaperlessConnections, connection_id: str, series_id: UUID
+) -> AsnSeries:
+    """The series of a connection; a refusal names the connection or the series as not found."""
+    connections.require(connection_id)
+    row = await session.get(AsnSeries, series_id)
+    if row is None or row.connection_id != connection_id:
+        raise AsnApiError("asn_series_not_found")
+    return row
+
+
+# ------------------------------------------------------------------------ reading Paperless
+@contextmanager
+def paperless_errors() -> Iterator[None]:
+    """Answer what a read of Paperless can raise with the fixed codes of the ASN API.
+
+    A Paperless that did not answer is ``integration_lookup_failed`` (502, a fixed text: nothing
+    of the upstream, no address, no token), a range over the cap is ``asn_too_many_documents``
+    (422), and a hub that is busy reading other ranges is ``asn_busy`` (409, not "did not answer").
+    A connection that is not configured passes through as its own 503.
+    """
+    try:
+        yield
+    except PaperlessUnavailableError:
+        raise AsnApiError("integration_lookup_failed") from None
+    except TooManyDocumentsError:
+        raise AsnApiError("asn_too_many_documents") from None
+    except TooManyRangesError:
+        raise AsnApiError("asn_busy") from None
+
+
+async def read_range(
+    client: PaperlessClient,
+    rng: tuple[int, int],
+    *,
+    wait: float | None = None,
+    turn: asyncio.Lock | None = None,
+) -> frozenset[int] | None:
+    """The assigned numbers of a range, or ``None`` when the shared read still runs after ``wait``.
+
+    ``wait`` defaults to :data:`ASN_READ_WAIT_S`. The wait is the request's, not the read's: a
+    request that gives up (the wait ran out, the browser tab was closed) does not stop the read,
+    which fills the cache for the repeat. Never inside a batch deadline. With a ``turn`` the call
+    first waits for its turn (one read at a time across callers), and that wait counts as well.
+    """
+    limit = ASN_READ_WAIT_S if wait is None else wait
+    timer = asyncio.timeout(max(0.0, limit))
+    try:
+        async with timer:
+            if turn is None:
+                return await _assigned(client, rng)
+            async with turn:
+                return await _assigned(client, rng)
+    except TimeoutError:
+        if timer.expired():
+            return None
+        raise
+
+
+async def _assigned(client: PaperlessClient, rng: tuple[int, int]) -> frozenset[int]:
+    """The one place the hub reads the assigned numbers of a range."""
+    # Extension point, spec 10.8 (an open operator decision): a document in the Paperless trash
+    # keeps its ASN, but neither this read nor ``highest_asn`` (in ``numbers_of_series``) returns
+    # it. When the operator picks option A (read the trash too), its numbers join the set here and
+    # the highest there, and a follow-up task adds the trash read and its tests. Nothing is built
+    # until then, not even a switch.
+    return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP)
+
+
+# ------------------------------------------------------------------------------ the numbers
+async def numbers_of_series(
+    session: AsyncSession,
+    connections: PaperlessConnections,
+    connection_id: str,
+    series_id: UUID,
+    *,
+    mode: PickMode,
+    count: int,
+) -> AsnNumbers | AsnReading:
+    """The counts, the free list of ``mode`` and the stale list of one series.
+
+    ``fill_gaps`` reads the assigned set of the series' range, closes the printed numbers found
+    there as ``seen`` and counts everything. ``continue`` reads only the highest row, so it works
+    over the cap and at any archive size; it compares nothing, and says so (``reconciled``).
+    While the shared read of a big archive still runs the answer is ``AsnReading``.
+    """
+    series = await series_of(session, connections, connection_id, series_id)
+    rng = (series.range_from, series.range_to)
+    prefix = connections.prefix(connection_id)
+    days = connections.stale_days(connection_id)
+    client = connections.client(connection_id)
+    await end_read(session)
+    assigned: frozenset[int] | None = None
+    highest: int | None = None
+    with paperless_errors():
+        if mode == "fill_gaps":
+            assigned = await read_range(client, rng)
+            if assigned is None:
+                return AsnReading()
+        else:
+            highest = await client.highest_asn(within=rng)
+    # Paperless was read; from here on only the hub's own database.
+    if assigned is not None:
+        await reconcile_seen(session, connection_id, assigned)
+    by_state = await held_by_state(session, connection_id, rng)
+    held = frozenset().union(*by_state.values())
+    exhausted = False
+    try:
+        picked = compute_numbers(
+            mode=mode,
+            series=series,
+            prefix=prefix,
+            count=count,
+            held=held,
+            assigned=assigned,
+            highest_assigned=highest,
+        )
+    except SeriesExhaustedError as short:
+        # The overview lists what there is; only "nothing at all" is exhausted.
+        exhausted = short.available == 0
+        picked = compute_numbers(
+            mode=mode,
+            series=series,
+            prefix=prefix,
+            count=short.available,
+            held=held,
+            assigned=assigned,
+            highest_assigned=highest,
+        )
+    stale, stale_total = await stale_numbers(session, connection_id, rng, days)
+    counts = count_sets(rng, assigned, by_state)
+    return AsnNumbers(
+        mode=mode,
+        reconciled=assigned is not None,
+        exhausted=exhausted,
+        counts=NumberCounts(
+            assigned=counts.assigned, printed=counts.printed, lost=counts.lost, free=counts.free
+        ),
+        free=FreeNumbers(
+            runs=[NumberRun(first=r.first, last=r.last) for r in picked.runs.runs],
+            open_from=picked.runs.open_from,
+        ),
+        head=picked.head,
+        padding=picked.padding,
+        stale=stale,
+        stale_total=stale_total,
+        stale_days=days,
+    )
+
+
+def _reading(series_id: UUID) -> SeriesSummary:
+    return SeriesSummary(
+        series_id=series_id,
+        state="reading",
+        next_free=None,
+        exhausted=False,
+        continue_exhausted=False,
+        free_count=None,
+    )
+
+
+async def summary_of_connection(
+    session: AsyncSession,
+    connections: PaperlessConnections,
+    connection_id: str,
+    turn: asyncio.Lock,
+) -> list[SeriesSummary]:
+    """One typed row per series of a connection, by range start, for the series picker.
+
+    One range read per series, **one after the other** (``turn`` is shared by the whole app, so
+    two summaries of two connections do not read at once either: every read takes a gate slot per
+    request, and parallel reads would keep all of them busy). The whole summary waits at most
+    :data:`ASN_READ_WAIT_S`; the series it did not reach are ``reading`` and the repeat goes on
+    (the ranges already read are cached). Each read closes the printed numbers found there.
+    """
+    connections.require(connection_id)
+    found = await session.execute(
+        select(AsnSeries)
+        .where(col(AsnSeries.connection_id) == connection_id)
+        .order_by(col(AsnSeries.range_from), col(AsnSeries.id))
+    )
+    all_series = list(found.scalars().all())
+    if not all_series:
+        return []
+    client = connections.client(connection_id)
+    await end_read(session)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + ASN_READ_WAIT_S
+    rows: list[SeriesSummary] = []
+    waiting = False
+    with paperless_errors():
+        for series in all_series:
+            rng = (series.range_from, series.range_to)
+            assigned: frozenset[int] | None = None
+            if not waiting:
+                assigned = await read_range(client, rng, wait=deadline - loop.time(), turn=turn)
+            if assigned is None:
+                waiting = True  # the series after it are not started: the repeat goes on
+                rows.append(_reading(series.id))
+                continue
+            await reconcile_seen(session, connection_id, assigned)
+            by_state = await held_by_state(session, connection_id, rng)
+            held = frozenset().union(*by_state.values())
+            free = count_sets(rng, assigned, by_state).free
+            rows.append(
+                SeriesSummary(
+                    series_id=series.id,
+                    state="ready",
+                    next_free=_first(series, "fill_gaps", held, assigned),
+                    exhausted=free == 0,
+                    continue_exhausted=_first(series, "continue", held, assigned) is None,
+                    free_count=free,
+                )
+            )
+    return rows
+
+
+def _first(
+    series: AsnSeries, mode: PickMode, held: frozenset[int], assigned: frozenset[int]
+) -> int | None:
+    """The first number ``mode`` would take, or ``None`` when that mode has none."""
+    try:
+        got = compute_numbers(
+            mode=mode,
+            series=series,
+            prefix="X",  # the text is not used here
+            count=1,
+            held=held,
+            assigned=assigned if mode == "fill_gaps" else None,
+            highest_assigned=max(assigned, default=None) if mode == "continue" else None,
+        )
+    except SeriesExhaustedError:
+        return None
+    return got.numbers[0]
+
+
+# ----------------------------------------------------------------------- lost and release
+async def _state_of(session: AsyncSession, connection_id: str, number: int) -> str | None:
+    """The stored state of a number, read from the table (not from an object of the session)."""
+    result = await session.execute(
+        select(col(AsnReservation.state)).where(
+            col(AsnReservation.connection_id) == connection_id,
+            col(AsnReservation.number) == number,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+def _conflict(state: str) -> AsnApiError:
+    return AsnApiError("asn_number_state_conflict", extra={"state": state})
+
+
+async def change_number(
+    session: AsyncSession,
+    connections: PaperlessConnections,
+    connection_id: str,
+    number: int,
+    action: Action,
+    *,
+    confirmed: bool,
+    actor: str,
+) -> NumberChange:
+    """Mark a printed number lost, or release it after the confirmation (the table above).
+
+    Order: the confirmation is checked first, before anything is read or written. A ``printed``
+    number is then checked against Paperless (exactly that number, never cached) **outside the
+    write lock and every transaction**: when Paperless holds it, it is closed as ``seen`` and the
+    action is refused; when Paperless cannot be asked, nothing changes (502). Only then the write
+    lock is taken and the one conditional update runs; a number that moved in the meantime is
+    answered from its new state (the same action: safe, anything else: the fixed 409).
+    """
+    if action == "release" and not confirmed:
+        raise AsnApiError("asn_release_needs_confirmation")
+    connections.require(connection_id)
+    target = _TARGET[action]
+    state = await _state_of(session, connection_id, number)
+    if state is None:
+        raise AsnApiError("asn_number_not_found")
+    if state == target:
+        return NumberChange(number=number, state=target, changed=False)
+    if state != "printed":
+        raise _conflict(state)
+    client = connections.client(connection_id)
+    await end_read(session)
+    with paperless_errors():
+        taken = await client.taken_among([number])
+    if number in taken:
+        await reconcile_seen(session, connection_id, frozenset({number}))
+        raise _conflict(await _state_of(session, connection_id, number) or "seen")
+    values: dict[str, object] = {"state": target, "state_changed_at": datetime.now(UTC)}
+    if action == "release":
+        values["released_confirmed"] = True
+    async with write_transaction(session):
+        done = await session.execute(
+            update(AsnReservation)
+            .where(
+                col(AsnReservation.connection_id) == connection_id,
+                col(AsnReservation.number) == number,
+                col(AsnReservation.state) == "printed",
+            )
+            .values(**values)
+            .returning(col(AsnReservation.series_id))
+        )
+        series_id = done.scalar_one_or_none()
+        if series_id is not None:
+            await session.commit()
+        else:  # it moved since it was read: look, then end the transaction without a write
+            state = await _state_of(session, connection_id, number)
+            await session.rollback()
+    if series_id is None:
+        if state is None:
+            raise AsnApiError("asn_number_not_found")
+        if state != target:
+            raise _conflict(state)
+        return NumberChange(number=number, state=target, changed=False)
+    audit(
+        _AUDIT_WORDS[action], actor=actor, connection=connection_id, series=series_id, number=number
+    )
+    return NumberChange(number=number, state=target, changed=True)

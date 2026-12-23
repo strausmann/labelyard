@@ -20,6 +20,10 @@ from fastapi import HTTPException
 #: ``code -> (HTTP status, fixed message)``. The one table: the routes, the OpenAPI text and the
 #: tests read it, so a code cannot exist without a text.
 ERRORS: Final[dict[str, tuple[int, str]]] = {
+    "asn_busy": (
+        409,
+        "The hub is reading other number ranges right now; ask again in a moment.",
+    ),
     "asn_invalid_value": (422, "A value of the request is not allowed."),
     "asn_marker_has_digits": (
         422,
@@ -27,6 +31,16 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "the number.",
     ),
     "asn_marker_invalid": (422, "A marker is up to eight letters, A to Z."),
+    "asn_number_not_found": (404, "Number not found."),
+    "asn_number_state_conflict": (
+        409,
+        "The number is in a state that does not allow this: a running job still holds it, "
+        "Paperless has it, or it was settled the other way.",
+    ),
+    "asn_release_needs_confirmation": (
+        422,
+        "Confirm that the old label is destroyed before the number is released.",
+    ),
     "asn_series_in_use": (
         422,
         "The series has numbers that are not released and cannot be deleted.",
@@ -43,7 +57,12 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         422,
         "A range runs from 1 to 4294967295 and its start is not above its end.",
     ),
+    "asn_too_many_documents": (
+        422,
+        "Paperless holds more numbered documents in this range than the hub reads.",
+    ),
     "asn_write_conflict": (409, "Another change got there first; try again."),
+    "integration_lookup_failed": (502, "Paperless did not answer."),
     "paperless_connection_default_in_settings": (
         422,
         "The default connection is changed in the settings.",
@@ -110,3 +129,15 @@ class AsnApiError(Exception):
 
 class SeriesInvalidError(AsnApiError):
     """:func:`app.asn.series.validate_series` refused a candidate series (``code`` says why)."""
+
+
+def documented(
+    *codes: str, notes: Mapping[str, str] | None = None
+) -> dict[int | str, dict[str, Any]]:
+    """The refusals of a route for its OpenAPI entry: one response per status, the fixed text of
+    each of its codes (and the note that says what ``error_detail`` carries, where there is one)."""
+    grouped: dict[int, list[str]] = {}
+    for code in codes:
+        note = f" {notes[code]}" if notes and code in notes else ""
+        grouped.setdefault(ERRORS[code][0], []).append(f"`{code}`: {ERRORS[code][1]}{note}")
+    return {status: {"description": " ".join(texts)} for status, texts in grouped.items()}
