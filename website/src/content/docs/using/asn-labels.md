@@ -3,7 +3,26 @@ title: ASN labels
 description: Print Paperless ASN labels onto sheets and keep those sheets apart from every other label.
 ---
 
-An ASN label carries one archive serial number for [Paperless-ngx](/integrations/paperless/). Labelyard prints these labels onto sheets of a page printer. This page describes how such sheets are kept apart, which numbers exist, and what you can do with a number that was printed and never scanned. The series and the print job come on later pages of this guide.
+An ASN label carries one archive serial number for [Paperless-ngx](/integrations/paperless/). Labelyard prints these labels onto sheets of a page printer. This page describes how to print them, how such sheets are kept apart, which numbers exist, what happens to a number when something goes wrong, and what you can do with a number that was printed and never scanned.
+
+## Print ASN labels
+
+One job prints one sheet. You choose four things, and Labelyard shows you the numbers before it prints anything.
+
+1. **The Paperless and the series.** A series is a range of numbers on one Paperless connection, with its own marker and its own number width. A connection without a series cannot print: add a series first. **Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice; it refuses a second connection to the same place (see [Paperless](/integrations/paperless/)). It cannot see that two different addresses lead to one Paperless, so that is for you to keep in mind.
+2. **The sheet type and the printer.** Only page printers are offered, no tape printers. The sheet type must allow QR codes: a type without QR codes and a type with round cells are refused for ASN labels, and so is a label whose text does not fit the cell (see [The label and the size of the cell](#the-label-and-the-size-of-the-cell)).
+3. **A new sheet or a started one.** *New sheet* starts a fresh sheet. Print it complete (every cell except the one that holds the sheet's own code) or partly with a count: the rest of the sheet stays free for later. *Use up* takes a started ASN sheet of the chosen type and fills exactly its free cells, so the sheet is full afterwards. Only ASN sheets of the chosen type are offered; any other sheet is refused with `asn_sheet_not_usable`.
+4. **How the numbers are taken.** *Fill gaps* or *continue*; see [Free numbers](#free-numbers-fill-gaps-or-continue).
+
+**The preview** names the numbers the job would take, as runs and an open end, for example "20107, 20112, 20118 to 20121, then from 20461", with their count and where the list ends. Nothing is reserved by it, and it is only advice: another job or a scan in Paperless can change the numbers before you print. For a very large archive the preview first says that it is still reading Paperless; ask again after a moment.
+
+**The print** prints exactly the list you saw, in the order of the cells. It never picks other numbers on its own. Before it reserves anything it checks the list twice: it asks Paperless about exactly those numbers, and then, in the step that reserves the cells, it compares them with what Labelyard holds itself. When a number of your list is not free any more (Paperless gave it to a document, another job holds it, or the sheet or series changed), the job is refused with `asn_preview_stale` and shows you the new list; nothing is reserved, and a number is never swapped silently. Look at the new list and print again. A refused job leaves nothing behind: no cell, no sheet and no number.
+
+The print itself goes out like any other sheet print, over the network to the printer, with the calibration of the tray applied and without a browser dialog. You can cancel it while it waits in the queue (the numbers are free again then).
+
+**Before you print a series, empty the Paperless trash.** A document in the trash keeps its number until the trash is emptied, and Labelyard does not read the trash, so it can offer such a number. Paperless then refuses the scanned page: the import fails and the file stays in the consume folder. Mark a number that fails this way as lost and Labelyard never offers it again. See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
+
+**The prefix.** Paperless reads a label only when its text starts with the prefix that Paperless expects. The job is refused when the prefix does not match (`asn_prefix_mismatch`), and, when Paperless does not tell its prefix, until you confirmed it once (`asn_prefix_unconfirmed`). See [The prefix check](#the-prefix-check).
 
 ## ASN sheets are kept apart
 
@@ -23,6 +42,7 @@ A number is held for a job from the moment the job is created, so no other job t
 
 - **The job completed.** The number is recorded as printed, with its sheet and cell.
 - **Nothing was printed.** The job failed before the printer got the page, was cancelled before it started, or the page never reached the print queue. The number is free again at once.
+- **The hub restarts while the page waits in the queue.** The page is printed after the restart, under the same job and with the same numbers, as long as its cells are still held for it. When they are not, the page ends as failed without printing and its numbers are free again. A restart never reserves a page a second time.
 - **The label may exist.** The printer started the page and then failed, the job was interrupted, or nobody knows how it ended after a restart. The number stays held as printed. A label on paper could still be scanned, and a number printed twice makes one of its documents unfindable.
 - **You mark cells as not printed.** The cells become free for other labels. The number does not: your word that a label is not there is no proof, so the number stays held until you release it on purpose and confirm that the old label is destroyed.
 - **You discard a sheet, or the archive removes a discarded sheet.** The numbers on it stay held. A removed sheet keeps its code in the record of the number, so you can still tell where the label was.
@@ -125,9 +145,11 @@ The job checks everything before it reserves anything. A refused job leaves noth
 
 | Code | Status | What it means | What to do |
 |---|---|---|---|
+| `asn_number_taken` | 409 | You print a failed page again, and a number of it is held by the hub or assigned in Paperless now. Nothing was reserved. | See [Print a failed page again](#print-a-failed-page-again). |
 | `asn_preview_stale` | 409 | A number of the preview is not free any more: Paperless gave it to a document, another job holds it, the sheet or the series changed, or the list no longer fits the cells. The answer carries a fresh preview. | Look at the new list and print again. |
 | `asn_previewed_invalid` | 422 | The list is not what a preview gives: a value that is no whole number, a number outside the range of the series, a number twice, more than 1000 numbers or more than the cells to fill. | Ask for a new preview. |
 | `asn_reading` | 409 | The hub is still reading the numbers of the series from Paperless. | Ask again in a moment; the answer carries a `Retry-After` header. |
+| `asn_series_changed` | 409 | You print a failed page again, but its connection or series was changed or removed after the labels were made, or the text on the labels is not the text their numbers have now (the prefix, the marker, the width of the numbers or the range changed). | Print a new page. |
 | `asn_series_exhausted` | 422 | The series has no free number left. | Choose another series or widen the range. |
 | `asn_series_short` | 422 | The series has fewer free numbers left than this job needs. | Print fewer labels. |
 | `asn_sheet_not_usable` | 409 | The sheet to use up is not an active ASN sheet of the chosen sheet type. | Choose another sheet. |
@@ -135,6 +157,23 @@ The job checks everything before it reserves anything. A refused job leaves noth
 The check of the list has two parts. The hub asks Paperless about exactly the numbers of the list, outside every lock. Then it compares the list with its own records inside the transaction that reserves the cells, so two jobs at the same time never share a number. When the numbers are too far apart to ask about one by one (more than 16 groups of numbers lying more than 1000 apart, which a mature archive reaches with 17 gaps), the hub reads the whole range of the series once instead. That read is as old as it took: seconds for a range of a few hundred numbers, minutes for one that spans a large archive, and a range with more than 100,000 numbered documents answers `asn_too_many_documents` although the numbers could have been checked one by one.
 
 One thing remains that the hub cannot see: a number that a document gets after the check and before you scan its label. Paperless itself refuses a scanned page whose number is taken. That is a failed scan, not a silent duplicate.
+
+## Print a failed page again
+
+A page that failed or was cancelled can be printed again from the jobs list. The retry prints **the same labels on the same cells of the same sheet, with the same numbers**, as a new job. It never picks other numbers and never prints a text that its number does not have. It checks in this order, and each answer leaves nothing behind (no cell, no number, no new job):
+
+1. **What the hub knows by itself.** The sheet must exist and not be discarded, and no cell of the page may wait for your confirmation (`cells_unconfirmed`). A page that cannot be printed again for one of these reasons answers with that reason, also while Paperless is down: the hub does not ask Paperless for it.
+2. **The series of the page.** The page remembers its connection and its series. When either is gone, when the range no longer holds a number of the page, or when the text on the labels is not the text their numbers have now (you changed the prefix, the marker or the width of the numbers after the first print), the answer is `asn_series_changed`. The stored text and the number belong together: the hub does not print an old text that Paperless could read as another number or not at all, and it does not quietly print a new text on a page that was made with another one. Print a new page instead; the numbers of a page that failed before anything was printed are free again. A page without its connection and series (made by an older version) answers `job_not_retryable`.
+3. **The prefix.** The same rules as a new job: `asn_prefix_mismatch` and `asn_prefix_unconfirmed`.
+4. **Paperless, about exactly the numbers of the page.** A number that a document holds now is `asn_number_taken`. Paperless is asked again every time; the hub never answers from an earlier read.
+5. **The numbers and the cells together.** The hub holds the numbers again and reserves the cells in one step, or neither. A number that another job holds, or that is printed, seen or lost, is `asn_number_taken`; only a number you released is taken again.
+
+Two cases come back as `asn_number_taken` on purpose:
+
+- **You resolved the cells as "not printed".** The cells are free again, but your word that no label exists is no proof, so the number stays held as printed. It is in the stale list at once. Release it there after you destroyed the old label (or mark it lost), then print a new page.
+- **A second retry of the same page** while the first retry holds the cells and the numbers is refused too (`cells_taken` or `asn_number_taken`). The first retry is the page now.
+
+A page of another source on an ASN sheet is still refused with `sheet_reserved_for_asn`; only pages of the ASN job are printed again onto an ASN sheet. A retry prints on the printer of the failed page, and answers `printer_disabled` when it is switched off.
 
 ## For developers
 

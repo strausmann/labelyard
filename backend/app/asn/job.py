@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The ASN label job: a preview of the numbers and a print of exactly that list (1.9.0 P4, #151,
-Task 28, spec 10.1, 10.2, 10.5; ADR 0082 and 0084).
+"""The ASN label job: a preview of the numbers, a print of exactly that list, and the retry of a
+failed page (``retry_asn_page``, at the end of this module) (1.9.0 P4, #151, Task 28, spec 10.1,
+10.2, 10.5; ADR 0082 and 0084).
 
 **The one rule.** Two labels never carry one number, and a label never carries a number the hub
 does not hold. The numbers are fixed when the job is created: the request carries the list the
@@ -39,7 +40,7 @@ settles the numbers (``app.asn.settle``) and the sweep repairs a ``pending`` row
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -56,6 +57,7 @@ from app.asn.settle import ASN_CELL_SOURCE
 from app.asn.text import head as label_head
 from app.integrations.paperless.client import PaperlessClient, TooWideToCheckError
 from app.models.asn import AsnReservation, AsnSeries
+from app.models.job import Job
 from app.models.printer import Printer
 from app.models.sheet import Sheet, SheetCell, SheetType, SheetTypeVersion
 from app.schemas.asn import (
@@ -70,12 +72,13 @@ from app.schemas.asn import (
 )
 from app.schemas.sheet_print import ASN_JOB_CONTEXT, PlacementInModel, SheetPrintRequest
 from app.services.lookup_service import AppLookupService
-from app.sheets import print_service
+from app.settings_store import SettingsStore
+from app.sheets import cell_dispatch, print_service
 from app.sheets.cell_render import box_px
-from app.sheets.errors import ItemContentMismatchError
+from app.sheets.errors import ItemContentMismatchError, PageJobNotRetryableError
 from app.sheets.geometry import cell_count
 from app.sheets.reservation import OnReserved, ReservedPage
-from app.sheets.sheet_page import AsnPageRef
+from app.sheets.sheet_page import AsnPageRef, SheetCellPayload
 from app.sheets.type_service import version_geometry
 
 logger = logging.getLogger(__name__)
@@ -84,11 +87,13 @@ logger = logging.getLogger(__name__)
 MAX_PREVIEWED: Final = PREVIEWED_MAX
 #: The refusals only the job and its preview give, each with its place in the user pages (en and de)
 #: and in the frontend table (``features/sheets/errors.ts``), which ``test_label_docs`` checks.
-#: (``asn_number_taken`` is the retry's, built with it.)
+#: ``asn_number_taken`` and ``asn_series_changed`` are the retry's.
 JOB_ERROR_CODES: Final = (
+    "asn_number_taken",
     "asn_preview_stale",
     "asn_previewed_invalid",
     "asn_reading",
+    "asn_series_changed",
     "asn_series_exhausted",
     "asn_series_short",
     "asn_sheet_not_usable",
@@ -611,3 +616,231 @@ async def _stale(
             return error
         fresh = None  # Paperless did not answer, or is busy: the stale answer stands alone
     return AsnApiError("asn_preview_stale", extra={"preview": fresh})
+
+
+# ------------------------------------------------------------------------------ the retry
+def is_asn_page(payload: object) -> bool:
+    """Whether a stored page job is an ASN page: **by the source of its cells**, never by a name
+    in a label (an inbox line that merely names the source is an ordinary label, and a request
+    cannot mint the source: ``SheetItem`` refuses it outside the job's context).
+
+    Reads the raw payload without validating it, so a payload that cannot be read is simply "no":
+    the ordinary retry then gives its own refusal for it.
+    """
+    if not isinstance(payload, Mapping):
+        return False
+    detail = payload.get("detail")
+    cells = detail.get("cells") if isinstance(detail, Mapping) else None
+    return isinstance(cells, list) and any(
+        isinstance(cell, Mapping) and cell_dispatch.is_asn_cell(cell.get("source"))
+        for cell in cells
+    )
+
+
+def _number_of(ref: str | None) -> int | None:
+    """The number a cell's ``ref`` holds: its canonical text (``str(number)``) and nothing else."""
+    if ref is None or not ref.isascii() or not ref.isdigit():
+        return None
+    number = int(ref)
+    return number if str(number) == ref and 1 <= number <= MAX_RANGE_END else None
+
+
+def stored_numbers(cells: Sequence[SheetCellPayload]) -> list[tuple[int, SheetCellPayload]]:
+    """``(number, cell)`` of every cell of an ASN page, in the order of the page.
+
+    A page that holds a cell of another source, a cell whose ``ref`` is no number, or a number
+    twice is not the page the job printed: ``job_not_retryable``.
+    """
+    unusable = PageJobNotRetryableError(detail={"reason": "asn_numbers_unusable"})
+    if not cells or not all(cell_dispatch.is_asn_cell(cell.source) for cell in cells):
+        raise unusable
+    found: list[tuple[int, SheetCellPayload]] = []
+    for cell in cells:
+        number = _number_of(cell.ref)
+        if number is None or any(number == other for other, _c in found):
+            raise unusable
+        found.append((number, cell))
+    return found
+
+
+def label_is_current(
+    prefix: str, series: AsnSeries, number: int, label_data: Mapping[str, Any]
+) -> bool:
+    """Whether the stored text of a cell is what ``number`` has as its label **now**: the head, the
+    text beside the code and the QR payload, each equal to the label of the current prefix, marker
+    and padding.
+
+    The text and the number belong together. A retry prints the stored text as it is, so it may do
+    so only while that text is the number's own: a prefix that changed leaves a text Paperless would
+    not read at all (or, when the old prefix ends in a digit, as another number); a changed marker
+    or padding still reads as the same integer but is not the label the series makes now, and a
+    page that mixes the two kinds would be a puzzle on the shelf.
+    """
+    try:
+        expected = labels.asn_label(prefix, series, number)
+    except ValueError:  # a prefix the hub cannot write: no text is current
+        return False
+    return all(
+        label_data.get(key) == getattr(expected, key)
+        for key in ("title", "primary_id", "qr_payload")
+    )
+
+
+def _changed() -> AsnApiError:
+    return AsnApiError("asn_series_changed")
+
+
+async def _series_of_page(
+    session: AsyncSession,
+    connections: PaperlessConnections,
+    ref: AsnPageRef,
+    numbers: Sequence[int],
+) -> AsnSeries:
+    """The series the page was printed for, and it still holds every number of the page.
+
+    A connection or a series that is gone, or a range that left a number outside, is the page's
+    own ``asn_series_changed`` (409), not a 404: the job exists, its source does not.
+    """
+    try:
+        series = await service.series_of(session, connections, ref.connection, ref.series)
+    except AsnApiError as error:
+        if error.code in {"paperless_connection_not_found", "asn_series_not_found"}:
+            raise _changed() from None
+        raise
+    if not all(series.range_from <= number <= series.range_to for number in numbers):
+        raise _changed()
+    return series
+
+
+def _ensure_text_current(
+    prefix: str, series: AsnSeries, stored: Sequence[tuple[int, SheetCellPayload]]
+) -> None:
+    if not all(label_is_current(prefix, series, n, c.label_data) for n, c in stored):
+        raise _changed()
+
+
+def _retry_callback(
+    *,
+    connections: PaperlessConnections,
+    connection_id: str,
+    series: AsnSeries,
+    confirmed: service.ConfirmedPrefix,
+    stored: Sequence[tuple[int, SheetCellPayload]],
+) -> OnReserved:
+    """The ``on_reserved`` callback of the retry: under the write lock, inside the transaction of
+    ``reserve_exact`` (after the cell flush, before the commit), it holds the page's numbers as
+    ``pending`` again. It reads nothing from Paperless and has no effect outside its session.
+
+    ``reserve_exact`` makes the new job's id itself, so the id comes from ``page.job_id``, never
+    from the caller. A retry always has a new job id: the re-insert is an insert-or-reuse per
+    (connection, number), and every row that is not ``released`` is ``asn_number_taken``.
+    """
+    shape = (series.range_from, series.range_to, series.marker, series.padding)
+    wanted = sorted((number, cell.cell) for number, cell in stored)
+
+    async def on_reserved(session: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        service.ensure_prefix_unchanged(connections, connection_id, confirmed)  # synchronous
+        try:
+            await connections.ensure_row_locked(session, connection_id)
+        except AsnApiError:
+            raise _changed() from None
+        row = await session.get(AsnSeries, series.id)
+        if row is None or row.connection_id != connection_id:
+            raise _changed()
+        if (row.range_from, row.range_to, row.marker, row.padding) != shape:
+            raise _changed()  # the text was checked against another series
+        cells = _asn_cells(pages)
+        if sorted((number, cell) for _page, number, cell in cells) != wanted:
+            raise PageJobNotRetryableError(detail={"reason": "asn_cells_differ"})
+        for page in pages:
+            mine = [(number, cell) for p, number, cell in cells if p is page]
+            await insert_or_reuse(
+                session,
+                connection_id=connection_id,
+                series_id=series.id,
+                page=page,
+                cells=mine,
+                conflict=AsnApiError("asn_number_taken"),
+            )
+
+    return on_reserved
+
+
+async def retry_asn_page(
+    session_factory: async_sessionmaker[AsyncSession],
+    connections: PaperlessConnections,
+    queue: print_service.PageQueue,
+    job: Job,
+    *,
+    actor: str,
+    settings_store: SettingsStore,
+    api_key_id: UUID | None = None,
+    source_ip: str | None = None,
+    bus: Any = None,
+) -> UUID:
+    """Retry a failed or cancelled ASN page: the same cells, the same numbers, a new job.
+
+    It **never calls** ``retry_sheet_page``: that has no place to ask Paperless between its two
+    parts. The order, and why:
+
+    1. ``check_retry_page``: the cheap refusals (an unusable payload, nothing left to print,
+       cells that wait for confirmation, a purged or discarded sheet). Nothing is asked of
+       Paperless for them, so a retry refused for its own reason never says "Paperless did not
+       answer" instead. It writes nothing.
+    2. The page's reference (``detail.asn``; a page without it is ``job_not_retryable``), its
+       numbers, the series (it exists, still holds every number) and the stored text (it is the
+       text the number has now). All from the database, before any request.
+    3. The prefix rules of the job (``require_prefix_confirmed``: ``asn_prefix_mismatch``,
+       ``asn_prefix_unconfirmed``), then the text again with the prefix that was checked.
+    4. **Outside every lock**: Paperless about exactly the page's numbers (``taken_among``, never
+       cached; too wide to check: the series range read anew). A number it holds is
+       ``asn_number_taken``.
+    5. ``execute_retry_page(..., allow_asn=True, on_reserved=...)``: it runs the check part
+       again (the world moved while Paperless answered), reserves the cells and, in the callback,
+       under the write lock, holds the numbers as ``pending`` with them. Cells and reservations
+       land together or not at all.
+
+    A crash, a cancel or a restart at step 1 to 4 left nothing written (the prefix check deletes a
+    stale confirmation, idempotently); step 5 is one transaction. After it the new page job's own
+    outcome settles the numbers like any ASN page.
+    """
+    checked = await print_service.check_retry_page(
+        session_factory, job, settings_store=settings_store
+    )
+    ref = checked.detail.asn
+    if ref is None:
+        raise PageJobNotRetryableError(detail={"reason": "asn_page_reference_missing"})
+    stored = stored_numbers(checked.detail.cells)
+    numbers = [number for number, _cell in stored]
+    async with session_factory() as session:
+        series = await _series_of_page(session, connections, ref, numbers)
+        _ensure_text_current(connections.prefix(ref.connection), series, stored)
+        confirmed = await service.require_prefix_confirmed(session, connections, ref.connection)
+        _ensure_text_current(confirmed.configured, series, stored)  # the prefix that was checked
+        client = connections.client(ref.connection)
+        await service.end_read(session)
+    rng = (series.range_from, series.range_to)
+    with service.paperless_errors():
+        taken, _floor = await _live_reads(client, rng, numbers, "fill_gaps")
+    if taken:
+        async with session_factory() as session:
+            await service.reconcile_seen(session, ref.connection, taken)
+        raise AsnApiError("asn_number_taken")
+    return await print_service.execute_retry_page(
+        session_factory,
+        queue,
+        job,
+        actor=actor,
+        settings_store=settings_store,
+        api_key_id=api_key_id,
+        source_ip=source_ip,
+        bus=bus,
+        allow_asn=True,
+        on_reserved=_retry_callback(
+            connections=connections,
+            connection_id=ref.connection,
+            series=series,
+            confirmed=confirmed,
+            stored=stored,
+        ),
+    )

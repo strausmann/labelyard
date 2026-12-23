@@ -56,6 +56,8 @@ from app.api.identity_hold import ensure_not_held
 from app.api.job_views import job_read
 from app.api.routes.sheet_common import actor
 from app.api.tape_guard import require_tape_printer_http
+from app.asn import job as asn_job
+from app.asn.errors import documented
 from app.asn.labels import AsnLabelDoesNotFitError
 from app.asn.labels import refusal as asn_label_refusal
 from app.auth.dependencies import AuthContext
@@ -566,7 +568,16 @@ async def resume_job(
         "again.  The code of a looked-up item follows the integration's web address as it is "
         "now: a job stored before the address was set prints the web form on retry, like a new "
         "print.  A tape job of a printer that is now a page printer answers 409 "
-        "``media_kind_mismatch``."
+        "``media_kind_mismatch``.  A page of the Paperless ASN job (its cells carry the source "
+        "``paperless-asn``) is retried onto the same cells with the same numbers: the hub first "
+        "refuses for its own reasons, as above, without asking Paperless, then asks Paperless "
+        "about exactly the page's numbers (409 ``asn_number_taken`` when one is assigned or held "
+        "now, a number the failed page left ``printed`` included: that number is released from "
+        "the stale list first), checks the prefix like the job, and holds the numbers again with "
+        "the cells.  The stored text must still be the text its number has (409 "
+        "``asn_series_changed`` after the prefix, the marker, the padding or the range of its "
+        "series changed, or when the series is gone); the page is never printed with another "
+        "text.  A page without its connection and series answers 409 ``job_not_retryable``."
     ),
     responses={
         403: {
@@ -574,7 +585,20 @@ async def resume_job(
                 "A sheet page holds a code the key may not read (`insufficient_scope`, "
                 "`error_detail.reason` `qr_withheld`): only an admin key prints it again."
             )
-        }
+        },
+        **documented(
+            "asn_number_taken",
+            "asn_series_changed",
+            "asn_prefix_changed",
+            "asn_prefix_unconfirmed",
+            "asn_prefix_mismatch",
+            "asn_reading",
+            "asn_busy",
+            "asn_label_qr_too_small",
+            "asn_label_text_too_long",
+            "asn_too_many_documents",
+            "integration_lookup_failed",
+        ),
     },
 )
 async def retry_job(
@@ -918,17 +942,30 @@ async def _retry_sheet_page(
     # R10-1 class). The loaded job stays usable (expire_on_commit=False); the session starts
     # again when the new job is read.
     await session.commit()
+    who: dict[str, Any] = {
+        "actor": actor(auth) if auth is not None else "hub",
+        "settings_store": request.app.state.settings_store,
+        "api_key_id": auth.api_key_id if auth is not None else None,
+        "source_ip": auth.ip if auth is not None else None,
+        "bus": getattr(request.app.state, "event_bus", None),
+    }
     try:
-        new_id = await print_service.retry_sheet_page(
-            db_engine.async_session,
-            queue,
-            job,
-            actor=actor(auth) if auth is not None else "hub",
-            settings_store=request.app.state.settings_store,
-            api_key_id=auth.api_key_id if auth is not None else None,
-            source_ip=auth.ip if auth is not None else None,
-            bus=getattr(request.app.state, "event_bus", None),
-        )
+        if asn_job.is_asn_page(job.payload):
+            # A page of the ASN job (recognised by the source of its cells) asks Paperless about
+            # its own numbers and holds them again with its cells; the route never writes the
+            # ``allow_asn`` flag. An ``AsnApiError`` is answered by the app's handler (with the
+            # ``Retry-After`` of a busy hub).
+            new_id = await asn_job.retry_asn_page(
+                db_engine.async_session,
+                request.app.state.paperless_connections,
+                queue,
+                job,
+                **who,
+            )
+        else:
+            new_id = await print_service.retry_sheet_page(
+                db_engine.async_session, queue, job, **who
+            )
     except SheetApiError as exc:
         if exc.error_code == "printer-unavailable":
             raise _printer_unavailable(job.printer_id) from exc

@@ -1373,6 +1373,10 @@ msgstr "Ein neuer Hub startet ohne Bogentypen. Füge die, die du verwendest, aus
 msgid "a new sheet"
 msgstr "ein neuer Bogen"
 
+#: src/features/sheets/errors.ts
+msgid "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved."
+msgstr "Eine Nummer dieser Seite ist jetzt vergeben oder reserviert, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert."
+
 #: src/features/archive/errors.ts
 msgid "A preprinted area covers a label. Move it out of the labels or remove it."
 msgstr "Ein vorgedruckter Bereich überdeckt ein Etikett. Verschieb ihn aus den Etiketten oder entferne ihn."
@@ -10643,6 +10647,10 @@ msgstr "Der Code-Leser ist nicht gestartet"
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The colour could not be saved. Try again."
 msgstr "Die Farbe konnte nicht gespeichert werden. Versuch es noch einmal."
+
+#: src/features/sheets/errors.ts
+msgid "The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page."
+msgstr "Die Verbindung oder die Serie dieser Etiketten wurde nach dem Druck geändert oder entfernt, daher lassen sich dieselben Etiketten nicht noch einmal drucken. Drucke eine neue Seite."
 
 #: src/features/archive/errors.ts
 msgid "The corner radius"

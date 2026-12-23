@@ -29,6 +29,12 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells.`;
         // The ASN job (1.9.0 P4): the job checks everything before it reserves, so each of these
         // leaves no cell, no sheet and no number behind.
+        // The retry of a failed ASN page (`POST /jobs/{id}/retry`): it asks Paperless about the
+        // page's own numbers and holds them again with the cells, or leaves nothing behind.
+        case "asn_number_taken":
+          return t`A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved.`;
+        case "asn_series_changed":
+          return t`The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page.`;
         case "asn_preview_stale":
           return t`Some of these numbers are not free any more. Look at the new list and print again.`;
         case "asn_previewed_invalid":

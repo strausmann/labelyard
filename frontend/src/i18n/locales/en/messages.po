@@ -1373,6 +1373,10 @@ msgstr "A new hub starts with no sheet types. Add the ones you use from the cata
 msgid "a new sheet"
 msgstr "a new sheet"
 
+#: src/features/sheets/errors.ts
+msgid "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved."
+msgstr "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved."
+
 #: src/features/archive/errors.ts
 msgid "A preprinted area covers a label. Move it out of the labels or remove it."
 msgstr "A preprinted area covers a label. Move it out of the labels or remove it."
@@ -10643,6 +10647,10 @@ msgstr "The code reader did not start"
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The colour could not be saved. Try again."
 msgstr "The colour could not be saved. Try again."
+
+#: src/features/sheets/errors.ts
+msgid "The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page."
+msgstr "The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page."
 
 #: src/features/archive/errors.ts
 msgid "The corner radius"

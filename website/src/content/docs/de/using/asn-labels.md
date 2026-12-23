@@ -3,7 +3,26 @@ title: ASN-Etiketten
 description: ASN-Etiketten für Paperless auf Bögen drucken und diese Bögen von allen anderen Etiketten getrennt halten.
 ---
 
-Ein ASN-Etikett trägt eine Archivseriennummer für [Paperless-ngx](/de/integrations/paperless/). Labelyard druckt diese Etiketten auf Bögen eines Seitendruckers. Diese Seite beschreibt, wie solche Bögen getrennt gehalten werden und welche Nummern es gibt. Sie sagt auch, was du mit einer gedruckten, nie gescannten Nummer tun kannst. Die Serien und der Druckauftrag folgen auf weiteren Seiten dieser Anleitung.
+Ein ASN-Etikett trägt eine Archivseriennummer für [Paperless-ngx](/de/integrations/paperless/). Labelyard druckt diese Etiketten auf Bögen eines Seitendruckers. Diese Seite beschreibt, wie du sie druckst, wie solche Bögen getrennt gehalten werden, welche Nummern es gibt, was mit einer Nummer geschieht, wenn etwas schiefgeht, und was du mit einer gedruckten, nie gescannten Nummer tun kannst.
+
+## ASN-Etiketten drucken
+
+Ein Auftrag druckt einen Bogen. Du wählst vier Dinge, und Labelyard zeigt dir die Nummern, bevor es etwas druckt.
+
+1. **Das Paperless und die Serie.** Eine Serie ist ein Bereich von Nummern auf einer Paperless-Verbindung, mit eigener Kennung und eigener Nummernbreite. Eine Verbindung ohne Serie kann nicht drucken: Lege zuerst eine Serie an. **Jede Verbindung muss ein anderes Paperless sein.** Labelyard hält die Nummern jeder Verbindung getrennt, deshalb könnten zwei Verbindungen auf dasselbe Paperless dieselbe Nummer zweimal drucken; es lehnt eine zweite Verbindung zur selben Stelle ab (siehe [Paperless](/de/integrations/paperless/)). Dass zwei verschiedene Adressen zum selben Paperless führen, kann es nicht erkennen; das behältst du im Blick.
+2. **Der Bogentyp und der Drucker.** Angeboten werden nur Seitendrucker, keine Bandgeräte. Der Bogentyp muss QR-Codes erlauben: Ein Typ ohne QR-Codes und ein Typ mit runden Zellen werden für ASN-Etiketten abgewiesen, ebenso ein Etikett, dessen Text nicht in die Zelle passt (siehe [Das Etikett und die Größe der Zelle](#das-etikett-und-die-größe-der-zelle)).
+3. **Ein neuer Bogen oder ein angefangener.** *Neuer Bogen* beginnt einen frischen Bogen. Drucke ihn ganz (alle Zellen außer der, die den eigenen Code des Bogens trägt) oder teilweise mit einer Anzahl: Der Rest des Bogens bleibt für später frei. *Aufbrauchen* nimmt einen angefangenen ASN-Bogen des gewählten Typs und füllt genau seine freien Zellen, der Bogen ist danach voll. Angeboten werden nur ASN-Bögen des gewählten Typs; jeder andere Bogen wird mit `asn_sheet_not_usable` abgewiesen.
+4. **Wie die Nummern genommen werden.** *Lücken füllen* oder *fortsetzen*; siehe [Freie Nummern](#freie-nummern-lücken-füllen-oder-fortsetzen).
+
+**Die Vorschau** nennt die Nummern, die der Auftrag nehmen würde, als Läufe und offenes Ende, zum Beispiel „20107, 20112, 20118 bis 20121, dann ab 20461“, mit ihrer Anzahl und dem Ende der Liste. Sie reserviert nichts und ist nur ein Rat: Ein anderer Auftrag oder ein Scan in Paperless kann die Nummern ändern, bevor du druckst. Bei einem sehr großen Archiv sagt die Vorschau zuerst, dass sie Paperless noch liest; frage nach einem Moment noch einmal.
+
+**Der Druck** druckt genau die Liste, die du gesehen hast, in der Reihenfolge der Zellen. Er wählt nie von sich aus andere Nummern. Bevor er etwas reserviert, prüft er die Liste zweimal: Er fragt Paperless nach genau diesen Nummern und vergleicht sie dann, in dem Schritt, der die Zellen reserviert, mit dem, was Labelyard selbst hält. Ist eine Nummer deiner Liste nicht mehr frei (Paperless hat sie einem Dokument gegeben, ein anderer Auftrag hält sie, oder der Bogen oder die Serie hat sich geändert), wird der Auftrag mit `asn_preview_stale` abgewiesen und zeigt dir die neue Liste; es wird nichts reserviert, und eine Nummer wird nie stillschweigend ersetzt. Sieh dir die neue Liste an und drucke erneut. Ein abgewiesener Auftrag hinterlässt nichts: keine Zelle, keinen Bogen und keine Nummer.
+
+Der Druck selbst läuft wie jeder andere Bogendruck, über das Netzwerk an den Drucker, mit der Kalibrierung des Schachts und ohne Browser-Dialog. Solange er in der Warteschlange steht, kannst du ihn abbrechen (die Nummern sind dann wieder frei).
+
+**Leere den Papierkorb von Paperless, bevor du eine Serie druckst.** Ein Dokument im Papierkorb behält seine Nummer, bis der Papierkorb geleert wird, und Labelyard liest den Papierkorb nicht, kann eine solche Nummer also anbieten. Paperless weist die gescannte Seite dann ab: Der Import schlägt fehl, und die Datei bleibt im Ordner für den Import liegen. Markiere eine Nummer, die so scheitert, als verloren, dann bietet Labelyard sie nie wieder an. Siehe [Dokumente im Papierkorb von Paperless](/de/integrations/paperless/#dokumente-im-papierkorb-von-paperless).
+
+**Das Präfix.** Paperless liest ein Etikett nur, wenn sein Text mit dem Präfix beginnt, das Paperless erwartet. Der Auftrag wird abgewiesen, wenn das Präfix nicht passt (`asn_prefix_mismatch`), und, wenn Paperless sein Präfix nicht nennt, bis du es einmal bestätigt hast (`asn_prefix_unconfirmed`). Siehe [Die Präfix-Prüfung](#die-präfix-prüfung).
 
 ## ASN-Bögen bleiben für sich
 
@@ -23,6 +42,7 @@ Eine Nummer ist für einen Auftrag reserviert, sobald der Auftrag angelegt wird,
 
 - **Der Auftrag ist abgeschlossen.** Die Nummer ist als gedruckt vermerkt, mit Bogen und Feld.
 - **Es wurde nichts gedruckt.** Der Auftrag ist gescheitert, bevor der Drucker die Seite bekam, wurde vor dem Start abgebrochen, oder die Seite hat die Druckwarteschlange nie erreicht. Die Nummer ist sofort wieder frei.
+- **Der Hub startet neu, während die Seite in der Warteschlange steht.** Die Seite wird nach dem Neustart gedruckt, im selben Auftrag und mit denselben Nummern, solange ihre Zellen noch für sie gehalten werden. Sind sie es nicht mehr, endet die Seite als gescheitert, ohne zu drucken, und ihre Nummern sind wieder frei. Ein Neustart reserviert eine Seite nie ein zweites Mal.
 - **Das Etikett könnte existieren.** Der Drucker hat die Seite begonnen und ist dann gescheitert, der Auftrag wurde unterbrochen, oder nach einem Neustart weiß niemand, wie er endete. Die Nummer bleibt als gedruckt reserviert. Ein Etikett auf Papier könnte noch gescannt werden, und eine doppelt gedruckte Nummer macht eines ihrer Dokumente unauffindbar.
 - **Du markierst Felder als nicht gedruckt.** Die Felder werden für andere Etiketten frei. Die Nummer nicht: Dein Wort, dass kein Etikett da ist, ist kein Beweis. Die Nummer bleibt reserviert, bis du sie bewusst freigibst und bestätigst, dass das alte Etikett vernichtet ist.
 - **Du verwirfst einen Bogen, oder das Archiv entfernt einen verworfenen Bogen.** Die Nummern darauf bleiben reserviert. Ein entfernter Bogen behält seinen Code im Eintrag der Nummer, so dass du weiterhin siehst, wo das Etikett war.
@@ -125,9 +145,11 @@ Der Auftrag prüft alles, bevor er etwas reserviert. Ein abgewiesener Auftrag hi
 
 | Code | Status | Was es bedeutet | Was du tun kannst |
 |---|---|---|---|
+| `asn_number_taken` | 409 | Du druckst eine fehlgeschlagene Seite noch einmal, und eine ihrer Nummern ist jetzt beim Hub gehalten oder in Paperless vergeben. Es wurde nichts reserviert. | Siehe [Eine fehlgeschlagene Seite noch einmal drucken](#eine-fehlgeschlagene-seite-noch-einmal-drucken). |
 | `asn_preview_stale` | 409 | Eine Nummer der Vorschau ist nicht mehr frei: Paperless hat sie einem Dokument gegeben, ein anderer Auftrag hält sie, der Bogen oder die Serie hat sich geändert, oder die Liste passt nicht mehr zu den Zellen. Die Antwort enthält eine frische Vorschau. | Sieh dir die neue Liste an und drucke erneut. |
 | `asn_previewed_invalid` | 422 | Die Liste ist keine, wie eine Vorschau sie liefert: ein Wert, der keine ganze Zahl ist, eine Nummer außerhalb des Bereichs der Serie, eine doppelte Nummer, mehr als 1000 Nummern oder mehr als freie Zellen. | Hole eine neue Vorschau. |
 | `asn_reading` | 409 | Der Hub liest die Nummern der Serie noch aus Paperless. | Frage gleich noch einmal; die Antwort trägt den Header `Retry-After`. |
+| `asn_series_changed` | 409 | Du druckst eine fehlgeschlagene Seite noch einmal, aber ihre Verbindung oder Serie wurde nach dem Druck der Etiketten geändert oder entfernt, oder der Text auf den Etiketten ist nicht mehr der Text ihrer Nummern (Präfix, Kennung, Breite der Nummern oder Bereich haben sich geändert). | Drucke eine neue Seite. |
 | `asn_series_exhausted` | 422 | Die Serie hat keine freie Nummer mehr. | Wähle eine andere Serie oder erweitere den Bereich. |
 | `asn_series_short` | 422 | Die Serie hat weniger freie Nummern, als der Auftrag braucht. | Drucke weniger Etiketten. |
 | `asn_sheet_not_usable` | 409 | Der Bogen zum Aufbrauchen ist kein aktiver ASN-Bogen des gewählten Bogentyps. | Wähle einen anderen Bogen. |
@@ -135,6 +157,23 @@ Der Auftrag prüft alles, bevor er etwas reserviert. Ein abgewiesener Auftrag hi
 Die Prüfung der Liste hat zwei Teile. Der Hub fragt Paperless nach genau den Nummern der Liste, außerhalb jeder Sperre. Danach vergleicht er die Liste mit seinen eigenen Aufzeichnungen, innerhalb der Transaktion, die die Zellen reserviert, sodass zwei Aufträge zur selben Zeit nie eine Nummer teilen. Liegen die Nummern zu weit auseinander, um einzeln nachzufragen (mehr als 16 Gruppen von Nummern, die mehr als 1000 auseinanderliegen; ein reifes Archiv erreicht das mit 17 Lücken), liest der Hub stattdessen einmal den ganzen Bereich der Serie. Dieser Lesevorgang ist so alt, wie er gedauert hat: Sekunden bei einem Bereich von einigen hundert Nummern, Minuten bei einem, der ein großes Archiv überspannt, und ein Bereich mit mehr als 100.000 nummerierten Dokumenten antwortet mit `asn_too_many_documents`, obwohl sich die Nummern einzeln hätten prüfen lassen.
 
 Eines bleibt, das der Hub nicht sehen kann: eine Nummer, die ein Dokument nach der Prüfung und vor dem Einscannen ihres Etiketts bekommt. Paperless selbst weist eine gescannte Seite ab, deren Nummer vergeben ist. Das ist ein fehlgeschlagener Scan, kein stilles Duplikat.
+
+## Eine fehlgeschlagene Seite noch einmal drucken
+
+Eine Seite, die fehlgeschlagen ist oder abgebrochen wurde, lässt sich aus der Auftragsliste noch einmal drucken. Der erneute Druck bringt **dieselben Etiketten auf dieselben Zellen desselben Bogens, mit denselben Nummern**, als neuen Auftrag. Er wählt nie andere Nummern und druckt nie einen Text, den seine Nummer nicht hat. Er prüft in dieser Reihenfolge, und jede Antwort hinterlässt nichts (keine Zelle, keine Nummer, keinen neuen Auftrag):
+
+1. **Was der Hub selbst weiß.** Der Bogen muss noch existieren und darf nicht verworfen sein, und keine Zelle der Seite darf auf deine Bestätigung warten (`cells_unconfirmed`). Eine Seite, die aus einem dieser Gründe nicht noch einmal gedruckt werden kann, antwortet mit genau diesem Grund, auch wenn Paperless gerade nicht antwortet: Der Hub fragt Paperless dafür nicht.
+2. **Die Serie der Seite.** Die Seite merkt sich ihre Verbindung und ihre Serie. Ist eine von beiden weg, hält der Bereich eine Nummer der Seite nicht mehr, oder ist der Text auf den Etiketten nicht mehr der Text ihrer Nummern (du hast nach dem ersten Druck das Präfix, die Kennung oder die Breite der Nummern geändert), lautet die Antwort `asn_series_changed`. Gespeicherter Text und Nummer gehören zusammen: Der Hub druckt keinen alten Text, den Paperless als andere Nummer oder gar nicht lesen könnte, und druckt auch nicht stillschweigend einen neuen Text auf eine Seite, die mit einem anderen gemacht wurde. Drucke stattdessen eine neue Seite; die Nummern einer Seite, die fehlschlug, bevor etwas gedruckt wurde, sind wieder frei. Eine Seite ohne Verbindung und Serie (von einer älteren Version gemacht) antwortet mit `job_not_retryable`.
+3. **Das Präfix.** Dieselben Regeln wie bei einem neuen Auftrag: `asn_prefix_mismatch` und `asn_prefix_unconfirmed`.
+4. **Paperless, nach genau den Nummern der Seite.** Eine Nummer, die jetzt ein Dokument trägt, ist `asn_number_taken`. Paperless wird jedes Mal neu gefragt; der Hub antwortet nie aus einem früheren Lesevorgang.
+5. **Die Nummern und die Zellen zusammen.** Der Hub hält die Nummern wieder und reserviert die Zellen in einem Schritt, oder keines von beidem. Eine Nummer, die ein anderer Auftrag hält oder die gedruckt, gesehen oder verloren ist, ist `asn_number_taken`; nur eine Nummer, die du freigegeben hast, wird wieder genommen.
+
+Zwei Fälle kommen absichtlich als `asn_number_taken` zurück:
+
+- **Du hast die Zellen als „nicht gedruckt“ gemeldet.** Die Zellen sind wieder frei, aber dein Wort, dass kein Etikett existiert, ist kein Beweis, also bleibt die Nummer als gedruckt gehalten. Sie steht sofort in der Liste der alten Nummern. Gib sie dort frei, nachdem du das alte Etikett vernichtet hast (oder markiere sie als verloren), und drucke dann eine neue Seite.
+- **Ein zweiter erneuter Druck derselben Seite**, während der erste die Zellen und die Nummern hält, wird ebenfalls abgewiesen (`cells_taken` oder `asn_number_taken`). Der erste erneute Druck ist jetzt die Seite.
+
+Eine Seite einer anderen Quelle auf einem ASN-Bogen wird weiterhin mit `sheet_reserved_for_asn` abgewiesen; nur Seiten des ASN-Auftrags werden auf einem ASN-Bogen noch einmal gedruckt. Der erneute Druck läuft auf dem Drucker der fehlgeschlagenen Seite und antwortet mit `printer_disabled`, wenn er ausgeschaltet ist.
 
 ## Für Entwickler
 

@@ -85,6 +85,11 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         422,
         "Confirm that the old label is destroyed before the number is released.",
     ),
+    "asn_series_changed": (
+        409,
+        "The connection or the series of these labels was changed or removed after they were "
+        "made, so the same labels cannot be printed again: print a new page.",
+    ),
     "asn_series_exhausted": (422, "This series has no free numbers left."),
     "asn_series_in_use": (
         422,

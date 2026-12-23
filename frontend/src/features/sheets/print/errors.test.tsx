@@ -71,6 +71,16 @@ describe("print dialog error words", () => {
   it("a refused ASN job says what to do, en and de, never the code or the server's words", async () => {
     const cases: [string, string, string][] = [
       [
+        "asn_number_taken",
+        "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved.",
+        "Eine Nummer dieser Seite ist jetzt vergeben oder reserviert, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert.",
+      ],
+      [
+        "asn_series_changed",
+        "The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page.",
+        "Die Verbindung oder die Serie dieser Etiketten wurde nach dem Druck geändert oder entfernt, daher lassen sich dieselben Etiketten nicht noch einmal drucken. Drucke eine neue Seite.",
+      ],
+      [
         "asn_preview_stale",
         "Some of these numbers are not free any more. Look at the new list and print again.",
         "Einige dieser Nummern sind nicht mehr frei. Sieh dir die neue Liste an und drucke erneut.",

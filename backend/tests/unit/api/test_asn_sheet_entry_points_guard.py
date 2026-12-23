@@ -129,10 +129,16 @@ ENTRY_POINTS: dict[tuple[str, str], tuple[str, ...]] = {
     ),
     ("app.sheets.print_service", "retry_sheet_page"): ("api/routes/jobs.py",),
     # the two halves of the retry (G4 of the review of 28a): ``retry_sheet_page`` is both in a
-    # row; the ASN retry calls them one after the other with Paperless between them. Today only
-    # the print service itself names them.
-    ("app.sheets.print_service", "check_retry_page"): ("sheets/print_service.py",),
-    ("app.sheets.print_service", "execute_retry_page"): ("sheets/print_service.py",),
+    # row; the ASN retry (``retry_asn_page``, Task 28b2) calls them one after the other with
+    # Paperless between them, the deliberate edit of this table that the first import asked for.
+    ("app.sheets.print_service", "check_retry_page"): (
+        "sheets/print_service.py",
+        "asn/job.py",
+    ),
+    ("app.sheets.print_service", "execute_retry_page"): (
+        "sheets/print_service.py",
+        "asn/job.py",
+    ),
     ("app.sheets.print_service", "preview"): (
         "api/routes/sheet_print.py",
         "api/routes/inbox_sheet.py",
