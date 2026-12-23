@@ -135,8 +135,11 @@ async def test_the_library_still_needs_the_workaround(engine: AsyncEngine) -> No
     left, _thread = await _forced_terminate(engine, restore_library_stop=True)
     try:
         assert left, (
-            "the installed aiosqlite no longer hangs on a second stop(): remove the workaround "
-            "app/compat/aiosqlite_stop_once.py (issue 403 is fixed for this version)"
+            "the forced state no longer leaves a task waiting for a gone thread. Either the "
+            "installed aiosqlite no longer hangs on a second stop() (issue 403 is fixed for this "
+            "version: remove the workaround app/compat/aiosqlite_stop_once.py), or SQLAlchemy "
+            "changed terminate() so that the forced state is not reachable any more: check "
+            "_forced_terminate in this file first, before you remove anything"
         )
     finally:
         await _cleanup(left)
