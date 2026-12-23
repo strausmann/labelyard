@@ -9,7 +9,8 @@ down. This is that memory, and nothing more.
 **What it is.** The assigned numbers of a series' range exactly as one complete read of
 Paperless answered them, and the time of that read, per (connection, series). Process memory
 only: nothing is written to the database or to a file, a restart forgets it, and the number of
-entries is bounded (:data:`LAST_KNOWN_MAX`; the oldest read goes first).
+entries is bounded (:data:`LAST_KNOWN_MAX`; the oldest read goes first). A read is kept only for
+the client that is the connection's current one, and the entry holds that client weakly.
 
 **What it is not.** It is **display only**. It answers the one question "what did the numbers page
 last see", and only :func:`app.asn.service.numbers_of_series` asks it, only after a read of
@@ -33,18 +34,19 @@ change is announced, so a missed announcement cannot bring back a wrong set:
 
 from __future__ import annotations
 
-from array import array
+import weakref
 from collections import OrderedDict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-#: The most series the store remembers at once. A Paperless client keeps at most 16 range reads
-#: cached; a hub has few connections and series, so 32 is more than any page needs, and it bounds
-#: the memory (a read of 100,000 numbers is 800 KB here).
-LAST_KNOWN_MAX: Final = 32
+#: The most series the store remembers at once: the number of range reads a Paperless client keeps
+#: cached itself (16). The entry of a read the client still caches shares its set, so the store
+#: costs nothing more for it; a read the client has dropped is held here alone, and at the cap of
+#: 100,000 numbers a read that is a few megabytes, so the bound is what keeps the store small.
+LAST_KNOWN_MAX: Final = 16
 
 _Key = tuple[str, UUID]
 
@@ -59,16 +61,24 @@ class Known:
 
 @dataclass(frozen=True, slots=True)
 class _Entry:
-    client: object  # the client the numbers were read with: a new client is a new Paperless
+    #: The client the numbers were read with: a new client is a new Paperless. Weak, so a retired
+    #: client (with its range cache) is freed although its entry is still waiting to be dropped.
+    client: weakref.ReferenceType[object]
     rng: tuple[int, int]
-    numbers: array[int]  # sorted, 8 bytes each: a range of 100,000 numbers is 800 KB
+    numbers: frozenset[int]  # the object the read answered (shared), or a copy of a mutable one
     read_at: datetime
 
 
 class LastKnown:
-    """The bounded memory of the last complete read of each series. See the module text."""
+    """The bounded memory of the last complete read of each series. See the module text.
 
-    def __init__(self) -> None:
+    ``current_client`` answers which client the holder uses for a connection now (``None``: there
+    is none): a read of any other client is refused, so a slow read of a retired client never
+    writes over what the new one remembers.
+    """
+
+    def __init__(self, current_client: Callable[[str], object | None]) -> None:
+        self._current = current_client
         self._entries: OrderedDict[_Key, _Entry] = OrderedDict()
 
     def __len__(self) -> int:
@@ -83,17 +93,27 @@ class LastKnown:
         rng: tuple[int, int],
         assigned: Collection[int],
         read_at: datetime,
-    ) -> None:
-        """Keep a complete read of ``rng``; the set is copied, a caller's later change is not seen.
+    ) -> bool:
+        """Keep a complete read of ``rng``; ``False`` when it is refused.
+
+        Refused: ``client`` is not the connection's current client (a retired one answering late).
+        A ``frozenset`` is kept as it is (it cannot change, and the client's own cache holds the
+        same object for its 30 s), any other collection is copied, so a caller's later change is
+        never seen. Nothing is copied or sorted for a repeat of the same read (the numbers page
+        asks on every request, also when the client answers from its cache: review 28a, M3).
 
         ``read_at`` is when the read began (the hub's clock); an answer served from the client's
         30 s cache is at most that much older.
         """
+        if self._current(connection_id) is not client:
+            return False
         key = (connection_id, series_id)
-        self._entries[key] = _Entry(client, rng, array("Q", sorted(assigned)), read_at)
+        numbers = assigned if isinstance(assigned, frozenset) else frozenset(assigned)
+        self._entries[key] = _Entry(weakref.ref(client), rng, numbers, read_at)
         self._entries.move_to_end(key)
         while len(self._entries) > LAST_KNOWN_MAX:
             self._entries.popitem(last=False)  # the oldest read
+        return True
 
     def recall(
         self, connection_id: str, series_id: UUID, *, client: object, rng: tuple[int, int]
@@ -108,10 +128,10 @@ class LastKnown:
         entry = self._entries.get(key)
         if entry is None:
             return None
-        if entry.client is not client or entry.rng != rng:
+        if entry.client() is not client or entry.rng != rng:
             del self._entries[key]
             return None
-        return Known(frozenset(entry.numbers), entry.read_at)
+        return Known(entry.numbers, entry.read_at)
 
     def forget_connection(self, connection_id: str) -> None:
         """Drop every series of a connection (address, token or timeout changed, or it is gone)."""

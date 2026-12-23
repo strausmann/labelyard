@@ -338,7 +338,7 @@ class PaperlessConnections:
         self._closed = False
         #: The last complete read of each series, for the numbers page while Paperless is down
         #: (display only, see ``app.asn.last_known``). Dropped with every client swap.
-        self.last_known = LastKnown()
+        self.last_known = LastKnown(self._clients.get)
         store.subscribe(self._on_settings_changed)
 
     # -- loading and reading ---------------------------------------------------------------
