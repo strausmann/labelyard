@@ -36,15 +36,36 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
         case "asn_series_changed":
           return t`The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page.`;
         case "asn_preview_stale":
-          return t`Some of these numbers are not free any more. Look at the new list and print again.`;
+          return t`This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again.`;
         case "asn_previewed_invalid":
           return t`The list of numbers is not valid. Ask for a new preview.`;
         case "asn_reading":
           return t`The numbers of this series are still being read from Paperless. Try again in a moment.`;
+        // The advice differs by what the job asked for: `mode` is the way of numbering, `fill`
+        // the kind of job (`count`: a new sheet with a count, `complete`: a whole new sheet,
+        // `use_up`: a started sheet). A job without a count is never told to print fewer labels.
         case "asn_series_exhausted":
-          return t`This series has no free numbers left.`;
+          if (error.errorDetail?.mode === "continue") {
+            return t`Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series.`;
+          }
+          return t`This series has no free numbers left. Widen the range of the series or use another series.`;
         case "asn_series_short":
-          return t`This series has fewer free numbers left than this job needs. Print fewer labels.`;
+          if (error.errorDetail?.fill === "use_up") {
+            return t`This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series.`;
+          }
+          if (error.errorDetail?.fill === "complete") {
+            return t`This series has fewer free numbers left than a whole sheet takes. Prepare a sheet with a count instead, or widen the range of the series.`;
+          }
+          return t`This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series.`;
+        case "asn_count_above_room": {
+          const room = error.errorDetail?.room;
+          if (typeof room === "number") {
+            return t`This sheet cannot take that many labels. Choose a smaller number (${room} at most) or a sheet type with more cells.`;
+          }
+          return t`This sheet cannot take that many labels. Choose a smaller number or a sheet type with more cells.`;
+        }
+        case "asn_sheet_full":
+          return t`This sheet has no free cell left. Choose another sheet or prepare a new one. If you pressed twice, the first request is printing.`;
         case "asn_sheet_not_usable":
           return t`This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type.`;
         case "printer_not_found":

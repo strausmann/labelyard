@@ -7295,6 +7295,10 @@ msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder ein Inve
 msgid "Nothing is left above the highest number of this series."
 msgstr "Über der höchsten Nummer dieser Serie ist nichts mehr übrig."
 
+#: src/features/sheets/errors.ts
+msgid "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
+msgstr ""
+
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
 msgstr "Es ist nichts mehr zu drucken."
@@ -10624,8 +10628,8 @@ msgid "SNMP community"
 msgstr "SNMP-Community"
 
 #: src/features/sheets/errors.ts
-msgid "Some of these numbers are not free any more. Look at the new list and print again."
-msgstr "Einige dieser Nummern sind nicht mehr frei. Sieh dir die neue Liste an und drucke erneut."
+#~ msgid "Some of these numbers are not free any more. Look at the new list and print again."
+#~ msgstr "Einige dieser Nummern sind nicht mehr frei. Sieh dir die neue Liste an und drucke erneut."
 
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
@@ -13441,6 +13445,10 @@ msgstr "Diese Zeile behält ihr altes Layout."
 msgid "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
 msgstr "Diese Zeile wurde ohne die Kept-Angaben des Artikels abgelegt und kann sie nicht erneut nachschlagen, deshalb druckt sie ihr allgemeines Etikett. Lege sie noch einmal aus Kept ab, um einen Stil zu wählen."
 
+#: src/features/sheets/errors.ts
+msgid "This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again."
+msgstr ""
+
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
 msgstr "Dieses Protokoll nennt deine Drucker und Fächer. Es ist nie Teil eines Exports, des Katalogs oder eines vorausgefüllten Feedback-Issues. Andere Werkzeuge lesen es über die API: {LOG_API}."
@@ -13543,12 +13551,28 @@ msgid "This secret is saved for the old URL. Enter it again to use the new URL."
 msgstr "Dieses Geheimnis ist für die alte URL gespeichert. Gib es erneut ein, um die neue URL zu nutzen."
 
 #: src/features/sheets/errors.ts
-msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
-msgstr "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Drucke weniger Etiketten."
+msgid "This series has fewer free numbers left than a whole sheet takes. Prepare a sheet with a count instead, or widen the range of the series."
+msgstr ""
 
 #: src/features/sheets/errors.ts
-msgid "This series has no free numbers left."
-msgstr "Diese Serie hat keine freien Nummern mehr."
+msgid "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series."
+msgstr ""
+
+#: src/features/sheets/errors.ts
+#~ msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
+#~ msgstr "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Drucke weniger Etiketten."
+
+#: src/features/sheets/errors.ts
+msgid "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."
+msgstr ""
+
+#: src/features/sheets/errors.ts
+#~ msgid "This series has no free numbers left."
+#~ msgstr "Diese Serie hat keine freien Nummern mehr."
+
+#: src/features/sheets/errors.ts
+msgid "This series has no free numbers left. Widen the range of the series or use another series."
+msgstr ""
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "This sheet"
@@ -13557,6 +13581,18 @@ msgstr "Dieser Bogen"
 #: src/features/sheets/errors.ts
 msgid "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
 msgstr "Dieser Bogen kann keine ASN-Etiketten aufnehmen. Wähle einen aktiven ASN-Bogen des gewählten Bogentyps."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take that many labels. Choose a smaller number ({room} at most) or a sheet type with more cells."
+msgstr ""
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take that many labels. Choose a smaller number or a sheet type with more cells."
+msgstr ""
+
+#: src/features/sheets/errors.ts
+msgid "This sheet has no free cell left. Choose another sheet or prepare a new one. If you pressed twice, the first request is printing."
+msgstr ""
 
 #: src/features/asn/AsnLabelMap.tsx
 msgid "This sheet has no free cell."
