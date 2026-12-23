@@ -6,8 +6,9 @@
 ``<instance prefix><zero-padded number>`` (``ASN00107``), or with a series marker
 ``<instance prefix>-<marker>-<zero-padded number>`` (``ASN-GEM-20107``). Paperless strips the
 instance prefix by length, removes every non-digit from the rest and parses an integer, so the
-digits of a label belong to the number only: a marker holds letters, the hyphens are harmless, and
-a digit inside the instance prefix is harmless too because the prefix is cut off first.
+digits of a label belong to the number only: a marker holds the capital letters A to Z, the
+hyphens are harmless, and a digit inside the instance prefix is harmless too because the prefix
+is cut off first.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ import re
 MAX_NUMBER = 4_294_967_295
 MIN_PADDING = 3
 MAX_PADDING = 10
-_MARKER = re.compile(r"[A-Za-z]{0,8}")
+_MARKER = re.compile(r"[A-Z]{0,8}")
+_MARKER_INPUT = re.compile(r"[A-Za-z]{0,8}")
 
 
 def check_number(number: int) -> None:
@@ -31,9 +33,19 @@ def check_number(number: int) -> None:
 
 
 def check_marker(marker: str) -> None:
-    """Refuse a marker of anything but up to eight ASCII letters (Task 24 checks it for users)."""
+    """Refuse a marker of anything but up to eight capital letters A to Z (the stored form)."""
     if _MARKER.fullmatch(marker) is None:
         raise ValueError("marker must be up to eight ASCII letters and hold no digit")
+
+
+def normalise_marker(marker: str) -> str:
+    """The stored form of a typed marker: up to eight ASCII letters in either case, upper-cased.
+
+    Only ASCII letters qualify, checked before the case changes (``ß`` would become ``SS``).
+    """
+    if _MARKER_INPUT.fullmatch(marker) is None:
+        raise ValueError("marker must be up to eight ASCII letters and hold no digit")
+    return marker.upper()
 
 
 def head(prefix: str, marker: str) -> str:

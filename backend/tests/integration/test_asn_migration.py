@@ -330,6 +330,7 @@ _BAD_ROWS: dict[str, Statement] = {
     "padding above ten": _series(uuid.uuid4().hex, "default", "", 1, 9, 11),
     "marker with a digit": _series(uuid.uuid4().hex, "default", "G3M", 1, 9, 5),
     "marker of nine letters": _series(uuid.uuid4().hex, "default", "ABCDEFGHI", 1, 9, 5),
+    "marker in lower case": _series(uuid.uuid4().hex, "default", "gem", 1, 9, 5),
     "reservation state": _reservation("default", 5, _SERIES_A, "done"),
     "reservation number zero": _reservation("default", 0, _SERIES_A),
     "reservation number above the ceiling": _reservation("default", 2**32, _SERIES_A),

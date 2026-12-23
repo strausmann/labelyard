@@ -14,6 +14,28 @@ Für Paperless-ngx hat Labelyard kein Such-Plugin: Es gibt keine Suche und keine
 
 Das Token gehört zu der Adresse, mit der es gespeichert wurde: Ändert sich die Adresse, gib das Token neu ein. Es wird nie angezeigt, protokolliert oder in einen Fehler geschrieben. Kann Labelyard beweisen, dass der Benutzer nicht jedes Dokument sieht, warnt es.
 
+## Verbindungen und Serien
+
+Labelyard kann mehrere Paperless-Instanzen nutzen. Jede ist eine **Verbindung** mit eigener Adresse, eigenem Token, eigenem Präfix und eigenem Nummernraum. Die Verbindung **default** ist die aus den Einstellungen oben. Weitere legst du unter **Einstellungen > Integrationen > Paperless** an: Name, Adresse, Token und Präfix, danach testest du sie.
+
+**Jede Verbindung muss ein anderes Paperless sein.** Labelyard hält die Nummern jeder Verbindung getrennt, deshalb könnten zwei Verbindungen auf dasselbe Paperless dieselbe Nummer zweimal drucken. Labelyard lehnt eine zweite Verbindung mit derselben Adresse ab und warnt, wenn eine Änderung der Einstellungen die Adresse von default einer anderen Verbindung gleich macht. Es kann nicht erkennen, dass zwei Namen oder eine IP-Adresse zum selben Paperless führen: Das prüfst du selbst.
+
+Eine Verbindung druckt über **Serien**. Eine Serie hat einen Namen, eine Markierung, einen Nummernbereich und eine Auffüllung. Eine Verbindung ohne Serie kann nicht drucken: Leg zuerst eine Serie an.
+
+| Feld | Regel |
+|---|---|
+| Markierung | Bis zu acht Buchstaben von A bis Z, oder leer. Du kannst Kleinbuchstaben tippen; Labelyard speichert Großbuchstaben. Keine Ziffer: Paperless liest jede Ziffer nach dem Präfix als Teil der Nummer. |
+| Bereich | Von 1 bis 4294967295. Eine Serie nimmt Nummern nur aus ihrem Bereich. Bereiche einer Verbindung überlappen nie, auch nicht an den Enden. Bereiche verschiedener Verbindungen dürfen gleich sein. |
+| Auffüllung | 3 bis 10 Stellen. Die Nummer wird mit Nullen auf diese Breite aufgefüllt. |
+
+Eine Serie kannst du später ändern: Eine neue Markierung behält alle gedruckten Nummern. Ein neuer Bereich wird abgelehnt, wenn er eine gedruckte Nummer ausschließt. Eine Serie mit gedruckten Nummern lässt sich nicht löschen, und eine Verbindung mit Serien lässt sich nicht entfernen.
+
+### Der Text des Etiketts
+
+Text und QR-Code lauten `<Präfix>-<Markierung>-<Nummer>`, ohne Markierung `<Präfix><Nummer>`. Beim Präfix `ASN`, der Markierung `GEM`, dem Bereich ab 20001 und der Auffüllung 5 lautet das 107. Etikett `ASN-GEM-20107`. Ohne Markierung lautet dieselbe Nummer `ASN20107`. Paperless schneidet das Präfix ab, entfernt alles, was keine Ziffer ist, und liest den Rest als Nummer. Die Bindestriche schaden also nicht, und eine Markierung enthält nie eine Ziffer.
+
+Änderst du die Adresse einer Verbindung, gibst du ihr Token neu ein. Das Token ist in der Praxis ein Superuser-Token von Paperless: Labelyard zeigt es nie, protokolliert es nie und schreibt es nie in einen Fehler.
+
 ## Was Labelyard liest
 
 | Was | Wozu |

@@ -245,6 +245,16 @@ def _validate(d: SettingDef, value: Any) -> Any:
     return text
 
 
+def validate_setting_value(key: str, value: Any) -> Any:
+    """The normalised ``value`` for the setting ``key``, or :class:`InvalidSettingValueError`.
+
+    The one rule set of a setting's value, for callers that hold a value of the same kind
+    outside the store (a Paperless connection's address, token, timeout and prefix, ADR 0049).
+    The error names the key and never the value.
+    """
+    return _validate(SETTINGS[key], value)
+
+
 class SettingsStore:
     def __init__(self, box: SecretBox | None = None) -> None:
         self._box = box

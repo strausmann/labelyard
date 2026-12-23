@@ -244,6 +244,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asn/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Paperless connections
+         * @description `default` first, then the others. Each carries its probe state (cached for a minute), the
+         *     visibility warning of a connected probe and the number of its series; never an address.
+         */
+        get: operations["list_connections_api_v1_asn_connections_get"];
+        put?: never;
+        /** Add a Paperless connection */
+        post: operations["create_connection_api_v1_asn_connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One Paperless connection with its address */
+        get: operations["get_connection_api_v1_asn_connections__connection__get"];
+        put?: never;
+        post?: never;
+        /** Remove a Paperless connection that has no series and no reservations */
+        delete: operations["delete_connection_api_v1_asn_connections__connection__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a Paperless connection
+         * @description The fields that are sent replace the stored ones. A changed address (scheme, host, port or path) needs the token again. The identifier never changes.
+         */
+        patch: operations["update_connection_api_v1_asn_connections__connection__patch"];
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a Paperless connection, with its saved values or with unsaved ones
+         * @description Without a body the saved values are tested. With a body the typed values are tested over the saved ones; the saved token is sent to the saved address only, so a changed address needs a token here too. A connected answer also carries the visibility warning; it never changes the outcome.
+         */
+        post: operations["probe_connection_api_v1_asn_connections__connection__probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the series of a connection
+         * @description A connection without series answers an empty list; it cannot print until one is added.
+         */
+        get: operations["list_series_api_v1_asn_connections__connection__series_get"];
+        put?: never;
+        /** Add a series */
+        post: operations["create_series_api_v1_asn_connections__connection__series_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a series that has no reservations */
+        delete: operations["delete_series_api_v1_asn_connections__connection__series__series_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a series
+         * @description A marker change keeps every reservation (the marker is presentation). A range change is refused when it leaves a reservation of the series outside the range.
+         */
+        patch: operations["update_series_api_v1_asn_connections__connection__series__series_id__patch"];
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -4105,6 +4211,146 @@ export interface components {
             /** Value */
             value?: unknown;
         };
+        /** ConnectionCreate */
+        ConnectionCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Prefix
+             * @default ASN
+             */
+            prefix: string;
+            /**
+             * Slug
+             * @description Lower case letters, digits and hyphens; never changes.
+             */
+            slug: string;
+            /**
+             * Stale Days
+             * @default 30
+             */
+            stale_days: number;
+            /**
+             * Timeout
+             * @default 5
+             */
+            timeout: number;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ConnectionDetail
+         * @description A connection as an admin sees it: the address, never the token.
+         */
+        ConnectionDetail: {
+            /**
+             * Address Shared
+             * @description True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.
+             * @default false
+             */
+            address_shared: boolean;
+            /**
+             * Editable
+             * @description False for `default`: its address, token and timeout are in the settings.
+             */
+            editable: boolean;
+            /**
+             * Id
+             * @description The identifier; `default` is the connection of the settings.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Series Count */
+            series_count: number;
+            /** Stale Days */
+            stale_days: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /** Timeout */
+            timeout: number;
+            /**
+             * Token State
+             * @enum {string}
+             */
+            token_state: "ok" | "not_set" | "undecryptable";
+            /** Url */
+            url: string;
+            /**
+             * Visibility
+             * @description Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.
+             */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
+        /**
+         * ConnectionPatch
+         * @description The fields that are sent replace the stored ones; a changed address needs the token.
+         */
+        ConnectionPatch: {
+            /** Name */
+            name?: string | null;
+            /** Prefix */
+            prefix?: string | null;
+            /**
+             * Slug
+             * @description Refused unless it equals the stored identifier: it never changes.
+             */
+            slug?: string | null;
+            /** Stale Days */
+            stale_days?: number | null;
+            /** Timeout */
+            timeout?: number | null;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * ConnectionView
+         * @description A connection as a print key sees it: no address, no token, no reason of a failed probe.
+         */
+        ConnectionView: {
+            /**
+             * Address Shared
+             * @description True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.
+             * @default false
+             */
+            address_shared: boolean;
+            /**
+             * Id
+             * @description The identifier; `default` is the connection of the settings.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Series Count */
+            series_count: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /**
+             * Visibility
+             * @description Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.
+             */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
         /**
          * ContentType
          * @description Tape-independent semantic content types for label rendering.
@@ -7262,6 +7508,43 @@ export interface components {
             /** Trays */
             trays?: components["schemas"]["TrayIn"][] | null;
         };
+        /** ProbeAnswer */
+        ProbeAnswer: {
+            /**
+             * Detail
+             * @description A short fixed text; it never carries the address.
+             */
+            detail: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /**
+             * Status
+             * @description The HTTP status Paperless answered, when it did.
+             */
+            status: number | null;
+            /** Visibility */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
+        /**
+         * ProbeIn
+         * @description Unsaved values to test; what is left out is taken from the saved connection.
+         *
+         *     The saved token is only used with the saved address: another address needs a token here.
+         */
+        ProbeIn: {
+            /** Timeout */
+            timeout?: number | null;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token?: string | null;
+            /** Url */
+            url?: string | null;
+        };
         /** ProbeJobAccepted */
         ProbeJobAccepted: {
             /**
@@ -8123,6 +8406,68 @@ export interface components {
              * @description How many items match, or at least that many (``more``)
              */
             total: number;
+        };
+        /**
+         * SeriesIn
+         * @description The body that creates a series, and the candidate :func:`validate_series` checks.
+         */
+        SeriesIn: {
+            /**
+             * Marker
+             * @default
+             */
+            marker: string;
+            /** Name */
+            name: string;
+            /** Padding */
+            padding: number;
+            /** Range From */
+            range_from: number;
+            /** Range To */
+            range_to: number;
+        };
+        /**
+         * SeriesPatch
+         * @description The body that changes a series: the fields that are sent replace the stored ones.
+         */
+        SeriesPatch: {
+            /** Marker */
+            marker?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Padding */
+            padding?: number | null;
+            /** Range From */
+            range_from?: number | null;
+            /** Range To */
+            range_to?: number | null;
+        };
+        /**
+         * SeriesRow
+         * @description One series as the API returns it.
+         *
+         *     ``example`` is the label text of the 107th number of the range (or the last, in a shorter
+         *     range), built by the server with the connection's prefix: no client holds a copy of the
+         *     label format.
+         */
+        SeriesRow: {
+            /** Example */
+            example: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Marker */
+            marker: string;
+            /** Name */
+            name: string;
+            /** Padding */
+            padding: number;
+            /** Range From */
+            range_from: number;
+            /** Range To */
+            range_to: number;
         };
         /** SessionInfo */
         SessionInfo: {
@@ -10750,6 +11095,410 @@ export interface operations {
                 };
             };
             /** @description `replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_connections_api_v1_asn_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"][];
+                };
+            };
+        };
+    };
+    create_connection_api_v1_asn_connections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_exists`: A connection with this identifier exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_connection_slug_reserved`: The identifier default is reserved for the connection of the settings. `paperless_connection_limit`: The hub holds the most connections it can. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_connection_api_v1_asn_connections__connection__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_connection_api_v1_asn_connections__connection__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_in_use`: The connection has series or reservations, or it is the default connection, and cannot be removed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_connection_api_v1_asn_connections__connection__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. `paperless_connection_slug_immutable`: The identifier of a connection cannot be changed. `paperless_connection_default_in_settings`: The default connection is changed in the settings. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    probe_connection_api_v1_asn_connections__connection__probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProbeIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeAnswer"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_default_in_settings`: The default connection is changed in the settings. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_series_api_v1_asn_connections__connection__series_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"][];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    create_series_api_v1_asn_connections__connection__series_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_series_api_v1_asn_connections__connection__series__series_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_series_in_use`: The series has reservations and cannot be deleted. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_series_api_v1_asn_connections__connection__series__series_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"];
+                };
+            };
+            /** @description `asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it. */
             422: {
                 headers: {
                     [name: string]: unknown;

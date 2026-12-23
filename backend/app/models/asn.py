@@ -125,7 +125,7 @@ class AsnSeries(SQLModel, table=True):
         CheckConstraint(f"range_to <= {ASN_MAX_NUMBER}", name="ck_asn_series_range_end"),
         CheckConstraint("padding BETWEEN 3 AND 10", name="ck_asn_series_padding"),
         CheckConstraint(
-            "length(marker) <= 8 AND marker NOT GLOB '*[^A-Za-z]*'", name="ck_asn_series_marker"
+            "length(marker) <= 8 AND marker NOT GLOB '*[^A-Z]*'", name="ck_asn_series_marker"
         ),
         UniqueConstraint("id", "connection_id", name="uq_asn_series_id_connection"),
         Index("ix_asn_series_connection", "connection_id"),

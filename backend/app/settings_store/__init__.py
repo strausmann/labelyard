@@ -14,6 +14,7 @@ from app.settings_store.store import (
     SettingsStore,
     UnknownSettingError,
     UrlRequiredForSecretError,
+    validate_setting_value,
 )
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "SettingsStore",
     "UnknownSettingError",
     "UrlRequiredForSecretError",
+    "validate_setting_value",
 ]

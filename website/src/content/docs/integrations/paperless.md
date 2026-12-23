@@ -14,6 +14,28 @@ Paperless-ngx has no lookup plugin in Labelyard: there is no search and no item 
 
 The token is tied to the address you saved it with: if the address changes, enter the token again. Labelyard never shows the token, logs it or writes it into an error. When Labelyard can prove that the user does not see every document, it warns.
 
+## Connections and series
+
+Labelyard can use more than one Paperless instance. Each one is a **connection** with its own address, token, prefix and number space. The connection **default** is the one in the settings above. Add more under **Settings > Integrations > Paperless**: name, address, token and prefix, then test it.
+
+**Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice. Labelyard refuses a second connection with the same address and warns when a settings change makes the default address equal to another connection. It cannot tell that two names or an IP address lead to the same Paperless: that is yours to check.
+
+A connection prints through **series**. A series has a name, a marker, a range of numbers and a padding. A connection without a series cannot print: add a series first.
+
+| Field | Rule |
+|---|---|
+| Marker | Up to eight letters A to Z, or empty. You may type lower case; Labelyard stores capitals. No digit: Paperless reads every digit after the prefix as part of the number. |
+| Range | From 1 up to 4294967295. A series takes numbers only inside its range. Ranges of one connection never overlap, touching ends included. Ranges of different connections may be equal. |
+| Padding | 3 to 10 digits. The number is filled with zeros up to this width. |
+
+A series can be changed later: a new marker keeps every number that was printed. A new range is refused when it leaves a printed number outside. A series with printed numbers cannot be deleted, and a connection with series cannot be removed.
+
+### The label text
+
+The text and the QR code are `<prefix>-<marker>-<number>`, or `<prefix><number>` without a marker. For the prefix `ASN`, the marker `GEM`, the range from 20001 and the padding 5, the 107th label reads `ASN-GEM-20107`. Without a marker the same number reads `ASN20107`. Paperless cuts off the prefix, drops everything that is not a digit and reads the rest as the number. So the hyphens do no harm, and a marker never holds a digit.
+
+Change the address of a connection and you enter its token again. The token is a Paperless superuser token in practice: Labelyard never shows it, never logs it and never writes it into an error.
+
 ## What Labelyard reads
 
 | What | Why |

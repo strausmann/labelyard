@@ -185,7 +185,7 @@ async def test_a_series_range_cannot_end_above_the_paperless_maximum(
     await _commit_fails(factory, _series(1, hi))
 
 
-@pytest.mark.parametrize("marker", ["G3M", "gem-x", "ABCDEFGHI", "É"])
+@pytest.mark.parametrize("marker", ["G3M", "gem-x", "gem", "Gem", "ABCDEFGHI", "É"])
 async def test_a_series_marker_is_up_to_eight_letters(
     factory: async_sessionmaker[AsyncSession], marker: str
 ) -> None:

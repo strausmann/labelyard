@@ -32,6 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.print_errors import print_error_problem, problem_response
+from app.asn.errors import AsnApiError
 from app.inbox.layouts import InboxApiError
 from app.printer_backends.exceptions import (
     PrinterCoverOpenError,
@@ -73,6 +74,7 @@ def register_error_handlers(app: FastAPI) -> None:
             app.add_exception_handler(exc_class, _known_print_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_handler)
     app.add_exception_handler(InboxApiError, _inbox_error_handler)
+    app.add_exception_handler(AsnApiError, _asn_error_handler)
 
 
 async def _inbox_error_handler(_request: Request, exc: Exception) -> JSONResponse:
@@ -89,6 +91,18 @@ async def _inbox_error_handler(_request: Request, exc: Exception) -> JSONRespons
             }
         },
     )
+
+
+async def _asn_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """The Paperless connection and ASN series errors answer the hub's error envelope.
+
+    The text is fixed per code and the detail names a field at most: nothing the caller sent (an
+    address, a token, a name) is repeated.
+    """
+    if not isinstance(exc, AsnApiError):
+        raise TypeError("ASN handler registered for another exception type")
+    http = exc.to_http()
+    return JSONResponse(status_code=http.status_code, content={"detail": http.detail})
 
 
 async def _known_print_error_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -127,6 +141,15 @@ def is_rules_path(path: str) -> bool:
     return path == RULES_PREFIX or path.startswith(RULES_PREFIX + "/")
 
 
+ASN_PREFIX = "/api/v1/asn"
+"""The Paperless connection and ASN series API: the same envelope; a rejected value (a token among
+them, in a wrong shape) is never repeated in a validation error."""
+
+
+def is_asn_path(path: str) -> bool:
+    return path == ASN_PREFIX or path.startswith(ASN_PREFIX + "/")
+
+
 WEBHOOK_CALLS_PREFIX = "/api/v1/admin/webhook-calls"
 """The webhook call log API: the same envelope; a rejected filter value is never repeated."""
 
@@ -145,6 +168,7 @@ def answers_with_envelope(path: str) -> bool:
         or is_inbox_path(path)
         or is_rules_path(path)
         or is_webhook_calls_path(path)
+        or is_asn_path(path)
     )
 
 

@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The errors of the Paperless connection and ASN series API (1.9.0 P4, #151, spec 10.7).
+
+Every error is a code with a fixed status and a fixed text, answered in the hub's error envelope
+(``{"detail": {"error_code", "error_message", "error_detail"}}``). The texts never carry a value
+the caller sent (an address, a token, a name) and never an answer of Paperless: the one thing a
+detail may name is the field that was refused.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from fastapi import HTTPException
+
+#: ``code -> (HTTP status, fixed message)``. The one table: the routes, the OpenAPI text and the
+#: tests read it, so a code cannot exist without a text.
+ERRORS: Final[dict[str, tuple[int, str]]] = {
+    "asn_invalid_value": (422, "A value of the request is not allowed."),
+    "asn_marker_has_digits": (
+        422,
+        "A marker holds letters only: Paperless reads every digit after the prefix as part of "
+        "the number.",
+    ),
+    "asn_marker_invalid": (422, "A marker is up to eight letters, A to Z."),
+    "asn_series_in_use": (422, "The series has reservations and cannot be deleted."),
+    "asn_series_limit": (422, "The connection has the most series it can hold."),
+    "asn_series_not_found": (404, "Series not found."),
+    "asn_series_overlap": (422, "The range overlaps another series of the connection."),
+    "asn_series_padding_invalid": (422, "The padding is between 3 and 10 digits."),
+    "asn_series_range_excludes_reservations": (
+        422,
+        "The new range leaves a reservation of the series outside it.",
+    ),
+    "asn_series_range_invalid": (
+        422,
+        "A range runs from 1 to 4294967295 and its start is not above its end.",
+    ),
+    "asn_write_conflict": (409, "Another change got there first; try again."),
+    "paperless_connection_default_in_settings": (
+        422,
+        "The default connection is changed in the settings.",
+    ),
+    "paperless_connection_address_in_use": (
+        422,
+        "Another connection already points to this address: every connection must be a "
+        "different Paperless.",
+    ),
+    "paperless_connection_exists": (409, "A connection with this identifier exists."),
+    "paperless_connection_in_use": (
+        422,
+        "The connection has series or reservations, or it is the default connection, and "
+        "cannot be removed.",
+    ),
+    "paperless_connection_limit": (422, "The hub holds the most connections it can."),
+    "paperless_connection_not_found": (404, "Connection not found."),
+    "paperless_connection_slug_immutable": (
+        422,
+        "The identifier of a connection cannot be changed.",
+    ),
+    "paperless_connection_slug_reserved": (
+        422,
+        "The identifier default is reserved for the connection of the settings.",
+    ),
+    "paperless_token_required": (
+        422,
+        "The address changed: enter the token again so that it is only sent to the new address.",
+    ),
+}
+
+
+class AsnApiError(Exception):
+    """A refusal of the connection or series API: a known ``code`` and, at most, a field name."""
+
+    def __init__(self, code: str, *, field: str | None = None) -> None:
+        if code not in ERRORS:
+            raise ValueError(f"unknown ASN error code {code!r}")
+        self.code = code
+        self.field = field
+        self.status, self.message = ERRORS[code]
+        super().__init__(self.message)
+
+    def to_http(self) -> HTTPException:
+        detail = {"field": self.field} if self.field is not None else None
+        return HTTPException(
+            status_code=self.status,
+            detail={
+                "error_code": self.code,
+                "error_message": self.message,
+                "error_detail": detail,
+            },
+        )
+
+
+class SeriesInvalidError(AsnApiError):
+    """:func:`app.asn.series.validate_series` refused a candidate series (``code`` says why)."""

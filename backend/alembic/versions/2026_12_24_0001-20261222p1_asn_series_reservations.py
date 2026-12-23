@@ -73,7 +73,7 @@ def upgrade() -> None:
         sa.CheckConstraint(f"range_to <= {_MAX_ASN}", name="ck_asn_series_range_end"),
         sa.CheckConstraint("padding BETWEEN 3 AND 10", name="ck_asn_series_padding"),
         sa.CheckConstraint(
-            "length(marker) <= 8 AND marker NOT GLOB '*[^A-Za-z]*'", name="ck_asn_series_marker"
+            "length(marker) <= 8 AND marker NOT GLOB '*[^A-Z]*'", name="ck_asn_series_marker"
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("id", "connection_id", name="uq_asn_series_id_connection"),

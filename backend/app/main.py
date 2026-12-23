@@ -98,6 +98,7 @@ from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA,
     SHEET_ERROR_SCHEMA_NAME,
     answers_with_envelope,
+    is_asn_path,
     is_inbox_path,
     is_rules_path,
     is_sheet_path,
@@ -125,6 +126,7 @@ from app.api.routes import test_print as test_print_routes
 from app.api.routes import webhooks as webhooks_routes
 from app.api.routes.admin_api_keys import router as admin_api_keys_router
 from app.api.routes.admin_printers_api import router as admin_printers_api_router
+from app.api.routes.asn_admin import router as asn_admin_router
 from app.api.routes.backing_designs import router as backing_designs_router
 from app.api.routes.calibration import router as calibration_router
 from app.api.routes.capabilities import router as capabilities_router
@@ -145,6 +147,7 @@ from app.api.routes.sheets import router as sheets_router
 from app.api.routes.tray_loading import router as tray_loading_router
 from app.api.routes.webhook_calls import router as webhook_calls_router
 from app.api.webhook_call_log import install_webhook_call_log
+from app.asn.connections import PaperlessConnections
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.auth.sessions import purge_expired as purge_expired_sessions
@@ -180,6 +183,7 @@ from app.printer_models.registry import ModelRegistry
 from app.repositories import printer_status_cache as printer_status_cache_repo
 from app.repositories import printers as printers_repo
 from app.schemas.readiness import ReadinessResponse
+from app.security.secret_box import secret_box_from_settings
 from app.services import lookup_gate, render_slots
 from app.services.cleanup_task import CleanupTask
 from app.services.event_bus import EventBus
@@ -305,6 +309,7 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
             or is_inbox_path(path)
             or is_rules_path(path)
             or is_webhook_calls_path(path)
+            or is_asn_path(path)
         )
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
@@ -397,6 +402,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings_store = SettingsStore()
         await settings_store.load(s)
         app.state.settings_store = settings_store
+        # 1.9.0 P4 (#151): the Paperless connections and the one holder of their clients.
+        paperless_connections = PaperlessConnections(
+            settings_store, secret_box_from_settings(get_settings())
+        )
+        await paperless_connections.load(s)
+        app.state.paperless_connections = paperless_connections
     # D4: integrations read URL/key/timeout from the store and follow changes live.
     for _plugin in IntegrationRegistry.all().values():
         _bind = getattr(_plugin, "bind", None)
@@ -537,6 +548,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await grocy_sheet_labels.cancel_pending()
         await runtime.stop()
         await cleanup_task.stop()
+        # Every Paperless client of every connection; a call after this is "unavailable".
+        await paperless_connections.aclose()
         unregister_outcome_handler("sheet_page", sheet_outcome)
         unregister_recovery_check("sheet_page", sheet_recovery)
         for _run_kind in RUN_PAGE_KINDS:
@@ -875,6 +888,7 @@ def create_app() -> _LifespanManager:
         print_rules_router,
         webhook_calls_router,
         kept_webhook_admin_router,
+        asn_admin_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)
