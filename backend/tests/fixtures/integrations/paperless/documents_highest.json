@@ -1,0 +1,1 @@
+{"count":148,"next":"https://paperless.example.invalid/api/documents/?archive_serial_number__isnull=false&fields=archive_serial_number&ordering=-archive_serial_number&page=2&page_size=1","previous":null,"results":[{"archive_serial_number":150}]}
