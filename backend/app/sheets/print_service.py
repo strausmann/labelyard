@@ -3382,6 +3382,19 @@ async def check_retry_page(
     return RetryCheck(payload, detail)
 
 
+async def check_retry_fits_now(
+    session_factory: async_sessionmaker[AsyncSession], job: Job, checked: RetryCheck
+) -> None:
+    """The fit of the stored labels at the printer's render dpi **now**, as a cheap refusal.
+
+    ``execute_retry_page`` does the same check after the reservation's inputs are read; the ASN
+    retry asks it earlier, with the other refusals that need no request, so that a printer whose
+    resolution changed is refused without a question to Paperless. Reads, writes nothing."""
+    async with session_factory() as session:
+        facts = await load_printer_facts(session, job.printer_id)
+    _check_retry_fits(checked.detail, facts.render_dpi)
+
+
 async def execute_retry_page(
     session_factory: async_sessionmaker[AsyncSession],
     queue: PageQueue,

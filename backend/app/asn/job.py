@@ -890,6 +890,8 @@ async def retry_asn_page(
     checked = await print_service.check_retry_page(
         session_factory, job, settings_store=settings_store
     )
+    # The fit at the printer's dpi now is a cheap refusal too (no request): before Paperless.
+    await print_service.check_retry_fits_now(session_factory, job, checked)
     ref = checked.detail.asn
     if ref is None:
         raise PageJobNotRetryableError(detail={"reason": "asn_page_reference_missing"})
@@ -909,6 +911,11 @@ async def retry_asn_page(
         async with session_factory() as session:
             await service.reconcile_seen(session, ref.connection, taken)
         raise AsnApiError("asn_number_taken")
+    # The route asked the queue before the waits above (the prefix check and up to 16 reads of
+    # Paperless): once more now, before a cell or a number is reserved. A stop that lands after
+    # this is undone by the hand-off, which frees both; one that lands inside the wait never
+    # reserves anything that a process dying in an undo could leave held.
+    print_service.require_accepting(queue)
     return await print_service.execute_retry_page(
         session_factory,
         queue,

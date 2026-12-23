@@ -28,8 +28,8 @@ from tests.helpers.asn import cell_states
 from tests.integration.api.asn_job_support import code_of, job_rig
 from tests.integration.api.asn_support import seed_reservation, states_of
 from tests.integration.api.test_asn_job import _sheet_id
-from tests.integration.api.test_asn_sheets import _asn_sheet
 from tests.integration.api.test_asn_job_stopping import _code, _jobs, _sheets, _signal
+from tests.integration.api.test_asn_sheets import _asn_sheet
 from tests.integration.api.test_sheet_types_api import _factory
 
 pytestmark = pytest.mark.asyncio
