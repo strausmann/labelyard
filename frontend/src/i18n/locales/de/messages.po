@@ -1095,7 +1095,7 @@ msgstr "{shown} von {total} angezeigt"
 
 #: src/features/lookup/LocationPage.tsx
 msgid "{siblings, plural, one {Includes the assets of # sub-location. Their location is shown after each asset.} other {Includes the assets of # sub-locations. Their location is shown after each asset.}}"
-msgstr "{siblings, plural, one {Enthält die Assets von # Unterstandort. Sein Standort steht hinter jedem Asset.} other {Enthält die Assets von # Unterstandorten. Ihr Standort steht hinter jedem Asset.}}"
+msgstr "{siblings, plural, one {Enthält die Assets von # Unterstandort. Der Standort steht hinter jedem Asset.} other {Enthält die Assets von # Unterstandorten. Der Standort steht hinter jedem Asset.}}"
 
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
