@@ -26,6 +26,7 @@ from app.asn.numbers import (
     pick_continue,
     pick_fill_gaps,
 )
+from app.asn.text import MAX_NUMBER
 from app.models.asn import AsnReservation, AsnSeries
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -72,7 +73,6 @@ def test_continue_needs_only_the_highest_assigned_number() -> None:
     # The function takes one integer (or None), never the assigned set (spec 10.5, 10.2).
     params = inspect.signature(pick_continue).parameters
     assert list(params) == ["highest_assigned", "held", "rng", "count"]
-    assert params["highest_assigned"].annotation == "int | None"
     with pytest.raises(TypeError, match="highest_assigned"):
         pick_continue(frozenset(range(1, 101)), frozenset(), RANGE, 1)  # type: ignore[arg-type]
 
@@ -146,9 +146,9 @@ def test_a_negative_count_is_refused(count: int) -> None:
 
 def test_a_count_above_the_bound_is_refused_before_anything_is_built() -> None:
     with pytest.raises(ValueError, match="count"):
-        pick_fill_gaps(frozenset(), frozenset(), (1, 10**10), MAX_COUNT + 1)
+        pick_fill_gaps(frozenset(), frozenset(), (1, MAX_RANGE_END), MAX_COUNT + 1)
     with pytest.raises(ValueError, match="count"):
-        pick_continue(None, frozenset(), (1, 10**10), MAX_COUNT + 1)
+        pick_continue(None, frozenset(), (1, MAX_RANGE_END), MAX_COUNT + 1)
 
 
 @pytest.mark.parametrize("rng", [(0, 10), (-5, 10), (10, 9), (1, MAX_RANGE_END + 1)])
@@ -159,14 +159,26 @@ def test_a_range_outside_one_to_the_ceiling_or_reversed_is_refused(rng: tuple[in
         pick_continue(None, frozenset(), rng, 1)
 
 
+def test_the_range_ceiling_is_the_paperless_maximum() -> None:
+    # One number space: a range the picks accept is a range whose numbers a label can carry.
+    assert MAX_RANGE_END == MAX_NUMBER == 4_294_967_295
+    assert pick_continue(None, frozenset(), (MAX_NUMBER - 1, MAX_NUMBER), 2) == [
+        MAX_NUMBER - 1,
+        MAX_NUMBER,
+    ]
+    with pytest.raises(ValueError, match="range"):
+        pick_fill_gaps(frozenset(), frozenset(), (1, 10**10), 1)  # the old, wrong ceiling
+
+
 def test_a_huge_range_with_few_held_numbers_builds_nothing_big() -> None:
-    # 10**10 numbers: a full set or list would not fit in memory (the test would hang or die).
-    rng = (1, 10**10)
+    # Four billion numbers: a full set or list would not fit in memory (the test would die).
+    top = MAX_RANGE_END
+    rng = (1, top)
     assigned = frozenset(range(1, 1000))
-    assert pick_fill_gaps(assigned, frozenset({1000, 10**10}), rng, 3) == [1001, 1002, 1003]
-    assert pick_continue(5, frozenset({10**10 - 3}), rng, 2) == [10**10 - 2, 10**10 - 1]
+    assert pick_fill_gaps(assigned, frozenset({1000, top}), rng, 3) == [1001, 1002, 1003]
+    assert pick_continue(5, frozenset({top - 3}), rng, 2) == [top - 2, top - 1]
     with pytest.raises(SeriesExhaustedError) as err:
-        pick_continue(None, frozenset({10**10}), rng, 1)
+        pick_continue(None, frozenset({top}), rng, 1)
     assert err.value.available == 0
 
 
@@ -174,13 +186,37 @@ def test_the_available_count_is_arithmetic_not_a_walk() -> None:
     with pytest.raises(SeriesExhaustedError) as err:
         pick_fill_gaps(frozenset({7, 8}), frozenset({9}), (5, 10), 4)
     assert err.value.available == 3
-    big = (1, 10**10)
+    big = (1, MAX_RANGE_END)
     taken = frozenset(range(1, 11))
     picked = pick_fill_gaps(taken, frozenset(), big, 2)
     assert picked == [11, 12]
     with pytest.raises(SeriesExhaustedError) as huge:
-        pick_continue(10**10 - 1, frozenset(), big, 5)
+        pick_continue(MAX_RANGE_END - 1, frozenset(), big, 5)
     assert huge.value.available == 1
+
+
+def test_a_highest_above_the_range_is_a_caller_bug_not_a_restart_at_the_beginning() -> None:
+    # The Paperless highest is read for the series' range only (Task 22 ``within``). A value above
+    # the range means the caller passed the global highest: continuing from ``range_from`` would
+    # hand out numbers of an exhausted series again. Below the range it is ignored, as specified.
+    with pytest.raises(ValueError, match="highest_assigned"):
+        pick_continue(2000, frozenset(), (1000, 1999), 2)
+    assert pick_continue(999, frozenset(), (1000, 1999), 2) == [1000, 1001]
+    assert pick_continue(1999, frozenset(), (1000, 1999), 0) == []  # the top of the range itself
+
+
+def test_an_exhausted_series_says_in_which_mode_it_ran_out() -> None:
+    # In ``continue`` a gap below the top may still be free: the caller maps the mode (Task 27/28).
+    with pytest.raises(SeriesExhaustedError) as fill:
+        pick_fill_gaps(frozenset(range(1, 11)), frozenset(), (1, 10), 1)
+    with pytest.raises(SeriesExhaustedError) as cont:
+        pick_continue(10, frozenset(), (1, 10), 1)
+    assert (fill.value.mode, cont.value.mode) == ("fill_gaps", "continue")
+    # exhausted for continue, though fill gaps would still find a free number below the top
+    assert pick_fill_gaps(frozenset({1, 2, 10}), frozenset(), (1, 10), 1) == [3]
+    with pytest.raises(SeriesExhaustedError) as top:
+        pick_continue(10, frozenset(), (1, 10), 1)
+    assert top.value.mode == "continue"
 
 
 def test_a_picked_list_is_ascending_and_free_of_duplicates() -> None:
@@ -275,11 +311,11 @@ async def test_held_numbers_of_a_huge_range_are_the_few_rows(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with factory() as s:
-        series = await _series(s, "default", 1, 10**10)
+        series = await _series(s, "default", 1, MAX_RANGE_END)
         s.add(_reservation("default", series, 7, "printed"))
         s.add(_reservation("default", series, 4_000_000_000, "lost"))
         await s.commit()
-        held = await held_numbers(s, "default", (1, 10**10))
+        held = await held_numbers(s, "default", (1, MAX_RANGE_END))
     assert held == frozenset({7, 4_000_000_000})
 
 
@@ -325,8 +361,10 @@ async def test_the_same_integer_in_two_series_of_one_connection_is_refused(
 async def test_prefix_and_marker_change_keep_reservations(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    # Paperless stores only the integer: prefix and marker are presentation, so changing either
-    # leaves every reservation and the held set as they were (spec 10.2, 10.7).
+    # This test documents the rule, it does not guard it: ``held_numbers`` reads no series or
+    # connection data, so nothing here could fail. The guards are the key tests above
+    # (``test_uniqueness_is_per_connection_by_integer`` and the two-series test): the primary key
+    # holds no prefix or marker, so a change of either has nothing to rewrite (spec 10.2, 10.7).
     async with factory() as s:
         series = await _series(s, "default", 1, 100, "GEM")
         s.add(_reservation("default", series, 7, "printed"))

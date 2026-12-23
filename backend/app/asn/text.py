@@ -33,7 +33,7 @@ def check_number(number: int) -> None:
 def check_marker(marker: str) -> None:
     """Refuse a marker of anything but up to eight ASCII letters (Task 24 checks it for users)."""
     if _MARKER.fullmatch(marker) is None:
-        raise ValueError("marker must be up to eight letters and hold no digit")
+        raise ValueError("marker must be up to eight ASCII letters and hold no digit")
 
 
 def head(prefix: str, marker: str) -> str:

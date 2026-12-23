@@ -7,22 +7,37 @@ Tested on a populated database: a 1.7.1 installation with a sheet, cells and a j
 the head before this revision, upgraded (the four tables and the column exist, every other table,
 index and row is as it was), downgraded (the schema is the one before, byte for byte) and upgraded
 again. ``sheets`` is not rebuilt: the column is added and dropped in place, so the foreign keys
-that point at ``sheets`` and the indexes and checks of ``sheets`` stay as they are, with foreign
-keys on.
+that point at ``sheets`` and the indexes and checks of ``sheets`` stay as they are.
+
+Alembic's ``env.py`` builds its own engine without the app's pragmas, so the migration itself runs
+with ``foreign_keys`` **off** (also at app start). What these tests show is therefore proved
+directly: the root page of ``sheets`` in ``sqlite_master`` is the same number before and after
+(a rebuild would write a new table), and the foreign keys are checked afterwards with the pragma
+switched on by the test, not by the migration.
+
+The constraints are tested on the migrated database itself (a bad row is refused), and the schema
+the migration builds is compared with the one ``create_all`` builds from the models, because
+``alembic check`` does not compare CHECK constraints.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from pathlib import Path
 
+import app.models  # noqa: F401  (registers every table)
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from app.models.asn import AsnPrefixConfirmation, AsnReservation, AsnSeries, PaperlessConnection
+from sqlalchemy import create_engine
+from sqlmodel import SQLModel
 
 from tests.helpers.db_1_7_1 import ALEMBIC_INI, build_db_1_7_1, migrate
+from tests.helpers.tables import table_of
 
 pytestmark = pytest.mark.asyncio
 
@@ -218,6 +233,158 @@ async def test_single_new_revision_on_top_of_the_current_head() -> None:
     # on the one chain: the head descends from this revision (or is it)
     ancestors = {r.revision for r in script.walk_revisions(base="base", head=heads[0])}
     assert _REV in ancestors
+
+
+async def test_sheets_is_altered_in_place_and_not_rebuilt(tmp_path: Path) -> None:
+    # A rebuild (create, copy, drop, rename) gives ``sheets`` a new root page; the pragma was off in
+    # the migration, so the foreign-key checks above cannot show it. The root page can.
+    db, _ = await _populated(tmp_path)
+    root = "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'sheets'"
+    (before,) = _rows(db, root)
+    assert before[0]
+    await migrate(db, _REV)
+    assert _rows(db, root) == [before]
+    await migrate(db, f"-{_PREV}")
+    assert _rows(db, root) == [before]
+
+
+def _split_top_level(sql: str) -> list[str]:
+    """The top-level, comma separated parts of a ``CREATE TABLE`` (columns and constraints)."""
+    body = sql[sql.index("(") + 1 : sql.rindex(")")]
+    parts, depth, start = [], 0, 0
+    for i, char in enumerate(body):
+        depth += (char == "(") - (char == ")")
+        if char == "," and depth == 0:
+            parts.append(body[start:i])
+            start = i + 1
+    parts.append(body[start:])
+    return sorted(re.sub(r"\s+", " ", p.replace('"', "")).strip() for p in parts)
+
+
+def _definitions(db: Path) -> dict[str, object]:
+    out: dict[str, object] = {}
+    names = ", ".join(f"'{n}'" for n in _NEW_TABLES)
+    for name, kind, sql in _rows(
+        db,
+        "SELECT name, type, sql FROM sqlite_master WHERE sql IS NOT NULL"
+        f" AND (name IN ({names}) OR tbl_name IN ({names}))",
+    ):
+        text = str(sql)
+        out[str(name)] = _split_top_level(text) if kind == "table" else " ".join(text.split())
+    return out
+
+
+async def test_the_migrated_tables_are_the_ones_the_models_build(tmp_path: Path) -> None:
+    # ``alembic check`` does not compare CHECK constraints: this does, by their stored text.
+    db, _ = await _populated(tmp_path)
+    await migrate(db, _REV)
+    built = tmp_path / "models.db"
+    engine = create_engine(f"sqlite:///{built}")
+    SQLModel.metadata.create_all(
+        engine,
+        tables=[
+            table_of(model)
+            for model in (PaperlessConnection, AsnSeries, AsnPrefixConfirmation, AsnReservation)
+        ],
+    )
+    engine.dispose()
+    migrated, modelled = _definitions(db), _definitions(built)
+    assert set(migrated) == set(modelled)
+    assert set(_NEW_TABLES) <= set(migrated)
+    for name in migrated:
+        assert migrated[name] == modelled[name], name
+
+
+_SERIES_A = uuid.uuid4().hex  # connection "default"
+_SERIES_B = uuid.uuid4().hex  # connection "archive"
+
+
+Statement = tuple[str, tuple[object, ...]]
+
+
+def _series(ident: str, conn: str, marker: str, lo: int, hi: int, padding: int) -> Statement:
+    sql = (
+        "INSERT INTO asn_series (id, connection_id, name, marker, range_from, range_to, padding)"
+        " VALUES (?, ?, 's', ?, ?, ?, ?)"
+    )
+    return sql, (ident, conn, marker, lo, hi, padding)
+
+
+def _reservation(conn: str, number: int, series: str, state: str = "pending") -> Statement:
+    sql = (
+        "INSERT INTO asn_reservations (connection_id, number, series_id, state, created_at,"
+        " state_changed_at, released_confirmed) VALUES (?, ?, ?, ?, ?, ?, 0)"
+    )
+    return sql, (conn, number, series, state, _NOW, _NOW)
+
+
+_TOKEN_SQL = (
+    "INSERT INTO paperless_connections (id, slug, name, url, token, timeout, prefix, stale_days)"
+    " VALUES (?, ?, 'X', 'https://p.example.invalid', ?, 10.0, 'ASN', 30)"
+)
+_BAD_ROWS: dict[str, Statement] = {
+    "range reversed": _series(uuid.uuid4().hex, "default", "", 10, 9, 5),
+    "range starts at zero": _series(uuid.uuid4().hex, "default", "", 0, 9, 5),
+    "range ends above the ceiling": _series(uuid.uuid4().hex, "default", "", 1, 2**32, 5),
+    "padding below three": _series(uuid.uuid4().hex, "default", "", 1, 9, 2),
+    "padding above ten": _series(uuid.uuid4().hex, "default", "", 1, 9, 11),
+    "marker with a digit": _series(uuid.uuid4().hex, "default", "G3M", 1, 9, 5),
+    "marker of nine letters": _series(uuid.uuid4().hex, "default", "ABCDEFGHI", 1, 9, 5),
+    "reservation state": _reservation("default", 5, _SERIES_A, "done"),
+    "reservation number zero": _reservation("default", 0, _SERIES_A),
+    "reservation number above the ceiling": _reservation("default", 2**32, _SERIES_A),
+    "reservation of an unknown series": _reservation("default", 5, uuid.uuid4().hex),
+    "reservation under a series of another connection": _reservation("default", 5, _SERIES_B),
+    "plain token": (_TOKEN_SQL, (uuid.uuid4().hex, "plain", "not-sealed")),
+    "token without the v1 prefix": (_TOKEN_SQL, (uuid.uuid4().hex, "nope", "x1.a.b")),
+}
+
+
+async def test_the_migrated_database_refuses_every_bad_row(tmp_path: Path) -> None:
+    db, _ = await _populated(tmp_path)
+    await migrate(db, _REV)
+    con = sqlite3.connect(db)
+    try:
+        con.execute("PRAGMA foreign_keys = ON")
+        for sql, params in (
+            _series(_SERIES_A, "default", "", 1, 4_294_967_295, 5),
+            _series(_SERIES_B, "archive", "GEM", 1, 100, 5),
+            _reservation("default", 7, _SERIES_A),
+            (_TOKEN_SQL, (uuid.uuid4().hex, "good", "v1.abc.def")),
+        ):
+            con.execute(sql, params)  # the good rows go in: the refusals below are the CHECKs
+        con.commit()
+        for label, (sql, params) in _BAD_ROWS.items():
+            with pytest.raises(sqlite3.IntegrityError):
+                con.execute(sql, params)
+            con.rollback()
+            assert label  # shown by pytest in the traceback of the failing entry
+        # the primary key: one row per (connection, number)
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute(*_reservation("default", 7, _SERIES_A))
+        # a series with a reservation cannot be deleted; the foreign key is one composite key
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("DELETE FROM asn_series WHERE id = ?", (_SERIES_A,))
+        keys = con.execute("PRAGMA foreign_key_list(asn_reservations)").fetchall()
+        assert sorted((k[0], k[2], k[3], k[4]) for k in keys) == [
+            (0, "asn_series", "connection_id", "connection_id"),
+            (0, "asn_series", "series_id", "id"),
+        ]
+    finally:
+        con.close()
+
+
+async def test_the_migration_file_sorts_after_its_parent_and_is_dated_after_it() -> None:
+    versions = Path(__file__).parents[2] / "alembic" / "versions"
+    (child,) = versions.glob(f"*{_REV}*.py")
+    (parent,) = versions.glob(f"*{_PREV}*.py")
+    assert child.name > parent.name  # a listing by name shows the parent first
+    dates = []
+    for path in (parent, child):
+        found = re.search(r"^Create Date: (\S+ \S+)", path.read_text(), re.MULTILINE)
+        assert found is not None
+        dates.append(found.group(1))
+    assert dates[0] < dates[1]
 
 
 async def test_the_migration_imports_nothing_from_app() -> None:

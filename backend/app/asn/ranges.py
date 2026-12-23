@@ -1,58 +1,68 @@
 # SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The number list of the ASN preview, written short (spec 10.1)."""
+"""The number list of the ASN preview as typed runs (spec 10.1; ADR 0082).
+
+The backend gives *runs of neighbouring numbers* and an open tail, never a sentence. The display
+text, for example ``ASN00107, 00112, 00118-00121, then from 00461`` and its German form, is
+composed by the frontend from these fields plus the label head and the padding of the series
+(Lingui cannot translate a sentence the server built). How two or three neighbours are written is
+presentation too: a run is always one ``(first, last)`` here.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
+from dataclasses import dataclass
 
-from app.asn.text import check_number, head, padded
-
-_DASH = "\u2013"  # an en dash between the ends of a range
-_MIN_RUN = 3  # three neighbours or more are a range; two are listed
+from app.asn.text import check_number
 
 
-def _runs(numbers: Sequence[int]) -> list[tuple[int, int]]:
-    """Ascending, duplicate-free runs of neighbouring integers as ``(first, last)``."""
-    runs: list[tuple[int, int]] = []
+@dataclass(frozen=True, slots=True)
+class NumberRun:
+    """Neighbouring numbers ``first`` to ``last``, both included (one number: ``first == last``)."""
+
+    first: int
+    last: int
+
+    def __post_init__(self) -> None:
+        check_number(self.first)
+        check_number(self.last)
+        if self.last < self.first:
+            raise ValueError(f"number run must be ordered, not {self.first} to {self.last}")
+
+    @property
+    def size(self) -> int:
+        return self.last - self.first + 1
+
+
+@dataclass(frozen=True, slots=True)
+class NumberRuns:
+    """What the API returns for a list of numbers: the runs, ascending, and an optional open tail.
+
+    ``open_from`` means "and then everything from this number on" (the part above the highest
+    number of a ``continue`` preview); ``None`` is no open tail. The runs are a tuple, so a caller
+    cannot grow them.
+    """
+
+    runs: tuple[NumberRun, ...]
+    open_from: int | None = None
+
+
+def number_runs(numbers: Iterable[int], *, open_from: int | None = None) -> NumberRuns:
+    """The numbers as ascending runs of neighbours; input order and duplicates do not matter.
+
+    ``[107, 112, 118, 119, 120, 121]`` is the runs ``107``, ``112`` and ``118`` to ``121``; with
+    ``open_from=461`` the open tail is ``461``. An empty list is no run. A number that is no ASN
+    the hub could print (below 1, above 4294967295, or not an integer) is refused.
+    """
+    runs: list[NumberRun] = []
     for number in sorted(set(numbers)):
         check_number(number)
-        if runs and number == runs[-1][1] + 1:
-            runs[-1] = (runs[-1][0], number)
+        if runs and number == runs[-1].last + 1:
+            runs[-1] = NumberRun(runs[-1].first, number)
         else:
-            runs.append((number, number))
-    return runs
-
-
-def compress(
-    numbers: Sequence[int],
-    *,
-    prefix: str,
-    marker: str,
-    padding: int,
-    open_from: int | None = None,
-) -> str:
-    """The numbers as one line: a list with runs of neighbours as ranges, and an open tail.
-
-    ``[107, 112, 118, 119, 120, 121]`` reads ``ASN00107, 00112, 00118`` to ``00121`` (the ends of
-    the last run joined by an en dash) and with ``open_from=461`` ends in ``, then from 00461``.
-    Only the first number carries the prefix (and marker, ``ASN-GEM-20107, 20112``). The input
-    order and duplicates do not matter. A run of three or more neighbours is written as a range,
-    two neighbours are listed. ``open_from`` alone (no numbers) reads ``from ASN00461``; an empty
-    list without an open tail is an empty string.
-    """
-    lead = head(prefix, marker)
-    parts: list[str] = []
-    for first, last in _runs(numbers):
-        if last - first + 1 >= _MIN_RUN:
-            parts.append(f"{padded(first, padding)}{_DASH}{padded(last, padding)}")
-        else:
-            parts.extend(padded(n, padding) for n in range(first, last + 1))
-    if parts:
-        parts[0] = lead + parts[0]
-    text = ", ".join(parts)
-    if open_from is None:
-        return text
-    tail = padded(open_from, padding)
-    return f"{text}, then from {tail}" if text else f"from {lead}{tail}"
+            runs.append(NumberRun(number, number))
+    if open_from is not None:
+        check_number(open_from)
+    return NumberRuns(runs=tuple(runs), open_from=open_from)

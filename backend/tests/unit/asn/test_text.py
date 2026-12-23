@@ -46,6 +46,12 @@ def test_asn_text_refuses_a_marker_that_is_not_up_to_eight_letters(marker: str) 
         asn_text("ASN", marker, 107, 5)
 
 
+def test_the_marker_message_says_ascii_letters() -> None:
+    # The rule is ASCII only (``É`` is a letter, but Paperless' parser and the CHECK are ASCII).
+    with pytest.raises(ValueError, match="ASCII letters"):
+        asn_text("ASN", "GÉM", 107, 5)
+
+
 def test_an_empty_prefix_is_refused() -> None:
     with pytest.raises(ValueError, match="prefix"):
         asn_text("", "", 107, 5)

@@ -5,12 +5,17 @@
 
 Revision ID: 20261222p1
 Revises: 20261223s1
-Create Date: 2026-12-22 00:01:00.000000
+Create Date: 2026-12-24 00:01:00.000000
 
 Adds ``paperless_connections`` (additional Paperless instances; the connection ``default`` has no
-row), ``asn_series``, ``asn_prefix_confirmations`` and ``asn_reservations`` (primary key
-``(connection_id, number)``), and the column ``sheets.asn`` (not null, default false: every sheet
-of an earlier release is not an ASN sheet).
+row), ``asn_series`` (a range never ends above 4294967295, the largest ASN of Paperless),
+``asn_prefix_confirmations`` and ``asn_reservations`` (primary key ``(connection_id, number)``; a
+composite foreign key ``(series_id, connection_id)`` onto the series, so a reservation always
+carries the connection of its series), and the column ``sheets.asn`` (not null, default false:
+every sheet of an earlier release is not an ASN sheet).
+
+The file is dated after its parent (``20261223s1``), so a listing by name shows the parent first;
+the revision id is unchanged, and Alembic chains by ``down_revision`` anyway.
 
 ``sheets`` is **not** rebuilt. SQLite adds and drops a plain column with a constant default in
 place, so the foreign keys that point at ``sheets``, its indexes and its check constraints are
@@ -65,11 +70,13 @@ def upgrade() -> None:
         sa.Column("padding", sa.Integer(), nullable=False),
         sa.CheckConstraint("range_from <= range_to", name="ck_asn_series_range_order"),
         sa.CheckConstraint("range_from >= 1", name="ck_asn_series_range_start"),
+        sa.CheckConstraint(f"range_to <= {_MAX_ASN}", name="ck_asn_series_range_end"),
         sa.CheckConstraint("padding BETWEEN 3 AND 10", name="ck_asn_series_padding"),
         sa.CheckConstraint(
             "length(marker) <= 8 AND marker NOT GLOB '*[^A-Za-z]*'", name="ck_asn_series_marker"
         ),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("id", "connection_id", name="uq_asn_series_id_connection"),
     )
     op.create_index("ix_asn_series_connection", "asn_series", ["connection_id"])
 
@@ -99,7 +106,11 @@ def upgrade() -> None:
             name="ck_asn_reservations_state",
         ),
         sa.CheckConstraint(f"number BETWEEN 1 AND {_MAX_ASN}", name="ck_asn_reservations_number"),
-        sa.ForeignKeyConstraint(["series_id"], ["asn_series.id"]),
+        sa.ForeignKeyConstraint(
+            ["series_id", "connection_id"],
+            ["asn_series.id", "asn_series.connection_id"],
+            name="fk_asn_reservations_series",
+        ),
         sa.PrimaryKeyConstraint("connection_id", "number"),
     )
     op.create_index("ix_asn_reservations_series", "asn_reservations", ["series_id"])

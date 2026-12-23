@@ -40,6 +40,7 @@ from app.sheets.back_side import loading_page_payload
 from app.sheets.geometry import Geometry
 from app.sheets.planner import FeedMarkPlacement, MarginPlacement
 from app.sheets.reservation import CellAssignment, ItemMeta, ReservedPage
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, col
@@ -811,3 +812,19 @@ async def test_asn_cells_and_job_payloads_stay_readable_by_1_7_1() -> None:
     detail = v171.SheetPageDetail.model_validate(read.detail)
     (cell,) = detail.cells
     assert (cell.cell, cell.source, cell.ref) == (2, "paperless-asn", "107")
+
+
+async def test_the_asn_guard_can_fail_a_key_in_a_forbid_model_of_1_7_1_is_refused() -> None:
+    """The control of the case above: it passes because the places it fills ignore extra keys.
+
+    The same ``asn`` key in a model that 1.7.1 declares ``extra="forbid"`` is refused. A later
+    task that moves the ASN keys into such a place (a feed mark, a margin ID, the calibration
+    snapshot) fails the case above for this reason, and this test shows the failure is possible.
+    """
+    asn = {"connection": "default", "series": str(uuid4()), "numbers": [107]}
+    mark = {"text": "x", "x_hmm": 1, "baseline_y_hmm": 1, "size_pt": 5.0}
+    v171.FeedMarkPayload.model_validate(mark)  # valid without the key
+    with pytest.raises(ValidationError):
+        v171.FeedMarkPayload.model_validate({**mark, "asn": asn})
+    with pytest.raises(ValidationError):
+        v171.CalibrationSnapshot.model_validate({"method": "grid", "asn": asn})

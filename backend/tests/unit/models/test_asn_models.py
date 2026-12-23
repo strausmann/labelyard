@@ -12,6 +12,7 @@ from uuid import uuid4
 import app.models  # noqa: F401  (registers every table)
 import pytest
 import pytest_asyncio
+from app.db.engine import _apply_pragmas
 from app.models.asn import (
     ASN_RESERVATION_STATES,
     AsnPrefixConfirmation,
@@ -21,10 +22,10 @@ from app.models.asn import (
 )
 from app.models.sheet import Sheet
 from app.security.secret_box import SecretBox, UndecryptableSecret
-from sqlalchemy import Boolean
+from sqlalchemy import Boolean, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, col
 
 from tests.helpers.tables import table_of
 
@@ -108,6 +109,27 @@ def test_set_token_seals_and_reveal_opens_it() -> None:
     assert row.reveal_token(BOX) == PLAIN
 
 
+@pytest.mark.parametrize(
+    "value", ["v1.anything", "v1.", "v1.a.b.c", "v1..", "v1.a.", "v1..b", "v2.a.b", "V1.a.b"]
+)
+def test_only_the_three_part_sealed_format_is_accepted(value: str) -> None:
+    # ``v1.<nonce>.<ciphertext>``, both base64url: a bare prefix is no sealed text.
+    row = _connection()
+    with pytest.raises(ValueError, match="sealed"):
+        row.token = value
+    with pytest.raises(ValueError, match="sealed"):
+        PaperlessConnection(
+            slug="x", name="X", url="https://p.example.invalid", token=value, timeout=10.0,
+            prefix="ASN", stale_days=30,
+        )  # fmt: skip
+
+
+def test_a_token_from_the_secret_box_is_accepted_whatever_it_holds() -> None:
+    for plain in ("a", "x" * 500, "ü€ \n tab\t"):
+        row = _connection(plain)
+        assert row.reveal_token(BOX) == plain
+
+
 def test_the_sealed_token_is_bound_to_its_connection() -> None:
     # A ciphertext copied to another connection does not open (the slug is the associated data).
     row = _connection(PLAIN, slug="archive")
@@ -119,8 +141,8 @@ def test_the_sealed_token_is_bound_to_its_connection() -> None:
 
 def test_repr_and_str_do_not_show_the_token() -> None:
     row = _connection(PLAIN)
-    for text in (repr(row), str(row), f"{row!r}", repr([row])):
-        assert PLAIN not in text and row.token not in text and "token" not in text.lower()
+    for shown in (repr(row), str(row), f"{row!r}", repr([row])):
+        assert PLAIN not in shown and row.token not in shown and "token" not in shown.lower()
     assert "archive" in repr(row)
 
 
@@ -150,9 +172,17 @@ def _series(lo: int = 1, hi: int = 100, padding: int = 5) -> AsnSeries:
 async def test_a_valid_series_is_stored(factory: async_sessionmaker[AsyncSession]) -> None:
     async with factory() as s:
         s.add(_series(1, 1))  # a range of one number is a range
-        s.add(_series(1, 4_294_967_295, padding=10))
-        s.add(_series(1, 10**10))  # the ceiling of the ASN space is the series validation's rule
+        s.add(_series(1, 4_294_967_295, padding=10))  # the whole ASN space of Paperless
         await s.commit()
+
+
+@pytest.mark.parametrize("hi", [4_294_967_296, 10**10])
+async def test_a_series_range_cannot_end_above_the_paperless_maximum(
+    factory: async_sessionmaker[AsyncSession], hi: int
+) -> None:
+    # The table holds the ceiling itself: a write that skips Task 24's validation cannot store a
+    # range whose numbers no label can carry (the reservation CHECK would refuse them later).
+    await _commit_fails(factory, _series(1, hi))
 
 
 @pytest.mark.parametrize("marker", ["G3M", "gem-x", "ABCDEFGHI", "É"])
@@ -182,8 +212,6 @@ async def test_a_plain_token_is_refused_by_the_database_too(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
     # The model refuses it first; a raw insert (a bug in a later task) meets the CHECK.
-    from sqlalchemy import text
-
     async with factory() as s:
         with pytest.raises(IntegrityError):
             await s.execute(
@@ -260,6 +288,102 @@ async def test_a_reservation_defaults(factory: async_sessionmaker[AsyncSession])
         await s.commit()
         assert (row.state, row.released_confirmed) == ("pending", False)
         assert (row.sheet_id, row.sheet_code, row.cell_no, row.job_id) == (None, None, None, None)
+
+
+# ------------------------------------------------------ the foreign key, with the pragma on
+@pytest_asyncio.fixture
+async def fk_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """The tables as the app runs them: ``PRAGMA foreign_keys = ON`` on every connection.
+
+    ``create_all`` fixtures without the pragma never enforce a foreign key; these tests do.
+    """
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    event.listen(engine.sync_engine, "connect", _apply_pragmas)
+    async with engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
+def _reservation(connection: str, series: AsnSeries, number: int = 5) -> AsnReservation:
+    return AsnReservation(
+        connection_id=connection,
+        number=number,
+        series_id=series.id,
+        created_at=NOW,
+        state_changed_at=NOW,
+    )
+
+
+async def test_the_pragma_is_on_in_these_tests(
+    fk_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with fk_factory() as s:
+        assert (await s.execute(text("PRAGMA foreign_keys"))).scalar_one() == 1
+
+
+async def test_a_reservation_of_an_unknown_series_is_refused(
+    fk_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    ghost = AsnSeries(  # never stored
+        connection_id="default", name="s", range_from=1, range_to=10, padding=5
+    )
+    await _commit_fails(fk_factory, _reservation("default", ghost))
+
+
+async def test_a_series_with_a_reservation_cannot_be_deleted(
+    fk_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with fk_factory() as s:
+        series = _series()
+        other = _series(200, 300)
+        s.add_all([series, other])
+        await s.flush()
+        s.add(_reservation("default", series))
+        await s.commit()
+        await s.delete(series)
+        with pytest.raises(IntegrityError):
+            await s.commit()
+        await s.rollback()
+        await s.delete(other)  # a series nothing points at can go
+        await s.commit()
+
+
+async def test_a_reservation_cannot_point_at_a_series_of_another_connection(
+    fk_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # (series_id, connection_id) is a composite foreign key onto the series row, so a number of
+    # connection A cannot be filed under a series of connection B (a later task's bug fails here).
+    async with fk_factory() as s:
+        mine, theirs = _series(), _series()
+        theirs.connection_id = "archive"
+        s.add_all([mine, theirs])
+        await s.commit()
+        s.add(_reservation("default", mine))  # the same connection: stored
+        await s.commit()
+        s.add(_reservation("default", theirs, number=6))
+        with pytest.raises(IntegrityError):
+            await s.commit()
+        await s.rollback()
+
+
+async def test_a_released_number_can_be_reserved_again_under_the_same_key(
+    fk_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # One row per (connection, number): a ``released`` row is reused, no second row is added.
+    async with fk_factory() as s:
+        series = _series()
+        s.add(series)
+        await s.flush()
+        row = _reservation("default", series)
+        row.state = "released"
+        s.add(row)
+        await s.commit()
+        row.state = "pending"
+        row.released_confirmed = False
+        await s.commit()
+        states = (await s.execute(select(col(AsnReservation.state)))).scalars().all()
+    assert states == ["pending"]
 
 
 async def test_a_prefix_confirmation_is_one_row_per_connection(
