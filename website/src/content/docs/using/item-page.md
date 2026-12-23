@@ -1,6 +1,6 @@
 ---
 title: The item page
-description: What the item page shows for an item of Snipe-IT, Grocy, Spoolman or Kept: its picture, the label preview, the print controls and the details from the app.
+description: "What the item page shows for an item of Snipe-IT, Grocy, Spoolman or Kept: its picture, the label preview, the print controls and the details from the app."
 ---
 
 Scanning a label or opening a search result shows the item page. From top to bottom on a phone:

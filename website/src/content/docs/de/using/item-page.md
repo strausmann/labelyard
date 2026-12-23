@@ -1,6 +1,6 @@
 ---
 title: Die Eintragsseite
-description: Was die Eintragsseite für einen Eintrag aus Snipe-IT, Grocy, Spoolman oder Kept zeigt: das Bild, die Etikettenvorschau, die Druckeinstellungen und die Details aus der App.
+description: "Was die Eintragsseite für einen Eintrag aus Snipe-IT, Grocy, Spoolman oder Kept zeigt: das Bild, die Etikettenvorschau, die Druckeinstellungen und die Details aus der App."
 ---
 
 Wer ein Etikett scannt oder ein Suchergebnis öffnet, sieht die Eintragsseite. Auf dem Handy von oben nach unten:
