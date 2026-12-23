@@ -197,6 +197,10 @@ class ReservedPage:
     id_pending_reason: IdPendingReason | None = None
     feed_mark_pending: bool = False
     feed_mark_reason: FeedMarkWait | None = None
+    # The sheet was created by this reservation: the undo of a print that never reached the queue
+    # may take it away again when nothing ever was on it (``sheet_service.delete_unused_sheet``).
+    # Response-only, never stored.
+    new_sheet: bool = False
 
 
 OnReserved = Callable[[AsyncSession, Sequence[ReservedPage]], Awaitable[None]]
@@ -698,6 +702,7 @@ async def _attempt(
                     id_pending_reason=page.id_pending_reason,
                     feed_mark_pending=page.feed_mark_pending,
                     feed_mark_reason=page.feed_mark_reason,
+                    new_sheet=id(page.sheet) in new_views,
                 )
             )
             t = touched.setdefault(

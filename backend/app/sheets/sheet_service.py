@@ -825,6 +825,35 @@ async def purge_discarded(
     return PurgeOutcome(codes=out.codes, more=out.more, skipped=out.skipped)
 
 
+async def delete_unused_sheet(session: AsyncSession, sheet_id: UUID) -> bool:
+    """Delete a sheet on which nothing ever was; ``True`` when it was deleted.
+
+    For the undo of a refused or failed print that made the sheet itself
+    (``ReservedPage.new_sheet``): the cells were freed, the job never reached the queue, and an
+    empty sheet is all that is left
+    (the ASN picker would list it as a started sheet). Decided under the write lock, on what is
+    there now: a cell of any state, an ASN reservation, a job that names the sheet, a printed code,
+    a discard or a note of the back side keep it, and so does a sheet a person made (the caller
+    only asks for the ones its own call created). Never an error: a sheet that is gone, or taken
+    meanwhile, is simply not deleted.
+
+    **The running number is not given back.** The prefix counter is never decremented (spec 7.1,
+    as for the purge of a discarded sheet): the code of the deleted sheet is burned and the next
+    sheet of the type gets the next number, so a refused attempt leaves a gap in the codes and
+    never a code that was issued twice.
+    """
+    async with write_transaction(session):
+        sheet = await session.get(Sheet, sheet_id, populate_existing=True)
+        if sheet is None or not await repo.sheet_is_unused(session, sheet):
+            await session.rollback()
+            return False
+        code = sheet.code
+        await repo.delete_sheets(session, [sheet_id])
+        await session.commit()
+    logger.info("sheet %s deleted again: nothing was ever on it", log_value(code))
+    return True
+
+
 @dataclass
 class _Selection(PurgeOutcome):
     sheet_ids: list[UUID] = field(default_factory=list)

@@ -12,6 +12,13 @@ needs the whole set under the lock, or a second read of up to a minute).
 
 **The order, and why each step is where it is** (no lock is held across a read of Paperless):
 
+Before step 0 the stop gate (``print_service.require_accepting``): from the stop signal on the
+job is refused with 503 ``hub_stopping`` before it asks Paperless or makes anything, and it is
+asked again after the reads and at the sheet print (right before the reservation). Whatever a
+refusal meets after the reservation is undone: cells and numbers are freed, and a sheet the job
+made itself, with nothing ever on it, is deleted again (its running number is burned, like that
+of a purged sheet).
+
 0. ``validate_previewed``: the pure part, before **any** request to Paperless and before the sheet
    is planned. A forged list costs nothing. A malformed list is the fixed 422
    ``asn_previewed_invalid``, never a 500; a list that is well formed but does not fit the sheet
@@ -578,6 +585,11 @@ async def run(
     bus: Any = None,
 ) -> AsnJobOut:
     """Print the list the person saw. See the module text for the order and its reasons."""
+    # Before any request to Paperless, any plan and any sheet: from the stop signal on the job is
+    # refused with 503 ``hub_stopping`` and has asked and made nothing. Asked again after the
+    # reads of Paperless (they take seconds, up to minutes) and, in ``print_sheets``, at the
+    # sheet and right before the reservation.
+    print_service.require_accepting(queue)
     series = await service.series_of(session, connections, body.connection, body.series)
     rng = (series.range_from, series.range_to)
     previewed = validate_previewed(body.previewed, rng)  # step 0: the shape, before the planner
@@ -601,6 +613,7 @@ async def run(
         raise await _stale(session, session_factory, connections, printer, body, "taken")
     if body.number_mode == "continue" and _starts_below(previewed, floor, rng):
         raise await _stale(session, session_factory, connections, printer, body, "continue")
+    print_service.require_accepting(queue)  # the reads of Paperless took their time
     request = SheetPrintRequest.model_validate(
         {
             "items": _items(confirmed.configured, series, previewed),
