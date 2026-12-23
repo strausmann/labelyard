@@ -24,6 +24,9 @@ Environment:
 The Grocy URL is set through the environment, so the settings UI has a locked field to test; so are
 the Snipe-IT URL and its public web address (#247).
 
+Paperless is two fake servers on loopback ports (``tests.helpers.fake_paperless``), each with its
+own token and numbers: the connection ``default`` of the settings and a seeded ``second``.
+
 Kept is the real plugin against ``tests.helpers.fake_kept.FakeKept`` served over HTTP on a loopback
 port (``start_fake_kept``): a container, a place and a thing, searchable, with one invented JPEG as
 every picture. Its address, token and public web address come from the environment too.
@@ -807,6 +810,15 @@ def _prepare_environment(workdir: Path) -> tuple[bool, Path | None]:
     # they rebase onto the public address. Spoolman has none: its field is editable and empty.
     os.environ["LABELYARD_SNIPEIT_URL"] = "https://example.invalid"
     os.environ["LABELYARD_SNIPEIT_WEB_URL"] = "https://assets.example.invalid"
+    # Paperless: the settings-backed connection ``default`` and a second one (``_seed_asn``), each a
+    # fake server with its own token and its own numbers.
+    global _PAPERLESS_SECOND_URL
+    default_url, _default = start_fake_paperless("default", E2E_PAPERLESS_TOKEN)
+    _PAPERLESS_SECOND_URL, _second = start_fake_paperless(
+        "second", E2E_PAPERLESS_SECOND_TOKEN, prefix="BIZ"
+    )
+    os.environ["LABELYARD_PAPERLESS_URL"] = default_url
+    os.environ["LABELYARD_PAPERLESS_TOKEN"] = E2E_PAPERLESS_TOKEN
     kept_url, _kept = start_fake_kept()
     os.environ["LABELYARD_KEPT_URL"] = kept_url
     os.environ["LABELYARD_KEPT_TOKEN"] = E2E_KEPT_TOKEN
@@ -1056,6 +1068,7 @@ def reset_e2e_state() -> None:
     _ASSIGNEES.update(_DEFAULT_ASSIGNEES)
     _CHORE_ASSIGNEE = _DEFAULT_CHORE_ASSIGNEE
     _IMAGE_BASE = None
+    _reset_paperless()
 
 
 def _set_search_state(body: _SearchState) -> dict[str, Any]:
@@ -1075,6 +1088,169 @@ def _set_location_state(body: _LocationState) -> dict[str, Any]:
         "truncated": _LOCATION_TRUNCATED,
         "extra_assets": _LOCATION_EXTRA_ASSETS,
     }
+
+
+# --- Paperless: two fake servers, own token and own invented numbers each (1.9.0 P4, Task 30) ---
+
+E2E_PAPERLESS_TOKEN = "e2e-paperless-token-" + "default" * 3
+E2E_PAPERLESS_SECOND_TOKEN = "e2e-paperless-token-" + "second" * 3
+"""Invented tokens: each fake knows only its own; the other one is refused."""
+
+_PAPERLESS_FAKES: dict[str, Any] = {}
+"""``default`` and ``second``: the fakes, by connection id (``tests.helpers.fake_paperless``)."""
+_PAPERLESS_SECOND_URL = ""
+
+
+def e2e_paperless_numbers() -> dict[str, set[int]]:
+    """What each fake Paperless holds. ``default`` is the archive of the mockups: 237 numbers, gaps
+    107, 112 and 118 to 121 below the highest number 460 (the hub holds it), 56 and 90 lost.
+    ``second`` is a business archive with its own numbering."""
+    gaps = {107, 112, 118, 119, 120, 121}
+    lost = {56, 90}
+    default = set(range(1, 246)) - gaps - lost
+    return {"default": default, "second": set(range(1, 812))}
+
+
+def start_fake_paperless(name: str, token: str, prefix: str | None = None) -> tuple[str, Any]:
+    """Serve one fake Paperless on a loopback port from a daemon thread: (address, FakePaperless).
+
+    Like ``start_fake_kept``: the thread has its own event loop, the address is needed before the
+    hub's loop exists. Nothing but numbers is served.
+    """
+    from tests.helpers.fake_paperless import FakePaperless
+    from tests.helpers.loopback_http import LoopbackHTTP, ServedRequest, ServedResponse
+
+    fake = FakePaperless(token, e2e_paperless_numbers()[name], prefix=prefix)
+
+    def handle(request: ServedRequest) -> ServedResponse:
+        status, headers, body = fake.answer(request.method, request.target, request.headers)
+        return ServedResponse(
+            status, {"Content-Type": headers.get("content-type", "application/json")}, body
+        )
+
+    ready = threading.Event()
+    box: dict[str, int] = {}
+
+    def serve() -> None:
+        async def run() -> None:
+            async with LoopbackHTTP(handle) as server:
+                box["port"] = server.port
+                ready.set()
+                await asyncio.Event().wait()  # until the process ends (daemon thread)
+
+        asyncio.run(run())
+
+    threading.Thread(target=serve, name=f"e2e-fake-paperless-{name}", daemon=True).start()
+    if not ready.wait(10):
+        raise RuntimeError("the fake Paperless did not start")
+    _PAPERLESS_FAKES[name] = fake
+    return f"http://127.0.0.1:{box['port']}", fake
+
+
+class _PaperlessState(BaseModel):
+    """Body of ``POST /__e2e/paperless-state``: switch one fake Paperless down (or up again)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection: Literal["default", "second"] = "default"
+    down: bool
+
+
+def _set_paperless_state(app: Any, body: _PaperlessState) -> dict[str, Any]:
+    """Make a fake answer 503 and drop the hub cache (30 s) of its numbers: the next read meets it.
+
+    Only the client cache goes: the last read kept for the numbers page while down stays.
+    """
+    fake = _PAPERLESS_FAKES[body.connection]
+    fake.down = body.down
+    holder = getattr(app.state, "paperless_connections", None)
+    client = getattr(holder, "_clients", {}).get(body.connection)
+    if client is not None:
+        client._cached.clear()
+    return {"connection": body.connection, "down": fake.down}
+
+
+def _reset_paperless() -> None:
+    for name, fake in _PAPERLESS_FAKES.items():
+        fake.reset(e2e_paperless_numbers()[name])
+
+
+async def _seed_asn() -> None:
+    """The second connection, the series, the hub's own numbers and one started ASN sheet.
+
+    Runs before the hub lifespan, which reads the connections once at start. The hub holds what
+    the mockups draw: 215 printed, never scanned (246 to 460, two sheets, 41 days old), two lost, a
+    started ASN sheet with 40 free cells. Everything is invented.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.config import get_settings
+    from app.db.engine import async_session
+    from app.models.asn import AsnReservation, AsnSeries, PaperlessConnection
+    from app.repositories.write_lock import write_transaction
+    from app.security.secret_box import secret_box_from_settings
+
+    from tests.helpers.asn import tagged_sheet
+
+    box = secret_box_from_settings(get_settings())
+    aged = datetime.now(UTC) - timedelta(days=41)
+    async with async_session() as session:
+        second = PaperlessConnection(  # type: ignore[call-arg]
+            slug="second",
+            name="Business Paperless",
+            url=_PAPERLESS_SECOND_URL,
+            timeout=5.0,
+            prefix="BIZ",
+            stale_days=30,
+        )
+        second.set_token(box, E2E_PAPERLESS_SECOND_TOKEN)
+        session.add(second)
+        mine = AsnSeries(
+            connection_id="default", name="Mine", marker="", range_from=1, range_to=9999, padding=5
+        )
+        shared = AsnSeries(
+            connection_id="default",
+            name="Shared",
+            marker="GEM",
+            range_from=20000,
+            range_to=29999,
+            padding=5,
+        )
+        invoices = AsnSeries(
+            connection_id="second",
+            name="Invoices",
+            marker="",
+            range_from=1,
+            range_to=99999,
+            padding=6,
+        )
+        session.add_all([mine, shared, invoices])
+        await session.commit()
+        await tagged_sheet(session, TAPE_L4731, marked=149)
+        async with write_transaction(session):
+            for number in range(246, 461):
+                index = number - 246
+                sheet_code, cell = (
+                    ("L4731-0003", index + 1) if index < 189 else ("L4731-0002", index - 188)
+                )
+                session.add(
+                    AsnReservation(
+                        connection_id="default",
+                        number=number,
+                        series_id=mine.id,
+                        state="printed",
+                        sheet_code=sheet_code,
+                        cell_no=cell,
+                        state_changed_at=aged,
+                    )
+                )
+            for number in (56, 90):
+                session.add(
+                    AsnReservation(
+                        connection_id="default", number=number, series_id=mine.id, state="lost"
+                    )
+                )
+            await session.commit()
 
 
 class _KeptDelivery(BaseModel):
@@ -1175,6 +1351,7 @@ class E2EApp:
 
         self.uri, self._stop = await serve_on_loopback(self.fake)
         await _seed_page_printer_and_sheets(self.uri)
+        await _seed_asn()
         await _pin_fixture_time()
 
     async def _teardown(self) -> None:
@@ -1303,6 +1480,18 @@ class E2EApp:
                 )
             except (ValueError, ValidationError) as exc:
                 response = JSONResponse({"error": str(exc)}, status_code=422)
+        elif path == "/__e2e/paperless-state" and method == "POST":
+            try:
+                state = _PaperlessState.model_validate(await request.json())
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
+            else:
+                response = JSONResponse(
+                    _set_paperless_state(getattr(self.inner, "_app", self.inner), state)
+                )
+        elif path == "/__e2e/paperless-reset" and method == "POST":
+            _reset_paperless()
+            response = JSONResponse({"reset": sorted(_PAPERLESS_FAKES)})
         elif path == "/__e2e/kept-delivery" and method == "POST":
             response = await self._kept_delivery(request)
         else:
