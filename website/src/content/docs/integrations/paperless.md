@@ -26,7 +26,7 @@ The token is tied to the address you saved it with: if the address changes, ente
 
 Nothing else is read. The numbers are read live each time a free number is worked out and are kept for at most 30 seconds; Labelyard stores no document data.
 
-Labelyard reads at most 100,000 numbered documents. With more, the read stops with a clear message instead of working from an incomplete list. If the number of documents changes while Labelyard reads, it reads again once and then stops with an error.
+Labelyard reads at most 100,000 numbered documents. With more, the read stops with a clear message instead of working from an incomplete list. Labelyard reads in steps of 1,000, each step starting after the last number it has seen, so a document added or deleted during the read does not shift it. The read is not a snapshot: a number that a document gets during the read can be missed. Labelyard's records of the numbers it printed cover that, and so does Paperless, which refuses a scanned page whose number is taken.
 
 ## The ASN settings
 

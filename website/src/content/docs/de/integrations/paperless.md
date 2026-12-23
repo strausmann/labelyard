@@ -26,7 +26,7 @@ Das Token gehört zu der Adresse, mit der es gespeichert wurde: Ändert sich die
 
 Mehr wird nicht gelesen. Die Nummern werden jedes Mal live gelesen, wenn freie Nummern bestimmt werden, und höchstens 30 Sekunden behalten; Labelyard speichert keine Dokumentdaten.
 
-Labelyard liest höchstens 100.000 Dokumente mit Nummer. Bei mehr bricht das Lesen mit einer klaren Meldung ab, statt mit einer unvollständigen Liste weiterzuarbeiten. Ändert sich die Zahl der Dokumente während des Lesens, liest Labelyard einmal neu und bricht dann mit einem Fehler ab.
+Labelyard liest höchstens 100.000 Dokumente mit Nummer. Bei mehr bricht das Lesen mit einer klaren Meldung ab, statt mit einer unvollständigen Liste weiterzuarbeiten. Labelyard liest in Schritten zu 1.000, jeder beginnt nach der letzten gesehenen Nummer; ein Dokument, das während des Lesens hinzukommt oder gelöscht wird, verschiebt nichts. Das Lesen ist kein Schnappschuss: Eine Nummer, die ein Dokument während des Lesens bekommt, kann übersehen werden. Das fangen die Aufzeichnungen von Labelyard über die gedruckten Nummern ab, und Paperless, das eine gescannte Seite mit einer vergebenen Nummer abweist.
 
 ## Die ASN-Einstellungen
 

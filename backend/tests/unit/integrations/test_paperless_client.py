@@ -27,7 +27,6 @@ import respx
 from app.integrations.paperless import client as client_module
 from app.integrations.paperless.client import (
     PaperlessClient,
-    PaperlessDocumentsChangedError,
     PaperlessUnavailableError,
     TooManyDocumentsError,
 )
@@ -68,15 +67,32 @@ def cut(asns: list[int], page: int, **over: Any) -> dict[str, Any]:
     return body
 
 
-def page_of(request: httpx.Request) -> int:
-    return int(request.url.params.get("page", "1"))
+GT = "archive_serial_number__gt"
+
+
+def keyset(asns: list[int], request: httpx.Request, **over: Any) -> dict[str, Any]:
+    """The answer of a Paperless that honours ``archive_serial_number__gt`` (spike, 3.6.3).
+
+    ``count`` is the number of rows above the cursor, as the spike saw it; the rows are the
+    first 1000 of them in ascending order.
+    """
+    gt = request.url.params.get(GT)
+    rest = [a for a in sorted(asns) if gt is None or a > int(gt)]
+    body: dict[str, Any] = {
+        "count": len(rest),
+        "next": None,
+        "previous": None,
+        "results": [{"archive_serial_number": a} for a in rest[:PAGE]],
+    }
+    body.update(over)
+    return body
 
 
 def serve(router: respx.MockRouter, asns: list[int], **over: Any) -> respx.Route:
     """The documents list over ``asns`` (only the filtered, ordered list)."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=cut(asns, page_of(request), **over))
+        return httpx.Response(200, json=keyset(asns, request, **over))
 
     return router.get(BASE + "/api/documents/").mock(side_effect=handler)
 
@@ -92,8 +108,8 @@ def full_fake(router: respx.MockRouter, asns: list[int] = BIG) -> respx.Route:
             if "archive_serial_number__isnull" not in q:
                 return httpx.Response(200, json=cut([1] * len(asns), 1, results=[{"id": 1}]))
             if q.get("ordering", "").startswith("-"):
-                return httpx.Response(200, json=cut(sorted(asns)[::-1][:1], 1, count=len(asns)))
-            return httpx.Response(200, json=cut(asns, page_of(request)))
+                return httpx.Response(200, json=cut(sorted(asns)[::-1][:2], 1, count=len(asns)))
+            return httpx.Response(200, json=keyset(asns, request))
         if path == "/api/config/":
             return httpx.Response(200, json=fx("config_prefix_default.json"))
         if path == "/api/ui_settings/":
@@ -143,7 +159,10 @@ def queries(route: respx.Route) -> list[dict[str, str]]:
 async def test_assigned_asns_pages_until_exhausted(router, make) -> None:
     route = serve(router, BIG)
     assert await make().assigned_asns() == frozenset(BIG)
-    assert [q["page"] for q in queries(route)] == ["1", "2"]
+    first, second = queries(route)
+    assert GT not in first
+    assert second[GT] == str(sorted(BIG)[PAGE - 1])  # the cursor is the last number read
+    assert not [q for q in (first, second) if "page" in q]  # never page=N
 
 
 async def test_the_fixture_numbers_are_read_whole(router, make) -> None:
@@ -161,17 +180,18 @@ async def test_an_empty_archive_is_an_empty_set(router, make) -> None:
 async def test_request_has_fields_filter_ordering_and_no_content(router, make) -> None:
     route = serve(router, BIG)
     await make().assigned_asns()
-    for call, page in zip(route.calls, ("1", "2"), strict=True):
+    base = {
+        "archive_serial_number__isnull": "false",
+        "fields": "archive_serial_number",
+        "ordering": "archive_serial_number",
+        "page_size": "1000",
+    }
+    cursors = [None, str(sorted(BIG)[PAGE - 1])]
+    for call, cursor in zip(route.calls, cursors, strict=True):
         request = call.request
         assert request.method == "GET"
         assert request.url.path == "/api/documents/"
-        assert dict(request.url.params) == {
-            "archive_serial_number__isnull": "false",
-            "fields": "archive_serial_number",
-            "ordering": "archive_serial_number",
-            "page_size": "1000",
-            "page": page,
-        }
+        assert dict(request.url.params) == base | ({GT: cursor} if cursor else {})
         assert b"content" not in request.url.query
         assert request.headers["authorization"] == f"Token {TOKEN}"
         assert request.headers["accept-encoding"] == "identity"
@@ -195,32 +215,50 @@ async def test_cap_is_decided_from_the_first_count_before_more_pages(router, mak
     route = serve(router, BIG, count=250_000)
     with pytest.raises(TooManyDocumentsError):
         await make().assigned_asns()
-    assert [q["page"] for q in queries(route)] == ["1"]
+    assert route.call_count == 1
 
 
 def test_the_two_errors_are_distinct_and_unavailable_maps_to_a_failed_lookup() -> None:
     assert not issubclass(TooManyDocumentsError, PaperlessUnavailableError)
     assert issubclass(PaperlessUnavailableError, LookupFailedError)
-    assert issubclass(PaperlessDocumentsChangedError, PaperlessUnavailableError)
+    assert not hasattr(client_module, "PaperlessDocumentsChangedError")  # no re-read any more
 
 
 async def test_page_size_is_1000_and_a_clamped_or_short_answer_is_an_error(router, make) -> None:
     # Paperless falls back to 25 rows on a bad page_size and says nothing.
-    serve(router, BIG, results=[{"archive_serial_number": a} for a in BIG[:25]])
+    route = serve(router, BIG, results=[{"archive_serial_number": a} for a in BIG[:25]])
     with pytest.raises(PaperlessUnavailableError):
         await make().assigned_asns()
+    assert route.call_count == 2  # asked once more, then refused
 
 
 async def test_a_short_last_page_is_an_error(router, make) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        body = cut(BIG, page_of(request))
-        if page_of(request) == 2:
+        body = keyset(BIG, request)
+        if GT in request.url.params:
             body["results"] = body["results"][:-1]
         return httpx.Response(200, json=body)
 
     router.get(BASE + "/api/documents/").mock(side_effect=handler)
     with pytest.raises(PaperlessUnavailableError):
         await make().assigned_asns()
+
+
+async def test_a_page_whose_count_and_rows_disagree_is_asked_once_more(router, make) -> None:
+    # Count and rows of one answer are two queries: they can differ for a moment.
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        body = keyset(BIG, request)
+        if seen["n"] == 2:  # the second answer, first try
+            body["count"] += 7
+        return httpx.Response(200, json=body)
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    assert await make().assigned_asns() == frozenset(BIG)
+    assert route.call_count == 3  # first page, second page, the second page again
+    assert queries(route)[1] == queries(route)[2]  # the same cursor, never a restart
 
 
 async def test_a_page_with_more_rows_than_the_count_leaves_is_an_error(router, make) -> None:
@@ -230,7 +268,19 @@ async def test_a_page_with_more_rows_than_the_count_leaves_is_an_error(router, m
 
 
 async def test_a_count_that_is_too_high_is_an_error_not_a_partial_set(router, make) -> None:
-    serve(router, FIXTURE_ASNS, count=1500)  # says 1500, page 1 brings 148
+    serve(router, FIXTURE_ASNS, count=1500)  # says 1500, brings 148
+    with pytest.raises(PaperlessUnavailableError):
+        await make().assigned_asns()
+
+
+async def test_a_count_that_is_too_low_mid_read_is_an_error(router, make) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = keyset(BIG, request)
+        if GT in request.url.params:
+            body["count"] = 10  # says 10 are left, brings 148
+        return httpx.Response(200, json=body)
+
+    router.get(BASE + "/api/documents/").mock(side_effect=handler)
     with pytest.raises(PaperlessUnavailableError):
         await make().assigned_asns()
 
@@ -306,68 +356,97 @@ async def test_a_duplicate_number_is_refused(router, make) -> None:
         await make().assigned_asns()
 
 
-async def test_a_second_page_that_does_not_continue_the_first_is_refused(router, make) -> None:
-    # An endless, repeating upstream: every page is the same 1000 rows.
-    route = serve(router, list(range(1, 1001)) * 3)
+async def test_an_upstream_that_ignores_gt_is_refused_at_once(router, make) -> None:
+    # django-filter drops an unknown lookup silently: the same first rows come back again.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=cut(BIG, 1))
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
     with pytest.raises(PaperlessUnavailableError):
         await make().assigned_asns()
-    assert route.call_count == 2  # stops at the first page that does not continue
+    assert route.call_count == 2  # no endless loop: the second answer does not move on
 
 
-async def test_the_number_of_pages_has_a_fixed_upper_bound(router, make) -> None:
+async def test_the_number_of_requests_has_a_fixed_upper_bound(router, make) -> None:
     route = serve(router, list(range(100_000)))
     assert len(await make().assigned_asns()) == 100_000
-    assert route.call_count == 100  # ceil(count / 1000) and never one more
+    assert route.call_count == 100  # ceil(count / 1000), exact, and the bound is 102
 
 
-async def test_a_count_that_changes_while_paging_gets_one_full_re_read(router, make) -> None:
-    reads = {"n": 0}
-
+async def test_a_never_ending_ascending_upstream_is_stopped(router, make) -> None:
+    # Every answer is consistent (1000 rows of 2000 left) and ascends, and it never ends.
     def handler(request: httpx.Request) -> httpx.Response:
-        if page_of(request) == 1:
-            reads["n"] += 1
-        body = cut(BIG, page_of(request))
-        if reads["n"] == 1 and page_of(request) == 2:
-            body["count"] += 1  # a document arrived between page 1 and 2
-        return httpx.Response(200, json=body)
+        gt = int(request.url.params.get(GT, "-1"))
+        rows = [{"archive_serial_number": gt + 1 + i} for i in range(PAGE)]
+        return httpx.Response(200, json={"count": 2 * PAGE, "results": rows})
 
     route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
-    assert await make().assigned_asns() == frozenset(BIG)
-    assert [q["page"] for q in queries(route)] == ["1", "2", "1", "2"]
-
-
-async def test_a_count_that_keeps_changing_is_an_explicit_error(router, make) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        body = cut(BIG, page_of(request))
-        if page_of(request) == 2:
-            body["count"] += 1
-        return httpx.Response(200, json=body)
-
-    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
-    with pytest.raises(PaperlessDocumentsChangedError):
+    with pytest.raises(TooManyDocumentsError):
         await make().assigned_asns()
-    assert route.call_count == 4  # one read and one re-read, never a third
+    assert route.call_count <= 102  # ceil(cap / 1000) + 2
+
+    route.reset()
+    with pytest.raises(TooManyDocumentsError):
+        await make().assigned_asns(cap=5000)
+    assert route.call_count <= 7
 
 
-async def test_a_page_that_vanished_while_paging_is_the_same_change(router, make) -> None:
-    reads = {"n": 0}
+async def test_a_read_that_grows_past_the_cap_mid_read_is_refused(router, make) -> None:
+    asns = list(range(1500))
+    seen = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if page_of(request) == 1:
-            reads["n"] += 1
-        if reads["n"] == 1 and page_of(request) == 2:
-            return httpx.Response(404, json={"detail": "Invalid page."})
-        return httpx.Response(200, json=cut(BIG, page_of(request)))
+        seen["n"] += 1
+        if seen["n"] == 2:
+            asns.extend(range(10_000, 13_000))  # a bulk import during the read
+        return httpx.Response(200, json=keyset(asns, request))
+
+    router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    with pytest.raises(TooManyDocumentsError):
+        await make().assigned_asns(cap=2000)
+
+
+async def test_a_delete_before_and_an_add_after_the_cursor_loses_no_number(router, make) -> None:
+    """The case page=N got wrong: the count stays equal, the rows shift by one."""
+    asns = list(BIG)
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        if seen["n"] == 2:  # between the first and the second request
+            asns.remove(5)  # before the cursor
+            asns.append(50_000)  # after it: the count is the same as before
+        return httpx.Response(200, json=keyset(asns, request))
+
+    router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    found = await make().assigned_asns()
+    assert found >= frozenset(BIG) - {5}  # every number there the whole time
+    assert 50_000 in found
+    assert 5 in found  # deleted after it was read: stays, the safe side
+
+
+async def test_a_number_added_below_the_cursor_is_not_seen_and_is_no_error(router, make) -> None:
+    """Not a snapshot: a number that arrives behind the cursor during the read is missed.
+
+    The hub's reservations and Paperless, which refuses a duplicate at scan time, cover it.
+    """
+    asns = list(BIG)
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        if seen["n"] == 2:
+            asns.append(101)  # below the cursor (the first page went up to 1852)
+        return httpx.Response(200, json=keyset(asns, request))
 
     router.get(BASE + "/api/documents/").mock(side_effect=handler)
     assert await make().assigned_asns() == frozenset(BIG)
 
 
-async def test_a_404_on_the_first_page_is_unavailable_not_a_change(router, make) -> None:
+async def test_a_404_is_unavailable(router, make) -> None:
     route = router.get(BASE + "/api/documents/").respond(404, json={"detail": "Not found."})
-    with pytest.raises(PaperlessUnavailableError) as caught:
+    with pytest.raises(PaperlessUnavailableError):
         await make().assigned_asns()
-    assert not isinstance(caught.value, PaperlessDocumentsChangedError)
     assert route.call_count == 1
 
 
@@ -379,7 +458,7 @@ async def test_a_cap_below_zero_is_a_programming_error(make) -> None:
 # -- the highest and the next number -----------------------------------------------------
 
 
-async def test_highest_reads_one_row_descending(router, make) -> None:
+async def test_highest_reads_two_rows_descending(router, make) -> None:
     route = router.get(BASE + "/api/documents/").respond(200, json=fx("documents_highest.json"))
     assert await make().highest_asn() == 150
     assert route.call_count == 1
@@ -388,9 +467,31 @@ async def test_highest_reads_one_row_descending(router, make) -> None:
             "archive_serial_number__isnull": "false",
             "fields": "archive_serial_number",
             "ordering": "-archive_serial_number",
-            "page_size": "1",
+            "page_size": "2",
         }
     ]
+
+
+@pytest.mark.parametrize("rows", [[149, 150], [150, 150], [7, 7]])
+async def test_an_ignored_ordering_is_noticed_by_the_second_row(router, make, rows) -> None:
+    # Paperless ignores an ordering it does not know: the two rows are then not descending.
+    body = cut(rows, 1, count=148, results=[{"archive_serial_number": a} for a in rows])
+    router.get(BASE + "/api/documents/").respond(200, json=body)
+    with pytest.raises(PaperlessUnavailableError):
+        await make().highest_asn()
+
+
+async def test_one_row_is_fine_when_the_count_is_one(router, make) -> None:
+    router.get(BASE + "/api/documents/").respond(200, json=cut([42], 1))
+    assert await make().highest_asn() == 42
+
+
+async def test_one_row_of_a_larger_count_is_an_error(router, make) -> None:
+    router.get(BASE + "/api/documents/").respond(
+        200, json=cut([42], 1, count=9, results=[{"archive_serial_number": 42}])
+    )
+    with pytest.raises(PaperlessUnavailableError):
+        await make().highest_asn()
 
 
 async def test_highest_of_an_empty_archive_is_none(router, make) -> None:
@@ -402,10 +503,10 @@ async def test_highest_within_range_adds_range_filters(router, make) -> None:
     route = router.get(BASE + "/api/documents/").respond(
         200,
         json={
-            "count": 1,
+            "count": 2,
             "next": None,
             "previous": None,
-            "results": [{"archive_serial_number": 107}],
+            "results": [{"archive_serial_number": 107}, {"archive_serial_number": 105}],
         },
     )
     assert await make().highest_asn(within=(100, 20000)) == 107
@@ -413,7 +514,7 @@ async def test_highest_within_range_adds_range_filters(router, make) -> None:
     assert q["archive_serial_number__gte"] == "100"
     assert q["archive_serial_number__lte"] == "20000"
     assert q["ordering"] == "-archive_serial_number"
-    assert q["page_size"] == "1"
+    assert q["page_size"] == "2"
 
 
 async def test_highest_without_a_range_sends_no_range_filter(router, make) -> None:
@@ -429,8 +530,8 @@ async def test_a_highest_outside_the_asked_range_is_an_error(router, make) -> No
         await make().highest_asn(within=(100, 120))
 
 
-async def test_a_highest_with_more_than_one_row_is_an_error(router, make) -> None:
-    router.get(BASE + "/api/documents/").respond(200, json=cut([5, 6, 7], 1))
+async def test_a_highest_with_more_rows_than_asked_is_an_error(router, make) -> None:
+    router.get(BASE + "/api/documents/").respond(200, json=cut([7, 6, 5], 1))
     with pytest.raises(PaperlessUnavailableError):
         await make().highest_asn()
 
@@ -660,7 +761,7 @@ async def test_a_slow_upstream_and_its_406_retry_share_one_deadline(router, make
 async def test_a_whole_read_has_its_own_overall_deadline(router, make) -> None:
     async def slowish(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(0.05)
-        return httpx.Response(200, json=cut(list(range(5000)), page_of(request)))
+        return httpx.Response(200, json=keyset(list(range(5000)), request))
 
     router.get(BASE + "/api/documents/").mock(side_effect=slowish)
     started = time.monotonic()
@@ -948,3 +1049,124 @@ def test_the_client_has_no_trash_method_and_names_the_open_decision() -> None:
     }
     quoted = {part for part in source.split('"') if part.startswith("/api/")}
     assert quoted == paths
+
+
+# -- closing: the slot pattern of live_config.py ------------------------------------------
+
+
+async def test_aclose_twice_is_safe_and_closes_the_http_client() -> None:
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    http = client._slot.client
+    await client.aclose()
+    await client.aclose()
+    assert http.is_closed
+
+
+@pytest.mark.parametrize("what", ["assigned", "highest", "next", "prefix", "visibility"])
+async def test_a_call_on_a_closed_client_is_unavailable_not_a_runtime_error(router, what) -> None:
+    full_fake(router)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    await client.aclose()
+    calls: dict[str, Callable[[], Any]] = {
+        "assigned": client.assigned_asns,
+        "highest": client.highest_asn,
+        "next": client.next_asn,
+        "prefix": client.barcode_prefix,
+        "visibility": client.visibility,
+    }
+    with pytest.raises(PaperlessUnavailableError):
+        await calls[what]()
+    assert not router.calls  # nothing was sent
+
+
+async def test_a_retired_client_finishes_what_is_in_flight_and_closes_after_its_last_user(
+    router,
+) -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await release.wait()
+        return httpx.Response(200, json=151)
+
+    router.get(BASE + "/api/documents/next_asn/").mock(side_effect=slow)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    http = client._slot.client
+    running = asyncio.ensure_future(client.next_asn())
+    await started.wait()
+    await client.aclose()  # a user is still on it
+    assert not http.is_closed
+    with pytest.raises(PaperlessUnavailableError):  # a new call is refused at once
+        await client.next_asn()
+    release.set()
+    assert await running == 151  # the request in flight was not cut
+    assert http.is_closed  # closed by the last user
+
+
+async def test_a_close_while_waiting_for_the_gate_is_unavailable(router) -> None:
+    full_fake(router)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    gate = lookup_gate.lookup_gate()
+    for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
+        await gate.acquire()
+    waiting = asyncio.ensure_future(client.next_asn())
+    await asyncio.sleep(0.05)
+    await client.aclose()
+    for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
+        gate.release()
+    with pytest.raises(PaperlessUnavailableError):
+        await waiting
+    assert not router.calls
+
+
+# -- the address, queued failures, the config route ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://user:pw-canary-9@paperless.example.invalid",
+        "https://user@paperless.example.invalid",
+    ],
+)
+def test_a_base_address_with_credentials_is_refused_and_never_shown(address) -> None:
+    with pytest.raises(ValueError) as caught:
+        PaperlessClient(address, TOKEN, 5.0)
+    assert "pw-canary-9" not in f"{caught.value!s} {caught.value!r}"
+    assert "user" not in f"{caught.value!s}"
+
+
+async def test_callers_queued_behind_a_failing_read_share_its_failure(router, make) -> None:
+    async def hanging(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.05)
+        return httpx.Response(500)
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=hanging)
+    client = make()
+    results = await asyncio.gather(
+        client.assigned_asns(),
+        client.assigned_asns(),
+        client.assigned_asns(),
+        return_exceptions=True,
+    )
+    assert all(isinstance(r, PaperlessUnavailableError) for r in results)
+    assert route.call_count == 1  # one failing read, not three in a row
+
+    # The failure is not kept: the next call asks again and can succeed.
+    route.mock(side_effect=lambda request: httpx.Response(200, json=keyset(BIG, request)))
+    assert await client.assigned_asns() == frozenset(BIG)
+
+
+async def test_a_queued_caller_does_not_get_a_failure_it_did_not_wait_for(router, make) -> None:
+    route = router.get(BASE + "/api/documents/").respond(500)
+    client = make()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns()
+    assert route.call_count == 2  # each later call reads again
+
+
+async def test_a_404_on_the_config_route_cannot_be_checked(router, make) -> None:
+    router.get(BASE + "/api/config/").respond(404, json={"detail": "Not found."})
+    assert await make().barcode_prefix() is None

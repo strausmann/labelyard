@@ -15,16 +15,29 @@ What the client relies on, from the spike against paperless-ngx 3.6.3 (Task 21):
   trusting it: the rows of a page, the count, the order. A read that does not add up fails with
   an explicit error and never returns a partial set as if it were complete.
 - The ``next`` link of a page is an absolute URL built from the request host. It is never
-  followed: ``page=N`` is built here, and a redirect is never followed either, so the token goes
-  to the connection's host only.
+  followed, and a redirect is never followed either, so the token goes to the connection's host
+  only.
 - The token has no read-only scope. It must belong to a user who sees every document, else used
   numbers look free (:meth:`PaperlessClient.visibility`).
 
+The numbers are read by key, not by page number (``archive_serial_number__gt`` on the last number
+read, verified for 3.6.3: it is in the filter set and strict). The ASN is unique, so the order is
+total and a cursor on it is exact: a delete or an add before the cursor shifts nothing. This is
+**not a snapshot**: a number that is added below the cursor while the read runs is missed, and a
+number deleted after it was read stays in the set (the safe side). What covers the rest is the
+hub's own reservations and Paperless itself, which refuses a scanned page whose number is taken.
+The ``count`` of an answer after the first one is the number of rows left above the cursor, so
+each answer is checked on its own (rows against count, strictly above the cursor and ascending),
+never against the first count.
+
 Every request takes a slot of the process-wide lookup gate and runs under one deadline (the
 connection's timeout setting) that also covers the wait for the slot and the retry without an
-API version (ADR 0069). A whole read of the assigned numbers has an overall deadline besides.
-Nothing the upstream answers is echoed: the errors carry fixed texts, and the token is neither in
-an error, a log line nor the representation of the client.
+API version (ADR 0069). A whole read of the assigned numbers has a second deadline,
+:data:`READ_DEADLINE_S`: a read of up to 100 pages is not a fan-out batch, so the batch deadline
+``integrations.lookup_batch_deadline_s`` does not fit it. Closing follows ``live_config``: a
+closed client finishes the requests in flight, refuses new ones as unavailable and closes its HTTP
+client after the last user. Nothing the upstream answers is echoed: the errors carry fixed
+texts, and the token is neither in an error, a log line nor the representation of the client.
 """
 
 from __future__ import annotations
@@ -35,13 +48,14 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final, Literal, TypeGuard
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
 from app.integrations.live_config import (
     LookupResponseCompressedError,
     LookupResponseTooLargeError,
+    _ClientSlot,
     read_json_bounded,
 )
 from app.integrations.urls import base_url as normalise_base_url
@@ -68,15 +82,17 @@ ASN_MAX: Final = 4_294_967_295
 """Paperless stores an ASN as an unsigned 32-bit number."""
 CACHE_SECONDS: Final = 30.0
 """How long the assigned set is reused: one burst of requests, not a store."""
-READ_DEADLINE_S: Final = 120.0
-"""The longest a whole read of the assigned numbers may take (up to 100 pages)."""
+READ_DEADLINE_S: Final = 240.0
+"""The longest a whole read of the assigned numbers may take (up to 100 requests).
+
+Measured on a throwaway paperless-ngx 3.6.3 (SQLite, one worker) with 100,000 numbers: 80 s
+through this client, 0.8 s a request. The deadline is three times that."""
 PREFIX_ENV_VARIABLE: Final = "PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX"
 DEFAULT_PREFIX: Final = "ASN"
 PREFIX_MAX: Final = 32
 
 UNAVAILABLE_MESSAGE: Final = "Paperless did not answer"
 UNEXPECTED_MESSAGE: Final = "Paperless answered something unexpected"
-CHANGED_MESSAGE: Final = "The Paperless documents changed while they were read"
 TOO_MANY_MESSAGE: Final = "Paperless holds more numbered documents than the hub reads"
 
 Visibility = Literal["ok", "hidden_documents", "unverified"]
@@ -90,10 +106,6 @@ class PaperlessUnavailableError(LookupFailedError):
     timeout, a connection error, an answer that is not what Paperless sends, or an answer that
     contradicts itself. The text is fixed: the upstream's answer and the token are never in it.
     """
-
-
-class PaperlessDocumentsChangedError(PaperlessUnavailableError):
-    """The number of documents kept changing while the numbers were read, twice in a row."""
 
 
 class TooManyDocumentsError(Exception):
@@ -162,22 +174,39 @@ class PaperlessClient:
         clock: Callable[[], float] = time.monotonic,
         read_deadline: float = READ_DEADLINE_S,
     ) -> None:
+        parts = urlsplit(base_url)
+        if parts.username is not None or parts.password is not None:
+            # Not shown: httpx would turn it into a Basic header over the token, and a repr
+            # would print it. The settings refuse such an address too (ADR 0073).
+            raise ValueError("the Paperless address must not carry credentials")
         self._base = normalise_base_url(base_url, strip_api=True)
         self._token = token
         self._timeout = timeout
         self._clock = clock
         self._read_deadline = read_deadline
-        # Never a redirect: the token goes to the connection's host and nowhere else.
-        self._client = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
+        # Never a redirect: the token goes to the connection's host and nowhere else. The slot
+        # is the one of live_config: a closed client closes its HTTP client after its last user.
+        self._slot = _ClientSlot(httpx.AsyncClient(timeout=timeout, follow_redirects=False))
+        self._closed = False
         self._lock = asyncio.Lock()
         self._cached: _Cached | None = None
+        self._failed: PaperlessUnavailableError | None = None
+        self._failures = 0
 
     def __repr__(self) -> str:
         return f"PaperlessClient(base_url={self._base!r})"
 
     async def aclose(self) -> None:
-        """Close the HTTP client. Safe to call more than once."""
-        await self._client.aclose()
+        """Retire the client: requests in flight finish, new ones are unavailable.
+
+        The HTTP client closes now when nobody uses it, else after the last user. Safe to call
+        more than once.
+        """
+        self._closed = True
+        slot = self._slot
+        slot.retired = True
+        if slot.users == 0:
+            await slot.client.aclose()
 
     # -- one request ----------------------------------------------------------------------
 
@@ -193,6 +222,8 @@ class PaperlessClient:
         A status other than 200 is :class:`PaperlessUnavailableError` unless it is in ``soft``,
         which the caller decides on. The request takes one gate slot and runs under one deadline.
         """
+        if self._closed:
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         failure: str | None = None
         result: tuple[int, Any] | None = None
         try:
@@ -220,122 +251,142 @@ class PaperlessClient:
 
     async def _fetch(self, path: str, params: list[tuple[str, str]]) -> tuple[int, Any]:
         """One request, and a second without an API version when Paperless answers 406."""
-        status = 0
-        for accept in (ACCEPT_VERSION, ACCEPT_PLAIN):
-            headers = {
-                "Authorization": f"Token {self._token}",
-                "Accept": accept,
-                "Accept-Encoding": "identity",
-            }
-            async with self._client.stream(
-                "GET", self._base + path, params=urlencode(params), headers=headers
-            ) as response:
-                status = response.status_code
-                if status == 406 and accept == ACCEPT_VERSION:
-                    continue  # an older Paperless does not know version 10
-                body = await read_json_bounded(response) if status == 200 else None
-                return status, body
-        return status, None
+        if self._closed:  # closed while this request waited for its gate slot
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
+        slot = self._slot
+        slot.users += 1
+        try:
+            status = 0
+            for accept in (ACCEPT_VERSION, ACCEPT_PLAIN):
+                headers = {
+                    "Authorization": f"Token {self._token}",
+                    "Accept": accept,
+                    "Accept-Encoding": "identity",
+                }
+                async with slot.client.stream(
+                    "GET", self._base + path, params=urlencode(params), headers=headers
+                ) as response:
+                    status = response.status_code
+                    if status == 406 and accept == ACCEPT_VERSION:
+                        continue  # an older Paperless does not know version 10
+                    body = await read_json_bounded(response) if status == 200 else None
+                    return status, body
+            return status, None
+        finally:
+            slot.users -= 1
+            if slot.retired and slot.users == 0:
+                await slot.client.aclose()
 
     # -- the assigned numbers -------------------------------------------------------------
 
     @staticmethod
-    def _list_params(page: int) -> list[tuple[str, str]]:
-        return [
+    def _list_params(cursor: int | None) -> list[tuple[str, str]]:
+        params = [
             ("archive_serial_number__isnull", "false"),
             ("fields", "archive_serial_number"),
             ("ordering", "archive_serial_number"),
             ("page_size", str(PAGE_SIZE)),
-            ("page", str(page)),
         ]
+        if cursor is not None:
+            params.append(("archive_serial_number__gt", str(cursor)))
+        return params
 
     async def assigned_asns(self, *, cap: int = ASSIGNED_CAP) -> frozenset[int]:
         """Every ASN a document carries (the trash is not read, see the note above).
 
-        The first answer's ``count`` decides the cap before anything else is read. A page that
-        is short, a count that does not match the rows, numbers that do not ascend, a wrong type
-        and a number out of range are errors, never a smaller set. The set is reused for
-        :data:`CACHE_SECONDS`, and a burst of callers shares one read.
+        The read is by key (see the module text): each request asks for the rows above the last
+        number read. The first answer's ``count`` is the total and decides the cap before a
+        second request; a later ``count`` is what is left above the cursor, and the running total
+        stays under the cap too. Every answer is checked on its own: its rows against its count,
+        every row strictly above the cursor and ascending (an ignored ``gt`` or ``ordering`` is
+        noticed at once), a valid type and range. Where count and rows of one answer disagree
+        (they are two queries) that one request is repeated once. Anything else is an error,
+        never a smaller set. The set is reused for :data:`CACHE_SECONDS`, and a burst of callers
+        shares one read, and one failure.
 
         Raises:
             TooManyDocumentsError: more than ``cap`` documents carry an ASN.
             PaperlessUnavailableError: Paperless did not answer, or not consistently.
-            PaperlessDocumentsChangedError: the count changed under a re-read too.
         """
         if not _is_int(cap) or cap < 0:
             raise ValueError("cap must be a whole number from 0 up")
+        waited_at = self._failures
         async with self._lock:
             cached = self._cached
             if cached is not None and self._clock() - cached.at < CACHE_SECONDS:
                 found = cached.asns
+            elif self._failed is not None and self._failures != waited_at:
+                # The read this call queued behind failed: share that failure instead of
+                # repeating the read one caller after the other. Later calls read again.
+                raise PaperlessUnavailableError(*self._failed.args)
             else:
-                found = await self._read_assigned(cap)
+                try:
+                    found = await self._read_assigned(cap)
+                except PaperlessUnavailableError as failure:
+                    self._failed, self._failures = failure, self._failures + 1
+                    raise
                 self._cached = _Cached(found, self._clock())
         if len(found) > cap:
             raise TooManyDocumentsError(TOO_MANY_MESSAGE)
         return found
 
     async def _read_assigned(self, cap: int) -> frozenset[int]:
-        """One read, and one more when the count changed while paging; then an error."""
+        """One read under the overall deadline."""
         found: frozenset[int] | None = None
-        expired = False
         try:
             async with asyncio.timeout(self._read_deadline):
-                for _attempt in range(2):
-                    found = await self._read_pages(cap)
-                    if found is not None:
-                        break
+                found = await self._read_by_key(cap)
         except TimeoutError:
-            expired = True
-        if expired:
+            pass
+        if found is None:
             _log.warning("Paperless read of the numbers ran out of time")
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
-        if found is None:
-            raise PaperlessDocumentsChangedError(CHANGED_MESSAGE)
         return found
 
-    async def _read_pages(self, cap: int) -> frozenset[int] | None:
-        """Read every page once; ``None`` when the documents changed under the read."""
-        _status, body = await self._get(DOCUMENTS, self._list_params(1))
-        count = _count_of(body)
-        if count > cap:
-            raise TooManyDocumentsError(TOO_MANY_MESSAGE)  # decided before a second page
-        if count == 0:
-            if _asns_of(body, limit=PAGE_SIZE):
-                raise _unexpected()  # no document, yet rows
-            return frozenset()
+    async def _read_by_key(self, cap: int) -> frozenset[int]:
         found: list[int] = []
-        last = -1
-        for page in range(1, -(-count // PAGE_SIZE) + 1):  # ceil(count / PAGE_SIZE) pages, no more
-            if page > 1:
-                status, body = await self._get(
-                    DOCUMENTS, self._list_params(page), soft=frozenset({404})
-                )
-                if status == 404:  # the page is gone: documents were deleted meanwhile
-                    return None
-                if _count_of(body) != count:
-                    return None
-            rows = _asns_of(body, limit=PAGE_SIZE)
-            if len(rows) != min(PAGE_SIZE, count - (page - 1) * PAGE_SIZE):
-                raise _unexpected()  # a clamped or short page
-            for asn in rows:
-                if asn <= last:
-                    raise _unexpected()  # unsorted, repeated or not continuing the last page
-                last = asn
+        cursor: int | None = None
+        for _request in range(-(-cap // PAGE_SIZE) + 2):  # ceil(cap / 1000) and two more, no more
+            count, rows = await self._read_page(cursor)
             found.extend(rows)
-        return frozenset(found)
+            if len(found) + (count - len(rows)) > cap:  # the first answer: count > cap
+                raise TooManyDocumentsError(TOO_MANY_MESSAGE)
+            if count <= len(rows):
+                return frozenset(found)
+            cursor = rows[-1]
+        raise _unexpected()  # still more after the most a consistent upstream can send
+
+    async def _read_page(self, cursor: int | None) -> tuple[int, list[int]]:
+        """The count and rows of one answer, checked on their own."""
+        for _try in range(2):
+            _status, body = await self._get(DOCUMENTS, self._list_params(cursor))
+            count = _count_of(body)
+            rows = _asns_of(body, limit=PAGE_SIZE)
+            if len(rows) == min(PAGE_SIZE, count):
+                break
+        else:
+            raise _unexpected()  # a clamped, short or lying answer, twice
+        ahead = cursor if cursor is not None else -1
+        for asn in rows:
+            if asn <= ahead:
+                raise _unexpected()  # unsorted, repeated, or not above the cursor
+            ahead = asn
+        return count, rows
 
     async def highest_asn(self, *, within: tuple[int, int] | None = None) -> int | None:
-        """The highest ASN, or ``None`` when no document has one; one descending row.
+        """The highest ASN, or ``None`` when no document has one.
 
-        With ``within=(low, high)`` the highest number inside that range (a series). An answer
-        outside the range (an older Paperless that ignores the filter) is an error.
+        Two rows are asked for and must be strictly descending, so an ``ordering`` that Paperless
+        ignores silently is noticed (one row alone could be any number); one row is right when
+        the count is 1. With ``within=(low, high)`` the highest number inside that range (a
+        series); an answer outside the range (an older Paperless that ignores the filter) is an
+        error.
         """
         params = [
             ("archive_serial_number__isnull", "false"),
             ("fields", "archive_serial_number"),
             ("ordering", "-archive_serial_number"),
-            ("page_size", "1"),
+            ("page_size", "2"),
         ]
         if within is not None:
             low, high = within
@@ -347,12 +398,12 @@ class PaperlessClient:
             ]
         _status, body = await self._get(DOCUMENTS, params)
         count = _count_of(body)
-        rows = _asns_of(body, limit=1)
-        if (count == 0) != (not rows):
+        rows = _asns_of(body, limit=2)
+        if len(rows) != min(2, count) or (len(rows) == 2 and rows[0] <= rows[1]):
             raise _unexpected()
         if not rows:
             return None
-        if within is not None and not within[0] <= rows[0] <= within[1]:
+        if within is not None and not all(within[0] <= asn <= within[1] for asn in rows):
             raise _unexpected()
         return rows[0]
 
@@ -371,10 +422,11 @@ class PaperlessClient:
         ``barcode_asn_prefix`` is a string when it was set in the Paperless admin. When it is
         empty, the environment variable decides: not named in ``externally_configured_variables``
         means the built-in ``ASN``, named means the value is not readable. A 403 (the token may
-        not view the configuration) and an answer without the key are "cannot be checked".
+        not view the configuration), a 404 (an older Paperless) and an answer without the key
+        are "cannot be checked".
         """
-        status, body = await self._get(CONFIG, [], soft=frozenset({403}))
-        if status == 403 or not isinstance(body, list) or not body:
+        status, body = await self._get(CONFIG, [], soft=frozenset({403, 404}))
+        if status != 200 or not isinstance(body, list) or not body:
             return None
         item = body[0]
         if not isinstance(item, dict) or "barcode_asn_prefix" not in item:
