@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import timedelta
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -59,6 +60,45 @@ async def test_a_pending_reservation_without_a_reserved_cell_becomes_printed_aft
     assert await reservation_states(async_session_factory) == {101: "printed", 102: "printed"}
     assert await held_numbers(session, CONNECTION, RANGE) == frozenset({101, 102})  # never free
     assert await cell_states(async_session_factory) == {}  # and no cell was invented
+
+
+async def test_the_info_line_of_a_sweep_that_held_rows_says_how_many(
+    session: AsyncSession, async_session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Only the warning of the step said it; the one line that every sweep with work writes did
+    not, so a sweep that held rows and did nothing else wrote no info line at all (N-b)."""
+    await seed_asn_job(session, KEY, job_state=None, cells_written=False, reservation_age=OLD)
+
+    with caplog.at_level("INFO", logger="app.sheets.outcome"):
+        await sweep_reservations(async_session_factory)
+
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.sheets.outcome"]
+    assert any("2 held" in line for line in lines), lines
+
+
+async def test_the_rows_of_a_queued_job_with_cells_are_left_out_in_sql_not_read_every_sweep(
+    session: AsyncSession, async_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job that waits for hours (printer off, hub restarted) keeps reserved cells and pending
+    rows. The step used to read those rows on every sweep to skip them in Python (N-c)."""
+    await seed_asn_job(session, KEY, job_state="queued", reservation_age=OLD, age=OLD)
+    seen: list[str] = []
+    real = AsyncSession.execute
+
+    async def recording(self: AsyncSession, statement: Any, *a: Any, **k: Any) -> Any:
+        seen.append(str(statement).lower())
+        return await real(self, statement, *a, **k)
+
+    monkeypatch.setattr(AsyncSession, "execute", recording)
+
+    report = await sweep_reservations(async_session_factory)
+
+    assert report.held == 0
+    pending = [
+        s for s in seen if "from asn_reservations" in s and "state" in s and "created_at" in s
+    ]
+    assert pending and all("not in" in s for s in pending)
+    assert await reservation_states(async_session_factory) == {101: "pending", 102: "pending"}
 
 
 async def test_the_startup_sweep_repairs_the_same_rows(

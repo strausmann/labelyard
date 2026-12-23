@@ -394,15 +394,16 @@ async def sweep_reservations(
         else:
             report.freed += 1
     publish_touched(bus, touched)
-    if decisions or (report.spared and settle_jobless):
+    if decisions or report.held or (report.spared and settle_jobless):
         logger.info(
-            "%s: %d used, %d unconfirmed, %d freed, %d untouched, %d spared",
+            "%s: %d used, %d unconfirmed, %d freed, %d untouched, %d spared, %d held",
             name,
             report.used,
             report.unconfirmed,
             report.freed,
             report.untouched,
             report.spared,
+            report.held,
         )
     return report
 

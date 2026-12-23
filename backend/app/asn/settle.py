@@ -54,7 +54,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -64,6 +64,10 @@ logger = logging.getLogger(__name__)
 
 #: The source of a cell that carries an ASN label (its ``ref`` is the number, presentation only).
 ASN_CELL_SOURCE = "paperless-asn"
+
+#: The most job ids the sweep step leaves out in SQL (one ``NOT IN`` list; SQLite allows 32766
+#: variables). A longer list is filtered in Python after the read.
+_SQL_FILTER_JOBS_MAX = 500
 
 SettleCause = Literal["job_outcome", "queue_rejected", "hand_resolve", "sheet_discarded"]
 CellOutcome = Literal["used", "unconfirmed", "free"]
@@ -170,12 +174,21 @@ async def settle_pending_without_cell(
     overlap: the sweep runs this step after pass 2, which has settled the rows of every decided
     job.
     """
-    result = await session.execute(
-        select(AsnReservation).where(
-            col(AsnReservation.state) == "pending",
-            col(AsnReservation.created_at) <= cutoff,
-        )
+    query = select(AsnReservation).where(
+        col(AsnReservation.state) == "pending",
+        col(AsnReservation.created_at) <= cutoff,
     )
+    if 0 < len(jobs_with_cell) <= _SQL_FILTER_JOBS_MAX:
+        # Every sweep would read the rows of long queued jobs (printer off, hub restarted) again
+        # to skip them here: leave them out in SQL while the list is short enough for one
+        # statement. A long list is filtered below, the answer is the same.
+        query = query.where(
+            or_(
+                col(AsnReservation.job_id).is_(None),
+                col(AsnReservation.job_id).not_in(list(jobs_with_cell)),
+            )
+        )
+    result = await session.execute(query)
     now = datetime.now(UTC)
     held = 0
     for row in result.scalars().all():
