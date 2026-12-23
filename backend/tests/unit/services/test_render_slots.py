@@ -487,6 +487,31 @@ async def test_one_warning_per_stuck_render_without_payload(
     await _until(lambda: render_slots.stuck_renders() == 0)
 
 
+async def test_a_label_with_line_breaks_cannot_forge_a_log_line(
+    hang: _Hang, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The label can carry caller text: every log line that names it stays one line (#151)."""
+    caplog.set_level(logging.INFO, logger=render_slots.__name__)
+    forged = "job\r\nERROR forged second line\nWARNING more"
+    with pytest.raises(render_slots.RenderTimeoutError):
+        await render_slots.render_bounded(hang, 1, label=forged, owner=None, timeout_s=SHORT_S)
+    hang.release.set()
+    await _until(lambda: render_slots.stuck_renders() == 0)
+
+    def bad_end() -> None:
+        raise RuntimeError("end")
+
+    await render_slots.render_bounded(lambda: 1, label=forged, owner=None, on_end=bad_end)
+    await _until(lambda: any("on_end failed" in r.getMessage() for r in caplog.records))
+    ours = [r for r in caplog.records if r.name == render_slots.__name__]
+    kinds = {"exceeded", "ended", "on_end failed"}
+    seen = {k for k in kinds if any(k in r.getMessage() for r in ours)}
+    assert seen == kinds
+    for r in ours:
+        assert "\n" not in r.getMessage()
+        assert "\r" not in r.getMessage()
+
+
 async def test_without_an_explicit_limit_the_setting_applies(
     hang: _Hang, monkeypatch: pytest.MonkeyPatch
 ) -> None:

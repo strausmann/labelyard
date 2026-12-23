@@ -58,6 +58,7 @@ from app.render_limits import (
     MAX_CONCURRENT_RENDERS_LIMIT,
     MIN_CONCURRENT_RENDERS,
 )
+from app.sheets.text import log_value
 
 __all__ = [
     "DEFAULT_MAX_CONCURRENT_RENDERS",
@@ -333,7 +334,7 @@ async def render_bounded[T](
         logger.warning(
             "Render %s exceeded %ss; its thread keeps a render slot until it ends "
             "(%d of %d slots stuck)",
-            label,
+            log_value(label),  # caller text may reach the label: one clean log line
             limit,
             slots.stuck,
             slots.size,
@@ -355,7 +356,9 @@ async def render_bounded[T](
                 else:
                     slots.stuck_by_owner.pop(key, None)
             logger.info(
-                "Stuck render %s ended; its slot is free (%d still stuck)", label, slots.stuck
+                "Stuck render %s ended; its slot is free (%d still stuck)",
+                log_value(label),
+                slots.stuck,
             )
         if on_end is not None:
             try:
@@ -363,7 +366,7 @@ async def render_bounded[T](
             except Exception as exc:
                 # A done callback must not raise: the loop would only log it, and the render's
                 # own exception below would go unretrieved.
-                logger.error("Render %s: on_end failed (%s)", label, type(exc).__name__)
+                logger.error("Render %s: on_end failed (%s)", log_value(label), type(exc).__name__)
         if not done.cancelled():
             done.exception()  # retrieved: a render nobody waits for any more is not logged twice
 
