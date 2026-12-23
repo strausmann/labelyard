@@ -1297,8 +1297,10 @@ async def test_the_cache_is_stamped_when_the_read_starts(router, make) -> None:
 async def test_a_failed_read_whose_callers_were_all_cancelled_is_not_logged(
     router, make, caplog
 ) -> None:
-    # ``asyncio.shield`` marks the inner exception as retrieved when its caller was cancelled, so
-    # the client keeps no retrieval of its own; this pins the outcome (nothing is logged).
+    # A failed read that nobody waits for any more is consumed by the client and reported nowhere:
+    # not as "never retrieved" and, since CPython 3.14, not by ``asyncio.shield`` either ("exception
+    # in shielded future", through the loop's exception handler). The test fails on 3.14 if the
+    # callers await the read through a shield.
     handled: list[object] = []
     asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: handled.append(ctx))
     route, started, release = held_read(router, BIG, status=500)

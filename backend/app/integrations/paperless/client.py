@@ -434,7 +434,7 @@ class PaperlessClient:
         itself, or joins one that another fresh caller started meanwhile. The result fills the
         cache like any other read.
 
-        A read is **one shared task** that the callers of its key await (through a shield): a
+        A read is **one shared task** that the callers of its key await (without owning it): a
         caller that is cancelled, the first one too, neither stops it nor loses it, and its
         result goes into the cache. Callers of that key that arrive meanwhile join it, and share
         its failure; a later call reads again. Reads of other keys run beside it. All end at
@@ -500,10 +500,10 @@ class PaperlessClient:
     def _read_done(self, key: _Key, read: asyncio.Task[frozenset[int]]) -> None:
         """Forget a finished read, and consume its failure: nobody may be left to await it.
 
-        ``asyncio.shield`` does not do it: when its caller is cancelled while the read still runs,
-        the shield drops its callback on the read, so a read that then fails would be logged as
-        "exception was never retrieved" (tested). A read that was cancelled has no exception to
-        retrieve, and asking for it would raise ``CancelledError`` out of this callback.
+        The joiners (:meth:`_join`) may all be gone by then (cancelled), and a read that fails
+        with nobody left to retrieve it would be logged as "exception was never retrieved"
+        (tested). A read that was cancelled has no exception to retrieve, and asking for it
+        would raise ``CancelledError`` out of this callback.
         """
         if not read.cancelled():
             read.exception()
@@ -523,25 +523,25 @@ class PaperlessClient:
 
     @staticmethod
     async def _join(read: asyncio.Task[frozenset[int]]) -> frozenset[int]:
-        """Await the shared read without owning it: cancelling this caller leaves it running."""
-        ended = False
-        failure: PaperlessUnavailableError | TooManyDocumentsError | None = None
-        try:
-            return await asyncio.shield(read)
-        except asyncio.CancelledError:
-            me = asyncio.current_task()
-            if not read.cancelled() or (me is not None and me.cancelling() > 0):
-                raise  # this caller was cancelled, the read goes on
-            ended = True  # the read was ended by ``aclose``
-        except (PaperlessUnavailableError, TooManyDocumentsError) as exc:
-            failure = exc
-        if failure is not None:
-            # A copy for each caller, raised outside the handler: the joiners of one read do not
-            # stack their tracebacks on one shared instance, and no context is chained.
+        """Await the shared read without owning it: cancelling this caller leaves it running.
+
+        ``asyncio.wait`` never cancels what it waits for, and it leaves the read's exception to
+        :meth:`_read_done`. ``asyncio.shield`` did the same job, but since CPython 3.14 it also
+        hands the failure of a read whose callers were all cancelled to the loop's exception
+        handler ("exception in shielded future"), so a failed read that nobody was waiting for
+        any more was reported at ERROR level there and not on 3.12.
+        """
+        await asyncio.wait({read})  # a cancelled caller gets its CancelledError here
+        if read.cancelled():
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)  # ended by ``aclose``
+        failure = read.exception()
+        if failure is None:
+            return read.result()
+        if isinstance(failure, PaperlessUnavailableError | TooManyDocumentsError):
+            # A copy for each caller: the joiners of one read do not stack their tracebacks on
+            # one shared instance, and no context is chained.
             raise type(failure)(*failure.args)
-        if ended:
-            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
-        raise AssertionError("unreachable")  # pragma: no cover
+        raise failure
 
     async def _read_assigned(self, key: _Key, cap: int) -> frozenset[int]:
         """One read under the overall deadline."""
