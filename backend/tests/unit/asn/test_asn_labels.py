@@ -38,7 +38,6 @@ from app.asn.labels import (
 )
 from app.models.asn import AsnSeries
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
-from app.schemas.asn import ConnectionView
 from app.schemas.label_data import LabelData
 from app.sheets import cell_render
 from app.sheets.cell_render import box_px, qr_edge_px, sheet_min_module_px
@@ -63,12 +62,6 @@ TEXTS = {key: head + number for key, (head, number) in PARTS.items()}
 
 def cell(dpi: int) -> tuple[int, int]:
     return box_px(*LABEL_MM, dpi)
-
-
-def _connection(prefix: str = "ASN") -> ConnectionView:
-    return ConnectionView(
-        id="archive", name="Archive", prefix=prefix, state="connected", series_count=1
-    )
 
 
 def _series(marker: str = "", padding: int = 5) -> AsnSeries:
@@ -99,28 +92,38 @@ def _decode(image: Image.Image, *, frame: int = 0) -> list[str]:
 
 # ---------------------------------------------------------------------------- the text
 def test_asn_label_text_and_qr_are_instance_prefix_marker_and_padded_number() -> None:
-    plain = asn_label(_connection("ASN"), _series(), 107)
+    plain = asn_label("ASN", _series(), 107)
     assert (plain.primary_id, plain.qr_payload) == ("ASN00107", "ASN00107")
-    marked = asn_label(_connection("ASN"), _series("GEM", 5), 20107)
+    marked = asn_label("ASN", _series("GEM", 5), 20107)
     assert (marked.primary_id, marked.qr_payload) == ("ASN-GEM-20107", "ASN-GEM-20107")
-    wide = asn_label(_connection("ASN"), _series("GEM", 10), 7)
+    wide = asn_label("ASN", _series("GEM", 10), 7)
     assert wide.qr_payload == "ASN-GEM-0000000007"
-    other = asn_label(_connection("AS1"), _series(), 42)  # a digit in the instance prefix is fine
+    other = asn_label("AS1", _series(), 42)  # a digit in the instance prefix is fine
     assert other.qr_payload == "AS100042"
     assert plain.source_app == "paperless-asn"
 
 
 def test_the_label_carries_its_head_so_the_cell_never_finds_the_number_by_its_digits() -> None:
-    assert asn_label(_connection("ASN"), _series(), 107).title == "ASN"
-    assert asn_label(_connection("ASN"), _series("GEM"), 20107).title == "ASN-GEM-"
-    assert label_parts(asn_label(_connection("ASN"), _series("GEM"), 20107)) == (
+    assert asn_label("ASN", _series(), 107).title == "ASN"
+    assert asn_label("ASN", _series("GEM"), 20107).title == "ASN-GEM-"
+    assert label_parts(asn_label("ASN", _series("GEM"), 20107)) == (
         "ASN-GEM-",
         "20107",
     )
 
 
+def test_the_label_is_built_from_a_prefix_and_never_from_a_connection_view() -> None:
+    """Re-review 28a, P6: the listing that gives a view starts background probes, and the job
+    builds the text from the prefix it checked."""
+    import inspect
+
+    first = next(iter(inspect.signature(asn_label).parameters.values()))
+    assert first.name == "prefix" and first.annotation in (str, "str")
+    assert "ConnectionView" not in Path(labels.__file__).read_text(encoding="utf-8")
+
+
 def test_the_label_starts_with_the_instance_prefix_of_the_connection() -> None:
-    assert asn_label(_connection("PAPER"), _series("AB"), 1).qr_payload.startswith("PAPER-AB-")  # type: ignore[union-attr]
+    assert asn_label("PAPER", _series("AB"), 1).qr_payload.startswith("PAPER-AB-")  # type: ignore[union-attr]
 
 
 def test_no_qr_is_fetched_from_an_external_service(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -370,7 +373,7 @@ def test_a_text_that_cannot_be_set_at_the_cap_height_floor_is_refused() -> None:
 
 def test_the_label_text_beside_the_qr_is_the_qr_text() -> None:
     w, h = cell(300)
-    data = asn_label(_connection(), _series("GEM"), 20107)
+    data = asn_label("ASN", _series("GEM"), 20107)
     plan = plan_cell(*label_parts(data), w, h, 300)
     assert "".join(line.text for line in plan.lines) == data.primary_id
 
@@ -390,7 +393,7 @@ def test_a_prefix_with_digits_is_cut_where_the_number_starts_not_at_its_last_dig
     """The review's case: prefix ``ASN2`` + ``0000000107`` was set as ``ASN`` / ``20000000107``,
     and the big line read as a number of eleven digits (review 28a, M6)."""
     w, h = cell(300)
-    data = asn_label(_connection(prefix), _series(marker, padding), number)
+    data = asn_label(prefix, _series(marker, padding), number)
     plan = plan_cell(*label_parts(data), w, h, 300)
     assert [line.text for line in plan.lines] == lines
     assert lines[-1] == f"{number:0{padding}d}"  # the large line is exactly the padded number
@@ -398,7 +401,7 @@ def test_a_prefix_with_digits_is_cut_where_the_number_starts_not_at_its_last_dig
 
 def test_the_rendered_label_of_a_prefix_with_digits_reads_back_and_keeps_the_number_whole() -> None:
     w, h = cell(300)
-    data = asn_label(_connection("ASN2"), _series("", 10), 107)
+    data = asn_label("ASN2", _series("", 10), 107)
     image = render_asn_cell(data, width_px=w, height_px=h, dpi=300)
     assert _decode(image) == ["ASN20000000107"]
 

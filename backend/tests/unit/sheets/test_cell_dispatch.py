@@ -25,7 +25,6 @@ import zxingcpp
 from app.asn.labels import AsnLabelDoesNotFitError, asn_label
 from app.models.asn import AsnSeries
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
-from app.schemas.asn import ConnectionView
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.services.page_jobs import PagePayload
@@ -69,9 +68,6 @@ ROUND = Geometry("A4", 21000, 29700, 2500, 2500, 7, 10, 2700, 2700, 1000, 1000, 
 
 
 def _label(prefix: str = "ASN", marker: str = "", number: int = 107) -> LabelData:
-    connection = ConnectionView(
-        id="archive", name="Archive", prefix=prefix, state="connected", series_count=1
-    )
     series = AsnSeries(
         connection_id="archive",
         name="S",
@@ -80,7 +76,7 @@ def _label(prefix: str = "ASN", marker: str = "", number: int = 107) -> LabelDat
         range_to=99999,
         padding=5,
     )
-    return asn_label(connection, series, number)
+    return asn_label(prefix, series, number)
 
 
 def _item(label: LabelData | None = None, source: str = ASN) -> ResolvedItem:

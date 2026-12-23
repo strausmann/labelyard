@@ -76,7 +76,6 @@ from app.asn.text import asn_text
 from app.asn.text import head as label_head
 from app.models.asn import AsnSeries
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
-from app.schemas.asn import ConnectionView
 from app.schemas.label_data import LabelData
 from app.sheets.cell_render import (
     MIN_CAP_HEIGHT_MM,
@@ -177,16 +176,20 @@ class CellPlan:
         return self.module_px * 25.4 / self.dpi
 
 
-def asn_label(connection: ConnectionView, series: AsnSeries, number: int) -> LabelData:
+def asn_label(prefix: str, series: AsnSeries, number: int) -> LabelData:
     """The label data of one number: QR payload and text are the same ``asn_text`` (so they start
-    with the instance prefix), and the head (``asn.text.head``) is in ``title``, so the cell is set
-    by the parts of the text and never by its digits. Rendered locally by :func:`render_asn_cell`;
-    it is the item's stored label (content type :data:`ASN_CONTENT_TYPE`, source
-    ``paperless-asn``)."""
-    text = asn_text(connection.prefix, series.marker, number, series.padding)
+    with the instance ``prefix``), and the head (``asn.text.head``) is in ``title``, so the cell is
+    set by the parts of the text and never by its digits. Rendered locally by
+    :func:`render_asn_cell`; it is the item's stored label (content type
+    :data:`ASN_CONTENT_TYPE`, source ``paperless-asn``).
+
+    Takes the prefix, not a connection view (re-review 28a, P6): the listing that gives a view
+    starts background probes, and the job builds its text from the prefix it checked
+    (``ConfirmedPrefix.configured``), never from a second read."""
+    text = asn_text(prefix, series.marker, number, series.padding)
     return LabelData(
         source_app=ASN_CELL_SOURCE,
-        title=label_head(connection.prefix, series.marker),
+        title=label_head(prefix, series.marker),
         primary_id=text,
         qr_payload=text,
     )
