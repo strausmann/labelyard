@@ -1,18 +1,54 @@
 ---
 title: Paperless-ngx
-description: Print labels for documents in Paperless-ngx through the Labelyard API.
+description: Connect Paperless-ngx so Labelyard knows which archive serial numbers are taken, and print labels for documents through the API.
 ---
 
-Paperless-ngx has no lookup plugin in Labelyard. Labels for documents, such as archive serial number (ASN) labels, are printed by calling the hub's API.
+Labelyard reads Paperless-ngx for one thing: the archive serial numbers (ASN) that documents already carry, so that a new ASN label never gets a number that is in use. It only reads. It never writes to Paperless, and it never reads the content, title, correspondent or tags of a document.
 
-## Setup
+Paperless-ngx has no lookup plugin in Labelyard: there is no search and no item page for documents. Labels for documents are printed by calling the hub's API.
 
-1. In Labelyard, create an API key with `print` scope for this purpose (see [API keys](/admin/api-keys/)).
-2. Optional: under **Settings > Integrations > Paperless** enter the Paperless address and an API token and test the connection. Or set `LABELYARD_PAPERLESS_URL` and `LABELYARD_PAPERLESS_TOKEN`.
+## Connect Paperless
+
+1. In Paperless, create an API token for a user who **sees every document**. Paperless has no read-only tokens: a token carries all the rights of its user, and the list of documents shows only the documents that user may see. In practice this means a superuser. A user who does not see every document makes numbers that are in use look free. Labelyard only sends read requests (`GET`).
+2. Open **Settings > Integrations > Paperless**, enter the address of Paperless as you open it in the browser (a trailing `/api` is dropped), enter the token and test the connection. Or set `LABELYARD_PAPERLESS_URL` and `LABELYARD_PAPERLESS_TOKEN`.
+
+The token is tied to the address you saved it with: if the address changes, enter the token again. Labelyard never shows the token, logs it or writes it into an error. When Labelyard can prove that the user does not see every document, it warns.
+
+## What Labelyard reads
+
+| What | Why |
+|---|---|
+| The archive serial number of every document that has one | To know which numbers are taken |
+| The highest number, also inside the range of a series | To continue after the highest number |
+| The number Paperless would give next | As a cross-check of the highest number |
+| The barcode prefix, when the token may view the Paperless configuration | To check that the label prefix matches |
+| Whether the user sees every document | To warn about a token that does not |
+
+Nothing else is read. The numbers are read live each time a free number is worked out and are kept for at most 30 seconds; Labelyard stores no document data.
+
+Labelyard reads at most 100,000 numbered documents. With more, the read stops with a clear message instead of working from an incomplete list. If the number of documents changes while Labelyard reads, it reads again once and then stops with an error.
+
+## The ASN settings
+
+These settings describe the Paperless connection **default**. Further connections carry their own prefix and number of days.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| ASN prefix | `ASN` | The text before the number in the barcode. It must match `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` of Paperless (or the prefix set in the Paperless admin). One to 32 visible characters, no space. |
+| Days until a number counts as not scanned | 30 | A printed number that Paperless has not seen after this many days is listed as not scanned (1 to 3650). |
+
+The zero padding of the number belongs to a series, not to these settings.
+
+## Documents in the Paperless trash
+
+A document in the Paperless trash keeps its number until the trash is emptied (30 days by default, `PAPERLESS_EMPTY_TRASH_DELAY`). Labelyard does not read the trash, so it can offer such a number again. Paperless then refuses a scanned page that carries it: the import fails and the file stays in the consume folder.
+
+Empty the Paperless trash before you print a series. Mark a number that fails this way as lost, and Labelyard never offers it again.
 
 ## Printing a label
 
-Send the text and the QR content yourself in `data`:
+1. In Labelyard, create an API key with `print` scope for this purpose (see [API keys](/admin/api-keys/)).
+2. Send the text and the QR content yourself in `data`:
 
 ```bash
 curl -X POST https://labelyard.example.com/api/v1/print \

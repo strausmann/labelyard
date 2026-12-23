@@ -184,6 +184,24 @@ def _kept_label() -> list[SettingDef]:
     return defs
 
 
+PAPERLESS_ASN_PREFIX_KEY = "integrations.paperless.asn_prefix"
+PAPERLESS_ASN_STALE_DAYS_KEY = "integrations.paperless.asn_stale_days"
+PAPERLESS_ASN_PREFIX_MAX = 32
+PAPERLESS_ASN_STALE_DAYS_RANGE: tuple[int, int] = (1, 3650)
+
+
+def _paperless_asn() -> list[SettingDef]:
+    """1.9.0 P4 (#151, spec 10.4 and 10.7): the ASN label settings of the connection ``default``.
+
+    Further connections carry their own ``prefix`` and ``stale_days`` in their table row. There
+    is no padding setting: the padding belongs to a series. No environment variable locks them.
+    """
+    return [
+        SettingDef(PAPERLESS_ASN_PREFIX_KEY, "str", "ASN", None),
+        SettingDef(PAPERLESS_ASN_STALE_DAYS_KEY, "int", 30, None),
+    ]
+
+
 KEPT_WEBHOOK_ENABLED_KEY = "webhooks.kept_label.enabled"
 KEPT_WEBHOOK_SECRET_KEY = "webhooks.kept_label.secret"
 KEPT_WEBHOOK_PREVIOUS_KEY = "webhooks.kept_label.secret_previous"
@@ -378,6 +396,7 @@ _DEFS: list[SettingDef] = [
     *_kept_label(),
     *_kept_webhook(),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
+    *_paperless_asn(),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(
         "integrations.lookup_batch_deadline_s",

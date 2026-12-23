@@ -42,6 +42,10 @@ from app.settings_store.registry import (
     KEPT_LABEL_COPIES_RANGE,
     KEPT_LABEL_KINDS,
     MANAGED_KEYS,
+    PAPERLESS_ASN_PREFIX_KEY,
+    PAPERLESS_ASN_PREFIX_MAX,
+    PAPERLESS_ASN_STALE_DAYS_KEY,
+    PAPERLESS_ASN_STALE_DAYS_RANGE,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -151,6 +155,13 @@ def _validate(d: SettingDef, value: Any) -> Any:
             low, high = (INBOX_INT_RANGES | IMAGE_INT_RANGES)[d.key]
             if not low <= value <= high:
                 raise bad(f"must be between {low} and {high}")
+        if d.key == PAPERLESS_ASN_STALE_DAYS_KEY and not (
+            PAPERLESS_ASN_STALE_DAYS_RANGE[0] <= value <= PAPERLESS_ASN_STALE_DAYS_RANGE[1]
+        ):
+            raise bad(
+                f"must be between {PAPERLESS_ASN_STALE_DAYS_RANGE[0]} "
+                f"and {PAPERLESS_ASN_STALE_DAYS_RANGE[1]}"
+            )
         if d.key in KEPT_COPIES_KEYS and not (
             KEPT_LABEL_COPIES_RANGE[0] <= value <= KEPT_LABEL_COPIES_RANGE[1]
         ):
@@ -218,6 +229,14 @@ def _validate(d: SettingDef, value: Any) -> Any:
             raise bad(problem)
     if d.key == _SPOOLMAN_USERNAME_KEY and ":" in text:
         raise bad("must not contain a colon")
+    if d.key == PAPERLESS_ASN_PREFIX_KEY and (
+        not text
+        or len(text) > PAPERLESS_ASN_PREFIX_MAX
+        or any(not 0x21 <= ord(c) <= 0x7E for c in text)
+    ):
+        # The text of a label and the QR code on it: visible ASCII, no space (a digit is allowed,
+        # Paperless strips the prefix before it reads the number, spec 10.1).
+        raise bad(f"must be 1 to {PAPERLESS_ASN_PREFIX_MAX} visible ASCII characters, no space")
     if d.key == "general.time_zone":
         try:
             ZoneInfo(text)
