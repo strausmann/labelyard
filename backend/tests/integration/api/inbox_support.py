@@ -8,6 +8,7 @@ All keys, names and addresses are invented; keys are built at runtime from a fak
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -142,6 +143,12 @@ async def running_hub(*, raise_app_exceptions: bool = True) -> AsyncIterator[Hub
             base_url="http://t",
         ) as client:
             await client.get("/healthz")  # runs the lifespan: settings store, event bus
+            # The cleanup task's run at start takes the database write lock for several short
+            # transactions in a row. A test that writes meanwhile competes with it for that
+            # lock, and SQLite does not queue the waiters, so one of them can wait out the 5 s
+            # busy timeout on a loaded runner ("database is locked"). Start after it ended.
+            async with asyncio.timeout(30):  # a hang guard, not a speed claim
+                await app._app.state.cleanup_task.first_run_done.wait()
             yield Hub(client, app._app, plugin)
     finally:
         IntegrationRegistry._plugins.pop(FAKE_APP, None)

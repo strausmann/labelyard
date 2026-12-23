@@ -35,6 +35,46 @@ async def test_cleanup_initial_run_on_start() -> None:
 
 
 @pytest.mark.asyncio
+async def test_first_run_done_is_set_after_the_last_step_of_the_run_at_start() -> None:
+    """A test waits for it before writing; set earlier, it would race the run's transactions."""
+    import asyncio
+
+    release = asyncio.Event()
+    started = asyncio.Event()
+
+    async def last_step() -> None:
+        started.set()
+        await release.wait()
+
+    store = AsyncMock()
+    store.evict_terminal_older_than.return_value = 0
+    task = CleanupTask(
+        store=store,
+        retention_days=30,
+        interval=timedelta(seconds=99),
+        kept_webhook_cleanup=last_step,
+    )
+    await task.start()
+    await asyncio.wait_for(started.wait(), timeout=5)
+    assert not task.first_run_done.is_set()  # the last step is still running
+    release.set()
+    await asyncio.wait_for(task.first_run_done.wait(), timeout=5)
+    await task.stop(timeout_s=1.0)
+
+
+@pytest.mark.asyncio
+async def test_first_run_done_is_set_when_the_run_at_start_fails() -> None:
+    store = AsyncMock()
+    store.evict_terminal_older_than.side_effect = RuntimeError("boom")
+    task = CleanupTask(store=store, retention_days=30, interval=timedelta(seconds=99))
+    await task.start()
+    import asyncio
+
+    await asyncio.wait_for(task.first_run_done.wait(), timeout=5)
+    await task.stop(timeout_s=1.0)
+
+
+@pytest.mark.asyncio
 async def test_cleanup_fail_soft_on_exception() -> None:
     store = AsyncMock()
     store.evict_terminal_older_than.side_effect = RuntimeError("boom")
