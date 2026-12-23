@@ -581,6 +581,10 @@ msgstr "{count} von {needed} Zellen gewählt"
 msgid "{count} of {total} selected"
 msgstr "{count} von {total} ausgewählt"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "{count} of {total} selected, {hidden} of them on the other page"
+msgstr "{count} von {total} ausgewählt, davon {hidden} auf der anderen Seite"
+
 #: src/features/search/AllResults.tsx
 msgid "{count} result"
 msgstr "{count} Ergebnis"
@@ -929,6 +933,10 @@ msgstr "{name} ist ein Seitendrucker: Er druckt aus dem Druck-Eingang auf Bögen
 #: src/features/calibration/CalibrationPage.tsx
 msgid "{name} is not a number."
 msgstr "{name} ist keine Zahl."
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "{name} is not reachable right now. A print may be refused."
+msgstr "{name} ist gerade nicht erreichbar. Ein Druck kann abgelehnt werden."
 
 #: src/features/lookup/LocationProblem.tsx
 msgid "{name} is not set up"

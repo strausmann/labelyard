@@ -26,7 +26,10 @@ export function usePrintSetup(app: LookupApp) {
   const statuses = usePrinterStatuses(enabled);
   const { usable, selected, choose } = usePrinterChoice(printers.data, statuses);
   const pagePrinter = selected?.backend === "ipp";
-  const status = usePrinterStatus(selected?.id ?? "", !!selected && !pagePrinter);
+  // Read again whenever the window is entered (the item page gets the same through the event stream): a tape or a printer
+  // that changed while the page was open must not stay on the line.
+  const status = usePrinterStatus(selected?.id ?? "", !!selected && !pagePrinter, { staleTime: 0 });
+  const unreachable = !!selected && !pagePrinter && (status.isError || status.data?.online === false);
   const tapeMm = tapeMmOfStatus(selected ? status.data : null);
   const layout = useLabelLayout(selected, tapeMm);
   const medium = { backend: selected?.backend, tapeMm, hasSwatch: false };
@@ -50,6 +53,8 @@ export function usePrintSetup(app: LookupApp) {
     printer: selected,
     choose,
     block,
+    unreachable,
+    refresh: () => void status.refetch(),
     pagePrinter,
     medium,
     tapeMm,

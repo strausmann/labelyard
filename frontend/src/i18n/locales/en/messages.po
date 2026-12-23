@@ -581,6 +581,10 @@ msgstr "{count} of {needed} cells chosen"
 msgid "{count} of {total} selected"
 msgstr "{count} of {total} selected"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "{count} of {total} selected, {hidden} of them on the other page"
+msgstr "{count} of {total} selected, {hidden} of them on the other page"
+
 #: src/features/search/AllResults.tsx
 msgid "{count} result"
 msgstr "{count} result"
@@ -929,6 +933,10 @@ msgstr "{name} is a page printer: it prints onto sheets from the print inbox. Us
 #: src/features/calibration/CalibrationPage.tsx
 msgid "{name} is not a number."
 msgstr "{name} is not a number."
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "{name} is not reachable right now. A print may be refused."
+msgstr "{name} is not reachable right now. A print may be refused."
 
 #: src/features/lookup/LocationProblem.tsx
 msgid "{name} is not set up"

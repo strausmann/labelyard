@@ -412,6 +412,34 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await emptyInbox(page);
       });
 
+      test("Location page (#236): the printer and layout controls are reachable and closable, and the focus returns to Change", async () => {
+        await prepare(mode);
+        await page.goto("/loc/DE-HAM-01");
+        await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+        const change = page.locator('button[aria-label="Change printer and layout"]');
+        await change.click();
+        // No keyboard opens here: the controls are native selects, there is no text field to type in. So the "covered" modes
+        // run as plain screens, and the short ones (resized) are the case that matters.
+        // While the controls are open the page behind them is hidden from the roles: the dialog and its fields are found inside.
+        const dialog = page.getByRole("dialog", { name: "Printer and layout" });
+        await expect(dialog).toBeVisible();
+        const printer = dialog.getByRole("combobox", { name: "Printer" });
+        const layout = dialog.getByRole("combobox", { name: "Layout" });
+        // The box that holds the controls fits the visible area (it scrolls inside when its content is taller); each field is
+        // reachable in it, by scrolling if it must be.
+        await expectInSightOnceSettled(page, frameOf(dialog), "the box of the controls");
+        await printer.scrollIntoViewIfNeeded();
+        await expectInSightOnceSettled(page, printer, "the printer field");
+        await layout.scrollIntoViewIfNeeded();
+        await expectInSightOnceSettled(page, layout, "the layout field");
+        await layout.selectOption("qr_only");
+        await expect(page.getByTestId("print-line")).toContainText("QR code only");
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(change).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      });
+
       test("Location page (#236): the bar is a part of a short screen, its result is in sight, and a focused row is never under it", async () => {
         await prepare(mode);
         await emptyInbox(page);

@@ -57,7 +57,9 @@ export function PrintSetupLine({ app, setup, readOnly }: { app: LookupApp; setup
           ? t`${name} is a page printer: it prints onto sheets from the print inbox. Use “Add to print inbox”.`
           : setup.block === "roll"
             ? t`The roll in ${name} cannot be printed on yet. Choose another printer with “Change”.`
-            : null;
+            : setup.unreachable
+              ? t`${name} is not reachable right now. A print may be refused.`
+              : null;
 
   const mm = setup.tapeMm;
   const tape = mm > 0 ? (setup.printer?.backend === "brother_ql" ? t`${mm} mm roll` : t`${mm} mm tape`) : null;
@@ -79,7 +81,7 @@ export function PrintSetupLine({ app, setup, readOnly }: { app: LookupApp; setup
         )}
       </p>
       <DialogTrigger>
-        <Button className={CHANGE} aria-label={t`Change printer and layout`} isDisabled={!canChange}>
+        <Button className={CHANGE} aria-label={t`Change printer and layout`} isDisabled={!canChange} onPress={setup.refresh}>
           {t`Change`}
         </Button>
         <Popover

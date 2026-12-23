@@ -1036,6 +1036,165 @@ describe("LocationPage: a result for a list that is gone (#236, findings 8 and 1
   });
 });
 
+describe("LocationPage: a selection that reaches past the page never hides what it sends (#236, N1)", () => {
+  const selectEveryAsset = async () => {
+    await userEvent.click(selectAll());
+    await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+    await waitFor(() => expect(countText()).toHaveTextContent("80 of 80 selected"));
+  };
+
+  it("Select all N says that part of the selection is on the other page", async () => {
+    await open({ direct: assets(80) });
+    await selectEveryAsset();
+    expect(countText()).toHaveTextContent("80 of 80 selected, 30 of them on the other page");
+    expect(selectAll()).toBeChecked();
+    expect(screen.getByRole("button", { name: "Print 80 labels" })).toBeEnabled();
+  });
+
+  it("unticking the box clears the whole selection, the hidden part included", async () => {
+    await open({ direct: assets(80) });
+    await selectEveryAsset();
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).not.toHaveTextContent("other page");
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
+  });
+
+  it("unticking one row removes only that row, the box reads mixed, and the hidden part stays and is said", async () => {
+    const { calls } = await open({ direct: assets(80) });
+    await selectEveryAsset();
+    await userEvent.click(rowBox("Asset 3"));
+    expect(countText()).toHaveTextContent("79 of 80 selected, 30 of them on the other page");
+    expect(selectAll()).toBePartiallyChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByText(/Added 79 to the print inbox/);
+    const ids = addRequests(calls).flatMap((lines) => lines.map((l) => l.lookup.identifier));
+    expect(ids).toHaveLength(79);
+    expect(ids).not.toContain("AT-0003");
+  });
+
+  it("unticking every shown row one by one leaves the hidden ones named, not silent", async () => {
+    await open({ direct: assets(80) });
+    await selectEveryAsset();
+    for (let n = 1; n <= 50; n += 1) await userEvent.click(rowBox(`Asset ${n}`));
+    expect(countText()).toHaveTextContent("30 of 80 selected, 30 of them on the other page");
+    expect(selectAll()).toBePartiallyChecked();
+    // Nothing is sent that the text does not name: the 30 are what Print would send, and the label says so.
+    expect(screen.getByRole("button", { name: "Print 30 labels" })).toBeEnabled();
+    expect(selectAll()).not.toBeChecked();
+  }, 30_000);
+
+  it("a page that is all ticked but not the whole list reads mixed, and the box still clears it", async () => {
+    await open({ direct: assets(120) });
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("50 of 120 selected");
+    expect(selectAll()).toBePartiallyChecked();
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("0 of 120 selected");
+  });
+
+  it("some shown rows ticked: the box selects the rest of the page, ticks made on the page stay", async () => {
+    await open({ direct: assets(120) });
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("50 of 120 selected");
+  });
+
+  it("changing the page drops the hidden part too, and says nothing about another page", async () => {
+    await open({ direct: assets(80) });
+    await selectEveryAsset();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).not.toHaveTextContent("other page");
+  });
+
+  it("turning the sub-locations switch drops the hidden part too", async () => {
+    await open({ direct: assets(80), children: [asset(201, { name: "Docking station", location: `${CODE}-B` })] });
+    await selectEveryAsset();
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await waitFor(() => expect(main()).toHaveTextContent("1–50 of 81 shown"));
+    expect(countText()).toHaveTextContent("0 of 81 selected");
+    expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
+  });
+
+  it("what Print sends is exactly what the count and the tick say", async () => {
+    const { calls } = await open({ direct: assets(80) });
+    await selectEveryAsset();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Print 79 labels" }));
+    await screen.findByText(/Sent to Workshop PT-P750W/);
+    const [body] = posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`) as { items: { lookup: { identifier: string } }[] }[];
+    expect(body!.items).toHaveLength(79);
+    expect(body!.items.map((i) => i.lookup.identifier)).not.toContain("AT-0001");
+  });
+});
+
+describe("LocationPage: keys and the printer's state outlive a failed read (#236, N3, N4)", () => {
+  it("the keys of a failed press survive a failed read of another page", async () => {
+    let first = true;
+    let pageTwoReads = 0;
+    const normal = assetsRoute({ direct: assets(120) });
+    const { calls } = await open(
+      { direct: assets(120) },
+      {
+        "POST /api/v1/inbox/items": () => (first ? ((first = false), problem(500, "internal_error")) : ACCEPTED),
+        [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => (url.searchParams.get("page") === "2" && ++pageTwoReads === 1 ? problem(500, "internal_error") : normal(init, url)),
+      },
+    );
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByText("Asset 51");
+    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^Select Asset 1 / }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByText(/Added 1 to the print inbox/);
+    const [failed, retry] = addRequests(calls);
+    expect(retry![0]!.idempotency_key).toBe(failed![0]!.idempotency_key);
+  });
+
+  it("a tape change while the page is open shows in the line after Change is pressed", async () => {
+    let tape = 12;
+    await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: () => status(PRINTER_A.id, { tape_loaded: `${tape}mm laminated`, tape_width_mm: tape }) });
+    expect(printLine()).toHaveTextContent("12 mm tape");
+    tape = 24;
+    await userEvent.click(change());
+    await waitFor(() => expect(printLine()).toHaveTextContent("24 mm tape"));
+  });
+
+  it("a tape change shows when the window is entered again", async () => {
+    let tape = 12;
+    await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: () => status(PRINTER_A.id, { tape_loaded: `${tape}mm laminated`, tape_width_mm: tape }) });
+    tape = 24;
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(printLine()).toHaveTextContent("24 mm tape"));
+  });
+
+  it("a printer that goes offline is named in the line, and printing is not taken away: the hub refuses at the press", async () => {
+    let online = true;
+    await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: () => status(PRINTER_A.id, { online }) });
+    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W");
+    online = false;
+    await userEvent.click(change());
+    await waitFor(() => expect(printLine()).toHaveTextContent("Workshop PT-P750W is not reachable right now. A print may be refused."));
+    await closeChange();
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeEnabled();
+  });
+
+  it("a status that cannot be read is said the same way", async () => {
+    await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: problem(502, "printer_unreachable") }, { printable: false });
+    // A server error is asked again twice before it counts as failed.
+    await waitFor(() => expect(printLine()).toHaveTextContent("Workshop PT-P750W is not reachable right now. A print may be refused."), { timeout: 8000 });
+  }, 15_000);
+});
+
 describe("LocationPage: German", () => {
   it("is complete in German, with du", async () => {
     mockApi(routes());

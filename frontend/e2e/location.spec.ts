@@ -280,7 +280,11 @@ test.describe("Snipe-IT location page", () => {
     await expect(page.getByText("1–50 of 100 shown")).toBeVisible();
     await page.getByRole("checkbox", { name: "Select all" }).check();
     await page.getByRole("button", { name: "Select all 100 assets" }).click();
-    await expect(count(page)).toHaveText("100 of 100 selected");
+    await expect(count(page)).toHaveText("100 of 100 selected, 50 of them on the other page");
+    // Unticking the box clears the whole selection, the part on the other page included.
+    await page.getByRole("checkbox", { name: "Select all" }).uncheck();
+    await expect(count(page)).toHaveText("0 of 100 selected");
+    await expect(page.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
 
     await locationState(page.request, "ok", false, 98);
     await page.goto("/loc/DE-HAM-01");

@@ -4,7 +4,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "react-aria-components";
 import { randomUuid } from "../../api/randomId";
 import { useSession } from "../../app/session";
@@ -79,6 +79,9 @@ function LocationAssets({ code }: { code: string }) {
   // Where and how it prints is one setting for the whole page (the label buttons and the selection): it lives here, above
   // the list, so a change of page or switch, or a failed page, leaves it as the person set it.
   const setup = usePrintSetup("snipeit");
+  // The key of each line of a press that has not gone through yet. It lives here, not in the part that unmounts when a later
+  // page cannot be read, so a retry afterwards is still the same press and the hub stores a line once.
+  const pressKeys = useRef(new Map<string, string>());
 
   if (query.isPending) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
   if (query.isError) return <LocationProblemView problem={locationProblemOf(query.error)} code={code} retry={() => void query.refetch()} />;
@@ -87,6 +90,7 @@ function LocationAssets({ code }: { code: string }) {
       code={code}
       data={query.data}
       setup={setup}
+      pressKeys={pressKeys}
       // The rows on screen are those of an earlier page or switch while the new ones load: they cannot be ticked.
       stale={query.isPlaceholderData}
       page={page}
@@ -101,6 +105,7 @@ interface LoadedProps {
   code: string;
   data: LocationAssetsPage;
   setup: PrintSetup;
+  pressKeys: RefObject<Map<string, string>>;
   stale: boolean;
   page: number;
   setPage: (page: number) => void;
@@ -108,7 +113,7 @@ interface LoadedProps {
   setIncludeSublocations: (on: boolean) => void;
 }
 
-function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, setIncludeSublocations }: LoadedProps) {
+function Loaded({ code, data, setup, pressKeys, stale, page, setPage, includeSublocations, setIncludeSublocations }: LoadedProps) {
   const { t } = useLingui();
   const appName = useAppName()("snipeit");
   const readOnly = useSession().scope === "read";
@@ -135,10 +140,6 @@ function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, 
   const sending = useRef(false);
   const [busy, setBusy] = useState<{ kind: "add" | "print"; count: number } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // The key of each line of a press that has not gone through yet, so pressing again after a failure is a retry of the
-  // same press and the hub stores a line once even when the first request got through and only its answer was lost.
-  // It is for the same line with the same layout: a changed layout is another request.
-  const pressKeys = useRef(new Map<string, string>());
   const begin = (kind: "add" | "print", count: number) => {
     if (sending.current) return false;
     sending.current = true;
@@ -158,7 +159,11 @@ function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, 
   const ids = stale ? new Map<string, string>() : current.ids;
   const shownTicked = items.filter((item) => ids.has(item.id)).length;
   const allShown = items.length > 0 && shownTicked === items.length;
-  const mixed = shownTicked > 0 && !allShown;
+  // Ticks that are not on screen: what "Select all N" took from the other page. They are part of the count, the text names
+  // them, and the box clears them with the rest, so nothing is sent that neither a tick nor the text shows.
+  const hidden = ids.size - shownTicked;
+  const wholeList = total > 0 && ids.size === total;
+  const mixed = ids.size > 0 && !wholeList;
   const selectAllBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (selectAllBox.current) selectAllBox.current.indeterminate = mixed;
@@ -186,6 +191,7 @@ function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, 
     setSelection({ view, ids: ticked, cleared: false });
   };
   const tick = (hit: LookupHit, on: boolean) => change((m) => void (on ? m.set(hit.id, hit.name) : m.delete(hit.id)));
+  const clearAll = () => change((m) => m.clear());
   const tickShown = (on: boolean) => change((m) => items.forEach((hit) => (on ? m.set(hit.id, hit.name) : m.delete(hit.id))));
 
   const { from, to, pages } = pageWindow(page, LOCATION_PAGE_SIZE, total);
@@ -401,12 +407,12 @@ function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, 
                 aria-label={t`Select all`}
                 checked={allShown}
                 disabled={items.length === 0 || stale}
-                onChange={(event) => tickShown(event.target.checked)}
+                onChange={() => (allShown ? clearAll() : tickShown(true))}
                 className={`${CHECKBOX} ${FOCUS}`}
               />
             </label>
             <span role="status" className="font-bold tabular-nums">
-              {t`${count} of ${total} selected`}
+              {hidden > 0 ? t`${count} of ${total} selected, ${hidden} of them on the other page` : t`${count} of ${total} selected`}
             </span>
             {canSelectAll ? (
               <Button className={`${BAR_BUTTON} border-transparent`} isDisabled={allState === "loading"} onPress={selectEverything}>
