@@ -97,6 +97,15 @@ READ_DEADLINE_S: Final = 240.0
 
 Measured on a throwaway paperless-ngx 3.6.3 (SQLite, one worker) with 100,000 numbers: 80 s
 through this client, 0.8 s a request. The deadline is three times that."""
+FALLBACK_READ_MAX_AGE_S: Final = 300.0
+"""How old a read of a range may be (counted from its start) when the ASN job's too-wide fallback
+joins or reuses it (``assigned_asns(max_age=...)``).
+
+It must lie above :data:`READ_DEADLINE_S`: a read that is still running began at most that long
+ago, so the fallback of a repeated request always finds it, and a repeat leads forward instead of
+starting a read of its own that the wait can never outlast. The price is a weaker check (the set
+may be five minutes old); the user page says so, and Paperless itself is the last guard (a scan of
+a duplicate number fails). The cache keeps a finished set this long for the same reason."""
 MAX_RANGE_KEYS: Final = 16
 """How many ranges the client keeps a read or a cached set for at the same time.
 
@@ -185,6 +194,8 @@ class _Running:
     cap: int
     seq: int
     """Which read of this client it is (1, 2, ...); a read begun after a call has a higher one."""
+    started: float
+    """The client's clock when the read began (``max_age`` counts from here)."""
 
 
 class _Budget:
@@ -456,6 +467,7 @@ class PaperlessClient:
         within: tuple[int, int] | None = None,
         cap: int = ASSIGNED_CAP,
         fresh: bool = False,
+        max_age: float | None = None,
     ) -> frozenset[int]:
         """Every ASN a document carries, or those inside ``within`` (the trash is not read).
 
@@ -484,6 +496,14 @@ class PaperlessClient:
         itself, or joins one that another fresh caller started meanwhile. The result fills the
         cache like any other read.
 
+        ``max_age`` (seconds, above 0) is the other way, for the job's too-wide fallback: it uses
+        or joins a read that **began** at most that long ago, whether it still runs or has ended
+        (the 30 second cache does not apply, the age counts from the start of the read, as
+        everywhere here). A read older than that is never used: a running one is waited for and a
+        read of its own follows, as with ``fresh``. This is what lets a repeated request lead
+        forward when the read takes longer than the caller's wait: it finds the read the first
+        request started. It cannot be combined with ``fresh``.
+
         A read is **one shared task** that the callers of its key await (without owning it): a
         caller that is cancelled, the first one too, neither stops it nor loses it, and its
         result goes into the cache. Callers of that key that arrive meanwhile join it, and share
@@ -502,13 +522,21 @@ class PaperlessClient:
         """
         if not _is_int(cap) or cap < 0:
             raise ValueError("cap must be a whole number from 0 up")
+        if max_age is not None and (
+            fresh
+            or isinstance(max_age, bool)
+            or not isinstance(max_age, int | float)
+            or not max_age > 0  # also a NaN
+        ):
+            raise ValueError("max_age is a number of seconds above 0 and excludes fresh")
         key = _checked_range(within) if within is not None else None
         floor = self._seq  # a read with a higher number began after this call
         while True:
             if self._closed:
                 raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
             cached = self._cached.get(key)
-            if not fresh and cached is not None and self._clock() - cached.at < CACHE_SECONDS:
+            limit = CACHE_SECONDS if max_age is None else max_age
+            if not fresh and cached is not None and self._clock() - cached.at < limit:
                 found = cached.asns
                 break
             running = self._reads.get(key)
@@ -517,6 +545,11 @@ class PaperlessClient:
             elif fresh and running.seq <= floor:
                 # It began before this call, so its numbers may be older than the call: let it
                 # end (a cancelled caller does not cancel it) and read after it.
+                await asyncio.wait({running.task})
+                continue
+            elif max_age is not None and self._clock() - running.started >= max_age:
+                # Too old for this caller (only a bound below the read deadline can see that):
+                # let it end, then look again; the cached set it leaves is as old.
                 await asyncio.wait({running.task})
                 continue
             elif running.cap < cap:
@@ -543,7 +576,7 @@ class PaperlessClient:
             self._read_and_cache(key, cap), context=contextvars.Context()
         )
         self._seq += 1
-        self._reads[key] = _Running(read, cap, self._seq)
+        self._reads[key] = _Running(read, cap, self._seq, self._clock())
         read.add_done_callback(functools.partial(self._read_done, key))
         return read
 
@@ -564,8 +597,10 @@ class PaperlessClient:
     async def _read_and_cache(self, key: _Key, cap: int) -> frozenset[int]:
         started = self._clock()  # the numbers are as old as the start of the read
         found = await self._read_assigned(key, cap)
-        for expired in [k for k, c in self._cached.items() if started - c.at >= CACHE_SECONDS]:
-            del self._cached[expired]  # an expired set is never a hit, so it need not stay
+        for expired in [
+            k for k, c in self._cached.items() if started - c.at >= FALLBACK_READ_MAX_AGE_S
+        ]:
+            del self._cached[expired]  # not even the fallback may use it, so it need not stay
         while key not in self._cached and len(self._cached) >= MAX_RANGE_KEYS:
             del self._cached[min(self._cached, key=lambda k: self._cached[k].at)]  # the oldest
         self._cached[key] = _Cached(found, started)

@@ -28,6 +28,11 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         409,
         "The hub is reading other number ranges right now; ask again in a moment.",
     ),
+    "asn_count_above_room": (
+        422,
+        "The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet "
+        "type with more cells.",
+    ),
     "asn_invalid_value": (422, "A value of the request is not allowed."),
     "asn_label_qr_too_small": (
         422,
@@ -72,8 +77,8 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     ),
     "asn_preview_stale": (
         409,
-        "The numbers of the preview are not all free any more: look at the new list and print "
-        "again.",
+        "The preview is out of date: a number is taken, or the cells of the sheet changed since "
+        "it was made. Look at the new list and print again.",
     ),
     "asn_previewed_invalid": (422, "The list of numbers is not valid: ask for a new preview."),
     "asn_reading": (
@@ -90,7 +95,12 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "The connection or the series of these labels was changed or removed after they were "
         "made, so the same labels cannot be printed again: print a new page.",
     ),
-    "asn_series_exhausted": (422, "This series has no free numbers left."),
+    "asn_series_exhausted": (
+        422,
+        "This series has no free number left that this way of numbering can use: widen the "
+        "range of the series or use another series; when continuing after the highest number, "
+        "fill the gaps below it instead.",
+    ),
     "asn_series_in_use": (
         422,
         "The series has numbers that are not released and cannot be deleted.",
@@ -109,11 +119,18 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     ),
     "asn_series_short": (
         422,
-        "This series has fewer free numbers left than this job needs: print fewer labels.",
+        "This series has fewer free numbers left than this job needs: ask for fewer labels, "
+        "choose a sheet with fewer free cells, or widen the range of the series.",
+    ),
+    "asn_sheet_full": (
+        409,
+        "This sheet has no free cell left: choose another sheet or prepare a new one. If you "
+        "sent the request twice, the first one is printing.",
     ),
     "asn_sheet_not_usable": (
         409,
-        "This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type.",
+        "This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. "
+        "Choose another sheet.",
     ),
     "asn_too_many_documents": (
         422,

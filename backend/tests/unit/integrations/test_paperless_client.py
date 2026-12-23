@@ -16,9 +16,8 @@ import gc
 import gzip
 import json
 import logging
-import time
 import traceback
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Collection, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +32,8 @@ from app.integrations.paperless.client import (
 )
 from app.services import lookup_gate
 from app.services.errors import LookupFailedError
+
+from tests.helpers.bounds import HANG_BOUND_S
 
 BASE = "https://paperless.example.invalid"
 EVIL = "https://evil.example.invalid"
@@ -762,28 +763,29 @@ async def test_a_full_gate_runs_into_the_deadline(router, make) -> None:
     for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
         await gate.acquire()
     try:
-        started = time.monotonic()
-        with pytest.raises(PaperlessUnavailableError):
-            await make(timeout=0.05).next_asn()
-        assert time.monotonic() - started < 2
+        # Every slot stays taken: only the deadline can end the wait, so the bound is a hang guard.
+        async with asyncio.timeout(HANG_BOUND_S):
+            with pytest.raises(PaperlessUnavailableError):
+                await make(timeout=0.05).next_asn()
     finally:
         for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
             gate.release()
 
 
 async def test_a_slow_upstream_and_its_406_retry_share_one_deadline(router, make) -> None:
+    never = asyncio.Event()  # the retry would wait for ever: only the shared deadline ends it
+
     async def slow(request: httpx.Request) -> httpx.Response:
         if "version" in request.headers["accept"]:
             await asyncio.sleep(0.04)
             return httpx.Response(406)
-        await asyncio.sleep(10)
+        await never.wait()
         return httpx.Response(200, json=151)
 
     router.get(BASE + "/api/documents/next_asn/").mock(side_effect=slow)
-    started = time.monotonic()
-    with pytest.raises(PaperlessUnavailableError):
-        await make(timeout=0.1).next_asn()
-    assert time.monotonic() - started < 2
+    async with asyncio.timeout(HANG_BOUND_S):
+        with pytest.raises(PaperlessUnavailableError):
+            await make(timeout=0.1).next_asn()
 
 
 async def test_a_whole_read_has_its_own_overall_deadline(router, make) -> None:
@@ -792,10 +794,11 @@ async def test_a_whole_read_has_its_own_overall_deadline(router, make) -> None:
         return httpx.Response(200, json=keyset(list(range(5000)), request))
 
     router.get(BASE + "/api/documents/").mock(side_effect=slowish)
-    started = time.monotonic()
-    with pytest.raises(PaperlessUnavailableError):
-        await make(timeout=5.0, read_deadline=0.12).assigned_asns()
-    assert time.monotonic() - started < 2
+    # Five pages of 0.05 s each would finish without a deadline and raise nothing: the raise is
+    # the proof that the overall deadline ended the read.
+    async with asyncio.timeout(HANG_BOUND_S):
+        with pytest.raises(PaperlessUnavailableError):
+            await make(timeout=5.0, read_deadline=0.12).assigned_asns()
 
 
 # -- the prefix --------------------------------------------------------------------------
@@ -854,10 +857,9 @@ async def test_barcode_prefix_waits_for_a_gate_slot_apart_from_its_read_deadline
     gate = asyncio.Semaphore(0)
     monkeypatch.setattr(client_module, "lookup_gate", lambda: gate)
     client = make()
-    started = time.monotonic()
-    with pytest.raises(client_module.LookupGateBusyError):  # a bounded wait for a slot
-        await client.barcode_prefix(gate_wait=0.2, read_within=5.0)
-    assert time.monotonic() - started < 3
+    async with asyncio.timeout(HANG_BOUND_S):  # the slot never comes: only the wait ends this
+        with pytest.raises(client_module.LookupGateBusyError):  # a bounded wait for a slot
+            await client.barcode_prefix(gate_wait=0.2, read_within=5.0)
     assert route.call_count == 0  # Paperless was never asked
     asyncio.get_running_loop().call_later(0.6, gate.release)
     # the wait (0.6 s) is longer than the read deadline (0.4 s) and does not count into it
@@ -873,13 +875,13 @@ async def test_barcode_prefix_read_deadline_bounds_a_paperless_that_hangs(router
         return httpx.Response(200, json=fx("config_prefix_default.json"))
 
     router.get(BASE + "/api/config/").mock(side_effect=hang)
-    started = time.monotonic()
     try:
-        with pytest.raises(PaperlessUnavailableError):
-            await make().barcode_prefix(gate_wait=1.0, read_within=0.2)
+        async with asyncio.timeout(HANG_BOUND_S):  # the answer is held shut until the test ends
+            with pytest.raises(PaperlessUnavailableError):
+                await make().barcode_prefix(gate_wait=1.0, read_within=0.2)
+        assert not release.is_set()
     finally:
         release.set()
-    assert time.monotonic() - started < 3
 
 
 @pytest.mark.parametrize("body", [[], {}, "x", None, 3])
@@ -1878,15 +1880,16 @@ async def test_taken_among_takes_a_gate_slot_per_request_and_one_deadline_each(
     assert gate.entered == route.call_count == 3
     assert gate.most == 1  # one after the other
 
+    never = asyncio.Event()  # the answer never comes: only the request deadline ends the wait
+
     async def slow(request: httpx.Request) -> httpx.Response:
-        await asyncio.sleep(10)
+        await never.wait()
         return httpx.Response(200, json=keyset([], request))
 
     router.get(BASE + "/api/documents/").mock(side_effect=slow)
-    started = time.monotonic()
-    with pytest.raises(PaperlessUnavailableError):
-        await make(timeout=0.05).taken_among([5])
-    assert time.monotonic() - started < 2
+    async with asyncio.timeout(HANG_BOUND_S):
+        with pytest.raises(PaperlessUnavailableError):
+            await make(timeout=0.05).taken_among([5])
 
 
 async def test_a_full_page_that_ends_on_the_top_of_the_range_needs_no_empty_request(
@@ -2010,6 +2013,87 @@ async def test_a_fresh_caller_that_is_cancelled_leaves_the_read_it_waited_for(ro
     assert entered.call_count == 1  # the cancelled fresh caller started nothing
 
 
+# -- max_age: the job's too-wide fallback joins or reuses a read that began at most so long ago --
+
+
+def test_the_fallback_age_is_above_the_read_deadline() -> None:
+    """A read that is still running began at most ``READ_DEADLINE_S`` ago, so a bound above it
+    always lets the fallback join it: the repeat of a request leads forward."""
+    assert client_module.FALLBACK_READ_MAX_AGE_S > client_module.READ_DEADLINE_S
+
+
+async def test_a_max_age_caller_joins_a_running_read_that_began_before_the_call(
+    router, make
+) -> None:
+    clock = Clock()
+    asns = [5]
+    entered, started, release = snapshot_read(router, asns)
+    client = make(clock=clock)
+    early = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    clock.now += 100.0  # the read has been running for 100 s
+    joined = asyncio.ensure_future(client.assigned_asns(within=(1, 10), max_age=300.0))
+    release.set()
+    assert await early == await joined == frozenset({5})
+    assert entered.call_count == 1  # one read for both: ``fresh=True`` would have started a second
+
+
+async def test_a_max_age_caller_uses_a_finished_read_the_30_second_cache_no_longer_holds(
+    router, make
+) -> None:
+    clock = Clock()
+    route = serve(router, [5])
+    client = make(clock=clock)
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
+    clock.now += 200.0  # far past the 30 s of an ordinary cache hit
+    await client.assigned_asns(within=(11, 20))  # another read ends meanwhile: it drops nothing
+    assert route.call_count == 2
+    assert await client.assigned_asns(within=(1, 10), max_age=300.0) == frozenset({5})
+    assert route.call_count == 2
+    assert await client.assigned_asns(within=(1, 10)) == frozenset(
+        {5}
+    )  # that did not make it fresh
+    assert route.call_count == 3
+
+
+async def test_a_read_older_than_max_age_is_never_used(router, make) -> None:
+    clock = Clock()
+    asns = [5]
+    route = serve(router, asns)
+    client = make(clock=clock)
+    await client.assigned_asns(within=(1, 10))
+    asns.append(6)
+    clock.now += 301.0
+    assert await client.assigned_asns(within=(1, 10), max_age=300.0) == frozenset({5, 6})
+    assert route.call_count == 2
+
+
+async def test_a_running_read_older_than_max_age_is_waited_for_and_not_used(router, make) -> None:
+    clock = Clock()
+    asns = [5]
+    entered, started, release = snapshot_read(router, asns)
+    client = make(clock=clock)
+    old = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    asns.append(6)  # a document gets 6 after the running read has asked
+    clock.now += 301.0
+    late = asyncio.ensure_future(client.assigned_asns(within=(1, 10), max_age=300.0))
+    release.set()
+    assert await old == frozenset({5})
+    assert await late == frozenset({5, 6})  # its own read, begun after the old one ended
+    assert entered.call_count == 2
+
+
+async def test_max_age_and_fresh_are_two_ways_and_cannot_be_asked_together(router, make) -> None:
+    serve(router, [5])
+    client = make()
+    with pytest.raises(ValueError):
+        await client.assigned_asns(within=(1, 10), fresh=True, max_age=300.0)
+    for bad in (0, -1.0, float("nan"), True):
+        with pytest.raises(ValueError):
+            await client.assigned_asns(within=(1, 10), max_age=bad)
+
+
 async def test_the_refused_range_has_an_own_error_not_a_did_not_answer(router, make) -> None:
     _entered, started, release = held_read(router, SPREAD)
     client = make()
@@ -2035,18 +2119,37 @@ async def test_expired_cache_entries_are_dropped_when_another_is_stored(router, 
     for i in range(5):
         await client.assigned_asns(within=(i * 10 + 1, i * 10 + 5))
     assert len(client._cached) == 5
-    clock.now += 31.0
+    clock.now += client_module.FALLBACK_READ_MAX_AGE_S + 1.0  # no caller can use them any more
     await client.assigned_asns(within=(101, 105))
     assert list(client._cached) == [(101, 105)]  # the five expired ones went with the insert
 
 
 async def test_a_huge_collection_is_refused_without_being_copied(router, make) -> None:
     route = serve(router, SPREAD)
-    for huge in (range(10**10), set(range(2000))):
-        started = time.monotonic()
-        with pytest.raises(ValueError):
-            await make().taken_among(huge)
-        assert time.monotonic() - started < 2
+
+    class Endless(Collection[int]):
+        """Billions of numbers; counts how many the client pulled from it."""
+
+        pulled = 0
+
+        def __len__(self) -> int:
+            return 10**10
+
+        def __contains__(self, item: object) -> bool:
+            return True
+
+        def __iter__(self) -> Iterator[int]:
+            for number in range(10**10):
+                Endless.pulled += 1
+                yield number
+
+    # The proof is the count of numbers taken from the collection, not the time it took: the
+    # client stops at the first number over the limit.
+    with pytest.raises(ValueError):
+        await make().taken_among(Endless())
+    assert Endless.pulled == client_module.TAKEN_MAX_NUMBERS + 1
+    with pytest.raises(ValueError):
+        await make().taken_among(set(range(2000)))
     assert not route.called
 
 
