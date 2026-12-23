@@ -19,6 +19,8 @@ from sqlalchemy import Engine, event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
+from tests.helpers import hang_dump
+
 # app.main and app.db.engine call get_settings() at import time, so the required
 # settings must exist before any test module is imported (a fixture is too late).
 # Obviously fake values, derived at runtime from readable text (no high-entropy literal).
@@ -60,6 +62,16 @@ def clean_legacy_env(monkeypatch: pytest.MonkeyPatch) -> None:
 # the ``Engine`` class because the tests create their engines in many places; a test of an
 # engine without the counter removes it for its own duration.
 install_statement_counter(Engine)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> object:
+    """Write the stacks of a test that runs too long before pytest-timeout ends the worker.
+
+    Setup, call and teardown are all inside the watch (``tests/helpers/hang_dump.py``).
+    """
+    with hang_dump.watch(item.nodeid):
+        return (yield)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

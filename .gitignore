@@ -70,6 +70,8 @@ backend/data/hub.db*
 *.crt
 secrets/
 backend/.venv/
+# Stacks of a hung test (tests/helpers/hang_dump.py), written by CI and by a local run that sets the variable.
+backend/hang-dumps/
 # The pinned release toolchain is installed with `npm ci`, so its lockfile is committed.
 !.github/release-tools/package-lock.json
 
