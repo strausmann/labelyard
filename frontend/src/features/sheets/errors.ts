@@ -21,6 +21,8 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`That sheet does not exist.`;
         case "sheet_discarded":
           return t`This sheet is discarded.`;
+        case "sheet_reserved_for_asn":
+          return t`This sheet is reserved for ASN labels and takes no other label.`;
         case "printer_not_found":
           return t`That printer does not exist.`;
         case "printer_disabled":

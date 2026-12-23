@@ -44,7 +44,9 @@ from app.sheets.errors import (
     PageJobNotRetryableError,
     PlanChangedError,
     SheetDiscardedError,
+    SheetNotAsnError,
     SheetNotFoundError,
+    SheetReservedForAsnError,
     SheetTypeMismatchError,
 )
 from app.sheets.events import SheetTouched, publish_touched
@@ -86,6 +88,7 @@ __all__ = [
     "NewSheetIn",
     "PlacementRequest",
     "ReservedPage",
+    "check_asn_targets",
     "expected_of",
     "feed_mark_in_flight",
     "load_sheet_view",
@@ -110,6 +113,9 @@ class NewSheetIn:
     note: str | None = None
     # The preferred ID cell of a ``cell`` sheet (R-350-7); stored on the sheet.
     id_cell: int | None = None
+    # The new sheet is tagged ASN (1.9.0 P4): set by the ASN job's path only, never from a
+    # request; ``check_asn_targets`` refuses a tagged sheet without ``allow_asn``.
+    asn: bool = False
 
 
 @dataclass
@@ -364,8 +370,28 @@ async def load_sheet_views(session: AsyncSession, codes: Sequence[str]) -> dict[
             in_flight_boxes=in_flight_boxes,
             margin_id_unconfirmed=sheet.id_placement == "margin" and margin_unconfirmed,
             hub_cell_state=next((c.state for c in rows if c.source == HUB_SOURCE), None),
+            asn=sheet.asn,
         )
     return views
+
+
+def check_asn_targets(views: Sequence[SheetView], *, allow_asn: bool) -> None:
+    """Refuse a sheet the run may not put labels on (ADR 0084).
+
+    A sheet the ASN job printed is tagged (``SheetView.asn``) and takes labels from that job only:
+    every other run (``allow_asn`` false) is refused with ``sheet_reserved_for_asn``. The ASN job
+    (``allow_asn`` true) fills tagged sheets only: an untagged one, existing or new, is refused
+    with ``sheet_not_asn``, so the job never puts an ASN label onto an ordinary sheet.
+
+    ``reserve`` and ``reserve_exact`` call it after the views are read under the write lock, so a
+    sheet that was tagged between the choice and the reservation is refused too; the preview and
+    the dry plan of a print call it on the views they read without the lock, to refuse early.
+    """
+    for view in views:
+        if view.asn and not allow_asn:
+            raise SheetReservedForAsnError()
+        if allow_asn and not view.asn:
+            raise SheetNotAsnError()
 
 
 def _earlier_rects(stored: Any) -> tuple[Rect, ...]:
@@ -408,6 +434,7 @@ async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) 
         note=note,
         actor=actor,
         id_cell_no=new.id_cell,
+        asn=new.asn,
     )
     return SheetView(
         code=sheet.code,
@@ -427,6 +454,7 @@ async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) 
         id_cell_no=new.id_cell,
         margin_rule=(await margin_rules(batch._session, [sheet_type]))[sheet_type.id],
         type_label=sheet_type_label(sheet_type.vendor, sheet_type.product_codes, sheet_type.key),
+        asn=new.asn,
     )
 
 
@@ -505,10 +533,14 @@ async def _attempt(
     required_type_key: str | None,
     actor: str,
     job_ids: Sequence[UUID] | None = None,
+    allow_asn: bool = False,
 ) -> tuple[list[ReservedPage], list[SheetTouched]]:
     explicit = any(isinstance(p.cells, list) for p in placements)
     async with write_transaction(session):
         views, new_views = await _resolve_views(session, placements, required_type_key, actor)
+        # ADR 0084: under the lock, on the views the plan decides on; a refusal rolls back the
+        # new sheets of this run with it.
+        check_asn_targets([v.sheet for v in views], allow_asn=allow_asn)
         # 266-14: planning is CPU work (margin and feed-mark geometry); it runs in a thread while
         # this transaction holds the write lock, so the event loop serves other requests meanwhile.
         pl = await asyncio.to_thread(
@@ -619,12 +651,17 @@ async def reserve(
     actor: str,
     bus: EventBus | None = None,
     job_ids: Sequence[UUID] | None = None,
+    allow_asn: bool = False,
 ) -> list[ReservedPage]:
     """Plan and reserve in one write transaction; publish ``sheet.updated`` after the commit.
 
     ``job_ids``: the job id of each planned page, for a caller that stored its job row first
     (a Grocy label, #281); a count that differs from the plan raises ``ValueError`` and nothing
     is written. ``None``: every page gets a new id.
+
+    ``allow_asn`` is the ASN job's alone (ADR 0084): without it a sheet tagged ASN is refused
+    (``sheet_reserved_for_asn``); with it only tagged sheets are taken (``sheet_not_asn``), and
+    a new sheet must be asked for tagged (``NewSheetIn.asn``).
 
     ``margin`` is required on purpose: the margin context chooses the band of the margin ID, and
     a print without it would store no band (ruling T2-1). A preview without a printer calls
@@ -643,6 +680,7 @@ async def reserve(
         "required_type_key": required_type_key,
         "actor": actor,
         "job_ids": job_ids,
+        "allow_asn": allow_asn,
     }
     try:
         pages, touched = await _attempt(session, **kwargs)
@@ -669,8 +707,12 @@ async def reserve_exact(
     margin: MarginContext,
     actor: str,
     bus: EventBus | None = None,
+    allow_asn: bool = False,
 ) -> ReservedPage:
     """Reserve exactly these cells of one sheet for ``job_id`` (the retry of a page job).
+
+    A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, which is the
+    ASN job's alone (``check_asn_targets``, ADR 0084).
 
     The planner is not asked where the cells go: they are the ones the failed job had, and the
     ID cell stays where it was (pre-flight C21), unless the sheet's ID has been printed or has a
@@ -689,6 +731,7 @@ async def reserve_exact(
         view = await load_sheet_view(session, sheet_code)  # in-flight flags: before the insert
         if view.state == "discarded":
             raise SheetDiscardedError()
+        check_asn_targets([view], allow_asn=allow_asn)
         assert view.sheet_id is not None
         if id_cell is not None and (view.id_printed or view.has_hub_cell):
             # The planner's own rule (needs_id_cell): the ID goes out once. Another job printed

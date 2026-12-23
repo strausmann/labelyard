@@ -21,6 +21,7 @@ describe("sheet error words", () => {
     ["sheet_busy", "A running job still uses this sheet. Try again when it has finished."],
     ["sheet_not_found", "That sheet does not exist."],
     ["sheet_discarded", "This sheet is discarded."],
+    ["sheet_reserved_for_asn", "This sheet is reserved for ASN labels and takes no other label."],
     ["printer_not_found", "That printer does not exist."],
     ["printer_disabled", "This printer is switched off."],
     ["printer-unavailable", "The print queue does not know this printer yet. Try again in a moment."],

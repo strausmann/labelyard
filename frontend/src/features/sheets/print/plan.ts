@@ -62,6 +62,8 @@ export type Verdict =
   | { kind: "ok" }
   | { kind: "unknown" }
   | { kind: "discarded" }
+  /** A sheet the Paperless ASN job printed: only that job puts labels on it (ADR 0084). */
+  | { kind: "asn" }
   | { kind: "full" }
   | { kind: "other_type"; typeKey: string };
 
@@ -102,17 +104,21 @@ export function placementFor(target: Target, typeKey: string, fill: Fill, count?
 }
 
 /** Whether a sheet can take labels of `typeKey`; `null` is a code the hub does not know. */
-export function judgeSheet(sheet: Pick<SheetSummary, "state" | "type_key" | "total" | "used" | "reserved" | "unconfirmed"> | null, typeKey: string): Verdict {
+export function judgeSheet(sheet: Pick<SheetSummary, "state" | "type_key" | "total" | "used" | "reserved" | "unconfirmed" | "asn"> | null, typeKey: string): Verdict {
   if (!sheet) return { kind: "unknown" };
   if (sheet.state === "discarded") return { kind: "discarded" };
+  if (sheet.asn) return { kind: "asn" };
   if (sheet.type_key !== typeKey) return { kind: "other_type", typeKey: sheet.type_key };
   if (freeOf(sheet) === 0) return { kind: "full" };
   return { kind: "ok" };
 }
 
-/** Sheets that hold all `needed` labels first (the tightest fit first, so a nearly full sheet is used up), then the rest by room. */
+/**
+ * Sheets that hold all `needed` labels first (the tightest fit first, so a nearly full sheet is used up), then the rest by room.
+ * A sheet the ASN job printed is never ranked: it takes no other label, so no chooser offers it.
+ */
 export function fittingFirst<T extends SheetSummary>(sheets: readonly T[], needed: number): Array<{ sheet: T; fits: boolean }> {
-  const tagged = sheets.map((sheet) => ({ sheet, fits: freeOf(sheet) >= needed }));
+  const tagged = sheets.filter((sheet) => !sheet.asn).map((sheet) => ({ sheet, fits: freeOf(sheet) >= needed }));
   const fits = tagged.filter((s) => s.fits).sort((a, b) => freeOf(a.sheet) - freeOf(b.sheet));
   const rest = tagged.filter((s) => !s.fits).sort((a, b) => freeOf(b.sheet) - freeOf(a.sheet));
   return [...fits, ...rest];

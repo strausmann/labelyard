@@ -12,11 +12,13 @@ write-only in the OpenAPI document.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_serializer
 
+from app.schemas._datetime import serialize_datetime_utc
 from app.settings_store.probes import ProbeOutcome
 from app.settings_store.registry import PAPERLESS_NAME_MAX
 
@@ -186,3 +188,21 @@ class ProbeAnswer(BaseModel):
     status: int | None = Field(description="The HTTP status Paperless answered, when it did.")
     visibility: Visibility | None = None
     detail: str = Field(description="A short fixed text; it never carries the address.")
+
+
+# -- sheets ------------------------------------------------------------------------------------
+
+
+class AsnSheetRow(BaseModel):
+    """A sheet the ASN job printed that still has room: what "use up a started sheet" offers."""
+
+    code: str = Field(description="The sheet's code, for example `L4731REV-0004`.")
+    free_cells: int = Field(description="Cells that are not used, reserved or unconfirmed.")
+    total_cells: int = Field(description="Cells of the sheet's pinned type version.")
+    last_printed_at: datetime | None = Field(
+        description="When a label of this sheet last printed; `null` while none has."
+    )
+
+    @field_serializer("last_printed_at")
+    def _ser_last_printed(self, dt: datetime | None, info: Any) -> str | None:
+        return None if dt is None else serialize_datetime_utc(dt, info)

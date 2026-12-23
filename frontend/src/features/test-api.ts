@@ -407,6 +407,7 @@ export function sheetRead(
     cells: rows,
     back_side_missing: false,
     back_side_state: null,
+    asn: false,
     ...over,
   };
 }
@@ -428,6 +429,7 @@ export function sheetSummary(code = "L4736-0001", over: Partial<Schemas["SheetSu
     label_h: sheet.label_h,
     last_used_at: sheet.last_used_at,
     back_side_missing: sheet.back_side_missing,
+    asn: sheet.asn,
     ...over,
   };
 }

@@ -78,6 +78,7 @@ export default defineConfig({
           { slug: "using/item-page" },
           { slug: "using/search" },
           { slug: "using/print-inbox" },
+          { slug: "using/asn-labels" },
           { slug: "using/glossary" },
         ]),
         group("Admin", [

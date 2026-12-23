@@ -134,6 +134,7 @@ class SheetListFilter:
     q: str | None = None  # part of the code, case-insensitive
     back_missing: bool = False  # a wanted code on the back is not confirmed yet
     hide_used_up: bool = False  # leave out active sheets without a free cell
+    asn: bool | None = None  # ``True`` only ASN sheets, ``False`` only the others, ``None`` all
 
 
 def _listing(f: SheetListFilter) -> tuple[Any, ColumnElement[int], ColumnElement[bool]]:
@@ -158,6 +159,8 @@ def _listing(f: SheetListFilter) -> tuple[Any, ColumnElement[int], ColumnElement
         stmt = stmt.where(col(Sheet.state) == f.sheet_state)
     if f.full:
         stmt = stmt.where(used_up)
+    if f.asn is not None:
+        stmt = stmt.where(col(Sheet.asn).is_(f.asn))
     if f.q:
         stmt = stmt.where(func.lower(col(Sheet.code)).contains(f.q.lower(), autoescape=True))
     if f.back_missing:  # the rule of ``sheet_service.back_side_missing``
@@ -182,14 +185,34 @@ def _rows(result: Any) -> list[_ListRow]:
 
 
 async def list_with_counts(
-    session: AsyncSession, *, type_id: UUID | None, sheet_state: str | None
+    session: AsyncSession,
+    *,
+    type_id: UUID | None,
+    sheet_state: str | None,
+    asn: bool | None = None,
 ) -> Sequence[_ListRow]:
     """Sheets with type, pinned version and the number of used/reserved/unconfirmed cells.
 
     Unordered and unbounded: for one type's active sheets only, which the per-type cap bounds.
+    ``asn`` narrows to the sheets the ASN job printed (``True``) or to the others (``False``): a
+    filler that picks a sheet for a label asks for ``False``.
     """
-    stmt, _free, _used_up = _listing(SheetListFilter(type_id=type_id, sheet_state=sheet_state))
+    stmt, _free, _used_up = _listing(
+        SheetListFilter(type_id=type_id, sheet_state=sheet_state, asn=asn)
+    )
     return _rows(await session.execute(stmt))
+
+
+async def last_printed_at(session: AsyncSession, sheet_ids: Sequence[UUID]) -> dict[UUID, datetime]:
+    """The latest ``printed_at`` of the cells of each sheet; a sheet without one is absent."""
+    if not sheet_ids:
+        return {}
+    result = await session.execute(
+        select(col(SheetCell.sheet_id), func.max(col(SheetCell.printed_at)))
+        .where(col(SheetCell.sheet_id).in_(list(sheet_ids)), col(SheetCell.printed_at).is_not(None))
+        .group_by(col(SheetCell.sheet_id))
+    )
+    return {sheet_id: at for sheet_id, at in result.all() if at is not None}
 
 
 async def list_page(

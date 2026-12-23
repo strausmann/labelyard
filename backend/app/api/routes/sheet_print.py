@@ -58,8 +58,9 @@ _PREVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
     409: {
         "description": (
             "Not a page printer (`media_kind_mismatch`), the printer is disabled "
-            "(`printer_disabled`), the sheet is discarded or archived, or the cells do not "
-            "fit (`insufficient_cells`, `cells_taken`)."
+            "(`printer_disabled`), the sheet is discarded or archived, the sheet is reserved for "
+            "ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it), "
+            "or the cells do not fit (`insufficient_cells`, `cells_taken`)."
         )
     },
     422: {
@@ -177,7 +178,9 @@ _PRINT_ERRORS: dict[int | str, dict[str, Any]] = {
             "Not a page printer (`media_kind_mismatch`), the printer is disabled "
             "(`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the "
             "device behind the printer changed (`printer-identity-mismatch`), the "
-            "sheet is discarded or archived, the cells do not fit (`insufficient_cells`, "
+            "sheet is discarded or archived, the sheet is reserved for ASN labels "
+            "(`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it; a hand mark is "
+            "allowed), the cells do not fit (`insufficient_cells`, "
             "`cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the "
             "new plan)."
         )

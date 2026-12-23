@@ -56,6 +56,7 @@ from app.sheets.errors import (
     SheetDiscardedError,
     SheetNotFoundError,
     SheetPrinterDisabledError,
+    SheetReservedForAsnError,
 )
 from app.sheets.print_service import ItemHint
 
@@ -69,8 +70,14 @@ STOP_BUDGET_S = 2.0
 _FAILED_FALLBACK = "The label could not be printed onto a sheet."
 _INTERRUPTED_MESSAGE = "The hub stopped before the label was handed to the printer."
 
-# The chosen sheet had no free cell any more once the lock was held: choose once more.
-_SHEET_GONE = (InsufficientCellsError, SheetDiscardedError, SheetNotFoundError)
+# The chosen sheet had no free cell any more once the lock was held, or was tagged ASN since the
+# choice (ADR 0084): choose once more.
+_SHEET_GONE = (
+    InsufficientCellsError,
+    SheetDiscardedError,
+    SheetNotFoundError,
+    SheetReservedForAsnError,
+)
 
 
 async def choose_grocy_sheet(
@@ -83,11 +90,17 @@ async def choose_grocy_sheet(
     counts by ``(len(code), code)``. That is the print page's rule (``fittingFirst``) for one
     label. ``exclude``: codes not to choose (the sheet a first try was refused on). An unknown
     type has no sheets.
+
+    A sheet the ASN job printed (``Sheet.asn``) is never chosen: it takes no other label (ADR
+    0084). The Kept deliveries choose through this function as well (``source="kept"`` of
+    ``GrocySheetLabels.accept``), so one filter covers both.
     """
     sheet_type = await types_repo.get_by_key(session, type_key)
     if sheet_type is None:
         return None
-    rows = await repo.list_with_counts(session, type_id=sheet_type.id, sheet_state="active")
+    rows = await repo.list_with_counts(
+        session, type_id=sheet_type.id, sheet_state="active", asn=False
+    )
     candidates: list[tuple[int, int, str]] = []
     for sheet, _type, version, used, reserved, unconfirmed in rows:
         if sheet.code in exclude:

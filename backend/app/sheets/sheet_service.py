@@ -345,8 +345,13 @@ class NewSheetBatch:
         note: str | None,
         actor: str,
         id_cell_no: int | None = None,
+        asn: bool = False,
     ) -> tuple[Sheet, SheetType, SheetTypeVersion]:
-        """Add one sheet pinned to a version (C8); ``marks`` and ``note`` are already sanitised."""
+        """Add one sheet pinned to a version (C8); ``marks`` and ``note`` are already sanitised.
+
+        ``asn`` tags the sheet as one the ASN job prints (1.9.0 P4): set at creation, by that job's
+        path only (no request carries it).
+        """
         t = await self._type(type_key)
         v = await self._version(t, version)
         _check_range(list(marks), _total(v))
@@ -358,6 +363,7 @@ class NewSheetBatch:
             id_placement=id_placement,
             id_cell_no=id_cell_no,
             note=note,
+            asn=asn,
             created_by=actor,
             last_used_at=_now() if marks else None,
         )
@@ -379,11 +385,13 @@ async def create_sheet_locked(
     note: str | None,
     actor: str,
     id_cell_no: int | None = None,
+    asn: bool = False,
 ) -> tuple[Sheet, SheetType, SheetTypeVersion]:
     """Create a sheet pinned to a version in the caller's write transaction (C8).
 
     The caller holds the sheet write lock and commits; ``marks`` and ``note`` are already
-    sanitised. The counter step happens here, so a rollback un-burns the code.
+    sanitised. The counter step happens here, so a rollback un-burns the code. ``asn`` tags the
+    sheet for the ASN job (see ``NewSheetBatch.add``).
     """
     batch = NewSheetBatch(session)
     created = await batch.add(
@@ -394,6 +402,7 @@ async def create_sheet_locked(
         note=note,
         actor=actor,
         id_cell_no=id_cell_no,
+        asn=asn,
     )
     await batch.flush()
     return created
@@ -672,11 +681,15 @@ async def list_sheets(
     q: str | None = None,
     back_missing: bool = False,
     hide_used_up: bool = False,
+    asn: bool | None = None,
     limit: int = limits.LIST_PAGE_MAX,
     offset: int = 0,
 ) -> SheetListPage:
     """One page of sheets ordered OC-34: those with ``free >= free_at_least`` first, then most
-    free, then code. Filters and order run in SQL, so a page is never thinned out (#204)."""
+    free, then code. Filters and order run in SQL, so a page is never thinned out (#204).
+
+    ``asn``: ``True`` only the sheets the ASN job printed, ``False`` only the others, ``None``
+    all of them (an ASN sheet is listed like any other sheet and carries its flag)."""
     if state not in _STATE_FILTERS:
         raise InvalidFieldError("state", "unknown filter")
     if not 1 <= limit <= limits.LIST_PAGE_MAX or offset < 0:
@@ -695,6 +708,7 @@ async def list_sheets(
         q=q or None,
         back_missing=back_missing,
         hide_used_up=hide_used_up,
+        asn=asn,
     )
     raw, has_more = await repo.list_page(
         session, f, free_at_least=free_at_least or 0, limit=limit, offset=offset
@@ -705,6 +719,38 @@ async def list_sheets(
     ]
     hidden = await repo.count_used_up(session, f) if hide_used_up else None
     return SheetListPage(rows=rows, has_more=has_more, used_up_hidden=hidden)
+
+
+@dataclass
+class AsnSheetInfo:
+    """One ASN-tagged sheet with room, for the ASN job's "use up a started sheet"."""
+
+    code: str
+    free_cells: int
+    total_cells: int
+    last_printed_at: datetime | None
+
+
+async def list_asn_sheets(session: AsyncSession, type_key: str) -> list[AsnSheetInfo]:
+    """The active sheets of a type that the ASN job printed and that still have a free cell.
+
+    Fullest first (the tightest fit, so a nearly full sheet is used up), then by code. An unknown
+    type is ``sheet_type_not_found``. Bounded by the per-type cap on active sheets (#204).
+    """
+    t = await types_repo.get_by_key(session, type_key)
+    if t is None:
+        raise SheetTypeNotFoundError()
+    rows = await repo.list_with_counts(session, type_id=t.id, sheet_state="active", asn=True)
+    counted = [
+        (sheet, _total(version) - used - reserved - unconfirmed, _total(version))
+        for sheet, _t, version, used, reserved, unconfirmed in rows
+    ]
+    roomy = [(sheet, free, cells) for sheet, free, cells in counted if free > 0]
+    printed = await repo.last_printed_at(session, [sheet.id for sheet, _free, _cells in roomy])
+    out = [
+        AsnSheetInfo(sheet.code, free, cells, printed.get(sheet.id)) for sheet, free, cells in roomy
+    ]
+    return sorted(out, key=lambda r: (r.free_cells, len(r.code), r.code))
 
 
 @dataclass

@@ -355,7 +355,8 @@ _COMMON_ERRORS: dict[int | str, dict[str, Any]] = {
     409: {
         "description": (
             "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is "
-            "discarded or archived, or the cells do not fit (`insufficient_cells`, "
+            "discarded or archived, the sheet is reserved for ASN labels "
+            "(`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, "
             "`cells_taken`); on the print also `inbox_item_changed` (a stale version), "
             "`inbox_item_printing` (another print holds a line) and `plan_changed` (the plan "
             "differs from `expected_cells`)."

@@ -509,6 +509,10 @@ msgstr "{code} ist verworfen und nimmt keine Etiketten mehr auf."
 msgid "{code} is not a sheet of this type. This print uses {typeLabel} sheets."
 msgstr "{code} ist kein Bogen dieses Typs. Dieser Druck verwendet Bögen vom Typ {typeLabel}."
 
+#: src/features/sheets/print/SheetPicker.tsx
+msgid "{code} is reserved for ASN labels and takes no other label."
+msgstr "{code} ist für ASN-Etiketten reserviert und nimmt keine anderen Etiketten auf."
+
 #: src/features/notifications/useEntryText.ts
 msgid "{code} marked as verified"
 msgstr "{code} als geprüft markiert"
@@ -1002,6 +1006,10 @@ msgstr "{preselectedSheet} hat keine freie Zelle mehr."
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "{preselectedSheet} is discarded and cannot take labels any more."
 msgstr "{preselectedSheet} ist verworfen und nimmt keine Etiketten mehr auf."
+
+#: src/features/sheets/print/SheetChoice.tsx
+msgid "{preselectedSheet} is reserved for ASN labels and takes no other label."
+msgstr "{preselectedSheet} ist für ASN-Etiketten reserviert und nimmt keine anderen Etiketten auf."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{printer} is switched off in Printers. A print now there would be refused."
@@ -12596,6 +12604,10 @@ msgstr "Dieser Bogen hat keine Lücke zwischen den Zeilen: Die Z-Linien liegen a
 #: src/features/sheets/errors.ts
 msgid "This sheet is discarded."
 msgstr "Dieser Bogen ist verworfen."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet is reserved for ASN labels and takes no other label."
+msgstr "Dieser Bogen ist für ASN-Etiketten reserviert und nimmt keine anderen Etiketten auf."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "This sheet takes {total} check passes. This is pass 1, on a fresh sheet: keep the sheet for the next check."

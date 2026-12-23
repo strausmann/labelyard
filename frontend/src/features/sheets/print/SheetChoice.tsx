@@ -46,7 +46,7 @@ export function useSheetChoice({ printer, needed, preselectedSheet, preselectedT
 
   // An archived type is offered only while one of its active sheets still has a free cell; active types come first.
   const typeList = useMemo(() => {
-    const roomy = (key: string) => (sheetsQuery.data ?? []).some((s) => s.type_key === key && s.state === "active" && freeOf(s) > 0);
+    const roomy = (key: string) => (sheetsQuery.data ?? []).some((s) => s.type_key === key && s.state === "active" && !s.asn && freeOf(s) > 0);
     const offered = (types.data ?? []).filter((x) => !x.archived_at || roomy(x.key));
     return [...offered.filter((x) => !x.archived_at), ...offered.filter((x) => x.archived_at)];
   }, [types.data, sheetsQuery.data]);
@@ -69,15 +69,17 @@ export function useSheetChoice({ printer, needed, preselectedSheet, preselectedT
       ? t`The hub does not know a sheet ${preselectedSheet}.`
       : linkedVerdict?.kind === "discarded"
         ? t`${preselectedSheet} is discarded and cannot take labels any more.`
-        : linkedVerdict?.kind === "full"
-          ? t`${preselectedSheet} has no free cell left.`
-          : null;
+        : linkedVerdict?.kind === "asn"
+          ? t`${preselectedSheet} is reserved for ASN labels and takes no other label.`
+          : linkedVerdict?.kind === "full"
+            ? t`${preselectedSheet} has no free cell left.`
+            : null;
 
   // --- type ---
   const remembered = lastType.get(printer.id);
   const rememberedType = typeList.find((x) => x.key === remembered)?.key ?? null;
   // Nothing chosen or remembered: a type that has a sheet with room, else the first.
-  const typeWithRoom = typeList.find((x) => (sheetsQuery.data ?? []).some((s) => s.type_key === x.key && s.state === "active" && freeOf(s) > 0))?.key ?? null;
+  const typeWithRoom = typeList.find((x) => (sheetsQuery.data ?? []).some((s) => s.type_key === x.key && s.state === "active" && !s.asn && freeOf(s) > 0))?.key ?? null;
   // A hand-made choice holds only while its type is still offered: a sheet.updated event can take the last
   // free cell of an archived type, and the picker then stops listing it. The choice gives way to the same
   // default as when nothing was chosen, instead of keeping a type that can neither be listed nor get a new sheet.
@@ -92,7 +94,8 @@ export function useSheetChoice({ printer, needed, preselectedSheet, preselectedT
 
   // --- sheets of the type ---
   const usable = useMemo(
-    () => (sheetsQuery.data ?? []).filter((s) => s.type_key === typeKey && s.state === "active" && freeOf(s) > 0),
+    // A sheet the ASN job printed takes no other label, so it is never one of the sheets to choose from.
+    () => (sheetsQuery.data ?? []).filter((s) => s.type_key === typeKey && s.state === "active" && !s.asn && freeOf(s) > 0),
     [sheetsQuery.data, typeKey],
   );
   const nextCode = useNextCode(archivedType ? null : typeKey);

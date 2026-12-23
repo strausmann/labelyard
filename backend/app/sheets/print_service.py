@@ -186,6 +186,7 @@ from app.sheets.reservation import (
     NewSheetIn,
     PlacementRequest,
     ReservedPage,
+    check_asn_targets,
     expected_of,
     load_sheet_view,
     margin_id_in_flight,
@@ -666,13 +667,13 @@ def _next_hint(code: str, ahead: int) -> str:
 
 
 async def _new_view(
-    session: AsyncSession, placement: PlacementInModel, ahead: dict[str, int]
+    session: AsyncSession, placement: PlacementInModel, ahead: dict[str, int], *, asn: bool = False
 ) -> tuple[SheetView, _SheetInfo]:
     """The view of a sheet this request would create, without creating it."""
     new = placement.new_sheet
     assert new is not None
     return await _new_view_of(
-        session, new.type, new.version, new.id_placement, ahead, id_cell=new.id_cell
+        session, new.type, new.version, new.id_placement, ahead, id_cell=new.id_cell, asn=asn
     )
 
 
@@ -684,6 +685,7 @@ async def _new_view_of(
     ahead: dict[str, int],
     *,
     id_cell: int | None = None,
+    asn: bool = False,
 ) -> tuple[SheetView, _SheetInfo]:
     """The view of a sheet of ``type_key`` that would be created, without creating it.
 
@@ -727,6 +729,7 @@ async def _new_view_of(
         id_cell_no=id_cell if placement == "cell" else None,
         margin_rule=(await margin_rules(session, [t]))[t.id],
         type_label=sheet_type_label(t.vendor, t.product_codes, t.key),
+        asn=asn,
     )
     return view, _SheetInfo(
         t.key,
@@ -740,9 +743,12 @@ async def _new_view_of(
 
 
 async def _placements(
-    session: AsyncSession, request: SheetPrintRequest
+    session: AsyncSession, request: SheetPrintRequest, *, allow_asn: bool = False
 ) -> tuple[list[PlacementIn], dict[int, _SheetInfo], set[int]]:
-    """Views for every placement. One sheet is one object (the planner's caller contract)."""
+    """Views for every placement. One sheet is one object (the planner's caller contract).
+
+    A sheet the run may not put labels on (tagged ASN without ``allow_asn``, ADR 0084) is refused
+    here, before any lookup; the reservation decides again under the write lock."""
     by_code: dict[str, SheetView] = {}
     infos: dict[int, _SheetInfo] = {}
     new_views: set[int] = set()
@@ -756,11 +762,12 @@ async def _placements(
                 by_code[p.sheet] = view
                 infos[id(view)] = await _info_of_existing(session, view)
         else:
-            view, info = await _new_view(session, p, ahead)
+            view, info = await _new_view(session, p, ahead, asn=allow_asn)
             infos[id(view)] = info
             new_views.add(id(view))
         cells = p.cells if isinstance(p.cells, str) else list(p.cells)
         out.append(PlacementIn(sheet=view, cells=cells, skip=list(p.skip), count=p.count))
+    check_asn_targets([p.sheet for p in out], allow_asn=allow_asn)
     return out, infos, new_views
 
 
@@ -1346,8 +1353,12 @@ async def preview(
     language: str | None,
     viewer: AuthContext | None = None,
     item_hints: Sequence[ItemHint] | None = None,
+    allow_asn: bool = False,
 ) -> SheetPreview:
     """The plan and the pictures of a sheet print, written nowhere.
+
+    ``allow_asn`` is the ASN job's alone (ADR 0084): a sheet tagged ASN is refused
+    (``sheet_reserved_for_asn``) without it.
 
     ``viewer`` is the caller: one that cannot print sees a looked-up item's code only in its web
     form, else a stand-in flagged ``qr_withheld`` on the cell (ADR 0033). ``None`` draws the
@@ -1374,7 +1385,7 @@ async def preview(
 
         # Everything that needs only the item count comes before any integration call: a refused
         # request must not fire up to 500 lookups first.
-        placements, infos, new_views = await _placements(session, request)
+        placements, infos, new_views = await _placements(session, request, allow_asn=allow_asn)
         margin = MarginContext(
             deviation=snapshot_to_deviation(snapshot),
             scan_payload=scan,
@@ -1731,12 +1742,18 @@ def _check_plan_items(
 
 
 def _placement_request(
-    p: PlacementInModel, version: int | None = None, info: _SheetInfo | None = None
+    p: PlacementInModel,
+    version: int | None = None,
+    info: _SheetInfo | None = None,
+    *,
+    asn: bool = False,
 ) -> PlacementRequest:
     """The reservation's placement. ``version``: the concrete version of a new sheet, resolved
     and checked by the caller; a request that left it out is not allowed to get whatever is
     current when the reservation runs. ``info``: the view's info, which carries the placement
-    and ID cell resolved for a new sheet (R-350-9), so the dry plan and the reservation agree."""
+    and ID cell resolved for a new sheet (R-350-9), so the dry plan and the reservation agree.
+    ``asn``: the new sheet is tagged ASN; only the ASN job's run says so (``allow_asn``), no
+    request model carries it."""
     new = p.new_sheet
     placement = new.id_placement if new is not None else None
     if info is not None and info.id_placement is not None:
@@ -1750,6 +1767,7 @@ def _placement_request(
             version=new.version if version is None else version,
             id_placement=placement or "margin",
             id_cell=info.id_cell if info is not None else new.id_cell,
+            asn=asn,
         ),
         cells=p.cells if isinstance(p.cells, str) else list(p.cells),
         skip=list(p.skip),
@@ -2123,8 +2141,13 @@ async def print_sheets(
     source_app: str = "manual",
     retry_of: UUID | None = None,
     item_hints: Sequence[ItemHint] | None = None,
+    allow_asn: bool = False,
 ) -> SheetPrintResponse:
     """Print the items onto sheets: one page job per planned page, one batch for all of them.
+
+    ``allow_asn`` is the ASN job's alone (``asn/job.py``; no request model carries it, ADR 0084):
+    without it a sheet tagged ASN is refused (``sheet_reserved_for_asn``), with it only tagged
+    sheets are filled and a new sheet is created tagged.
 
     ``job_id``: the page prints as this stored ``queued`` row (a Grocy label, R-281-16): the
     reservation takes the id, the hand-off swaps the row's payload, and a failure frees the
@@ -2159,7 +2182,7 @@ async def print_sheets(
         )
         # A plan on views read without the lock: it tells which cell each item would get, so a
         # sheet that does not exist or does not fit is refused before any lookup.
-        views, infos, _ = await _placements(session, request)
+        views, infos, _ = await _placements(session, request, allow_asn=allow_asn)
         # The version of each new sheet, resolved once here: the fit check below and the
         # reservation then use the same geometry, whatever an admin adds meanwhile.
         pinned = [infos[id(v.sheet)].version for v in views]
@@ -2191,7 +2214,7 @@ async def print_sheets(
             reserved = await reserve(
                 session,
                 placements=[
-                    _placement_request(p, v, i)
+                    _placement_request(p, v, i, asn=allow_asn)
                     for p, v, i in zip(request.placements, pinned, resolved, strict=True)
                 ],
                 items=[i.meta for i in items],
@@ -2202,6 +2225,7 @@ async def print_sheets(
                 actor=actor,
                 bus=bus,
                 job_ids=None if job_id is None else [job_id],
+                allow_asn=allow_asn,
             )
             await _recheck_id_cells(
                 session_factory,
@@ -3104,8 +3128,12 @@ async def retry_sheet_page(
     api_key_id: UUID | None = None,
     source_ip: str | None = None,
     bus: Any = None,
+    allow_asn: bool = False,
 ) -> UUID:
     """Retry a failed or cancelled ``sheet_page`` job: the same cells on the same sheet, a new job.
+
+    A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, the ASN job's
+    own flag: the jobs page's retry of an old page never puts its labels onto such a sheet.
 
     Allowed when no cell is still waiting for confirmation (OC-42, ``cells_unconfirmed``); the
     labels stay as the first attempt stored them (no new lookup). The cells are reserved again
@@ -3159,6 +3187,7 @@ async def retry_sheet_page(
                     margin=margin,
                     actor=actor,
                     bus=bus,
+                    allow_asn=allow_asn,
                 )
             except SheetNotFoundError:
                 # #204: the sheet was purged; the job keeps its payload, nothing was reserved.

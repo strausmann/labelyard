@@ -309,6 +309,46 @@
         "title": "ApiKeyRead",
         "type": "object"
       },
+      "AsnSheetRow": {
+        "description": "A sheet the ASN job printed that still has room: what \"use up a started sheet\" offers.",
+        "properties": {
+          "code": {
+            "description": "The sheet's code, for example `L4731REV-0004`.",
+            "title": "Code",
+            "type": "string"
+          },
+          "free_cells": {
+            "description": "Cells that are not used, reserved or unconfirmed.",
+            "title": "Free Cells",
+            "type": "integer"
+          },
+          "last_printed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a label of this sheet last printed; `null` while none has.",
+            "title": "Last Printed At"
+          },
+          "total_cells": {
+            "description": "Cells of the sheet's pinned type version.",
+            "title": "Total Cells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "free_cells",
+          "total_cells",
+          "last_printed_at"
+        ],
+        "title": "AsnSheetRow",
+        "type": "object"
+      },
       "BackingDesignCreate": {
         "additionalProperties": false,
         "properties": {
@@ -12778,6 +12818,12 @@
       "SheetCreated": {
         "description": "The response of ``POST /api/v1/sheets``: the sheet and the ID-only job of a cell sheet.",
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -13268,6 +13314,12 @@
       },
       "SheetRead": {
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -13435,6 +13487,12 @@
       },
       "SheetSummary": {
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -19425,6 +19483,71 @@
         ]
       }
     },
+    "/api/v1/asn/sheets": {
+      "get": {
+        "description": "The active sheets of the sheet type that the ASN job printed and that have at least one free cell, the fullest first (the job uses a started sheet up). Each row names the free and the total cells and when a label of the sheet last printed. A sheet the job did not print is never listed: it is an ordinary sheet and takes the other labels.",
+        "operationId": "list_asn_sheets_api_v1_asn_sheets_get",
+        "parameters": [
+          {
+            "description": "The sheet type's key.",
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "description": "The sheet type's key.",
+              "maxLength": 64,
+              "title": "Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AsnSheetRow"
+                  },
+                  "title": "Response List Asn Sheets Api V1 Asn Sheets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The sheet type does not exist (`sheet_type_not_found`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the ASN sheets of a type that still have room",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
     "/api/v1/auth/session": {
       "delete": {
         "description": "Revokes the current browser session and clears its cookies.",
@@ -21270,7 +21393,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
           },
           "413": {
             "content": {
@@ -21401,7 +21524,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
           },
           "413": {
             "content": {
@@ -22116,7 +22239,7 @@
     },
     "/api/v1/jobs/{job_id}/retry": {
       "post": {
-        "description": "Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.",
+        "description": "Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_reserved_for_asn`` for a sheet the Paperless ASN job printed (only that job prints onto it), 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.",
         "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
         "parameters": [
           {
@@ -23734,7 +23857,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it; a hand mark is allowed), the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan)."
           },
           "422": {
             "content": {
@@ -23845,7 +23968,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it), or the cells do not fit (`insufficient_cells`, `cells_taken`)."
           },
           "422": {
             "content": {
@@ -28586,6 +28709,24 @@
               "description": "Leave out active sheets without a free cell.",
               "title": "Hide Used Up",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "`true`: only the sheets the Paperless ASN job printed; `false`: only the others; left out: all of them (each row carries `asn`).",
+            "in": "query",
+            "name": "asn",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`true`: only the sheets the Paperless ASN job printed; `false`: only the others; left out: all of them (each row carries `asn`).",
+              "title": "Asn"
             }
           },
           {

@@ -444,6 +444,32 @@ describe("the printer and sheet of /inbox?sheet=<code>", () => {
   });
 });
 
+describe("the print inbox never offers an ASN sheet", () => {
+  // The tightest fit for one label is the ASN sheet (18 free against 31): without the rule it would be picked.
+  const ASN = sheet("L4736-0009", 30, { asn: true });
+  const hub = async (path: string) => {
+    const lines = [oat()];
+    const asnRead = sheetRead("L4736-0009", { used: USED_17 }, { asn: true, used: 30, free: 18 });
+    const api = mockApi(routes({ sheets: [ASN, sheet(CODE, 17)], extra: { "GET /api/v1/inbox": () => inboxRead(lines), [`POST ${PREVIEW}`]: planner(lines), "GET /api/v1/sheets/L4736-0009": asnRead } }));
+    await renderApp({ path });
+    await screen.findByRole("heading", { level: 2, name: "Print onto a sheet" });
+    return api;
+  };
+  const placements = (calls: Call[]) => (JSON.parse(previews(calls).at(-1)!.body!) as { placements: unknown[] }).placements;
+
+  it("the sheet it picks by itself is an ordinary one", async () => {
+    const { calls } = await hub("/inbox");
+    await waitFor(() => expect(placements(calls)).toEqual([{ sheet: CODE, cells: "first_free" }]), APP_WAIT);
+  });
+
+  it("a sheet named in the link is not taken, and the page says why", async () => {
+    const { calls } = await hub("/inbox?sheet=L4736-0009");
+    expect(await screen.findByText("L4736-0009 is reserved for ASN labels and takes no other label.", undefined, APP_WAIT)).toBeVisible();
+    await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0), APP_WAIT);
+    expect(previews(calls).every((c) => (JSON.parse(c.body!) as { placements: Array<{ sheet?: string }> }).placements.every((p) => p.sheet !== "L4736-0009"))).toBe(true);
+  });
+});
+
 describe("a picked target belongs to the type it was picked for", () => {
   const OLD = { ...SHEET_TYPE, key: "OLDTYPE", product_codes: ["OLD-1"], vendor: "Old", archived_at: "2026-11-01T00:00:00Z" };
   const oldSheet = (code: string, used: number) => sheet(code, used, { type_key: "OLDTYPE", type_label: "Old OLD-1" });

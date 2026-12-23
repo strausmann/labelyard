@@ -147,6 +147,7 @@ def _summary(row: ss.SheetListRow | ss.SheetDetail) -> SheetSummary:
         state=_SHEET_STATES[row.sheet.state],
         last_used_at=row.sheet.last_used_at,
         back_side_missing=ss.back_side_missing(row.sheet),
+        asn=row.sheet.asn,
     )
 
 
@@ -240,6 +241,15 @@ async def list_sheets(
     hide_used_up: Annotated[
         bool, Query(description="Leave out active sheets without a free cell.")
     ] = False,
+    asn: Annotated[
+        bool | None,
+        Query(
+            description=(
+                "`true`: only the sheets the Paperless ASN job printed; `false`: only the others; "
+                "left out: all of them (each row carries `asn`)."
+            )
+        ),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=LIST_PAGE_MAX)] = LIST_PAGE_MAX,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[SheetSummary]:
@@ -252,6 +262,7 @@ async def list_sheets(
             q=q,
             back_missing=back_missing,
             hide_used_up=hide_used_up,
+            asn=asn,
             limit=limit,
             offset=offset,
         )

@@ -509,6 +509,10 @@ msgstr "{code} is discarded and cannot take labels any more."
 msgid "{code} is not a sheet of this type. This print uses {typeLabel} sheets."
 msgstr "{code} is not a sheet of this type. This print uses {typeLabel} sheets."
 
+#: src/features/sheets/print/SheetPicker.tsx
+msgid "{code} is reserved for ASN labels and takes no other label."
+msgstr "{code} is reserved for ASN labels and takes no other label."
+
 #: src/features/notifications/useEntryText.ts
 msgid "{code} marked as verified"
 msgstr "{code} marked as verified"
@@ -1002,6 +1006,10 @@ msgstr "{preselectedSheet} has no free cell left."
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "{preselectedSheet} is discarded and cannot take labels any more."
 msgstr "{preselectedSheet} is discarded and cannot take labels any more."
+
+#: src/features/sheets/print/SheetChoice.tsx
+msgid "{preselectedSheet} is reserved for ASN labels and takes no other label."
+msgstr "{preselectedSheet} is reserved for ASN labels and takes no other label."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{printer} is switched off in Printers. A print now there would be refused."
@@ -12596,6 +12604,10 @@ msgstr "This sheet has no gap between its rows: the Z lines sit on the cuts. Pee
 #: src/features/sheets/errors.ts
 msgid "This sheet is discarded."
 msgstr "This sheet is discarded."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet is reserved for ASN labels and takes no other label."
+msgstr "This sheet is reserved for ASN labels and takes no other label."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "This sheet takes {total} check passes. This is pass 1, on a fresh sheet: keep the sheet for the next check."

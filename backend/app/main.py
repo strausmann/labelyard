@@ -126,6 +126,7 @@ from app.api.routes import test_print as test_print_routes
 from app.api.routes import webhooks as webhooks_routes
 from app.api.routes.admin_api_keys import router as admin_api_keys_router
 from app.api.routes.admin_printers_api import router as admin_printers_api_router
+from app.api.routes.asn import router as asn_router
 from app.api.routes.asn_admin import router as asn_admin_router
 from app.api.routes.backing_designs import router as backing_designs_router
 from app.api.routes.calibration import router as calibration_router
@@ -889,6 +890,7 @@ def create_app() -> _LifespanManager:
         webhook_calls_router,
         kept_webhook_admin_router,
         asn_admin_router,
+        asn_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)
