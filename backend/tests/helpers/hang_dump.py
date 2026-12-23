@@ -9,11 +9,21 @@ shows "node down: Not properly terminated" (1.9.0 P4 CI run, #151). A watchdog t
 pytest timeout writes the same facts to a file per worker, and CI uploads the directory when a run
 fails: every thread's stack, and for the asyncio tasks of every thread's loop the chain of
 coroutines they wait in. The watchdog is armed for the whole test (setup, call, teardown).
+
+Where it writes: ``LABELYARD_HANG_DUMP_DIR`` (resolved when the test starts, so a test that changes
+the working directory does not move it). With the variable unset, a local run that lasts longer
+than the delay prints the dump to the terminal's stderr: that is the point when you wait for a hang,
+and it is quiet for every healthy test.
+
+The file goes to a public CI artifact: task names (``create_task(name=...)``) are written verbatim,
+so they must never carry an identifier of a real person or a secret. Today they are ids of test
+data and component names.
 """
 
 from __future__ import annotations
 
 import faulthandler
+import math
 import os
 import sys
 import threading
@@ -49,38 +59,54 @@ def write_dump(out: TextIO, nodeid: str, waited_s: float) -> None:
     out.flush()
     faulthandler.dump_traceback(file=out, all_threads=True)
     out.write("\n--- pending asyncio tasks ---\n")
-    for task in list(asyncio.tasks._scheduled_tasks):  # type: ignore[attr-defined]
-        if task.done():
-            continue
-        out.write(f"task {task.get_name()}\n")
-        out.write("\n".join(_coroutine_chain(task)) + "\n")
-        out.write(f"    waiting on {getattr(task, '_fut_waiter', None)!r}\n")
+    try:
+        # A private name of asyncio (3.12): a later Python may change it, and the thread stacks
+        # above are already written, so a failure here costs only this part.
+        for task in list(asyncio.tasks._scheduled_tasks):  # type: ignore[attr-defined]
+            if task.done():
+                continue
+            out.write(f"task {task.get_name()}\n")
+            out.write("\n".join(_coroutine_chain(task)) + "\n")
+            out.write(f"    waiting on {getattr(task, '_fut_waiter', None)!r}\n")
+    except Exception as exc:
+        out.write(f"pending asyncio tasks could not be listed ({type(exc).__name__})\n")
     out.flush()
 
 
-def _open_target() -> tuple[TextIO, bool]:
-    directory = os.environ.get(DUMP_DIR_ENV)
-    if not directory:
+def dump_delay_s() -> float:
+    """The delay from ``LABELYARD_HANG_DUMP_AFTER_S``; a missing or unusable value is the default.
+
+    The watch wraps every test: a typo in the variable must not make every test error.
+    """
+    try:
+        value = float(os.environ.get(DUMP_AFTER_ENV, DEFAULT_AFTER_S))
+    except ValueError:
+        return DEFAULT_AFTER_S
+    return value if math.isfinite(value) and value > 0 else DEFAULT_AFTER_S
+
+
+def _open_target(directory: Path | None) -> tuple[TextIO, bool]:
+    if directory is None:
         return sys.__stderr__ or sys.stderr, False
-    path = Path(directory)
-    path.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=True)
     worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
-    return (path / f"hang-{worker}.txt").open("a", encoding="utf-8"), True
+    return (directory / f"hang-{worker}.txt").open("a", encoding="utf-8"), True
 
 
 @contextmanager
 def watch(nodeid: str, after_s: float | None = None) -> Iterator[None]:
     """Dump the stacks once when the block runs longer than ``after_s`` seconds."""
-    limit = (
-        after_s if after_s is not None else float(os.environ.get(DUMP_AFTER_ENV, DEFAULT_AFTER_S))
-    )
+    limit = after_s if after_s is not None else dump_delay_s()
+    configured = os.environ.get(DUMP_DIR_ENV)
+    # Resolved now, not when the watchdog fires: a test may have changed the working directory.
+    directory = Path(configured).resolve() if configured else None
     finished = threading.Event()
     started = time.monotonic()
 
     def watchdog() -> None:
         if finished.wait(limit):
             return
-        out, owned = _open_target()
+        out, owned = _open_target(directory)
         try:
             write_dump(out, nodeid, time.monotonic() - started)
         finally:

@@ -42,6 +42,54 @@ def test_a_block_that_ends_in_time_writes_nothing(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_relative_dump_directory_is_resolved_when_the_watch_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test that changes the working directory must not take the dump with it (M6)."""
+    start, elsewhere = tmp_path / "start", tmp_path / "elsewhere"
+    start.mkdir()
+    elsewhere.mkdir()
+    monkeypatch.chdir(start)
+    monkeypatch.setenv(hang_dump.DUMP_DIR_ENV, "dumps")  # relative
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw3")
+    pause = threading.Event()
+    with hang_dump.watch("tests/x.py::test_chdir", after_s=0.3):
+        monkeypatch.chdir(elsewhere)  # what four tests of the suite do, for their own duration
+        for _ in range(400):
+            if (start / "dumps" / "hang-gw3.txt").exists():
+                break
+            pause.wait(0.05)
+    assert (start / "dumps" / "hang-gw3.txt").exists()
+    assert not (elsewhere / "dumps").exists()
+
+
+def test_a_task_listing_that_fails_still_leaves_the_thread_stacks(tmp_path: Path) -> None:
+    """The asyncio registry is a private name; a Python that renames it must not eat the dump."""
+    path = tmp_path / "dump.txt"
+    broken = type("Registry", (), {"__iter__": lambda _self: 1 / 0})()  # iterating raises
+    original = asyncio.tasks._scheduled_tasks  # type: ignore[attr-defined]
+    asyncio.tasks._scheduled_tasks = broken  # type: ignore[attr-defined]
+    try:
+        with path.open("w", encoding="utf-8") as out:
+            hang_dump.write_dump(out, "tests/x.py::test_broken_registry", 5.0)
+    finally:
+        asyncio.tasks._scheduled_tasks = original  # type: ignore[attr-defined]
+    text = path.read_text()
+    assert "Current thread" in text or "Thread 0x" in text
+    assert "pending asyncio tasks could not be listed (ZeroDivisionError)" in text
+
+
+@pytest.mark.parametrize("value", ["soon", "", "-5", "nan"])
+def test_a_malformed_dump_delay_does_not_break_the_test_run(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wrapper runs around every test: a bad value must fall back, not raise (M7)."""
+    monkeypatch.setenv(hang_dump.DUMP_AFTER_ENV, value)
+    assert hang_dump.dump_delay_s() == hang_dump.DEFAULT_AFTER_S
+    with hang_dump.watch("tests/x.py::test_bad_delay"):
+        pass
+
+
 @pytest.mark.asyncio
 async def test_the_dump_names_the_coroutines_a_pending_task_waits_in(tmp_path: Path) -> None:
     gate = asyncio.Event()
