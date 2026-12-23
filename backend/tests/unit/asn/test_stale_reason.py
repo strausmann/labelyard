@@ -154,6 +154,34 @@ async def test_the_total_counts_the_reported_numbers_too(session: AsyncSession) 
     assert {r.reason for r in rows} == {"reported_not_printed"}
 
 
+async def test_a_reported_number_is_not_cut_off_by_the_cap_of_older_rows(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The list is capped and ordered oldest first; a reported number is recent by construction,
+    so on an archive full of old unscanned rows it would be the one cut off, which is the case the
+    typed reason exists for (review 28a, M5). Reported rows come first, then the oldest."""
+    monkeypatch.setattr("app.asn.service.STALE_LIST_MAX", 2)
+    sheet = await tagged_sheet(session, KEY)
+    await seed_asn_job(session, KEY, numbers=[101, 102, 103, 104], sheet=sheet, job_state="done")
+    await session.execute(update(AsnReservation).values(state="printed"))
+    for number, days in ((101, 90), (102, 80), (103, 70)):  # old, cell still the job's
+        await session.execute(
+            update(AsnReservation)
+            .where(col(AsnReservation.number) == number)
+            .values(state_changed_at=datetime.now(UTC) - timedelta(days=days))
+        )
+    await session.execute(delete(SheetCell).where(col(SheetCell.cell_no) == 4))  # 104: reported
+    await session.commit()
+
+    rows, total = await stale_numbers(session, CONNECTION, RANGE, DAYS)
+
+    assert total == 4
+    assert [(r.number, r.reason) for r in rows] == [
+        (104, "reported_not_printed"),  # the cap kept it, ahead of the older rows
+        (101, "not_scanned"),
+    ]
+
+
 @pytest.mark.parametrize("state", ["pending", "seen", "lost", "released"])
 async def test_only_a_printed_number_is_listed(session: AsyncSession, state: str) -> None:
     await _printed(session)

@@ -41,7 +41,7 @@ wrong state is the fixed 409 ``asn_number_state_conflict`` (the state is its ``e
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -94,12 +94,15 @@ if TYPE_CHECKING:
 #: The longest a request waits for the shared read of a range before it answers ``reading``. One
 #: named constant: below the time a proxy waits, far below the time a big archive takes (80 s).
 ASN_READ_WAIT_S: Final = 20.0
-#: The most stale numbers one answer lists (the oldest first); the total is always given.
+#: The most stale numbers one answer lists (the reported ones, then the oldest); the total is
+#: always given.
 STALE_LIST_MAX: Final = 1000
 #: The most lost numbers one answer lists (the lowest first); ``counts.lost`` is the total.
 LOST_LIST_MAX: Final = 1000
 #: Numbers per ``IN`` list of the bookkeeping write (SQLite allows 32766 variables).
 _CHUNK: Final = 500
+#: The most numbers the job's callback checks: the most a preview lists (``count`` is at most 1000).
+HELD_READ_MAX: Final = 1000
 #: The longest the prefix check waits for Paperless: below the time a proxy waits and below the
 #: timeout a connection may be given (up to 300 s). A Paperless that hangs answers the fixed text.
 PREFIX_READ_DEADLINE_S: Final = 20.0
@@ -281,6 +284,56 @@ async def held_by_state(
     return {state: frozenset(numbers) for state, numbers in grouped.items()}
 
 
+@dataclass(frozen=True, slots=True)
+class HeldForJob:
+    """What the job's callback needs of the hub's held numbers: which of the previewed numbers are
+    held now, and the highest held number of the range (``None``: none is held)."""
+
+    among: frozenset[int]
+    highest: int | None
+
+
+async def held_for_job(
+    session: AsyncSession,
+    connection_id: str,
+    rng: tuple[int, int],
+    previewed: Collection[int],
+) -> HeldForJob:
+    """The held numbers the job's callback checks, read in a bounded way (review 28a, M8, G6).
+
+    The callback runs under the global sheet write lock, so it never reads the held numbers of a
+    range (up to 100,000 rows) as :func:`held_by_state` does. It asks which of the ``previewed``
+    numbers (at most :data:`HELD_READ_MAX`, in ``IN`` lists of :data:`_CHUNK`) are held, and for the
+    highest held number of the range, one ``max`` (``continue`` needs only that: everything above
+    it and above the highest assigned number is free). The statements are
+    ``ceil(len(previewed) / 500) + 1``, whatever the size of the range or of what is held.
+
+    Held is ``pending``, ``printed``, ``seen`` and ``lost`` (``ASN_HELD_STATES``); ``released``
+    is not.
+    """
+    ordered = sorted(set(previewed))
+    if len(ordered) > HELD_READ_MAX:
+        raise ValueError(f"a job checks at most {HELD_READ_MAX} previewed numbers")
+    held_here = (
+        col(AsnReservation.connection_id) == connection_id,
+        col(AsnReservation.state).in_(ASN_HELD_STATES),
+    )
+    among: set[int] = set()
+    for start in range(0, len(ordered), _CHUNK):
+        found = await session.execute(
+            select(col(AsnReservation.number)).where(
+                *held_here, col(AsnReservation.number).in_(ordered[start : start + _CHUNK])
+            )
+        )
+        among.update(found.scalars().all())
+    top = await session.execute(
+        select(func.max(col(AsnReservation.number))).where(
+            *held_here, col(AsnReservation.number).between(*rng)
+        )
+    )
+    return HeldForJob(frozenset(among), top.scalar_one())
+
+
 async def printed_sheet_count(
     session: AsyncSession, connection_id: str, rng: tuple[int, int]
 ) -> int:
@@ -358,7 +411,8 @@ async def stale_numbers(
     *,
     now: datetime | None = None,
 ) -> tuple[list[StaleNumber], int]:
-    """The printed numbers the person should look at, oldest first, and how many there are.
+    """The printed numbers the person should look at, and how many there are: the reported ones
+    first, then the oldest first.
 
     Two kinds, told apart by the typed ``reason``:
 
@@ -391,7 +445,10 @@ async def stale_numbers(
         await session.execute(
             select(AsnReservation, reported.label("reported"))
             .where(*where)
-            .order_by(col(AsnReservation.state_changed_at), col(AsnReservation.number))
+            # the reported ones first: they are recent, and the oldest-first cap would cut them off
+            .order_by(
+                reported.desc(), col(AsnReservation.state_changed_at), col(AsnReservation.number)
+            )
             .limit(STALE_LIST_MAX)
         )
     ).all()

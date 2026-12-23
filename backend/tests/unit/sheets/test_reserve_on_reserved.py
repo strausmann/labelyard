@@ -515,4 +515,4 @@ async def test_the_callback_gets_the_pages_as_a_tuple_it_cannot_change(
     returned = await _do_reserve(session, 1, on_reserved=record)
 
     assert isinstance(seen[0], tuple) and seen[0] == tuple(returned)
-    assert seen[0] is not returned
+    assert id(seen[0]) != id(returned)
