@@ -13,6 +13,7 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import get_settings
+from app.db import aiosqlite_terminate
 from app.repositories.write_lock import install_statement_counter
 
 # Single source of truth: Settings.database_url (env var LABELYARD_DATABASE_URL).
@@ -46,6 +47,8 @@ def _ensure_data_dir(url: str) -> None:
 
 
 _ensure_data_dir(DATABASE_URL)
+# Before the first connection: a terminated connection must not be waited for (see the module).
+aiosqlite_terminate.install()
 
 engine = create_async_engine(
     DATABASE_URL,
