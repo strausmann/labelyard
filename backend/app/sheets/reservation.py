@@ -200,48 +200,72 @@ class ReservedPage:
 
 
 OnReserved = Callable[[AsyncSession, Sequence[ReservedPage]], Awaitable[None]]
-"""The callback of ``reserve`` and ``reserve_exact``: the ASN job's alone (see ``reserve``)."""
+"""The callback of ``reserve`` and ``reserve_exact``: the ASN job's alone (see ``reserve``).
+
+It is typed ``AsyncSession`` but receives a guard around one (:class:`_CallbackSession`):
+``isinstance(session, AsyncSession)`` is false inside it, only the calls of ``_CALLBACK_ALLOWED``
+work, and the pages come as a tuple (review 28a re-review, N3)."""
 
 
 class OnReservedMisuseError(RuntimeError):
     """The ``on_reserved`` callback tried to end or split the transaction it runs in."""
 
 
-#: What a callback must not call on its session: each of these would commit the cells before the
-#: checks after it, drop them without a word, or hand out a connection that can do either.
-_CALLBACK_FORBIDDEN: Final = frozenset(
+#: What a callback may use on its session: a check and an insert, nothing else (an allowlist,
+#: review 28a re-review M1: a list of known bad names left ``run_sync``, ``get_transaction`` and
+#: ``aclose`` open, each of which ended the transaction without a word). Everything not named
+#: here raises, a method of a later SQLAlchemy included.
+_CALLBACK_ALLOWED: Final = frozenset(
     {
-        "begin",
-        "begin_nested",
-        "close",
-        "commit",
-        "connection",
-        "invalidate",
-        "reset",
-        "rollback",
-        "sync_session",
+        "add",
+        "add_all",
+        "delete",
+        "execute",
+        "expire",
+        "expire_all",
+        "expunge",
+        "flush",
+        "get",
+        "get_bind",
+        "in_transaction",
+        "info",
+        "merge",
+        "refresh",
+        "scalar",
+        "scalars",
+        "stream",
+        "stream_scalars",
     }
 )
 
 
 class _CallbackSession:
-    """The session the callback gets: the real one, minus everything that ends or splits the
-    transaction (review 28a, M2). A call of those raises :class:`OnReservedMisuseError` *before*
-    it does anything, so the error rolls the cells back with everything else; a callback that was
-    handed the raw session could commit them, and nothing could take them back."""
+    """The session the callback gets: the calls of :data:`_CALLBACK_ALLOWED` and nothing else
+    (review 28a, M2 and the re-review, M1). Any other attribute raises
+    :class:`OnReservedMisuseError` *before* it does anything, so the error rolls the cells back
+    with everything else; a callback that was handed the raw session could commit them, and
+    nothing could take them back.
 
-    __slots__ = ("_session",)
+    **What it cannot refuse:** a ``COMMIT`` or ``ROLLBACK`` sent as text through ``execute`` ends
+    the transaction at the database, where this wrapper does not look (``in_transaction()`` keeps
+    answering from SQLAlchemy's own bookkeeping). No callback of this code base does that; the
+    callbacks are the ASN job's alone and a test pins the limit. The real session is held under a
+    private slot name, so that ``own._session`` is refused like any other name.
+    """
+
+    __slots__ = ("__session",)
 
     def __init__(self, session: AsyncSession) -> None:
-        self._session = session
+        self.__session = session
 
     def __getattr__(self, name: str) -> Any:
-        if name in _CALLBACK_FORBIDDEN:
+        if name not in _CALLBACK_ALLOWED:
             raise OnReservedMisuseError(
-                f"on_reserved must not call {name}(): the cells and the callback's rows commit "
-                "together in the transaction of the reservation"
+                f"on_reserved must not use {name}: the cells and the callback's rows commit "
+                "together in the transaction of the reservation, so only a check and an insert "
+                "are allowed"
             )
-        return getattr(self._session, name)
+        return getattr(self.__session, name)
 
 
 async def _run_on_reserved(

@@ -485,6 +485,76 @@ async def test_a_callback_that_ends_the_transaction_fails_loudly_and_leaves_noth
     assert await _count(session, AsnReservation) == 0
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "run_sync",  # hands the sync session to a function: `sync.commit()`
+        "get_transaction",  # `.commit()` on the transaction object
+        "get_nested_transaction",
+        "aclose",  # closes the session: rolls everything back without a word
+        "_session",  # the wrapper's own slot held the real session (a private name, review 28a, M1)
+        "sync_session",
+        "begin",
+    ],
+)
+async def test_the_guarded_session_is_an_allowlist_not_a_list_of_known_bad_names(
+    session: AsyncSession, series_id: UUID, name: str
+) -> None:
+    """Review 28a re-review M1: the first guard named nine ways to end the transaction and let
+    everything else through; ``run_sync``, ``get_transaction``, ``aclose`` and the private slot
+    all ended it without a word. Now only the calls a check-and-insert needs pass; anything else,
+    named or not, raises before it does anything and the cells are rolled back with the rest."""
+
+    async def misuse(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        await _reserve_numbers(series_id)(own, pages)
+        getattr(own, name)
+
+    with pytest.raises(OnReservedMisuseError, match=name):
+        await _do_reserve(session, 3, on_reserved=misuse)
+
+    assert await _count(session, SheetCell) == 0
+    assert await _count(session, Sheet) == 0
+    assert await _count(session, AsnReservation) == 0
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["execute", "scalar", "scalars", "get", "add", "add_all", "delete", "flush", "refresh"]
+    + ["merge", "expire", "expire_all", "expunge", "in_transaction", "info", "get_bind"]
+    + ["stream", "stream_scalars"],
+)
+async def test_the_guarded_session_passes_what_a_check_and_insert_needs(
+    session: AsyncSession, name: str
+) -> None:
+    """The allowlist is the set the job's callback uses, nothing else."""
+    seen: list[Any] = []
+
+    async def probe(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        seen.append(getattr(own, name))
+
+    await _do_reserve(session, 1, on_reserved=probe)
+
+    assert seen and callable(seen[0]) or name == "info"
+
+
+async def test_a_raw_commit_statement_cannot_be_refused_and_the_text_says_so(
+    session: AsyncSession,
+) -> None:
+    """The limit of the guard, documented (review 28a re-review M1): a ``COMMIT`` sent as text
+    ends the transaction at the database and the wrapper cannot see it. The callbacks of this
+    code base never do that; this test pins that the guard does not pretend to catch it, and the
+    docstring of the guarded session says so."""
+    from app.sheets import reservation
+    from sqlalchemy import text
+
+    async def raw(own: AsyncSession, _pages: Sequence[ReservedPage]) -> None:
+        await own.execute(text("COMMIT"))
+
+    await _do_reserve(session, 1, on_reserved=raw)  # no OnReservedMisuseError
+
+    assert "COMMIT" in (reservation._CallbackSession.__doc__ or "")
+
+
 async def test_a_callback_that_commits_in_reserve_exact_fails_loudly_and_leaves_nothing(
     session: AsyncSession, series_id: UUID
 ) -> None:
