@@ -26,7 +26,7 @@ from app.inbox.snapshot import snapshot_to_sheet_data, to_snapshot
 from app.integrations.kept.label import print_form
 from app.integrations.links import bound_settings
 from app.schemas.label_data import name_and_other
-from app.schemas.sheet_print import RESERVED_SOURCE, TEXT_MAX, SheetItem
+from app.schemas.sheet_print import ASN_SOURCE, RESERVED_SOURCE, TEXT_MAX, SheetItem
 from app.sheets.print_service import ItemHint
 
 _SOURCE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # SheetItem.source
@@ -61,7 +61,10 @@ class NextSheetLine:
 
 def _source(source_app: str) -> str | None:
     """The cell's source: the line's app when it is a valid source name, else the default."""
-    ok = _SOURCE.fullmatch(source_app) is not None and source_app != RESERVED_SOURCE
+    ok = _SOURCE.fullmatch(source_app) is not None and source_app not in (
+        RESERVED_SOURCE,
+        ASN_SOURCE,
+    )  # a line cannot mint the source of the ID label or of an ASN label
     return source_app if ok else None
 
 

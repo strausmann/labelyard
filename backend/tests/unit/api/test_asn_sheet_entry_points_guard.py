@@ -28,8 +28,9 @@ Three guards, each with what it cannot see:
    ``allow_asn`` a value (keyword argument, dict literal, assignment) other than the pass-through of
    the sheet services; no declaration has a default other than ``False`` (a required parameter makes
    every caller say it, and the keyword scan sees them). The tag itself follows the same allowlist:
-   an ``asn=`` keyword to a callee that makes a sheet (``TAGGERS``) or an assignment to ``.asn`` must
-   be ``False``, the pass-through of an existing value inside ``sheets/``, or in ``asn/job.py``.
+   an ``asn=`` keyword to a callee that makes a sheet (``TAGGERS``) or an assignment to ``.asn``
+   must be ``False``, the pass-through of an existing value inside ``sheets/``, or sit in
+   ``asn/job.py``.
    **It cannot see** a value that arrives through ``**kwargs`` built elsewhere, or a tagger under
    another name (add it to ``TAGGERS``).
 
@@ -257,6 +258,58 @@ def test_allow_asn_cannot_be_set_from_any_request_body(document: dict[str, Any])
         if body is not None and _properties(body, document) & {"allow_asn", "asn"}:
             carrying.append(f"{method} {path}")
     assert not carrying, f"request bodies that can set the ASN tag or its permission: {carrying}"
+
+
+def _fields_named(
+    schema: dict[str, Any], doc: dict[str, Any], names: set[str], seen: tuple[str, ...] = ()
+) -> set[str]:
+    """``Schema.field`` of every property called one of ``names``, reachable from ``schema``."""
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[-1]
+        if name in seen:
+            return set()
+        target = doc["components"]["schemas"][name]
+        found = {f"{name}.{p}" for p in (target.get("properties") or {}) if p in names}
+        return found | _fields_named(target, doc, names, (*seen, name))
+    found = set()
+    for key in ("anyOf", "oneOf", "allOf"):
+        for sub in schema.get(key, []):
+            found |= _fields_named(sub, doc, names, seen)
+    for sub in (schema.get("properties") or {}).values():
+        found |= _fields_named(sub, doc, names, seen)
+    if "items" in schema:
+        found |= _fields_named(schema["items"], doc, names, seen)
+    if isinstance(schema.get("additionalProperties"), dict):
+        found |= _fields_named(schema["additionalProperties"], doc, names, seen)
+    return found
+
+
+#: The request fields that name the source of a cell, and what keeps ``paperless-asn`` out of each.
+#: ``SheetItem.source`` is the sheet print and preview routes (and, through ``source_app`` of an
+#: inbox line, the inbox sheet routes: ``inbox/sheet_plan._source``); the webhooks, the jobs retry
+#: and the single prints have no such field (a cell's source there is a constant or a stored value).
+CELL_SOURCE_FIELDS: dict[str, str] = {
+    "SheetItem.source": "test_asn_source_reserved.py: test_an_item_cannot_claim_a_reserved_source",
+}
+
+
+def test_every_request_field_that_names_a_cell_source_refuses_the_asn_source(
+    document: dict[str, Any],
+) -> None:
+    """A new request field called ``source`` or ``source_app`` must be added here with the test
+    that shows it cannot mint ``paperless-asn`` (Task 26 review B7)."""
+    carrying: set[str] = set()
+    for _method, _path, operation in _operations(document):
+        body = _body_schema(operation)
+        if body is not None:
+            carrying |= _fields_named(body, document, {"source", "source_app"})
+    assert carrying == set(CELL_SOURCE_FIELDS), (
+        f"request fields that can name a cell source: {sorted(carrying)}; "
+        f"covered: {sorted(CELL_SOURCE_FIELDS)}"
+    )
+    tests = _defined_tests(REFUSAL_TESTS.with_name("test_asn_source_reserved.py"))
+    named = {entry.rsplit(": ", 1)[1] for entry in CELL_SOURCE_FIELDS.values()}
+    assert named <= tests, sorted(named - tests)
 
 
 def test_no_request_parameter_sets_the_flag(document: dict[str, Any]) -> None:
