@@ -20,7 +20,6 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
-from app.db import engine as db_engine
 from app.db.session import get_session
 from app.integrations.base import DetailsPlugin
 from app.integrations.capabilities import capabilities_of
@@ -46,7 +45,7 @@ _STATIC_FEATURES: dict[str, bool] = {
 }
 
 
-async def _asn_available(request: Request) -> bool:
+async def _asn_available(request: Request, db: AsyncSession) -> bool:
     """Whether the ASN job can be offered: a Paperless connection is **configured** (an address
     and a token; the default connection counts) and an enabled page printer exists.
 
@@ -59,14 +58,16 @@ async def _asn_available(request: Request) -> bool:
     holder = request.app.state.paperless_connections
     if not holder.any_configured():
         return False
-    async with db_engine.async_session() as session:
-        printers = await printers_repo.list_all(session)  # the enabled ones
+    # The request's own session: ``get_info`` already holds a pooled connection on it, and a
+    # second session here would make parallel requests wait for each other's second connection.
+    printers = await printers_repo.list_all(db)  # the enabled ones
     return any(is_page_printer(printer) for printer in printers)
 
 
-async def compute_features(request: Request) -> dict[str, bool]:
-    """The feature flags for this request; nothing is cached across requests."""
-    return {**_STATIC_FEATURES, "asn": await _asn_available(request)}
+async def compute_features(request: Request, db: AsyncSession) -> dict[str, bool]:
+    """The feature flags for this request; nothing is cached across requests. ``db`` is the
+    request's own session (never open another one on this path)."""
+    return {**_STATIC_FEATURES, "asn": await _asn_available(request, db)}
 
 
 #: The integrations the web UI knows, in the order its navigation lists them. Kept in step
@@ -142,7 +143,7 @@ async def get_info(request: Request, db: SessionDep) -> Info:
             bootstrap_open=bootstrap_open,
             first_run=first_run,
         ),
-        features=await compute_features(request),
+        features=await compute_features(request, db),
         integrations=_integration_status(request),
     )
 

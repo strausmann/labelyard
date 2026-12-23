@@ -738,7 +738,7 @@ async def test_restart_recovery_never_reserves_an_asn_page_again_it_prints_the_s
 
     async def hold(_printer: UUID, payload: PagePayload, **kwargs: Any) -> UUID:
         submitted.append((kwargs["job_id"], payload))  # the page waits: nothing prints
-        return kwargs["job_id"]  # type: ignore[no-any-return]
+        return kwargs["job_id"]
 
     async with job_rig(router) as env:
         previewed = await env.preview_numbers(count=3)
@@ -753,9 +753,8 @@ async def test_restart_recovery_never_reserves_an_asn_page_again_it_prints_the_s
         assert await outcome.may_recover(job_id, payload) is True  # and asking changes nothing
         assert (await states_of("archive"), len(await _cells())) == before
         assert before[0] == dict.fromkeys(previewed, "pending")
-        assert [r.job_id for r in [await reservation_of("archive", n) for n in previewed]] == [
-            job_id
-        ] * 3
+        rows = [await reservation_of("archive", n) for n in previewed]
+        assert [r.job_id for r in rows if r is not None] == [job_id] * 3
 
         async with _factory()() as s:  # the cells were freed meanwhile (a free cell has no row)
             await s.execute(delete(SheetCell).where(col(SheetCell.job_id) == job_id))

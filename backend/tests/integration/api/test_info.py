@@ -401,9 +401,10 @@ async def test_features_are_computed_per_request(api_client_with_seed) -> None:
             )
         )
 
-    one = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    session = SimpleNamespace()  # not used: nothing is configured, so no printer is read
+    one = await info_module.compute_features(_Request(), session)  # type: ignore[arg-type]
     one["jobs"] = False  # a caller changing its copy must not leak into the next answer
-    two = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    two = await info_module.compute_features(_Request(), session)  # type: ignore[arg-type]
     assert one is not two
     assert two["jobs"] is True
     assert info_module._STATIC_FEATURES["jobs"] is True
