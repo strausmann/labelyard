@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import capabilities from "../../../test-fixtures/info-capabilities.json";
 import { renderApp, SIGNED_IN, widenAppWaits } from "../../../test-utils";
-import { KEY_ADMIN, mockApi, settingsList } from "../../test-api";
+import { KEY_ADMIN, mockApi, respond, settingsList } from "../../test-api";
 
 afterEach(() => vi.unstubAllGlobals());
 vi.setConfig({ testTimeout: 15_000 });
@@ -16,11 +16,12 @@ widenAppWaits();
 const ALL = capabilities.map((c) => ({ ...c, configured: true }));
 const KEY = (app: string) => `integrations.${app}.show_person_names`;
 
-async function open(app: string, over: Parameters<typeof settingsList>[0] = {}, integrations: unknown[] = ALL, language: "en" | "de" = "en", seed?: (client: QueryClient) => void) {
+async function open(app: string, over: Parameters<typeof settingsList>[0] = {}, integrations: unknown[] = ALL, language: "en" | "de" = "en", seed?: (client: QueryClient) => void, failSave = false) {
   let saved = settingsList(over);
   const api = mockApi({
     "GET /api/v1/settings": () => saved,
     "PUT /api/v1/settings": (init: RequestInit) => {
+      if (failSave) return respond(500, { detail: "lost" });
       const values = JSON.parse(String(init.body)).values as Record<string, unknown>;
       saved = saved.map((v) => (v.key in values ? { ...v, value: values[v.key] as never, is_set: true } : v));
       return saved;
@@ -67,7 +68,7 @@ describe("the Item details panel (ADR 0080, #244)", () => {
     const toggle = within(region).getByRole("switch", { name: "Show person names" });
     expect(toggle).not.toBeChecked();
     // what the switch really does (ADR 0080): item pages, and what a search finds; a result row never shows a person
-    expect(within(region).getByText(/Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing\. Names are personal data\./)).toBeVisible();
+    expect(within(region).getByText(/Off: item pages hide who an asset is checked out to, and the search does not look at who has an asset\. Names are personal data\./)).toBeVisible();
     expect(within(region).getByText(/Pages that are already open follow when they load again\./)).toBeVisible();
     expect(within(region).queryByText(/search results/)).toBeNull();
   });
@@ -116,6 +117,21 @@ describe("the Item details panel (ADR 0080, #244)", () => {
     expect(within(await panel()).getByRole("switch", { name: "Show person names" })).toBeChecked();
   });
 
+  it("a failed save (500) leaves the switch where it was set, the page unsaved and Save usable", async () => {
+    const { calls } = await open("snipeit", {}, ALL, "en", undefined, true);
+    const card = await screen.findByRole("group", { name: "Snipe-IT" });
+    const toggle = within(await panel()).getByRole("switch", { name: "Show person names" });
+    await userEvent.click(toggle);
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(putBodies(calls)).toEqual([{ [KEY("snipeit")]: true }]));
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(toggle).toBeChecked();
+    expect(screen.getByText("Unsaved")).toBeVisible();
+    // and a second try goes through with the same value
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(putBodies(calls)).toHaveLength(2));
+  });
+
   it("turning it off again after it was on saves false", async () => {
     const { calls } = await open("snipeit", { [KEY("snipeit")]: { value: true, is_set: true } });
     const card = await screen.findByRole("group", { name: "Snipe-IT" });
@@ -157,7 +173,7 @@ describe("the Item details panel (ADR 0080, #244)", () => {
     const region = await panel();
     expect(within(region).getByRole("heading", { name: "Details zum Eintrag" })).toBeVisible();
     expect(within(region).getByRole("switch", { name: "Personennamen anzeigen" })).toBeVisible();
-    expect(within(region).getByText(/Aus: Eintragsseiten verbergen, an wen ein Asset ausgegeben ist, und die Suche nach dem Namen einer Person findet nichts\./)).toBeVisible();
+    expect(within(region).getByText(/Aus: Eintragsseiten verbergen, an wen ein Asset ausgegeben ist, und die Suche schaut nicht darauf, wer ein Asset hat\./)).toBeVisible();
     expect(within(region).getByText(/Bereits geöffnete Seiten ziehen beim nächsten Laden nach\./)).toBeVisible();
   });
 

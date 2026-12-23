@@ -177,5 +177,5 @@ reject_de = ["API-Key"]
 id = "asset-checked-out-to"
 en = "assigned to"
 de = "ausgegeben an"
-definition_en = "For a Snipe-IT asset only: the person it is checked out to. A Grocy chore is assigned to a person (German: zugewiesen), which is another term."
-definition_de = "Nur für ein Asset aus Snipe-IT: die Person, an die es ausgegeben ist. Eine Hausarbeit aus Grocy wird einer Person zugewiesen, das ist ein anderer Begriff."
+definition_en = "Applies to assets in Snipe-IT only, not a general pair of words: the person an asset is checked out to (German: ausgegeben an). Anything else that is given to a person, such as a Grocy chore, is assigned (German: zugewiesen)."
+definition_de = "Gilt nur für Assets in Snipe-IT, kein allgemeines Wortpaar: die Person, an die ein Asset ausgegeben ist (englisch: assigned to). Alles andere, das einer Person gegeben wird, etwa eine Hausarbeit aus Grocy, wird zugewiesen (englisch: assigned)."

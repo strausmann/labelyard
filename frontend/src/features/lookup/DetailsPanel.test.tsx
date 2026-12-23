@@ -193,7 +193,7 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     mockApi(routes({ "GET /api/v1/lookup/snipeit/42/details": () => (answer++ === 0 ? respond(502, { detail: { error_code: "integration_lookup_failed", error_message: "x" } }) : new Promise<never>(() => {})) }));
     await renderApp({ path: "/asset/42" });
     await screen.findByText("The details could not be loaded from Snipe-IT. Printing is not affected.");
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again: details from Snipe-IT" }));
     await waitFor(() => expect(screen.queryByRole("img", { name: "No image" })).toBeNull());
     expect(screen.queryByRole("img", { name: "Image from Snipe-IT" })).toBeNull();
   });
@@ -264,7 +264,7 @@ describe("DetailsPanel on the item page (1.9.0 P4)", () => {
     await renderApp({ path: "/asset/42" });
     expect(await screen.findByText("The details could not be loaded from Snipe-IT. Printing is not affected.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again: details from Snipe-IT" })).toBeVisible();
   });
 
   it("an answer without a single fact shows no panel", async () => {

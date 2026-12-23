@@ -54,14 +54,19 @@ test.describe("integration settings pages (#388)", () => {
       await expect(toggle).toBeChecked();
     } finally {
       // A failure above must not leave the hub with names on: the later specs run against the same hub.
-      page.on("dialog", (dialog) => void dialog.accept());
-      await page.goto("/settings/integrations/snipeit/connection");
-      await expect(toggle).toBeVisible();
-      if (await toggle.isChecked()) {
-        await toggle.uncheck({ force: true });
-        await save.click();
-        await page.reload();
-        await expect(toggle).not.toBeChecked();
+      // Best effort: if the restore itself fails (the page never loads), the first error is the one the test reports.
+      try {
+        page.on("dialog", (dialog) => void dialog.accept());
+        await page.goto("/settings/integrations/snipeit/connection");
+        await expect(toggle).toBeVisible();
+        if (await toggle.isChecked()) {
+          await toggle.uncheck({ force: true });
+          await save.click();
+          await page.reload();
+          await expect(toggle).not.toBeChecked();
+        }
+      } catch (restoreError) {
+        console.warn("the person switch could not be restored:", restoreError);
       }
     }
   });

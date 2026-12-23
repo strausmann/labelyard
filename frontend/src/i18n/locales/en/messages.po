@@ -6766,8 +6766,8 @@ msgid "Off: chore pages hide who is next up for a chore. Names are personal data
 msgstr "Off: chore pages hide who is next up for a chore. Names are personal data."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data."
-msgstr "Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data."
+msgid "Off: item pages hide who an asset is checked out to, and the search does not look at who has an asset. Names are personal data."
+msgstr "Off: item pages hide who an asset is checked out to, and the search does not look at who has an asset. Names are personal data."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off: Labelyard refuses every call from Kept until you switch it on."
@@ -12615,6 +12615,14 @@ msgstr "Try again"
 msgctxt "action"
 msgid "Try again"
 msgstr "Try again"
+
+#: src/features/lookup/DetailsPanel.tsx
+msgid "Try again: details from {appName}"
+msgstr "Try again: details from {appName}"
+
+#: src/features/sheets/print/SheetSection.tsx
+msgid "Try again: preview"
+msgstr "Try again: preview"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Turn off the trays you do not use, and mark the one that should be used when none is chosen."

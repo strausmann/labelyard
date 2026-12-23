@@ -115,7 +115,8 @@ export function DetailsPanel({ app, appName, heading, query, className = "" }: {
       {query.isError ? (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className={`${HINT} m-0`}>{t`The details could not be loaded from ${appName}. Printing is not affected.`}</p>
-          <Button className="min-h-11 text-link underline underline-offset-2" onPress={() => void query.refetch()}>
+          {/* The visible words stay "Try again" and start the accessible name; the item page can show another retry button (the preview). */}
+          <Button className="min-h-11 text-link underline underline-offset-2" aria-label={t`Try again: details from ${appName}`} onPress={() => void query.refetch()}>
             {t`Try again`}
           </Button>
         </div>

@@ -28,4 +28,4 @@ Das sind die Wörter, die Labelyard in der Oberfläche, in der Dokumentation und
 | <a id="queue"></a>**Warteschlange** | queue | Die Reihe der Aufträge eines Druckers. Nichts druckt an ihr vorbei. | `Queue` |
 | <a id="label"></a>**Etikett** | label | Das, was gedruckt und aufgeklebt wird. | `Label` |
 | <a id="api-key"></a>**API-Schlüssel** | API key | Das Geheimnis, mit dem ein Programm die API aufruft. | `API-Key` |
-| <a id="asset-checked-out-to"></a>**ausgegeben an** | assigned to | Nur für ein Asset aus Snipe-IT: die Person, an die es ausgegeben ist. Eine Hausarbeit aus Grocy wird einer Person zugewiesen, das ist ein anderer Begriff. | - |
+| <a id="asset-checked-out-to"></a>**ausgegeben an** | assigned to | Gilt nur für Assets in Snipe-IT, kein allgemeines Wortpaar: die Person, an die ein Asset ausgegeben ist (englisch: assigned to). Alles andere, das einer Person gegeben wird, etwa eine Hausarbeit aus Grocy, wird zugewiesen (englisch: assigned). | - |

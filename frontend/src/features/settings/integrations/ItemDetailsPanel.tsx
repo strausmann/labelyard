@@ -27,7 +27,7 @@ export function ItemDetailsPanel({ app, value, onChange }: { app: IntegrationApp
       : t`On: item pages show who an asset is checked out to, and searching for a person's name finds their assets.`
     : chore
       ? t`Off: chore pages hide who is next up for a chore. Names are personal data.`
-      : t`Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data.`;
+      : t`Off: item pages hide who an asset is checked out to, and the search does not look at who has an asset. Names are personal data.`;
   const scope = value
     ? t`Applies to everyone who can look up ${name} items. Pages that are already open follow when they load again.`
     : chore
