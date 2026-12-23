@@ -174,5 +174,7 @@ _LOG_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 def log_value(value: object) -> str:
     """Return ``value`` as one log-safe line: CR, LF and every other control character removed
-    (C0, DEL, C1, line and paragraph separator), so it cannot forge or hide a log entry."""
-    return _LOG_CONTROL.sub("", str(value).replace("\r", "").replace("\n", ""))
+    (C0, DEL, C1, line and paragraph separator) and every other unprintable character dropped,
+    so it cannot forge or hide a log entry. The one helper for caller-supplied text in a log."""
+    text = _LOG_CONTROL.sub("", str(value).replace("\r", "").replace("\n", ""))
+    return "".join(c for c in text if c.isprintable())

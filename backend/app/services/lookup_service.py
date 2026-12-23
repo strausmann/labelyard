@@ -55,6 +55,7 @@ from app.services.errors import (
     LookupFailedError,
 )
 from app.services.lookup_gate import lookup_gate
+from app.sheets.text import log_value
 
 __all__ = [
     "LOOKUP_DEADLINE_S",
@@ -74,15 +75,6 @@ __all__ = [
 LOOKUP_DEADLINE_S: Final = 15.0
 
 _log = logging.getLogger(__name__)
-
-
-def _log_safe(value: str) -> str:
-    """``value`` with every control or line-breaking character replaced, safe in one log line.
-
-    A caller-supplied value (an app name, an id) must not end a log record and start a forged
-    one: CR, LF, escape sequences and the Unicode line separators all become ``?``.
-    """
-    return "".join(c if c.isprintable() else "?" for c in value)
 
 
 def _shortened(text: str) -> str:
@@ -290,7 +282,7 @@ class AppLookupService:
             raise
         except Exception as e:
             if deadline.expired():
-                _log.warning("%s exceeded its deadline", _log_safe(what))
+                _log.warning("%s exceeded its deadline", log_value(what))
                 raise LookupFailedError(f"{what} exceeded its deadline") from None
             raise LookupFailedError(f"{what} failed ({type(e).__name__})") from None
 

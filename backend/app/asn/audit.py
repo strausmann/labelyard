@@ -13,11 +13,28 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
+from typing import Final
 
 from app.sheets.text import log_value
 
 AUDIT_LOGGER = "app.asn.audit"
 _log = logging.getLogger(AUDIT_LOGGER)
+
+#: The fields a write may touch, each with the word that is logged for it. Only these constants
+#: reach the line: a name that is not in the table (and so anything a caller could have chosen) is
+#: not logged at all, and no value ever is.
+_FIELD_WORDS: Final[dict[str, str]] = {
+    "name": "name",
+    "url": "url",
+    "token": "token",
+    "timeout": "timeout",
+    "prefix": "prefix",
+    "stale_days": "stale_days",
+    "marker": "marker",
+    "range_from": "range_from",
+    "range_to": "range_to",
+    "padding": "padding",
+}
 
 
 def audit(
@@ -32,7 +49,7 @@ def audit(
     parts = [f"ASN admin: {action}", f"connection={log_value(connection)}"]
     if series is not None:
         parts.append(f"series={log_value(series)}")
-    names = ",".join(sorted(log_value(name) for name in fields))
+    names = ",".join(sorted({_FIELD_WORDS[name] for name in fields if name in _FIELD_WORDS}))
     if names:
         parts.append(f"fields={names}")
     parts.append(f"by={log_value(actor)}")
