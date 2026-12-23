@@ -6773,6 +6773,10 @@ msgstr "Nothing here yet."
 msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
 msgstr "Nothing in {names}. Try fewer letters, a model or an asset tag."
 
+#: src/features/sheets/errors.ts
+msgid "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
+msgstr "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
+
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
 msgstr "Nothing is left to print."
@@ -9847,10 +9851,6 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP community"
 
-#: src/features/sheets/errors.ts
-msgid "Some of these numbers are not free any more. Look at the new list and print again."
-msgstr "Some of these numbers are not free any more. Look at the new list and print again."
-
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Some of these types have sheets now. Nothing was removed."
@@ -12528,6 +12528,10 @@ msgstr "This line keeps its old layout."
 msgid "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
 msgstr "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
 
+#: src/features/sheets/errors.ts
+msgid "This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again."
+msgstr "This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again."
+
 #: src/features/archive/TypeLog.tsx
 msgid "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
 msgstr "This log names your printers and trays. It is never part of an export, of the catalog or of a pre-filled feedback issue. Other tools read it through the API: {LOG_API}."
@@ -12622,12 +12626,20 @@ msgid "This secret is saved for the old URL. Enter it again to use the new URL."
 msgstr "This secret is saved for the old URL. Enter it again to use the new URL."
 
 #: src/features/sheets/errors.ts
-msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
-msgstr "This series has fewer free numbers left than this job needs. Print fewer labels."
+msgid "This series has fewer free numbers left than a whole sheet takes. Prepare a sheet with a count instead, or widen the range of the series."
+msgstr "This series has fewer free numbers left than a whole sheet takes. Prepare a sheet with a count instead, or widen the range of the series."
 
 #: src/features/sheets/errors.ts
-msgid "This series has no free numbers left."
-msgstr "This series has no free numbers left."
+msgid "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series."
+msgstr "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series."
+
+#: src/features/sheets/errors.ts
+msgid "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."
+msgstr "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."
+
+#: src/features/sheets/errors.ts
+msgid "This series has no free numbers left. Widen the range of the series or use another series."
+msgstr "This series has no free numbers left. Widen the range of the series or use another series."
 
 #: src/features/sheets/SheetDetail.tsx
 msgid "This sheet"
@@ -12636,6 +12648,18 @@ msgstr "This sheet"
 #: src/features/sheets/errors.ts
 msgid "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
 msgstr "This sheet cannot take ASN labels. Choose an active ASN sheet of the chosen sheet type."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take that many labels. Choose a smaller number ({room} at most) or a sheet type with more cells."
+msgstr "This sheet cannot take that many labels. Choose a smaller number ({room} at most) or a sheet type with more cells."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet cannot take that many labels. Choose a smaller number or a sheet type with more cells."
+msgstr "This sheet cannot take that many labels. Choose a smaller number or a sheet type with more cells."
+
+#: src/features/sheets/errors.ts
+msgid "This sheet has no free cell left. Choose another sheet or prepare a new one. If you pressed twice, the first request is printing."
+msgstr "This sheet has no free cell left. Choose another sheet or prepare a new one. If you pressed twice, the first request is printing."
 
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "This sheet has no gap between its columns: the S lines sit on the cuts. Peel every other label (checkerboard) if a cut is hard to see."

@@ -225,9 +225,33 @@ async def test_the_jobs_page_retry_of_an_asn_page_rechecks_the_numbers_with_pape
         assert await _asn_cells() == []  # the failed page's cells are free
 
 
-async def test_a_number_that_is_too_wide_to_check_is_looked_up_in_the_range_read_anew(
+async def test_a_number_that_is_too_wide_to_check_is_looked_up_in_a_read_of_the_range(
     router: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    async def too_wide(self: PaperlessClient, numbers: Any) -> Any:
+        raise TooWideToCheckError()
+
+    async with job_rig(router) as env:
+        previewed, page = await _failed_page(env)
+        monkeypatch.setattr(PaperlessClient, "taken_among", too_wide)
+        # no read of the range is recent enough for the fallback: it reads the range itself
+        monkeypatch.setattr(asn_job, "FALLBACK_READ_MAX_AGE_S", 1e-9)
+        env.archive.numbers.add(previewed[2])
+        env.archive.requests.clear()
+
+        response = await _retry(env, page["job_id"])
+
+        assert response.status_code == 409 and code_of(response) == "asn_number_taken"
+        assert env.archive.ranges()[0] == ("20001", "20100")  # the series range, read anew
+
+
+async def test_a_too_wide_number_may_use_the_read_of_the_range_of_the_last_five_minutes(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The weaker fallback is as documented: the read the preview made (it began minutes ago at
+    most) is used, so a number a document got meanwhile is not seen by it. Paperless itself is
+    the last guard (spec 10.2)."""
+
     async def too_wide(self: PaperlessClient, numbers: Any) -> Any:
         raise TooWideToCheckError()
 
@@ -239,8 +263,8 @@ async def test_a_number_that_is_too_wide_to_check_is_looked_up_in_the_range_read
 
         response = await _retry(env, page["job_id"])
 
-        assert response.status_code == 409 and code_of(response) == "asn_number_taken"
-        assert env.archive.ranges()[0] == ("20001", "20100")  # the series range, read anew
+        assert response.status_code == 201, response.text
+        assert env.archive.ranges() == []  # no second read of the range
 
 
 async def test_paperless_down_blocks_the_retry_with_the_fixed_text_and_reserves_nothing(

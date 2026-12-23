@@ -12,14 +12,19 @@ needs the whole set under the lock, or a second read of up to a minute).
 
 **The order, and why each step is where it is** (no lock is held across a read of Paperless):
 
-0. ``validate_previewed``: the pure part, before **any** request to Paperless. A forged list costs
-   nothing. A bad list is the fixed 422 ``asn_previewed_invalid``, never a 500.
-1. The cheap refusals that need only the database: the series, the sheet (``asn_sheet_not_usable``),
-   the count, the label size (``asn_label_*``, a type without QR codes), all before a request.
+0. ``validate_previewed``: the pure part, before **any** request to Paperless and before the sheet
+   is planned. A forged list costs nothing. A malformed list is the fixed 422
+   ``asn_previewed_invalid``, never a 500; a list that is well formed but does not fit the sheet
+   as it is now is stale (step 1).
+1. The cheap refusals that need only the database: the series, the sheet (``asn_sheet_not_usable``,
+   ``asn_sheet_full``), the count (``asn_count_above_room``), the label size (``asn_label_*``, a
+   type without QR codes), all before a request. The list is compared with the cells of the
+   sheet here: any other length is ``asn_preview_stale`` with a fresh list.
 2. ``service.require_prefix_confirmed`` (a read of Paperless, commits the session: **before** the
    job adds or flushes anything to its own session).
 3. **Outside every lock**: ``taken_among(previewed)`` (never cached; too wide to check one by one:
-   the series range is read anew, ``fresh``) and, for ``continue``, the highest number.
+   the shared read of the series range, one that runs or began at most 300 s ago, see
+   :func:`_live_reads`) and, for ``continue``, the highest number.
 4. ``print_service.print_sheets(..., allow_asn=True, on_reserved=...)``. ``reserve`` opens the
    write transaction (``SheetWriteLock``), flushes the cells and runs the callback **inside that
    transaction before it commits**. The callback checks the list against the hub's own records
@@ -30,11 +35,31 @@ needs the whole set under the lock, or a second read of up to a minute).
    cells and the new sheet, nothing is reserved, and the job answers 409 ``asn_preview_stale``
    with a **fresh** preview made after the lock is gone. Never a silent renumbering.
 
-**What a crash, a cancel, a timeout, a second request and a restart do at each step** is the table
-of the task report; the short form: before step 4 nothing was written (steps 0 to 3 only read, and
-the prefix check deletes a stale confirmation, idempotently); step 4 is one transaction, so a crash
-or a cancel inside it leaves neither cells nor reservations; after it the page job's own outcome
-settles the numbers (``app.asn.settle``) and the sweep repairs a ``pending`` row that has no cell.
+**What a crash, a cancel, a timeout, a second request and a restart do** (corrected after the
+review of Task 28b1; the first table of the task report was wrong in two places):
+
+* Before step 4 (crash, restart, cancel, timeout) nothing is written: steps 0 to 3 only read, the
+  prefix check deletes a stale confirmation (idempotent). A cancelled caller does not stop the
+  shared read of the range; the repeat of its request joins it (the fallback of step 3).
+* Inside step 4 (a crash, a cancel, a failing callback, ``StalePreviewError``, a cell conflict)
+  ``write_transaction`` rolls back: neither cells nor reservations nor the new sheet remain.
+* A cancel after the commit, before the queue has the job, or a queue that raises: the cells are
+  released through ``release`` and the ``pending`` rows deleted in one transaction
+  (``_undo_partial_print``); a job row that was written keeps its cells, and the page job's outcome
+  settles them (``app.asn.settle``). A ``release`` that itself fails is logged and left to the
+  sweep, which **holds** the numbers.
+* **A process kill after the commit and before a ``jobs`` row exists does not free the numbers**:
+  the sweep turns a cell without a job row, older than ``SWEEP_GRACE``, into ``unconfirmed`` and the
+  ``pending`` row into ``printed``. The number is held and shows in the stale list; resolving it as
+  "not printed" frees the cell and keeps the number ``printed`` (safe, never freed too early).
+* A restart between the commit and the outcome: ``queued`` rows are enqueued again, outcomes settle
+  the numbers, and ``pending`` rows with no cell are held as ``printed``, never freed.
+* A second identical request (a double click, a retry after a lost answer): for ``new`` it is
+  ``asn_preview_stale`` with a fresh list, for ``use_up`` ``asn_sheet_full`` (the plan under the
+  lock fails before the callback runs; mapped, never the planner's probe numbers). Two sheets
+  with different numbers are possible when the person asks again; never one number twice.
+* A client that gives up while the job runs: the job finishes and prints; the retry of the client
+  is the case above.
 """
 
 from __future__ import annotations
@@ -45,7 +70,7 @@ from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlmodel import col
 
@@ -55,11 +80,15 @@ from app.asn.errors import AsnApiError
 from app.asn.numbers import MAX_RANGE_END, PickMode, SeriesExhaustedError
 from app.asn.settle import ASN_CELL_SOURCE
 from app.asn.text import head as label_head
-from app.integrations.paperless.client import PaperlessClient, TooWideToCheckError
+from app.integrations.paperless.client import (
+    FALLBACK_READ_MAX_AGE_S,
+    PaperlessClient,
+    TooWideToCheckError,
+)
 from app.models.asn import AsnReservation, AsnSeries
 from app.models.job import Job
 from app.models.printer import Printer
-from app.models.sheet import Sheet, SheetCell, SheetType, SheetTypeVersion
+from app.models.sheet import Sheet, SheetType
 from app.schemas.asn import (
     PREVIEWED_MAX,
     AsnJobIn,
@@ -75,11 +104,14 @@ from app.services.lookup_service import AppLookupService
 from app.settings_store import SettingsStore
 from app.sheets import cell_dispatch, print_service
 from app.sheets.cell_render import box_px
-from app.sheets.errors import ItemContentMismatchError, PageJobNotRetryableError
-from app.sheets.geometry import cell_count
+from app.sheets.errors import (
+    InsufficientCellsError,
+    ItemContentMismatchError,
+    PageJobNotRetryableError,
+    PlanChangedError,
+)
 from app.sheets.reservation import OnReserved, ReservedPage
 from app.sheets.sheet_page import AsnPageRef, SheetCellPayload
-from app.sheets.type_service import version_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +121,7 @@ MAX_PREVIEWED: Final = PREVIEWED_MAX
 #: and in the frontend table (``features/sheets/errors.ts``), which ``test_label_docs`` checks.
 #: ``asn_number_taken`` and ``asn_series_changed`` are the retry's.
 JOB_ERROR_CODES: Final = (
+    "asn_count_above_room",
     "asn_number_taken",
     "asn_preview_stale",
     "asn_previewed_invalid",
@@ -96,7 +129,12 @@ JOB_ERROR_CODES: Final = (
     "asn_series_changed",
     "asn_series_exhausted",
     "asn_series_short",
+    "asn_sheet_full",
     "asn_sheet_not_usable",
+)
+#: The answers of a fresh preview that replace ``asn_preview_stale``: nothing is left to look at.
+NOTHING_LEFT: Final = frozenset(
+    {"asn_series_exhausted", "asn_series_short", "asn_sheet_full", "asn_sheet_not_usable"}
 )
 #: The numbers of one ``IN`` list when the rows of the previewed numbers are read.
 _RESERVATION_CHUNK: Final = 500
@@ -113,16 +151,21 @@ class StalePreviewError(Exception):
 
 
 # ------------------------------------------------------------------------------ step 0
-def validate_previewed(raw: object, rng: tuple[int, int], *, cells: int) -> list[int]:
+def validate_previewed(raw: object, rng: tuple[int, int]) -> list[int]:
     """The numbers the person saw, checked without a request or a query.
 
     Every item an integer (no bool, no float) from 1 to 4294967295 and inside the series range, no
-    duplicate, at least one and at most :data:`MAX_PREVIEWED` and at most ``cells`` (the cells to
-    fill). Anything else is the fixed 422 ``asn_previewed_invalid`` naming the field; no value the
-    caller sent is repeated.
+    duplicate, at least one and at most :data:`MAX_PREVIEWED`. Anything else is the fixed 422
+    ``asn_previewed_invalid`` naming the field; no value the caller sent is repeated.
+
+    Only a **malformed** list is invalid. A list that is well formed but longer or shorter than the
+    cells to fill is the list of a sheet that changed since the preview (a cell marked by hand, a
+    cell lost, another job): that is ``asn_preview_stale`` with a fresh list, decided by the job
+    once it knows the sheet (review of 28b1, M1). So the shape is checked first, before the sheet
+    is planned (N3), and the length against the cells after.
     """
     refused = AsnApiError("asn_previewed_invalid", field="previewed")
-    if not isinstance(raw, list) or not 1 <= len(raw) <= min(MAX_PREVIEWED, cells):
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_PREVIEWED:
         raise refused
     low, high = rng
     seen: set[int] = set()
@@ -140,18 +183,14 @@ class _Target:
     """Where the labels go and how many: resolved from the database alone."""
 
     def __init__(
-        self,
-        placement: dict[str, Any],
-        room: print_service.SheetRoom,
-        wanted: int,
-        fill: bool,
-        count: int | None,
+        self, placement: dict[str, Any], room: print_service.SheetRoom, wanted: int, fill: str
     ) -> None:
         self.placement = placement
         self.room = room
         self.wanted = wanted  # the numbers (and labels) of this job
-        self.fill = fill  # the sheet is full afterwards: ``complete`` and ``use_up``
-        self.count = count  # the request's count (``new`` partly), else ``None``
+        #: What the job asked for, as the refusals name it: ``count`` (a new sheet, partly),
+        #: ``complete`` (a new sheet, whole) or ``use_up`` (a started sheet).
+        self.fill = fill
 
 
 async def _usable_sheet(session: AsyncSession, body: AsnPreviewIn) -> str:
@@ -180,18 +219,25 @@ async def _target(
         # An ASN sheet always carries its code in a cell: a 25.4 x 10 mm sheet has no margin band.
         placement = {"new_sheet": {"type": body.sheet_type, "id_placement": "cell"}}
     await service.end_read(session)  # no connection is held while the planner reads
-    room = await print_service.sheet_room(
-        session_factory,
-        printer=printer,
-        placement=PlacementInModel.model_validate(placement),
-        allow_asn=True,
-    )
+    try:
+        room = await print_service.sheet_room(
+            session_factory,
+            printer=printer,
+            placement=PlacementInModel.model_validate(placement),
+            allow_asn=True,
+        )
+    except InsufficientCellsError:
+        # The planner is asked for the most items one print takes, and its refusal carries that
+        # probe ("needed 500"): a sheet without a free cell is its own answer, never the probe.
+        if body.mode == "use_up":
+            raise AsnApiError("asn_sheet_full") from None
+        raise
     if body.mode == "new" and not body.complete:
         assert body.count is not None  # the request model says so
         if body.count > room.room:
-            raise AsnApiError("asn_invalid_value", field="count")
-        return _Target(placement, room, body.count, False, body.count)
-    return _Target(placement, room, room.room, True, None)
+            raise AsnApiError("asn_count_above_room", field="count", extra={"room": room.room})
+        return _Target(placement, room, body.count, "count")
+    return _Target(placement, room, room.room, "use_up" if body.mode == "use_up" else "complete")
 
 
 def _check_label(prefix: str, series: AsnSeries, room: print_service.SheetRoom) -> None:
@@ -220,10 +266,15 @@ def _check_label(prefix: str, series: AsnSeries, room: print_service.SheetRoom) 
         raise labels.refusal(error) from None
 
 
-def _exhausted(short: SeriesExhaustedError) -> AsnApiError:
+def _exhausted(short: SeriesExhaustedError, fill: str) -> AsnApiError:
     """``exhausted`` is decided per mode from the error that says what was left: nothing at all
     (a series with no free number, or in ``continue`` nothing above the highest) is exhausted, a
-    list that is only too short for this job is ``asn_series_short``."""
+    list that is only too short for this job is ``asn_series_short``.
+
+    ``mode`` is the way of numbering and ``fill`` what the job asked for (``count``,
+    ``complete``, ``use_up``): the advice differs (a job with a count can ask for fewer labels,
+    a started sheet has no count to lower), so the client words it by both.
+    """
     nothing = short.available == 0
     return AsnApiError(
         "asn_series_exhausted" if nothing else "asn_series_short",
@@ -232,6 +283,7 @@ def _exhausted(short: SeriesExhaustedError) -> AsnApiError:
             "available": short.available,
             "requested": short.requested,
             "mode": short.mode,
+            "fill": fill,
         },
     )
 
@@ -286,7 +338,7 @@ async def preview(
             highest_assigned=highest,
         )
     except SeriesExhaustedError as short:
-        raise _exhausted(short) from None
+        raise _exhausted(short, target.fill) from None
     return AsnPreview(
         numbers=picked.numbers,
         count=len(picked.numbers),
@@ -390,18 +442,6 @@ def _asn_cells(pages: Sequence[ReservedPage]) -> list[tuple[ReservedPage, int, i
     return found
 
 
-async def _free_cells_after(session: AsyncSession, page: ReservedPage) -> int:
-    """What is left of the sheet after the page: its cells minus the rows it has (a free cell has
-    no row), two small statements."""
-    version = await session.get(SheetTypeVersion, page.type_version_id)
-    if version is None:  # the sheet's version cannot be gone
-        raise StalePreviewError("the sheet's type version is gone")
-    used = await session.execute(
-        select(func.count()).select_from(SheetCell).where(col(SheetCell.sheet_id) == page.sheet_id)
-    )
-    return cell_count(version_geometry(version)) - int(used.scalar_one())
-
-
 def _callback(
     *,
     connections: PaperlessConnections,
@@ -447,10 +487,11 @@ def _callback(
             top = max(rng[0] - 1, floor if floor is not None else 0, held.highest or 0)
             if previewed != list(range(top + 1, top + 1 + len(previewed))):
                 raise StalePreviewError("continue does not start above the highest number")
-        if target.fill:
-            for page in pages:
-                if await _free_cells_after(session, page) != 0:
-                    raise StalePreviewError("the sheet has free cells the list does not fill")
+        # No "the sheet is full afterwards" check for ``complete`` and ``use_up``: the print takes
+        # the sheet's free cells for exactly the items it was given, the count was compared above,
+        # and no sheet has more cells than one print takes (``MAX_CELLS`` < ``MAX_ITEMS``, pinned
+        # by a test). A cell freed in the milliseconds between the plan and the print leaves one
+        # free cell, which is the person's own hand on the sheet, not a number at risk.
         for page in pages:
             mine = [(number, cell) for p, number, cell in cells if p is page]
             await insert_or_reuse(
@@ -494,10 +535,15 @@ async def _live_reads(
     number_mode: PickMode,
 ) -> tuple[frozenset[int], int | None]:
     """Step 3, outside every lock: which of the previewed numbers Paperless holds **now**, and for
-    ``continue`` the highest number. Too wide to check one by one: the series range is read anew
-    (``fresh``: never the cache; ``asn_reading`` while it runs) and the previewed numbers are
-    looked up in it. That fallback is weaker (the set is as old as the read took) and says so in
-    the user page."""
+    ``continue`` the highest number. Too wide to check one by one: the previewed numbers are
+    looked up in the series range, read as a whole. That read is the shared one: the fallback joins
+    a read of the range that is running, or uses one that ended, as long as it **began** at most
+    :data:`app.integrations.paperless.client.FALLBACK_READ_MAX_AGE_S` ago (and starts one when
+    there is none). A read longer than the wait then still leads forward: the first request
+    answers ``asn_reading``, the repeat finds the read the first one started. The price is a weaker
+    check (the set may be that old), which the user page says; Paperless itself stays the last
+    guard. Never ``fresh``: a read that began before the call would be waited for and a second one
+    started, which the same wait could never outlast."""
     # Extension point, spec 10.8 (an OPEN operator decision, neither option is built): a document
     # in the Paperless trash keeps its ASN, but neither ``taken_among`` nor the highest row sees
     # it, so a previewed number that only a trashed document holds passes this check and the label
@@ -507,7 +553,7 @@ async def _live_reads(
     try:
         taken = await client.taken_among(previewed)
     except TooWideToCheckError:
-        assigned = await service.read_range(client, rng, fresh=True)
+        assigned = await service.read_range(client, rng, max_age=FALLBACK_READ_MAX_AGE_S)
         if assigned is None:
             raise AsnApiError("asn_reading") from None
         taken = assigned & frozenset(previewed)
@@ -534,10 +580,10 @@ async def run(
     """Print the list the person saw. See the module text for the order and its reasons."""
     series = await service.series_of(session, connections, body.connection, body.series)
     rng = (series.range_from, series.range_to)
+    previewed = validate_previewed(body.previewed, rng)  # step 0: the shape, before the planner
     target = await _target(session, session_factory, printer, body)
-    previewed = validate_previewed(body.previewed, rng, cells=target.wanted)  # step 0 ...
-    _check_label(connections.prefix(body.connection), series, target.room)  # ... and 1
-    if len(previewed) != target.wanted:  # a list that cannot fill the sheet: look again
+    _check_label(connections.prefix(body.connection), series, target.room)  # step 1
+    if len(previewed) != target.wanted:  # the sheet is not the one the person saw: look again
         raise await _stale(session, session_factory, connections, printer, body, "count")
     confirmed = await service.require_prefix_confirmed(session, connections, body.connection)
     _check_label(confirmed.configured, series, target.room)  # the text of the checked prefix
@@ -548,6 +594,13 @@ async def run(
     if taken:
         await service.reconcile_seen(session, body.connection, taken)
         await service.end_read(session)
+    # What step 3 already shows is stale is answered now: the planner, the calibration snapshot,
+    # a new sheet and its counter step are not run to be rolled back. The callback decides again
+    # under the lock for what happens in between.
+    if taken.intersection(previewed):
+        raise await _stale(session, session_factory, connections, printer, body, "taken")
+    if body.number_mode == "continue" and _starts_below(previewed, floor, rng):
+        raise await _stale(session, session_factory, connections, printer, body, "continue")
     request = SheetPrintRequest.model_validate(
         {
             "items": _items(confirmed.configured, series, previewed),
@@ -587,9 +640,26 @@ async def run(
         raise await _stale(
             session, session_factory, connections, printer, body, stale.reason
         ) from None
+    except (InsufficientCellsError, PlanChangedError):
+        # The sheet changed between the check of the room and the plan under the lock: a hand
+        # mark, another job, the same request twice (a double click). The planner refuses before
+        # the callback runs, with its probe numbers: the person gets the fresh list, or "full".
+        raise await _stale(
+            session, session_factory, connections, printer, body, "the plan changed"
+        ) from None
     except labels.AsnLabelDoesNotFitError as error:  # the check above makes this unreachable
         raise labels.refusal(error) from None
     return AsnJobOut(batch_id=response.batch_id, pages=response.pages, numbers=previewed)
+
+
+def _starts_below(previewed: list[int], floor: int | None, rng: tuple[int, int]) -> bool:
+    """Whether a ``continue`` list is certainly not what ``continue`` gives now, from what is
+    known outside the lock: it is not consecutive, or it starts at or below the highest number
+    Paperless holds (or below the range). A list that starts higher may still be right (the hub's
+    own held numbers raise the start), so the callback decides that under the lock."""
+    consecutive = previewed == list(range(previewed[0], previewed[0] + len(previewed)))
+    top = max(rng[0] - 1, floor if floor is not None else 0)
+    return not consecutive or previewed[0] <= top
 
 
 async def _stale(
@@ -602,8 +672,8 @@ async def _stale(
 ) -> AsnApiError:
     """The 409 for a list that is not free any more, with a fresh preview made **after** the lock
     is released (the bounded wait of the preview; ``{"state": "reading"}`` while the read of a
-    big range still runs). When the fresh preview itself says the series is used up, that is the
-    answer: nothing is left to look at."""
+    big range still runs). When the fresh preview itself says that nothing is left to look at (the
+    series is used up, the sheet is full or cannot take labels any more), that is the answer."""
     logger.info("ASN preview stale: %s", reason)
     fresh: dict[str, Any] | None
     try:
@@ -612,7 +682,7 @@ async def _stale(
         )
         fresh = again.model_dump(mode="json")
     except AsnApiError as error:
-        if error.code in {"asn_series_exhausted", "asn_series_short"}:
+        if error.code in NOTHING_LEFT:
             return error
         fresh = None  # Paperless did not answer, or is busy: the stale answer stands alone
     return AsnApiError("asn_preview_stale", extra={"preview": fresh})

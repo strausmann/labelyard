@@ -1519,7 +1519,10 @@ async def preview(
             if cell_dispatch.is_asn_cell(item.meta.source):
                 # Review 28a, I1: the preview asks what the print asks, so a type the job refuses
                 # (no QR codes, round cells) is not drawn as if it would print. Only an ASN item
-                # is asked here: every other source keeps the preview as it was.
+                # is asked here: every other source keeps the preview as it was. No route can
+                # reach this branch (the source is the ASN job's alone, ``ASN_JOB_CONTEXT``, and
+                # the job's own preview draws no picture): it is a guard for a future caller, and
+                # it is not "the preview of the ASN job".
                 await asyncio.to_thread(
                     check_item_fits,
                     item,

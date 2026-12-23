@@ -13,7 +13,7 @@ is a fake that holds a set of numbers. Every host, token, number and code is inv
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 from uuid import UUID
 
@@ -24,9 +24,11 @@ import pytest
 import respx
 from app.integrations.paperless.client import TooManyRangesError
 from app.models.sheet import Sheet, SheetCell
+from app.sheets import print_service
 from sqlalchemy import select
 from sqlmodel import col
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.integration.api.asn_job_support import (
     JOBS,
     KEY,
@@ -76,6 +78,45 @@ async def _sheets() -> list[Sheet]:
 
 async def _asn_cells() -> list[SheetCell]:
     return [c for c in await _cells() if c.source == "paperless-asn"]
+
+
+async def _mark_by_hand(code: str, cell_numbers: Iterable[int]) -> None:
+    """Mark cells of a sheet by hand, as a person does on the sheet page (a copy of a used cell)."""
+    async with _factory()() as s:
+        sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
+        template = (
+            (await s.execute(select(SheetCell).where(col(SheetCell.sheet_id) == sheet.id)))
+            .scalars()
+            .first()
+        )
+        assert template is not None
+        for number in cell_numbers:
+            s.add(
+                SheetCell(
+                    sheet_id=sheet.id,
+                    cell_no=number,
+                    state=template.state,
+                    source=template.source,
+                    marked_by_hand=True,
+                )
+            )
+        await s.commit()
+
+
+class _Meet:
+    """The Paperless answers of every request wait until ``parties`` requests have asked: all of
+    them then meet at the lock. Later calls pass at once (the loser's fresh preview)."""
+
+    def __init__(self, parties: int) -> None:
+        self.parties = parties
+        self.arrived = 0
+        self.met = asyncio.Event()
+
+    async def __call__(self, _request: httpx.Request) -> None:
+        self.arrived += 1
+        if self.arrived >= self.parties:
+            self.met.set()
+        await asyncio.wait_for(self.met.wait(), 60)
 
 
 async def _until_states(want: dict[int, str]) -> None:
@@ -271,13 +312,18 @@ async def test_use_up_of_an_unusable_sheet_is_asn_sheet_not_usable_before_any_re
         assert await _asn_cells() == []
 
 
-async def test_a_count_above_the_room_of_the_sheet_is_refused_before_anything_is_read(
+async def test_a_count_above_the_room_of_the_sheet_names_the_room_and_reads_nothing(
     router: Any,
 ) -> None:
     async with job_rig(router) as env:
-        response = await env.preview(count=49)  # a 48 cell sheet takes 47 with its ID cell
-        assert response.status_code == 422, response.text
-        assert _detail(response)["error_code"] == "asn_invalid_value"
+        for response in (
+            await env.preview(count=49),  # a 48 cell sheet takes 47 with its ID cell
+            await env.job([20001], count=49),
+        ):
+            assert response.status_code == 422, response.text
+            detail = _detail(response)
+            assert detail["error_code"] == "asn_count_above_room"
+            assert detail["error_detail"] == {"field": "count", "room": 47}
         assert _asn_requests(env.archive) == []
 
 
@@ -427,7 +473,6 @@ async def test_same_integer_in_two_connections_is_reserved_independently(router:
         [4294967296],
         [20001, 20001, 20003],
         list(range(20001, 20001 + 1001)),
-        [20001, 20002, 20003, 20004],  # more than the cells to fill
     ],
 )
 async def test_previewed_is_validated_before_any_paperless_request(router: Any, bad: Any) -> None:
@@ -518,6 +563,178 @@ async def test_use_up_is_stale_when_the_sheet_gained_a_free_cell_since_the_previ
         assert await states_of("archive") == {}
 
 
+async def test_a_cell_marked_by_hand_since_the_preview_is_stale_with_a_fresh_list_not_invalid(
+    router: Any,
+) -> None:
+    """M1 of the review of 28b1: a list longer than the room is not a forged list, it is the list
+    of a sheet that changed; the person gets the new list, not "the list is not valid"."""
+    async with job_rig(router) as env:
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        previewed = await env.preview_numbers(mode="use_up", sheet_id=sheet, count=None)
+        assert len(previewed) == 40
+        await _mark_by_hand(code, [9])
+
+        response = await env.job(previewed, mode="use_up", sheet_id=sheet, count=None)
+
+        assert response.status_code == 409, response.text
+        assert code_of(response) == "asn_preview_stale"
+        assert _detail(response)["error_detail"]["preview"]["numbers"] == previewed[:39]
+        assert await states_of("archive") == {}
+
+
+async def test_a_list_longer_than_the_cells_to_fill_is_stale_with_a_fresh_list(router: Any) -> None:
+    async with job_rig(router) as env:
+        previewed = await env.preview_numbers(count=3)
+
+        response = await env.job([*previewed, 20004], count=3)
+
+        assert response.status_code == 409 and code_of(response) == "asn_preview_stale"
+        assert _detail(response)["error_detail"]["preview"]["numbers"] == previewed
+        assert await _cells() == [] and await states_of("archive") == {}
+
+
+async def test_a_sheet_that_got_full_since_the_preview_says_so_and_names_no_probe_number(
+    router: Any,
+) -> None:
+    """M2: the planner is asked for 500 items to learn the room; its refusal carried that probe
+    ("needed 500"). A full sheet is its own answer, in the preview and in the job."""
+    async with job_rig(router) as env:
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        previewed = await env.preview_numbers(mode="use_up", sheet_id=sheet, count=None)
+        await _mark_by_hand(code, range(9, 49))  # every cell is taken now
+
+        for response in (
+            await env.preview(mode="use_up", sheet_id=sheet, count=None),
+            await env.job(previewed, mode="use_up", sheet_id=sheet, count=None),
+        ):
+            assert response.status_code == 409, response.text
+            assert code_of(response) == "asn_sheet_full"
+            for probe in ("shortfall", "needed", "free_cells", "500"):
+                assert probe not in response.text
+        assert await states_of("archive") == {}
+
+
+async def test_the_second_of_two_identical_use_up_requests_is_a_full_sheet_not_a_fault(
+    router: Any,
+) -> None:
+    async with job_rig(router) as env:
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        previewed = await env.preview_numbers(mode="use_up", sheet_id=sheet, count=None)
+
+        first = await env.job(previewed, mode="use_up", sheet_id=sheet, count=None)
+        second = await env.job(previewed, mode="use_up", sheet_id=sheet, count=None)
+
+        assert first.status_code == 202, first.text
+        assert second.status_code == 409 and code_of(second) == "asn_sheet_full"
+
+
+async def test_two_identical_use_up_requests_at_once_one_prints_and_the_other_hears_it_is_full(
+    router: Any,
+) -> None:
+    """M3: the second request passes every early check, then the plan under the lock fails
+    (``insufficient_cells``, with the planner's probe numbers) before the callback runs. It must
+    be answered like the sequential second request."""
+    async with job_rig(router) as env:
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        previewed = await env.preview_numbers(mode="use_up", sheet_id=sheet, count=None)
+        env.archive.on_list = _Meet(2)
+
+        answers = await asyncio.gather(
+            *(env.job(previewed, mode="use_up", sheet_id=sheet, count=None) for _ in range(2))
+        )
+
+        assert sorted(a.status_code for a in answers) == [202, 409], [a.text for a in answers]
+        loser = next(a for a in answers if a.status_code == 409)
+        assert code_of(loser) == "asn_sheet_full"
+        for probe in ("shortfall", "needed", "free_cells", "insufficient_cells"):
+            assert probe not in loser.text
+        assert set(await states_of("archive")) == set(previewed)  # the winner's numbers only
+
+
+async def test_two_identical_new_requests_at_once_the_loser_gets_a_fresh_preview(
+    router: Any,
+) -> None:
+    async with job_rig(router) as env:
+        previewed = await env.preview_numbers(count=3)
+        env.archive.on_list = _Meet(2)
+
+        answers = await asyncio.gather(*(env.job(previewed) for _ in range(2)))
+
+        assert sorted(a.status_code for a in answers) == [202, 409], [a.text for a in answers]
+        loser = next(a for a in answers if a.status_code == 409)
+        assert code_of(loser) == "asn_preview_stale"
+        assert _detail(loser)["error_detail"]["preview"]["numbers"] == [20004, 20005, 20006]
+
+
+async def test_a_list_known_to_be_stale_never_reaches_the_sheet_print(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M6: Paperless already says a previewed number is taken, so the planner, the calibration
+    snapshot, the new sheet and its counter step are not run to be rolled back."""
+    calls: list[int] = []
+    real = print_service.print_sheets
+
+    async def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(print_service, "print_sheets", spy)
+    async with job_rig(router, numbers={20005}) as env:
+        previewed = await env.preview_numbers(count=3)
+        env.archive.numbers.add(previewed[1])
+        taken = await env.job(previewed)
+
+        above = await env.preview_numbers(number_mode="continue", count=3)
+        env.archive.numbers.add(above[-1] + 40)
+        passed = await env.job(above, number_mode="continue")
+
+        for response in (taken, passed):
+            assert response.status_code == 409 and code_of(response) == "asn_preview_stale"
+        assert calls == []
+        assert await _cells() == [] and await _sheets() == []
+
+
+async def test_a_continue_list_that_is_not_consecutive_is_stale_before_the_sheet_print(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    real = print_service.print_sheets
+
+    async def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(print_service, "print_sheets", spy)
+    async with job_rig(router, numbers={20005}) as env:
+        response = await env.job([20006, 20008, 20009], number_mode="continue")
+
+        assert response.status_code == 409 and code_of(response) == "asn_preview_stale"
+        assert calls == []
+
+
+async def test_a_forged_list_costs_no_planner_run(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N3: the shape of the list is checked before the sheet is planned."""
+    planned: list[int] = []
+    real = print_service.sheet_room
+
+    async def spy(*args: Any, **kwargs: Any) -> Any:
+        planned.append(1)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(print_service, "sheet_room", spy)
+    async with job_rig(router) as env:
+        response = await env.job(["20001"], count=3)
+
+        assert response.status_code == 422 and code_of(response) == "asn_previewed_invalid"
+        assert planned == []
+
+
 async def test_continue_is_stale_when_a_higher_number_was_assigned_since_the_preview(
     router: Any,
 ) -> None:
@@ -598,6 +815,32 @@ async def test_a_job_over_a_running_range_read_answers_asn_reading(
         assert await _cells() == [] and await states_of("archive") == {}
 
 
+async def test_repeating_a_job_over_a_read_longer_than_the_wait_leads_forward_with_one_read(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I1 of the review of 28b1: the too-wide fallback must join the read its first request
+    started. A fallback that always starts its own read can never finish when the read takes
+    longer than the wait: every repeat answers ``asn_reading`` again."""
+    monkeypatch.setattr(service, "ASN_READ_WAIT_S", 0.2)
+    async with job_rig(router, range_from=1, range_to=100_000, marker="") as env:
+        release = asyncio.Event()
+
+        async def hold(_request: httpx.Request) -> None:
+            await release.wait()
+
+        env.archive.on_list = hold
+        wide = [1 + 2_000 * i for i in range(17)]
+
+        first = await env.job(wide, count=17)  # the read is running, held: longer than the wait
+        assert first.status_code == 409 and code_of(first) == "asn_reading"
+        release.set()  # the read ends; the repeat comes after it, or while it ends
+        second = await env.job(wide, count=17)
+
+        assert second.status_code == 202, second.text
+        assert env.archive.ranges().count(("1", "100000")) == 1  # one read, not one per request
+        assert set(await states_of("archive")) == set(wide)
+
+
 async def test_a_busy_client_answers_asn_busy_not_paperless_did_not_answer(
     router: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -667,7 +910,8 @@ async def test_job_in_exhausted_series_fails_before_any_reservation_with_fixed_t
         assert preview.status_code == 422, preview.text
         detail = _detail(preview)
         assert detail["error_code"] == "asn_series_exhausted"
-        assert detail["error_message"] == "This series has no free numbers left."
+        assert detail["error_message"].startswith("This series has no free number left")
+        assert detail["error_detail"]["fill"] == "count"
         assert detail["error_detail"]["exhausted"] is True
         job = await env.job([20001, 20002, 20003])
         assert job.status_code == 422 and code_of(job) == "asn_series_exhausted"
@@ -686,6 +930,7 @@ async def test_continue_in_a_series_with_gaps_but_nothing_above_the_highest_is_e
         assert (
             detail["error_detail"]["mode"] == "continue"
             and detail["error_detail"]["exhausted"] is True
+            and detail["error_detail"]["fill"] == "count"
         )
 
 
@@ -701,7 +946,29 @@ async def test_fewer_free_numbers_than_the_job_needs_is_its_own_answer(router: A
             "available": 2,
             "requested": 3,
             "mode": "fill_gaps",
+            "fill": "count",
         }
+
+
+async def test_a_short_series_says_which_kind_of_job_asked_so_each_gets_advice_it_can_follow(
+    router: Any,
+) -> None:
+    """M5: "print fewer labels" is no advice for a job that has no count. The detail names what
+    the job asked for: ``count`` (a new sheet, partly), ``complete`` (a new sheet, whole) or
+    ``use_up`` (a started sheet)."""
+    async with job_rig(router, numbers=set(range(20001, 20099))) as env:  # two numbers are left
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        asked: list[tuple[dict[str, Any], str]] = [
+            ({}, "count"),
+            ({"count": None, "complete": True, "sheet_type": L4731}, "complete"),
+            ({"mode": "use_up", "sheet_id": sheet, "count": None}, "use_up"),
+        ]
+        for over, fill in asked:
+            response = await env.preview(**over)
+            assert response.status_code == 422 and code_of(response) == "asn_series_short"
+            assert _detail(response)["error_detail"]["fill"] == fill, over
+            assert _detail(response)["error_detail"]["available"] == 2
 
 
 # ---------------------------------------------------------------------------- the prefix
@@ -894,7 +1161,7 @@ async def test_no_write_lock_is_held_during_the_paperless_read(router: Any) -> N
 
         async def write_a_sheet_meanwhile(_request: httpx.Request) -> None:
             env.archive.on_list = None
-            async with asyncio.timeout(3):  # blocked here means the job holds the lock
+            async with asyncio.timeout(HANG_BOUND_S):  # blocked here means the job holds the lock
                 async with _factory()() as s:
                     sheet = await ss.create_sheet(
                         s,

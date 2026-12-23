@@ -561,11 +561,15 @@ async def read_range(
     wait: float | None = None,
     turn: asyncio.Lock | None = None,
     fresh: bool = False,
+    max_age: float | None = None,
 ) -> frozenset[int] | None:
     """The assigned numbers of a range, or ``None`` when the shared read still runs after ``wait``.
 
-    ``fresh`` is the job's fallback when its numbers are too wide to check one by one: never the
-    cache, only a read that began after the call (``PaperlessClient.assigned_asns``).
+    ``fresh`` is the preview of a stale answer: never the cache, only a read that began after the
+    call (``PaperlessClient.assigned_asns``). ``max_age`` is the job's fallback when its numbers
+    are too wide to check one by one: it joins a running read, or uses a finished one, that began
+    at most that long ago (``FALLBACK_READ_MAX_AGE_S``), so that a repeated request finds the read
+    its first request started and leads forward when the read takes longer than ``wait``.
 
     ``wait`` defaults to :data:`ASN_READ_WAIT_S`. The wait is the request's, not the read's: a
     request that gives up (the wait ran out, the browser tab was closed) does not stop the read,
@@ -583,9 +587,9 @@ async def read_range(
     try:
         async with timer:
             if turn is None:
-                return await _assigned(client, rng, fresh=fresh)
+                return await _assigned(client, rng, fresh=fresh, max_age=max_age)
             async with turn:
-                return await _assigned(client, rng, fresh=fresh)
+                return await _assigned(client, rng, fresh=fresh, max_age=max_age)
     except TimeoutError:
         if timer.expired():
             return None
@@ -609,7 +613,11 @@ async def continue_highest(client: PaperlessClient, rng: tuple[int, int]) -> int
 
 
 async def _assigned(
-    client: PaperlessClient, rng: tuple[int, int], *, fresh: bool = False
+    client: PaperlessClient,
+    rng: tuple[int, int],
+    *,
+    fresh: bool = False,
+    max_age: float | None = None,
 ) -> frozenset[int]:
     """The one place the hub reads the assigned numbers of a range."""
     # Extension point, spec 10.8 (an open operator decision): a document in the Paperless trash
@@ -617,7 +625,7 @@ async def _assigned(
     # it. When the operator picks option A (read the trash too), its numbers join the set here and
     # the highest there, and a follow-up task adds the trash read and its tests. Nothing is built
     # until then, not even a switch.
-    return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP, fresh=fresh)
+    return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP, fresh=fresh, max_age=max_age)
 
 
 # ------------------------------------------------------------------------------ the numbers
