@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlmodel import SQLModel
 
 from tests.helpers.modules import rebind
+from tests.helpers.startup import settle_cleanup_at_start
 
 
 @pytest_asyncio.fixture(autouse=True)  # type: ignore[type-var]  # stubs: no fixture may return None
@@ -91,6 +92,21 @@ async def _temp_db_engine(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:  #
     monkeypatch.setattr(_main_module, "verify_alembic_at_head", _noop_verify)
     yield
     await eng.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_settled_at_start(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every real lifespan of an integration test starts after the cleanup run at start ended.
+
+    Otherwise a test that writes meanwhile races the run's write transactions for the database
+    lock (``tests/helpers/startup.py``). ``@pytest.mark.cleanup_at_start`` turns this off for a
+    test whose subject is the run at start.
+    """
+    if request.node.get_closest_marker("cleanup_at_start") is not None:
+        return
+    settle_cleanup_at_start(monkeypatch)
 
 
 @pytest.fixture(autouse=True)

@@ -265,6 +265,7 @@ async def test_startup_sweep_settles_a_job_that_ended_while_the_hub_was_down() -
         assert (await s.execute(select(Sheet))).scalar_one().last_used_at is not None
 
 
+@pytest.mark.cleanup_at_start
 async def test_startup_sweep_runs_before_the_first_retention_eviction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
