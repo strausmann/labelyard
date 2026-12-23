@@ -69,16 +69,26 @@ def cut(asns: list[int], page: int, **over: Any) -> dict[str, Any]:
 
 
 GT = "archive_serial_number__gt"
+GTE = "archive_serial_number__gte"
+LTE = "archive_serial_number__lte"
 
 
 def keyset(asns: list[int], request: httpx.Request, **over: Any) -> dict[str, Any]:
     """The answer of a Paperless that honours ``archive_serial_number__gt`` (spike, 3.6.3).
 
-    ``count`` is the number of rows above the cursor, as the spike saw it; the rows are the
-    first 1000 of them in ascending order.
+    ``count`` is the number of rows above the cursor (and inside ``__gte``/``__lte`` when they
+    are sent), as the spike saw it; the rows are the first 1000 of them in ascending order.
     """
     gt = request.url.params.get(GT)
-    rest = [a for a in sorted(asns) if gt is None or a > int(gt)]
+    gte = request.url.params.get(GTE)
+    lte = request.url.params.get(LTE)
+    rest = [
+        a
+        for a in sorted(asns)
+        if (gt is None or a > int(gt))
+        and (gte is None or a >= int(gte))
+        and (lte is None or a <= int(lte))
+    ]
     body: dict[str, Any] = {
         "count": len(rest),
         "next": None,
@@ -1333,7 +1343,7 @@ async def test_a_read_that_is_cancelled_by_the_retirement_is_not_logged(router, 
 async def test_a_caller_with_a_larger_cap_does_not_inherit_a_smaller_cap_failure(
     router, make
 ) -> None:
-    route, started, release = held_read(router, BIG)
+    _route, started, release = held_read(router, BIG)
     client = make()
     small = asyncio.ensure_future(client.assigned_asns(cap=1000))
     await started.wait()
@@ -1343,4 +1353,496 @@ async def test_a_caller_with_a_larger_cap_does_not_inherit_a_smaller_cap_failure
     with pytest.raises(TooManyDocumentsError):
         await small
     assert await large == frozenset(BIG)  # it read again with its own cap
+
+
+# -- a range of the numbers (fix round 3) ---------------------------------------------------
+
+SPREAD = list(range(1, 5001))
+"""5000 invented numbers, 1 to 5000, for the tests that read a part of them."""
+
+
+async def test_a_range_read_asks_only_for_that_range(router, make) -> None:
+    route = serve(router, SPREAD)
+    assert await make().assigned_asns(within=(1000, 1500)) == frozenset(range(1000, 1501))
+    [q] = queries(route)
+    assert q[GTE] == "1000"
+    assert q[LTE] == "1500"
+    assert GT not in q  # the first request has no cursor
+    assert q["fields"] == "archive_serial_number"
+    assert q["ordering"] == "archive_serial_number"
+    assert q["page_size"] == "1000"
+    assert "page" not in q
+
+
+async def test_a_range_read_keeps_the_range_next_to_the_cursor(router, make) -> None:
+    route = serve(router, list(range(1, 3001)))
+    assert len(await make().assigned_asns(within=(1, 2500))) == 2500
+    first, second, third = queries(route)
+    assert GT not in first
+    assert (second[GT], second[GTE], second[LTE]) == ("1000", "1", "2500")
+    assert (third[GT], third[GTE], third[LTE]) == ("2000", "1", "2500")
+
+
+async def test_a_read_without_a_range_sends_no_range_filter(router, make) -> None:
+    route = serve(router, FIXTURE_ASNS)
+    await make().assigned_asns()
+    assert not [k for q in queries(route) for k in q if k in (GTE, LTE)]
+
+
+@pytest.mark.parametrize("rows", [[5, 9000], [1, 20, 20_000], [3], [20, 9000], [101]])
+async def test_a_row_outside_the_asked_range_is_refused(router, make, rows) -> None:
+    # An upstream that ignores archive_serial_number__gte/__lte answers with numbers outside.
+    body = cut(rows, 1)
+    router.get(BASE + "/api/documents/").mock(return_value=httpx.Response(200, json=body))
+    with pytest.raises(PaperlessUnavailableError):
+        await make().assigned_asns(within=(10, 100))
+
+
+async def test_the_cap_applies_to_the_ranges_count(router, make) -> None:
+    route = serve(router, SPREAD)  # 5000 numbers in the archive
+    assert len(await make().assigned_asns(within=(1, 40), cap=50)) == 40  # the range is small
+    with pytest.raises(TooManyDocumentsError):
+        await make().assigned_asns(within=(1, 100), cap=99)
+    assert route.call_count == 2  # decided from the first answer's count of the range
+
+
+async def test_a_cached_range_still_obeys_a_smaller_cap(router, make) -> None:
+    serve(router, SPREAD)
+    client = make()
+    await client.assigned_asns(within=(1, 100))
+    with pytest.raises(TooManyDocumentsError):
+        await client.assigned_asns(within=(1, 100), cap=10)
+
+
+async def test_each_range_has_its_own_cache(router, make) -> None:
+    clock = Clock()
+    route = serve(router, SPREAD)
+    client = make(clock=clock)
+    assert await client.assigned_asns(within=(1, 10)) == frozenset(range(1, 11))
+    assert await client.assigned_asns(within=(1, 10)) == frozenset(range(1, 11))
+    assert route.call_count == 1  # the same range: one read
+    assert await client.assigned_asns(within=(11, 20)) == frozenset(range(11, 21))
+    assert route.call_count == 2  # another range: its own read, not a slice of the first
+    assert len(await client.assigned_asns()) == 5000  # the whole archive is a key of its own
+    assert route.call_count == 2 + 6  # five full pages and the empty one that ends the read
+    clock.now += 30.0
+    await client.assigned_asns(within=(1, 10))
+    assert route.call_count == 2 + 6 + 1  # the age is counted per key
+
+
+async def test_callers_of_one_range_share_one_read_and_other_ranges_do_not_wait(
+    router, make
+) -> None:
+    entered, started, release = held_read(router, SPREAD)
+    client = make()
+    same = [asyncio.ensure_future(client.assigned_asns(within=(1, 10))) for _ in range(3)]
+    other = asyncio.ensure_future(client.assigned_asns(within=(11, 20)))
+    await started.wait()
+    await asyncio.sleep(0.05)
+    assert entered.call_count == 2  # one read per range, running side by side
+    release.set()
+    first, second, third = await asyncio.gather(*same)
+    assert first == second == third == frozenset(range(1, 11))
+    assert await other == frozenset(range(11, 21))
+    assert entered.call_count == 2
+
+
+async def test_the_number_of_cached_ranges_is_bounded_and_the_oldest_goes(router, make) -> None:
+    clock = Clock()
+    route = serve(router, SPREAD)
+    client = make(clock=clock)
+    most = client_module.MAX_RANGE_KEYS
+    for i in range(most + 1):  # one more than the bound, each inside the 30 s of the first
+        clock.now += 1.0
+        await client.assigned_asns(within=(i * 10 + 1, i * 10 + 5))
+    assert route.call_count == most + 1
+    await client.assigned_asns(within=(11, 15))  # the second one is still cached
+    assert route.call_count == most + 1
+    await client.assigned_asns(within=(1, 5))  # the first, the oldest, was given up
+    assert route.call_count == most + 2
+
+
+async def test_reads_of_too_many_ranges_at_once_are_refused_not_queued(router, make) -> None:
+    entered, started, release = held_read(router, SPREAD)
+    client = make()
+    most = client_module.MAX_RANGE_KEYS
+    running = [
+        asyncio.ensure_future(client.assigned_asns(within=(i * 10 + 1, i * 10 + 5)))
+        for i in range(most)
+    ]
+    await started.wait()
+    await asyncio.sleep(0.05)
+    assert len(client._reads) == most  # all running (the gate lets only eight send at once)
+    sent = entered.call_count
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns(within=(9001, 9005))
+    assert entered.call_count == sent  # nothing was sent for it
+    assert len(client._reads) == most
+    release.set()
+    await asyncio.gather(*running)
+    assert len(await client.assigned_asns(within=(9001, 9005))) == 0  # a free slot again
+
+
+@pytest.mark.parametrize(
+    "within", [(5, 3), (-1, 5), (1, ASN_MAX + 1), ("1", 5), (True, 5), (1, 2, 3), 7, ()]
+)
+async def test_a_range_that_is_not_a_range_is_a_programming_error_for_the_read(
+    router, make, within
+) -> None:
+    route = serve(router, SPREAD)
+    with pytest.raises(ValueError):
+        await make().assigned_asns(within=within)
+    assert not route.called
+
+
+@pytest.mark.parametrize("status", [401, 403, 500])
+async def test_a_failed_range_read_is_unavailable_and_not_cached(router, make, status) -> None:
+    route = router.get(BASE + "/api/documents/").respond(status)
+    client = make()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.assigned_asns(within=(1, 10))
+    route.mock(side_effect=lambda request: httpx.Response(200, json=keyset(SPREAD, request)))
+    assert await client.assigned_asns(within=(1, 10)) == frozenset(range(1, 11))
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("boom"), httpx.ReadTimeout("slow")])
+async def test_a_range_read_with_a_network_error_is_unavailable(router, make, error) -> None:
+    router.route(host="paperless.example.invalid").mock(side_effect=error)
+    with pytest.raises(PaperlessUnavailableError):
+        await make().assigned_asns(within=(1, 10))
+
+
+async def test_retiring_the_client_ends_every_running_range_read(router) -> None:
+    _route, started, _release = held_read(router, SPREAD)
+    before = asyncio.all_tasks()
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    waiting = [
+        asyncio.ensure_future(client.assigned_asns(within=(1, 10))),
+        asyncio.ensure_future(client.assigned_asns(within=(11, 20))),
+        asyncio.ensure_future(client.assigned_asns()),
+    ]
+    await started.wait()
+    await asyncio.sleep(0.05)
+    await client.aclose()
+    results = await asyncio.gather(*waiting, return_exceptions=True)
+    assert all(isinstance(r, PaperlessUnavailableError) for r in results)
+    assert asyncio.all_tasks() - {asyncio.current_task()} <= before  # no read task is left
+
+
+# -- exactly these numbers (fix round 3) ----------------------------------------------------
+
+
+def spans(route: respx.Route) -> list[tuple[str | None, str | None, str | None]]:
+    """(cursor, low, high) of every request the route saw, in order."""
+    return [(q.get(GT), q.get(GTE), q.get(LTE)) for q in queries(route)]
+
+
+async def test_taken_among_names_which_of_exactly_these_numbers_are_assigned(router, make) -> None:
+    held = [a for a in range(1, 141) if a not in (7, 12)]
+    route = serve(router, held)
+    assert await make().taken_among([7, 12, 50, 141]) == frozenset({50})
+    [q] = queries(route)
+    assert (q[GTE], q[LTE]) == ("7", "141")
+    assert GT not in q
+    assert q["fields"] == "archive_serial_number"
+    assert q["ordering"] == "archive_serial_number"
+    assert q["page_size"] == "1000"
+    assert q["archive_serial_number__isnull"] == "false"
+    assert "page" not in q
+    assert b"content" not in route.calls[0].request.url.query
+
+
+async def test_taken_among_with_no_numbers_sends_nothing(router, make) -> None:
+    route = serve(router, SPREAD)
+    assert await make().taken_among([]) == frozenset()
+    assert await make().taken_among(frozenset()) == frozenset()
+    assert not route.called
+
+
+@pytest.mark.parametrize(
+    ("numbers", "wanted"),
+    [
+        ([5, 1005], [(None, "5", "1005")]),  # exactly 1000 apart: one span
+        ([5, 1006], [(None, "5", "5"), (None, "1006", "1006")]),  # 1001 apart: two
+        ([900, 5, 1900, 5], [(None, "5", "1900")]),  # unsorted and a duplicate: sorted, once
+        ([1, 2, 3], [(None, "1", "3")]),
+        (
+            [1, 5000, 9000],
+            [(None, "1", "1"), (None, "5000", "5000"), (None, "9000", "9000")],
+        ),
+        ([0], [(None, "0", "0")]),
+        ([ASN_MAX], [(None, str(ASN_MAX), str(ASN_MAX))]),
+    ],
+)
+async def test_taken_among_groups_neighbours_at_most_1000_apart_into_one_span(
+    router, make, numbers, wanted
+) -> None:
+    route = serve(router, [])
+    assert await make().taken_among(numbers) == frozenset()
+    assert spans(route) == wanted
+
+
+async def test_taken_among_pages_a_span_that_holds_very_many_assigned_numbers(router, make) -> None:
+    # The four numbers share one span; 2500 numbers are assigned in between.
+    route = serve(router, list(range(1, 2501)))
+    assert await make().taken_among([1, 1000, 2000, 2500]) == frozenset({1, 1000, 2000, 2500})
+    assert spans(route) == [(None, "1", "2500"), ("1000", "1", "2500"), ("2000", "1", "2500")]
+
+
+async def test_taken_among_reads_the_numbers_between_but_returns_only_the_asked(
+    router, make
+) -> None:
+    serve(router, [10, 11, 12, 13, 14])
+    assert await make().taken_among([10, 14, 20]) == frozenset({10, 14})
+
+
+async def test_taken_among_is_never_cached(router, make) -> None:
+    asns = [5]
+    route = serve(router, asns)
+    client = make()
+    assert await client.taken_among([5, 6]) == frozenset({5})
+    asns.append(6)  # a document gets 6 a moment later
+    assert await client.taken_among([5, 6]) == frozenset({5, 6})
+    assert route.call_count == 2
+
+
+async def test_taken_among_sees_what_the_cached_range_read_does_not_yet(router, make) -> None:
+    asns = [5]
+    route = serve(router, asns)
+    client = make(clock=Clock())
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
+    asns.append(6)
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})  # the 30 s cache
+    # The same span as the cached range (1 to 10): the check still does not use the cache.
+    assert await client.taken_among([1, 5, 6, 10]) == frozenset({5, 6})
+    assert route.call_count == 2
+
+
+async def test_taken_among_does_not_fill_or_use_the_assigned_cache(router, make) -> None:
+    route = serve(router, SPREAD)
+    client = make(clock=Clock())
+    await client.taken_among([1, 2])
+    assert route.call_count == 1
+    await client.assigned_asns(within=(1, 2))  # still has to read
+    assert route.call_count == 2
+    await client.assigned_asns(within=(1, 2))  # now cached
+    await client.taken_among([1, 2])  # and the check asks again
+    assert route.call_count == 3
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [1, 9000],  # ignores gte/lte: a row outside the span
+        [30, 20],  # not ascending
+        [20, 20],  # a duplicate
+        [0],  # below the span
+        [20, 9000],  # a row above the span, the rest fine
+        [41],  # just above the span
+    ],
+)
+async def test_taken_among_refuses_an_answer_that_does_not_hold_together(
+    router, make, rows
+) -> None:
+    body = cut(rows, 1)
+    router.get(BASE + "/api/documents/").mock(return_value=httpx.Response(200, json=body))
+    with pytest.raises(PaperlessUnavailableError):
+        await make().taken_among([10, 40])
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"archive_serial_number": "5"},
+        {"archive_serial_number": None},
+        {"archive_serial_number": True},
+        {"archive_serial_number": ASN_MAX + 1},
+        {"id": 3},
+        None,
+    ],
+)
+async def test_taken_among_refuses_a_row_that_is_not_a_valid_asn(router, make, row) -> None:
+    serve(router, [10], results=[{"archive_serial_number": 10}, row])
+    with pytest.raises(PaperlessUnavailableError):
+        await make().taken_among([10, 40])
+
+
+async def test_taken_among_asks_once_more_when_count_and_rows_disagree(router, make) -> None:
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        body = keyset([10, 20], request)
+        if seen["n"] == 1:
+            body["count"] += 5  # count and rows are two queries
+        return httpx.Response(200, json=body)
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    assert await make().taken_among([10, 20]) == frozenset({10, 20})
+    assert route.call_count == 2
+
+    route.reset()
+    route.mock(
+        side_effect=lambda request: httpx.Response(200, json=keyset([10, 20], request, count=99))
+    )
+    with pytest.raises(PaperlessUnavailableError):
+        await make().taken_among([10, 20])
+    assert route.call_count == 2  # asked once more, then refused
+
+
+async def test_taken_among_may_use_the_whole_request_budget_and_no_more(router, make) -> None:
+    most = client_module.TAKEN_MAX_REQUESTS
+    asns = list(range(1, 1000 * (most - 1) + 2))  # (most - 1) full pages and one more row
+    route = serve(router, asns)
+    numbers = list(range(1, len(asns) + 1, 1000))  # one span, the last number holds the last row
+    assert await make().taken_among(numbers) == frozenset(numbers)
+    assert route.call_count == most  # the last page is the short one with a single row
+
+
+async def test_spans_with_too_many_assigned_numbers_between_are_refused_not_guessed(
+    router, make
+) -> None:
+    most = client_module.TAKEN_MAX_REQUESTS
+    asns = list(range(1, 1000 * most + 2))  # one request more than the budget allows
+    route = serve(router, asns)
+    numbers = list(range(1, len(asns) + 1, 1000))
+    with pytest.raises(client_module.TooWideToCheckError):
+        await make().taken_among(numbers)
+    assert route.call_count == most  # it stopped at the budget, it did not read on
+
+
+async def test_too_many_spans_are_refused_before_anything_is_sent(router, make) -> None:
+    route = serve(router, [])
+    numbers = [i * 2000 for i in range(client_module.TAKEN_MAX_REQUESTS + 1)]
+    with pytest.raises(client_module.TooWideToCheckError):
+        await make().taken_among(numbers)
+    assert not route.called
+    # As many spans as the budget has requests is fine.
+    assert await make().taken_among(numbers[:-1]) == frozenset()
+    assert route.call_count == client_module.TAKEN_MAX_REQUESTS
+
+
+async def test_the_repeat_of_a_disagreeing_answer_counts_against_the_same_budget(
+    router, make
+) -> None:
+    most = client_module.TAKEN_MAX_REQUESTS
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        body = keyset([], request)
+        if seen["n"] == 1:
+            body["count"] = 3  # the first answer disagrees once
+        return httpx.Response(200, json=body)
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    numbers = [i * 2000 for i in range(most)]  # one span each: exactly the budget
+    with pytest.raises(client_module.TooWideToCheckError):
+        await make().taken_among(numbers)
+    assert route.call_count == most
+
+
+def test_the_too_wide_error_is_its_own_error() -> None:
+    error = client_module.TooWideToCheckError
+    assert not issubclass(error, PaperlessUnavailableError)
+    assert not issubclass(error, TooManyDocumentsError)
+    assert not issubclass(error, LookupFailedError)
+
+
+@pytest.mark.parametrize(
+    "numbers", [[-1], [ASN_MAX + 1], ["5"], [True], [1.5], [None], [3, -2], 5, "12"]
+)
+async def test_taken_among_refuses_numbers_that_are_not_asns(router, make, numbers) -> None:
+    route = serve(router, SPREAD)
+    with pytest.raises(ValueError):
+        await make().taken_among(numbers)
+    assert not route.called
+
+
+async def test_taken_among_refuses_more_numbers_than_a_sheet_holds(router, make) -> None:
+    route = serve(router, SPREAD)
+    most = client_module.TAKEN_MAX_NUMBERS
+    assert await make().taken_among(list(range(1, most + 1))) == frozenset(range(1, most + 1))
+    route.reset()
+    with pytest.raises(ValueError):
+        await make().taken_among(list(range(1, most + 2)))
+    assert not route.called
+    assert await make().taken_among([7] * (most * 3)) == frozenset({7})  # duplicates are one
+
+
+@pytest.mark.parametrize("status", [401, 403, 406, 500])
+async def test_taken_among_with_an_upstream_error_is_unavailable_and_nothing_is_kept(
+    router, make, status
+) -> None:
+    route = router.get(BASE + "/api/documents/").respond(status)
+    client = make()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.taken_among([5])
+    route.mock(side_effect=lambda request: httpx.Response(200, json=keyset([5], request)))
+    assert await client.taken_among([5]) == frozenset({5})
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ConnectError("boom"), httpx.ConnectTimeout("slow"), httpx.ReadError("cut")],
+)
+async def test_taken_among_with_a_network_error_is_unavailable(router, make, error) -> None:
+    router.route(host="paperless.example.invalid").mock(side_effect=error)
+    with pytest.raises(PaperlessUnavailableError):
+        await make().taken_among([5])
+
+
+async def test_taken_among_on_a_closed_client_is_unavailable_and_sends_nothing(router) -> None:
+    route = serve(router, SPREAD)
+    client = PaperlessClient(BASE, TOKEN, 5.0)
+    await client.aclose()
+    with pytest.raises(PaperlessUnavailableError):
+        await client.taken_among([5])
+    with pytest.raises(PaperlessUnavailableError):
+        await client.taken_among([])  # an empty check is not a way round a closed client
+    assert not route.called
+
+
+async def test_taken_among_takes_a_gate_slot_per_request_and_one_deadline_each(
+    router, make, monkeypatch
+) -> None:
+    gate = RecordingGate()
+    monkeypatch.setattr(client_module, "lookup_gate", lambda: gate)
+    route = serve(router, [])
+    await make().taken_among([1, 5000, 9000])  # three spans, three requests
+    assert gate.entered == route.call_count == 3
+    assert gate.most == 1  # one after the other
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(10)
+        return httpx.Response(200, json=keyset([], request))
+
+    router.get(BASE + "/api/documents/").mock(side_effect=slow)
+    started = time.monotonic()
+    with pytest.raises(PaperlessUnavailableError):
+        await make(timeout=0.05).taken_among([5])
+    assert time.monotonic() - started < 2
+
+
+async def test_a_full_page_that_ends_on_the_top_of_the_range_needs_no_empty_request(
+    router, make
+) -> None:
+    route = serve(router, list(range(1, 1001)))
+    assert await make().taken_among([1, 1000]) == frozenset({1, 1000})
+    assert route.call_count == 1  # nothing above 1000 can lie inside the span
+    route.reset()
+    assert len(await make().assigned_asns(within=(1, 1000))) == 1000
+    assert route.call_count == 1
+    route.reset()
+    assert len(await make().assigned_asns()) == 1000  # the whole archive has no top to go by
+    assert route.call_count == 2
+
+
+async def test_taken_among_only_sends_get_and_the_token_to_the_host_only(router, make) -> None:
+    route = serve(router, [5])
+    await make().taken_among([5, 3000])
+    assert {call.request.method for call in route.calls} == {"GET"}
+    assert all(call.request.url.host == "paperless.example.invalid" for call in route.calls)
+    assert all(call.request.headers["authorization"] == f"Token {TOKEN}" for call in route.calls)
+    assert all(call.request.headers["accept"].endswith("version=10") for call in route.calls)
     assert route.call_count >= 2
