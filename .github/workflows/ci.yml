@@ -164,7 +164,13 @@ jobs:
           # one file per xdist worker (tests/helpers/hang_dump.py); pytest-timeout ends the
           # worker at 300 s and its own output does not reach this log.
           LABELYARD_HANG_DUMP_DIR: hang-dumps
-        run: pytest -n 4 -m "not slow and not swatch_reference" --cov=app --cov-report=xml --cov-fail-under=80 --junitxml=junit.xml -o junit_family=legacy -v
+        # The runner was lost twice in the middle of this step (1.9.0 P4). The first line of the
+        # script prints memory, load and the biggest processes (name and size only, the log is
+        # public) every 30 s, so a run that ends that way shows whether the tests starved it.
+        run: |
+          (while sleep 30; do echo "runner: $(free -m | awk 'NR==2 {print $3 " MB used, " $7 " MB available"}'), load $(cut -d' ' -f1-3 /proc/loadavg), biggest (kB): $(ps -eo rss=,comm= --sort=-rss | head -5 | xargs)"; done) &
+          trap "kill $!" EXIT
+          pytest -n 4 -m "not slow and not swatch_reference" --cov=app --cov-report=xml --cov-fail-under=80 --junitxml=junit.xml -o junit_family=legacy -v
 
       - name: Keep the stacks of a hung test
         if: failure() && steps.pyproject.outputs.exists == 'true'
