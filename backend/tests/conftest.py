@@ -14,6 +14,7 @@ import pathlib
 
 import pytest
 import pytest_asyncio
+from app.compat import aiosqlite_stop_once
 from app.repositories.write_lock import install_statement_counter
 from sqlalchemy import Engine, event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -62,6 +63,9 @@ def clean_legacy_env(monkeypatch: pytest.MonkeyPatch) -> None:
 # the ``Engine`` class because the tests create their engines in many places; a test of an
 # engine without the counter removes it for its own duration.
 install_statement_counter(Engine)
+# The same for the aiosqlite workaround (omnilib/aiosqlite#403): on the ``Pool`` class, so every
+# engine a test builds has it, not only the app's (a test that hung the CI teardown had its own).
+aiosqlite_stop_once.install()
 
 
 @pytest.hookimpl(wrapper=True)
