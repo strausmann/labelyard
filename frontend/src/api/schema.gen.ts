@@ -3245,7 +3245,7 @@ export interface components {
             numbers: components["schemas"]["AsnNumbers"];
             /**
              * Read At
-             * @description When the hub got that read (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.
+             * @description When that read began (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.
              */
             read_at: string;
         };
@@ -3281,6 +3281,11 @@ export interface components {
          * @description The numbers of one series: counts, the free list of a mode and the stale list.
          */
         AsnNumbers: {
+            /**
+             * Checked At
+             * @description When the read of the assigned numbers began (UTC): what the page shows as "checked just now" or "checked 13:58". A read served from the client's 30 second cache is at most that much older. `null` when no assigned number was read (`continue` reads only the highest row and compares nothing).
+             */
+            checked_at: string | null;
             counts: components["schemas"]["NumberCounts"];
             /**
              * Exhausted
@@ -3301,7 +3306,7 @@ export interface components {
             highest: number | null;
             /**
              * Lost Numbers
-             * @description The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut.
+             * @description The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut. In `continue` mode nothing is compared with Paperless, so the list (like `counts.lost`) can name a number that Paperless holds by now; in `fill_gaps` such a number counts as assigned and is not listed.
              */
             lost_numbers: number[];
             /**
@@ -10068,9 +10073,15 @@ export interface components {
             number: number;
             /**
              * Printed At
-             * @description When the number was recorded as printed (UTC): the date the list shows.
+             * @description When the hub recorded the number as printed (UTC): the date the list shows. It is the moment the job ended, not the moment the printer made the label (a number promoted by a restart or a discard carries that moment).
              */
             printed_at: string;
+            /**
+             * Reason
+             * @description Why the number is listed. `not_scanned`: recorded as printed `stale_days` days ago and not seen in Paperless. `reported_not_printed`: listed at once, because a person resolved the cells of its page as not printed (the cell is free, the number is not: release it after destroying the label, or mark it lost). A purged sheet and a number without a sheet are `not_scanned`.
+             * @enum {string}
+             */
+            reason: "not_scanned" | "reported_not_printed";
             /**
              * Sheet Code
              * @description The code of the sheet the label is on; kept when the sheet was purged.

@@ -48,7 +48,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, distinct, func, literal, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
@@ -71,6 +71,7 @@ from app.integrations.paperless.client import (
     TooManyRangesError,
 )
 from app.models.asn import ASN_HELD_STATES, AsnReservation, AsnSeries
+from app.models.sheet import Sheet, SheetCell
 from app.repositories.write_lock import write_transaction
 from app.schemas.asn import (
     AsnLastKnown,
@@ -275,25 +276,28 @@ async def held_by_state(
 
 
 async def printed_sheet_count(
-    session: AsyncSession, connection_id: str, rng: tuple[int, int], printed: frozenset[int]
+    session: AsyncSession, connection_id: str, rng: tuple[int, int]
 ) -> int:
-    """On how many sheets the ``printed`` numbers are: the distinct sheet codes of those numbers.
+    """On how many sheets the ``pending`` and ``printed`` numbers are: the distinct sheet codes.
+
+    Counted in SQL (``COUNT(DISTINCT sheet_code)``), so it costs one number and not one row per
+    printed number, also in ``continue`` mode where it runs on every request. It equals the count
+    of the numbers in ``counts.printed`` once ``reconcile_seen`` ran (a ``printed`` row that
+    Paperless holds is ``seen`` by then); it differs only for a ``pending`` row of a number that
+    Paperless already holds, which is a job still printing.
 
     A purged sheet still counts, because its code stays on the number and its labels may still
     exist; a number whose row names no sheet counts for none (it is in ``counts.printed`` all the
     same). One sheet is one code, so a sheet that was printed twice under the same code is one.
     """
-    if not printed:
-        return 0
     result = await session.execute(
-        select(col(AsnReservation.number), col(AsnReservation.sheet_code)).where(
+        select(func.count(distinct(col(AsnReservation.sheet_code)))).where(
             col(AsnReservation.connection_id) == connection_id,
             col(AsnReservation.state).in_(("pending", "printed")),
             col(AsnReservation.number).between(*rng),
-            col(AsnReservation.sheet_code).is_not(None),
         )
     )
-    return len({code for number, code in result.all() if number in printed})
+    return int(result.scalar_one())
 
 
 async def reconcile_seen(
@@ -348,34 +352,43 @@ async def stale_numbers(
     *,
     now: datetime | None = None,
 ) -> tuple[list[StaleNumber], int]:
-    """The printed numbers not seen for ``days`` days, oldest first, and how many there are.
+    """The printed numbers the person should look at, oldest first, and how many there are.
+
+    Two kinds, told apart by the typed ``reason``:
+
+    * ``not_scanned``: recorded as printed ``days`` days ago and not seen in Paperless since;
+    * ``reported_not_printed``: listed at once, without waiting for ``days``, because the cell of
+      the number is no longer held by the job that printed it (a person resolved the page's cells
+      as "not printed", which frees the cell and, by design, never the number: their word is no
+      proof). Without this the person who just had a printer jam would wait weeks, or call the
+      release route directly. It is derived from the cell rows, nothing is stored: the sheet
+      exists, and no cell of the sheet's address belongs to the reservation's job. A purged sheet
+      (its cells went with it) and a number without a sheet are ``not_scanned``; a discarded sheet
+      keeps its cells, so it follows them.
 
     A row of the number says where its label is (``sheet_code`` and ``cell_no``), also after the
     sheet was purged. At most :data:`STALE_LIST_MAX` are listed; the total counts all of them.
     """
     low, high = rng
     now = now or datetime.now(UTC)
+    reported = _reported_not_printed()
     where = (
         col(AsnReservation.connection_id) == connection_id,
         col(AsnReservation.state) == "printed",
         col(AsnReservation.number).between(low, high),
-        col(AsnReservation.state_changed_at) <= now - timedelta(days=days),
+        or_(col(AsnReservation.state_changed_at) <= now - timedelta(days=days), reported),
     )
     total = (
         await session.execute(select(func.count()).select_from(AsnReservation).where(*where))
     ).scalar_one()
-    rows = (
-        (
-            await session.execute(
-                select(AsnReservation)
-                .where(*where)
-                .order_by(col(AsnReservation.state_changed_at), col(AsnReservation.number))
-                .limit(STALE_LIST_MAX)
-            )
+    found = (
+        await session.execute(
+            select(AsnReservation, reported.label("reported"))
+            .where(*where)
+            .order_by(col(AsnReservation.state_changed_at), col(AsnReservation.number))
+            .limit(STALE_LIST_MAX)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     return [
         StaleNumber(
             number=row.number,
@@ -383,9 +396,38 @@ async def stale_numbers(
             cell=row.cell_no,
             days=(now - _utc(row.state_changed_at)).days,
             printed_at=_utc(row.state_changed_at),
+            reason="reported_not_printed" if is_reported else "not_scanned",
         )
-        for row in rows
+        for row, is_reported in found
     ], int(total)
+
+
+def _reported_not_printed() -> ColumnElement[bool]:
+    """The SQL test of ``reported_not_printed`` (see :func:`stale_numbers`): the reservation names
+    a sheet that still exists, a cell and a job, and no cell at that address is the job's."""
+    cell_of_job = (
+        select(literal(1))
+        .select_from(SheetCell)
+        .where(
+            col(SheetCell.sheet_id) == col(AsnReservation.sheet_id),
+            col(SheetCell.cell_no) == col(AsnReservation.cell_no),
+            col(SheetCell.job_id) == col(AsnReservation.job_id),
+        )
+        .exists()
+    )
+    sheet_there = (
+        select(literal(1))
+        .select_from(Sheet)
+        .where(col(Sheet.id) == col(AsnReservation.sheet_id))
+        .exists()
+    )
+    return and_(
+        col(AsnReservation.sheet_id).is_not(None),
+        col(AsnReservation.cell_no).is_not(None),
+        col(AsnReservation.job_id).is_not(None),
+        sheet_there,
+        not_(cell_of_job),
+    )
 
 
 def _utc(moment: datetime) -> datetime:
@@ -495,6 +537,7 @@ async def numbers_of_series(
     await end_read(session)
     assigned: frozenset[int] | None = None
     highest: int | None = None
+    started = datetime.now(UTC)  # when the read of the assigned numbers begins (`checked_at`)
     with paperless_errors():
         try:
             if mode == "fill_gaps":
@@ -525,6 +568,7 @@ async def numbers_of_series(
                 assigned=known.assigned,
                 highest=None,
                 reconcile=False,  # the page writes nothing on the word of a memory
+                checked_at=known.read_at,
             )
             last_known = AsnLastKnown(read_at=known.read_at, numbers=shown)
             raise AsnApiError(
@@ -538,7 +582,7 @@ async def numbers_of_series(
             client=client,
             rng=rng,
             assigned=assigned,
-            read_at=datetime.now(UTC),
+            read_at=started,
         )
     # Paperless was read; from here on only the hub's own database.
     return await _numbers_answer(
@@ -552,6 +596,7 @@ async def numbers_of_series(
         assigned=assigned,
         highest=highest,
         reconcile=True,
+        checked_at=started if assigned is not None else None,
     )
 
 
@@ -567,6 +612,7 @@ async def _numbers_answer(
     assigned: frozenset[int] | None,
     highest: int | None,
     reconcile: bool,
+    checked_at: datetime | None,
 ) -> AsnNumbers:
     """The answer of :func:`numbers_of_series` from the assigned numbers of Paperless (what was
     just read, or what was last read) and from the hub's own database, which is read **now**
@@ -620,7 +666,7 @@ async def _numbers_answer(
             lost=counts.lost,
             free=counts.free,
             gaps=counts.gaps,
-            printed_sheets=await printed_sheet_count(session, connection_id, rng, members.printed),
+            printed_sheets=await printed_sheet_count(session, connection_id, rng),
         ),
         highest=picked.highest,
         lost_numbers=sorted(members.lost)[:LOST_LIST_MAX],
@@ -633,6 +679,7 @@ async def _numbers_answer(
         stale=stale,
         stale_total=stale_total,
         stale_days=days,
+        checked_at=checked_at,
     )
 
 
@@ -694,6 +741,7 @@ async def summary_of_connection(
             rng = (series.range_from, series.range_to)
             assigned: frozenset[int] | None = None
             await end_read(session)  # the pass before left a read transaction (and a connection)
+            started = datetime.now(UTC)  # when this range's read begins
             if not waiting:
                 assigned = await read_range(client, rng, wait=deadline - loop.time(), turn=turn)
             if assigned is None:
@@ -706,7 +754,7 @@ async def summary_of_connection(
                 client=client,
                 rng=rng,
                 assigned=assigned,
-                read_at=datetime.now(UTC),
+                read_at=started,
             )
             await reconcile_seen(session, connection_id, assigned)
             by_state = await held_by_state(session, connection_id, rng)

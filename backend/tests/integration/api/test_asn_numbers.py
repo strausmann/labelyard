@@ -16,7 +16,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -280,8 +280,13 @@ async def test_free_list_for_each_mode(hub: Hub, router: respx.MockRouter) -> No
             "stale",
             "stale_total",
             "stale_days",
+            "checked_at",
         }  # typed fields: no sentence for the frontend to parse
     assert (fill["mode"], cont["mode"]) == ("fill_gaps", "continue")
+    # N8: when the read of the assigned numbers began; `continue` reads none, so it has no time
+    assert cont["checked_at"] is None
+    started = datetime.fromisoformat(fill["checked_at"])
+    assert started.tzinfo is not None and abs(datetime.now(UTC) - started) < timedelta(minutes=5)
 
 
 async def test_a_count_that_stays_inside_the_gaps_has_no_open_tail(
@@ -383,7 +388,13 @@ async def test_stale_list_shows_sheet_and_cell_after_days(
     assert row is not None
     printed_at = body["stale"][0].pop("printed_at")  # the calendar date the mockup draws
     assert body["stale"] == [
-        {"number": LOW + 1, "sheet_code": "L4731REV-0007", "cell": 12, "days": 45}
+        {
+            "number": LOW + 1,
+            "sheet_code": "L4731REV-0007",
+            "cell": 12,
+            "days": 45,
+            "reason": "not_scanned",  # its sheet is gone: the cells say nothing, the days decide
+        }
     ]
     assert printed_at == row.state_changed_at.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
 
@@ -1233,3 +1244,13 @@ async def test_every_error_code_of_the_routes_is_in_the_openapi_document(hub: Hu
     assert "`fill_gaps`" in stale["description"]  # M1: where to read the list in `continue` mode
     release = paths["/api/v1/asn/connections/{connection}/numbers/{number}/release"]["post"]
     assert "before the connection or the number is looked up" in release["description"]  # N3
+    schemas = hub.app.openapi()["components"]["schemas"]
+    lost = schemas["AsnNumbers"]["properties"]["lost_numbers"]["description"]
+    assert "`continue`" in lost and "Paperless holds" in lost  # re-review N5
+    printed_at = schemas["StaleNumber"]["properties"]["printed_at"]["description"]
+    assert "hub recorded the number as printed" in printed_at  # re-review M1
+    assert schemas["StaleNumber"]["properties"]["reason"]["enum"] == [
+        "not_scanned",
+        "reported_not_printed",
+    ]
+    assert "began" in schemas["AsnNumbers"]["properties"]["checked_at"]["description"]  # N8

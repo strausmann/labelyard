@@ -317,7 +317,7 @@
             "description": "The `fill_gaps` answer built from that read. What Paperless held is as it was at `read_at`; what the hub holds (`counts.printed`, `counts.lost`, the free list) is read from the database when this is answered, so a number the hub holds by now is not shown as free."
           },
           "read_at": {
-            "description": "When the hub got that read (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.",
+            "description": "When that read began (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.",
             "title": "Read At",
             "type": "string"
           }
@@ -389,6 +389,18 @@
       "AsnNumbers": {
         "description": "The numbers of one series: counts, the free list of a mode and the stale list.",
         "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the read of the assigned numbers began (UTC): what the page shows as \"checked just now\" or \"checked 13:58\". A read served from the client's 30 second cache is at most that much older. `null` when no assigned number was read (`continue` reads only the highest row and compares nothing).",
+            "title": "Checked At"
+          },
           "counts": {
             "$ref": "#/components/schemas/NumberCounts"
           },
@@ -419,7 +431,7 @@
             "title": "Highest"
           },
           "lost_numbers": {
-            "description": "The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut.",
+            "description": "The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut. In `continue` mode nothing is compared with Paperless, so the list (like `counts.lost`) can name a number that Paperless holds by now; in `fill_gaps` such a number counts as assigned and is not listed.",
             "items": {
               "type": "integer"
             },
@@ -489,6 +501,7 @@
           "counts",
           "highest",
           "lost_numbers",
+          "checked_at",
           "free",
           "head",
           "padding",
@@ -15978,8 +15991,17 @@
             "type": "integer"
           },
           "printed_at": {
-            "description": "When the number was recorded as printed (UTC): the date the list shows.",
+            "description": "When the hub recorded the number as printed (UTC): the date the list shows. It is the moment the job ended, not the moment the printer made the label (a number promoted by a restart or a discard carries that moment).",
             "title": "Printed At",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the number is listed. `not_scanned`: recorded as printed `stale_days` days ago and not seen in Paperless. `reported_not_printed`: listed at once, because a person resolved the cells of its page as not printed (the cell is free, the number is not: release it after destroying the label, or mark it lost). A purged sheet and a number without a sheet are `not_scanned`.",
+            "enum": [
+              "not_scanned",
+              "reported_not_printed"
+            ],
+            "title": "Reason",
             "type": "string"
           },
           "sheet_code": {
@@ -16000,7 +16022,8 @@
           "sheet_code",
           "cell",
           "days",
-          "printed_at"
+          "printed_at",
+          "reason"
         ],
         "title": "StaleNumber",
         "type": "object"

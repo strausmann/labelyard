@@ -57,7 +57,9 @@ A series can be used up for continue while fill gaps still finds a gap below the
 
 ## The stale list
 
-A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive, and the day the number was printed.
+A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive, and the day the hub recorded the number as printed. That is the end of the job, not the moment the printer made the label.
+
+A number is also listed at once, without waiting for the days, when you resolved the cells of its page as not printed: the cells are free again, but the number is not, because your word that no label exists is no proof. The row says "reported as not printed" (`reason: reported_not_printed` in the API; the others say `not_scanned`). Release the number after you destroyed the label, or mark it lost. A sheet that was removed from the archive keeps the plain "not scanned" reason, and a discarded sheet follows its cells.
 
 Two actions are possible for such a number: mark it lost, or release it.
 
@@ -94,7 +96,7 @@ The numbers page then says that Paperless did not answer, and shows the numbers 
 
 These routes need the `print` scope:
 
-- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` answers the counts (`assigned`, `printed`, `lost`, `free`, and `gaps` and `printed_sheets`), `highest` (the highest number held or assigned in the range), `lost_numbers` (the lowest 1000 lost numbers, the total is `counts.lost`), the free list as `free.runs` (`first`, `last`) with an optional `free.open_from`, the label `head` and the `padding`, and the stale list (`number`, `sheet_code`, `cell`, `days`, `printed_at`). With `mode=continue` the stale list, `stale_total`, `assigned`, `free` and `gaps` are `null`: read the stale list with `fill_gaps`. It never answers a sentence. Over a large archive it answers HTTP 202 with `{"state": "reading"}` and a `Retry-After` header.
+- `GET /api/v1/asn/numbers?connection=<id>&series=<id>&mode=fill_gaps|continue&count=<n>` answers the counts (`assigned`, `printed`, `lost`, `free`, and `gaps` and `printed_sheets`), `highest` (the highest number held or assigned in the range), `lost_numbers` (the lowest 1000 lost numbers, the total is `counts.lost`), the free list as `free.runs` (`first`, `last`) with an optional `free.open_from`, the label `head` and the `padding`, and the stale list (`number`, `sheet_code`, `cell`, `days`, `printed_at`, `reason`: `not_scanned` or `reported_not_printed`), and `checked_at` (when the read of the assigned numbers began, `null` for `continue`). With `mode=continue` the stale list, `stale_total`, `assigned`, `free` and `gaps` are `null`: read the stale list with `fill_gaps`. It never answers a sentence. Over a large archive it answers HTTP 202 with `{"state": "reading"}` and a `Retry-After` header.
 - `GET /api/v1/asn/connections/<id>/series/summary` answers one row per series with `next_free`, `exhausted`, `continue_exhausted`, `free_count`, `gaps` and `highest`. A row that is still read has `state: reading` and `null` for `exhausted`, `continue_exhausted`, `gaps` and `highest`, and the answer is HTTP 202 with a `Retry-After` header. A busy hub answers `asn_busy` (409) with the same header.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/lost` marks a number lost.
 - `POST /api/v1/asn/connections/<id>/numbers/<number>/release` releases a number. The body is `{"confirm_label_destroyed": true}`; without it the answer is `422` with `asn_release_needs_confirmation`.

@@ -272,7 +272,16 @@ class StaleNumber(BaseModel):
     cell: int | None = Field(description="The cell of the label on that sheet.")
     days: int = Field(description="Whole days since the number was recorded as printed.")
     printed_at: datetime = Field(
-        description="When the number was recorded as printed (UTC): the date the list shows."
+        description="When the hub recorded the number as printed (UTC): the date the list shows. "
+        "It is the moment the job ended, not the moment the printer made the label (a number "
+        "promoted by a restart or a discard carries that moment)."
+    )
+    reason: Literal["not_scanned", "reported_not_printed"] = Field(
+        description="Why the number is listed. `not_scanned`: recorded as printed `stale_days` "
+        "days ago and not seen in Paperless. `reported_not_printed`: listed at once, because a "
+        "person resolved the cells of its page as not printed (the cell is free, the number is "
+        "not: release it after destroying the label, or mark it lost). A purged sheet and a "
+        "number without a sheet are `not_scanned`."
     )
 
     @field_serializer("printed_at")
@@ -301,7 +310,15 @@ class AsnNumbers(BaseModel):
     )
     lost_numbers: list[int] = Field(
         description="The lost numbers, ascending, at most 1000 of them; `counts.lost` is the "
-        "total, so a client knows when the list is cut."
+        "total, so a client knows when the list is cut. In `continue` mode nothing is compared "
+        "with Paperless, so the list (like `counts.lost`) can name a number that Paperless "
+        "holds by now; in `fill_gaps` such a number counts as assigned and is not listed."
+    )
+    checked_at: datetime | None = Field(
+        description="When the read of the assigned numbers began (UTC): what the page shows as "
+        '"checked just now" or "checked 13:58". A read served from the client\'s 30 second '
+        "cache is at most that much older. `null` when no assigned number was read (`continue` "
+        "reads only the highest row and compares nothing)."
     )
     free: FreeNumbers = Field(
         description="The first `count` free numbers of the mode: the gaps as runs and, when the "
@@ -319,6 +336,10 @@ class AsnNumbers(BaseModel):
     )
     stale_days: int = Field(description="The connection's limit in days.")
 
+    @field_serializer("checked_at")
+    def _ser_checked_at(self, dt: datetime | None, info: Any) -> str | None:
+        return None if dt is None else serialize_datetime_utc(dt, info)
+
 
 class AsnReading(BaseModel):
     """The answer (HTTP 202) while a long read of Paperless still runs: ask again."""
@@ -330,7 +351,7 @@ class AsnLastKnown(BaseModel):
     """The numbers of the last complete read of Paperless, for the page while it is down."""
 
     read_at: datetime = Field(
-        description="When the hub got that read (UTC). A read served from the client's 30 second "
+        description="When that read began (UTC). A read served from the client's 30 second "
         "cache is at most that much older. Show it with the numbers: they are not live."
     )
     numbers: AsnNumbers = Field(

@@ -86,8 +86,8 @@ class LastKnown:
     ) -> None:
         """Keep a complete read of ``rng``; the set is copied, a caller's later change is not seen.
 
-        ``read_at`` is when the hub got the answer; an answer served from the client's 30 s cache
-        is at most that much older.
+        ``read_at`` is when the read began (the hub's clock); an answer served from the client's
+        30 s cache is at most that much older.
         """
         key = (connection_id, series_id)
         self._entries[key] = _Entry(client, rng, array("Q", sorted(assigned)), read_at)
