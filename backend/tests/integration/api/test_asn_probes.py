@@ -28,6 +28,7 @@ from app.asn.connections import PaperlessConnections
 from app.config import get_settings
 from app.integrations.paperless.client import PaperlessClient
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.integration.api.asn_support import (
     CANARY,
     CONNECTIONS,
@@ -111,11 +112,14 @@ async def test_a_list_answers_at_once_with_checking_while_paperless_hangs(hub: H
     await make_connection(hub, admin, "archive", HOST_B)
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
-        answer = await asyncio.wait_for(hub.client.get(CONNECTIONS, headers=printer), 2)
+        # The answer comes while Paperless is still held shut (``host.release`` is not set yet):
+        # that order is the proof, the bound only turns a hang into a failure.
+        answer = await asyncio.wait_for(hub.client.get(CONNECTIONS, headers=printer), HANG_BOUND_S)
+        assert not host.release.is_set()
         assert answer.status_code == 200
         assert _state(answer) == "checking"
         assert "checking" in str(answer.json())
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         host.release.set()
         await _holder(hub).idle()
         assert _state(await hub.client.get(CONNECTIONS, headers=printer)) == "connected"
@@ -126,7 +130,10 @@ async def test_a_detail_answers_at_once_too(hub: Hub) -> None:
     await make_connection(hub, admin, "archive", HOST_B)
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
-        answer = await asyncio.wait_for(hub.client.get(f"{CONNECTIONS}/archive", headers=admin), 2)
+        answer = await asyncio.wait_for(
+            hub.client.get(f"{CONNECTIONS}/archive", headers=admin), HANG_BOUND_S
+        )
+        assert not host.release.is_set()  # answered while Paperless was held shut
         assert answer.json()["state"] == "checking"
         host.release.set()
         await _holder(hub).idle()
@@ -152,7 +159,7 @@ async def test_parallel_requests_make_one_probe_and_hold_no_database_connection(
             hub.client.get(f"{CONNECTIONS}/archive", headers=admin),
         )
         assert [a.status_code for a in answers] == [200] * 7
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         await asyncio.sleep(0.1)  # the three have reached the probe and wait for it
         assert not any(task.done() for task in waiting)
         assert _checked_out() == 0  # three requests wait, and none holds a pooled connection
@@ -185,9 +192,10 @@ async def test_the_last_known_state_is_served_while_a_new_probe_runs(hub: Hub) -
         await holder.idle()
         holder._status.ttl = 0.0  # every cached state is out of date from now on
         host.hold = True
-        stale = await asyncio.wait_for(hub.client.get(CONNECTIONS, headers=admin), 2)
+        stale = await asyncio.wait_for(hub.client.get(CONNECTIONS, headers=admin), HANG_BOUND_S)
+        assert not host.release.is_set()  # answered while Paperless was held shut
         assert _state(stale) == "connected"  # the last known state, not "checking"
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         host.release.set()
         await holder.idle()
     assert len(host.probes()) == 2
@@ -203,7 +211,7 @@ async def test_an_explicit_probe_joins_the_running_one_and_a_cancelled_caller_st
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
         await hub.client.get(CONNECTIONS, headers=admin)  # starts the probe
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         caller = asyncio.create_task(hub.client.post(f"{CONNECTIONS}/archive/probe", headers=admin))
         await asyncio.sleep(0.1)  # it has joined
         caller.cancel()  # the person closed the tab
@@ -222,7 +230,7 @@ async def test_an_explicit_probe_answers_with_the_shared_result(hub: Hub) -> Non
         host = paperless(router, HOST_B, CANARY)
         first = asyncio.create_task(hub.client.post(f"{CONNECTIONS}/archive/probe", headers=admin))
         second = asyncio.create_task(hub.client.post(f"{CONNECTIONS}/archive/probe", headers=admin))
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         await asyncio.sleep(0.1)
         host.release.set()
         answers = await asyncio.gather(first, second)
@@ -236,7 +244,7 @@ async def test_the_probe_route_holds_no_database_connection(hub: Hub) -> None:
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
         caller = asyncio.create_task(hub.client.post(f"{CONNECTIONS}/archive/probe", headers=admin))
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         assert _checked_out() == 0  # the key check of the request ended its transaction
         host.release.set()
         assert (await caller).json()["outcome"] == "connected"
@@ -250,7 +258,7 @@ async def test_a_probe_with_typed_values_holds_no_database_connection(hub: Hub) 
         caller = asyncio.create_task(
             hub.client.post(f"{CONNECTIONS}/archive/probe", json={"token": OTHER}, headers=admin)
         )
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         assert _checked_out() == 0
         host.release.set()
         assert (await caller).json()["outcome"] == "connected"
@@ -264,12 +272,14 @@ async def test_a_save_answers_at_once_and_asks_paperless_nothing(hub: Hub) -> No
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)
         created = await asyncio.wait_for(
-            hub.client.post(CONNECTIONS, json=body("archive", HOST_B), headers=admin), 2
+            hub.client.post(CONNECTIONS, json=body("archive", HOST_B), headers=admin),
+            HANG_BOUND_S,
         )
         assert created.status_code == 201
         assert created.json()["state"] == "checking"
         patched = await asyncio.wait_for(
-            hub.client.patch(f"{CONNECTIONS}/archive", json={"name": "Renamed"}, headers=admin), 2
+            hub.client.patch(f"{CONNECTIONS}/archive", json={"name": "Renamed"}, headers=admin),
+            HANG_BOUND_S,
         )
         assert patched.status_code == 200
         assert patched.json()["state"] == "checking"
@@ -347,7 +357,7 @@ async def test_a_late_result_of_the_old_values_does_not_overwrite_the_state_afte
     with respx.mock(assert_all_called=False) as router:
         host = paperless(router, HOST_B, CANARY)  # accepts the OLD token only, and holds
         await hub.client.get(CONNECTIONS, headers=admin)  # the probe of the old values starts
-        await asyncio.wait_for(host.started.wait(), 2)
+        await asyncio.wait_for(host.started.wait(), HANG_BOUND_S)
         edited = await hub.client.patch(
             f"{CONNECTIONS}/archive", json={"token": OTHER}, headers=admin
         )

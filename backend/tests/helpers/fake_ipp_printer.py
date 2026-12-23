@@ -44,6 +44,8 @@ from app.printer_backends.ipp.codec import (
 )
 from app.printer_backends.ipp.errors import IppDecodeError
 
+from tests.helpers.bounds import HANG_BOUND_S
+
 FAKE_URI = "ipp://printer.example.invalid/ipp/print"
 _OPERATION_NAMES = {code: name for name, code in OPERATIONS.items()}
 _ALL_GROUPS = {"all", "printer-description", "job-template"}
@@ -490,7 +492,7 @@ async def serve_on_loopback(fake: FakeIppPrinter) -> tuple[str, Callable[[], Awa
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve(sockets=[sock]))
     try:
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(HANG_BOUND_S):
             while not server.started:
                 if task.done():
                     task.result()  # surfaces the startup error
@@ -498,14 +500,14 @@ async def serve_on_loopback(fake: FakeIppPrinter) -> tuple[str, Callable[[], Awa
     except BaseException:
         server.should_exit = True
         with contextlib.suppress(BaseException):
-            await asyncio.wait_for(task, 5)
+            await asyncio.wait_for(task, HANG_BOUND_S)
         sock.close()
         raise
 
     async def stop() -> None:
         server.should_exit = True
         try:
-            await asyncio.wait_for(task, 5)
+            await asyncio.wait_for(task, HANG_BOUND_S)
         finally:
             sock.close()
 
