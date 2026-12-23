@@ -383,7 +383,13 @@ async def test_a_released_number_can_be_reserved_again_under_the_same_key(
         row.released_confirmed = False
         await s.commit()
         states = (await s.execute(select(col(AsnReservation.state)))).scalars().all()
-    assert states == ["pending"]
+        assert states == ["pending"]
+        # What makes it one row is the key: a second row under the same pair is refused, so the
+        # test is red without the primary key (a plain ``UPDATE`` alone would not show it).
+        s.add(_reservation("default", series))
+        with pytest.raises(IntegrityError):
+            await s.commit()
+        await s.rollback()
 
 
 async def test_a_prefix_confirmation_is_one_row_per_connection(

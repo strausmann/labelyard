@@ -93,6 +93,17 @@ def test_an_open_tail_below_one_is_refused() -> None:
         number_runs([1], open_from=0)
 
 
+@pytest.mark.parametrize("open_from", [121, 120, 50, 1])
+def test_an_open_tail_must_lie_above_the_last_run(open_from: int) -> None:
+    # "and then everything from here on" below or inside the list says the opposite of the list.
+    with pytest.raises(ValueError, match="open_from"):
+        number_runs([107, 118, 119, 120, 121], open_from=open_from)
+
+
+def test_an_open_tail_directly_above_the_last_run_is_fine() -> None:
+    assert number_runs([107, 108], open_from=109).open_from == 109
+
+
 def test_a_run_must_be_ordered_and_inside_the_asn_space() -> None:
     with pytest.raises(ValueError, match="number"):
         NumberRun(5, 4)

@@ -65,4 +65,9 @@ def number_runs(numbers: Iterable[int], *, open_from: int | None = None) -> Numb
             runs.append(NumberRun(number, number))
     if open_from is not None:
         check_number(open_from)
+        if runs and open_from <= runs[-1].last:
+            # "and then everything from here on" at or below the list says the opposite of it
+            raise ValueError(
+                f"open_from {open_from} must lie above the last number {runs[-1].last}"
+            )
     return NumberRuns(runs=tuple(runs), open_from=open_from)
