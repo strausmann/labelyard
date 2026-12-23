@@ -233,28 +233,39 @@ async def running(
         yield rig
 
 
+async def producer_answered(rig: Rig) -> None:
+    """Wait for the status producer's first answer at start (the fake's margins, a status read).
+
+    The seeded status has no margins, so a rectangle computed before this answer uses the 5 mm
+    default edge and one computed after it the printer's own margins. A test that compares such
+    a rectangle with a second computation waits here first (an unfinished first poll made
+    ``y_mm`` 5.0 against 4.23 on a loaded runner)."""
+    async with asyncio.timeout(TIMEOUT_S):
+        while True:
+            async with _factory()() as s:
+                row = await s.get(PrinterStatusCache, rig.printer_id)
+                if (
+                    row is not None
+                    and ((row.parsed or {}).get("summary") or {}).get("margins_hmm") is not None
+                    and row.captured_at is not None
+                ):
+                    return
+            await asyncio.sleep(0.02)
+
+
 async def _set_margins(rig: Rig, margins: Margins) -> None:
     """Replace the status the producer wrote at start with one that has asymmetric margins.
 
     The seeded status has no margins; the producer's first answer has the fake's. The test waits
     for that answer, then writes its own: the producer polls every 30 s, so the test's status
     outlives the test."""
-    async with asyncio.timeout(TIMEOUT_S):
-        while True:
-            async with _factory()() as s:
-                row = await s.get(PrinterStatusCache, rig.printer_id)
-                polled = (
-                    row is not None
-                    and ((row.parsed or {}).get("summary") or {}).get("margins_hmm") is not None
-                    and row.captured_at is not None
-                )
-                if polled and row is not None:
-                    parsed = _record(margins).model_dump(mode="json")
-                    row.parsed = parsed
-                    row.captured_at = datetime.now(UTC)
-                    await s.commit()
-                    return
-            await asyncio.sleep(0.02)
+    await producer_answered(rig)
+    async with _factory()() as s:
+        row = await s.get(PrinterStatusCache, rig.printer_id)
+        assert row is not None
+        row.parsed = _record(margins).model_dump(mode="json")
+        row.captured_at = datetime.now(UTC)
+        await s.commit()
 
 
 def _used(*cells: int) -> Callable[[dict[str, Any]], bool]:
