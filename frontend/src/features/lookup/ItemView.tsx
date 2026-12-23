@@ -9,9 +9,11 @@ import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
 import { CandidateList } from "./CandidateList";
+import { ContentTypeSelect } from "./ContentTypeSelect";
+import { LocationProblemView } from "./LocationProblem";
 import { useSession } from "../../app/session";
 import { useIsAdmin } from "../integrations/api";
-import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
+import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { HINT, LABEL, SelectField } from "../settings/controls";
 import { PANEL } from "../ui";
@@ -24,7 +26,6 @@ import {
   QR_PATH_APP,
   safeHref,
   useAppName,
-  useContentTypeLabel,
   useLookupAppGate,
   type KeptStyle,
 } from "./apps";
@@ -46,7 +47,6 @@ import {
 } from "./keptStyle";
 import { LabelPreview } from "./LabelPreview";
 import { LabelSources } from "./LabelSources";
-import { lookupIdFromQrPath } from "./labelUrl";
 import { GateNotice } from "./GateNotice";
 import { LocationPage } from "./LocationPage";
 import { recordRecent } from "./recent";
@@ -80,11 +80,11 @@ const productApi = getRouteApi("/product/$id");
  * label paths below open one item.
  */
 export function LocPage() {
-  const { t } = useLingui();
   const gate = useLookupAppGate();
   const code = locApi.useParams().id;
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  if (!gate.isLookupApp(QR_PATH_APP.loc)) return <NotFound heading={t`Not found`} id={lookupIdFromQrPath("loc", code)} />;
+  // Nothing is sent without a Snipe-IT to ask: that is "not set up", not "no item has this ID".
+  if (!gate.isLookupApp(QR_PATH_APP.loc)) return <LocationProblemView problem={{ kind: "not-set-up" }} code={code} retry={() => undefined} />;
   return <LocationPage code={code} />;
 }
 
@@ -196,7 +196,6 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
 function ItemDetail({ item }: { item: LookupResult }) {
   const { t } = useLingui();
   const appNames = useAppName();
-  const contentLabel = useContentTypeLabel();
   const errorText = usePrintErrorText();
   // A read key may look and fill the cart but not print: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
@@ -419,17 +418,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
               </>
             )
           ) : (
-            <label className="flex flex-col gap-1.5">
-              <span className="font-bold">{t`Layout`}</span>
-              <select className={FIELD} value={contentType} onChange={(e) => setContentType(e.target.value as ContentType)}>
-                {contentTypesFor(item.app, medium).map((c) => (
-                  <option key={c} value={c}>
-                    {contentLabel(c)}
-                  </option>
-                ))}
-              </select>
-              {pickWasDropped && <span role="status" className="text-small text-ink-2">{t`This tape does not carry that layout; the label uses ${contentLabel(contentType)} instead.`}</span>}
-            </label>
+            <ContentTypeSelect app={item.app} medium={medium} value={contentType} onChange={setContentType} dropped={pickWasDropped} />
           )}
           {layout.active && !swatch && !isKept && (
             <LayoutPicker

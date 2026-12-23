@@ -5,7 +5,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
-import { ImageIcon, InfoIcon, SearchIcon } from "../../shell/icons";
+import { ImageIcon, InfoIcon, SearchIcon, WarnIcon } from "../../shell/icons";
 import { useIsAdmin } from "../integrations/api";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../ui";
 import { useAppName } from "./apps";
@@ -45,7 +45,9 @@ const Code = ({ children }: { children: ReactNode }) => <code className="break-w
 function Note({ tone, children }: { tone: "info" | "warn"; children: ReactNode }) {
   return (
     <div role="note" className={`flex gap-3 rounded-r2 p-3 text-small ${tone === "warn" ? "border border-warn bg-accent-soft" : "bg-info-soft"}`}>
-      <InfoIcon width={18} height={18} className={`mt-0.5 shrink-0 ${tone === "warn" ? "text-warn" : "text-link"}`} />
+      <span className="mt-0.5 shrink-0">
+        {tone === "warn" ? <WarnIcon size={18} /> : <InfoIcon width={18} height={18} className="text-link" />}
+      </span>
       <div className="flex min-w-0 flex-col gap-0.5">{children}</div>
     </div>
   );
@@ -72,12 +74,13 @@ export function LocationProblemView({ problem, code, retry }: { problem: Locatio
   switch (problem.kind) {
     case "not-found":
       return frame(
-        t`No location with this code`,
+        t`No location with this code or ID`,
         <>
           <Note tone="info">
             <strong>
+              {/* A label printed before the code existed carries the number: the page cannot tell an ID from a code. */}
               <Trans>
-                No location in {name} has the code “<Quoted>{code}</Quoted>”.
+                No location in {name} has the code or ID “<Quoted>{code}</Quoted>”.
               </Trans>
             </strong>
             <span>{t`${name} was asked and answered. Check the code on the label, or search for the location by name.`}</span>

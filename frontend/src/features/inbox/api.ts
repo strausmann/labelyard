@@ -79,6 +79,9 @@ export function useCartLines(): { item: CartItem; line: InboxLine }[] {
 
 const sameKey = (a: { app: string; id: string }, b: { app: string; id: string }) => a.app === b.app && a.id === b.id;
 
+/** What the hub takes in one `POST /inbox/items` (`MAX_ITEMS_PER_REQUEST` in the backend). */
+export const MAX_ADD_PER_REQUEST = 50;
+
 const MAX_COPIES = 10;
 const clamp = (n: number) => Math.min(MAX_COPIES, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 
@@ -87,6 +90,8 @@ const newKey = randomUuid;
 
 export interface InboxMutations {
   add(item: AddItem): Promise<void>;
+  /** Several lines in one request (at most `MAX_ADD_PER_REQUEST`), all or none. */
+  addMany(items: readonly AddItem[]): Promise<void>;
   setCopies(target: { id: string; version: number } | { app: string; id: string }, copies: number): Promise<void>;
   setLayout(target: { id: string; version: number } | { app: string; id: string }, layout: LineLayout): Promise<void>;
   remove(target: { id: string; version: number } | { app: string; id: string }): Promise<void>;
@@ -132,28 +137,31 @@ export function useInboxMutations(): InboxMutations {
       await refresh();
     });
 
+  /** One request for up to `MAX_ADD_PER_REQUEST` lines: the hub stores all of them or none (its own rule), in the order given. */
+  const addMany = (items: readonly AddItem[]) =>
+    settle(async () => {
+      if (items.length > MAX_ADD_PER_REQUEST) throw new Error(`At most ${MAX_ADD_PER_REQUEST} lines go into the print inbox in one request.`);
+      await apiFetch("/api/v1/inbox/items", {
+        method: "POST",
+        json: {
+          items: items.map((item) => ({
+            lookup: { app: item.app, identifier: item.id },
+            // Left out, the hub applies the integration's default for the item (Kept: the format of its kind).
+            ...(item.copies !== undefined ? { copies: clamp(item.copies) } : {}),
+            // A Kept item from the dialog brings the look a person chose; otherwise a chosen content type.
+            ...(item.layout !== undefined ? { layout: item.layout } : item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
+            // Display data for the case the source cannot be reached: the line is then parked with this name.
+            data: { title: item.name, primary_id: item.id },
+            idempotency_key: item.idempotency_key ?? newKey(),
+          })),
+        },
+      });
+      await refresh();
+    });
+
   return {
-    add: (item) =>
-      settle(async () => {
-        await apiFetch("/api/v1/inbox/items", {
-          method: "POST",
-          json: {
-            items: [
-              {
-                lookup: { app: item.app, identifier: item.id },
-                // Left out, the hub applies the integration's default for the item (Kept: the format of its kind).
-                ...(item.copies !== undefined ? { copies: clamp(item.copies) } : {}),
-                // A Kept item from the dialog brings the look a person chose; otherwise a chosen content type.
-                ...(item.layout !== undefined ? { layout: item.layout } : item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
-                // Display data for the case the source cannot be reached: the line is then parked with this name.
-                data: { title: item.name, primary_id: item.id },
-                idempotency_key: newKey(),
-              },
-            ],
-          },
-        });
-        await refresh();
-      }),
+    add: (item) => addMany([item]),
+    addMany,
     setCopies: (target, copies) => patch(target, { copies: clamp(copies) }),
     setLayout: (target, layout) => patch(target, { layout: layoutValueOf(layout) }),
     remove: (target) =>

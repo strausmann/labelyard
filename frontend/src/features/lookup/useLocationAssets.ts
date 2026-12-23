@@ -13,15 +13,21 @@ export type LocationAssetsPage = components["schemas"]["LocationAssetsPage"];
 export const LOCATION_PAGE_SIZE = 50;
 
 /**
- * "Select all N" is offered for a list of at most this many assets: they come in one request of the largest page the
- * route allows (`LOOKUP_PAGE_SIZE_MAX`). #383 leaves the upper bound of a bulk print and the confirmation above it to P5;
- * until that sets one, this is the bound of what one click selects.
+ * "Select all N" is offered for a list of at most this many assets, which is two pages: they come in one request of the
+ * largest page the route allows (`LOOKUP_PAGE_SIZE_MAX`, 100 in the backend; a Select all at this bound is exercised
+ * against the real route in `e2e/location.spec.ts`). Below a page the whole list is on screen already, and above two a
+ * selection stays one page. #383 names no threshold (the upper bound of a bulk print and the confirmation above it are
+ * open and belong to P5); until that sets one, this is the bound of what one click selects.
  */
-export const BULK_SELECT_LIMIT = 100;
+export const BULK_SELECT_LIMIT = 2 * LOCATION_PAGE_SIZE;
 
-/** What the hub reads of one location per request (`include_sublocations` walks children): past these `truncated` is set. */
+/**
+ * What the hub reads of one location per request (`include_sublocations` walks children): past these `truncated` is set.
+ * The reads of Snipe-IT are bounded too (`_ASSET_READS` in the plugin), and a location that may hold assets is left unread.
+ */
 export const LOCATION_ASSET_BOUND = 1000;
 export const LOCATION_CHILD_BOUND = 200;
+export const LOCATION_READ_BOUND = 24;
 
 export interface LocationAssetsAsk {
   page: number;

@@ -31,6 +31,10 @@ msgstr "(Standard: {place})"
 msgid "(empty)"
 msgstr "(leer)"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "(from the list you left)"
+msgstr "(aus der Liste, die du verlassen hast)"
+
 #: src/features/calibration/guide/ReadingGuide.tsx
 #: src/features/calibration/guide/StillOff.tsx
 #: src/features/calibration/SuggestionCard.tsx
@@ -202,6 +206,7 @@ msgid "{0, plural, one {# unconfirmed cell} other {# unconfirmed cells}}"
 msgstr "{0, plural, one {# unbestätigtes Feld} other {# unbestätigte Felder}}"
 
 #. placeholder {0}: added.already
+#. placeholder {0}: o.already
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/LocationPage.tsx
 msgid "{0, plural, one {# was already in it.} other {# were already in it.}}"
@@ -211,6 +216,11 @@ msgstr "{0, plural, one {# war schon drin.} other {# waren schon drin.}}"
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "{0, plural, one {# with a code to fix} other {# with a code to fix}}"
 msgstr "{0, plural, one {# mit einem Code zu korrigieren} other {# mit Codes zu korrigieren}}"
+
+#. placeholder {0}: busy.count
+#: src/features/lookup/LocationPage.tsx
+msgid "{0, plural, one {Adding # to the print inbox…} other {Adding # to the print inbox…}}"
+msgstr "{0, plural, one {Lege # in den Druck-Eingang …} other {Lege # in den Druck-Eingang …}}"
 
 #. placeholder {0}: type.sheets_total
 #: src/features/archive/TypeDetail.tsx
@@ -251,6 +261,11 @@ msgstr "{0, plural, one {# Zelle als gedruckt bestätigen?} other {# Zellen als 
 #: src/features/sheets/SheetsPage.tsx
 msgid "{0, plural, one {Resolve the # unconfirmed cell first; once the sheet is discarded it can no longer be cleaned up.} other {Resolve the # unconfirmed cells first; once the sheet is discarded they can no longer be cleaned up.}}"
 msgstr "{0, plural, one {Kläre zuerst das # unbestätigte Feld; nach dem Verwerfen des Bogens lässt es sich nicht mehr bereinigen.} other {Kläre zuerst die # unbestätigten Felder; nach dem Verwerfen des Bogens lassen sie sich nicht mehr bereinigen.}}"
+
+#. placeholder {0}: busy.count
+#: src/features/lookup/LocationPage.tsx
+msgid "{0, plural, one {Sending # label…} other {Sending # labels…}}"
+msgstr "{0, plural, one {Sende # Etikett …} other {Sende # Etiketten …}}"
 
 #. placeholder {0}: rows.length
 #: src/features/inbox/InboxSheetSection.tsx
@@ -827,6 +842,14 @@ msgstr "{misreads} wohl falsch abgelesen."
 msgid "{missing} of {total} printers do not print the code in the margin"
 msgstr "{missing} von {total} Druckern drucken den Code nicht in den Rand"
 
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "{mm} mm roll"
+msgstr "{mm} mm Rolle"
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "{mm} mm tape"
+msgstr "{mm} mm Band"
+
 #: src/features/jobs/RunControls.tsx
 msgid "{n} (all of {unknownFrom} to {unknownTo} printed)"
 msgstr "{n} ({unknownFrom} bis {unknownTo} sind alle gedruckt)"
@@ -898,6 +921,10 @@ msgstr "{name} hat noch keine Webadresse, deshalb lässt sich der QR-Code dieses
 #: src/features/calibration/errors.ts
 msgid "{name} has too many decimals."
 msgstr "{name} hat zu viele Nachkommastellen."
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "{name} is a page printer: it prints onto sheets from the print inbox. Use “Add to print inbox”."
+msgstr "{name} ist ein Seitendrucker: Er druckt aus dem Druck-Eingang auf Bögen. Nimm „In den Druck-Eingang“."
 
 #: src/features/calibration/CalibrationPage.tsx
 msgid "{name} is not a number."
@@ -1412,6 +1439,10 @@ msgstr "Das Geheimnis ist für die alte URL gespeichert. Gib es erneut ein, um e
 msgid "A secret is set"
 msgstr "Ein Geheimnis ist festgelegt"
 
+#: src/features/lookup/LocationPage.tsx
+msgid "A selection covers the assets of this page, up to {size}. Add or print them, then go to the next page."
+msgstr "Eine Auswahl umfasst die Assets dieser Seite, bis zu {size}. Lege sie in den Druck-Eingang oder drucke sie, dann geh zur nächsten Seite."
+
 #: src/features/lookup/ItemView.tsx
 msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 msgstr "Ein Etikett auf dem Bogen folgt dem Standard seiner Art. Den Stil wählst du je Zeile im Druckeingang."
@@ -1673,7 +1704,13 @@ msgstr "Bewertung und Notiz hinzufügen"
 msgid "Add with this prefix"
 msgstr "Mit diesem Präfix hinzufügen"
 
+#. placeholder {0}: o.added
+#: src/features/lookup/LocationPage.tsx
+msgid "Added {0} to the print inbox, from the list you left."
+msgstr "{0} in den Druck-Eingang gelegt, aus der Liste, die du verlassen hast."
+
 #. placeholder {0}: added.added
+#. placeholder {0}: o.added
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/LocationPage.tsx
 msgid "Added {0} to the print inbox."
@@ -2570,9 +2607,17 @@ msgstr "Zellen freigegeben von {by} am {when}."
 msgid "Certificate check"
 msgstr "Zertifikatsprüfung"
 
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Change"
+msgstr "Ändern"
+
 #: src/features/printers/RollColourPrompt.tsx
 msgid "Change colour"
 msgstr "Farbe ändern"
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Change printer and layout"
+msgstr "Drucker und Layout ändern"
 
 #. placeholder {0}: dateTimeOf(status.secret_changed_at)
 #: src/features/settings/integrations/KeptWebhookTab.tsx
@@ -5259,7 +5304,7 @@ msgstr "Spätere Kontrolldurchgänge auf diesem Bogen werden ohne ihre Laufzeile
 #: src/features/inbox/InboxLine.tsx
 #: src/features/integrations/ItemList.tsx
 #: src/features/jobs/JobDetail.tsx
-#: src/features/lookup/ItemView.tsx
+#: src/features/lookup/ContentTypeSelect.tsx
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Layout"
@@ -5584,6 +5629,10 @@ msgstr "In einer Integration nachschlagen"
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Look where the print and the word “TOP” landed."
 msgstr "Sieh nach, wo der Druck und das Wort „OBEN“ gelandet sind."
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Looking for the printer…"
+msgstr "Suche den Drucker …"
 
 #: src/features/lookup/factLabels.ts
 msgid "Lot number"
@@ -6198,12 +6247,12 @@ msgid "No links shown"
 msgstr "Keine Links"
 
 #: src/features/lookup/LocationProblem.tsx
-msgid "No location in {name} has the code “<0>{code}</0>”."
-msgstr "Kein Standort in {name} hat den Code „<0>{code}</0>“."
+msgid "No location in {name} has the code or ID “<0>{code}</0>”."
+msgstr "Kein Standort in {name} hat den Code oder die ID „<0>{code}</0>“."
 
 #: src/features/lookup/LocationProblem.tsx
-msgid "No location with this code"
-msgstr "Kein Standort mit diesem Code"
+msgid "No location with this code or ID"
+msgstr "Kein Standort mit diesem Code oder dieser ID"
 
 #: src/features/settings/webhooklog/words.ts
 msgid "No longer in the inbox"
@@ -6271,7 +6320,7 @@ msgstr "Kein Drucker verfügbar"
 msgid "No printer chosen yet: drawn for {tapeMm} mm tape."
 msgstr "Noch kein Drucker gewählt: gezeichnet für {tapeMm}-mm-Band."
 
-#: src/features/lookup/LocationPage.tsx
+#: src/features/lookup/PrintSetupLine.tsx
 msgid "No printer is set up, so labels can only be added to the print inbox."
 msgstr "Es ist kein Drucker eingerichtet, deshalb kannst du Etiketten nur in den Druck-Eingang legen."
 
@@ -6743,6 +6792,10 @@ msgstr "Nichts passt."
 #: src/features/overview/OverviewPage.tsx
 msgid "Nothing needs attention."
 msgstr "Nichts braucht Aufmerksamkeit."
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Nothing new for the print inbox, from the list you left."
+msgstr "Nichts Neues für den Druck-Eingang, aus der Liste, die du verlassen hast."
 
 #: src/features/integrations/ItemList.tsx
 #: src/features/lookup/LocationPage.tsx
@@ -7897,6 +7950,10 @@ msgstr "Gedruckt, Zelle {n}"
 msgid "Printer"
 msgstr "Drucker"
 
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Printer and layout"
+msgstr "Drucker und Layout"
+
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Printer and tray"
 msgstr "Drucker und Fach"
@@ -7998,7 +8055,7 @@ msgstr "Zum Drucken braucht es einen Druck-Schlüssel."
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/lookup/ItemView.tsx
-#: src/features/lookup/LocationPage.tsx
+#: src/features/lookup/PrintSetupLine.tsx
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Printing needs a print or admin key."
 msgstr "Zum Drucken ist ein Druck- oder Admin-Schlüssel nötig."
@@ -8043,6 +8100,10 @@ msgstr "Druckt aus: {label}"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Prints nothing and parks nothing."
 msgstr "Druckt nichts und parkt nichts."
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Prints on {name}"
+msgstr "Druckt auf {name}"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "prints on the side facing down"
@@ -9201,10 +9262,6 @@ msgstr "Alle Zeilen auswählen"
 msgid "Select all shown ({0})"
 msgstr "Alle angezeigten auswählen ({0})"
 
-#: src/features/lookup/LocationPage.tsx
-msgid "Select page by page: a selection covers at most {limit} assets."
-msgstr "Wähle seitenweise aus: Eine Auswahl umfasst höchstens {limit} Assets."
-
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "Select the lines to print onto the sheet."
 msgstr "Wähle die Zeilen aus, die auf den Bogen gedruckt werden sollen."
@@ -9232,6 +9289,10 @@ msgstr "Der Testdruck wird gesendet. Der Hub prüft zuerst den Drucker; das kann
 #: src/features/sheets/backSide/TrayLoadingTest.tsx
 msgid "Sending…"
 msgstr "Wird gesendet …"
+
+#: src/features/lookup/LocationPage.tsx
+msgid "Sent to {printerName}, from the list you left."
+msgstr "An {printerName} gesendet, aus der Liste, die du verlassen hast."
 
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/LocationPage.tsx
@@ -11090,8 +11151,8 @@ msgid "The list could not be loaded."
 msgstr "Die Liste konnte nicht geladen werden."
 
 #: src/features/lookup/LocationPage.tsx
-msgid "The list is not complete: the hub reads at most {assetBound} assets and {childBound} sub-locations per request."
-msgstr "Die Liste ist nicht vollständig: Der Hub liest pro Anfrage höchstens {assetBound} Assets und {childBound} Unterstandorte."
+msgid "The list is not complete: the hub reads at most {assetBound} assets and {childBound} sub-locations, and makes at most {readBound} reads of {appName}, per request."
+msgstr "Die Liste ist nicht vollständig: Der Hub liest pro Anfrage höchstens {assetBound} Assets und {childBound} Unterstandorte und macht höchstens {readBound} Abfragen bei {appName}."
 
 #: src/features/settings/sections.tsx
 msgid "The list of labels that waits for printing, shared by every device and every app that adds to it."
@@ -11487,10 +11548,6 @@ msgstr "Der Drucker meldet nicht, welches Papier im Fach liegt. Stelle das Papie
 msgid "The printer for this label is off, unknown or has no default. Check the Kept rules and the printers."
 msgstr "Der Drucker für dieses Etikett ist aus, unbekannt oder es gibt keinen Standard. Prüfe die Kept-Regeln und die Drucker."
 
-#: src/features/lookup/LocationPage.tsx
-msgid "The printer is a page printer: it prints onto sheets from the print inbox, so add the labels there."
-msgstr "Der Drucker ist ein Seitendrucker: Er druckt aus dem Druck-Eingang auf Bögen. Lege die Etiketten deshalb dorthin."
-
 #: src/features/printers/printErrorText.ts
 msgid "The printer is not reachable. Check that it is switched on and connected, then try again."
 msgstr "Der Drucker ist nicht erreichbar. Prüfe, ob er eingeschaltet und verbunden ist, und versuche es noch einmal."
@@ -11652,9 +11709,9 @@ msgstr "Die Rolle wurde noch einmal gewechselt, während du ausgewählt hast. W�
 msgid "The roll could not be read."
 msgstr "Die Rolle konnte nicht gelesen werden."
 
-#: src/features/lookup/LocationPage.tsx
-msgid "The roll in the printer cannot be printed on yet. Choose another printer on an item page."
-msgstr "Auf der Rolle im Drucker lässt sich noch nicht drucken. Wähle auf der Seite eines Eintrags einen anderen Drucker."
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "The roll in {name} cannot be printed on yet. Choose another printer with “Change”."
+msgstr "Auf der Rolle in {name} lässt sich noch nicht drucken. Wähle mit „Ändern“ einen anderen Drucker."
 
 #: src/features/printers/RollColourPrompt.tsx
 msgid "The roll was changed"
@@ -12184,6 +12241,10 @@ msgstr "Diese Adresse zeigt auf den Rechner des Hubs selbst (localhost), den Gro
 msgid "This app is not set up in the hub."
 msgstr "Diese App ist im Hub nicht eingerichtet."
 
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "This applies to the selected assets and to the label of the location."
+msgstr "Das gilt für die gewählten Assets und für das Etikett des Standorts."
+
 #: src/features/scan/CameraScanner.tsx
 msgid "This browser blocked the camera for this site. Allow it in the site settings (the icon next to the address, then Camera), then try again."
 msgstr "Der Browser hat die Kamera für diese Seite gesperrt. Erlaube sie in den Website-Einstellungen (Symbol neben der Adresse, dann Kamera) und versuche es erneut."
@@ -12577,8 +12638,9 @@ msgid "This sheet type leaves room for {codes} of the 4 page codes on this print
 msgstr "Dieser Bogentyp lässt auf diesem Drucker Platz für {codes} der 4 Seitencodes."
 
 #. placeholder {0}: contentLabel(contentType)
+#. placeholder {0}: contentLabel(value)
 #: src/features/integrations/ItemList.tsx
-#: src/features/lookup/ItemView.tsx
+#: src/features/lookup/ContentTypeSelect.tsx
 msgid "This tape does not carry that layout; the label uses {0} instead."
 msgstr "Dieses Band trägt das Layout nicht; das Etikett nutzt stattdessen {0}."
 

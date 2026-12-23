@@ -412,6 +412,43 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await emptyInbox(page);
       });
 
+      test("Location page (#236): the bar is a part of a short screen, its result is in sight, and a focused row is never under it", async () => {
+        await prepare(mode);
+        await emptyInbox(page);
+        const state = (extra: number) => page.request.post(`${MAIN.url}/__e2e/location-state`, { data: { state: "ok", extra_assets: extra } });
+        await state(47);
+        try {
+          await page.goto("/loc/DE-HAM-01");
+          await expect(page.getByText("50 of 50 shown")).toBeVisible();
+          await page.getByRole("checkbox", { name: "Select all" }).check();
+          await keyboard(mode);
+          const area = page.getByRole("region", { name: "Selection" }).locator("xpath=..");
+          const viewHeight = mode.visible ?? mode.height;
+          // The top bar (4rem) and the selection bar together leave most of the screen to the rows, with the result showing too.
+          // Pressed from the end of the list, where the person is: the bar has stuck to the top by then.
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await page.getByRole("button", { name: "Add to print inbox" }).click();
+          await expect(page.getByText(/Added 50 to the print inbox/)).toBeVisible();
+          // Both stay on screen while the list scrolls: the top bar above, the selection bar (result included) right below it.
+          const top = (await page.locator("header").first().boundingBox())!;
+          const bar = (await area.boundingBox())!;
+          expect(top.y + top.height + bar.height, "the top bar and the selection bar with a result take at most 70% of the visible height").toBeLessThanOrEqual(viewHeight * 0.7);
+          await expectInSight(page, page.getByText(/Added 50 to the print inbox/), "the result");
+          // Tabbing back up from the end of the list: every focused row is below the bar (scroll margin), not under it.
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await page.getByRole("checkbox", { name: /^Select Dell Extra 47 / }).focus();
+          for (let step = 0; step < 24; step += 1) {
+            await page.keyboard.press("Shift+Tab");
+            const focused = (await page.locator(":focus").boundingBox())!;
+            const now = (await area.boundingBox())!;
+            expect(focused.y, `step ${step}: the focused row starts below the bar`).toBeGreaterThanOrEqual(now.y + now.height - 1);
+          }
+        } finally {
+          await state(0);
+          await emptyInbox(page);
+        }
+      });
+
       test("Discard sheet (a confirmation): its buttons are in sight", async () => {
         await prepare(mode);
         await page.goto("/sheets");

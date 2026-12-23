@@ -6,6 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
+import { randomUuid } from "../../api/randomId";
 import { useSession } from "../../app/session";
 import { AssetIcon, CartIcon, ExternalLinkIcon, QrCodeIcon } from "../../shell/icons";
 import { useInboxErrorText } from "../inbox/errors";
@@ -16,25 +17,33 @@ import { SwitchField } from "../settings/controls";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { safeHref, useAppName } from "./apps";
 import { usePrintMany } from "./api";
+import { MAX_ADD_PER_REQUEST } from "../inbox/api";
 import { useCart, type CartItem } from "./cart";
 import { ItemImage } from "./ItemImage";
 import { assetPlace, locationNumbers, pageWindow, splitLocationName } from "./locationFormat";
 import { Crumbs, LocationProblemView } from "./LocationProblem";
+import { PrintSetupLine } from "./PrintSetupLine";
 import {
   BULK_SELECT_LIMIT,
   fetchLocationAssets,
   LOCATION_ASSET_BOUND,
   LOCATION_CHILD_BOUND,
   LOCATION_PAGE_SIZE,
+  LOCATION_READ_BOUND,
   locationProblemOf,
   useLocationAssets,
   type LocationAssetsPage,
 } from "./useLocationAssets";
-import { useUsualPrinter } from "./useUsualPrinter";
+import { usePrintSetup, type PrintSetup } from "./usePrintSetup";
 
 const CHECKBOX = "size-[22px] shrink-0 accent-link";
 const FOCUS = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link";
 const BAR_BUTTON = `press inline-flex h-11 items-center justify-center gap-2 rounded-r2 border border-line-strong bg-surface px-4 text-small font-bold text-ink hover:bg-sunken disabled:opacity-60 data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link`;
+/**
+ * A focused row is never under the sticky bar: the page sets `--loc-bar-bottom` to the bottom edge of the bar, and the
+ * browser keeps that much room above whatever it scrolls to (tabbing back up through the list).
+ */
+const SCROLL_CLEAR = "scroll-mt-[calc(var(--loc-bar-bottom,12rem)+0.75rem)]";
 
 interface Selection {
   /** The page and switch this selection belongs to: another one is another list, and starts empty. */
@@ -43,6 +52,16 @@ interface Selection {
   /** Something was selected and the list changed under it: said once, until the next tick. */
   cleared: boolean;
 }
+
+/**
+ * What the last press did. `view` is the list it was pressed on, or `null` for the location's own label: a result that
+ * arrives after the page or the switch changed is announced as the earlier list's, never as the one on screen.
+ */
+type Outcome =
+  | { kind: "added"; view: string; added: number; already: number }
+  | { kind: "add-failed"; view: string; added: number; text: string }
+  | { kind: "sent"; view: string | null; printer: string; jobId: string | null }
+  | { kind: "print-failed"; view: string | null; text: string };
 
 /**
  * The page a scanned Snipe-IT location label opens (#236): the location, the assets at it, the sub-locations, and the
@@ -57,6 +76,9 @@ function LocationAssets({ code }: { code: string }) {
   const [includeSublocations, setIncludeSublocations] = useState(false);
   const [page, setPage] = useState(1);
   const query = useLocationAssets(code, { page, size: LOCATION_PAGE_SIZE, includeSublocations });
+  // Where and how it prints is one setting for the whole page (the label buttons and the selection): it lives here, above
+  // the list, so a change of page or switch, or a failed page, leaves it as the person set it.
+  const setup = usePrintSetup("snipeit");
 
   if (query.isPending) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
   if (query.isError) return <LocationProblemView problem={locationProblemOf(query.error)} code={code} retry={() => void query.refetch()} />;
@@ -64,6 +86,7 @@ function LocationAssets({ code }: { code: string }) {
     <Loaded
       code={code}
       data={query.data}
+      setup={setup}
       // The rows on screen are those of an earlier page or switch while the new ones load: they cannot be ticked.
       stale={query.isPlaceholderData}
       page={page}
@@ -77,6 +100,7 @@ function LocationAssets({ code }: { code: string }) {
 interface LoadedProps {
   code: string;
   data: LocationAssetsPage;
+  setup: PrintSetup;
   stale: boolean;
   page: number;
   setPage: (page: number) => void;
@@ -84,16 +108,16 @@ interface LoadedProps {
   setIncludeSublocations: (on: boolean) => void;
 }
 
-function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncludeSublocations }: LoadedProps) {
+function Loaded({ code, data, setup, stale, page, setPage, includeSublocations, setIncludeSublocations }: LoadedProps) {
   const { t } = useLingui();
   const appName = useAppName()("snipeit");
   const readOnly = useSession().scope === "read";
   const cart = useCart();
   const inboxErrorText = useInboxErrorText();
   const printErrorText = usePrintErrorText();
-  const { printer, block, contentType, layout } = useUsualPrinter("snipeit");
+  const { printer, block, contentType } = setup;
+  const layoutOptions = setup.layout.options;
   const print = usePrintMany();
-  const [printed, setPrinted] = useState<"selected" | "label" | null>(null);
 
   const { location, items, sublocations, total, truncated } = data;
   const view = `${page}:${includeSublocations}`;
@@ -106,8 +130,27 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
     setSelection(current);
   }
 
-  const [added, setAdded] = useState<{ added: number; already: number } | null>(null);
-  const [addError, setAddError] = useState<string | null>(null);
+  // One guard for Add and Print: a press while another is sending does nothing. It is a ref, not state, so two presses
+  // in the same tick (a double click) cannot both pass before a render has disabled the buttons.
+  const sending = useRef(false);
+  const [busy, setBusy] = useState<{ kind: "add" | "print"; count: number } | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // The key of each line of a press that has not gone through yet, so pressing again after a failure is a retry of the
+  // same press and the hub stores a line once even when the first request got through and only its answer was lost.
+  // It is for the same line with the same layout: a changed layout is another request.
+  const pressKeys = useRef(new Map<string, string>());
+  const begin = (kind: "add" | "print", count: number) => {
+    if (sending.current) return false;
+    sending.current = true;
+    setBusy({ kind, count });
+    setOutcome(null);
+    return true;
+  };
+  const end = () => {
+    sending.current = false;
+    setBusy(null);
+  };
+
   // The state of "Select all N" belongs to the list it was pressed on: on another page or switch it reads as idle.
   const [everything, setEverything] = useState<{ view: string; state: "loading" | "failed" } | null>(null);
   const allState = everything?.view === view ? everything.state : "idle";
@@ -121,14 +164,22 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
     if (selectAllBox.current) selectAllBox.current.indeterminate = mixed;
   }, [mixed]);
 
-  const forgetOutcomes = () => {
-    setAdded(null);
-    setAddError(null);
-    setPrinted(null);
-    print.reset();
-  };
+  // The bar's bottom edge, for the scroll margin of the rows (and the bar's own height can change: a result, a reason).
+  const pageRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    const root = pageRef.current;
+    if (!bar || !root || typeof ResizeObserver === "undefined") return;
+    const measure = () => root.style.setProperty("--loc-bar-bottom", `calc(4rem + ${bar.offsetHeight}px)`);
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(bar);
+    return () => watcher.disconnect();
+  }, []);
+
   const change = (next: (ids: Map<string, string>) => void) => {
-    forgetOutcomes();
+    setOutcome(null);
     setEverything(null);
     const ticked = new Map(current.ids);
     next(ticked);
@@ -141,13 +192,14 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
   const count = ids.size;
   const shown = items.length;
   const size = LOCATION_PAGE_SIZE;
-  const limit = BULK_SELECT_LIMIT;
   const assetBound = LOCATION_ASSET_BOUND;
   const childBound = LOCATION_CHILD_BOUND;
+  const readBound = LOCATION_READ_BOUND;
   const more = total > items.length;
   // The whole list in one click only up to a bound, and only when the total is what the list really holds.
-  const canSelectAll = allShown && more && total <= limit && !truncated;
-  const selectAllCapped = allShown && more && total > limit;
+  const canSelectAll = allShown && more && total <= BULK_SELECT_LIMIT && !truncated;
+  // Where there is no such click, a selection is the shown page: say so, so nobody expects it to grow past it.
+  const pageOnly = allShown && more && !canSelectAll;
 
   const selectEverything = () => {
     const started = view;
@@ -167,52 +219,65 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
   const chosen = [...ids].sort(([a], [b]) => byLabelOrder(a, b));
 
   const addSelected = () => {
+    const started = view;
     const inCart = new Set(cart.items.filter((i) => i.app === "snipeit").map((i) => i.id));
     const fresh = chosen.filter(([id]) => !inCart.has(id));
-    forgetOutcomes();
-    // One after the other: the hub lists the inbox by arrival, so requests in flight together could land in any order.
+    const alreadyThere = chosen.length - fresh.length;
+    if (!begin("add", fresh.length)) return;
+    // The hub takes up to 50 lines in one request, all or none, in the order given. A longer selection goes in requests
+    // of 50 one after the other, so the inbox lists it by arrival; a request that fails leaves its lines ticked.
     const addInOrder = async () => {
       const results: ({ id: string } & ({ ok: true } | { ok: false; reason: unknown }))[] = [];
-      for (const [id, name] of fresh) {
+      for (let from = 0; from < fresh.length; from += MAX_ADD_PER_REQUEST) {
+        const group = fresh.slice(from, from + MAX_ADD_PER_REQUEST);
+        const lines = group.map(([id, name]) => {
+          const slot = `${id}|${contentType}`;
+          const key = pressKeys.current.get(slot) ?? randomUuid();
+          pressKeys.current.set(slot, key);
+          return { slot, item: { app: "snipeit" as const, id, name, content_type: contentType, copies: 1, idempotency_key: key } };
+        });
         try {
-          await cart.add({ app: "snipeit", id, name, content_type: contentType, copies: 1 });
-          results.push({ id, ok: true });
+          await cart.addMany(lines.map((l) => l.item));
+          lines.forEach((l) => pressKeys.current.delete(l.slot));
+          group.forEach(([id]) => results.push({ id, ok: true }));
         } catch (reason) {
-          results.push({ id, ok: false, reason });
+          group.forEach(([id]) => results.push({ id, ok: false, reason }));
         }
       }
       return results;
     };
     void addInOrder().then((results) => {
+      end();
       const failed = results.flatMap((r) => (r.ok ? [] : [r]));
+      const went = new Set(results.flatMap((r) => (r.ok ? [r.id] : [])));
       const done = fresh.length - failed.length;
-      // Only what failed stays ticked, so a second press does not add the rest twice.
-      setSelection((prev) => ({ ...prev, ids: new Map([...prev.ids].filter(([id]) => failed.some((f) => f.id === id))) }));
-      if (failed.length > 0) {
-        setAddError([...new Set(failed.map((f) => inboxErrorText(f.reason)))].join(" "));
-        if (done > 0) setAdded({ added: done, already: 0 });
-      } else {
-        setAdded({ added: done, already: chosen.length - fresh.length });
-      }
+      // What went in is done with; what failed stays ticked, so a second press does not add the rest twice. Only on the
+      // list the press was made on: on another page or switch the ticks are the person's new ones and stay as they are.
+      setSelection((prev) => (prev.view === started ? { ...prev, ids: new Map([...prev.ids].filter(([id]) => !went.has(id))) } : prev));
+      setOutcome(
+        failed.length > 0
+          ? { kind: "add-failed", view: started, added: done, text: [...new Set(failed.map((f) => inboxErrorText(f.reason)))].join(" ") }
+          : { kind: "added", view: started, added: done, already: alreadyThere },
+      );
     });
   };
 
   const send = (what: "selected" | "label", list: CartItem[], name: string) => {
-    if (!printer) return;
-    forgetOutcomes();
-    setPrinted(what);
-    print.mutate({ printerKey: printer.id, items: list, layout }, { onError: (error) => notePrintError(printer.id, name, error) });
+    if (!printer || !begin("print", list.length)) return;
+    const started = what === "selected" ? view : null;
+    print.mutateAsync({ printerKey: printer.id, items: list, layout: layoutOptions }).then(
+      (accepted) => {
+        end();
+        setOutcome({ kind: "sent", view: started, printer: printer.name, jobId: accepted.job_ids[0] ?? null });
+      },
+      (error: unknown) => {
+        notePrintError(printer.id, name, error);
+        end();
+        setOutcome({ kind: "print-failed", view: started, text: printErrorText(error) });
+      },
+    );
   };
-  const printBlocked = readOnly || block !== null || print.isPending;
-  const hint = readOnly
-    ? t`Printing needs a print or admin key.`
-    : block === "no-printer"
-      ? t`No printer is set up, so labels can only be added to the print inbox.`
-      : block === "page-printer"
-        ? t`The printer is a page printer: it prints onto sheets from the print inbox, so add the labels there.`
-        : block === "roll"
-          ? t`The roll in the printer cannot be printed on yet. Choose another printer on an item page.`
-          : null;
+  const printBlocked = readOnly || block !== null || busy !== null;
 
   const { code: ownCode, title } = splitLocationName(location);
   const { parent, assets: assetCount } = locationNumbers(location);
@@ -223,7 +288,6 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
       {ownCode ? (title ? ` — ${title}` : "") : location.name}
     </>
   );
-  const printerName = printer?.name ?? "";
   const siblings = sublocations.length;
   // Parent, the count of assets here, the link into Snipe-IT: what is known, in that order.
   const facts: ReactNode[] = [
@@ -237,8 +301,68 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
     ) : null,
   ].filter((part) => part !== null && part !== "");
 
+  const jobLink = (jobId: string | null) =>
+    jobId ? (
+      <Link to="/jobs/$jobId" params={{ jobId }} className={`font-normal text-link underline underline-offset-2 ${FOCUS}`}>
+        {t`View the job`}
+      </Link>
+    ) : null;
+  const inboxLink = (
+    <Link to="/inbox" className={`font-normal text-link underline underline-offset-2 ${FOCUS}`}>
+      {t`Open the print inbox`}
+    </Link>
+  );
+  // A result for a list that is not the one on screen is said to be that list's.
+  const left = outcome !== null && outcome.view !== null && outcome.view !== view;
+  const leftNote = t`(from the list you left)`;
+  const outcomeLines = (o: Outcome): ReactNode => {
+    const printerName = o.kind === "sent" ? o.printer : "";
+    switch (o.kind) {
+      case "added":
+        return (
+          <p role="status" className="m-0 text-small font-bold text-ink">
+            {o.added > 0
+              ? left
+                ? t`Added ${o.added} to the print inbox, from the list you left.`
+                : t`Added ${o.added} to the print inbox.`
+              : left
+                ? t`Nothing new for the print inbox, from the list you left.`
+                : t`Nothing new for the print inbox.`}{" "}
+            {o.already > 0 ? plural(o.already, { one: "# was already in it.", other: "# were already in it." }) : null} {inboxLink}
+          </p>
+        );
+      case "add-failed":
+        return (
+          <>
+            {o.added > 0 ? (
+              <p role="status" className="m-0 text-small font-bold text-ink">
+                {left ? t`Added ${o.added} to the print inbox, from the list you left.` : t`Added ${o.added} to the print inbox.`} {inboxLink}
+              </p>
+            ) : null}
+            <p role="alert" className="m-0 text-small font-bold text-bad">
+              {o.text}
+              {left ? ` ${leftNote}` : ""}
+            </p>
+          </>
+        );
+      case "sent":
+        return (
+          <p role="status" className="m-0 text-small font-bold text-ink">
+            {left ? t`Sent to ${printerName}, from the list you left.` : t`Sent to ${printerName}.`} {jobLink(o.jobId)}
+          </p>
+        );
+      case "print-failed":
+        return (
+          <p role="alert" className="m-0 text-small font-bold text-bad">
+            {o.text}
+            {left ? ` ${leftNote}` : ""}
+          </p>
+        );
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-6">
+    <div ref={pageRef} className="flex flex-col gap-6">
       <Crumbs current={ownCode ?? location.name} />
 
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -265,14 +389,11 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
         </Button>
       </header>
 
-      {/* The bar is a child of the page column itself: a sticky box only holds while its parent is in view. */}
-      <>
-        <div
-          role="region"
-          aria-label={t`Selection`}
-          className="sticky top-16 z-[5] flex min-h-13 flex-wrap items-center gap-x-2 gap-y-1 rounded-r3 border border-line bg-surface py-0.5 pr-2"
-        >
-          <span className="flex items-center gap-1">
+      {/* The bar is a child of the page column itself: a sticky box only holds while its parent is in view. What a press
+          did is said inside it, so it is in sight wherever the list was scrolled to. */}
+      <div ref={barRef} className="sticky top-16 z-[5] flex flex-col rounded-r3 border border-line bg-surface">
+        <div role="region" aria-label={t`Selection`} className="grid items-center gap-x-2 py-1 pr-2 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <span className="flex flex-wrap items-center gap-1">
             <label className="grid size-11 shrink-0 place-items-center">
               <input
                 ref={selectAllBox}
@@ -287,65 +408,47 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
             <span role="status" className="font-bold tabular-nums">
               {t`${count} of ${total} selected`}
             </span>
+            {canSelectAll ? (
+              <Button className={`${BAR_BUTTON} border-transparent`} isDisabled={allState === "loading"} onPress={selectEverything}>
+                {allState === "loading" ? t`Selecting…` : t`Select all ${total} assets`}
+              </Button>
+            ) : null}
           </span>
-          {canSelectAll ? (
-            <Button className={`${BAR_BUTTON} border-transparent`} isDisabled={allState === "loading"} onPress={selectEverything}>
-              {allState === "loading" ? t`Selecting…` : t`Select all ${total} assets`}
-            </Button>
-          ) : null}
-          <span className="grow" />
-          <Button className={BAR_BUTTON} isDisabled={count === 0} onPress={addSelected}>
-            <CartIcon width={18} height={18} />
-            {t`Add to print inbox`}
-          </Button>
-          <Button
-            className={`${PRIMARY_BUTTON} text-small`}
-            isDisabled={count === 0 || printBlocked}
-            onPress={() => send("selected", chosen.map(([id, name]) => itemOf(id, name)), location.name)}
-          >
-            {plural(count, { one: "Print # label", other: "Print # labels" })}
-          </Button>
+          <div className="flex min-w-0 flex-col sm:items-stretch">
+            <PrintSetupLine app="snipeit" setup={setup} readOnly={readOnly} />
+            <div className="flex flex-wrap items-center gap-2 px-3 pb-1 pt-1 sm:justify-end">
+              <Button className={BAR_BUTTON} isDisabled={count === 0 || busy !== null} onPress={addSelected}>
+                <CartIcon width={18} height={18} />
+                {t`Add to print inbox`}
+              </Button>
+              <Button
+                className={`${PRIMARY_BUTTON} text-small`}
+                isDisabled={count === 0 || printBlocked}
+                onPress={() => send("selected", chosen.map(([id, name]) => itemOf(id, name)), location.name)}
+              >
+                {plural(count, { one: "Print # label", other: "Print # labels" })}
+              </Button>
+            </div>
+          </div>
         </div>
-        <div className="-mt-4 flex flex-col gap-1 empty:hidden">
+        <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
           {current.cleared && count === 0 ? <p className="m-0 text-small text-ink-2">{t`The selection was cleared because the list changed.`}</p> : null}
-          {selectAllCapped ? <p className="m-0 text-small text-ink-2">{t`Select page by page: a selection covers at most ${limit} assets.`}</p> : null}
+          {pageOnly ? <p className="m-0 text-small text-ink-2">{t`A selection covers the assets of this page, up to ${size}. Add or print them, then go to the next page.`}</p> : null}
           {allState === "failed" ? (
             <p role="alert" className="m-0 text-small font-bold text-bad">
               {t`The assets could not be loaded.`}
             </p>
           ) : null}
-          {hint ? <p role="status" className="m-0 text-small text-ink-2">{hint}</p> : null}
-          {addError !== null ? (
-            <p role="alert" className="m-0 text-small font-bold text-bad">
-              {addError}
+          {busy !== null ? (
+            <p role="status" className="m-0 text-small font-bold text-ink-2">
+              {busy.kind === "add"
+                ? plural(busy.count, { one: "Adding # to the print inbox…", other: "Adding # to the print inbox…" })
+                : plural(busy.count, { one: "Sending # label…", other: "Sending # labels…" })}
             </p>
           ) : null}
-          {added !== null ? (
-            <p role="status" className="m-0 text-small font-bold text-ink">
-              {added.added > 0 ? t`Added ${added.added} to the print inbox.` : t`Nothing new for the print inbox.`}{" "}
-              {added.already > 0 ? plural(added.already, { one: "# was already in it.", other: "# were already in it." }) : null}{" "}
-              <Link to="/inbox" className={`font-normal text-link underline underline-offset-2 ${FOCUS}`}>
-                {t`Open the print inbox`}
-              </Link>
-            </p>
-          ) : null}
-          {print.isError ? (
-            <p role="alert" className="m-0 text-small font-bold text-bad">
-              {printErrorText(print.error)}
-            </p>
-          ) : null}
-          {print.isSuccess && printed !== null ? (
-            <p role="status" className="m-0 text-small font-bold text-ink">
-              {t`Sent to ${printerName}.`}{" "}
-              {print.data.job_ids[0] ? (
-                <Link to="/jobs/$jobId" params={{ jobId: print.data.job_ids[0] }} className={`font-normal text-link underline underline-offset-2 ${FOCUS}`}>
-                  {t`View the job`}
-                </Link>
-              ) : null}
-            </p>
-          ) : null}
+          {outcome !== null ? outcomeLines(outcome) : null}
         </div>
-      </>
+      </div>
 
       <section aria-labelledby="loc-assets-h" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -403,7 +506,7 @@ function Loaded({ code, data, stale, page, setPage, includeSublocations, setIncl
         ) : null}
         {truncated ? (
           <p role="note" className="m-0 text-small text-ink-2">
-            {t`The list is not complete: the hub reads at most ${assetBound} assets and ${childBound} sub-locations per request.`}
+            {t`The list is not complete: the hub reads at most ${assetBound} assets and ${childBound} sub-locations, and makes at most ${readBound} reads of ${appName}, per request.`}
           </p>
         ) : null}
       </section>
@@ -442,7 +545,7 @@ function AssetRow({ hit, location, checked, onTick }: { hit: LookupHit; location
       className={`grid min-h-16 grid-cols-[44px_44px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-b border-line py-2 pr-3 pl-1 last:border-b-0 sm:grid-cols-[44px_44px_minmax(0,1fr)_auto] ${checked ? "bg-info-soft/55" : ""}`}
     >
       <label className="grid size-11 place-items-center">
-        <input type="checkbox" checked={checked} onChange={(event) => onTick(event.target.checked)} aria-label={t`Select ${hit.name} (#${hit.id})`} className={`${CHECKBOX} ${FOCUS}`} />
+        <input type="checkbox" checked={checked} onChange={(event) => onTick(event.target.checked)} aria-label={t`Select ${hit.name} (#${hit.id})`} className={`${CHECKBOX} ${SCROLL_CLEAR} ${FOCUS}`} />
       </label>
       <ItemImage app="snipeit" id={hit.id} size="thumb" edge={44} alt="" present={hit.image} className="border border-line" />
       <span className="flex min-w-0 flex-col">

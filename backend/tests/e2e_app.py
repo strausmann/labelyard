@@ -158,6 +158,8 @@ _IMAGE_BASE: str | None = None
 _LOCATION_STATES = ("ok", "several", "notfound", "down", "too-broad")
 _LOCATION_STATE = "ok"
 _LOCATION_TRUNCATED = False
+#: Extra invented assets at the first location (``AT-1001`` ...): a list long enough to page.
+_LOCATION_EXTRA_ASSETS = 0
 #: What ``POST /__e2e/search-state`` set: the fakes whose search fails, and how (#343).
 _SEARCH_FAILURES = ("timeout", "unreachable", "error")
 _SEARCH_DOWN: set[str] = set()
@@ -275,6 +277,15 @@ _PLACE_PARENTS: dict[int, str] = {1: "Hamburg site", 2: _PLACES[0][1]}
 
 def _place_code(place_id: int) -> str:
     return dict(_PLACES)[place_id].split(" ", 1)[0]
+
+
+def _location_assets() -> tuple[tuple[str, str, str, str, str | None, int], ...]:
+    """The invented assets plus the extra ones a browser test asked for (all at the first place)."""
+    extra = tuple(
+        (f"AT-{1000 + n}", f"Dell Extra {n}", f"Extra {n}", "Ready to deploy", None, 1)
+        for n in range(1, _LOCATION_EXTRA_ASSETS + 1)
+    )
+    return (*_ASSETS, *extra)
 
 
 class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
@@ -465,7 +476,8 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
                 {"id": i, "name": name} for i, name in ((1, _PLACES[0][1]), (3, "DE-HAM-01 Annex"))
             ]
             raise SnipeITAmbiguousLocationError("Several locations", candidates, total=2)
-        # A numeric id or the code of the child is the child's own page; any other valid code is the first place.
+        # A numeric id or the code of the child is the child's own page; any other valid code is
+        # the first place.
         place_id = next(
             (
                 i
@@ -475,7 +487,7 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
             1,
         )
         wanted = {1, 2} if include_sublocations and place_id == 1 else {place_id}
-        assets = [self._asset_hit(a) for a in _ASSETS if a[5] in wanted]
+        assets = [self._asset_hit(a) for a in _location_assets() if a[5] in wanted]
         assets = [
             h.model_copy(update={"location": _place_code(2)}) if h.id == "AT-0004" else h
             for h in assets
@@ -499,7 +511,7 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
             Fact(
                 key="asset_count",
                 label="Assets",
-                value=str(sum(1 for a in _ASSETS if a[5] == place_id)),
+                value=str(sum(1 for a in _location_assets() if a[5] == place_id)),
                 kind="quantity",
             ),
         ]
@@ -1020,6 +1032,7 @@ class _LocationState(BaseModel):
 
     state: Literal["ok", "several", "notfound", "down", "too-broad"]
     truncated: bool = False
+    extra_assets: int = Field(default=0, ge=0, le=1000)
 
 
 class _SearchState(BaseModel):
@@ -1054,9 +1067,14 @@ def _set_search_state(body: _SearchState) -> dict[str, Any]:
 
 
 def _set_location_state(body: _LocationState) -> dict[str, Any]:
-    global _LOCATION_STATE, _LOCATION_TRUNCATED
+    global _LOCATION_STATE, _LOCATION_TRUNCATED, _LOCATION_EXTRA_ASSETS
     _LOCATION_STATE, _LOCATION_TRUNCATED = body.state, body.truncated
-    return {"state": _LOCATION_STATE, "truncated": _LOCATION_TRUNCATED}
+    _LOCATION_EXTRA_ASSETS = body.extra_assets
+    return {
+        "state": _LOCATION_STATE,
+        "truncated": _LOCATION_TRUNCATED,
+        "extra_assets": _LOCATION_EXTRA_ASSETS,
+    }
 
 
 class _KeptDelivery(BaseModel):

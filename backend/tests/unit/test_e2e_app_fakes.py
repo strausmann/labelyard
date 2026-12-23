@@ -338,7 +338,7 @@ async def test_location_state_control_route_switches_the_answer(control: Any) ->
     }
     for state, error in expected.items():
         answer = await client.post("/__e2e/location-state", json={"state": state})
-        assert answer.json() == {"state": state, "truncated": False}
+        assert answer.json() == {"state": state, "truncated": False, "extra_assets": 0}
         with pytest.raises(error) as raised:
             await ask()
         if state == "down":
@@ -353,6 +353,25 @@ async def test_location_state_control_route_switches_the_answer(control: Any) ->
         await ask("a b/../c")
     assert invalid.value.code == "location_code_invalid"
     assert (await client.post("/__e2e/location-state", json={"state": "x"})).status_code == 422
+
+    # A long list for the browser tests: extra assets at the first place, so it pages.
+    long = await client.post("/__e2e/location-state", json={"state": "ok", "extra_assets": 97})
+    assert long.json()["extra_assets"] == 97
+    full = await snipe.location_assets(  # type: ignore[attr-defined]
+        "DE-HAM-01", offset=0, limit=100, include_sublocations=False
+    )
+    assert full.total == 100 and len(full.hits) == 100
+    assert len({h.id for h in full.hits}) == 100
+    page_two = await snipe.location_assets(  # type: ignore[attr-defined]
+        "DE-HAM-01", offset=50, limit=50, include_sublocations=False
+    )
+    assert len(page_two.hits) == 50 and page_two.location.facts[2].value == "100"
+    await client.post("/__e2e/location-state", json={"state": "ok"})
+    assert (await ask()).total == 4
+    too_many = await client.post(
+        "/__e2e/location-state", json={"state": "ok", "extra_assets": 1001}
+    )
+    assert too_many.status_code == 422
 
 
 async def test_the_location_fake_carries_the_facts_the_page_reads(registry: None) -> None:

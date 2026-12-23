@@ -27,8 +27,8 @@ const shot = async (page: Page, name: string) => {
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 type State = "ok" | "several" | "notfound" | "down" | "too-broad";
-const locationState = async (request: APIRequestContext, state: State, truncated = false) => {
-  const answer = await request.post(`${MAIN.url}/__e2e/location-state`, { data: { state, truncated } });
+const locationState = async (request: APIRequestContext, state: State, truncated = false, extraAssets = 0) => {
+  const answer = await request.post(`${MAIN.url}/__e2e/location-state`, { data: { state, truncated, extra_assets: extraAssets } });
   expect(answer.ok(), await answer.text()).toBe(true);
 };
 
@@ -102,8 +102,8 @@ test.describe("Snipe-IT location page", () => {
       await locationState(page.request, "notfound");
       await page.setViewportSize(size);
       await page.goto("/loc/SH-Z99");
-      await expect(page.getByRole("heading", { level: 1, name: "No location with this code" })).toBeVisible();
-      await expect(page.getByRole("note")).toContainText("No location in Snipe-IT has the code “SH-Z99”.");
+      await expect(page.getByRole("heading", { level: 1, name: "No location with this code or ID" })).toBeVisible();
+      await expect(page.getByRole("note")).toContainText("No location in Snipe-IT has the code or ID “SH-Z99”.");
       await expect(page.getByRole("link", { name: "Search Snipe-IT" })).toHaveAttribute("href", "/integrations/snipeit?q=SH-Z99");
       await shot(page, "location-notfound");
       expect(await noSideScroll(page)).toBe(true);
@@ -143,7 +143,7 @@ test.describe("Snipe-IT location page", () => {
   test("a truncated answer says the list is not complete", async ({ signedInPage: page }) => {
     await locationState(page.request, "ok", true);
     await page.goto("/loc/DE-HAM-01");
-    await expect(page.getByText(/The list is not complete: the hub reads at most 1000 assets and 200 sub-locations per request\./)).toBeVisible();
+    await expect(page.getByText(/The list is not complete: the hub reads at most 1000 assets and 200 sub-locations, and makes at most 24 reads of Snipe-IT, per request\./)).toBeVisible();
   });
 
   test("select all by keyboard, add to the print inbox, and the lines are there", async ({ signedInPage: page }) => {
@@ -189,6 +189,105 @@ test.describe("Snipe-IT location page", () => {
     await expect(page.getByText("The selection was cleared because the list changed.")).toBeVisible();
     await expect(count(page)).toHaveText("0 of 4 selected");
     await expect(page.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+  });
+
+  for (const size of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`where it prints at ${size.width}: one line, the controls behind Change, and a page printer says why`, async ({ signedInPage: page }) => {
+      await page.setViewportSize(size);
+      await page.goto("/loc/DE-HAM-01");
+      await row(page, "Dell Latitude 7440").check();
+      const line = page.getByTestId("print-line");
+      await expect(line).toContainText("Prints on Workshop PT-P750W");
+      const tapeAndLayout = line.getByText("12 mm tape · QR code, code and title");
+      await expect(tapeAndLayout).toBeVisible();
+      if (size.width >= 640) {
+        // One line of text on a wide screen, so the bar does not grow over the rows.
+        expect((await line.boundingBox())!.height).toBeLessThan(28);
+      } else {
+        // Two lines on a phone, and neither is cut: what is shown is the whole of it, not only what the title would say.
+        const cut = await line.evaluate((el) => Array.from(el.querySelectorAll("span")).some((s) => s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).display !== "none" && getComputedStyle(s).textOverflow === "ellipsis"));
+        expect(cut).toBe(false);
+        await expect(tapeAndLayout).toBeInViewport({ ratio: 1 });
+        expect((await line.boundingBox())!.height).toBeLessThan(52);
+      }
+      expect(await noSideScroll(page)).toBe(true);
+      await shot(page, "location-print-line");
+
+      await page.getByRole("button", { name: "Change printer and layout" }).click();
+      const dialog = page.getByRole("dialog", { name: "Printer and layout" });
+      await expect(dialog.getByRole("combobox", { name: "Printer" })).toBeVisible();
+      await expect(dialog.getByRole("combobox", { name: "Layout" })).toBeVisible();
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      expect(await noSideScroll(page)).toBe(true);
+      await shot(page, "location-print-controls");
+      await dialog.getByRole("combobox", { name: "Layout" }).selectOption("qr_only");
+      await expect(line).toContainText("QR code only");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await page.getByRole("button", { name: "Print 1 label" }).click();
+      await expect(page.getByText(/Sent to Workshop PT-P750W/)).toBeVisible();
+
+      // A page printer prints onto sheets from the print inbox: the buttons are off, the line says why and what to use.
+      const printers = (await (await page.request.get("/api/v1/printers")).json()) as { id: string; name: string }[];
+      const pagePrinter = printers.find((p) => p.name === "Office page printer")!.id;
+      await page.evaluate((id) => localStorage.setItem("lph.printer", id), pagePrinter);
+      try {
+        await page.reload();
+        await row(page, "Dell Latitude 7440").check();
+        await expect(line).toContainText("Office page printer is a page printer: it prints onto sheets from the print inbox. Use “Add to print inbox”.");
+        await expect(page.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Print a label for this location" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+        expect(await noSideScroll(page)).toBe(true);
+        await shot(page, "location-print-page-printer");
+      } finally {
+        await page.evaluate(() => localStorage.removeItem("lph.printer"));
+      }
+    });
+
+    test(`a long list at ${size.width}: the result of a press is in sight at the end of the list`, async ({ signedInPage: page }) => {
+      await locationState(page.request, "ok", false, 47);
+      await page.setViewportSize(size);
+      await page.goto("/loc/DE-HAM-01");
+      await expect(page.getByText("50 of 50 shown")).toBeVisible();
+      await page.getByRole("checkbox", { name: "Select all" }).check();
+      await expect(count(page)).toHaveText("50 of 50 selected");
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const pressed = Date.now();
+      await page.getByRole("button", { name: "Add to print inbox" }).click();
+      const added = page.getByText(/Added 50 to the print inbox/);
+      await expect(added).toBeVisible();
+      // One request for the fifty lines (the hub stores them or none): well inside the five seconds an expectation waits.
+      const took = Date.now() - pressed;
+      process.stdout.write(`add of 50 lines at ${size.width}: ${took} ms\n`);
+      expect(took).toBeLessThan(4000);
+      await expect(added).toBeInViewport({ ratio: 1 });
+      // The same for a print and for a refusal-free label print, with the page still scrolled to the end.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.getByRole("button", { name: "Print a label for this location" }).click();
+      const sent = page.getByText(/Sent to Workshop PT-P750W/);
+      await expect(sent).toBeVisible();
+      await expect(sent).toBeInViewport({ ratio: 1 });
+    });
+  }
+
+  test("Select all 100 works against the hub's own page-size limit, and a list of 101 offers none", async ({ signedInPage: page }) => {
+    await locationState(page.request, "ok", false, 97);
+    await page.goto("/loc/DE-HAM-01");
+    await expect(page.getByText("1–50 of 100 shown")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Select all" }).check();
+    await page.getByRole("button", { name: "Select all 100 assets" }).click();
+    await expect(count(page)).toHaveText("100 of 100 selected");
+
+    await locationState(page.request, "ok", false, 98);
+    await page.goto("/loc/DE-HAM-01");
+    await expect(page.getByText("1–50 of 101 shown")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Select all" }).check();
+    await expect(page.getByRole("button", { name: /^Select all 101/ })).toHaveCount(0);
+    await expect(page.getByText("A selection covers the assets of this page, up to 50.")).toBeVisible();
   });
 
   test("a sub-location opens its own page, with its parent named", async ({ signedInPage: page }) => {

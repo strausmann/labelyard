@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
-import { apiErrorBody, mockApi, PAGE_PRINTER, pageStatus, PRINTER_A, respond, seedCart, status, type Call } from "../test-api";
+import { apiErrorBody, mockApi, PAGE_PRINTER, pageStatus, PRINTER_A, PRINTER_B, respond, seedCart, status, type Call } from "../test-api";
 
 beforeEach(() => {
   localStorage.clear();
@@ -92,6 +92,11 @@ const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
 const rowBox = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^Select ${name} `) });
 const bar = () => screen.getByRole("region", { name: "Selection" });
 const countText = () => within(bar()).getByRole("status");
+/** The lines of every add request, in request order: one entry per request. */
+const addRequests = (calls: Call[]) =>
+  calls
+    .filter((c) => c.method === "POST" && c.path === "/api/v1/inbox/items")
+    .map((c) => (JSON.parse(c.body ?? "{}") as { items: { lookup: { identifier: string }; idempotency_key: string }[] }).items);
 const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.path === path).map((c) => JSON.parse(c.body ?? "{}") as Record<string, unknown>);
 /** Opens the page; by default also waits until the printers are known, so a print button is as it will stay. */
 const open = async (setup: Setup = {}, extra: Record<string, unknown> = {}, { printable = true, path = `/loc/${CODE}` } = {}) => {
@@ -161,7 +166,7 @@ describe("LocationPage: the assets at a location (default state)", () => {
     await open();
     const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
     const mine = names.filter((n) => /print|inbox/i.test(n));
-    expect(mine).toEqual(expect.arrayContaining(["Print a label for this location", "Add to print inbox", "Print 0 labels"]));
+    expect(mine).toEqual(expect.arrayContaining(["Print a label for this location", "Add to print inbox", "Print 0 labels", "Change printer and layout"]));
     expect(new Set(mine).size).toBe(mine.length);
   });
 });
@@ -221,34 +226,40 @@ describe("LocationPage: adding and printing", () => {
     await userEvent.click(rowBox("Asset 4"));
     await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
     expect(await screen.findByText(/Added 2 to the print inbox/)).toBeVisible();
-    const sent = posts(calls, "/api/v1/inbox/items").map((b) => (b.items as { lookup: { app: string; identifier: string } }[])[0]!.lookup);
-    expect(sent).toEqual([
-      { app: "snipeit", identifier: "AT-0002" },
-      { app: "snipeit", identifier: "AT-0004" },
-    ]);
+    // One request for both lines, in the order of the labels.
+    expect(addRequests(calls).map((lines) => lines.map((l) => l.lookup.identifier))).toEqual([["AT-0002", "AT-0004"]]);
     expect(screen.getByRole("link", { name: "Open the print inbox" })).toHaveAttribute("href", "/inbox");
     // What went in is done with: the selection is empty again.
     expect(countText()).toHaveTextContent("0 of 6 selected");
   });
 
-  it("an add that fails for one asset keeps only that one selected and says why", async () => {
+  it("an add that fails keeps its lines ticked and says why, so a second press retries them", async () => {
     let requests = 0;
-    const { calls } = await open(
-      {},
-      {
-        "POST /api/v1/inbox/items": () => (++requests === 2 ? problem(500, "internal_error") : { results: [{ index: 0, item_id: "x", outcome: "parked", duplicate: false }], revision: requests }),
-      },
-    );
+    const { calls } = await open({}, { "POST /api/v1/inbox/items": () => (++requests === 1 ? problem(500, "internal_error") : ACCEPTED) });
     await userEvent.click(rowBox("Asset 1"));
     await userEvent.click(rowBox("Asset 2"));
-    await userEvent.click(rowBox("Asset 3"));
     await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
     expect(await screen.findByRole("alert")).toBeVisible();
-    expect(posts(calls, "/api/v1/inbox/items")).toHaveLength(3);
-    // The two that went in are done with; the one that failed is still ticked, so a second press does not add the rest twice.
-    expect(countText()).toHaveTextContent("1 of 6 selected");
-    expect(rowBox("Asset 2")).toBeChecked();
-    expect(main()).toHaveTextContent("Added 2 to the print inbox.");
+    // All or nothing: nothing went in, so both are still ticked and nothing is said to be added.
+    expect(countText()).toHaveTextContent("2 of 6 selected");
+    expect(main()).not.toHaveTextContent(/Added \d/);
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByText(/Added 2 to the print inbox/)).toBeVisible();
+    expect(addRequests(calls)).toHaveLength(2);
+  });
+
+  it("a selection of more than 50 goes in requests of 50, and a request that fails keeps only its own lines ticked", async () => {
+    let requests = 0;
+    const { calls } = await open({ direct: assets(80) }, { "POST /api/v1/inbox/items": () => (++requests === 2 ? problem(500, "internal_error") : ACCEPTED) });
+    await userEvent.click(selectAll());
+    await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+    await waitFor(() => expect(countText()).toHaveTextContent("80 of 80 selected"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(addRequests(calls).map((lines) => lines.length)).toEqual([50, 30]);
+    // The first 50 are in; the 30 of the failed request are still ticked.
+    expect(countText()).toHaveTextContent("30 of 80 selected");
+    expect(main()).toHaveTextContent("Added 50 to the print inbox.");
   });
 
   it("print 3 labels sends the three assets as one batch to the usual printer", async () => {
@@ -412,16 +423,41 @@ describe("LocationPage: long lists", () => {
     expect(calls.filter((c) => c.path === assetsPath() && new URLSearchParams(c.search).get("page_size") === "80")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
     await screen.findByText(/Added 80 to the print inbox/);
-    const ids = posts(calls, "/api/v1/inbox/items").map((b) => (b.items as { lookup: { identifier: string } }[])[0]!.lookup.identifier);
+    expect(addRequests(calls).map((lines) => lines.length)).toEqual([50, 30]);
+    const ids = addRequests(calls).flatMap((lines) => lines.map((l) => l.lookup.identifier));
     expect(ids).toHaveLength(80);
     expect(new Set(ids).size).toBe(80);
   });
 
-  it("over the bulk limit there is no Select all N: the page is the unit, and the note says so", async () => {
+  it("over the bulk limit there is no Select all N: the page is the unit, and the note says what is true", async () => {
     await open({ direct: assets(150) });
     await userEvent.click(selectAll());
     expect(screen.queryByRole("button", { name: /^Select all 150/ })).toBeNull();
-    expect(main()).toHaveTextContent("Select page by page: a selection covers at most 100 assets.");
+    expect(countText()).toHaveTextContent("50 of 150 selected");
+    // A selection never covers more than the shown page: the note says that, not a bound of 100 it can never reach.
+    expect(main()).toHaveTextContent("A selection covers the assets of this page, up to 50. Add or print them, then go to the next page.");
+    expect(main()).not.toHaveTextContent(/at most 100/);
+  });
+
+  it("the whole-list bound is two pages: a list of 100 offers Select all 100, a list of 101 does not", async () => {
+    const { calls } = await open({ direct: assets(100) });
+    await userEvent.click(selectAll());
+    await userEvent.click(screen.getByRole("button", { name: "Select all 100 assets" }));
+    await waitFor(() => expect(countText()).toHaveTextContent("100 of 100 selected"));
+    expect(calls.filter((c) => c.path === assetsPath() && new URLSearchParams(c.search).get("page_size") === "100")).toHaveLength(1);
+  });
+
+  it("a list of 101 offers no Select all N", async () => {
+    await open({ direct: assets(101) });
+    await userEvent.click(selectAll());
+    expect(screen.queryByRole("button", { name: /^Select all 101/ })).toBeNull();
+    expect(main()).toHaveTextContent("A selection covers the assets of this page");
+  });
+
+  it("a short list says nothing about pages in the selection note", async () => {
+    await open({ direct: assets(80) });
+    await userEvent.click(selectAll());
+    expect(main()).not.toHaveTextContent("A selection covers the assets of this page");
   });
 
   it("a Select all N that arrives after the page changed does not select anything", async () => {
@@ -449,7 +485,8 @@ describe("LocationPage: long lists", () => {
   it("a truncation note is shown when the response is truncated", async () => {
     await open({ truncated: true });
     expect(await screen.findByText(/The list is not complete/)).toBeVisible();
-    expect(main()).toHaveTextContent("at most 1000 assets and 200 sub-locations");
+    // Every bound that cuts a read short: the rows, the sub-locations and the number of reads of Snipe-IT.
+    expect(main()).toHaveTextContent("at most 1000 assets and 200 sub-locations, and makes at most 24 reads of Snipe-IT, per request");
   });
 
   it("no truncation note for a complete list", async () => {
@@ -559,14 +596,21 @@ describe("LocationPage: the honest states", () => {
   it("notfound shows the code as text and never says Not found in Snipe-IT for an unsent value", async () => {
     mockApi(routes({}, { [`GET ${assetsPath("SH-Z99")}`]: problem(404, "location_not_found", "No location with this code was found.") }));
     await renderApp({ path: "/loc/SH-Z99" });
-    expect(await screen.findByRole("heading", { level: 1, name: "No location with this code" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "No location with this code or ID" })).toBeVisible();
     const note = screen.getByRole("note");
-    expect(note).toHaveTextContent("No location in Snipe-IT has the code “SH-Z99”.");
+    expect(note).toHaveTextContent("No location in Snipe-IT has the code or ID “SH-Z99”.");
     expect(within(note).getByText("SH-Z99")).toBeVisible();
     expect(note).toHaveTextContent("Snipe-IT was asked and answered. Check the code on the label, or search for the location by name.");
     expect(screen.getByRole("link", { name: "Search Snipe-IT" })).toHaveAttribute("href", "/integrations/snipeit?q=SH-Z99");
     expect(screen.queryByText(/Not found in Snipe-IT/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("a number on an old label is not called a code: the page cannot tell an ID from a code", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath("5")}`]: problem(404, "location_not_found") }));
+    await renderApp({ path: "/loc/5" });
+    expect(await screen.findByRole("note")).toHaveTextContent("No location in Snipe-IT has the code or ID “5”.");
+    expect(screen.getByRole("note")).not.toHaveTextContent("has the code “5”");
   });
 
   it("a code that cannot be a location code is not looked up, and the page does not claim Snipe-IT searched", async () => {
@@ -628,6 +672,14 @@ describe("LocationPage: the honest states", () => {
     expect(screen.queryByText(/No location/)).toBeNull();
   });
 
+  it("the down note carries the warning triangle, not the info circle", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(502, "integration_lookup_failed") }));
+    await renderApp({ path: `/loc/${CODE}` });
+    const note = await screen.findByRole("note");
+    expect(note.querySelector("svg path[d^='M12 3 2 20']")).not.toBeNull();
+    expect(note.querySelector("svg circle")).toBeNull();
+  });
+
   it("Try again asks Snipe-IT again, and the page then shows the location", async () => {
     let answers = 0;
     const { calls } = mockApi(
@@ -674,10 +726,313 @@ describe("LocationPage: the honest states", () => {
     expect(await within(main()).findByText("Loading…")).toBeVisible();
   });
 
-  it("without a Snipe-IT page in /info the location is not found, as before", async () => {
-    mockApi({});
+  it("without Snipe-IT as a lookup app the page says it is not set up, not that no item has this ID", async () => {
+    const api = mockApi({});
     await renderApp({ path: `/loc/${CODE}`, info: { integrations: INFO.integrations.filter((i) => i.name !== "snipeit") } });
-    expect(await screen.findByRole("heading", { name: "Not found" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Snipe-IT is not set up" })).toBeVisible();
+    expect(main()).toHaveTextContent("Snipe-IT is not set up yet, so this location cannot be shown.");
+    expect(screen.getByRole("link", { name: "Open Settings › Integrations" })).toHaveAttribute("href", "/settings/integrations");
+    expect(screen.queryByText(/No item has this ID/)).toBeNull();
+    // Nothing was sent to the location route: there is no Snipe-IT to ask.
+    expect(api.calls.some((c) => c.path === assetsPath())).toBe(false);
+  });
+});
+
+// By test id, not through the region: while the controls are open the page behind them is hidden from the roles.
+const printLine = () => screen.getByTestId("print-line");
+const QL_B = { ...PRINTER_B, paused: false };
+const BATCH_B = `/api/v1/print/${PRINTER_B.id}/batch`;
+const twoPrinters = (extra: Record<string, unknown> = {}) => ({
+  "GET /api/v1/printers": [PRINTER_A, QL_B],
+  [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id),
+  [`POST ${BATCH_B}`]: { batch_id: BATCH, printer_id: PRINTER_B.id, queued_at: "2026-11-04T10:00:00Z", job_ids: [JOB] },
+  ...extra,
+});
+const change = () => screen.getByRole("button", { name: "Change printer and layout" });
+const closeChange = async () => {
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+};
+const defer = () => {
+  let resolve: (value: unknown) => void = () => {};
+  const promise = new Promise<unknown>((r) => (resolve = r));
+  return { promise, resolve };
+};
+const ACCEPTED = { results: [{ index: 0, item_id: "x", outcome: "parked", duplicate: false }], revision: 1 };
+
+describe("LocationPage: where it prints (#236, finding 1)", () => {
+  it("says printer, tape and layout in one line directly above the action buttons", async () => {
+    await open();
+    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W · 12 mm tape · QR code, code and title");
+    const add = screen.getByRole("button", { name: "Add to print inbox" });
+    expect(printLine().compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Closed until asked for: no controls in the way.
+    expect(screen.queryByRole("combobox", { name: "Printer" })).toBeNull();
+  });
+
+  it("Change opens the same printer and layout controls as the item page", async () => {
+    await open({}, twoPrinters());
+    await userEvent.click(change());
+    const dialog = await screen.findByRole("dialog", { name: "Printer and layout" });
+    const printer = within(dialog).getByRole("combobox", { name: "Printer" });
+    const layout = within(dialog).getByRole("combobox", { name: "Layout" });
+    expect(printer).toHaveValue(PRINTER_A.id);
+    expect(layout).toHaveValue("qr_two_lines");
+    expect(within(layout).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toContain("qr_only");
+  });
+
+  it("one setting for Print N labels and for the location's own label, and the printer is remembered like on the item page", async () => {
+    const { calls } = await open({}, twoPrinters());
+    await userEvent.click(change());
+    const dialog = await screen.findByRole("dialog", { name: "Printer and layout" });
+    await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Printer" }), PRINTER_B.id);
+    await waitFor(() => expect(localStorage.getItem("lph.printer")).toBe(PRINTER_B.id));
+    await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Layout" }), "qr_only");
+    expect(printLine()).toHaveTextContent("Prints on Office QL-820NWB · 12 mm roll · QR code only");
+    await closeChange();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Print 1 label" }));
+    await screen.findByText(/Sent to Office QL-820NWB/);
+    await userEvent.click(screen.getByRole("button", { name: "Print a label for this location" }));
+    await waitFor(() => expect(posts(calls, BATCH_B)).toHaveLength(2));
+    const bodies = posts(calls, BATCH_B) as { items: { content_type: string; lookup: { identifier: string } }[] }[];
+    expect(bodies.map((b) => [b.items[0]!.lookup.identifier, b.items[0]!.content_type])).toEqual([
+      ["AT-0001", "qr_only"],
+      ["loc:7", "qr_only"],
+    ]);
+    expect(posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`)).toHaveLength(0);
+  });
+
+  it("the choice stays when the page or the sub-locations switch changes", async () => {
+    await open({ direct: assets(120), children: [asset(201, { name: "Child asset", location: `${CODE}-B` })] });
+    await userEvent.click(change());
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Layout" }), "qr_only");
+    await closeChange();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    expect(printLine()).toHaveTextContent("QR code only");
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await screen.findByText("Asset 1");
+    expect(printLine()).toHaveTextContent("QR code only");
+  });
+
+  it("a page printer cannot print here: the reason stands in the line with the way out, Add still works", async () => {
+    await open({}, { "GET /api/v1/printers": [PAGE_PRINTER], [`GET /api/v1/printers/${PAGE_PRINTER.id}/status`]: pageStatus(PAGE_PRINTER.id) }, { printable: false });
+    await userEvent.click(rowBox("Asset 1"));
+    await waitFor(() => expect(printLine()).toHaveTextContent("Office laser is a page printer: it prints onto sheets from the print inbox. Use “Add to print inbox”."));
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+    expect(change()).toBeEnabled();
+  });
+
+  it("a roll the hub cannot print on says so in the line, and Change is the way out", async () => {
+    await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, { media_kind: "die_cut", tape_width_mm: 29, label_length_mm: 90 }) }, { printable: false });
+    await waitFor(() => expect(printLine()).toHaveTextContent("The roll in Workshop PT-P750W cannot be printed on yet. Choose another printer with “Change”."));
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeDisabled();
+    expect(change()).toBeEnabled();
+  });
+
+  it("without a printer the line says what still works and Change has nothing to open", async () => {
+    await open({}, { "GET /api/v1/printers": [] }, { printable: false });
+    await waitFor(() => expect(printLine()).toHaveTextContent("No printer is set up, so labels can only be added to the print inbox."));
+    expect(change()).toBeDisabled();
+  });
+
+  it("a read key: the line names the key, Change is off", async () => {
+    mockApi(routes());
+    await renderApp({ path: `/loc/${CODE}`, session: { ...SIGNED_IN, scope: "read" } });
+    await screen.findByText("Asset 1");
+    expect(printLine()).toHaveTextContent("Printing needs a print or admin key.");
+    expect(change()).toBeDisabled();
+  });
+
+  it("on a phone tape and layout are their own line, never cut: only a long printer name is", async () => {
+    await open();
+    const [head, rest] = Array.from(printLine().querySelectorAll("span:not(.hidden)"));
+    expect(head).toHaveClass("block", "truncate");
+    expect(head).toHaveTextContent("Prints on Workshop PT-P750W");
+    expect(rest).toHaveClass("block");
+    expect(rest).not.toHaveClass("truncate");
+    expect(rest).toHaveTextContent("12 mm tape · QR code, code and title");
+    // From sm on the whole thing is one line, cut only there.
+    expect(printLine()).toHaveClass("sm:truncate");
+  });
+});
+
+describe("LocationPage: one press sends once (#236, findings 2, 8, 10)", () => {
+  it("a double press on Add to print inbox sends each asset once", async () => {
+    const { calls } = await open();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    const add = screen.getByRole("button", { name: "Add to print inbox" });
+    // Both presses in one tick: nothing has re-rendered between them, so only a guard that is not state can hold.
+    await act(async () => {
+      add.click();
+      add.click();
+    });
+    expect(await screen.findByText(/Added 2 to the print inbox/)).toBeVisible();
+    expect(addRequests(calls)).toHaveLength(1);
+  });
+
+  it("a double press on Print sends one batch", async () => {
+    const { calls } = await open();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    const print = screen.getByRole("button", { name: "Print 2 labels" });
+    await act(async () => {
+      print.click();
+      print.click();
+    });
+    await screen.findByText(/Sent to Workshop PT-P750W/);
+    expect(posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`)).toHaveLength(1);
+  });
+
+  it("Add and Print share one guard: while one is sending the other waits, and the bar says it is sending", async () => {
+    const batch = defer();
+    const { calls } = await open({}, { [`POST /api/v1/print/${PRINTER_A.id}/batch`]: () => batch.promise });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Print 1 label" }));
+    expect(await within(bar().parentElement!).findByText("Sending 1 label…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print 1 label" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeDisabled();
+    await act(async () => batch.resolve({ batch_id: BATCH, printer_id: PRINTER_A.id, queued_at: "2026-11-04T10:00:00Z", job_ids: [JOB] }));
+    await screen.findByText(/Sent to Workshop PT-P750W/);
+    expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
+    expect(posts(calls, `/api/v1/print/${PRINTER_A.id}/batch`)).toHaveLength(1);
+  });
+
+  it("a retry of the same press reuses the key of each line, and every line has its own", async () => {
+    let requests = 0;
+    const { calls } = await open({}, { "POST /api/v1/inbox/items": () => (++requests === 1 ? problem(500, "internal_error") : ACCEPTED) });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(rowBox("Asset 2"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByText(/Added 2 to the print inbox/);
+    const [first, retry] = addRequests(calls);
+    expect(retry!.map((l) => l.idempotency_key)).toEqual(first!.map((l) => l.idempotency_key));
+    expect(new Set(first!.map((l) => l.idempotency_key)).size).toBe(2);
+  });
+
+  it("a retry with another layout is another request, so it gets another key", async () => {
+    let requests = 0;
+    const { calls } = await open({}, twoPrinters({ "POST /api/v1/inbox/items": () => (++requests === 1 ? problem(500, "internal_error") : ACCEPTED) }));
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByRole("alert");
+    await userEvent.click(change());
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Layout" }), "qr_only");
+    await closeChange();
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await screen.findByText(/Added 1 to the print inbox/);
+    const keys = addRequests(calls).map((lines) => lines[0]!.idempotency_key);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+});
+
+describe("LocationPage: the result is where the person is (#236, finding 3)", () => {
+  it("the outcome sits in the sticky bar area, announced politely", async () => {
+    await open();
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    const result = await screen.findByText(/Added 1 to the print inbox/);
+    const area = bar().parentElement!;
+    expect(area).toHaveClass("sticky");
+    expect(area).toContainElement(result);
+    expect(result.closest("[role=status]")).not.toBeNull();
+    expect(result.closest("[aria-live=assertive]")).toBeNull();
+  });
+
+  it("a refusal is in the bar area too, as an alert", async () => {
+    await open({}, { [`POST /api/v1/print/${PRINTER_A.id}/batch`]: problem(409, "printer_offline", "The printer is offline.") });
+    await userEvent.click(screen.getByRole("button", { name: "Print a label for this location" }));
+    const alert = await screen.findByRole("alert");
+    expect(bar().parentElement).toContainElement(alert);
+  });
+});
+
+describe("LocationPage: a result for a list that is gone (#236, findings 8 and 10)", () => {
+  it("an add that finishes on another page is announced as the earlier list's, and the new ticks stay", async () => {
+    const gate = defer();
+    await open({ direct: assets(120) }, { "POST /api/v1/inbox/items": () => gate.promise });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    await userEvent.click(rowBox("Asset 51"));
+    await act(async () => gate.resolve(ACCEPTED));
+    expect(await screen.findByText("Added 1 to the print inbox, from the list you left.")).toBeVisible();
+    expect(countText()).toHaveTextContent("1 of 120 selected");
+    expect(rowBox("Asset 51")).toBeChecked();
+    expect(screen.queryByText(/^Added 1 to the print inbox\./)).toBeNull();
+  });
+
+  it("the same asset ticked again in the list after the switch stays ticked when the earlier add finishes", async () => {
+    const gate = defer();
+    await open({ children: [asset(21, { name: "Docking station", location: `${CODE}-B` })] }, { "POST /api/v1/inbox/items": () => gate.promise });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await screen.findByText("Docking station");
+    await userEvent.click(rowBox("Asset 1"));
+    await act(async () => gate.resolve(ACCEPTED));
+    expect(await screen.findByText("Added 1 to the print inbox, from the list you left.")).toBeVisible();
+    expect(rowBox("Asset 1")).toBeChecked();
+    expect(countText()).toHaveTextContent("1 of 7 selected");
+  });
+
+  it("a failed add on another page does not touch the new list's ticks either", async () => {
+    const gate = defer();
+    await open({ direct: assets(120) }, { "POST /api/v1/inbox/items": () => gate.promise });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    await userEvent.click(rowBox("Asset 52"));
+    await act(async () => gate.resolve(problem(500, "internal_error")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("from the list you left");
+    expect(rowBox("Asset 52")).toBeChecked();
+    expect(countText()).toHaveTextContent("1 of 120 selected");
+  });
+
+  it("a print that finishes on another page is announced as the earlier list's", async () => {
+    const batch = defer();
+    await open({ direct: assets(120) }, { [`POST /api/v1/print/${PRINTER_A.id}/batch`]: () => batch.promise });
+    await userEvent.click(rowBox("Asset 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Print 1 label" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Asset 51");
+    await userEvent.click(rowBox("Asset 51"));
+    await act(async () => batch.resolve({ batch_id: BATCH, printer_id: PRINTER_A.id, queued_at: "2026-11-04T10:00:00Z", job_ids: [JOB] }));
+    expect(await screen.findByText(/Sent to Workshop PT-P750W, from the list you left\./)).toBeVisible();
+    expect(countText()).toHaveTextContent("1 of 120 selected");
+    expect(rowBox("Asset 51")).toBeChecked();
+  });
+
+  it("a Select all N that arrives after the sub-locations switch changed selects nothing", async () => {
+    const slow = defer();
+    const direct = assets(80);
+    const children = [asset(201, { name: "Docking station", location: `${CODE}-B` })];
+    const normal = assetsRoute({ direct, children });
+    await open(
+      { direct, children },
+      {
+        [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) =>
+          url.searchParams.get("page_size") === "80" && url.searchParams.get("include_sublocations") !== "true" ? slow.promise : normal(init, url),
+      },
+    );
+    await userEvent.click(selectAll());
+    await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Include sub-locations" }));
+    await waitFor(() => expect(main()).toHaveTextContent("1–50 of 81 shown"));
+    await act(async () => slow.resolve(normal({}, new URL("http://x/?page_size=80&page=1"))));
+    await act(async () => {});
+    expect(countText()).toHaveTextContent("0 of 81 selected");
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
   });
 });
 
@@ -696,11 +1051,20 @@ describe("LocationPage: German", () => {
     expect(main()).toHaveTextContent("Unterstandorte");
   });
 
+  it("says where it prints, and what Change opens, in German", async () => {
+    mockApi(routes());
+    await renderApp({ path: `/loc/${CODE}`, language: "de" });
+    await screen.findByText("Asset 1");
+    await waitFor(() => expect(printLine()).toHaveTextContent("Druckt auf Workshop PT-P750W · 12 mm Band · QR-Code, Code und Titel"));
+    await userEvent.click(screen.getByRole("button", { name: "Drucker und Layout ändern" }));
+    expect(await screen.findByRole("dialog", { name: "Drucker und Layout" })).toBeVisible();
+  });
+
   it("the not-found state in German names the code and does not claim a search that did not happen", async () => {
     mockApi(routes({}, { [`GET ${assetsPath("SH-Z99")}`]: problem(404, "location_not_found") }));
     await renderApp({ path: "/loc/SH-Z99", language: "de" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Kein Standort mit diesem Code" })).toBeVisible();
-    expect(screen.getByRole("note")).toHaveTextContent("Kein Standort in Snipe-IT hat den Code „SH-Z99“.");
+    expect(await screen.findByRole("heading", { level: 1, name: "Kein Standort mit diesem Code oder dieser ID" })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("Kein Standort in Snipe-IT hat den Code oder die ID „SH-Z99“.");
   });
 
   it("the down state in German says Snipe-IT could not be reached, not that nothing was found", async () => {
