@@ -93,7 +93,7 @@ class Rig:
 
     async def confirm(self, slug: str) -> None:
         async with self.factory() as session:
-            session.add(AsnPrefixConfirmation(connection_id=slug, prefix="ASN"))
+            session.add(AsnPrefixConfirmation(connection_id=slug, prefix="ASN", address_key="k"))
             await session.commit()
 
 

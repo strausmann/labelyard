@@ -84,6 +84,7 @@ def upgrade() -> None:
         "asn_prefix_confirmations",
         sa.Column("connection_id", sa.String(), nullable=False),
         sa.Column("prefix", sa.String(), nullable=False),
+        sa.Column("address_key", sa.String(), nullable=False),
         sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("connection_id"),
     )

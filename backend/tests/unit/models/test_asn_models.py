@@ -53,7 +53,7 @@ def test_the_four_tables_and_their_columns() -> None:
         "id", "connection_id", "name", "marker", "range_from", "range_to", "padding",
     }  # fmt: skip
     assert set(table_of(AsnPrefixConfirmation).columns.keys()) == {
-        "connection_id", "prefix", "confirmed_at",
+        "connection_id", "prefix", "address_key", "confirmed_at",
     }  # fmt: skip
     assert set(table_of(AsnReservation).columns.keys()) == {
         "connection_id", "number", "series_id", "state", "sheet_id", "sheet_code", "cell_no",
@@ -396,8 +396,15 @@ async def test_a_prefix_confirmation_is_one_row_per_connection(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with factory() as s:
-        s.add(AsnPrefixConfirmation(connection_id="default", prefix="ASN", confirmed_at=NOW))
+        s.add(
+            AsnPrefixConfirmation(
+                connection_id="default", prefix="ASN", address_key="k", confirmed_at=NOW
+            )
+        )
         await s.commit()
     await _commit_fails(
-        factory, AsnPrefixConfirmation(connection_id="default", prefix="DOC", confirmed_at=NOW)
+        factory,
+        AsnPrefixConfirmation(
+            connection_id="default", prefix="DOC", address_key="k", confirmed_at=NOW
+        ),
     )

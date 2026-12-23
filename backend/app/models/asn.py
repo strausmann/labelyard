@@ -144,13 +144,18 @@ class AsnPrefixConfirmation(SQLModel, table=True):
     """The operator's confirmation that the configured prefix matches Paperless (spec 10.1).
 
     One row per connection; it counts only while ``prefix`` equals the connection's current
-    prefix, so a changed prefix needs a new confirmation.
+    prefix and ``address_key`` equals the key of its current address (``app.asn.connections.
+    address_key_text``), so a changed prefix or a move to another Paperless needs a new
+    confirmation. The address of ``default`` changes through the settings store, which cannot
+    delete a row, so the row names the address it was given for and the comparison is made when
+    the confirmation is read.
     """
 
     __tablename__ = "asn_prefix_confirmations"
 
     connection_id: str = Field(sa_column=Column(String, primary_key=True))
     prefix: str = Field(sa_column=Column(String, nullable=False))
+    address_key: str = Field(sa_column=Column(String, nullable=False))
     confirmed_at: datetime = Field(default_factory=_now, sa_column=_dt())
 
 

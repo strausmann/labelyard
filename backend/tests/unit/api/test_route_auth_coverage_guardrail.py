@@ -275,6 +275,9 @@ def test_the_asn_connection_routes_exist_and_need_print_for_reads_and_admin_for_
         ("GET", base + "/{connection}/series/summary"),
         ("POST", base + "/{connection}/numbers/{number}/lost"),
         ("POST", base + "/{connection}/numbers/{number}/release"),
+        # The prefix check of Task 29: the badge reads, the confirmation is a print-scope write.
+        ("GET", base + "/{connection}/prefix-check"),
+        ("POST", base + "/{connection}/prefix-confirmation"),
     }
     admin_only = {
         ("POST", base),

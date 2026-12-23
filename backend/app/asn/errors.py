@@ -41,6 +41,20 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "The number is in a state that does not allow this: a running job still holds it, "
         "Paperless has it, or it was settled the other way.",
     ),
+    "asn_prefix_changed": (
+        409,
+        "The prefix or the address of the connection changed meanwhile; check it again.",
+    ),
+    "asn_prefix_mismatch": (
+        422,
+        "The prefix of the connection is not the one Paperless expects: change it in the "
+        "settings; it cannot be confirmed.",
+    ),
+    "asn_prefix_unconfirmed": (
+        409,
+        "Paperless does not tell its barcode prefix: confirm that the prefix of the connection "
+        "matches it before the first ASN job.",
+    ),
     "asn_release_needs_confirmation": (
         422,
         "Confirm that the old label is destroyed before the number is released.",

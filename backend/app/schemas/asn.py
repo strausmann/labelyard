@@ -441,3 +441,54 @@ class NumberChange(BaseModel):
         "can say where it is without asking again."
     )
     cell: int | None = Field(description="The cell of the label on that sheet.")
+
+
+# -- the prefix check (Task 29, spec 10.1, 10.5) -------------------------------------------------
+
+PrefixState = Literal["match", "mismatch", "cannot_be_checked"]
+PREFIX_INPUT_MAX = 64
+"""What the body of a confirmation may carry; a longer text is no prefix and is refused."""
+
+
+class PrefixCheck(BaseModel):
+    """What the badge "Paperless prefix" shows: the prefix of the connection, the one Paperless
+    expects and whether a person confirmed an unreadable one."""
+
+    configured: str = Field(description="The prefix of the connection: what the labels carry.")
+    expected: str | None = Field(
+        description="The prefix Paperless expects, read from its configuration: set in its admin, "
+        "or the built-in `ASN` when the environment variable is not named there. `null` when it "
+        "cannot be read (the variable is named, the token may not view the configuration, an "
+        "older Paperless, or an answer that is no prefix). Text of another system: show it as "
+        "text; it is at most 32 printable ASCII characters."
+    )
+    state: PrefixState = Field(
+        description="`match`, `mismatch` (both values are named) or `cannot_be_checked` "
+        "(`expected` is `null`: the person confirms the prefix by hand)."
+    )
+    confirmed: bool = Field(
+        description="A confirmation of exactly this prefix at this address is recorded and "
+        "counts. Never true for `mismatch`. A `match` needs none and is not marked confirmed "
+        "unless the person confirmed it. The ASN job asks for a confirmation only while the "
+        "state is `cannot_be_checked`."
+    )
+    checked_at: datetime = Field(
+        description="When Paperless was asked (UTC); every answer reads Paperless live."
+    )
+
+    @field_serializer("checked_at")
+    def _ser_checked_at(self, dt: datetime, info: Any) -> str:
+        return serialize_datetime_utc(dt, info)
+
+
+class PrefixConfirmIn(BaseModel):
+    """The body of a confirmation: the prefix the person saw, so that a prefix that changed
+    meanwhile is refused instead of confirming another value."""
+
+    model_config = Strict
+
+    prefix: str = Field(
+        min_length=1,
+        max_length=PREFIX_INPUT_MAX,
+        description="The `configured` prefix of the answer the person looked at.",
+    )

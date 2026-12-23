@@ -242,7 +242,10 @@ def _last_page(rows: list[int], within: _Key) -> bool:
     return len(rows) < PAGE_SIZE or (within is not None and rows[-1] >= within[1])
 
 
-def _prefix_is_usable(prefix: object) -> bool:
+def prefix_is_usable(prefix: object) -> bool:
+    """Whether a text is a prefix the hub reads from Paperless: printable ASCII, at most
+    :data:`PREFIX_MAX` characters. ``expected`` of the prefix check is foreign text and is bounded
+    by this at the client and again where the check is answered."""
     return (
         isinstance(prefix, str)
         and 0 < len(prefix) <= PREFIX_MAX
@@ -722,7 +725,7 @@ class PaperlessClient:
             if not isinstance(names, list) or PREFIX_ENV_VARIABLE in names:
                 return None
             return DEFAULT_PREFIX
-        return prefix if _prefix_is_usable(prefix) else None
+        return prefix if prefix_is_usable(prefix) else None
 
     async def visibility(self) -> Visibility:
         """Whether the token's user sees every document (spec 10.5, "Visibility check").

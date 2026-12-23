@@ -9066,6 +9066,75 @@
         "title": "PlacementInModel",
         "type": "object"
       },
+      "PrefixCheck": {
+        "description": "What the badge \"Paperless prefix\" shows: the prefix of the connection, the one Paperless\nexpects and whether a person confirmed an unreadable one.",
+        "properties": {
+          "checked_at": {
+            "description": "When Paperless was asked (UTC); every answer reads Paperless live.",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "configured": {
+            "description": "The prefix of the connection: what the labels carry.",
+            "title": "Configured",
+            "type": "string"
+          },
+          "confirmed": {
+            "description": "A confirmation of exactly this prefix at this address is recorded and counts. Never true for `mismatch`. A `match` needs none and is not marked confirmed unless the person confirmed it. The ASN job asks for a confirmation only while the state is `cannot_be_checked`.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no prefix). Text of another system: show it as text; it is at most 32 printable ASCII characters.",
+            "title": "Expected"
+          },
+          "state": {
+            "description": "`match`, `mismatch` (both values are named) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).",
+            "enum": [
+              "match",
+              "mismatch",
+              "cannot_be_checked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "expected",
+          "state",
+          "confirmed",
+          "checked_at"
+        ],
+        "title": "PrefixCheck",
+        "type": "object"
+      },
+      "PrefixConfirmIn": {
+        "additionalProperties": false,
+        "description": "The body of a confirmation: the prefix the person saw, so that a prefix that changed\nmeanwhile is refused instead of confirming another value.",
+        "properties": {
+          "prefix": {
+            "description": "The `configured` prefix of the answer the person looked at.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix"
+        ],
+        "title": "PrefixConfirmIn",
+        "type": "object"
+      },
       "PreprintPresetCreate": {
         "additionalProperties": false,
         "properties": {
@@ -19863,6 +19932,178 @@
           }
         ],
         "summary": "Release a printed number after confirming that the old label is destroyed",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/prefix-check": {
+      "get": {
+        "description": "The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` (both values are in the answer) or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no prefix (`expected` is then `null`). Then the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call, within 20 seconds; nothing is cached. `expected` is text of another system: at most 32 printable ASCII characters, never logged.",
+        "operationId": "get_prefix_check_api_v1_asn_connections__connection__prefix_check_get",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefixCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Compare the prefix of a connection with the one Paperless expects",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/prefix-confirmation": {
+      "post": {
+        "description": "For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix; one that is not the connection's current prefix, or an address or prefix that changed while Paperless was asked, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch` is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) the confirmation is recorded too and the answer says `confirmed: true`; the job needs none then. The confirmation counts only while the prefix and the address of the connection are the ones it was given for. The answer is the check, as the route above answers it. Audited.",
+        "operationId": "confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrefixConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefixCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Confirm that the prefix of a connection is the one Paperless uses",
         "tags": [
           "asn"
         ]

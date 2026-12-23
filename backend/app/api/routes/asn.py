@@ -35,6 +35,8 @@ from app.schemas.asn import (
     AsnSheetRow,
     NumberChange,
     NumberMode,
+    PrefixCheck,
+    PrefixConfirmIn,
     ReleaseIn,
     SeriesSummary,
 )
@@ -332,4 +334,68 @@ async def release_number(
         "release",
         confirmed=body is not None and body.confirm_label_destroyed,
         actor=actor(auth),
+    )
+
+
+# -- the prefix check (Task 29, spec 10.1, 10.5) ---------------------------------------------
+
+
+@router.get(
+    "/connections/{connection}/prefix-check",
+    response_model=PrefixCheck,
+    summary="Compare the prefix of a connection with the one Paperless expects",
+    description=(
+        "The badge of the ASN job. `configured` is the prefix of the connection's labels; "
+        "`expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, "
+        "or `ASN` when none is set and the environment variable is not named there. `state` is "
+        "`match`, `mismatch` (both values are in the answer) or `cannot_be_checked`: the "
+        "variable is named, the token may not view the configuration, the Paperless is older, "
+        "or the answer is no prefix (`expected` is then `null`). Then the first ASN job asks "
+        "for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live "
+        "on every call, within 20 seconds; nothing is cached. `expected` is text of another "
+        "system: at most 32 printable ASCII characters, never logged."
+    ),
+    responses=documented(
+        "paperless_connection_not_found",
+        "asn_prefix_changed",
+        "integration_lookup_failed",
+    ),
+)
+async def get_prefix_check(
+    connection: ConnectionPath, request: Request, session: SessionDep, _auth: PrintDep
+) -> PrefixCheck:
+    return await service.prefix_check(session, _holder(request), connection)
+
+
+@router.post(
+    "/connections/{connection}/prefix-confirmation",
+    response_model=PrefixCheck,
+    summary="Confirm that the prefix of a connection is the one Paperless uses",
+    description=(
+        "For a prefix that cannot be checked: the person confirms that the prefix they saw "
+        "matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix; one "
+        "that is not the connection's current prefix, or an address or prefix that changed "
+        "while Paperless was asked, is refused (`asn_prefix_changed`) instead of confirming "
+        "another value. A `mismatch` is never confirmed (`asn_prefix_mismatch`, nothing is "
+        "stored). When Paperless can be read and agrees (`match`) the confirmation is recorded "
+        "too and the answer says `confirmed: true`; the job needs none then. The confirmation "
+        "counts only while the prefix and the address of the connection are the ones it was "
+        "given for. The answer is the check, as the route above answers it. Audited."
+    ),
+    responses=documented(
+        "paperless_connection_not_found",
+        "asn_prefix_changed",
+        "asn_prefix_mismatch",
+        "integration_lookup_failed",
+    ),
+)
+async def confirm_prefix(
+    connection: ConnectionPath,
+    body: PrefixConfirmIn,
+    request: Request,
+    session: SessionDep,
+    auth: PrintDep,
+) -> PrefixCheck:
+    return await service.confirm_prefix(
+        session, _holder(request), connection, body.prefix, actor=actor(auth)
     )

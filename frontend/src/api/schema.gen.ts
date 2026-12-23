@@ -330,6 +330,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asn/connections/{connection}/prefix-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare the prefix of a connection with the one Paperless expects
+         * @description The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` (both values are in the answer) or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no prefix (`expected` is then `null`). Then the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call, within 20 seconds; nothing is cached. `expected` is text of another system: at most 32 printable ASCII characters, never logged.
+         */
+        get: operations["get_prefix_check_api_v1_asn_connections__connection__prefix_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/prefix-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm that the prefix of a connection is the one Paperless uses
+         * @description For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix; one that is not the connection's current prefix, or an address or prefix that changed while Paperless was asked, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch` is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) the confirmation is recorded too and the answer says `confirmed: true`; the job needs none then. The confirmation counts only while the prefix and the address of the connection are the ones it was given for. The answer is the check, as the route above answers it. Audited.
+         */
+        post: operations["confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asn/connections/{connection}/probe": {
         parameters: {
             query?: never;
@@ -7121,6 +7161,51 @@ export interface components {
              */
             skip?: number[];
         };
+        /**
+         * PrefixCheck
+         * @description What the badge "Paperless prefix" shows: the prefix of the connection, the one Paperless
+         *     expects and whether a person confirmed an unreadable one.
+         */
+        PrefixCheck: {
+            /**
+             * Checked At
+             * @description When Paperless was asked (UTC); every answer reads Paperless live.
+             */
+            checked_at: string;
+            /**
+             * Configured
+             * @description The prefix of the connection: what the labels carry.
+             */
+            configured: string;
+            /**
+             * Confirmed
+             * @description A confirmation of exactly this prefix at this address is recorded and counts. Never true for `mismatch`. A `match` needs none and is not marked confirmed unless the person confirmed it. The ASN job asks for a confirmation only while the state is `cannot_be_checked`.
+             */
+            confirmed: boolean;
+            /**
+             * Expected
+             * @description The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no prefix). Text of another system: show it as text; it is at most 32 printable ASCII characters.
+             */
+            expected: string | null;
+            /**
+             * State
+             * @description `match`, `mismatch` (both values are named) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).
+             * @enum {string}
+             */
+            state: "match" | "mismatch" | "cannot_be_checked";
+        };
+        /**
+         * PrefixConfirmIn
+         * @description The body of a confirmation: the prefix the person saw, so that a prefix that changed
+         *     meanwhile is refused instead of confirming another value.
+         */
+        PrefixConfirmIn: {
+            /**
+             * Prefix
+             * @description The `configured` prefix of the answer the person looked at.
+             */
+            prefix: string;
+        };
         /** PreprintPresetCreate */
         PreprintPresetCreate: {
             /** Key */
@@ -11863,6 +11948,128 @@ export interface operations {
                 };
             };
             /** @description `asn_release_needs_confirmation`: Confirm that the old label is destroyed before the number is released. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_prefix_check_api_v1_asn_connections__connection__prefix_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefixCheck"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrefixConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefixCheck"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. */
             422: {
                 headers: {
                     [name: string]: unknown;

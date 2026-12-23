@@ -42,6 +42,7 @@ from __future__ import annotations
 import asyncio
 import builtins
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -300,6 +301,16 @@ def address_key(url: str) -> AddressKey | None:
         return None
 
 
+def address_key_text(url: str) -> str:
+    """:func:`address_key` as the one text that a prefix confirmation stores and compares.
+
+    ``""`` for an address that cannot be read (no client is built for it, so nothing is checked
+    or confirmed there).
+    """
+    key = address_key(url)
+    return "" if key is None else json.dumps(list(key), separators=(",", ":"))
+
+
 class PaperlessConnections:
     """The connections, their clients and their probes. See the module text."""
 
@@ -386,6 +397,15 @@ class PaperlessConnections:
             return str(self._store.get(PAPERLESS_ASN_PREFIX_KEY))
         self.require(connection_id)
         return self._configs[connection_id].prefix
+
+    def prefix_snapshot(self, connection_id: str) -> tuple[str, str]:
+        """The current prefix and the key of the current address, read together (no ``await``).
+
+        What a prefix confirmation is made for and compared with: it counts only while both are
+        the ones it was given for. The address of ``default`` comes from the settings store, an
+        environment value included, so a change there reaches the same comparison.
+        """
+        return self.prefix(connection_id), address_key_text(self._stored(connection_id)[0])
 
     def stale_days(self, connection_id: str) -> int:
         """Days after which a printed, unscanned number is listed as stale (per connection)."""

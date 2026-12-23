@@ -69,8 +69,9 @@ from app.integrations.paperless.client import (
     PaperlessUnavailableError,
     TooManyDocumentsError,
     TooManyRangesError,
+    prefix_is_usable,
 )
-from app.models.asn import ASN_HELD_STATES, AsnReservation, AsnSeries
+from app.models.asn import ASN_HELD_STATES, AsnPrefixConfirmation, AsnReservation, AsnSeries
 from app.models.sheet import Sheet, SheetCell
 from app.repositories.write_lock import write_transaction
 from app.schemas.asn import (
@@ -81,6 +82,8 @@ from app.schemas.asn import (
     NumberChange,
     NumberCounts,
     NumberRun,
+    PrefixCheck,
+    PrefixState,
     SeriesSummary,
     StaleNumber,
 )
@@ -97,6 +100,9 @@ STALE_LIST_MAX: Final = 1000
 LOST_LIST_MAX: Final = 1000
 #: Numbers per ``IN`` list of the bookkeeping write (SQLite allows 32766 variables).
 _CHUNK: Final = 500
+#: The longest the prefix check waits for Paperless: below the time a proxy waits and below the
+#: timeout a connection may be given (up to 300 s). A Paperless that hangs answers the fixed text.
+PREFIX_READ_DEADLINE_S: Final = 20.0
 
 Action = Literal["lost", "release"]
 _TARGET: Final[Mapping[Action, Literal["lost", "released"]]] = {
@@ -926,3 +932,166 @@ async def change_number(
         _AUDIT_WORDS[action], actor=actor, connection=connection_id, series=series_id, number=number
     )
     return NumberChange(number=number, state=target, changed=True, sheet_code=sheet_code, cell=cell)
+
+
+# ------------------------------------------------------------------------------ the prefix check
+async def _expected_prefix(client: PaperlessClient) -> str | None:
+    """What Paperless expects, read within :data:`PREFIX_READ_DEADLINE_S`; ``None``: not readable.
+
+    The client bounds the text already (printable ASCII, at most 32 characters); it is foreign
+    text, so the bound is applied again here, whatever the client returns. It is data: it is never
+    logged and never put in an error.
+    """
+    timer = asyncio.timeout(PREFIX_READ_DEADLINE_S)
+    try:
+        async with timer:
+            with paperless_errors():
+                value = await client.barcode_prefix()
+    except TimeoutError:
+        if timer.expired():
+            raise AsnApiError("integration_lookup_failed") from None
+        raise
+    return value if prefix_is_usable(value) else None
+
+
+async def _confirmation_counts(
+    session: AsyncSession, connection_id: str, prefix: str, key: str
+) -> bool:
+    """Whether a confirmation of exactly this prefix at exactly this address is recorded."""
+    row = (
+        await session.execute(
+            select(col(AsnPrefixConfirmation.prefix), col(AsnPrefixConfirmation.address_key)).where(
+                col(AsnPrefixConfirmation.connection_id) == connection_id
+            )
+        )
+    ).first()
+    return row is not None and tuple(row) == (prefix, key)
+
+
+async def _check_with_key(
+    session: AsyncSession, connections: PaperlessConnections, connection_id: str
+) -> tuple[PrefixCheck, str]:
+    """The check and the key of the address it was made for (what a confirmation must record).
+
+    The prefix, the address key and the client are taken in one step with no ``await`` between
+    them, so the answer of Paperless is the answer of that address. Paperless is read after the
+    session's transaction ended and under no lock; the read takes a gate slot (the client) and
+    :data:`PREFIX_READ_DEADLINE_S`. A prefix or an address that changed while Paperless was read
+    makes the answer stale: ``asn_prefix_changed``.
+    """
+    connections.require(connection_id)
+    prefix, key = connections.prefix_snapshot(connection_id)
+    client = connections.client(connection_id)
+    await end_read(session)
+    expected = await _expected_prefix(client)
+    checked_at = datetime.now(UTC)
+    if connections.prefix_snapshot(connection_id) != (prefix, key):
+        raise AsnApiError("asn_prefix_changed")
+    state: PrefixState
+    if expected is None:
+        state = "cannot_be_checked"
+    elif expected == prefix:
+        state = "match"
+    else:
+        state = "mismatch"
+    # A mismatch is never confirmed away: a row that was recorded earlier does not count.
+    confirmed = state != "mismatch" and await _confirmation_counts(
+        session, connection_id, prefix, key
+    )
+    await end_read(session)
+    check = PrefixCheck(
+        configured=prefix,
+        expected=expected,
+        state=state,
+        confirmed=confirmed,
+        checked_at=checked_at,
+    )
+    return check, key
+
+
+async def prefix_check(
+    session: AsyncSession, connections: PaperlessConnections, connection_id: str
+) -> PrefixCheck:
+    """The prefix check of a connection: the one answer the badge shows and the job asks.
+
+    ``configured`` is the prefix of the labels, ``expected`` the one Paperless reports (``None``
+    when it cannot be read), ``state`` is ``match``, ``mismatch`` or ``cannot_be_checked``, and
+    ``confirmed`` says that a person confirmed exactly this prefix at this address. A mismatch is
+    never confirmed. Every call reads Paperless live; nothing is cached.
+
+    Raises:
+        AsnApiError: ``paperless_connection_not_found``; ``integration_lookup_failed`` (Paperless
+            did not answer, also within :data:`PREFIX_READ_DEADLINE_S`); ``asn_prefix_changed``.
+        IntegrationNotConfiguredError: the connection has no address or token (503).
+    """
+    return (await _check_with_key(session, connections, connection_id))[0]
+
+
+async def require_prefix_confirmed(
+    session: AsyncSession, connections: PaperlessConnections, connection_id: str
+) -> PrefixCheck:
+    """The check, refused the way the ASN job refuses it (spec 10.1): the one function the job
+    calls, so that the route and the job cannot differ.
+
+    ``mismatch`` is 422 ``asn_prefix_mismatch``; ``cannot_be_checked`` without a confirmation is
+    409 ``asn_prefix_unconfirmed``; ``match``, and ``cannot_be_checked`` once confirmed, pass.
+    """
+    check = await prefix_check(session, connections, connection_id)
+    if check.state == "mismatch":
+        raise AsnApiError("asn_prefix_mismatch")
+    if check.state == "cannot_be_checked" and not check.confirmed:
+        raise AsnApiError("asn_prefix_unconfirmed")
+    return check
+
+
+async def confirm_prefix(
+    session: AsyncSession,
+    connections: PaperlessConnections,
+    connection_id: str,
+    prefix: str,
+    *,
+    actor: str,
+) -> PrefixCheck:
+    """Record that a person confirmed ``prefix`` (the one they saw) for the connection.
+
+    Paperless is read first, outside every transaction (:func:`_check_with_key`). Then: a prefix
+    that is not the connection's current one is 409 ``asn_prefix_changed`` (nothing is
+    confirmed that the person did not see); a ``mismatch`` is 422 ``asn_prefix_mismatch`` and
+    stores nothing; otherwise (``cannot_be_checked``, and also ``match``, which is true and
+    harmless) the row of the connection is written, with the prefix and the key of the address it
+    was given for, in one write transaction. The row counts only while both are still current, so
+    a later change of either needs a new confirmation. A failed write leaves the earlier row as
+    it was. Audited, without a value.
+    """
+    check, key = await _check_with_key(session, connections, connection_id)
+    if prefix != check.configured:
+        raise AsnApiError("asn_prefix_changed")
+    if check.state == "mismatch":
+        raise AsnApiError("asn_prefix_mismatch")
+    async with write_transaction(session):
+        await connections.ensure_row_locked(session, connection_id)
+        row = (
+            (
+                await session.execute(
+                    select(AsnPrefixConfirmation).where(
+                        col(AsnPrefixConfirmation.connection_id) == connection_id
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if row is None:
+            row = AsnPrefixConfirmation(
+                connection_id=connection_id,
+                prefix=check.configured,
+                address_key=key,
+                confirmed_at=datetime.now(UTC),
+            )
+        else:
+            row.prefix, row.address_key = check.configured, key
+            row.confirmed_at = datetime.now(UTC)
+        session.add(row)
+        await session.commit()
+    audit("prefix confirmed", actor=actor, connection=connection_id)
+    return check.model_copy(update={"confirmed": True})

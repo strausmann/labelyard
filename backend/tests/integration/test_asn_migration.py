@@ -132,6 +132,23 @@ async def test_upgrade_creates_the_four_tables_and_sheet_column_downgrade_remove
     assert "asn" not in _columns(db, "sheets")
 
 
+async def test_the_prefix_confirmation_records_the_address_it_was_given_for(
+    tmp_path: Path,
+) -> None:
+    # Task 29: the confirmation of the connection ``default`` counts only at the address it was
+    # given for; the column is part of the one revision of this package (it is not released yet).
+    db, _ = await _populated(tmp_path)
+    await migrate(db, _REV)
+    assert _columns(db, "asn_prefix_confirmations") == [
+        "connection_id",
+        "prefix",
+        "address_key",
+        "confirmed_at",
+    ]
+    info = {str(r[1]): r for r in _rows(db, 'PRAGMA table_info("asn_prefix_confirmations")')}
+    assert info["address_key"][3] == 1  # NOT NULL
+
+
 async def test_existing_sheets_get_asn_false(tmp_path: Path) -> None:
     db, _ = await _populated(tmp_path)
     assert _rows(db, "SELECT count(*) FROM sheets") != [(0,)]

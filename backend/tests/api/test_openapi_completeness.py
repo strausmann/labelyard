@@ -178,7 +178,8 @@ def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
       + 1.9.0 P4 (#151, Task 25): the ASN sheets of a type that still have room (1) -> 181
       + 1.9.0 P4 (#151, Task 27): the numbers of a series, the series summary, mark lost and
         release (4) -> 185
-      Total = 185
+      + 1.9.0 P4 (#151, Task 29): the prefix check and the prefix confirmation (2) -> 187
+      Total = 187
 
     The upper bound leaves room for 10 more operations, so a new route does not
     have to touch this test; add it to the breakdown above all the same.  The
