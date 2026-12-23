@@ -23488,6 +23488,7 @@
     },
     "/api/v1/info": {
       "get": {
+        "description": "Public: the web shell and the sign-in screen read it before anyone is signed in. It returns no secret, only booleans and build facts. `features.asn` is true when a Paperless connection has an address and a token (the default connection or one of the table) and an enabled page printer exists, so a stranger learns before the sign-in that a Paperless connection is set up at all, the same class of fact as `integrations`. Reachability is never part of it: nothing is probed and no Paperless is asked, so the page stays reachable while Paperless is down. A key with the `read` scope sees `asn: true` like everyone else; the web app decides by the key's scope whether to show the page.",
         "operationId": "get_info_api_v1_info_get",
         "responses": {
           "200": {
@@ -23501,7 +23502,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Get Info",
+        "summary": "Version, language, sign-in hints, feature flags and integration status",
         "tags": [
           "info"
         ]

@@ -870,8 +870,11 @@ async def _retry_page_job(
     first submit, and both are kept on purpose. After the admin has corrected the values, a new
     check print is a new calibration-page request.
 
-    A sheet page goes to ``print_service.retry_sheet_page``: the same cells, a new job, a fresh
-    snapshot. A ``done`` sheet page is not retried (its labels came out).
+    A sheet page goes to ``_retry_sheet_page``: the same cells, a new job, a fresh snapshot. A page
+    of the Paperless ASN job (recognised by the source of its cells) goes through
+    ``asn_job.retry_asn_page``, which asks Paperless between the two halves of the retry; any
+    other sheet page goes to ``print_service.retry_sheet_page``. A ``done`` sheet page is not
+    retried (its labels came out).
     """
     kind = job.payload.get("kind")
     if kind == "sheet_page" and job.state == JobState.DONE.value:

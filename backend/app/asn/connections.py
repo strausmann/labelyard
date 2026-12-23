@@ -446,11 +446,13 @@ class PaperlessConnections:
         while Paperless is down, so the answer is about what is saved, never about reachability.
         A table token that cannot be opened is empty here, so that connection does not count.
         """
-        for connection_id in (DEFAULT_ID, *self._configs):
-            url, token, _timeout = self._stored(connection_id)
-            if url.strip() and token.strip():
-                return True
-        return False
+        # Address and token only, never the timeout (``_stored`` parses it): a bad value there is
+        # the business of a connection that uses it, and this question runs on every ``/info``.
+        default_url = str(self._store.get(URL_KEY) or "")
+        default_token = str(self._store.get(TOKEN_KEY) or "")
+        if default_url.strip() and default_token.strip():
+            return True
+        return any(cfg.url.strip() and cfg.token.strip() for cfg in self._configs.values())
 
     async def _series_counts(self, session: AsyncSession) -> dict[str, int]:
         result = await session.execute(

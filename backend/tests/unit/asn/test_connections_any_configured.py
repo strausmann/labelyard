@@ -143,3 +143,20 @@ async def test_a_token_that_cannot_be_opened_does_not_count(hub: Hub) -> None:
     configs["archive"] = replace(configs["archive"], token="", token_state="undecryptable")
 
     assert hub.holder.any_configured() is False
+
+
+async def test_a_timeout_that_is_no_number_never_turns_the_question_into_an_error(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The question reads the address and the token and nothing else: ``/info`` asks it on every
+    page load, and a bad value of the timeout (which only a connection uses) must not make it a
+    500 (review of Task 28b2, N2)."""
+    await hub.default(**{URL: HOST_A, TOKEN: A_TOKEN})
+    real = hub.store.get
+
+    def get(key: str) -> Any:
+        return "not a number" if key == "integrations.paperless.timeout" else real(key)
+
+    monkeypatch.setattr(hub.store, "get", get)
+
+    assert hub.holder.any_configured() is True
