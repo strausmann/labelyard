@@ -339,7 +339,9 @@ export interface paths {
         };
         /**
          * Compare the prefix of a connection with the one Paperless expects
-         * @description The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` (both values are in the answer) or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no prefix (`expected` is then `null`). Then the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call, within 20 seconds; nothing is cached. `expected` is text of another system: at most 32 printable ASCII characters, never logged.
+         * @description The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no text (`expected` is then `null`). A `mismatch` has a `mismatch_kind`: `different` (both values are in the answer) or `not_writable` (Paperless uses a prefix Labelyard can never print, which is not 1 to 32 visible ASCII characters; `expected` is `null`, the text is not echoed). Neither is ever confirmed. For `cannot_be_checked` the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call; nothing is cached. The wait for a free lookup slot (at most 10 seconds, else `asn_busy`: Paperless was not asked) is apart from the read (at most 20 seconds, else `integration_lookup_failed`). A page that shows "checked 2 minutes ago" keeps `checked_at` of the answer and does not poll to refresh the age: each call is one request to Paperless. `expected` is text of another system: at most 32 printable ASCII characters, never logged.
+         *
+         *     A check writes only this bookkeeping, idempotently: it deletes the stored confirmation when it sees `match` or `mismatch` (the confirmation was given for a prefix that could not be read), and when it sees `cannot_be_checked` it deletes a confirmation of another prefix or another address, so that moving away and back does not revive it. The one case left open: when the address of the `default` connection is edited in the settings and edited back and no check ran in between, the stored confirmation is again the one of exactly this prefix at exactly this address and counts.
          */
         get: operations["get_prefix_check_api_v1_asn_connections__connection__prefix_check_get"];
         put?: never;
@@ -361,7 +363,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm that the prefix of a connection is the one Paperless uses
-         * @description For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix; one that is not the connection's current prefix, or an address or prefix that changed while Paperless was asked, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch` is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) the confirmation is recorded too and the answer says `confirmed: true`; the job needs none then. The confirmation counts only while the prefix and the address of the connection are the ones it was given for. The answer is the check, as the route above answers it. Audited.
+         * @description For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix (at most 32 characters, else 422); one that is not the connection's current prefix, or an address, prefix or client that changed while Paperless was asked or while the write waited for its lock, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch`, also a prefix Labelyard cannot print (`not_writable`), is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) a POST stores nothing and the answer says `confirmed: false`: nobody was asked a question, and a stored row would count again the day the prefix cannot be read. The confirmation counts only while the prefix and the address of the connection are the ones it was given for; a later check that reads the prefix deletes it. The answer is the check, as the route above answers it, within the same bounds (`asn_busy`, `integration_lookup_failed`). Audited.
          */
         post: operations["confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post"];
         delete?: never;
@@ -7169,7 +7171,7 @@ export interface components {
         PrefixCheck: {
             /**
              * Checked At
-             * @description When Paperless was asked (UTC); every answer reads Paperless live.
+             * @description When Paperless answered (UTC); every call reads Paperless live. A page that shows the age of the answer keeps `checked_at` and computes the age itself: it does not poll to refresh it, each call is one request to Paperless.
              */
             checked_at: string;
             /**
@@ -7179,17 +7181,22 @@ export interface components {
             configured: string;
             /**
              * Confirmed
-             * @description A confirmation of exactly this prefix at this address is recorded and counts. Never true for `mismatch`. A `match` needs none and is not marked confirmed unless the person confirmed it. The ASN job asks for a confirmation only while the state is `cannot_be_checked`.
+             * @description A confirmation of exactly this prefix at this address is recorded and counts. Only ever true for `cannot_be_checked`: a `match` and a `mismatch` need or allow none (a check that sees them deletes the stored confirmation). The ASN job asks for a confirmation only while the state is `cannot_be_checked`.
              */
             confirmed: boolean;
             /**
              * Expected
-             * @description The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no prefix). Text of another system: show it as text; it is at most 32 printable ASCII characters.
+             * @description The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no text), and `null` for `mismatch_kind` `not_writable` (the foreign text is not echoed). Text of another system: show it as text; it is at most 32 printable ASCII characters.
              */
             expected: string | null;
             /**
+             * Mismatch Kind
+             * @description Only for `mismatch`, else `null`. `different`: Paperless uses another prefix and `expected` names it. `not_writable`: Paperless uses a prefix that Labelyard can never print (not 1 to 32 visible ASCII characters), `expected` is `null`. The page writes the sentence for each; the backend sends none. Neither is ever confirmed.
+             */
+            mismatch_kind: ("different" | "not_writable") | null;
+            /**
              * State
-             * @description `match`, `mismatch` (both values are named) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).
+             * @description `match`, `mismatch` (`mismatch_kind` says which) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).
              * @enum {string}
              */
             state: "match" | "mismatch" | "cannot_be_checked";
@@ -11997,7 +12004,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. */
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12060,7 +12067,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. */
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
             409: {
                 headers: {
                     [name: string]: unknown;

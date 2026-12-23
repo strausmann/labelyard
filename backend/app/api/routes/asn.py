@@ -348,16 +348,31 @@ async def release_number(
         "The badge of the ASN job. `configured` is the prefix of the connection's labels; "
         "`expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, "
         "or `ASN` when none is set and the environment variable is not named there. `state` is "
-        "`match`, `mismatch` (both values are in the answer) or `cannot_be_checked`: the "
-        "variable is named, the token may not view the configuration, the Paperless is older, "
-        "or the answer is no prefix (`expected` is then `null`). Then the first ASN job asks "
-        "for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live "
-        "on every call, within 20 seconds; nothing is cached. `expected` is text of another "
-        "system: at most 32 printable ASCII characters, never logged."
+        "`match`, `mismatch` or `cannot_be_checked`: the variable is named, the token may not "
+        "view the configuration, the Paperless is older, or the answer is no text (`expected` "
+        "is then `null`). A `mismatch` has a `mismatch_kind`: `different` (both values are in "
+        "the answer) or `not_writable` (Paperless uses a prefix Labelyard can never print, "
+        "which is not 1 to 32 visible ASCII characters; `expected` is `null`, the text is not "
+        "echoed). Neither is ever confirmed. For `cannot_be_checked` the first ASN job asks for "
+        "a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on "
+        "every call; nothing is cached. The wait for a free lookup slot (at most 10 seconds, "
+        "else `asn_busy`: Paperless was not asked) is apart from the read (at most 20 seconds, "
+        'else `integration_lookup_failed`). A page that shows "checked 2 minutes ago" keeps '
+        "`checked_at` of the answer and does not poll to refresh the age: each call is one "
+        "request to Paperless. `expected` is text of another system: at most 32 printable ASCII "
+        "characters, never logged.\n\n"
+        "A check writes only this bookkeeping, idempotently: it deletes the stored confirmation "
+        "when it sees `match` or `mismatch` (the confirmation was given for a prefix that could "
+        "not be read), and when it sees `cannot_be_checked` it deletes a confirmation of another "
+        "prefix or another address, so that moving away and back does not revive it. The one "
+        "case left open: when the address of the `default` connection is edited in the settings "
+        "and edited back and no check ran in between, the stored confirmation is again the one "
+        "of exactly this prefix at exactly this address and counts."
     ),
     responses=documented(
         "paperless_connection_not_found",
         "asn_prefix_changed",
+        "asn_busy",
         "integration_lookup_failed",
     ),
 )
@@ -373,19 +388,24 @@ async def get_prefix_check(
     summary="Confirm that the prefix of a connection is the one Paperless uses",
     description=(
         "For a prefix that cannot be checked: the person confirms that the prefix they saw "
-        "matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix; one "
-        "that is not the connection's current prefix, or an address or prefix that changed "
-        "while Paperless was asked, is refused (`asn_prefix_changed`) instead of confirming "
-        "another value. A `mismatch` is never confirmed (`asn_prefix_mismatch`, nothing is "
-        "stored). When Paperless can be read and agrees (`match`) the confirmation is recorded "
-        "too and the answer says `confirmed: true`; the job needs none then. The confirmation "
-        "counts only while the prefix and the address of the connection are the ones it was "
-        "given for. The answer is the check, as the route above answers it. Audited."
+        "matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix (at most "
+        "32 characters, else 422); one that is not the connection's current prefix, or an "
+        "address, prefix or client that changed while Paperless was asked or while the write "
+        "waited for its lock, is refused (`asn_prefix_changed`) instead of confirming another "
+        "value. A `mismatch`, also a prefix Labelyard cannot print (`not_writable`), is never "
+        "confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and "
+        "agrees (`match`) a POST stores nothing and the answer says `confirmed: false`: nobody "
+        "was asked a question, and a stored row would count again the day the prefix cannot be "
+        "read. The confirmation counts only while the prefix and the address of the connection "
+        "are the ones it was given for; a later check that reads the prefix deletes it. The "
+        "answer is the check, as the route above answers it, within the same bounds "
+        "(`asn_busy`, `integration_lookup_failed`). Audited."
     ),
     responses=documented(
         "paperless_connection_not_found",
         "asn_prefix_changed",
         "asn_prefix_mismatch",
+        "asn_busy",
         "integration_lookup_failed",
     ),
 )

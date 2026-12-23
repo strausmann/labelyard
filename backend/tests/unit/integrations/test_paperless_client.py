@@ -826,7 +826,6 @@ async def test_barcode_prefix_three_cases_and_403(router, make) -> None:
         {"id": 1, "barcode_asn_prefix": None, "externally_configured_variables": "x"},
         {"id": 1, "barcode_asn_prefix": 7},
         {"id": 1, "barcode_asn_prefix": ["ASN"]},
-        {"id": 1, "barcode_asn_prefix": "A SN"},
         "item",
         None,
     ],
@@ -834,6 +833,53 @@ async def test_barcode_prefix_three_cases_and_403(router, make) -> None:
 async def test_barcode_prefix_cannot_be_read_from_an_odd_answer(router, make, item) -> None:
     router.get(BASE + "/api/config/").respond(200, json=[item])
     assert await make().barcode_prefix() is None
+
+
+@pytest.mark.parametrize("text", ["A SN", "ÄSN", "Q" * 33, "Q" * 5000, "‮ASN", "  "])
+async def test_barcode_prefix_a_text_the_hub_cannot_write_is_told_apart_from_unreadable(
+    router, make, text
+) -> None:
+    # Read, but never equal to a prefix of a connection (1 to 32 visible ASCII characters): the
+    # caller must not mistake it for "cannot be checked" (review I1). The text is not returned.
+    router.get(BASE + "/api/config/").respond(200, json=[{"id": 1, "barcode_asn_prefix": text}])
+    got = await make().barcode_prefix()
+    assert got is client_module.UNWRITABLE_PREFIX
+    assert got is not None and not isinstance(got, str)
+
+
+async def test_barcode_prefix_waits_for_a_gate_slot_apart_from_its_read_deadline(
+    router, make, monkeypatch
+) -> None:
+    route = router.get(BASE + "/api/config/").respond(200, json=fx("config_prefix_default.json"))
+    gate = asyncio.Semaphore(0)
+    monkeypatch.setattr(client_module, "lookup_gate", lambda: gate)
+    client = make()
+    started = time.monotonic()
+    with pytest.raises(client_module.LookupGateBusyError):  # a bounded wait for a slot
+        await client.barcode_prefix(gate_wait=0.2, read_within=5.0)
+    assert time.monotonic() - started < 3
+    assert route.call_count == 0  # Paperless was never asked
+    asyncio.get_running_loop().call_later(0.6, gate.release)
+    # the wait (0.6 s) is longer than the read deadline (0.4 s) and does not count into it
+    assert await client.barcode_prefix(gate_wait=3.0, read_within=0.4) == "ASN"
+    assert route.call_count == 1
+
+
+async def test_barcode_prefix_read_deadline_bounds_a_paperless_that_hangs(router, make) -> None:
+    release = asyncio.Event()
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        await release.wait()
+        return httpx.Response(200, json=fx("config_prefix_default.json"))
+
+    router.get(BASE + "/api/config/").mock(side_effect=hang)
+    started = time.monotonic()
+    try:
+        with pytest.raises(PaperlessUnavailableError):
+            await make().barcode_prefix(gate_wait=1.0, read_within=0.2)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 3
 
 
 @pytest.mark.parametrize("body", [[], {}, "x", None, 3])

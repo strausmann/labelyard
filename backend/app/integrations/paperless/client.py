@@ -50,10 +50,12 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import enum
 import functools
 import logging
 import time
 from collections.abc import Callable, Collection
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any, Final, Literal, TypeGuard
 from urllib.parse import urlencode, urlsplit
@@ -141,6 +143,14 @@ class TooManyRangesError(Exception):
 
     Not :class:`PaperlessUnavailableError`: Paperless is fine, the hub is busy, and the person must
     not read "Paperless did not answer". The caller asks again a moment later.
+    """
+
+
+class LookupGateBusyError(Exception):
+    """No lookup-gate slot came free within the wait the caller allowed (``gate_wait``).
+
+    Paperless was not asked: like :class:`TooManyRangesError` this is the hub being busy, and the
+    person must not read "Paperless did not answer". Not a :class:`LookupFailedError`.
     """
 
 
@@ -242,6 +252,18 @@ def _last_page(rows: list[int], within: _Key) -> bool:
     return len(rows) < PAGE_SIZE or (within is not None and rows[-1] >= within[1])
 
 
+class PrefixReading(enum.Enum):
+    """What :meth:`PaperlessClient.barcode_prefix` returns instead of a text."""
+
+    UNWRITABLE = "unwritable"
+
+
+UNWRITABLE_PREFIX: Final = PrefixReading.UNWRITABLE
+"""Paperless reports a prefix, but one the hub can never write: not 1 to :data:`PREFIX_MAX`
+printable ASCII characters. The text is foreign data and is not returned. The prefix of a
+connection is always writable, so the two differ: a definite mismatch, not "cannot be read"."""
+
+
 def prefix_is_usable(prefix: object) -> bool:
     """Whether a text is a prefix the hub reads from Paperless: printable ASCII, at most
     :data:`PREFIX_MAX` characters. ``expected`` of the prefix check is foreign text and is bounded
@@ -321,20 +343,32 @@ class PaperlessClient:
         params: list[tuple[str, str]],
         *,
         soft: frozenset[int] = frozenset(),
+        gate_wait: float | None = None,
+        read_within: float | None = None,
     ) -> tuple[int, Any]:
         """GET ``path``: the status and the parsed JSON body (only for a 200).
 
         A status other than 200 is :class:`PaperlessUnavailableError` unless it is in ``soft``,
         which the caller decides on. The request takes one gate slot and runs under one deadline.
+
+        With ``gate_wait`` the wait for the slot is apart from the deadline: it is bounded by
+        ``gate_wait`` (then :class:`LookupGateBusyError`, Paperless was not asked) and the
+        deadline, the connection's timeout or ``read_within`` when that is shorter, starts when
+        the slot is held.
         """
         if self._closed:
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         failure: str | None = None
         result: tuple[int, Any] | None = None
         try:
-            async with asyncio.timeout(self._timeout):  # the wait for the slot counts too
-                async with lookup_gate():
-                    result = await self._fetch(path, params)
+            if gate_wait is None:
+                async with asyncio.timeout(self._timeout):  # the wait for the slot counts too
+                    async with lookup_gate():
+                        result = await self._fetch(path, params)
+            else:
+                result = await self._fetch_after_the_wait(
+                    path, params, gate_wait, self._timeout if read_within is None else read_within
+                )
         except (TimeoutError, httpx.TimeoutException):
             failure = "timeout"
         except (LookupResponseTooLargeError, LookupResponseCompressedError):
@@ -353,6 +387,22 @@ class PaperlessClient:
             _log.warning("Paperless answered HTTP %d", status)
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         return status, payload
+
+    async def _fetch_after_the_wait(
+        self, path: str, params: list[tuple[str, str]], gate_wait: float, read_within: float
+    ) -> tuple[int, Any]:
+        """:meth:`_fetch` with the wait for the gate slot apart from the read deadline."""
+        async with AsyncExitStack() as held:
+            wait = asyncio.timeout(gate_wait)
+            try:
+                async with wait:
+                    await held.enter_async_context(lookup_gate())
+            except TimeoutError:
+                if wait.expired():
+                    raise LookupGateBusyError("No lookup slot came free") from None
+                raise
+            async with asyncio.timeout(min(self._timeout, read_within)):
+                return await self._fetch(path, params)
 
     async def _fetch(self, path: str, params: list[tuple[str, str]]) -> tuple[int, Any]:
         """One request, and a second without an API version when Paperless answers 406."""
@@ -704,16 +754,25 @@ class PaperlessClient:
 
     # -- the prefix and the token -----------------------------------------------------------
 
-    async def barcode_prefix(self) -> str | None:
+    async def barcode_prefix(
+        self, *, gate_wait: float | None = None, read_within: float | None = None
+    ) -> str | PrefixReading | None:
         """The prefix Paperless expects on a barcode, or ``None`` when it cannot be read.
 
         ``barcode_asn_prefix`` is a string when it was set in the Paperless admin. When it is
         empty, the environment variable decides: not named in ``externally_configured_variables``
         means the built-in ``ASN``, named means the value is not readable. A 403 (the token may
-        not view the configuration), a 404 (an older Paperless) and an answer without the key
-        are "cannot be checked".
+        not view the configuration), a 404 (an older Paperless), an answer without the key and
+        a value that is no text are "cannot be checked" (``None``). A text the hub can never
+        write (:data:`UNWRITABLE_PREFIX`) is read, but not returned: it is no prefix of any
+        connection, so it is a mismatch and not "cannot be checked".
+
+        ``gate_wait`` and ``read_within``: see :meth:`_get` (the caller bounds the wait for a
+        gate slot and the read apart).
         """
-        status, body = await self._get(CONFIG, [], soft=frozenset({403, 404}))
+        status, body = await self._get(
+            CONFIG, [], soft=frozenset({403, 404}), gate_wait=gate_wait, read_within=read_within
+        )
         if status != 200 or not isinstance(body, list) or not body:
             return None
         item = body[0]
@@ -725,7 +784,9 @@ class PaperlessClient:
             if not isinstance(names, list) or PREFIX_ENV_VARIABLE in names:
                 return None
             return DEFAULT_PREFIX
-        return prefix if prefix_is_usable(prefix) else None
+        if not isinstance(prefix, str):
+            return None  # nothing is known about what Paperless reads
+        return prefix if prefix_is_usable(prefix) else UNWRITABLE_PREFIX
 
     async def visibility(self) -> Visibility:
         """Whether the token's user sees every document (spec 10.5, "Visibility check").

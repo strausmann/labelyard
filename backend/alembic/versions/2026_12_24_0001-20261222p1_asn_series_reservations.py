@@ -9,7 +9,8 @@ Create Date: 2026-12-24 00:01:00.000000
 
 Adds ``paperless_connections`` (additional Paperless instances; the connection ``default`` has no
 row), ``asn_series`` (a range never ends above 4294967295, the largest ASN of Paperless),
-``asn_prefix_confirmations`` and ``asn_reservations`` (primary key ``(connection_id, number)``; a
+``asn_prefix_confirmations`` (one row per connection: the prefix and the ``address_key`` of the
+address it was confirmed for) and ``asn_reservations`` (primary key ``(connection_id, number)``; a
 composite foreign key ``(series_id, connection_id)`` onto the series, so a reservation always
 carries the connection of its series), and the column ``sheets.asn`` (not null, default false:
 every sheet of an earlier release is not an ASN sheet).

@@ -450,8 +450,10 @@ class NumberChange(BaseModel):
 # -- the prefix check (Task 29, spec 10.1, 10.5) -------------------------------------------------
 
 PrefixState = Literal["match", "mismatch", "cannot_be_checked"]
-PREFIX_INPUT_MAX = 64
-"""What the body of a confirmation may carry; a longer text is no prefix and is refused."""
+MismatchKind = Literal["different", "not_writable"]
+PREFIX_INPUT_MAX = 32
+"""What the body of a confirmation may carry: the longest prefix of a connection. A longer text is
+no prefix and is a validation error (422), not "changed meanwhile"."""
 
 
 class PrefixCheck(BaseModel):
@@ -463,21 +465,30 @@ class PrefixCheck(BaseModel):
         description="The prefix Paperless expects, read from its configuration: set in its admin, "
         "or the built-in `ASN` when the environment variable is not named there. `null` when it "
         "cannot be read (the variable is named, the token may not view the configuration, an "
-        "older Paperless, or an answer that is no prefix). Text of another system: show it as "
+        "older Paperless, or an answer that is no text), and `null` for `mismatch_kind` "
+        "`not_writable` (the foreign text is not echoed). Text of another system: show it as "
         "text; it is at most 32 printable ASCII characters."
     )
     state: PrefixState = Field(
-        description="`match`, `mismatch` (both values are named) or `cannot_be_checked` "
+        description="`match`, `mismatch` (`mismatch_kind` says which) or `cannot_be_checked` "
         "(`expected` is `null`: the person confirms the prefix by hand)."
+    )
+    mismatch_kind: MismatchKind | None = Field(
+        description="Only for `mismatch`, else `null`. `different`: Paperless uses another "
+        "prefix and `expected` names it. `not_writable`: Paperless uses a prefix that Labelyard "
+        "can never print (not 1 to 32 visible ASCII characters), `expected` is `null`. The page "
+        "writes the sentence for each; the backend sends none. Neither is ever confirmed."
     )
     confirmed: bool = Field(
         description="A confirmation of exactly this prefix at this address is recorded and "
-        "counts. Never true for `mismatch`. A `match` needs none and is not marked confirmed "
-        "unless the person confirmed it. The ASN job asks for a confirmation only while the "
-        "state is `cannot_be_checked`."
+        "counts. Only ever true for `cannot_be_checked`: a `match` and a `mismatch` need or allow "
+        "none (a check that sees them deletes the stored confirmation). The ASN job asks for a "
+        "confirmation only while the state is `cannot_be_checked`."
     )
     checked_at: datetime = Field(
-        description="When Paperless was asked (UTC); every answer reads Paperless live."
+        description="When Paperless answered (UTC); every call reads Paperless live. A page that "
+        "shows the age of the answer keeps `checked_at` and computes the age itself: it does "
+        "not poll to refresh it, each call is one request to Paperless."
     )
 
     @field_serializer("checked_at")

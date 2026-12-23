@@ -16,6 +16,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -234,22 +235,62 @@ async def test_cannot_be_checked_on_403_or_missing_key(
     assert (body["expected"], body["state"]) == (None, "cannot_be_checked")
 
 
-@pytest.mark.parametrize(
-    "odd",
-    [
-        item(7),  # not a string
-        item("A SN"),  # not a prefix Paperless could use
-        item("Q" * 5000),  # too long
-        item("‮ASN"),  # not printable ASCII
-    ],
-)
-async def test_cannot_be_checked_when_no_prefix_readable(
-    hub: Hub, router: respx.MockRouter, odd: Any
+async def test_cannot_be_checked_when_the_answer_is_no_text(
+    hub: Hub, router: respx.MockRouter
 ) -> None:
     s = await _setup(hub, router)
-    s.default.serve_item(odd)
+    s.default.serve_item(item(7))  # not a string: nothing is known about what Paperless reads
     body = (await s.check()).json()
-    assert (body["expected"], body["state"]) == (None, "cannot_be_checked")  # never "match"
+    assert (body["expected"], body["state"], body["mismatch_kind"]) == (
+        None,
+        "cannot_be_checked",
+        None,
+    )  # never "match"
+
+
+@pytest.mark.parametrize(
+    "unwritable",
+    [
+        "A SN",  # a space: the hub never writes one
+        "ÄSN",  # not ASCII
+        "Q" * 40,  # longer than the longest prefix of a connection (32)
+        "Q" * 5000,
+        "‮ASN",  # a control character of the writing direction
+        "  ",  # only blanks, but a text: not the built-in default
+    ],
+)
+async def test_a_prefix_paperless_reports_that_the_hub_cannot_write_is_a_mismatch(
+    hub: Hub, router: respx.MockRouter, unwritable: str
+) -> None:
+    """The configured prefix is 1 to 32 visible ASCII characters, so it can never equal such a
+    text: it is a definite mismatch, not "cannot be checked". ``expected`` stays ``null`` (the
+    foreign text is not echoed) and the UI tells the case by ``mismatch_kind``, a typed field."""
+    s = await _setup(hub, router)
+    s.default.serve_item(item(unwritable))
+    response = await s.check()
+    assert response.status_code == 200 and len(response.text) < 500
+    body = response.json()
+    assert (body["state"], body["expected"], body["mismatch_kind"]) == (
+        "mismatch",
+        None,
+        "not_writable",
+    )
+    assert body["confirmed"] is False
+    refused = await s.confirm()  # never confirmable
+    assert (refused.status_code, _code(refused)) == (422, "asn_prefix_mismatch")
+    assert await confirmation_row("default") is None
+
+
+async def test_the_kind_of_a_mismatch_is_only_given_for_a_mismatch(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    s.default.serve_item(item("SPK"))
+    assert (await s.check()).json()["mismatch_kind"] == "different"
+    s.default.serve_item(item("ASN"))
+    assert (await s.check()).json()["mismatch_kind"] is None
+    s.default.serve_item(item(None, named=True))
+    assert (await s.check()).json()["mismatch_kind"] is None
 
 
 async def test_expected_is_bounded_at_the_service_whatever_the_client_returns(
@@ -257,14 +298,18 @@ async def test_expected_is_bounded_at_the_service_whatever_the_client_returns(
 ) -> None:
     s = await _setup(hub, router)
 
-    async def huge(_self: PaperlessClient) -> str:
+    async def huge(_self: PaperlessClient, **_kw: Any) -> str:
         return "Q" * 10_000
 
     monkeypatch.setattr(PaperlessClient, "barcode_prefix", huge)
     response = await s.check()
     assert response.status_code == 200 and len(response.text) < 500
     body = response.json()
-    assert (body["expected"], body["state"]) == (None, "cannot_be_checked")
+    assert (body["expected"], body["state"], body["mismatch_kind"]) == (
+        None,
+        "mismatch",
+        "not_writable",
+    )
 
 
 async def test_foreign_text_is_data_and_never_logged(
@@ -417,6 +462,54 @@ async def test_the_job_gate_refuses_a_mismatch_and_an_unconfirmed_unknown_prefix
     assert (await s.confirm()).status_code == 200
     assert await gate() == "cannot_be_checked"  # confirmed: the job may go on
     assert ERRORS["asn_prefix_mismatch"][0] == 422 and ERRORS["asn_prefix_unconfirmed"][0] == 409
+    s.default.serve_item(item("A SN"))  # a prefix the hub cannot write is no unknown: a mismatch
+    assert await gate() == "asn_prefix_mismatch"
+
+
+async def test_the_result_for_the_job_carries_the_address_key(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """Task 28 builds the label text from ``configured`` of this result and compares the pair
+    (prefix, address key) once more where it reserves (review I3)."""
+    import app.db.engine as engine_module
+    from app.asn.connections import address_key_text
+
+    s = await _setup(hub, router)
+    holder = hub.app.state.paperless_connections
+    async with engine_module.async_session() as session:
+        got = await service.require_prefix_confirmed(session, holder, "default")
+    assert (got.configured, got.state) == ("ASN", "match")
+    assert got.address_key == address_key_text(HOST_A) != ""
+    assert got.check.configured == got.configured and got.check.state == got.state
+    assert holder.prefix_snapshot("default") == (got.configured, got.address_key)
+    with pytest.raises(AttributeError):  # frozen: the job cannot rewrite what it was told
+        got.configured = "OTHER"  # type: ignore[misc]
+    assert s.default.requests  # one Paperless read made it
+
+
+async def test_a_prefix_edit_or_an_address_change_after_the_check_is_asn_prefix_changed(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """The window between the check and the reservation is the whole job (taken_among, the wait
+    for the write lock): the job asserts the pair again, synchronously, where it reserves."""
+    import app.db.engine as engine_module
+
+    s = await _setup(hub, router)
+    holder = hub.app.state.paperless_connections
+    async with engine_module.async_session() as session:
+        got = await service.require_prefix_confirmed(session, holder, "default")
+    service.ensure_prefix_unchanged(holder, "default", got)  # nothing changed: passes
+    await s.set_default_prefix("DOC")  # the person edits the prefix
+    with pytest.raises(AsnApiError) as edited:
+        service.ensure_prefix_unchanged(holder, "default", got)
+    assert edited.value.code == "asn_prefix_changed"
+    await s.set_default_prefix("ASN")  # back to the same pair: it is the checked one again
+    service.ensure_prefix_unchanged(holder, "default", got)
+    await configure_default(hub, s.admin, HOST_C)  # another address
+    with pytest.raises(AsnApiError) as moved:
+        service.ensure_prefix_unchanged(holder, "default", got)
+    assert moved.value.code == "asn_prefix_changed"
+    assert ERRORS["asn_prefix_changed"][0] == 409
 
 
 # ------------------------------------------------------------------------- the confirmation
@@ -439,7 +532,9 @@ async def test_confirmation_is_stored_per_connection_and_prefix(
     assert (await s.check("archive")).json()["confirmed"] is False  # another connection
     row = await confirmation_row("default")
     assert row is not None and row.prefix == "ASN" and row.address_key
-    assert HOST_A.removeprefix("https://") in row.address_key  # the key names the address
+    from app.asn.connections import address_key_text
+
+    assert row.address_key == address_key_text(HOST_A)  # exactly the key of the address
     assert await confirmation_row("archive") is None
     assert (await s.confirm("archive", "SPK")).json()["confirmed"] is True
     assert (await s.check("default")).json()["confirmed"] is True  # each its own
@@ -471,13 +566,44 @@ async def test_a_changed_default_address_invalidates_the_confirmation(
     s = await _setup(hub, router)
     s.default.serve_item(item(None, named=True))
     assert (await s.confirm()).json()["confirmed"] is True
-    await configure_default(hub, s.admin, HOST_C)  # another Paperless
-    assert (await s.check()).json()["confirmed"] is False
     typed = HOST_A.replace("paperless-a.example.invalid", "PAPERLESS-A.Example.Invalid") + "/"
     await configure_default(hub, s.admin, typed)  # the same place, typed differently
     assert (await s.check()).json()["confirmed"] is True  # the key is what counts, not the text
+    await configure_default(hub, s.admin, HOST_C)  # another Paperless
+    assert (await s.check()).json()["confirmed"] is False
     await configure_default(hub, s.admin, HOST_A + "/sub")  # a sub-path is another place
     assert (await s.check()).json()["confirmed"] is False
+
+
+async def test_default_address_away_and_back_needs_a_new_confirmation(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """A check that sees another address deletes the row, as the edit of a table connection does
+    (spec 10.7): the Paperless at the first address may have changed its variable meanwhile."""
+    s = await _setup(hub, router)
+    s.default.serve_item(item(None, named=True))
+    assert (await s.confirm()).json()["confirmed"] is True
+    await configure_default(hub, s.admin, HOST_C)
+    assert (await s.check()).json()["confirmed"] is False
+    assert await confirmation_row("default") is None  # gone, not only not counted
+    await configure_default(hub, s.admin, HOST_A)  # and back
+    assert (await s.check()).json()["confirmed"] is False
+    assert (await s.confirm()).json()["confirmed"] is True  # a new one counts again
+
+
+async def test_a_round_trip_of_default_that_no_check_saw_keeps_the_row_the_documented_gap(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """The one case left open, documented on the route and on the user page: the address of
+    ``default`` is edited in the settings store, where nothing deletes a row. When nobody asks the
+    check between the move and the move back, the row is still there and it is again exactly the
+    prefix at exactly the address the person confirmed."""
+    s = await _setup(hub, router)
+    s.default.serve_item(item(None, named=True))
+    assert (await s.confirm()).json()["confirmed"] is True
+    await configure_default(hub, s.admin, HOST_C)
+    await configure_default(hub, s.admin, HOST_A)  # no check in between
+    assert (await s.check()).json()["confirmed"] is True
 
 
 async def test_the_post_carries_the_prefix_the_person_saw(
@@ -518,6 +644,95 @@ async def test_a_prefix_that_changes_while_paperless_is_read_is_refused(
     assert _code(checked) == "asn_prefix_changed"
 
 
+@pytest.mark.parametrize("call", ["check", "confirm"])
+async def test_a_swap_of_the_client_while_paperless_is_read_is_refused(
+    hub: Hub, router: respx.MockRouter, call: str
+) -> None:
+    """A timeout (or token, or address) edit retires the client that is being asked: the answer
+    would come from a client that no longer is the connection's (review M5)."""
+    s = await _setup(hub, router)
+    s.archive.serve_item(item(None, named=True))
+
+    async def swap(_request: httpx.Request) -> None:
+        s.archive.on_request = None
+        await s.patch_archive(timeout=45)
+
+    s.archive.on_request = swap
+    response = await (s.check("archive") if call == "check" else s.confirm("archive", "ASN"))
+    assert response.status_code == 409, response.text
+    assert _code(response) == "asn_prefix_changed"
+    assert await confirmation_row("archive") is None
+
+
+def _edit_while_waiting_for_the_lock(
+    monkeypatch: pytest.MonkeyPatch, before: Callable[[], Awaitable[None]]
+) -> None:
+    """Run ``before`` in the wait for the write lock of the confirmation (once), the way another
+    request that lands there would."""
+    from app.repositories.write_lock import write_transaction as real
+
+    done = {"yes": False}
+
+    @asynccontextmanager
+    async def waiting(session: AsyncSession) -> AsyncIterator[None]:
+        if not done["yes"]:
+            done["yes"] = True
+            await before()
+        async with real(session):
+            yield
+
+    monkeypatch.setattr(service, "write_transaction", waiting)
+
+
+async def test_the_confirmation_asserts_the_pair_again_under_the_write_lock(
+    hub: Hub, router: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wait for the write lock is an ``await``: an edit of the prefix that lands in it must
+    not leave a row and the answer ``confirmed: true`` for a configuration that is gone (M1)."""
+    s = await _setup(hub, router)
+    s.default.serve_item(item(None, named=True))
+    _edit_while_waiting_for_the_lock(monkeypatch, lambda: s.set_default_prefix("DOC"))
+    response = await s.confirm("default", "ASN")
+    assert response.status_code == 409, response.text
+    assert _code(response) == "asn_prefix_changed"
+    assert await confirmation_row("default") is None
+    await s.set_default_prefix("ASN")
+    assert (await s.confirm("default", "ASN")).json()["confirmed"] is True
+
+
+async def test_a_connection_deleted_between_the_read_and_the_write_is_404(
+    hub: Hub, router: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await _setup(hub, router)
+    s.archive.serve_item(item(None, named=True))
+
+    async def delete_it() -> None:
+        gone = await hub.client.delete(f"{CONNECTIONS}/archive", headers=s.admin)
+        assert gone.status_code in (200, 204), gone.text
+
+    _edit_while_waiting_for_the_lock(monkeypatch, delete_it)
+    response = await s.confirm("archive", "ASN")
+    assert (response.status_code, _code(response)) == (404, "paperless_connection_not_found")
+    assert await confirmation_row("archive") is None
+
+
+async def test_a_prefix_over_32_characters_in_the_body_is_422_and_paperless_is_not_asked(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """The longest prefix of a connection is 32 characters, so a longer text is no prefix: a
+    validation error, not "changed meanwhile" (review N3)."""
+    from app.schemas.asn import PREFIX_INPUT_MAX
+
+    assert PREFIX_INPUT_MAX == client_module.PREFIX_MAX == 32
+    s = await _setup(hub, router)
+    s.default.serve_item(item(None, named=True))
+    for prefix in ("Q" * 33, "Q" * 64):
+        response = await s.confirm("default", prefix)
+        assert response.status_code == 422, response.text
+    assert not s.default.requests
+    assert (await s.confirm("default", "ASN")).status_code == 200
+
+
 async def test_a_mismatch_can_never_be_confirmed_away(hub: Hub, router: respx.MockRouter) -> None:
     s = await _setup(hub, router)
     s.default.serve_item(item(None, named=True))
@@ -533,19 +748,50 @@ async def test_a_mismatch_can_never_be_confirmed_away(hub: Hub, router: respx.Mo
     assert (await s.check()).json()["confirmed"] is False
 
 
-async def test_confirming_a_match_records_it_and_says_so(
+async def test_confirming_a_match_stores_nothing_and_says_so(
     hub: Hub, router: respx.MockRouter
 ) -> None:
-    """What a confirmation answers when Paperless can be read and agrees: it is recorded (the
-    person said so and it is true) and ``confirmed`` is true; it is harmless, because the job
-    asks for a confirmation only while the state is ``cannot_be_checked``."""
+    """A ``match`` needs no confirmation and the person was never asked the question: the POST
+    stores nothing and the answer says ``confirmed: false``. A row of that moment would count
+    again the day the variable is named and Paperless cannot be read (review I2 a)."""
     s = await _setup(hub, router)
     s.default.serve_item(item("ASN"))
     response = await s.confirm()
     body = response.json()
     assert response.status_code == 200
-    assert (body["state"], body["confirmed"]) == ("match", True)
-    assert await confirmation_row("default") is not None
+    assert (body["state"], body["confirmed"]) == ("match", False)
+    assert await confirmation_row("default") is None
+    s.default.serve_item(item(None, named=True))  # later the variable is named
+    later = (await s.check()).json()
+    assert (later["state"], later["confirmed"]) == ("cannot_be_checked", False)
+    import app.db.engine as engine_module
+
+    holder = hub.app.state.paperless_connections
+    async with engine_module.async_session() as session:
+        with pytest.raises(AsnApiError) as refused:
+            await service.require_prefix_confirmed(session, holder, "default")
+    assert refused.value.code == "asn_prefix_unconfirmed"
+
+
+@pytest.mark.parametrize("seen", ["match", "mismatch", "not_writable"])
+async def test_a_check_that_sees_a_readable_answer_deletes_the_confirmation(
+    hub: Hub, router: respx.MockRouter, seen: str
+) -> None:
+    """A confirmation was given for an unreadable prefix. When a later check reads the prefix
+    (match or mismatch), the row is deleted: the token that later loses the right to read the
+    configuration does not bring back a confirmation the hub saw to be wrong (review I2 b)."""
+    s = await _setup(hub, router)
+    s.default.serve_item(item(None, named=True))
+    assert (await s.confirm()).json()["confirmed"] is True
+    s.default.serve_item(item({"match": "ASN", "mismatch": "SPK", "not_writable": "A SN"}[seen]))
+    assert (await s.check()).json()["confirmed"] is False
+    assert await confirmation_row("default") is None  # deleted, not only not counted
+    s.default.status = 403  # the token loses the right to read the configuration
+    back = (await s.check()).json()
+    assert (back["state"], back["confirmed"]) == ("cannot_be_checked", False)
+    s.default.status = 200
+    s.default.serve_item(item(None, named=True))
+    assert (await s.check()).json()["confirmed"] is False  # it has to be asked again
 
 
 async def test_the_same_confirmation_twice_changes_nothing_but_the_time(
@@ -587,7 +833,6 @@ async def test_confirmation_write_db_error_leaves_state_unchanged(
         assert (await s.confirm("default", "ASN")).status_code == 200
         before = await confirmation_row("default")
         assert before is not None
-        await s.set_default_prefix("DOC")
         real_commit = AsyncSession.commit
         fail = {"on": False}
 
@@ -603,7 +848,7 @@ async def test_confirmation_write_db_error_leaves_state_unchanged(
 
         s.default.on_request = after_the_read
         monkeypatch.setattr(AsyncSession, "commit", broken)
-        response = await s.confirm("default", "DOC")
+        response = await s.confirm("default", "ASN")  # the same confirmation again fails to write
         fail["on"] = False
         s.default.on_request = None
         assert response.status_code == 500 and "disk full" not in response.text
@@ -614,8 +859,8 @@ async def test_confirmation_write_db_error_leaves_state_unchanged(
             before.address_key,
             before.confirmed_at,
         )
-        assert (await s.check()).json()["confirmed"] is False
-        assert (await s.confirm("default", "DOC")).json()["confirmed"] is True
+        assert (await s.check()).json()["confirmed"] is True  # the earlier row still counts
+        assert (await s.confirm("default", "ASN")).json()["confirmed"] is True
 
 
 # ------------------------------------------------------------- Paperless is read outside locks
@@ -645,6 +890,39 @@ async def test_the_read_takes_a_gate_slot(
     assert (await s.check()).status_code == 200
     assert (await s.confirm()).status_code == 200
     assert gate.entered == len(s.default.requests) == 2 and gate.most == 1
+
+
+async def test_a_saturated_gate_is_asn_busy_after_a_bounded_wait_and_paperless_is_not_asked(
+    hub: Hub, router: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Paperless was never asked, so the answer must not say "Paperless did not answer" (M3)."""
+    s = await _setup(hub, router)
+    monkeypatch.setattr(service, "PREFIX_GATE_WAIT_S", 0.2)
+    monkeypatch.setattr(client_module, "lookup_gate", lambda: asyncio.Semaphore(0))  # all taken
+    started = time.monotonic()
+    checked = await s.check()
+    confirmed = await s.confirm()
+    assert time.monotonic() - started < 5
+    for response in (checked, confirmed):
+        assert (response.status_code, _code(response)) == (409, "asn_busy"), response.text
+    assert not s.default.requests
+    assert await confirmation_row("default") is None
+
+
+async def test_the_wait_for_the_gate_does_not_count_into_the_read_deadline(
+    hub: Hub, router: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await _setup(hub, router)
+    monkeypatch.setattr(service, "PREFIX_READ_DEADLINE_S", 0.5)
+    monkeypatch.setattr(service, "PREFIX_GATE_WAIT_S", 5.0, raising=False)
+    gate = asyncio.Semaphore(0)
+    monkeypatch.setattr(client_module, "lookup_gate", lambda: gate)
+    asyncio.get_running_loop().call_later(
+        1.0, gate.release
+    )  # a slot frees after twice the deadline
+    response = await s.check()
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "match" and len(s.default.requests) == 1
 
 
 @pytest.mark.parametrize("call", ["check", "confirm"])
