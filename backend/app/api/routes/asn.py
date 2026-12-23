@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_sheet_not_held
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped, usable_printer
 from app.api.routes.sheet_print import LookupDep
 from app.asn import job, service
@@ -476,17 +477,19 @@ async def preview_job(
         "number is ever replaced silently. A prefix Paperless cannot report needs the person's "
         "confirmation first (`asn_prefix_unconfirmed`)."
     ),
-    responses=_job_failures(
-        *_JOB_CODES,
-        notes={
-            "asn_preview_stale": (
-                '`error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, '
-                "or `null`."
-            ),
-            "asn_series_exhausted": (
-                "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
-            ),
-        },
+    responses=with_hub_stopping(
+        _job_failures(
+            *_JOB_CODES,
+            notes={
+                "asn_preview_stale": (
+                    '`error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, '
+                    "or `null`."
+                ),
+                "asn_series_exhausted": (
+                    "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
+                ),
+            },
+        )
     ),
 )
 async def start_job(

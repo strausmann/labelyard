@@ -48,6 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.bounded_body import read_bounded
 from app.api.dependencies.token_auth import require_print_token
+from app.api.print_errors import with_hub_stopping
 from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext
 from app.db.session import get_session
@@ -183,7 +184,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "``grocy_label_mismatch``)."
     ),
     openapi_extra=_OPENAPI_EXTRA,
-    responses=_RESPONSES,
+    responses=with_hub_stopping(_RESPONSES),
 )
 async def grocy_label_webhook(
     request: Request, session: SessionDep, auth: TokenAuth

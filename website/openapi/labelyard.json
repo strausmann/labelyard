@@ -19759,6 +19759,24 @@
               }
             },
             "description": "`replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -21005,6 +21023,24 @@
               }
             },
             "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -21754,6 +21790,17 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -21866,6 +21913,17 @@
           },
           "422": {
             "description": "`label_out_of_range`."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -22730,7 +22788,15 @@
                 }
               }
             },
-            "description": "`integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -23371,7 +23437,15 @@
                 }
               }
             },
-            "description": "`integration_unavailable` or `integration_not_configured` (print)."
+            "description": "`integration_unavailable` or `integration_not_configured` (print). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -24072,6 +24146,17 @@
           },
           "502": {
             "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -24935,7 +25020,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "`no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "`no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -25569,7 +25662,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "503": {
-            "description": "`router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{detail: {error_code, error_message, error_detail?}}`."
@@ -25683,7 +25784,15 @@
                 }
               }
             },
-            "description": "An integration is not configured (`integration_not_configured`)."
+            "description": "An integration is not configured (`integration_not_configured`). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -26675,6 +26784,17 @@
           },
           "422": {
             "description": "The sheet type has no crossings to measure (`calibration_type_unsuitable`), or its grid has more than 2500 cells (`calibration_grid_too_large`, with `cells` and `max_cells`). Other errors of the type, printer and tray lookups carry their own codes. The run code would not fit its QR symbol at 0.25 mm modules (`calibration_qr_too_large`, with `length`, `version_needed` and `max_version`); it is never shortened."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -26993,6 +27113,17 @@
           },
           "422": {
             "description": "The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has more than 2500 cells (`calibration_grid_too_large`)."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -27716,7 +27847,15 @@
             "description": "Known printer or render errors: `integration-lookup-failed`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           },
           "503": {
-            "description": "Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
+            "description": "Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
@@ -27859,6 +27998,17 @@
           },
           "422": {
             "description": "An unknown or disabled tray (`tray_unknown`)."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -30676,6 +30826,24 @@
               }
             },
             "description": "The ID-only job was queued only partly (`print_interrupted`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -31058,6 +31226,24 @@
               }
             },
             "description": "Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a free strip on the back (`back_strip_does_not_fit`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -31804,6 +31990,24 @@
               }
             },
             "description": "Invalid request, an unknown tray (`tray_unknown`), or no margin band is deep enough on this printer (`margin_id_does_not_fit`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -31933,7 +32137,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -32090,7 +32302,15 @@
             "description": "``rate_limit_exceeded``: the key's per-minute limit, with Retry-After."
           },
           "503": {
-            "description": "``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer."
+            "description": "``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Accept a label request of Grocy's label printer webhook",
@@ -32335,7 +32555,15 @@
             "description": "``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept."
           },
           "503": {
-            "description": "``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart)."
+            "description": "``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Accept a label delivery of Kept's label webhook",
@@ -32406,7 +32634,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."

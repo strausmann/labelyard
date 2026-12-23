@@ -11880,6 +11880,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     list_connections_api_v1_asn_connections_get: {
@@ -12711,6 +12722,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     get_numbers_api_v1_asn_numbers_get: {
@@ -13259,6 +13281,15 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     discard_batch_api_v1_batches__batch_id__discard_post: {
@@ -13359,6 +13390,15 @@ export interface operations {
             /** @description `label_out_of_range`. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -13997,6 +14037,8 @@ export interface operations {
             /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14446,9 +14488,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            /** @description `integration_unavailable` or `integration_not_configured` (print). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14912,6 +14956,15 @@ export interface operations {
             /** @description `integration_lookup_failed`: Paperless did not answer. */
             502: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -15517,6 +15570,8 @@ export interface operations {
             /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -15974,6 +16029,8 @@ export interface operations {
             /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -16057,9 +16114,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description An integration is not configured (`integration_not_configured`). */
+            /** @description An integration is not configured (`integration_not_configured`). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16650,6 +16709,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_calibration_page_layout_api_v1_printers__printer_id__calibration__tray__page_layout_get: {
@@ -16831,6 +16899,15 @@ export interface operations {
             /** @description The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has more than 2500 cells (`calibration_grid_too_large`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17322,6 +17399,8 @@ export interface operations {
             /** @description Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17432,6 +17511,15 @@ export interface operations {
             /** @description An unknown or disabled tray (`tray_unknown`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -18943,6 +19031,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     margin_check_api_v1_sheets_margin_check_get: {
@@ -19186,6 +19285,17 @@ export interface operations {
             /** @description Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a free strip on the back (`back_strip_does_not_fit`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19693,6 +19803,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     get_system_logs_api_v1_system_logs_get: {
@@ -19797,6 +19918,8 @@ export interface operations {
             /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -19912,9 +20035,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. */
+            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -20076,6 +20201,8 @@ export interface operations {
             /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -20153,6 +20280,8 @@ export interface operations {
             /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;

@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_sheet_not_held
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped, usable_printer
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_print, require_read
@@ -218,7 +219,7 @@ _PRINT_ERRORS: dict[int | str, dict[str, Any]] = {
         "The response names the job of each page, where its sheet ID and "
         "feed-direction mark are printed, and one batch id for all of them."
     ),
-    responses=_PRINT_ERRORS,
+    responses=with_hub_stopping(_PRINT_ERRORS),
 )
 async def print_sheet(
     printer_key: PrinterKey,

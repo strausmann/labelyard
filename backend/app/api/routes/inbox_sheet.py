@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_sheet_not_held
 from app.api.inbox_body import INBOX_BODY_LIMIT, body_openapi_extra, capped_json
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.inbox_print import (
     SelectionTooLargeError,
     lookup_service,
@@ -585,7 +586,7 @@ async def _unwind(session: AsyncSession, claim_id: UUID, run: _Run, bus: Any) ->
         "`inbox_item_printing`, a stale version 409 `inbox_item_changed`. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxSheetRequest),
-    responses=_COMMON_ERRORS,
+    responses=with_hub_stopping(_COMMON_ERRORS),
 )
 async def print_inbox_sheet(
     printer_key: PrinterKey,

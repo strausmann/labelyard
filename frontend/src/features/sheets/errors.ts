@@ -15,6 +15,12 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
   return (error, fallback) => {
     if (error instanceof ApiError) {
       switch (error.code) {
+        // 1.9.0 P4 (#151): the hub was told to stop and refuses every print from then on. The sheet
+        // and ASN routes answer it in the envelope (`hub_stopping`), the retry of a job as a
+        // problem type (`hub-stopping`): one text for both, the same words as the tape prints.
+        case "hub_stopping":
+        case "hub-stopping":
+          return t`The hub is restarting and takes no new print. Nothing was printed. Try again in a minute.`;
         case "sheet_busy":
           return t`A running job still uses this sheet. Try again when it has finished.`;
         case "sheet_not_found":

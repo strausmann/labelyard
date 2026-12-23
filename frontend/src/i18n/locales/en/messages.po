@@ -10869,6 +10869,7 @@ msgid "the hub is not connected to this printer"
 msgstr "the hub is not connected to this printer"
 
 #: src/features/printers/printErrorText.ts
+#: src/features/sheets/errors.ts
 msgid "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
 msgstr "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
 

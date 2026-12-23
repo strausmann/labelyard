@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_not_held
 from app.api.pagination import next_link
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped
 from app.auth.dependencies import AuthContext, check_printer_access
 from app.auth.scope_deps import require_admin, require_print, require_read
@@ -351,17 +352,19 @@ _DOWNLOAD_RETRY_AFTER_S = 1
     "/{printer_id}/calibration/{tray}/page",
     response_model=PageJobAccepted,
     status_code=status.HTTP_202_ACCEPTED,
-    responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: _PRINT_UNPROCESSABLE,
-        status.HTTP_409_CONFLICT: {
-            "description": (
-                "The printer is a tape printer (`media_kind_mismatch`), is not known to the "
-                "print queue (`printer-unavailable`), the device behind it changed "
-                "(`printer-identity-mismatch`), or `check_sheet` `next` found no open check "
-                "sheet with a free pass (`check_sheet_full`)."
-            )
-        },
-    },
+    responses=with_hub_stopping(
+        {
+            status.HTTP_422_UNPROCESSABLE_CONTENT: _PRINT_UNPROCESSABLE,
+            status.HTTP_409_CONFLICT: {
+                "description": (
+                    "The printer is a tape printer (`media_kind_mismatch`), is not known to the "
+                    "print queue (`printer-unavailable`), the device behind it changed "
+                    "(`printer-identity-mismatch`), or `check_sheet` `next` found no open check "
+                    "sheet with a free pass (`check_sheet_full`)."
+                )
+            },
+        }
+    ),
     summary="Print the calibration page (no sheet is created)",
 )
 async def print_calibration_page(
@@ -924,32 +927,34 @@ _PROBE_DOWNLOAD_RESPONSES: dict[int | str, dict[str, Any]] = {
     "/{printer_id}/calibration/{tray}/probe",
     response_model=ProbeJobAccepted,
     status_code=status.HTTP_202_ACCEPTED,
-    responses={
-        status.HTTP_403_FORBIDDEN: {
-            "description": (
-                "The key lacks the print scope (`insufficient_scope`) or may not use this "
-                "printer (`printer_not_allowed`)."
-            )
-        },
-        status.HTTP_404_NOT_FOUND: {
-            "description": "No such printer (`printer_not_found`) or sheet type."
-        },
-        status.HTTP_409_CONFLICT: {
-            "description": (
-                "The printer is disabled (`printer_disabled`), is a tape printer "
-                "(`media_kind_mismatch`), its fresh status says it is offline "
-                "(`printer-offline`; a stale status never refuses), it is not known to the print "
-                "queue (`printer-unavailable`), or the device behind it changed "
-                "(`printer-identity-mismatch`)."
-            )
-        },
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": (
-                "The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has "
-                "more than 2500 cells (`calibration_grid_too_large`)."
-            )
-        },
-    },
+    responses=with_hub_stopping(
+        {
+            status.HTTP_403_FORBIDDEN: {
+                "description": (
+                    "The key lacks the print scope (`insufficient_scope`) or may not use this "
+                    "printer (`printer_not_allowed`)."
+                )
+            },
+            status.HTTP_404_NOT_FOUND: {
+                "description": "No such printer (`printer_not_found`) or sheet type."
+            },
+            status.HTTP_409_CONFLICT: {
+                "description": (
+                    "The printer is disabled (`printer_disabled`), is a tape printer "
+                    "(`media_kind_mismatch`), its fresh status says it is offline "
+                    "(`printer-offline`; a stale status never refuses), it is not known to the "
+                    "print queue (`printer-unavailable`), or the device behind it changed "
+                    "(`printer-identity-mismatch`)."
+                )
+            },
+            status.HTTP_422_UNPROCESSABLE_CONTENT: {
+                "description": (
+                    "The tray is not an enabled tray of the printer (`tray_unknown`), or the "
+                    "grid has more than 2500 cells (`calibration_grid_too_large`)."
+                )
+            },
+        }
+    ),
     summary="Print the probe page or the measurement sheet on plain paper (no sheet is created)",
 )
 async def print_probe_page(
