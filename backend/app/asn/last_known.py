@@ -9,7 +9,8 @@ down. This is that memory, and nothing more.
 **What it is.** The assigned numbers of a series' range exactly as one complete read of
 Paperless answered them, and the time of that read, per (connection, series). Process memory
 only: nothing is written to the database or to a file, a restart forgets it, and the number of
-entries is bounded (:data:`LAST_KNOWN_MAX`; the oldest read goes first). A read is kept only for
+entries is bounded (:data:`LAST_KNOWN_PER_CONNECTION` for a connection, :data:`LAST_KNOWN_MAX` in
+all; the oldest read goes first). A read is kept only for
 the client that is the connection's current one, and the entry holds that client weakly.
 
 **What it is not.** It is **display only**. It answers the one question "what did the numbers page
@@ -42,11 +43,16 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-#: The most series the store remembers at once: the number of range reads a Paperless client keeps
-#: cached itself (16). The entry of a read the client still caches shares its set, so the store
-#: costs nothing more for it; a read the client has dropped is held here alone, and at the cap of
-#: 100,000 numbers a read that is a few megabytes, so the bound is what keeps the store small.
-LAST_KNOWN_MAX: Final = 16
+#: The most series the store remembers **per connection**: the most series a connection can hold
+#: (``asn.series.MAX_SERIES_PER_CONNECTION``, 16), so a connection with all its series loses none,
+#: and the number of range reads a Paperless client keeps cached itself. A connection over its
+#: bound drops its own oldest read, never another connection's (review 28a re-review, M4).
+LAST_KNOWN_PER_CONNECTION: Final = 16
+#: The most the store remembers **in all**, whatever the number of connections. The entry of a read
+#: the client still caches shares its set, so the store costs nothing more for it; a read the
+#: client has dropped is held here alone, and at the cap of 100,000 numbers a read is a few
+#: megabytes, so this bound is what keeps the store small: the oldest read of all goes first.
+LAST_KNOWN_MAX: Final = 4 * LAST_KNOWN_PER_CONNECTION
 
 _Key = tuple[str, UUID]
 
@@ -111,8 +117,11 @@ class LastKnown:
         numbers = assigned if isinstance(assigned, frozenset) else frozenset(assigned)
         self._entries[key] = _Entry(weakref.ref(client), rng, numbers, read_at)
         self._entries.move_to_end(key)
+        own = [k for k in self._entries if k[0] == connection_id]  # oldest first
+        for oldest in own[: max(0, len(own) - LAST_KNOWN_PER_CONNECTION)]:
+            del self._entries[oldest]  # this connection's own oldest, nobody else's
         while len(self._entries) > LAST_KNOWN_MAX:
-            self._entries.popitem(last=False)  # the oldest read
+            self._entries.popitem(last=False)  # the oldest read of all
         return True
 
     def recall(

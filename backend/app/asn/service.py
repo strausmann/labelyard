@@ -178,7 +178,11 @@ def compute_numbers(
     ``fill_gaps`` needs the assigned set of the series' range (``assigned``), ``continue`` needs
     only the highest assigned number inside it (``highest_assigned``, ``None`` when there is
     none): the caller read exactly that from Paperless, **outside every lock**, and passes it in.
-    Nothing here reads Paperless or the database, so the job can call it under the write lock.
+    Nothing here reads Paperless or the database. It needs ``held``, the held numbers of the
+    **whole range** (``held_by_state``), so it is the **preview's** function. The job never calls
+    it, least of all under the write lock: the job checks the list the person saw with
+    :func:`held_for_job`, which reads only the previewed numbers and the highest held one
+    (review 28a, M8 and G6; re-review, M6).
     """
     rng = (series.range_from, series.range_to)
     if mode == "fill_gaps":

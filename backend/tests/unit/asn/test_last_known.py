@@ -17,7 +17,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from app.asn.last_known import LAST_KNOWN_MAX, LastKnown
+from app.asn.last_known import LAST_KNOWN_MAX, LAST_KNOWN_PER_CONNECTION, LastKnown
 
 AT = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
 RANGE = (20001, 20100)
@@ -124,21 +124,54 @@ def test_forgetting_a_series_drops_that_series_only() -> None:
     assert store.recall("archive", two, client=client, rng=RANGE) is not None
 
 
-def test_the_store_is_bounded_and_the_oldest_read_goes() -> None:
+def test_a_connection_is_bounded_by_its_own_series_limit_and_its_oldest_read_goes() -> None:
     store, _, client = _fixture()
-    series = [uuid4() for _ in range(LAST_KNOWN_MAX + 3)]
+    series = [uuid4() for _ in range(LAST_KNOWN_PER_CONNECTION + 3)]
     for one in series:
         _remember(store, "archive", one, client)
-    assert len(store) == LAST_KNOWN_MAX
+    assert len(store) == LAST_KNOWN_PER_CONNECTION
     assert store.recall("archive", series[0], client=client, rng=RANGE) is None
     assert store.recall("archive", series[-1], client=client, rng=RANGE) is not None
+
+
+def test_the_limits_are_the_series_limit_of_a_connection_and_four_times_that_in_all() -> None:
+    from app.asn.series import MAX_SERIES_PER_CONNECTION
+
+    assert LAST_KNOWN_PER_CONNECTION == MAX_SERIES_PER_CONNECTION
+    assert LAST_KNOWN_MAX == 4 * LAST_KNOWN_PER_CONNECTION
+
+
+def test_a_full_connection_never_evicts_the_reads_of_another_connection() -> None:
+    """Review 28a re-review, M4: the bound was one for all, so a connection with all its series
+    pushed the entries of a second connection out while their clients were alive and current;
+    during an outage of the second the page then showed the message alone."""
+    store, _, client = _fixture("archive", "other")
+    mine = [uuid4() for _ in range(LAST_KNOWN_PER_CONNECTION)]
+    for one in mine:
+        _remember(store, "other", one, client)
+    for _ in range(LAST_KNOWN_PER_CONNECTION + 5):  # the other connection reads more than it holds
+        _remember(store, "archive", uuid4(), client)
+    assert all(store.recall("other", s, client=client, rng=RANGE) is not None for s in mine)
+    assert len(store) == 2 * LAST_KNOWN_PER_CONNECTION
+
+
+def test_the_whole_store_is_bounded_too_and_the_oldest_read_of_all_goes() -> None:
+    names = [f"c{i}" for i in range(6)]
+    store, _, client = _fixture(*names)
+    first = uuid4()
+    _remember(store, "c0", first, client)
+    for name in names:  # six connections with sixteen series each: ninety-six reads
+        for _ in range(LAST_KNOWN_PER_CONNECTION):
+            _remember(store, name, uuid4(), client)
+    assert len(store) == LAST_KNOWN_MAX
+    assert store.recall("c0", first, client=client, rng=RANGE) is None  # the very oldest
 
 
 def test_a_newer_read_of_a_series_replaces_the_older_one_and_keeps_it_young() -> None:
     store, _, client = _fixture()
     first = uuid4()
     _remember(store, "archive", first, client, assigned=frozenset({1}))
-    for _ in range(LAST_KNOWN_MAX - 1):
+    for _ in range(LAST_KNOWN_PER_CONNECTION - 1):
         _remember(store, "archive", uuid4(), client)
     _remember(store, "archive", first, client, assigned=frozenset({1, 2}))  # read again: young
     _remember(store, "archive", uuid4(), client)  # one over the bound: the oldest goes, not `first`
