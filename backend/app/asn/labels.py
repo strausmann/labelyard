@@ -13,11 +13,22 @@ code).
 box, which is the label minus an inset of 1.0 mm plus 0.3 times the corner radius: 22.5 x 7.1 mm
 in the 25.4 x 10 mm cell of the A4 189-up sheet (L4731REV, radius 1.5 mm), with a quiet zone of
 four modules inside it. In 7.1 mm the smallest symbol (version 1, 21 modules, 29 with the quiet
-zone) gets 2 dots per module at 300 dpi and 5 at 600 dpi, both below the floor of
-``sheet_min_module_px`` (0.25 mm: 3 dots at 300 dpi, 6 at 600), so the generic path refuses every
-ASN label in that cell. The Kept ``qr_and_code`` cell draws 2 dots at 300 dpi on purpose, below the
-floor; the ASN label does not follow it: **the floor is kept**, and the cell is drawn so that it is
-met at 300 dpi.
+zone) gets 2 dots per module at 300 dpi and 5 at 600 dpi, both below ``sheet_min_module_px``
+(0.25 mm: 3 dots at 300 dpi, 6 at 600). **The generic path does not refuse that**: it asks for
+one dot per module only (``build_qr``, ``_qr_fits_at``) and would draw such an ASN label
+silently, at 0.17 mm modules. The floor applies to the spool layouts, the swatch and the margin
+QR, not to the generic QR types. So the ASN label has a cell design of its own, and **every place
+that draws, fit-checks or previews a sheet cell sends a cell with the source ``paperless-asn``
+here** (``app.sheets.cell_dispatch``), while the generic renderer refuses that source instead of
+drawing it. The Kept ``qr_and_code`` cell draws 2 dots at 300 dpi on purpose, below the floor;
+the ASN label does not follow it: **the floor is kept**, and the cell is drawn so that it is met
+at 300 dpi.
+
+**The text is cut by its parts, never by its digits.** A prefix may end in a digit (``ASN2``) and
+a marker has none; a label that read its two lines off the last run of digits would turn
+``ASN2`` + ``0000000107`` into ``ASN`` / ``20000000107``, a number of eleven digits. The label data
+carries the head (``asn.text.head``) in ``title`` and the text in ``primary_id`` and
+``qr_payload``; the number is what follows the head. A label without a head is set in one line.
 
 **The design** (measured, ``test_asn_labels.py``, table in the task report):
 
@@ -48,7 +59,6 @@ met at 300 dpi.
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -57,9 +67,12 @@ import qrcode.constants
 import qrcode.exceptions
 from PIL import Image, ImageDraw
 
+from app.asn.errors import AsnApiError
 from app.asn.settle import ASN_CELL_SOURCE
 from app.asn.text import asn_text
+from app.asn.text import head as label_head
 from app.models.asn import AsnSeries
+from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.asn import ConnectionView
 from app.schemas.label_data import LabelData
 from app.sheets.cell_render import (
@@ -83,20 +96,45 @@ QUIET_LEAST: Final = 2
 #: The line gap of a two line text, in dots per 300 dpi.
 _LINE_GAP_MM: Final = 0.4
 
-_TAIL_DIGITS = re.compile(r"^(?P<head>.*?)(?P<number>\d+)$")
+#: The content type an ASN item stores (no content type of its own: the item is routed by its
+#: source, ``paperless-asn``, never by this type).
+ASN_CONTENT_TYPE: Final = "qr_one_line"
+#: The size the widest digit of the active font is looked for at (relative widths only).
+_PROBE_PX: Final = 100
 
 
-class AsnLabelDoesNotFitError(ValueError):
+class AsnLabelDoesNotFitError(ContentTypeDataMismatchError):
     """The label cannot be drawn in the cell without going below a floor or cutting the text.
 
     ``reason`` is ``qr`` (the QR code would need modules below ``sheet_min_module_px`` even with
     the least quiet zone) or ``text`` (the text does not fit at the cap height floor, in one line
     or in two).
+
+    A :class:`ContentTypeDataMismatchError` like ``QrDoesNotFitError``, so the layers between the
+    cell and the route treat it as a refusal of the content and never as a defect (it is **not** a
+    ``ValueError``: ``retry_sheet_page``'s callers turn every ``ValueError`` into "the stored page
+    is not valid"). The ASN job and the retry answer it with :func:`refusal`.
     """
 
     def __init__(self, reason: Literal["qr", "text"], text: str) -> None:
         self.reason = reason
-        super().__init__(f"the ASN label {text!r} does not fit the cell: {reason}")
+        super().__init__(
+            content_type=ASN_CONTENT_TYPE,
+            missing_fields=("qr_payload",) if reason == "qr" else ("primary_id",),
+        )
+        self.args = (f"the ASN label {text!r} does not fit the cell: {reason}",)
+
+
+#: ``reason`` of :class:`AsnLabelDoesNotFitError` -> the registered code (``app.asn.errors``).
+REFUSAL_CODES: Final[dict[str, str]] = {
+    "qr": "asn_label_qr_too_small",
+    "text": "asn_label_text_too_long",
+}
+
+
+def refusal(error: AsnLabelDoesNotFitError) -> AsnApiError:
+    """The 422 answer for a label that does not fit: its own code and fixed text per reason."""
+    return AsnApiError(REFUSAL_CODES[error.reason])
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,9 +173,54 @@ class CellPlan:
 
 def asn_label(connection: ConnectionView, series: AsnSeries, number: int) -> LabelData:
     """The label data of one number: QR payload and text are the same ``asn_text`` (so they start
-    with the instance prefix). Rendered locally by :func:`render_asn_cell`."""
+    with the instance prefix), and the head (``asn.text.head``) is in ``title``, so the cell is set
+    by the parts of the text and never by its digits. Rendered locally by :func:`render_asn_cell`;
+    it is the item's stored label (content type :data:`ASN_CONTENT_TYPE`, source
+    ``paperless-asn``)."""
     text = asn_text(connection.prefix, series.marker, number, series.padding)
-    return LabelData(source_app=ASN_CELL_SOURCE, primary_id=text, qr_payload=text)
+    return LabelData(
+        source_app=ASN_CELL_SOURCE,
+        title=label_head(connection.prefix, series.marker),
+        primary_id=text,
+        qr_payload=text,
+    )
+
+
+def _mismatch(field: str) -> ContentTypeDataMismatchError:
+    return ContentTypeDataMismatchError(content_type=ASN_CONTENT_TYPE, missing_fields=(field,))
+
+
+def label_parts(data: LabelData) -> tuple[str, str]:
+    """``(head, number)`` of an ASN label: the head is ``title``, the number is what follows it.
+
+    The QR payload and the printed text are one text, and the head is its start. A label without a
+    head (``title`` empty) has no known split: ``("", text)``, set in one line. Raises
+    :class:`ContentTypeDataMismatchError` for a label that is not one (the texts differ, the head
+    is not the start of the text, the rest is not digits).
+    """
+    text = data.qr_payload or ""
+    if not text or data.primary_id != text:
+        raise _mismatch("qr_payload")
+    head = data.title or ""
+    if not head:
+        return "", text
+    number = text[len(head) :]
+    if not text.startswith(head) or not (number.isascii() and number.isdigit()):
+        raise _mismatch("title")
+    return head, number
+
+
+def widest_digit() -> str:
+    """The digit the active font sets widest (the bundled font has one width for all ten, then
+    ``0``; ``LABELYARD_PDF_FONT`` can name a font with proportional digits)."""
+    font = load_cell_font(_PROBE_PX)
+    return max("0123456789", key=font.getlength)
+
+
+def longest_number_digits(series: AsnSeries) -> int:
+    """The most digits a number of the series is written with: its padding, or more for a range
+    that reaches a wider number (``padded`` never cuts)."""
+    return max(series.padding, len(str(series.range_to)))
 
 
 def _mm(value: float, dpi: int) -> int:
@@ -159,15 +242,14 @@ def _module_for(version: int, height_px: int, floor: int) -> tuple[int, int] | N
     return None
 
 
-def _settings(text: str) -> list[list[str]]:
-    """The ways to set ``text``, fewest lines first: one line; the head above the number
-    (``ASN-GEM-`` / ``20107``); the head split after its last hyphen (``ASN-`` / ``GEM-`` /
-    ``20107``). The number is always a line of its own, so it stays the large part."""
-    found = _TAIL_DIGITS.match(text)
-    options = [[text]]
-    if found is None or not found["head"]:
+def _settings(head: str, number: str) -> list[list[str]]:
+    """The ways to set ``head`` + ``number``, fewest lines first: one line; the head above the
+    number (``ASN-GEM-`` / ``20107``); the head split after its last hyphen (``ASN-`` / ``GEM-`` /
+    ``20107``). The number is always a line of its own, so it stays the large part. Where the
+    text is cut is decided by the parts, never by looking for digits."""
+    options = [[head + number]]
+    if not head or not number:
         return options
-    head, number = found["head"], found["number"]
     options.append([head, number])
     cut = head.rstrip("-").rfind("-")
     if cut >= 0:
@@ -191,11 +273,13 @@ def _fit_size(text: str, room: int, cap_max_px: int, floor_px: int) -> int | Non
     return best
 
 
-def plan_cell(text: str, width_px: int, height_px: int, dpi: int) -> CellPlan:
-    """Decide how ``text`` is drawn in a label of ``width_px`` x ``height_px`` dots at ``dpi``.
+def plan_cell(head: str, number: str, width_px: int, height_px: int, dpi: int) -> CellPlan:
+    """Decide how the text ``head`` + ``number`` is drawn in a label of ``width_px`` x
+    ``height_px`` dots at ``dpi``.
 
     Raises :class:`AsnLabelDoesNotFitError` rather than go below the module floor or cut the text.
     """
+    text = head + number
     inset = _mm(SAFE_INSET_MM, dpi)
     inner_w, inner_h = width_px - 2 * inset, height_px - 2 * inset
     version = qr_version(text)
@@ -212,7 +296,7 @@ def plan_cell(text: str, width_px: int, height_px: int, dpi: int) -> CellPlan:
     cap_max = max(1, math.ceil(MAX_CAP_MM / 25.4 * dpi))
     floor = min_font_px(dpi)
     lines: tuple[TextLine, ...] | None = None
-    for option in _settings(text):
+    for option in _settings(head, number):
         lines = _set_lines(option, room, cap_max, floor, inner_h, _mm(_LINE_GAP_MM, dpi))
         if lines is not None:
             break
@@ -245,14 +329,27 @@ def _set_lines(
     return lines
 
 
-def asn_cell_fits(text: str, width_px: int, height_px: int, dpi: int) -> bool:
-    """Whether :func:`render_asn_cell` can draw ``text`` in this label (the job asks before it
-    reserves anything)."""
+def asn_cell_fits(head: str, number: str, width_px: int, height_px: int, dpi: int) -> bool:
+    """Whether :func:`render_asn_cell` can draw ``head`` + ``number`` in this label."""
     try:
-        plan_cell(text, width_px, height_px, dpi)
+        plan_cell(head, number, width_px, height_px, dpi)
     except AsnLabelDoesNotFitError:
         return False
     return True
+
+
+def asn_series_fits(head: str, digits: int, width_px: int, height_px: int, dpi: int) -> bool:
+    """Whether **every** number of a series with this ``head`` and up to ``digits`` digits can be
+    drawn, asked before anything is reserved.
+
+    The question is asked with the widest digit of the active font, repeated: with the bundled
+    font all digits are one width and the length decides, but ``LABELYARD_PDF_FONT`` can name a
+    font with proportional digits, and then another number of the same length is wider than the
+    one that was asked about (it would fit at the check and fail at the render, after the cells
+    were reserved; review 28a, M7). The QR code needs no such care: its version depends on the
+    length and the character set of the text, which the digits do not change.
+    """
+    return asn_cell_fits(head, widest_digit() * digits, width_px, height_px, dpi)
 
 
 def _matrix(text: str, version: int, mask: int | None) -> list[list[bool]]:
@@ -275,12 +372,12 @@ def render_asn_cell(
     (a preview); ``None`` searches the best one, as a job does.
 
     Raises :class:`AsnLabelDoesNotFitError`; never draws below the module floor, never cuts the
-    text.
+    text. A label whose QR payload and printed text differ, or whose head is not the start of its
+    text, is a :class:`ContentTypeDataMismatchError` (see :func:`label_parts`).
     """
-    text = data.qr_payload or ""
-    if not text or data.primary_id != text:
-        raise ValueError("an ASN label carries one text: QR payload and printed text are the same")
-    plan = plan_cell(text, width_px, height_px, dpi)
+    head, number = label_parts(data)
+    text = head + number
+    plan = plan_cell(head, number, width_px, height_px, dpi)
     canvas = Image.new("L", (width_px, height_px), 255)
     pen = ImageDraw.Draw(canvas)
     inner_h = height_px - 2 * plan.inset_px
@@ -309,16 +406,23 @@ def _draw_text(pen: ImageDraw.ImageDraw, plan: CellPlan) -> None:
 
 
 __all__ = [
+    "ASN_CONTENT_TYPE",
     "MAX_CAP_MM",
     "MIN_CAP_HEIGHT_MM",
     "QUIET_LEAST",
     "QUIET_PREFERRED",
+    "REFUSAL_CODES",
     "SAFE_INSET_MM",
     "AsnLabelDoesNotFitError",
     "CellPlan",
     "TextLine",
     "asn_cell_fits",
     "asn_label",
+    "asn_series_fits",
+    "label_parts",
+    "longest_number_digits",
     "plan_cell",
+    "refusal",
     "render_asn_cell",
+    "widest_digit",
 ]

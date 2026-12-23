@@ -29,6 +29,17 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "The hub is reading other number ranges right now; ask again in a moment.",
     ),
     "asn_invalid_value": (422, "A value of the request is not allowed."),
+    "asn_label_qr_too_small": (
+        422,
+        "The label text is too long for a QR code that the cell can hold at a size a scanner "
+        "reads: shorten the prefix or the marker, or choose a sheet type with larger cells.",
+    ),
+    "asn_label_text_too_long": (
+        422,
+        "The label text is too long to be set in full in the cell: shorten the prefix or the "
+        "marker (a prefix of up to ten characters fits the 25.4 x 10 mm cell), or choose a "
+        "sheet type with larger cells.",
+    ),
     "asn_marker_has_digits": (
         422,
         "A marker holds letters only: Paperless reads every digit after the prefix as part of "

@@ -20,6 +20,8 @@ from typing import Any, Literal
 
 import pytest
 import zxingcpp
+from app.asn import labels
+from app.asn.errors import ERRORS
 from app.asn.labels import (
     QUIET_LEAST,
     QUIET_PREFERRED,
@@ -27,27 +29,36 @@ from app.asn.labels import (
     AsnLabelDoesNotFitError,
     asn_cell_fits,
     asn_label,
+    asn_series_fits,
+    label_parts,
     plan_cell,
+    refusal,
     render_asn_cell,
+    widest_digit,
 )
 from app.models.asn import AsnSeries
+from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.asn import ConnectionView
+from app.schemas.label_data import LabelData
+from app.sheets import cell_render
 from app.sheets.cell_render import box_px, qr_edge_px, sheet_min_module_px
 from PIL import Image
 
 LABEL_MM = (25.4, 10.0)  # the A4 189-up cell (L4731REV)
 DPIS = (300, 600)
 
-#: The texts the measurement is made on: the two of the spec, the longest the series rules allow
-#: with a marker and the widest padding, and the longest the settings allow at all (a prefix of 32
-#: characters, an 8 letter marker, 10 digits), in capitals and with a lower-case prefix.
-TEXTS = {
-    "short": "ASN00107",
-    "marker": "ASN-GEM-20107",
-    "marker_wide": "ASN-ABCDEFGH-0000020107",
-    "longest_upper": "P" * 32 + "-ABCDEFGH-4294967295",
-    "longest_lower": "p" * 32 + "-ABCDEFGH-4294967295",
+#: The texts the measurement is made on, as ``(head, number)``: the two of the spec, the longest the
+#: series rules allow with a marker and the widest padding, and the longest the settings allow at
+#: all (a prefix of 32 characters, an 8 letter marker, 10 digits), in capitals and with a lower-case
+#: prefix. The parts are written out here, never found by a pattern.
+PARTS = {
+    "short": ("ASN", "00107"),
+    "marker": ("ASN-GEM-", "20107"),
+    "marker_wide": ("ASN-ABCDEFGH-", "0000020107"),
+    "longest_upper": ("P" * 32 + "-ABCDEFGH-", "4294967295"),
+    "longest_lower": ("p" * 32 + "-ABCDEFGH-", "4294967295"),
 }
+TEXTS = {key: head + number for key, (head, number) in PARTS.items()}
 
 
 def cell(dpi: int) -> tuple[int, int]:
@@ -67,10 +78,11 @@ def _series(marker: str = "", padding: int = 5) -> AsnSeries:
     )  # fmt: skip
 
 
-def _label(text: str) -> Any:
-    from app.schemas.label_data import LabelData
-
-    return LabelData(source_app="paperless-asn", primary_id=text, qr_payload=text)
+def _label(key: str) -> Any:
+    head, number = PARTS[key]
+    return LabelData(
+        source_app="paperless-asn", title=head, primary_id=head + number, qr_payload=head + number
+    )
 
 
 def _decode(image: Image.Image, *, frame: int = 0) -> list[str]:
@@ -98,6 +110,15 @@ def test_asn_label_text_and_qr_are_instance_prefix_marker_and_padded_number() ->
     assert plain.source_app == "paperless-asn"
 
 
+def test_the_label_carries_its_head_so_the_cell_never_finds_the_number_by_its_digits() -> None:
+    assert asn_label(_connection("ASN"), _series(), 107).title == "ASN"
+    assert asn_label(_connection("ASN"), _series("GEM"), 20107).title == "ASN-GEM-"
+    assert label_parts(asn_label(_connection("ASN"), _series("GEM"), 20107)) == (
+        "ASN-GEM-",
+        "20107",
+    )
+
+
 def test_the_label_starts_with_the_instance_prefix_of_the_connection() -> None:
     assert asn_label(_connection("PAPER"), _series("AB"), 1).qr_payload.startswith("PAPER-AB-")  # type: ignore[union-attr]
 
@@ -113,7 +134,7 @@ def test_no_qr_is_fetched_from_an_external_service(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
     for dpi in DPIS:
         w, h = cell(dpi)
-        assert _decode(render_asn_cell(_label("ASN-GEM-20107"), width_px=w, height_px=h, dpi=dpi))
+        assert _decode(render_asn_cell(_label("marker"), width_px=w, height_px=h, dpi=dpi))
 
 
 def test_the_cell_design_imports_nothing_from_kept_label() -> None:
@@ -125,6 +146,15 @@ def test_the_cell_design_imports_nothing_from_kept_label() -> None:
         elif isinstance(node, ast.Import):
             imported.extend(alias.name for alias in node.names)
     assert not [m for m in imported if "kept_label" in m], imported
+
+
+def test_the_cell_design_cuts_the_text_by_its_parts_and_uses_no_pattern() -> None:
+    """Spec 10.1: the hub never splits a label text by its digits. No regular expression in the
+    module that sets the text (review 28a, M6)."""
+    source = Path(__file__).parents[3] / "app" / "asn" / "labels.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    assert "re" not in imported
 
 
 # ------------------------------------------------------------------------------ the measurement
@@ -155,10 +185,10 @@ def test_the_measured_design_of_every_text(dpi: int, key: str) -> None:
     want = MEASURED[(dpi, key)]
     if isinstance(want, str):
         with pytest.raises(AsnLabelDoesNotFitError) as refused:
-            plan_cell(TEXTS[key], w, h, dpi)
+            plan_cell(*PARTS[key], w, h, dpi)
         assert refused.value.reason == want
         return
-    plan = plan_cell(TEXTS[key], w, h, dpi)
+    plan = plan_cell(*PARTS[key], w, h, dpi)
     assert (plan.version, plan.module_px, plan.quiet_modules, len(plan.lines)) == want
 
 
@@ -168,24 +198,31 @@ def test_a_prefix_of_up_to_ten_characters_fits_every_series_shape(dpi: int, tail
     """The measured reach of the text: a prefix of ten capitals with any marker and padding is
     drawn at both resolutions (the settings allow 32; the longer ones are refused, never cut)."""
     w, h = cell(dpi)
-    assert asn_cell_fits("P" * 10 + tail, w, h, dpi)
+    head, number = ("P" * 10 + tail[: tail.rfind("-") + 1], tail[tail.rfind("-") + 1 :])
+    assert asn_cell_fits(head, number, w, h, dpi)
 
 
 @pytest.mark.parametrize("dpi", DPIS)
-def test_the_generic_content_box_could_not_hold_even_the_smallest_symbol(dpi: int) -> None:
-    """Why the cell has a design of its own: in the content box of the generic QR types (the label
-    less 1.0 mm plus 0.3 of the 1.5 mm corner radius, 7.1 mm high) version 1 is below the floor."""
+def test_the_generic_path_would_draw_the_symbol_below_the_floor_without_refusing(
+    dpi: int,
+) -> None:
+    """Why the cell has a design of its own, and why the generic path must refuse the source: in
+    the content box of the generic QR types (the label less 1.0 mm plus 0.3 of the 1.5 mm corner
+    radius, 7.1 mm high) version 1 gets a module below the floor, and the generic path draws it all
+    the same (it asks for one dot per module only; review 28a, I1). The floor belongs to the spool
+    layouts, not to ``QR_ONE_LINE``."""
     edge = qr_edge_px(22.5, 7.1, dpi)
-    assert edge // (17 + 4 + 8) < sheet_min_module_px(dpi)
+    assert edge >= 17 + 4 + 8  # a whole dot per module fits: the generic path draws it
+    assert edge // (17 + 4 + 8) < sheet_min_module_px(dpi)  # ... below the floor
 
 
 @pytest.mark.parametrize("dpi", DPIS)
 @pytest.mark.parametrize("key", list(TEXTS))
 def test_the_module_floor_is_never_lowered(dpi: int, key: str) -> None:
     w, h = cell(dpi)
-    if not asn_cell_fits(TEXTS[key], w, h, dpi):
+    if not asn_cell_fits(*PARTS[key], w, h, dpi):
         return  # refused: never drawn smaller
-    plan = plan_cell(TEXTS[key], w, h, dpi)
+    plan = plan_cell(*PARTS[key], w, h, dpi)
     assert plan.module_px >= sheet_min_module_px(dpi)
     assert plan.quiet_modules in (QUIET_PREFERRED, QUIET_LEAST)
 
@@ -199,28 +236,28 @@ def test_whatever_the_cell_height_an_accepted_label_meets_the_floor(
     """The floor is a property of the design, not of one cell: wherever a label is accepted its
     module is at least ``sheet_min_module_px``, and where it would not be, it is refused."""
     w, h = box_px(25.4, height_mm, dpi)
-    if asn_cell_fits(TEXTS[key], w, h, dpi):
-        assert plan_cell(TEXTS[key], w, h, dpi).module_px >= sheet_min_module_px(dpi)
+    if asn_cell_fits(*PARTS[key], w, h, dpi):
+        assert plan_cell(*PARTS[key], w, h, dpi).module_px >= sheet_min_module_px(dpi)
 
 
 def test_the_floor_is_met_at_300_dpi_for_the_texts_the_series_rules_allow() -> None:
     """The preference of the design: no 600 dpi print needed for any realistic label."""
     w, h = cell(300)
     for key in ("short", "marker", "marker_wide"):
-        assert plan_cell(TEXTS[key], w, h, 300).module_px >= 3, key
+        assert plan_cell(*PARTS[key], w, h, 300).module_px >= 3, key
 
 
 def test_the_largest_text_in_lower_case_is_refused_and_the_job_can_ask_first() -> None:
     for dpi in DPIS:
         w, h = cell(dpi)
-        assert not asn_cell_fits(TEXTS["longest_lower"], w, h, dpi)
+        assert not asn_cell_fits(*PARTS["longest_lower"], w, h, dpi)
         with pytest.raises(AsnLabelDoesNotFitError, match="does not fit"):
-            render_asn_cell(_label(TEXTS["longest_lower"]), width_px=w, height_px=h, dpi=dpi)
+            render_asn_cell(_label("longest_lower"), width_px=w, height_px=h, dpi=dpi)
 
 
 def test_a_label_in_a_cell_too_small_for_the_floor_is_refused_not_shrunk() -> None:
     w, h = box_px(25.4, 6.0, 300)  # 6 mm high: version 1 would need 2 dots a module
-    assert not asn_cell_fits("ASN00107", w, h, 300)
+    assert not asn_cell_fits("ASN", "00107", w, h, 300)
 
 
 # --------------------------------------------------------------------------------- the picture
@@ -230,9 +267,9 @@ def test_the_rendered_cell_is_decoded_back_to_its_text_at_both_resolutions(
     dpi: int, key: str
 ) -> None:
     w, h = cell(dpi)
-    if not asn_cell_fits(TEXTS[key], w, h, dpi):
+    if not asn_cell_fits(*PARTS[key], w, h, dpi):
         pytest.skip("refused by design")
-    image = render_asn_cell(_label(TEXTS[key]), width_px=w, height_px=h, dpi=dpi)
+    image = render_asn_cell(_label(key), width_px=w, height_px=h, dpi=dpi)
     assert image.size == (w, h) and image.mode == "1"
     assert _decode(image) == [TEXTS[key]]  # the cell's own edge is the image edge
     assert _decode(image, frame=int(dpi / 25.4 * 2)) == [TEXTS[key]]  # and with 2 mm of paper
@@ -242,9 +279,7 @@ def test_the_rendered_cell_is_decoded_back_to_its_text_at_both_resolutions(
 def test_every_mask_of_the_symbol_is_read(dpi: int) -> None:
     w, h = cell(dpi)
     for mask in range(8):
-        image = render_asn_cell(
-            _label("ASN-GEM-20107"), width_px=w, height_px=h, dpi=dpi, qr_mask=mask
-        )
+        image = render_asn_cell(_label("marker"), width_px=w, height_px=h, dpi=dpi, qr_mask=mask)
         assert _decode(image) == ["ASN-GEM-20107"], mask
 
 
@@ -252,7 +287,7 @@ def test_every_mask_of_the_symbol_is_read(dpi: int) -> None:
 @pytest.mark.parametrize("key", ["short", "marker", "marker_wide"])
 def test_nothing_is_inked_inside_the_safety_inset(dpi: int, key: str) -> None:
     w, h = cell(dpi)
-    image = render_asn_cell(_label(TEXTS[key]), width_px=w, height_px=h, dpi=dpi)
+    image = render_asn_cell(_label(key), width_px=w, height_px=h, dpi=dpi)
     assert SAFE_INSET_MM == 0.5  # the design value, written out here on purpose
     inset = round(0.5 / 25.4 * dpi)
     box = image.convert("L").point(lambda p: 255 if p < 128 else 0).getbbox()
@@ -264,21 +299,21 @@ def test_nothing_is_inked_inside_the_safety_inset(dpi: int, key: str) -> None:
 @pytest.mark.parametrize("dpi", DPIS)
 def test_the_text_scales_to_its_length_and_is_never_cut(dpi: int) -> None:
     w, h = cell(dpi)
-    sizes = [plan_cell(f"{'A' * n}00107", w, h, dpi).lines for n in (2, 3, 4, 5, 6)]
+    sizes = [plan_cell("A" * n, "00107", w, h, dpi).lines for n in (2, 3, 4, 5, 6)]
     assert all(len(lines) == 1 for lines in sizes[:3])  # up to four letters: one line
     one_line = [lines[0].size_px for lines in sizes if len(lines) == 1]
     assert one_line == sorted(one_line, reverse=True) and one_line[0] > one_line[-1]  # shrinks
     for key in ("short", "marker", "marker_wide"):
-        plan = plan_cell(TEXTS[key], w, h, dpi)
+        plan = plan_cell(*PARTS[key], w, h, dpi)
         assert "".join(line.text for line in plan.lines) == TEXTS[key]  # every character, in order
         assert "…" not in "".join(line.text for line in plan.lines)  # no ellipsis
 
 
 def test_a_long_text_is_set_in_lines_with_the_number_largest() -> None:
     w, h = cell(300)
-    two = plan_cell(TEXTS["marker"], w, h, 300)
+    two = plan_cell(*PARTS["marker"], w, h, 300)
     assert [line.text for line in two.lines] == ["ASN-GEM-", "20107"]
-    three = plan_cell(TEXTS["marker_wide"], w, h, 300)
+    three = plan_cell(*PARTS["marker_wide"], w, h, 300)
     assert [line.text for line in three.lines] == ["ASN-", "ABCDEFGH-", "0000020107"]
     assert three.lines[0].size_px == three.lines[1].size_px  # the head lines look alike
 
@@ -286,24 +321,160 @@ def test_a_long_text_is_set_in_lines_with_the_number_largest() -> None:
 def test_a_text_that_cannot_be_set_at_the_cap_height_floor_is_refused() -> None:
     w, h = cell(300)
     with pytest.raises(AsnLabelDoesNotFitError) as refused:
-        plan_cell(TEXTS["marker_wide"], w // 2, h, 300)  # half the cell: no room beside the QR
+        plan_cell(*PARTS["marker_wide"], w // 2, h, 300)  # half the cell: no room beside the QR
     assert refused.value.reason == "text"
 
 
 def test_the_label_text_beside_the_qr_is_the_qr_text() -> None:
     w, h = cell(300)
     data = asn_label(_connection(), _series("GEM"), 20107)
-    plan = plan_cell(data.qr_payload or "", w, h, 300)
+    plan = plan_cell(*label_parts(data), w, h, 300)
     assert "".join(line.text for line in plan.lines) == data.primary_id
 
 
-def test_qr_payload_and_printed_text_must_be_the_same() -> None:
-    from app.schemas.label_data import LabelData
+# ------------------------------------------------- review 28a: M6, M7, I2 and N-g
+@pytest.mark.parametrize(
+    ("prefix", "marker", "padding", "number", "lines"),
+    [
+        ("ASN2", "", 10, 107, ["ASN2", "0000000107"]),  # the review's case
+        ("PREFIX99", "", 10, 107, ["PREFIX99", "0000000107"]),  # the prefix ends in two digits
+        ("A1B2", "GEM", 10, 5, ["A1B2-GEM-", "0000000005"]),  # digits inside and at the head
+    ],
+)
+def test_a_prefix_with_digits_is_cut_where_the_number_starts_not_at_its_last_digits(
+    prefix: str, marker: str, padding: int, number: int, lines: list[str]
+) -> None:
+    """The review's case: prefix ``ASN2`` + ``0000000107`` was set as ``ASN`` / ``20000000107``,
+    and the big line read as a number of eleven digits (review 28a, M6)."""
+    w, h = cell(300)
+    data = asn_label(_connection(prefix), _series(marker, padding), number)
+    plan = plan_cell(*label_parts(data), w, h, 300)
+    assert [line.text for line in plan.lines] == lines
+    assert lines[-1] == f"{number:0{padding}d}"  # the large line is exactly the padded number
 
+
+def test_the_rendered_label_of_a_prefix_with_digits_reads_back_and_keeps_the_number_whole() -> None:
+    w, h = cell(300)
+    data = asn_label(_connection("ASN2"), _series("", 10), 107)
+    image = render_asn_cell(data, width_px=w, height_px=h, dpi=300)
+    assert _decode(image) == ["ASN20000000107"]
+
+
+def test_a_label_without_a_head_is_set_in_one_line_never_guessed() -> None:
+    """No ``title``: nothing says where the number starts, and nothing is searched for."""
+    w, h = cell(300)
+    bare = LabelData(
+        source_app="paperless-asn", primary_id="ASN20000000107", qr_payload="ASN20000000107"
+    )
+    assert label_parts(bare) == ("", "ASN20000000107")
+    try:
+        plan = plan_cell(*label_parts(bare), w, h, 300)
+    except AsnLabelDoesNotFitError:
+        return  # too long for one line: refused, still never split by its digits
+    assert [line.text for line in plan.lines] == ["ASN20000000107"]
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["ASN-", "ZZZ", "ASN2"],  # not the start of the text / the rest is not digits
+)
+def test_a_head_that_is_not_the_start_of_the_text_is_refused(title: str) -> None:
+    bad = LabelData(
+        source_app="paperless-asn",
+        title=title,
+        primary_id="ASN-GEM-20107",
+        qr_payload="ASN-GEM-20107",
+    )
+    with pytest.raises(ContentTypeDataMismatchError):
+        label_parts(bad)
+
+
+def test_qr_payload_and_printed_text_must_be_the_same() -> None:
     w, h = cell(300)
     other = LabelData(source_app="paperless-asn", primary_id="ASN00001", qr_payload="ASN00002")
-    with pytest.raises(ValueError, match="one text"):
+    with pytest.raises(ContentTypeDataMismatchError) as refused:
         render_asn_cell(other, width_px=w, height_px=h, dpi=300)
+    assert not isinstance(refused.value, ValueError)  # a refusal of the content, no defect
+
+
+class _ProportionalDigits:
+    """A font whose digit ``1`` is a third as wide as the bundled digit and every other digit a
+    third wider: a stand-in for a ``LABELYARD_PDF_FONT`` with proportional digits (the bundled
+    font has one width for all ten)."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+
+    def getlength(self, text: str) -> float:
+        return float(sum(self._real.getlength(c) * (0.33 if c == "1" else 1.3) for c in text))
+
+    def getbbox(self, text: str) -> Any:
+        return self._real.getbbox(text)
+
+
+def test_the_series_is_asked_with_the_widest_digit_of_the_active_font(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a proportional font a number of ones is narrower than another of the same length. The
+    check of a series asks with the widest digit, so a number that would fail at the render is
+    refused before the cells are reserved (review 28a, M7)."""
+    real = cell_render.load_cell_font
+    monkeypatch.setattr(labels, "load_cell_font", lambda size: _ProportionalDigits(real(size)))
+    w, h = cell(300)
+    digit = widest_digit()
+    assert digit != "1"
+
+    # a length at the edge: a number of ones fits (the line of the number alone), a number of the
+    # widest digit of the same length does not
+    digits = next(
+        d
+        for d in range(4, 11)
+        if asn_cell_fits("ASN-", "1" * d, w, h, 300)
+        and not asn_cell_fits("ASN-", digit * d, w, h, 300)
+    )
+    assert asn_cell_fits("ASN-", "1" * digits, w, h, 300)  # what the job used to ask with
+    assert not asn_series_fits("ASN-", digits, w, h, 300)  # now refused: another would not fit
+    assert asn_series_fits("ASN-", 5, w, h, 300)  # and a series that fits stays accepted
+
+
+def test_the_bundled_font_has_one_width_for_every_digit() -> None:
+    assert widest_digit() == "0"  # ties go to the first: nothing changes for the bundled font
+    w, h = cell(300)
+    for key in ("short", "marker", "marker_wide"):
+        head, number = PARTS[key]
+        assert asn_series_fits(head, len(number), w, h, 300) == asn_cell_fits(
+            head, number, w, h, 300
+        )
+
+
+def test_the_refusal_is_a_content_mismatch_not_a_value_error() -> None:
+    """``retry_sheet_page``'s callers turn every ``ValueError`` into "the stored page is not
+    valid": a label that does not fit must never take that road (review 28a, I2)."""
+    w, h = cell(300)
+    with pytest.raises(AsnLabelDoesNotFitError) as refused:
+        plan_cell(*PARTS["longest_upper"], w, h, 300)
+    assert isinstance(refused.value, ContentTypeDataMismatchError)
+    assert not isinstance(refused.value, ValueError)
+    assert refused.value.missing_fields == ("primary_id",)
+    with pytest.raises(AsnLabelDoesNotFitError) as small:
+        plan_cell(*PARTS["longest_lower"], w, h, 300)
+    assert small.value.missing_fields == ("qr_payload",)
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"), [("qr", "asn_label_qr_too_small"), ("text", "asn_label_text_too_long")]
+)
+def test_each_reason_has_its_own_registered_422_code_and_a_fixed_text(
+    reason: Literal["qr", "text"], code: str
+) -> None:
+    error = refusal(AsnLabelDoesNotFitError(reason, "ASN-SECRETLOOKING-00107"))
+    assert error.code == code and error.status == 422
+    assert error.message == ERRORS[code][1] and "ASN-SECRETLOOKING" not in error.message
+    assert "prefix" in error.message  # the hint a person can act on
+    assert (
+        refusal(AsnLabelDoesNotFitError("qr", "x")).message
+        != refusal(AsnLabelDoesNotFitError("text", "x")).message
+    )
 
 
 # ------------------------------------------------------------------------------- the samples
@@ -318,7 +489,7 @@ def test_write_the_sample_renderings_when_asked() -> None:
     for dpi in DPIS:
         w, h = cell(dpi)
         for key in ("short", "marker", "marker_wide"):
-            image = render_asn_cell(_label(TEXTS[key]), width_px=w, height_px=h, dpi=dpi)
+            image = render_asn_cell(_label(key), width_px=w, height_px=h, dpi=dpi)
             image.convert("L").save(out / f"asn-{key}-{dpi}dpi.png", dpi=(dpi, dpi))
             big = image.convert("L").resize((w * 4, h * 4), Image.Resampling.NEAREST)
             big.save(out / f"asn-{key}-{dpi}dpi-x4.png", dpi=(dpi, dpi))
