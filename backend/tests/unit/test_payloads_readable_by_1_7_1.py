@@ -749,3 +749,65 @@ async def test_cell_data_source_payload_key_is_readable_by_1_7_1() -> None:
     read = _read_by_1_7_1(raw)
     detail = v171.SheetPageDetail.model_validate(read.detail)
     assert [c.cell for c in detail.cells] == [2]
+
+
+# ---------------------------------------------------------------- P4 Task 23: ASN cells
+async def test_asn_cells_and_job_payloads_stay_readable_by_1_7_1() -> None:
+    """A page job of the ASN label job (1.9.0 P4, ADR 0082) is read by 1.7.1 after a downgrade.
+
+    The cell has the source ``paperless-asn`` and the number as its ref; 1.7.1 keeps both as free
+    text (``source``, ``ref``) and ignores every key it does not know (``SheetCellPayload`` and
+    ``SheetPageDetail`` have ``extra="ignore"``, ``PagePayload`` ignores unknown top-level keys).
+    The job payload may therefore gain ASN keys at the top level, in ``detail`` and in a cell: the
+    case adds all three, so a later task that moves one of them into an ``extra="forbid"`` model
+    of 1.7.1 (``CalibrationSnapshot``, ``MarginIdPayload``, ``FeedMarkPayload``) fails here. The
+    ``sheets.asn`` column and the ASN tables are not part of a payload: the downgrade drops them.
+    """
+    info = sps._TypeInfo(
+        key="acme-48", label="ACME48", id_title="Acme ACME48", allow_qr=True, geometry=G48
+    )
+    page = ReservedPage(
+        job_id=uuid4(),
+        sheet_id=uuid4(),
+        sheet_code="ACME48-0001",
+        type_version_id=uuid4(),
+        assignments=[
+            CellAssignment(cell=2, item_index=0, source="paperless-asn", purpose="ASN", ref="107")
+        ],
+        id_cell=None,
+        margin_id=False,
+        hw_margin_cells=[],
+    )
+    item = sps.ResolvedItem(
+        label=LabelData(
+            source_app="manual",
+            title="ASN-GEM-20107",
+            primary_id="ASN-GEM-20107",
+            qr_payload="ASN-GEM-20107",
+        ),
+        content_type=ContentType.QR_TWO_LINES,
+        meta=ItemMeta(source="paperless-asn", purpose="ASN", ref="107"),
+        lookup=None,
+    )
+    raw = sps._page_payload(
+        page,
+        [item],
+        info,
+        tray="auto",
+        render_dpi=600,
+        calibration=None,
+        scan=lambda code: f"https://hub.example.invalid/s/{code}",
+    ).model_dump(mode="json")
+    assert raw["detail"]["cells"][0]["source"] == "paperless-asn"
+    assert raw["detail"]["cells"][0]["ref"] == "107"
+
+    # The keys the ASN job adds (names are the job's to choose; every place a key can go is read).
+    asn = {"connection": "default", "series": str(uuid4()), "numbers": [107]}
+    raw["asn"] = asn
+    raw["detail"]["asn"] = asn
+    raw["detail"]["cells"][0]["asn_number"] = 107
+
+    read = _read_by_1_7_1(raw)
+    detail = v171.SheetPageDetail.model_validate(read.detail)
+    (cell,) = detail.cells
+    assert (cell.cell, cell.source, cell.ref) == (2, "paperless-asn", "107")
