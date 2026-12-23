@@ -56,6 +56,8 @@ from app.api.identity_hold import ensure_not_held
 from app.api.job_views import job_read
 from app.api.routes.sheet_common import actor
 from app.api.tape_guard import require_tape_printer_http
+from app.asn.labels import AsnLabelDoesNotFitError
+from app.asn.labels import refusal as asn_label_refusal
 from app.auth.dependencies import AuthContext
 from app.auth.ownership import may_see, owner_only
 from app.auth.scope_deps import require_admin, require_print, require_read
@@ -922,6 +924,10 @@ async def _retry_sheet_page(
         if exc.error_code == "printer-unavailable":
             raise _printer_unavailable(job.printer_id) from exc
         raise exc.to_http() from None
+    except AsnLabelDoesNotFitError as exc:
+        # A stored ASN cell that the printer's resolution now refuses: its own registered code,
+        # never "the stored payload is not valid" (it is a content mismatch, not a ValueError)
+        raise asn_label_refusal(exc).to_http() from None
     except ValueError as exc:  # the stored payload does not describe a sheet page
         raise _stored_page_invalid() from exc
     return await _read_new_job(request, auth, session, new_id, job.printer_id)

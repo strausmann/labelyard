@@ -41,6 +41,7 @@ from uuid import UUID, uuid4
 from PIL import Image, ImageDraw
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.asn.labels import AsnLabelDoesNotFitError
 from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
@@ -104,7 +105,7 @@ from app.services.spool_label.draw import symbol_fits, text_fits
 from app.services.spool_label.font import to_px
 from app.services.spool_swatch import SHEET_METRICS, swatch_layout, swatch_tier
 from app.settings_store import SettingsStore
-from app.sheets import cell_label
+from app.sheets import cell_dispatch, cell_label
 from app.sheets import sheet_service as ss
 from app.sheets.cell_render import (
     DEFAULT_CELL_RENDERER,
@@ -198,6 +199,7 @@ from app.sheets.reservation import (
 )
 from app.sheets.sheet_page import (
     PREVIEW_DPI,
+    AsnPageRef,
     FeedMarkPayload,
     MarginIdPayload,
     MarginRect,
@@ -818,6 +820,7 @@ class _CellJob:
     content_type: ContentType
     data: LabelData
     item_index: int | None  # None for the sheet ID cell
+    source: str | None = None  # the cell's source: ``paperless-asn`` is drawn by its own design
 
 
 @dataclass
@@ -879,6 +882,10 @@ def _render_cell(
     Whether the job could draw it at all is arithmetic: if not even the job's resolution can, the
     item is drawn normally, which refuses it as a content mismatch (spec 12.5).
     """
+    asn = cell_dispatch.draw(job.source, job.data, box, render_dpi, qr_mask=PREVIEW_QR_MASK)
+    if asn is not None:  # an ASN cell: its own design in the label box, reduced like a spool cell
+        return CellImage(downscale_to_preview(asn.image, box), asn.truncated)
+    cell_dispatch.refuse_generic(job.source, job.data)
     w_mm, h_mm = box.w / 100, box.h / 100
     if is_spool_label(job.content_type):
         return _spool_preview_cell(renderer, box, job, render_dpi)
@@ -1078,8 +1085,14 @@ def _draw_page(
     for job in jobs:
         try:
             image = _render_cell(
-                renderer, content_box(geometry, job.cell), job, render_dpi, geometry
+                renderer,
+                cell_dispatch.cell_box(geometry, job.cell, job.source),
+                job,
+                render_dpi,
+                geometry,
             )
+        except AsnLabelDoesNotFitError:
+            raise  # the ASN job and its preview answer it with a code of their own
         except ContentTypeDataMismatchError as exc:
             if job.item_index is None:
                 raise
@@ -1094,6 +1107,7 @@ def _draw_page(
         render_dpi=render_dpi,
         feed_mark=feed_mark,
         margin_rect=margin_rect,
+        sources={job.cell: job.source for job in jobs},
     )
     return _Drawn(images, truncated, png)
 
@@ -1447,7 +1461,7 @@ async def preview(
         for cell in page.item_cells:
             item = items[next_item]
             content_type, was_mapped = map_content_type(item.content_type, view.allow_qr)
-            jobs.append(_CellJob(cell, content_type, item.label, next_item))
+            jobs.append(_CellJob(cell, content_type, item.label, next_item, item.meta.source))
             purposes[cell] = (next_item, item.meta.purpose)
             if was_mapped:
                 mapped_cells.add(cell)
@@ -1598,6 +1612,19 @@ def check_item_fits(
     content_type, _ = map_content_type(item.content_type, allow_qr)
     try:
         check_required(content_type, item.label)
+    except ContentTypeDataMismatchError as exc:
+        raise ItemContentMismatchError(index, exc.missing_fields) from None
+    if cell_dispatch.check_fits(
+        item.meta.source,
+        item.label,
+        index=index,
+        allow_qr=allow_qr,
+        geometry=geometry,
+        render_dpi=render_dpi,
+    ):
+        return  # an ASN cell: its own design in the label box, never the generic path below
+    try:
+        cell_dispatch.refuse_generic(item.meta.source, item.label)
     except ContentTypeDataMismatchError as exc:
         raise ItemContentMismatchError(index, exc.missing_fields) from None
     box = content_box(geometry, cell)
@@ -1843,8 +1870,11 @@ def _page_payload(
     calibration: Any,
     calibration_history_id: UUID | None = None,
     scan: Callable[[str], str],
+    asn_page: AsnPageRef | None = None,
 ) -> PagePayload:
-    """The ``sheet_page`` payload of one reserved page: everything the runner draws from."""
+    """The ``sheet_page`` payload of one reserved page: everything the runner draws from.
+
+    ``asn_page`` is the ASN job's connection and series, stored as ``detail.asn``."""
     cells: list[SheetCellPayload] = []
     id_cell: SheetCellPayload | None = None
     for a in page.assignments:
@@ -1873,6 +1903,7 @@ def _page_payload(
         margin_id=margin,
         feed_mark=mark,
         job_summary={"sheet_code": page.sheet_code, "cell_count": len(cells)},
+        asn=asn_page,
         **_decision_keys(page, margin),
     )
     return PagePayload(
@@ -2041,6 +2072,7 @@ async def _queue_pages(
     stored: bool = False,
     retry_of: UUID | None = None,
     calibration_history_id: UUID | None = None,
+    asn_page: AsnPageRef | None = None,
 ) -> tuple[UUID, list[PrintedPage]]:
     """Payloads, the batch and the page jobs of reserved pages; the part of a print that follows
     the reservation, shared by ``print_sheets`` and ``create_sheet_with_id_label``.
@@ -2071,6 +2103,7 @@ async def _queue_pages(
                 calibration=snapshot,
                 calibration_history_id=calibration_history_id,
                 scan=scan,
+                asn_page=asn_page,
             )
             if retry_of is not None:
                 payload = payload.model_copy(update={"retry_of": retry_of})
@@ -2144,6 +2177,7 @@ async def print_sheets(
     item_hints: Sequence[ItemHint] | None = None,
     allow_asn: bool = False,
     on_reserved: OnReserved | None = None,
+    asn_page: AsnPageRef | None = None,
 ) -> SheetPrintResponse:
     """Print the items onto sheets: one page job per planned page, one batch for all of them.
 
@@ -2151,7 +2185,10 @@ async def print_sheets(
     without it a sheet tagged ASN is refused (``sheet_reserved_for_asn``), with it only tagged
     sheets are filled and a new sheet is created tagged. ``on_reserved`` is the ASN job's alone
     too: it is handed on to ``reserve`` and runs inside the reservation's transaction, after the
-    cells and before the commit (see ``reserve``).
+    cells and before the commit (see ``reserve``). ``asn_page`` is the ASN job's too: the
+    connection and series of its page, stored in each page payload (``detail.asn``) so that the
+    retry of the page can recognise it and check its numbers (the reservation rows of a cleanly
+    failed job are gone).
 
     ``job_id``: the page prints as this stored ``queued`` row (a Grocy label, R-281-16): the
     reservation takes the id, the hand-off swaps the row's payload, and a failure frees the
@@ -2259,6 +2296,7 @@ async def print_sheets(
                 bus=bus,
                 stored=job_id is not None,
                 retry_of=retry_of,
+                asn_page=asn_page,
             )
     return SheetPrintResponse(
         batch_id=batch_id, pages=printed, placed=placed, remaining=total - placed
@@ -3151,6 +3189,48 @@ async def retry_sheet_page(
     whether the margin ID and the feed mark are still due and where they go. The page is queued
     at once. A failure after the reservation frees it unless the job row exists.
     """
+    return await execute_retry_page(
+        session_factory,
+        queue,
+        job,
+        actor=actor,
+        settings_store=settings_store,
+        api_key_id=api_key_id,
+        source_ip=source_ip,
+        bus=bus,
+        allow_asn=allow_asn,
+        on_reserved=on_reserved,
+    )
+
+
+@dataclass(frozen=True)
+class RetryCheck:
+    """What :func:`check_retry_page` read: the stored payload and its page detail."""
+
+    payload: PagePayload
+    detail: SheetPageDetail
+
+
+async def check_retry_page(
+    session_factory: async_sessionmaker[AsyncSession], job: Job, *, settings_store: SettingsStore
+) -> RetryCheck:
+    """The cheap refusals of a page retry, before anything is asked of the printer or Paperless.
+
+    The check part of :func:`retry_sheet_page` (G4 of the review of Task 28a): the ASN retry runs
+    it first, so a page that cannot be retried for its own reason never makes a Paperless request
+    and never answers "Paperless did not answer" instead of that reason. It reads, and writes
+    nothing:
+
+    * ``ValueError``: the stored payload is not a usable page (no sheet, not a ``sheet_page``);
+    * ``PageJobNotRetryableError``: nothing is left to print, or the page printed only the margin
+      code (``margin_code_only``: the sheet page's "Reprint margin code" is its retry);
+    * ``CellsUnconfirmedError`` (OC-42): a cell of the job still waits for a confirmation;
+    * ``SheetPurgedError`` (#204) and ``SheetDiscardedError``: the sheet is gone or discarded.
+
+    ``reserve_exact`` decides the same questions again under the write lock, which is where they
+    are final: this part is an early, honest answer, not the guard. :func:`execute_retry_page`
+    runs it again on its own.
+    """
     # R1-3 (audit 1.8.0 run 1): a code stored before the integration's web address was set is
     # printed on that address now, as a first print would (ADR 0033); the stored job is untouched.
     # ValueError: not a usable stored payload
@@ -3158,20 +3238,51 @@ async def retry_sheet_page(
     detail = SheetPageDetail.model_validate(payload.detail)
     if detail.sheet_code is None:
         raise ValueError("the stored page names no sheet")
-    if not detail.cells and detail.id_cell is None and detail.margin_id is not None:
-        # A margin-code reprint (``print_margin_id``): the sheet page's "Reprint margin code"
-        # is its retry, with the in-flight guard and the band chosen again (review M3).
-        raise PageJobNotRetryableError(
-            "This page printed only the margin code; reprint it from the sheet page.",
-            detail={"reason": "margin_code_only", "sheet_code": detail.sheet_code},
-        )
-    scan = scan_payload_builder(str(get_settings().public_url))
-    language = settings_store.get("general.language")
-    new_id = uuid4()
+    if not detail.cells and detail.id_cell is None:
+        if detail.margin_id is not None:
+            # A margin-code reprint (``print_margin_id``): the sheet page's "Reprint margin code"
+            # is its retry, with the in-flight guard and the band chosen again (review M3).
+            raise PageJobNotRetryableError(
+                "This page printed only the margin code; reprint it from the sheet page.",
+                detail={"reason": "margin_code_only", "sheet_code": detail.sheet_code},
+            )
+        raise PageJobNotRetryableError()  # a page with nothing on it
     async with session_factory() as session:
         unconfirmed = await repo.unconfirmed_cells_of_job(session, job.id)
         if unconfirmed:
             raise CellsUnconfirmedError(unconfirmed)
+        sheet = await session.get(Sheet, detail.sheet_id)
+    if sheet is None:  # #204: purged; the job keeps its payload, nothing is reserved
+        raise SheetPurgedError(detail.sheet_code)
+    if sheet.state == "discarded":
+        raise SheetDiscardedError()
+    return RetryCheck(payload, detail)
+
+
+async def execute_retry_page(
+    session_factory: async_sessionmaker[AsyncSession],
+    queue: PageQueue,
+    job: Job,
+    *,
+    actor: str,
+    settings_store: SettingsStore,
+    api_key_id: UUID | None = None,
+    source_ip: str | None = None,
+    bus: Any = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
+) -> UUID:
+    """The execute part of :func:`retry_sheet_page`: it runs :func:`check_retry_page` again on its
+    own (the world moves while a caller asks Paperless), then reserves the cells again, decides
+    the printer's part again and queues the page. The arguments are those of
+    ``retry_sheet_page``, which is the two parts in a row."""
+    checked = await check_retry_page(session_factory, job, settings_store=settings_store)
+    payload, detail = checked.payload, checked.detail
+    assert detail.sheet_code is not None  # the check part refused a page without a sheet
+    scan = scan_payload_builder(str(get_settings().public_url))
+    language = settings_store.get("general.language")
+    new_id = uuid4()
+    async with session_factory() as session:
         snapshot, history_id = await calibration_service.snapshot_with_history(
             session, job.printer_id, payload.tray
         )

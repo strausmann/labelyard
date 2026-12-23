@@ -21,7 +21,7 @@ Field names other code reads from stored jobs: ``sheet_id`` (compared as a strin
 from __future__ import annotations
 
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Final, Literal
@@ -42,6 +42,8 @@ from app.schemas.content_type import ContentType
 from app.schemas.label_data import LabelData
 from app.services.fonts import load_truetype
 from app.services.page_jobs import PagePayload, snapshot_to_deviation
+from app.sheets import cell_dispatch
+from app.sheets.cell_dispatch import cell_box
 from app.sheets.cell_render import (
     DEFAULT_CELL_RENDERER,
     PREVIEW_QR_MASK,
@@ -50,7 +52,6 @@ from app.sheets.cell_render import (
     CellRenderer,
     build_qr,
     build_qr_preview,
-    content_box,
     qr_edge_px,
 )
 from app.sheets.geometry import Geometry, cell_count, remaining_margins
@@ -72,6 +73,7 @@ from app.sheets.planner import (
 
 __all__ = [
     "PREVIEW_DPI",
+    "AsnPageRef",
     "FeedMarkPayload",
     "MarginIdPayload",
     "MarginRect",
@@ -300,6 +302,20 @@ def feed_mark_payload(p: FeedMarkPlacement) -> FeedMarkPayload:
     )
 
 
+class AsnPageRef(BaseModel):
+    """The connection and series an ASN page was printed for (1.9.0 P4, Task 28, review 28a, G5).
+
+    The ASN job writes it into the payload of every page it prints (``SheetPageDetail.asn``): after
+    a clean failure the reservation rows are gone and the cells carry the number in ``ref`` only,
+    so the retry of the page needs the connection and the series from here. A page without it is
+    not retried as an ASN page. Unknown keys are ignored, like the detail."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    connection: str
+    series: UUID
+
+
 class SheetPageDetail(BaseModel):
     """``PagePayload.detail`` of a ``sheet_page`` job.
 
@@ -326,6 +342,9 @@ class SheetPageDetail(BaseModel):
     # Spec S15: which end of the top band the feed mark took; absent means ``top_right``. The
     # mark's payload itself is unchanged (``x_hmm`` carries the position).
     feed_mark_end: Literal["top_right", "top_left", "bottom"] | None = None
+    # Task 28: the connection and series of an ASN page (see ``AsnPageRef``); ``None`` for every
+    # other page. A field of the model, so that ``retry_sheet_page``'s ``model_copy`` keeps it.
+    asn: AsnPageRef | None = None
 
     @model_validator(mode="after")
     def _cells_valid(self) -> SheetPageDetail:
@@ -450,17 +469,23 @@ def render_sheet_page(
     texts: list[PageText] = []
     cells = [*d.cells, *([d.id_cell] if d.id_cell is not None else [])]
     for c in cells:
-        box = content_box(g, c.cell)
-        # the Kept label chooses its variant by the cell, so it is told the sheet's geometry
-        extra: dict[str, Any] = {"geometry": g} if c.content_type is ContentType.KEPT_LABEL else {}
-        cell_image = renderer.render(
-            box_w_mm=box.w / 100,
-            box_h_mm=box.h / 100,
-            dpi=payload.render_dpi,
-            content_type=c.content_type,
-            data=LabelData(**c.label_data),
-            **extra,
-        )
+        box = cell_box(g, c.cell, c.source)  # an ASN cell has the label as its box
+        data = LabelData(**c.label_data)
+        cell_image = cell_dispatch.draw(c.source, data, box, payload.render_dpi)
+        if cell_image is None:
+            cell_dispatch.refuse_generic(c.source, data)
+            # the Kept label chooses its variant by the cell, so it is told the sheet's geometry
+            extra: dict[str, Any] = (
+                {"geometry": g} if c.content_type is ContentType.KEPT_LABEL else {}
+            )
+            cell_image = renderer.render(
+                box_w_mm=box.w / 100,
+                box_h_mm=box.h / 100,
+                dpi=payload.render_dpi,
+                content_type=c.content_type,
+                data=data,
+                **extra,
+            )
         images.append(PageImage(box.x, box.y, box.w, box.h, cell_image.image))
     if d.feed_mark is not None:
         f = d.feed_mark
@@ -550,8 +575,12 @@ def render_preview_png(
     render_dpi: int,
     feed_mark: FeedMarkPayload | None = None,
     margin_rect: MarginRect | None = None,
+    sources: Mapping[int, str | None] | None = None,
 ) -> bytes:
     """1-bit PNG of the page at 150 dpi (spec 12): only the new content, at nominal positions.
+
+    ``sources`` is the source of each cell by number: an ASN cell's picture is the whole label
+    (``cell_dispatch.cell_box``), every other cell's the content box.
 
     The page size comes from ``geometry``. The preview is never calibrated. ``cells`` carry
     images rendered at ``PREVIEW_DPI`` for their content boxes. ``render_dpi`` is the job's
@@ -566,7 +595,7 @@ def render_preview_png(
 
     page = Image.new("1", (px(geometry.page_w), px(geometry.page_h)), 1)
     for n, cell in cells:
-        box = content_box(geometry, n)
+        box = cell_box(geometry, n, (sources or {}).get(n))
         page.paste(cell.image, (px(box.x), px(box.y)))
     if margin is not None:
         # The decision is the job's (stored flag); the preview only draws it.

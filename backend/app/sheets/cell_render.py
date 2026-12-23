@@ -37,6 +37,7 @@ import qrcode.constants
 import qrcode.exceptions
 from PIL import Image, ImageDraw, ImageFont
 
+from app.asn.settle import ASN_CELL_SOURCE
 from app.page_render.pdf import resolve_font_path
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.content_type import ContentType, LineSpoolKind, has_qr, spool_kind
@@ -437,6 +438,13 @@ class RasterCellRenderer:
         qr_mask: int | None = None,
         geometry: Geometry | None = None,
     ) -> CellImage:
+        if data.source_app == ASN_CELL_SOURCE:
+            # The generic path has no module floor (one dot per module is enough for it), so it
+            # would draw an ASN label silently at 0.17 mm modules. ``app.sheets.cell_dispatch``
+            # sends the ASN source to its own design; a place that forgot is refused here.
+            raise ContentTypeDataMismatchError(
+                content_type=str(content_type), missing_fields=("source",)
+            )
         check_required(content_type, data)
         if box_w_mm <= 0 or box_h_mm <= 0:  # defensive: the caller refuses these first
             raise ContentTypeDataMismatchError(

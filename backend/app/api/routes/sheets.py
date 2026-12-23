@@ -57,7 +57,7 @@ from app.services.event_bus import EventBus
 from app.sheets import cell_label, exchange, print_service
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
-from app.sheets.cell_render import content_box
+from app.sheets.cell_dispatch import cell_box
 from app.sheets.errors import (
     CellLabelNotRecordedError,
     CellPreviewUnavailableError,
@@ -491,7 +491,9 @@ async def get_cell_preview(
         if label is None:
             raise CellLabelNotRecordedError()
     geometry = ts.version_geometry(detail.version)
-    box = content_box(geometry, n)
+    source = label.get("source")
+    source = source if isinstance(source, str) else None
+    box = cell_box(geometry, n, source)  # an ASN cell is drawn in the whole label
     settings = _settings(request)
     drawn = preview_label_data(auth, label["label_data"], settings)  # ADR 0033
     # No read transaction stays open while the label draws (#405).
@@ -504,6 +506,7 @@ async def get_cell_preview(
             box.w / 100,
             box.h / 100,
             geometry,
+            source,
             label=f"cell preview:{code}:{n}",
             owner=render_slots.owner_of(auth.api_key_id, auth.session_id),
         )
