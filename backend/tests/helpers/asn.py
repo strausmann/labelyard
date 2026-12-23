@@ -109,12 +109,17 @@ async def seed_asn_job(
     finished_at: datetime | None = None,
     age: timedelta = timedelta(hours=1),
     reservations: bool = True,
+    cells_written: bool = True,
+    reservation_age: timedelta = timedelta(0),
 ) -> SeededAsnJob:
     """One page job with ``len(numbers)`` reserved ASN cells, from ``first_cell`` on.
 
     ``job_state=None`` writes no ``jobs`` row (the job was purged, or never saved). ``age``
     backdates the cells so a sweep's grace period has passed. ``reservations=False`` leaves the
-    numbers without a row (a cell whose reservation is missing).
+    numbers without a row (a cell whose reservation is missing). ``cells_written=False`` is the
+    opposite: the reservations name a cell but no cell row exists (what a crash between two
+    transactions of an older version could leave), and ``reservation_age`` backdates their
+    ``created_at``.
     """
     series_id = await seed_series(session, connection_id)
     sheet_id, sheet_code = sheet if sheet is not None else await tagged_sheet(session, type_key)
@@ -136,20 +141,21 @@ async def seed_asn_job(
     for offset, number in enumerate(numbers):
         cell_no = first_cell + offset
         cells[cell_no] = number
-        session.add(
-            SheetCell(
-                sheet_id=sheet_id,
-                cell_no=cell_no,
-                state="reserved",
-                job_id=job,
-                source=ASN_CELL_SOURCE,
-                purpose=f"ASN {number}",
-                ref=str(number),
-                marked_by_hand=False,
-                updated_at=stamp,
-                updated_by="tester",
+        if cells_written:
+            session.add(
+                SheetCell(
+                    sheet_id=sheet_id,
+                    cell_no=cell_no,
+                    state="reserved",
+                    job_id=job,
+                    source=ASN_CELL_SOURCE,
+                    purpose=f"ASN {number}",
+                    ref=str(number),
+                    marked_by_hand=False,
+                    updated_at=stamp,
+                    updated_by="tester",
+                )
             )
-        )
         if reservations:
             session.add(
                 AsnReservation(
@@ -161,6 +167,7 @@ async def seed_asn_job(
                     sheet_code=sheet_code,
                     cell_no=cell_no,
                     job_id=job,
+                    created_at=datetime.now(UTC) - reservation_age,
                 )
             )
     await session.commit()

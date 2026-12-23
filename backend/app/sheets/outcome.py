@@ -42,7 +42,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.asn.settle import ASN_CELL_SOURCE, SettleCause, SettledCell, settle_asn_reservations
+from app.asn.settle import (
+    ASN_CELL_SOURCE,
+    SettleCause,
+    SettledCell,
+    settle_asn_reservations,
+    settle_pending_without_cell,
+)
 from app.models.job import Job, JobState
 from app.models.sheet import Sheet, SheetCell, SheetTypeVersion
 from app.repositories import sheets as repo
@@ -273,6 +279,9 @@ class SweepReport:
     """Cells of jobs that are still queued or printing."""
     spared: int = 0
     """Cells younger than the grace period whose job has no ``jobs`` row yet."""
+    held: int = 0
+    """Pending ASN reservations older than the grace period that no reserved cell stands behind,
+    held as ``printed`` (``settle_pending_without_cell``)."""
 
 
 def _possibly_printed(*, started: bool, error: str | None) -> bool:
@@ -367,6 +376,14 @@ async def sweep_reservations(
                 decisions.append((row, outcome))
         touched = await _settle_locked(
             session, decisions, jobs, cause="job_outcome", undecided=left
+        )
+        # The repair of the crash window (Task 28): a pending ASN reservation that no reserved
+        # cell stands behind. After the cell decisions, whose pass 2 settled the rows of every
+        # decided job; before the commit, so it lands with them.
+        report.held = await settle_pending_without_cell(
+            session,
+            jobs_with_cell={r.job_id for r in reserved if r.job_id is not None},
+            cutoff=cutoff,
         )
         await session.commit()
     for _, outcome in decisions:

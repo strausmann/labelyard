@@ -146,6 +146,52 @@ async def _apply(session: AsyncSession, row: AsnReservation, action: Action, now
         row.state_changed_at = now
 
 
+async def settle_pending_without_cell(
+    session: AsyncSession, *, jobs_with_cell: Collection[UUID], cutoff: datetime
+) -> int:
+    """Hold a ``pending`` reservation that no cell stands behind as ``printed``; how many.
+
+    The repair of the sweep for what an older version, a failed migration or a manual edit can
+    leave: the job's cells and its reservations commit together (``on_reserved``), so this is not a
+    state the job's own code produces. A ``pending`` row older than ``cutoff`` (by ``created_at``,
+    the sweep grace before now) whose job has no ``reserved`` cell is read by no settlement, which
+    iterates cells only, and would stay ``pending`` for good. It becomes ``printed``: held, never
+    free, listed in the stale list. A number that may have been printed is not freed by a guess; a
+    number the job never printed is released by the person from the stale list.
+
+    Left alone: a row younger than ``cutoff`` (its job may be between the cell insert and the
+    commit), a row whose job still has a ``reserved`` cell in ``jobs_with_cell`` (the job decides),
+    and every row that is not ``pending``.
+
+    **Not the rule of pass 2 of** :func:`settle_asn_reservations`, and the two must not be merged:
+    pass 2 follows the outcome of a job that has a **decided** cell among the changes (it can
+    delete the row, when the job certainly printed nothing); this step looks at a job that has **no
+    reserved cell at all**, so there is no outcome to follow, and it never deletes. They do not
+    overlap: the sweep runs this step after pass 2, which has settled the rows of every decided
+    job.
+    """
+    result = await session.execute(
+        select(AsnReservation).where(
+            col(AsnReservation.state) == "pending",
+            col(AsnReservation.created_at) <= cutoff,
+        )
+    )
+    now = datetime.now(UTC)
+    held = 0
+    for row in result.scalars().all():
+        if row.job_id is not None and row.job_id in jobs_with_cell:
+            continue  # its job still has a reserved cell: the job decides
+        row.state = "printed"
+        row.state_changed_at = now
+        held += 1
+    if held:
+        await session.flush()
+        logger.warning(
+            "ASN sweep: %d pending reservation(s) without a reserved cell held as printed", held
+        )
+    return held
+
+
 async def settle_asn_reservations(
     session: AsyncSession,
     cell_changes: Sequence[SettledCell],
