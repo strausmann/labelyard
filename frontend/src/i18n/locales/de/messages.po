@@ -1375,7 +1375,7 @@ msgstr "ein neuer Bogen"
 
 #: src/features/sheets/errors.ts
 msgid "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved."
-msgstr "Eine Nummer dieser Seite ist jetzt vergeben oder reserviert, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert."
+msgstr "Eine Nummer dieser Seite wird jetzt vom Hub gehalten oder ist in Paperless vergeben, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert."
 
 #: src/features/archive/errors.ts
 msgid "A preprinted area covers a label. Move it out of the labels or remove it."

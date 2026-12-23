@@ -73,7 +73,7 @@ describe("print dialog error words", () => {
       [
         "asn_number_taken",
         "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved.",
-        "Eine Nummer dieser Seite ist jetzt vergeben oder reserviert, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert.",
+        "Eine Nummer dieser Seite wird jetzt vom Hub gehalten oder ist in Paperless vergeben, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert.",
       ],
       [
         "asn_series_changed",
