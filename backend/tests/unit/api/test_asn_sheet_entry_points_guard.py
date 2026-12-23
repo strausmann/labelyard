@@ -7,21 +7,32 @@ Three guards, each with what it cannot see:
 
 1. **Routes** (``test_every_route_taking_a_sheet_code_refuses_asn_sheets_or_is_allowlisted``): the
    OpenAPI document of the real app. It selects every operation with a path or query parameter
-   named ``code``, ``sheet_code`` or ``sheet`` and every operation whose request body (resolved
-   through ``$ref``, nested objects and arrays included) has a property named ``sheet_code``,
-   ``sheet`` or ``sheet_id``. Each must be covered by a refusal test of ``test_asn_sheets.py`` or
-   be on the allowlist below with its reason. It cannot see a route that takes the sheet some
-   other way (a free-text field, a header); the paths guard below is the second net.
-2. **Callers** (``test_only_the_known_callers_reach_the_reservation``): a source-level list of
-   the files that call the functions that reserve cells. It cannot tell a comment from a call and
-   cannot follow a call through a third module, so it lists the entry functions, not their
-   callers' callers; a file that is not on the list fails with its name and line.
-3. **The flag** (``test_allow_asn_*``, ``test_asn_job_path_is_the_only_caller_with_allow_asn``):
-   no request schema carries ``allow_asn`` or ``asn``, and ``allow_asn`` is only ever given a
-   value by the ASN job's module.
+   named ``code`` or naming a sheet (``sheet``, ``sheets``, ``sheet_id``, ``sheet_code``,
+   ``sheet_codes``, ``target_sheet`` and the like: ``SHEET_NAME``) and every operation whose request
+   body (resolved through ``$ref``, ``anyOf``, nested objects, arrays and maps) has a property that
+   names a sheet, a list of sheets included. Each must be covered by a refusal test of
+   ``test_asn_sheets.py``, stay allowed on purpose with a test that shows it, or be on the allowlist
+   below with its reason. **It cannot see** a route that takes the sheet some other way: a
+   free-text field, a header, a name that does not say "sheet", or a sheet that is only reached
+   through another object (``POST /api/v1/jobs/{job_id}/retry`` prints onto the sheet named in the
+   stored job). The callers guard below is the second net for those.
+2. **Callers** (``test_only_the_known_callers_reach_the_reservation``): the syntax tree of every
+   module of ``app``. It resolves ``import`` and ``from ... import`` (aliases, relative imports,
+   ``app.sheets.reservation.reserve`` written in full) and lists every file that names one of the
+   functions that reserve cells or choose a sheet; a file that is not on the list fails with its
+   name and line. **It cannot see** a call made through ``getattr``, ``importlib`` or a name built
+   from strings, a function handed in as a parameter, or a caller's caller: it lists the entry
+   functions' direct users.
+3. **The flag** (``test_allow_asn_*``, ``test_asn_job_path_is_the_only_caller_with_allow_asn``): no
+   request schema carries ``allow_asn`` or ``asn``, and in the syntax tree only ``asn/job.py`` gives
+   ``allow_asn`` a value (keyword argument, dict literal, assignment) other than the pass-through of
+   the sheet services; no declaration has a default other than ``False`` (a required parameter makes
+   every caller say it, and the keyword scan sees them). **It cannot see** a value that arrives
+   through ``**kwargs`` built elsewhere.
 
 There is no behaviour test that can enumerate callers: the reservation is reached from routes, a
-deferred task and a retry, and the guard is the list.
+deferred task and a retry, and the guard is the list. The scanners are plain functions of source
+text, so the last section feeds them the evasions the first version (a line regex) missed.
 """
 
 from __future__ import annotations
@@ -36,8 +47,11 @@ from typing import Any
 import pytest
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")
-PARAMETER_NAMES = {"code", "sheet_code", "sheet"}
-BODY_NAMES = {"sheet_code", "sheet", "sheet_id"}
+#: A path or query parameter is the sheet when it is named like this, or says "sheet".
+PARAMETER_NAMES = {"code"}
+#: A name that says "sheet": ``sheet``, ``sheets``, ``sheet_id``, ``sheet_codes``, ``target_sheet``.
+#: ``sheet_type`` names a type, not a sheet, and is not matched.
+SHEET_NAME = re.compile(r"(^|_)sheets?(_ids?|_codes?)?$")
 
 REFUSAL_TESTS = Path(__file__).parents[2] / "integration" / "api" / "test_asn_sheets.py"
 APP = Path(__file__).parents[3] / "app"
@@ -58,45 +72,61 @@ COVERED: dict[tuple[str, str], str] = {
     ),
 }
 
+#: Routes that name a sheet, must keep working on an ASN sheet (ADR 0084 decision 5), and the test
+#: that shows it: a later check in one of them would flip the behaviour silently.
+STAYS_ALLOWED: dict[tuple[str, str], str] = {
+    ("POST", "/api/v1/sheets/{code}/cells/mark"): "test_hand_mark_on_an_asn_sheet_is_allowed",
+    ("POST", "/api/v1/sheets/{code}/cells/unmark"): "test_hand_mark_on_an_asn_sheet_is_allowed",
+    ("POST", "/api/v1/sheets/{code}/back-side"): (
+        "test_back_side_and_margin_code_print_on_an_asn_sheet"
+    ),
+    ("POST", "/api/v1/sheets/{code}/margin-id"): (
+        "test_back_side_and_margin_code_print_on_an_asn_sheet"
+    ),
+}
+
 #: Routes that name a sheet and put no label from another source onto a cell.
 ALLOWLIST: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/sheets/{code}"): "read",
     ("GET", "/api/v1/sheets/{code}/cells/{n}"): "read",
     ("GET", "/api/v1/sheets/{code}/cells/{n}/preview.png"): "read",
-    ("POST", "/api/v1/sheets/{code}/cells/mark"): (
-        "a hand mark prints nothing (ADR 0084: hand marks on an ASN sheet stay allowed)"
-    ),
-    ("POST", "/api/v1/sheets/{code}/cells/unmark"): "frees a hand mark; prints nothing",
     ("POST", "/api/v1/sheets/{code}/cells/resolve"): "settles cells that already hold a label",
     ("POST", "/api/v1/sheets/{code}/cells/resolve-all"): "settles cells that already hold a label",
     ("POST", "/api/v1/sheets/{code}/discard"): "retires the sheet; prints nothing",
-    ("POST", "/api/v1/sheets/{code}/back-side"): (
-        "prints the sheet's own code on the back of the liner: no cell, no label of another source"
-    ),
     ("POST", "/api/v1/sheets/{code}/back-side/confirm"): "sets a flag; prints nothing",
-    ("POST", "/api/v1/sheets/{code}/margin-id"): (
-        "prints the sheet's own code in the margin again: no cell, no label of another source"
+    # ``check_sheet`` is a mode of the calibration page (a pass of a check print), not a sheet code
+    ("GET", "/api/v1/printers/{printer_id}/calibration/{tray}/page/layout"): (
+        "describes the calibration page; creates no sheet and reserves no cell"
+    ),
+    ("POST", "/api/v1/printers/{printer_id}/calibration/{tray}/page"): (
+        "prints the calibration page on plain paper; creates no sheet and reserves no cell"
     ),
 }
 
-#: The files that reach the reservation, and how each is covered. A new file fails the guard.
-REACHING_THE_RESERVATION: dict[str, tuple[str, ...]] = {
-    # the functions that reserve cells: only the sheet print service calls them. The pattern does
-    # not match a method of another module (``once.reserve`` of the Kept deliveries reserves a
-    # delivery, not a cell).
-    r"(?<![\w.])reserve\(": ("sheets/print_service.py",),
-    r"(?<![\w.])reserve_exact\(": ("sheets/print_service.py",),
+#: What counts as reaching the reservation or choosing a sheet: (module, function) -> the files
+#: (relative to ``app``) that may name it, and why.
+ENTRY_POINTS: dict[tuple[str, str], tuple[str, ...]] = {
+    # the functions that reserve cells: only the sheet print service calls them. A method of
+    # another module is another function (``once.reserve`` of the Kept deliveries reserves a
+    # delivery, not a cell): the scanner follows the import, not the name.
+    ("app.sheets.reservation", "reserve"): ("sheets/print_service.py",),
+    ("app.sheets.reservation", "reserve_exact"): ("sheets/print_service.py",),
     # the print and its retry: the sheet print route, the inbox, the filler and the jobs page
-    r"\bprint_sheets\(": (
+    ("app.sheets.print_service", "print_sheets"): (
         "api/routes/sheet_print.py",
         "api/routes/inbox_sheet.py",
         "sheets/grocy_sheet.py",
     ),
-    r"\bretry_sheet_page\(": ("api/routes/jobs.py",),
-    r"\bprint_service\.preview\(": ("api/routes/sheet_print.py", "api/routes/inbox_sheet.py"),
+    ("app.sheets.print_service", "retry_sheet_page"): ("api/routes/jobs.py",),
+    ("app.sheets.print_service", "preview"): (
+        "api/routes/sheet_print.py",
+        "api/routes/inbox_sheet.py",
+    ),
     # choosing a sheet for a label: only the Grocy and Kept filler
-    r"\bchoose_grocy_sheet\(": ("sheets/grocy_sheet.py",),
+    ("app.sheets.grocy_sheet", "choose_grocy_sheet"): ("sheets/grocy_sheet.py",),
 }
+ENTRY_MODULES = {module for module, _name in ENTRY_POINTS}
+ASN_JOB = "asn/job.py"
 
 
 @pytest.fixture(scope="module")
@@ -155,12 +185,15 @@ def _operations(doc: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
 
 
 def selected_routes(doc: dict[str, Any]) -> set[tuple[str, str]]:
-    """The operations that name a sheet in a parameter or in the request body."""
+    """The operations that name a sheet, or a list of sheets, in a parameter or in the body."""
     out: set[tuple[str, str]] = set()
     for method, path, operation in _operations(doc):
-        by_parameter = any(p["name"] in PARAMETER_NAMES for p in operation.get("parameters", []))
+        by_parameter = any(
+            p["name"] in PARAMETER_NAMES or SHEET_NAME.search(p["name"])
+            for p in operation.get("parameters", [])
+        )
         body = _body_schema(operation)
-        by_body = body is not None and bool(_properties(body, doc) & BODY_NAMES)
+        by_body = body is not None and any(SHEET_NAME.search(n) for n in _properties(body, doc))
         if by_parameter or by_body:
             out.add((method, path))
     return out
@@ -188,7 +221,7 @@ def test_every_route_taking_a_sheet_code_refuses_asn_sheets_or_is_allowlisted(
         ("GET", "/api/v1/sheets/{code}"),
     } <= selected
 
-    known = set(COVERED) | set(ALLOWLIST)
+    known = set(COVERED) | set(STAYS_ALLOWED) | set(ALLOWLIST)
     missing = sorted(selected - known)
     assert not missing, (
         f"routes that name a sheet and are neither covered by a refusal test nor allowlisted "
@@ -196,13 +229,15 @@ def test_every_route_taking_a_sheet_code_refuses_asn_sheets_or_is_allowlisted(
     )
     stale = sorted(known - selected)
     assert not stale, f"covered or allowlisted routes that do not name a sheet any more: {stale}"
-    assert not set(COVERED) & set(ALLOWLIST), "a route is either covered or allowlisted"
+    groups = (set(COVERED), set(STAYS_ALLOWED), set(ALLOWLIST))
+    assert sum(len(g) for g in groups) == len(known), "a route is in one group only"
 
 
-def test_every_covered_route_names_a_refusal_test_that_exists() -> None:
+def test_every_named_test_exists() -> None:
     defined = _defined_tests(REFUSAL_TESTS)
-    absent = sorted({t for t in COVERED.values() if t not in defined})
-    assert not absent, f"refusal tests that do not exist in {REFUSAL_TESTS.name}: {absent}"
+    named = {*COVERED.values(), *STAYS_ALLOWED.values()}
+    absent = sorted(t for t in named if t not in defined)
+    assert not absent, f"tests that do not exist in {REFUSAL_TESTS.name}: {absent}"
 
 
 def test_the_allowlist_gives_a_reason_for_every_route() -> None:
@@ -232,69 +267,293 @@ def test_no_request_parameter_sets_the_flag(document: dict[str, Any]) -> None:
     assert not taking, f"operations whose parameters carry the ASN tag: {taking}"
 
 
-_KEYWORD = re.compile(r"\ballow_asn\s*=\s*([A-Za-z_][A-Za-z0-9_.]*|\([^)]*\)|\S+?)\s*(?=[,)\n])")
-_DEFAULT = re.compile(r"\ballow_asn\s*:\s*bool\s*=\s*(\w+)")
-ASN_JOB = "asn/job.py"
+def allow_asn_problems(source: str, file: str) -> list[str]:
+    """Every place in ``source`` (a module at ``file`` below ``app``) that gives ``allow_asn`` a
+    value it may not have, or declares it with a default other than ``False``. Comments and strings
+    are not code and are never seen."""
+    problems: list[str] = []
+
+    def given(value: ast.expr) -> None:
+        if file == ASN_JOB:
+            return
+        if isinstance(value, ast.Name) and value.id == "allow_asn" and file.startswith("sheets/"):
+            return  # the pass-through inside the sheet services
+        problems.append(f"{file}:{value.lineno}: allow_asn={ast.unparse(value)}")
+
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg == "allow_asn":
+                    given(kw.value)
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == "allow_asn":
+                    given(value)
+        elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "allow_asn" for t in targets):
+                given(node.value)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            problems.extend(_declaration_problems(node, file))
+    return problems
 
 
-def _app_sources() -> list[tuple[str, int, str]]:
+def _declaration_problems(node: ast.FunctionDef | ast.AsyncFunctionDef, file: str) -> list[str]:
+    args = node.args
+    positional = [*args.posonlyargs, *args.args]
+    without = [None] * (len(positional) - len(args.defaults))
+    defaults: dict[str, ast.expr | None] = dict(
+        zip((a.arg for a in positional), [*without, *args.defaults], strict=True)
+    )
+    defaults.update(zip((a.arg for a in args.kwonlyargs), args.kw_defaults, strict=True))
+    if "allow_asn" not in defaults:
+        return []
+    default = defaults["allow_asn"]
+    if default is None or (isinstance(default, ast.Constant) and default.value is False):
+        return []  # a required parameter makes every caller say it: the keyword scan sees them
+    return [f"{file}:{node.lineno}: allow_asn defaults to {ast.unparse(default)}"]
+
+
+def _app_modules() -> list[tuple[str, str]]:
     return [
-        (path.relative_to(APP).as_posix(), number, line)
+        (path.relative_to(APP).as_posix(), path.read_text(encoding="utf-8"))
         for path in sorted(APP.rglob("*.py"))
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
     ]
 
 
 def test_asn_job_path_is_the_only_caller_with_allow_asn() -> None:
-    """Source-level, with its limits: it cannot tell a comment from code, it only reads
-    ``allow_asn=<value>`` written on one line, and no behaviour test can enumerate callers. A
-    failure names the file and line. Only ``asn/job.py`` may give ``allow_asn`` a value other than
-    the bare parameter ``allow_asn`` (the pass-through of ``app/sheets``), and every declaration
-    defaults to ``False``."""
-    problems: list[str] = []
-    for file, number, line in _app_sources():
-        stripped = line.strip()
-        if stripped.startswith("#"):
-            continue
-        for match in _KEYWORD.finditer(line):
-            value = match.group(1)
-            if file == ASN_JOB:
-                continue
-            if value == "allow_asn" and file.startswith("sheets/"):
-                continue  # the pass-through inside the sheet services
-            problems.append(f"{file}:{number}: allow_asn={value}")
-        for match in _DEFAULT.finditer(line):
-            if match.group(1) != "False":
-                problems.append(f"{file}:{number}: allow_asn defaults to {match.group(1)}")
+    """In the syntax tree: only ``asn/job.py`` gives ``allow_asn`` a value other than the bare
+    parameter handed on inside ``app/sheets``, and every declaration defaults to ``False``. A
+    failure names the file and line. Comments and strings are not code, and a value that arrives
+    through ``**kwargs`` built elsewhere is not seen (the module docstring says so)."""
+    problems = [p for file, source in _app_modules() for p in allow_asn_problems(source, file)]
     assert not problems, "allow_asn is the ASN job's alone (ADR 0084): " + "; ".join(problems)
 
 
 def test_the_guard_reads_the_source_it_is_meant_to_read() -> None:
     """The scan would pass vacuously on an empty tree: the services it guards must show up."""
-    declared = [f for f, _n, line in _app_sources() if _DEFAULT.search(line)]
-    assert {"sheets/reservation.py", "sheets/print_service.py"} <= set(declared)
-    passed = [f for f, _n, line in _app_sources() if _KEYWORD.search(line)]
-    assert "sheets/print_service.py" in passed
+    declared: set[str] = set()
+    handed_on: set[str] = set()
+    for file, source in _app_modules():
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                names = {a.arg for a in [*node.args.args, *node.args.kwonlyargs]}
+                if "allow_asn" in names:
+                    declared.add(file)
+            if isinstance(node, ast.Call) and any(k.arg == "allow_asn" for k in node.keywords):
+                handed_on.add(file)
+    assert {"sheets/reservation.py", "sheets/print_service.py"} <= declared
+    assert "sheets/print_service.py" in handed_on
 
 
 # ---------------------------------------------------------------------------- the callers
 
 
-def test_only_the_known_callers_reach_the_reservation() -> None:
-    problems: list[str] = []
-    seen: set[str] = set()
-    sources = _app_sources()
-    for pattern, allowed in REACHING_THE_RESERVATION.items():
-        regex = re.compile(pattern)
-        for file, number, line in sources:
-            if line.strip().startswith(("#", '"', "'")) or "def " in line:
+def _dotted(node: ast.expr) -> str | None:
+    """``a.b.c`` for a chain of attributes ending in a name, else ``None``."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def entry_uses(source: str, file: str) -> list[tuple[int, tuple[str, str]]]:
+    """Every use in ``source`` (a module at ``file`` below ``app``) of an entry point of
+    ``ENTRY_POINTS``, as ``(line, (module, function))``. A use is an import of the function, a
+    dotted name that resolves to it through the module's imports (aliases and relative imports
+    included, or written out in full), or, inside the defining module, a call by its own name."""
+    tree = ast.parse(source)
+    here = ".".join(("app", *Path(file).with_suffix("").parts))
+    package = here.rsplit(".", 1)[0].split(".")
+    bindings: dict[str, str] = {}
+    uses: set[tuple[int, tuple[str, str]]] = set()
+
+    def note(line: int, dotted: str) -> None:
+        module, _, name = dotted.rpartition(".")
+        if (module, name) in ENTRY_POINTS:
+            uses.add((line, (module, name)))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    bindings[alias.asname] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                up = package[: len(package) - node.level + 1]
+                base = ".".join([*up, base]) if base else ".".join(up)
+            for alias in node.names:
+                full = f"{base}.{alias.name}"
+                bindings[alias.asname or alias.name] = full
+                note(node.lineno, full)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute | ast.Name) and isinstance(node.ctx, ast.Load):
+            dotted = _dotted(node)
+            if dotted is None:
                 continue
-            if regex.search(line):
-                seen.add(pattern)
-                if file not in allowed:
-                    problems.append(f"{file}:{number}: {line.strip()}")
+            head, _, rest = dotted.partition(".")
+            if head in bindings:
+                note(node.lineno, bindings[head] + ("." + rest if rest else ""))
+            else:
+                note(node.lineno, dotted)  # ``import a.b.c``, written out in full
+    if here in ENTRY_MODULES:
+        defined = {
+            n.name for n in tree.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        }
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in defined
+                and (here, node.func.id) in ENTRY_POINTS
+            ):
+                uses.add((node.lineno, (here, node.func.id)))
+    return sorted(uses)
+
+
+def reaching_uses(source: str, file: str) -> list[tuple[int, str]]:
+    """``entry_uses`` with the function name alone."""
+    return [(line, name) for line, (_module, name) in entry_uses(source, file)]
+
+
+def test_only_the_known_callers_reach_the_reservation() -> None:
+    problems: set[str] = set()
+    seen: set[tuple[str, str]] = set()
+    for file, source in _app_modules():
+        for line, target in entry_uses(source, file):
+            seen.add(target)
+            if file not in ENTRY_POINTS[target]:
+                problems.add(f"{file}:{line}: {target[1]}")
     assert not problems, (
         "a file reaches the cell reservation and is not on the list of ADR 0084's entry points "
-        "(cover it with the refusal, then list it): " + "; ".join(problems)
+        "(cover it with the refusal, then list it): " + "; ".join(sorted(problems))
     )
-    assert seen == set(REACHING_THE_RESERVATION), "a pattern of the list matches nothing"
+    unmatched = set(ENTRY_POINTS) - seen
+    assert not unmatched, f"an entry of the list matches nothing: {sorted(unmatched)}"
+
+
+# ---------------------------------------------------------------------------- the guards' own tests
+# A guard that is not tried on what it must catch passes vacuously. Each of these feeds the scanner
+# a snippet that does what a later edit might do (the evasions the first version missed) and one
+# that must stay quiet.
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "f(allow_asn=True)",
+        "f(a, b, allow_asn=True)",  # the last argument, no trailing comma, no newline
+        "f(\n    a,\n    allow_asn=flag\n)",
+        "f(**{'allow_asn': True})",
+        "g = {'allow_asn': True}",
+        "functools.partial(f, allow_asn=True)",
+        "dict(allow_asn=True)",
+        "def f(*, allow_asn: bool = True): ...",
+        "def f(*, allow_asn: bool | None = None): ...",
+        "allow_asn = True",
+    ],
+)
+def test_the_flag_scanner_catches_what_the_old_regex_missed(source: str) -> None:
+    assert allow_asn_problems(source, "api/routes/x.py")
+
+
+@pytest.mark.parametrize(
+    ("source", "file"),
+    [
+        ("# f(allow_asn=True) in a comment", "api/routes/x.py"),
+        ('"""f(allow_asn=True) in a docstring"""', "api/routes/x.py"),
+        ("def f(*, allow_asn: bool = False): ...", "sheets/x.py"),
+        ("def f(*, allow_asn: bool): ...", "sheets/x.py"),  # required: every caller must say it
+        ("f(allow_asn=allow_asn)", "sheets/x.py"),  # the pass-through of the sheet services
+        ("f(allow_asn=True)", "asn/job.py"),  # the one module that may
+    ],
+)
+def test_the_flag_scanner_stays_quiet_on_what_is_allowed(source: str, file: str) -> None:
+    assert allow_asn_problems(source, file) == []
+
+
+def test_the_flag_scanner_names_file_and_line() -> None:
+    (problem,) = allow_asn_problems("x = 1\nf(allow_asn=True)\n", "api/routes/x.py")
+    assert problem.startswith("api/routes/x.py:2:")
+
+
+def test_a_pass_through_is_only_for_the_sheet_services() -> None:
+    assert allow_asn_problems("f(allow_asn=allow_asn)", "api/routes/x.py")
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [
+        ("from app.sheets.print_service import preview\nawait preview(a)", "preview"),
+        ("from app.sheets.print_service import preview as pv\nawait pv(a)", "preview"),
+        ("from app.sheets import reservation\nawait reservation.reserve(a)", "reserve"),
+        ("from app.sheets import reservation\nawait reservation.reserve_exact(a)", "reserve_exact"),
+        ("import app.sheets.reservation as r\nawait r.reserve(a)", "reserve"),
+        ("import app.sheets.reservation\nawait app.sheets.reservation.reserve(a)", "reserve"),
+        ("from app import sheets\nawait sheets.print_service.print_sheets(a)", "print_sheets"),
+        ("from app.sheets import print_service\nawait print_service.preview(a)", "preview"),
+        ("from .print_service import retry_sheet_page", "retry_sheet_page"),
+        ("from app.sheets.grocy_sheet import choose_grocy_sheet", "choose_grocy_sheet"),
+    ],
+)
+def test_the_caller_scanner_sees_every_way_to_name_an_entry_point(source: str, target: str) -> None:
+    uses = reaching_uses(source, "sheets/other.py")
+    assert target in {name for _line, name in uses}, uses
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from app.kept import once\nawait once.reserve(delivery)",  # reserves a delivery
+        "def reserve(): ...\nreserve()",  # a function of the same name in another module
+        "# await print_service.preview(a)",
+        "x = 'reserve('",
+    ],
+)
+def test_the_caller_scanner_stays_quiet_on_look_alikes(source: str) -> None:
+    assert reaching_uses(source, "sheets/other.py") == []
+
+
+def test_the_caller_scanner_sees_a_call_inside_the_defining_module() -> None:
+    source = "async def print_sheets(): ...\nawait print_sheets()"
+    uses = reaching_uses(source, "sheets/print_service.py")
+    assert [name for _line, name in uses] == ["print_sheets"]
+
+
+def _doc(parameters: list[dict[str, str]], body: dict[str, Any] | None = None) -> dict[str, Any]:
+    operation: dict[str, Any] = {"parameters": parameters}
+    if body is not None:
+        operation["requestBody"] = {"content": {"application/json": {"schema": body}}}
+    return {"paths": {"/x": {"post": operation}}, "components": {"schemas": {}}}
+
+
+@pytest.mark.parametrize(
+    "parameter", ["code", "sheet", "sheet_code", "sheet_id", "sheet_ids", "target_sheet"]
+)
+def test_the_route_selector_sees_a_sheet_in_a_parameter(parameter: str) -> None:
+    assert selected_routes(_doc([{"name": parameter}])) == {("POST", "/x")}
+
+
+@pytest.mark.parametrize(
+    "field", ["sheet", "sheets", "sheet_code", "sheet_codes", "sheet_id", "target_sheet"]
+)
+def test_the_route_selector_sees_a_sheet_in_a_body_field_or_a_list_of_them(field: str) -> None:
+    scalar = {"type": "object", "properties": {field: {"type": "string"}}}
+    listed = {
+        "type": "object",
+        "properties": {field: {"type": "array", "items": {"type": "string"}}},
+    }
+    nested = {"type": "object", "properties": {"rows": {"type": "array", "items": scalar}}}
+    for body in (scalar, listed, nested):
+        assert selected_routes(_doc([], body)) == {("POST", "/x")}, body
+
+
+@pytest.mark.parametrize("name", ["printer_key", "type", "sheet_type", "q", "limit"])
+def test_the_route_selector_stays_quiet_on_other_names(name: str) -> None:
+    body = {"type": "object", "properties": {name: {"type": "string"}}}
+    assert selected_routes(_doc([{"name": name}], body)) == set()

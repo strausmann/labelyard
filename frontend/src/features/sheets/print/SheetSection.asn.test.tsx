@@ -4,7 +4,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { NEW_9, body, previewFor, routes, sheet } from "./testkit";
+import { SHEET_TYPE } from "../../test-api";
+import { NEW_9, body, expectType, previewFor, routes, sheet, typeBox } from "./testkit";
 import { itemView, previews, resetBetweenTests } from "./SheetSection.kit";
 import type * as Debounced from "./useDebounced";
 
@@ -40,5 +41,25 @@ describe("the print page never offers an ASN sheet", () => {
     const { calls } = await itemView(routes({ sheets: [ASN], preview: previewFor(null, NEW_9, []) }));
 
     await waitFor(() => expect(body(previews(calls).at(-1)!).placements).toEqual([{ new_sheet: { type: "L4736REV" }, cells: "first_free" }]));
+  });
+});
+
+describe("a sheet type whose only room is on an ASN sheet", () => {
+  it("an archived type is not offered for it: the room it has is not for this print", async () => {
+    const old = { ...SHEET_TYPE, key: "OLDTYPE", product_codes: ["OLD-1"], vendor: "Old", archived_at: "2026-11-01T00:00:00Z" };
+    const oldAsn = sheet("OLDX-0001", 17, { type_key: "OLDTYPE", type_label: "Old OLD-1", asn: true });
+    await itemView(routes({ types: [SHEET_TYPE, old], sheets: [oldAsn, sheet("L4736-0001", 17)] }));
+
+    await userEvent.click(await typeBox());
+
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent).join("|")).not.toMatch(/OLDTYPE/);
+  });
+
+  it("is not the type chosen by default, though it comes first", async () => {
+    const other = { ...SHEET_TYPE, key: "zzz-type", product_codes: ["ZZ-1"], vendor: "Zzz" };
+    const ordinary = sheet("ZZZ-0001", 17, { type_key: "zzz-type", type_label: "Zzz ZZ-1" });
+    await itemView(routes({ types: [SHEET_TYPE, other], sheets: [ASN, ordinary] }), 1);
+
+    await expectType(/zzz-type/);
   });
 });

@@ -173,6 +173,7 @@ describe("a scanned code", () => {
     ["another type", "sheet:L4736-0020", { "GET /api/v1/sheets/L4736-0020": { ...sheet("L4736-0020", 3), type_key: "other-type", type_label: "Other" } }, /not a sheet of this type/],
     ["a discarded sheet", "sheet:L4736-0021", { "GET /api/v1/sheets/L4736-0021": { ...sheet("L4736-0021", 3), state: "discarded" } }, /is discarded/],
     ["a full sheet", "sheet:L4736-0022", { "GET /api/v1/sheets/L4736-0022": sheet("L4736-0022", 48) }, /no free cell/],
+    ["an ASN sheet", "sheet:L4736-0024", { "GET /api/v1/sheets/L4736-0024": { ...sheet("L4736-0024", 3), asn: true } }, /reserved for ASN labels and takes no other label/],
     ["an unknown code", "sheet:L4736-0023", { "GET /api/v1/sheets/L4736-0023": respond(404, { detail: { error_code: "sheet_not_found", error_message: "no" } }) }, /does not know/],
   ])("explains why %s cannot be used and keeps the selection", async (_n, text, extra, words) => {
     const { calls } = await scan(text, extra);

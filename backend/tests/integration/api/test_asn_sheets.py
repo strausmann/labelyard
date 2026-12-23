@@ -32,6 +32,8 @@ from sqlmodel import col
 
 from tests.integration.api import test_inbox_print_sheet as inbox
 from tests.integration.api.test_page_job_retry import _fail_cleanly, _retry
+from tests.integration.api.test_sheet_back_side_api import _back
+from tests.integration.api.test_sheet_code_panel_api import _margin, _printed
 from tests.integration.api.test_sheet_print_api import (
     Rig,
     _body,
@@ -201,6 +203,21 @@ async def test_hand_mark_on_an_asn_sheet_is_allowed() -> None:
         assert unmarked.status_code == 200, unmarked.text
 
 
+async def test_back_side_and_margin_code_print_on_an_asn_sheet() -> None:
+    """ADR 0084 decision 5: the sheet's own code is no label of another source, so a later check
+    in ``print_sheet_back`` or ``print_margin_id`` would break this silently."""
+    async with running() as rig:
+        code = await _printed("margin")
+        await _tag(code)
+
+        back = await _back(rig, code)
+        margin = await _margin(rig, code)
+
+        for resp in (back, margin):
+            assert resp.status_code == 202, resp.text
+        assert (await rig.sheet(code))["asn"] is True
+
+
 # ---------------------------------------------------------------------------- the list
 
 
@@ -251,6 +268,35 @@ async def test_asn_sheet_listing_shows_only_asn_sheets_of_the_type_with_free_cel
         assert [r["code"] for r in rows] == [started, roomy]  # the fullest first
         assert [(r["free_cells"], r["total_cells"]) for r in rows] == [(18, 48), (43, 48)]
         assert all(r["last_printed_at"] is None for r in rows)
+
+
+async def test_the_listing_leaves_out_a_discarded_asn_sheet() -> None:
+    async with running() as rig:
+        live = await _asn_sheet(used=5)
+        retired = await _asn_sheet(used=5)
+        async with _factory()() as s:
+            await ss.discard_sheet(s, retired, actor="t")
+
+        rows = (await rig.client.get(f"/api/v1/asn/sheets?type={KEY}", headers=rig.key)).json()
+
+        assert [r["code"] for r in rows] == [live]
+
+
+async def test_sheets_with_equal_room_are_ordered_by_the_length_of_the_code_then_the_code() -> None:
+    """The code of a sheet grows a digit after 9999: the shorter one is the older one."""
+    async with running() as rig:
+        first = await _asn_sheet(used=10)
+        second = await _asn_sheet(used=10)
+        third = await _asn_sheet(used=10)
+        async with _factory()() as s:
+            for code, renamed in ((first, "AT1-10000"), (second, "AT1-9999"), (third, "AT1-9998")):
+                sheet = (await s.execute(select(Sheet).where(col(Sheet.code) == code))).scalar_one()
+                sheet.code = renamed
+            await s.commit()
+
+        rows = (await rig.client.get(f"/api/v1/asn/sheets?type={KEY}", headers=rig.key)).json()
+
+        assert [r["code"] for r in rows] == ["AT1-9998", "AT1-9999", "AT1-10000"]
 
 
 async def test_the_listing_carries_when_a_label_last_printed() -> None:

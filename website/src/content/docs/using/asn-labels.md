@@ -11,11 +11,11 @@ A sheet that the ASN job printed is an **ASN sheet**. It takes labels from the A
 
 - **The sheet list shows it like any other sheet.** The list and the sheet page show its cells and their states. Sheets you printed before this feature are not ASN sheets and behave as before.
 - **No other print chooses it.** The sheet chooser of the item page and of the print inbox leaves it out. The labels that Grocy and Kept deliveries send to a sheet type go to another sheet or start a new one.
-- **A print that names it is refused.** When you type its code, open a link to it or scan it, the page says that the sheet is reserved for ASN labels. The API answers `409` with the code `sheet_reserved_for_asn` for the sheet print, its preview, the inbox sheet print and a retry of an old page. Nothing is reserved and nothing is printed.
+- **A print that names it is refused.** When you type its code, open a link to it or scan it, the page says that the sheet is reserved for ASN labels. The API answers `409` with the code `sheet_reserved_for_asn` for the sheet print, its preview, the inbox sheet print, its preview and a retry of an old page. Nothing is reserved and nothing is printed.
 - **A hand mark is allowed.** You can still mark a cell as used by hand on an ASN sheet, for example after you peeled a label off, and free it again. A hand mark prints nothing.
 - **Its own code can be printed.** The code of the sheet itself, on the back of the liner or in the margin, is not a label of another source and is printed as for any sheet.
 
-An ASN sheet stays an ASN sheet. When it is used up, keep it with the labels already printed, or discard it as you discard any sheet.
+An ASN sheet stays an ASN sheet. When it is used up, keep it as a record, or discard it as you discard any sheet.
 
 ## For developers
 

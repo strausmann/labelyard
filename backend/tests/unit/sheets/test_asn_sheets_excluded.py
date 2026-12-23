@@ -32,7 +32,7 @@ from app.schemas.sheet_print import (
 from app.sheets import print_service
 from app.sheets import sheet_service as ss
 from app.sheets import type_service as ts
-from app.sheets.errors import SheetNotAsnError, SheetReservedForAsnError
+from app.sheets.errors import SheetDiscardedError, SheetNotAsnError, SheetReservedForAsnError
 from app.sheets.geometry import Geometry
 from app.sheets.grocy_sheet import choose_grocy_sheet
 from app.sheets.planner import MarginContext
@@ -363,3 +363,53 @@ async def test_a_retry_onto_an_ordinary_sheet_still_works(session: AsyncSession)
     page = await _reserve_exact(session, code)
 
     assert [a.cell for a in page.assignments] == [1]
+
+
+# ---------------------------------------------------------------------------- the order of refusals
+
+
+async def _discarded_asn_sheet(session: AsyncSession) -> str:
+    code = await _sheet(session, free=5, asn=True)
+    await ss.discard_sheet(session, code, actor="t")
+    return code
+
+
+async def test_a_discarded_asn_sheet_is_refused_as_discarded_by_the_reservation(
+    session: AsyncSession,
+) -> None:
+    """One order on every path: a discarded sheet is ``sheet_discarded`` before it is ASN."""
+    code = await _discarded_asn_sheet(session)
+    before = await _cell_count(session)
+
+    with pytest.raises(SheetDiscardedError):
+        await _reserve(session, [_existing(code)], 2)
+
+    assert await _cell_count(session) == before
+
+
+async def test_a_discarded_asn_sheet_is_refused_as_discarded_by_the_dry_plan(
+    session: AsyncSession,
+) -> None:
+    code = await _discarded_asn_sheet(session)
+
+    with pytest.raises(SheetDiscardedError):
+        await print_service._placements(session, _request(code))
+
+
+async def test_a_discarded_asn_sheet_is_refused_as_discarded_by_the_retry(
+    session: AsyncSession,
+) -> None:
+    code = await _discarded_asn_sheet(session)
+
+    with pytest.raises(SheetDiscardedError):
+        await _reserve_exact(session, code)
+
+
+async def test_a_discarded_ordinary_sheet_is_refused_as_discarded_for_the_asn_job_too(
+    session: AsyncSession,
+) -> None:
+    code = await _sheet(session, free=5)
+    await ss.discard_sheet(session, code, actor="t")
+
+    with pytest.raises(SheetDiscardedError):
+        await _reserve(session, [_existing(code)], 2, allow_asn=True)

@@ -386,8 +386,13 @@ def check_asn_targets(views: Sequence[SheetView], *, allow_asn: bool) -> None:
     ``reserve`` and ``reserve_exact`` call it after the views are read under the write lock, so a
     sheet that was tagged between the choice and the reservation is refused too; the preview and
     the dry plan of a print call it on the views they read without the lock, to refuse early.
+
+    One order of refusals on every path: a discarded sheet is ``sheet_discarded`` before it is
+    anything else (``reserve_exact`` always said so, the planner would say it later).
     """
     for view in views:
+        if view.state == "discarded":
+            raise SheetDiscardedError()
         if view.asn and not allow_asn:
             raise SheetReservedForAsnError()
         if allow_asn and not view.asn:
