@@ -3285,7 +3285,7 @@ export interface components {
             numbers: components["schemas"]["AsnNumbers"];
             /**
              * Read At
-             * @description When that read began (UTC). A read served from the client's 30 second cache is at most that much older. Show it with the numbers: they are not live.
+             * @description When that read began (UTC). A read served from the client's 30 second cache is at most that much older. A request that joined a read that was already running reports the start of its own call, which is later than the read began by at most the length of that read. Show it with the numbers: they are not live.
              */
             read_at: string;
         };
@@ -3363,7 +3363,7 @@ export interface components {
             reconciled: boolean;
             /**
              * Stale
-             * @description The printed numbers not seen for `stale_days` days, oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.
+             * @description The printed numbers not seen for `stale_days` days, and, at once, the ones whose cell a person resolved as not printed (`reason`): those first, then the oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.
              */
             stale: components["schemas"]["StaleNumber"][] | null;
             /**
@@ -3373,7 +3373,7 @@ export interface components {
             stale_days: number;
             /**
              * Stale Total
-             * @description All stale numbers; `stale` lists the oldest of them. `null` like `stale`.
+             * @description All stale numbers; `stale` lists the reported ones and the oldest of the rest. `null` like `stale`.
              */
             stale_total: number | null;
             /**

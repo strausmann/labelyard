@@ -12472,6 +12472,14 @@ msgstr "This label is longer than this tape allows. Shorten the text."
 msgid "This label was not handled. Open the call log for details."
 msgstr "This label was not handled. Open the call log for details."
 
+#: src/features/sheets/errors.ts
+msgid "This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+msgstr "This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+
+#: src/features/sheets/errors.ts
+msgid "This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+msgstr "This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."
 msgstr "This layout is not available on sheet type {typeName}."

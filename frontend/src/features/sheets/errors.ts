@@ -23,6 +23,10 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`This sheet is discarded.`;
         case "sheet_reserved_for_asn":
           return t`This sheet is reserved for ASN labels and takes no other label.`;
+        case "asn_label_qr_too_small":
+          return t`This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells.`;
+        case "asn_label_text_too_long":
+          return t`This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells.`;
         case "printer_not_found":
           return t`That printer does not exist.`;
         case "printer_disabled":

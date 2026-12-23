@@ -12472,6 +12472,14 @@ msgstr "Dieses Etikett ist länger, als dieses Band erlaubt. Kürze den Text."
 msgid "This label was not handled. Open the call log for details."
 msgstr "Dieses Etikett wurde nicht verarbeitet. Details stehen im Aufrufprotokoll."
 
+#: src/features/sheets/errors.ts
+msgid "This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+msgstr "Der Text dieses Etiketts ist zu lang für einen QR-Code, den die Zelle in einer lesbaren Größe aufnehmen kann. Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen."
+
+#: src/features/sheets/errors.ts
+msgid "This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells."
+msgstr "Der Text dieses Etiketts ist zu lang, um vollständig in die Zelle zu passen. Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "This layout is not available on sheet type {typeName}."
 msgstr "Dieses Layout gibt es für den Bogentyp {typeName} nicht."

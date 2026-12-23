@@ -59,6 +59,8 @@ A series can be used up for continue while fill gaps still finds a gap below the
 
 A printed number that Paperless has not shown for 30 days is listed as "not scanned for N days". You set the days per connection. The list names the sheet and the cell of the label, also when the sheet was removed from the archive, and the day the hub recorded the number as printed. That is the end of the job, not the moment the printer made the label.
 
+The list holds at most 1000 rows; the total says how many there are. When there are more, the numbers reported as not printed come first and then the oldest ones, so a number you just reported is never cut off by older rows.
+
 A number is also listed at once, without waiting for the days, when you resolved the cells of its page as not printed: the cells are free again, but the number is not, because your word that no label exists is no proof. The row says "reported as not printed" (`reason: reported_not_printed` in the API; the others say `not_scanned`). Release the number after you destroyed the label, or mark it lost. A sheet that was removed from the archive keeps the plain "not scanned" reason, and a discarded sheet follows its cells.
 
 Two actions are possible for such a number: mark it lost, or release it.
@@ -82,13 +84,24 @@ What each action does depends on the state of the number:
 
 A refused action answers a fixed error with the state of the number. Repeating an action that already happened is safe and changes nothing. Two requests on one number at the same moment have one winner: the other one is refused.
 
+## The label and the size of the cell
+
+An ASN label is a QR code with the same text beside it, for example `ASN-GEM-20107`, drawn on the whole label less a margin of half a millimetre. The modules of the QR code are never smaller than a quarter of a millimetre (three dots at 300 dpi, six at 600), and a text that does not fit is never cut. When it does not fit in one line the number gets a line of its own below the head (`ASN-GEM-` and `20107`); the hub cuts the text where the prefix and the marker end and the number starts, so a prefix that ends in a digit, such as `ASN2`, is never split inside.
+
+On the 25.4 x 10 mm cell of the A4 sheet with 189 labels a prefix of up to ten characters fits with any marker and padding. A longer prefix, or a text that needs a larger QR code, may not. The hub then refuses the job before it reserves anything, with one of two fixed answers, both `422`:
+
+- `asn_label_qr_too_small`: the QR code for this text would have modules below the floor in this cell.
+- `asn_label_text_too_long`: the text does not fit in full next to the QR code.
+
+Shorten the prefix or the marker, or choose a sheet type with larger cells. A sheet type without QR codes and round cells are refused for ASN labels. If you set a font with `LABELYARD_PDF_FONT` whose digits have different widths, the hub checks the widest digit, so a number never fails after its cells were reserved.
+
 ## Reading a large archive
 
 Reading 100,000 numbers from Paperless takes more than a minute. A request waits at most 20 seconds for it. After that the answer is "Reading Paperless, this takes a moment" and you ask again. The read goes on in the background, and the next request takes its result. The answer carries a `Retry-After` header of 5 seconds. The summary of the series reads one range after the other.
 
 ## When Paperless does not answer
 
-The numbers page then says that Paperless did not answer, and shows the numbers of the last check with the time it was made, marked as not current. The hub keeps them in its memory only: a restart, a changed address or token, a changed range or a deleted series leaves none, and then the page shows the message alone. They are only to look at. What a job takes, what a release frees and what is printed is always decided on an answer of Paperless given at that moment, never on these numbers. The numbers the hub holds itself (printed, lost) are read from its database each time, so a number a job took after the last check is not shown as free.
+The numbers page then says that Paperless did not answer, and shows the numbers of the last check with the time it was made, marked as not current. The hub keeps them in its memory only: a restart, a changed address or token, a changed range or a deleted series leaves none, and then the page shows the message alone. They are only to look at. What a job takes, what a release frees and what is printed is always decided on an answer of Paperless given at that moment, never on these numbers. The numbers the hub holds itself (printed, lost) are read from its database each time, so a number a job took after the last check is not shown as free. A number that someone gave a document in Paperless after the last check, on the other hand, can still be shown as free: the hub cannot know it. The hub keeps the last check of at most 16 series.
 
 ## The prefix check
 

@@ -327,12 +327,14 @@ class AsnNumbers(BaseModel):
     head: str = Field(description="What precedes the number on the label, `ASN-GEM-` for example.")
     padding: int
     stale: list[StaleNumber] | None = Field(
-        description="The printed numbers not seen for `stale_days` days, oldest first. Only "
-        "reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; "
-        "read the list in the `fill_gaps` mode."
+        description="The printed numbers not seen for `stale_days` days, and, at once, the ones "
+        "whose cell a person resolved as not printed (`reason`): those first, then the oldest "
+        "first. Only reliable when `reconciled` is true: `continue` compares nothing, so it "
+        "answers `null`; read the list in the `fill_gaps` mode."
     )
     stale_total: int | None = Field(
-        description="All stale numbers; `stale` lists the oldest of them. `null` like `stale`."
+        description="All stale numbers; `stale` lists the reported ones and the oldest of the "
+        "rest. `null` like `stale`."
     )
     stale_days: int = Field(description="The connection's limit in days.")
 
@@ -352,7 +354,9 @@ class AsnLastKnown(BaseModel):
 
     read_at: datetime = Field(
         description="When that read began (UTC). A read served from the client's 30 second "
-        "cache is at most that much older. Show it with the numbers: they are not live."
+        "cache is at most that much older. A request that joined a read that was already running "
+        "reports the start of its own call, which is later than the read began by at most the "
+        "length of that read. Show it with the numbers: they are not live."
     )
     numbers: AsnNumbers = Field(
         description="The `fill_gaps` answer built from that read. What Paperless held is as it "

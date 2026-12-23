@@ -51,6 +51,23 @@ describe("print dialog error words", () => {
     expect(await textFor(error, "de")).toBe("Auf dem Bogen ist kein Platz für diese Etiketten. Wähle einen Bogen mit mehr freien Zellen oder drucke weniger Etiketten.");
   });
 
+  it("an ASN label that does not fit the cell says why and what to change, never the code, en and de", async () => {
+    const small = new ApiError(422, "asn_label_qr_too_small", "server words");
+    expect(await textFor(small)).toBe(
+      "This label's text is too long for a QR code the cell can hold at a size a scanner reads. Shorten the prefix or the marker, or choose a sheet type with larger cells.",
+    );
+    expect(await textFor(small, "de")).toBe(
+      "Der Text dieses Etiketts ist zu lang für einen QR-Code, den die Zelle in einer lesbaren Größe aufnehmen kann. Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen.",
+    );
+    const long = new ApiError(422, "asn_label_text_too_long", "server words");
+    expect(await textFor(long)).toBe(
+      "This label's text is too long to fit the cell in full. Shorten the prefix or the marker, or choose a sheet type with larger cells.",
+    );
+    expect(await textFor(long, "de")).toBe(
+      "Der Text dieses Etiketts ist zu lang, um vollständig in die Zelle zu passen. Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen.",
+    );
+  });
+
   it("an unknown error ends in the fallback, never in the server's words", async () => {
     expect(await textFor(new ApiError(500, null, "HTTP 500"))).toBe("The labels could not be put on the sheet.");
   });

@@ -59,6 +59,8 @@ Eine Serie kann für Fortsetzen aufgebraucht sein, während Lücken füllen unte
 
 Eine gedruckte Nummer, die Paperless 30 Tage lang nicht gezeigt hat, steht in der Liste als „seit N Tagen nicht gescannt“. Die Tage stellst du je Verbindung ein. Die Liste nennt den Bogen und das Feld des Etiketts, auch wenn der Bogen aus dem Archiv entfernt wurde, und den Tag, an dem der Hub die Nummer als gedruckt vermerkt hat. Das ist das Ende des Auftrags, nicht der Augenblick, in dem der Drucker das Etikett gemacht hat.
 
+Die Liste hat höchstens 1000 Zeilen; die Gesamtzahl sagt, wie viele es sind. Sind es mehr, stehen die als nicht gedruckt gemeldeten Nummern zuerst und danach die ältesten, so dass eine Nummer, die du eben gemeldet hast, nie von älteren Zeilen abgeschnitten wird.
+
 Eine Nummer steht außerdem sofort in der Liste, ohne dass die Tage abgewartet werden, wenn du die Felder ihrer Seite als nicht gedruckt aufgelöst hast: Die Felder sind wieder frei, die Nummer aber nicht, denn dein Wort, dass es kein Etikett gibt, ist kein Beweis. Die Zeile sagt „als nicht gedruckt gemeldet“ (`reason: reported_not_printed` in der API; die übrigen sagen `not_scanned`). Gib die Nummer frei, nachdem du das Etikett vernichtet hast, oder markiere sie als verloren. Ein Bogen, der aus dem Archiv entfernt wurde, behält den gewöhnlichen Grund „nicht gescannt“, und ein verworfener Bogen folgt seinen Feldern.
 
 Für eine solche Nummer gibt es zwei Aktionen: als verloren markieren oder freigeben.
@@ -82,13 +84,24 @@ Was eine Aktion tut, hängt vom Zustand der Nummer ab:
 
 Eine abgelehnte Aktion antwortet mit einem festen Fehler und dem Zustand der Nummer. Eine Aktion zu wiederholen, die schon geschehen ist, ist gefahrlos und ändert nichts. Zwei Anfragen zur selben Nummer im selben Augenblick haben einen Gewinner: Die andere wird abgelehnt.
 
+## Das Etikett und die Größe der Zelle
+
+Ein ASN-Etikett ist ein QR-Code mit demselben Text daneben, zum Beispiel `ASN-GEM-20107`, gezeichnet auf das ganze Etikett abzüglich eines halben Millimeters Rand. Die Module des QR-Codes sind nie kleiner als ein Viertelmillimeter (drei Punkte bei 300 dpi, sechs bei 600), und ein Text, der nicht passt, wird nie abgeschnitten. Passt er nicht in eine Zeile, bekommt die Nummer unter dem Kopf eine eigene Zeile (`ASN-GEM-` und `20107`); der Hub trennt den Text dort, wo Präfix und Kennung enden und die Nummer beginnt, ein Präfix, das auf eine Ziffer endet, etwa `ASN2`, wird also nie mittendrin geteilt.
+
+Auf der Zelle von 25,4 x 10 mm des A4-Bogens mit 189 Etiketten passt ein Präfix bis zu zehn Zeichen mit jeder Kennung und jeder Stellenzahl. Ein längeres Präfix oder ein Text, der einen größeren QR-Code braucht, passt womöglich nicht. Der Hub weist den Auftrag dann ab, bevor er etwas reserviert, mit einer von zwei festen Antworten, beide `422`:
+
+- `asn_label_qr_too_small`: Der QR-Code für diesen Text hätte in dieser Zelle Module unter der Untergrenze.
+- `asn_label_text_too_long`: Der Text passt nicht vollständig neben den QR-Code.
+
+Kürze das Präfix oder die Kennung, oder wähle einen Bogentyp mit größeren Zellen. Ein Bogentyp ohne QR-Codes und runde Zellen werden für ASN-Etiketten abgewiesen. Setzt du mit `LABELYARD_PDF_FONT` eine Schrift, deren Ziffern verschieden breit sind, prüft der Hub die breiteste Ziffer, damit eine Nummer nie scheitert, nachdem ihre Zellen reserviert wurden.
+
 ## Ein großes Archiv lesen
 
 100.000 Nummern aus Paperless zu lesen dauert über eine Minute. Eine Anfrage wartet höchstens 20 Sekunden darauf. Danach lautet die Antwort „Paperless wird gelesen, das dauert einen Moment“, und du fragst noch einmal. Das Lesen läuft im Hintergrund weiter, und die nächste Anfrage nimmt sein Ergebnis. Die Antwort trägt den Header `Retry-After` mit 5 Sekunden. Die Zusammenfassung der Serien liest einen Bereich nach dem anderen.
 
 ## Wenn Paperless nicht antwortet
 
-Die Nummernseite sagt dann, dass Paperless nicht geantwortet hat, und zeigt die Nummern der letzten Prüfung mit der Uhrzeit, zu der sie gelesen wurden, als nicht aktuell gekennzeichnet. Der Hub hält sie nur im Arbeitsspeicher: Nach einem Neustart, einer geänderten Adresse oder einem geänderten Token, einem geänderten Bereich oder einer gelöschten Serie gibt es keine, und die Seite zeigt nur die Meldung. Sie dienen nur zum Ansehen. Was ein Auftrag nimmt, was eine Freigabe freigibt und was gedruckt wird, entscheidet immer eine Antwort von Paperless in diesem Moment, nie diese Nummern. Die Nummern, die der Hub selbst hält (gedruckt, verloren), liest er jedes Mal aus seiner Datenbank, so dass eine Nummer, die ein Auftrag nach der letzten Prüfung genommen hat, nicht als frei erscheint.
+Die Nummernseite sagt dann, dass Paperless nicht geantwortet hat, und zeigt die Nummern der letzten Prüfung mit der Uhrzeit, zu der sie gelesen wurden, als nicht aktuell gekennzeichnet. Der Hub hält sie nur im Arbeitsspeicher: Nach einem Neustart, einer geänderten Adresse oder einem geänderten Token, einem geänderten Bereich oder einer gelöschten Serie gibt es keine, und die Seite zeigt nur die Meldung. Sie dienen nur zum Ansehen. Was ein Auftrag nimmt, was eine Freigabe freigibt und was gedruckt wird, entscheidet immer eine Antwort von Paperless in diesem Moment, nie diese Nummern. Die Nummern, die der Hub selbst hält (gedruckt, verloren), liest er jedes Mal aus seiner Datenbank, so dass eine Nummer, die ein Auftrag nach der letzten Prüfung genommen hat, nicht als frei erscheint. Eine Nummer, die jemand nach der letzten Prüfung in Paperless an ein Dokument vergeben hat, kann dagegen noch als frei erscheinen: Das kann der Hub nicht wissen. Der Hub behält die letzte Prüfung von höchstens 16 Serien.
 
 ## Die Präfix-Prüfung
 
