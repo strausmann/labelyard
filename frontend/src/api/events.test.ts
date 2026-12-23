@@ -65,11 +65,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeEventSource.instances = [];
   vi.stubGlobal("EventSource", FakeEventSource);
+  // A reconnect waits between half and all of its nominal delay (``reconnectWait``): the highest draw makes it the
+  // nominal delay, so the tests of the schedule below count exact milliseconds. The jitter tests draw for themselves.
+  vi.spyOn(Math, "random").mockReturnValue(0.999_999);
 });
 
 afterEach(() => {
   setOnUnauthorized(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -692,6 +696,67 @@ describe("the notification centre's jobs", () => {
     } finally {
       unsubscribe();
     }
+  });
+});
+
+describe("reconnect timing", () => {
+  // The hub ended every stream at once (a restart): every tab would come back after exactly 1 s, 3 s, 7 s ... and a
+  // hub that is still starting would meet all of them in lock-step. Each wait is between half and all of its nominal
+  // delay; the doubling keeps counting on the nominal value (1.9.0 P4, #151).
+  const instances = () => FakeEventSource.instances.length;
+
+  it("waits only half of the nominal delay when the draw is lowest, and not a moment less", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    setup();
+    act(() => last().open());
+    act(() => last().fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(499));
+    expect(instances()).toBe(before);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(instances()).toBe(before + 1);
+  });
+
+  it("never waits longer than the nominal delay", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.999_999);
+    setup();
+    act(() => last().open());
+    act(() => last().fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(instances()).toBe(before + 1);
+  });
+
+  it("keeps doubling on the nominal value, not on the drawn one", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    setup();
+    act(() => last().open());
+    act(() => last().fail()); // nominal 1 s: waits 500 ms
+    act(() => void vi.advanceTimersByTime(500));
+    const second = instances();
+    act(() => last().fail()); // nominal 2 s: waits 1 s
+    act(() => void vi.advanceTimersByTime(999));
+    expect(instances()).toBe(second);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(instances()).toBe(second + 1);
+  });
+
+  it("two tabs that draw differently come back at different moments", () => {
+    const draws = vi.spyOn(Math, "random");
+    setup();
+    setup();
+    const [first, second] = [FakeEventSource.instances[0]!, FakeEventSource.instances[1]!];
+    act(() => first.open());
+    act(() => second.open());
+    draws.mockReturnValue(0); // the draw is made when the stream fails
+    act(() => first.fail());
+    draws.mockReturnValue(0.9);
+    act(() => second.fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(500));
+    expect(instances()).toBe(before + 1); // only the first tab is back
+    act(() => void vi.advanceTimersByTime(450));
+    expect(instances()).toBe(before + 2);
   });
 });
 

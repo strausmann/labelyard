@@ -10860,6 +10860,10 @@ msgstr "The hub is busy drawing other labels."
 msgid "the hub is not connected to this printer"
 msgstr "the hub is not connected to this printer"
 
+#: src/features/printers/printErrorText.ts
+msgid "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
+msgstr "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
+
 #: src/features/archive/IdPlacementSection.tsx
 msgid "The hub picked this place from the usable margin. You can change it."
 msgstr "The hub picked this place from the usable margin. You can change it."
@@ -10895,6 +10899,10 @@ msgstr "The hub tries again by itself."
 #: src/features/jobs/jobErrorText.ts
 msgid "The hub was stopped before the job was printed."
 msgstr "The hub was stopped before the job was printed."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "The hub was stopping, so this label was not handled and nothing was printed. Use Try again in Kept once the hub is back."
+msgstr "The hub was stopping, so this label was not handled and nothing was printed. Use Try again in Kept once the hub is back."
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "The ID is printed in the margin of the sheet with the first print. No label is used."
