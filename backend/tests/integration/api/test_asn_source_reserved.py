@@ -51,6 +51,28 @@ def test_the_asn_job_may_build_an_item_with_its_own_source_and_hub_stays_refused
         SheetItem.model_validate({**ITEM, "source": RESERVED_SOURCE}, context=ASN_JOB_CONTEXT)
 
 
+def test_a_lookup_cannot_be_named_like_the_asn_source() -> None:
+    """A lookup is recorded under the integration's name as the cell's source (re-review N1): the
+    name is a source too, with or without the job's context, so no plugin can reopen B7."""
+    lookup = {"app": ASN_SOURCE, "identifier": "42"}
+    raw = {"content_type": ITEM["content_type"], "lookup": lookup}
+    with pytest.raises(ValueError, match="ASN source"):
+        SheetItem.model_validate(raw)
+    with pytest.raises(ValueError, match="ASN source"):
+        SheetItem.model_validate(raw, context=ASN_JOB_CONTEXT)
+    other = {"content_type": ITEM["content_type"], "lookup": {"app": "grocy", "identifier": "42"}}
+    assert SheetItem.model_validate(other).lookup is not None  # every other name is unchanged
+
+
+def test_the_asn_job_context_cannot_be_changed() -> None:
+    """A shared mutable context would turn the permission on for every later request (N4)."""
+    with pytest.raises(TypeError):
+        ASN_JOB_CONTEXT["asn_job"] = False  # type: ignore[index]
+    with pytest.raises(TypeError):
+        ASN_JOB_CONTEXT["other"] = True  # type: ignore[index]
+    assert dict(ASN_JOB_CONTEXT) == {"asn_job": True}
+
+
 @pytest.mark.parametrize("path", ["print", "preview"])
 async def test_the_sheet_routes_refuse_the_asn_source_and_reserve_nothing(path: str) -> None:
     async with running() as rig:
