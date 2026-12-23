@@ -42,19 +42,28 @@ test.describe("integration settings pages (#388)", () => {
     await page.goto("/settings/integrations/snipeit/connection");
     const toggle = page.getByRole("region", { name: "Item details" }).getByRole("switch", { name: "Show person names" });
     await expect(toggle).not.toBeChecked();
-    await toggle.check({ force: true });
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Integrations" }).click();
-    const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
-    await expect(ask).toBeVisible();
-    await ask.getByRole("button", { name: "Keep editing" }).click();
-    await page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" }).click();
-    await page.reload();
-    await expect(toggle).toBeChecked();
-    // leave the hub as it was
-    await toggle.uncheck({ force: true });
-    await page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" }).click();
-    await page.reload();
-    await expect(toggle).not.toBeChecked();
+    const save = page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" });
+    try {
+      await toggle.check({ force: true });
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Integrations" }).click();
+      const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
+      await expect(ask).toBeVisible();
+      await ask.getByRole("button", { name: "Keep editing" }).click();
+      await save.click();
+      await page.reload();
+      await expect(toggle).toBeChecked();
+    } finally {
+      // A failure above must not leave the hub with names on: the later specs run against the same hub.
+      page.on("dialog", (dialog) => void dialog.accept());
+      await page.goto("/settings/integrations/snipeit/connection");
+      await expect(toggle).toBeVisible();
+      if (await toggle.isChecked()) {
+        await toggle.uncheck({ force: true });
+        await save.click();
+        await page.reload();
+        await expect(toggle).not.toBeChecked();
+      }
+    }
   });
 
   test("leaving a tab with an edit asks first, inside the page", async ({ signedInPage: page }) => {

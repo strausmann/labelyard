@@ -121,6 +121,8 @@ export function SwitchField({
   isDisabled?: boolean;
   description?: ReactNode;
 }) {
+  // The description is the switch's accessible description, so it is read with the label.
+  const descriptionId = useId();
   return (
     <div className="flex flex-col gap-1">
       <label className="group relative flex min-h-11 items-center gap-3 has-[:disabled]:opacity-60">
@@ -129,6 +131,7 @@ export function SwitchField({
           role="switch"
           checked={isSelected}
           disabled={isDisabled}
+          aria-describedby={description ? descriptionId : undefined}
           onChange={(event) => onChange?.(event.target.checked)}
           className="peer sr-only"
         />
@@ -140,7 +143,7 @@ export function SwitchField({
         </span>
         <span className="font-bold text-ink">{label}</span>
       </label>
-      {description ? <p className={`${HINT} pl-14`}>{description}</p> : null}
+      {description ? <p id={descriptionId} className={`${HINT} pl-14`}>{description}</p> : null}
     </div>
   );
 }

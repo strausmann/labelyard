@@ -186,66 +186,66 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
     // connection, the bar and the results share the one panel, as before.
     <div role="group" aria-label={name} className={showDetails ? "flex flex-col gap-4" : `${PANEL} flex flex-col gap-5`}>
       <div className={showDetails ? `${PANEL} flex flex-col gap-5` : "contents"}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <StatusBadge state={header.state} label={header.label} />
-        {webUrlView ? <StatusBadge state={webUrlRefusal ? "bad" : linksShown ? "ok" : "idle"} label={webUrlRefusal ? t`Not saved` : linksShown ? t`Links shown` : t`No links shown`} /> : null}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <StatusBadge state={header.state} label={header.label} />
+          {webUrlView ? <StatusBadge state={webUrlRefusal ? "bad" : linksShown ? "ok" : "idle"} label={webUrlRefusal ? t`Not saved` : linksShown ? t`Links shown` : t`No links shown`} /> : null}
+        </div>
+        {savedButUnusable ? (
+          <p className="text-small text-ink-2">
+            {t`Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again.`}
+          </p>
+        ) : null}
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <SettingField
+            view={urlView}
+            label={label("url")}
+            value={draft.valueOf(urlKey)}
+            onChange={change(urlKey)}
+            description={t`The base address of ${name}, without /api, for example ${`https://${EXAMPLE_HOST[app]}.example.invalid`}. Internal. Only admins see this address.`}
+            envName={envName("URL")}
+            error={fieldRefusal(urlKey)}
+          />
+          {webUrlView ? (
+            <div className="flex flex-col gap-2">
+              <SettingField
+                view={webUrlView}
+                label={t`Public web address`}
+                value={draft.valueOf(webUrlKey)}
+                onChange={change(webUrlKey)}
+                description={
+                  app === "kept"
+                    ? t`The address people reach ${name} on. The hub builds the links in the app from it, and the QR code of every ${name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no ${name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it.`
+                    : t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`
+                }
+                error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
+                envName={envName("WEB_URL")}
+              />
+              {savedHost && !draft.isDirty(webUrlKey) ? (
+                <p className="text-small text-ink-2">
+                  <Trans>
+                    Links open on <span className="font-mono text-ink">{savedHost}</span>
+                  </Trans>
+                </p>
+              ) : null}
+              {!webUrlView.locked && (webUrlNow !== "" || linksShown) ? (
+                <Button onPress={() => change(webUrlKey)("")} className={`${SECONDARY_BUTTON} self-start`}>
+                  {t({ message: "Clear", context: "public web address" })}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {secretView && secretKey && !isSpoolman ? (
+            <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired || secretRefused} />
+          ) : null}
+          {isSpoolman ? (
+            <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired || secretRefused ? secretKey : null} envName={envName} />
+          ) : null}
+          {draft.view(timeoutKey) ? (
+            <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
+          ) : null}
+        </div>
       </div>
-      {savedButUnusable ? (
-        <p className="text-small text-ink-2">
-          {t`Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again.`}
-        </p>
-      ) : null}
-      <div className="grid items-start gap-5 md:grid-cols-2">
-        <SettingField
-          view={urlView}
-          label={label("url")}
-          value={draft.valueOf(urlKey)}
-          onChange={change(urlKey)}
-          description={t`The base address of ${name}, without /api, for example ${`https://${EXAMPLE_HOST[app]}.example.invalid`}. Internal. Only admins see this address.`}
-          envName={envName("URL")}
-          error={fieldRefusal(urlKey)}
-        />
-        {webUrlView ? (
-          <div className="flex flex-col gap-2">
-            <SettingField
-              view={webUrlView}
-              label={t`Public web address`}
-              value={draft.valueOf(webUrlKey)}
-              onChange={change(webUrlKey)}
-              description={
-                app === "kept"
-                  ? t`The address people reach ${name} on. The hub builds the links in the app from it, and the QR code of every ${name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no ${name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it.`
-                  : t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`
-              }
-              error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
-              envName={envName("WEB_URL")}
-            />
-            {savedHost && !draft.isDirty(webUrlKey) ? (
-              <p className="text-small text-ink-2">
-                <Trans>
-                  Links open on <span className="font-mono text-ink">{savedHost}</span>
-                </Trans>
-              </p>
-            ) : null}
-            {!webUrlView.locked && (webUrlNow !== "" || linksShown) ? (
-              <Button onPress={() => change(webUrlKey)("")} className={`${SECONDARY_BUTTON} self-start`}>
-                {t({ message: "Clear", context: "public web address" })}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {secretView && secretKey && !isSpoolman ? (
-          <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired || secretRefused} />
-        ) : null}
-        {isSpoolman ? (
-          <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired || secretRefused ? secretKey : null} envName={envName} />
-        ) : null}
-        {draft.view(timeoutKey) ? (
-          <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
-        ) : null}
-      </div>
-      </div>
-      {showDetails && personView ? <ItemDetailsPanel app={app} view={personView} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
+      {showDetails && personView ? <ItemDetailsPanel app={app} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
       <div className={showDetails ? ACTION_BAR_LOOSE : ACTION_BAR}>
         <Button
           onPress={() => {

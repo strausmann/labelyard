@@ -1891,16 +1891,16 @@ msgid "Applies to every chosen cell."
 msgstr "Gilt für jede gewählte Zelle."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items, from the next page load."
-msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können, ab dem nächsten Laden der Seite."
+msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible. Pages that are already open follow when they load again."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zur Hausarbeit bleibt sichtbar. Bereits geöffnete Seiten ziehen beim nächsten Laden nach."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
-msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zur Hausarbeit bleibt sichtbar."
+msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible. Pages that are already open follow when they load again."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zum Eintrag bleibt sichtbar. Bereits geöffnete Seiten ziehen beim nächsten Laden nach."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
-msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Alles andere zum Eintrag bleibt sichtbar."
+msgid "Applies to everyone who can look up {name} items. Pages that are already open follow when they load again."
+msgstr "Gilt für alle, die Einträge aus {name} nachschlagen können. Bereits geöffnete Seiten ziehen beim nächsten Laden nach."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
@@ -6762,12 +6762,12 @@ msgid "Off for labels too small to scan."
 msgstr "Aus für Etiketten, die zu klein zum Scannen sind."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Off: chore pages hide who the next run is assigned to. Names are personal data."
-msgstr "Aus: Seiten zu Hausarbeiten verbergen, wem der nächste Durchlauf zugewiesen ist. Namen sind personenbezogene Daten."
+msgid "Off: chore pages hide who is next up for a chore. Names are personal data."
+msgstr "Aus: Seiten zu Hausarbeiten verbergen, wer bei einer Hausarbeit als Nächstes dran ist. Namen sind personenbezogene Daten."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
-msgstr "Aus: Eintragsseiten und Suchergebnisse verbergen, an wen ein Asset ausgegeben ist. Namen sind personenbezogene Daten."
+msgid "Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data."
+msgstr "Aus: Eintragsseiten verbergen, an wen ein Asset ausgegeben ist, und die Suche nach dem Namen einer Person findet nichts. Namen sind personenbezogene Daten."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off: Labelyard refuses every call from Kept until you switch it on."
@@ -6877,12 +6877,12 @@ msgid "On your printers"
 msgstr "Auf deinen Druckern"
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "On: chore pages show who the next run is assigned to."
-msgstr "An: Seiten zu Hausarbeiten zeigen, wem der nächste Durchlauf zugewiesen ist."
+msgid "On: chore pages show who is next up for a chore."
+msgstr "An: Seiten zu Hausarbeiten zeigen, wer bei einer Hausarbeit als Nächstes dran ist."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "On: item pages and search results show who an asset is checked out to."
-msgstr "An: Eintragsseiten und Suchergebnisse zeigen, an wen ein Asset ausgegeben ist."
+msgid "On: item pages show who an asset is checked out to, and searching for a person's name finds their assets."
+msgstr "An: Eintragsseiten zeigen, an wen ein Asset ausgegeben ist, und die Suche nach dem Namen einer Person findet deren Assets."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On: Labelyard accepts labels from Kept that carry a valid signature."

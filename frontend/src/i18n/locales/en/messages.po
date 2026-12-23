@@ -1891,16 +1891,16 @@ msgid "Applies to every chosen cell."
 msgstr "Applies to every chosen cell."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items, from the next page load."
-msgstr "Applies to everyone who can look up {name} items, from the next page load."
+msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible. Pages that are already open follow when they load again."
+msgstr "Applies to everyone who can look up {name} items. Everything else about the chore stays visible. Pages that are already open follow when they load again."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
-msgstr "Applies to everyone who can look up {name} items. Everything else about the chore stays visible."
+msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible. Pages that are already open follow when they load again."
+msgstr "Applies to everyone who can look up {name} items. Everything else about the item stays visible. Pages that are already open follow when they load again."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
-msgstr "Applies to everyone who can look up {name} items. Everything else about the item stays visible."
+msgid "Applies to everyone who can look up {name} items. Pages that are already open follow when they load again."
+msgstr "Applies to everyone who can look up {name} items. Pages that are already open follow when they load again."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "Applies to this line only. The default per kind is in Settings › Integrations › Kept › Label format."
@@ -6762,12 +6762,12 @@ msgid "Off for labels too small to scan."
 msgstr "Off for labels too small to scan."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Off: chore pages hide who the next run is assigned to. Names are personal data."
-msgstr "Off: chore pages hide who the next run is assigned to. Names are personal data."
+msgid "Off: chore pages hide who is next up for a chore. Names are personal data."
+msgstr "Off: chore pages hide who is next up for a chore. Names are personal data."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
-msgstr "Off: item pages and search results hide who an asset is checked out to. Names are personal data."
+msgid "Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data."
+msgstr "Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing. Names are personal data."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Off: Labelyard refuses every call from Kept until you switch it on."
@@ -6877,12 +6877,12 @@ msgid "On your printers"
 msgstr "On your printers"
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "On: chore pages show who the next run is assigned to."
-msgstr "On: chore pages show who the next run is assigned to."
+msgid "On: chore pages show who is next up for a chore."
+msgstr "On: chore pages show who is next up for a chore."
 
 #: src/features/settings/integrations/ItemDetailsPanel.tsx
-msgid "On: item pages and search results show who an asset is checked out to."
-msgstr "On: item pages and search results show who an asset is checked out to."
+msgid "On: item pages show who an asset is checked out to, and searching for a person's name finds their assets."
+msgstr "On: item pages show who an asset is checked out to, and searching for a person's name finds their assets."
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "On: Labelyard accepts labels from Kept that carry a valid signature."

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +16,7 @@ widenAppWaits();
 const ALL = capabilities.map((c) => ({ ...c, configured: true }));
 const KEY = (app: string) => `integrations.${app}.show_person_names`;
 
-async function open(app: string, over: Parameters<typeof settingsList>[0] = {}, integrations: unknown[] = ALL, language: "en" | "de" = "en") {
+async function open(app: string, over: Parameters<typeof settingsList>[0] = {}, integrations: unknown[] = ALL, language: "en" | "de" = "en", seed?: (client: QueryClient) => void) {
   let saved = settingsList(over);
   const api = mockApi({
     "GET /api/v1/settings": () => saved,
@@ -26,7 +27,7 @@ async function open(app: string, over: Parameters<typeof settingsList>[0] = {}, 
     },
     "GET /api/v1/admin/api-keys": [KEY_ADMIN],
   });
-  const rendered = await renderApp({ path: `/settings/integrations/${app}/connection`, info: { integrations: integrations as never }, language });
+  const rendered = await renderApp({ path: `/settings/integrations/${app}/connection`, info: { integrations: integrations as never }, language, seed });
   return { ...api, ...rendered };
 }
 
@@ -65,14 +66,42 @@ describe("the Item details panel (ADR 0080, #244)", () => {
     const region = await panel();
     const toggle = within(region).getByRole("switch", { name: "Show person names" });
     expect(toggle).not.toBeChecked();
-    expect(within(region).getByText(/Off: item pages and search results hide who an asset is checked out to/)).toBeVisible();
+    // what the switch really does (ADR 0080): item pages, and what a search finds; a result row never shows a person
+    expect(within(region).getByText(/Off: item pages hide who an asset is checked out to, and searching for a person's name finds nothing\. Names are personal data\./)).toBeVisible();
+    expect(within(region).getByText(/Pages that are already open follow when they load again\./)).toBeVisible();
+    expect(within(region).queryByText(/search results/)).toBeNull();
+  });
+
+  it("the description is the accessible description of the switch", async () => {
+    await open("snipeit");
+    const toggle = within(await panel()).getByRole("switch", { name: "Show person names" });
+    expect(toggle).toHaveAccessibleDescription(/Off: item pages hide who an asset is checked out to/);
+  });
+
+  it("saving the switch through the page drops the names the browser cached for that app", async () => {
+    let client!: { getQueryData: (key: unknown[]) => unknown };
+    await open("snipeit", { [KEY("snipeit")]: { value: true, is_set: true } }, ALL, "en", (queryClient) => {
+      client = queryClient;
+      queryClient.setQueryData(["lookup", "snipeit", "AT-42", "details"], { fields: [{ key: "assigned_to", value: "Sam Example" }] });
+      queryClient.setQueryData(["lookup-search", "snipeit", "sam", 1], { items: [{ name: "Laptop" }] });
+      queryClient.setQueryData(["lookup", "grocy", "7", "details"], { fields: [{ key: "assigned_to", value: "Anna B." }] });
+    });
+    const card = await screen.findByRole("group", { name: "Snipe-IT" });
+    expect(client.getQueryData(["lookup", "snipeit", "AT-42", "details"])).toBeDefined();
+    await userEvent.click(within(await panel()).getByRole("switch", { name: "Show person names" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(client.getQueryData(["lookup", "snipeit", "AT-42", "details"])).toBeUndefined());
+    expect(client.getQueryData(["lookup-search", "snipeit", "sam", 1])).toBeUndefined();
+    // another integration's answers stay
+    expect(client.getQueryData(["lookup", "grocy", "7", "details"])).toBeDefined();
   });
 
   it("turning it on changes the words and marks the page unsaved", async () => {
     await open("snipeit");
     const region = await panel();
     await userEvent.click(within(region).getByRole("switch", { name: "Show person names" }));
-    expect(within(region).getByText(/On: item pages and search results show who an asset is checked out to/)).toBeVisible();
+    expect(within(region).getByText(/On: item pages show who an asset is checked out to, and searching for a person's name finds their assets\./)).toBeVisible();
+    expect(within(region).getByText(/Pages that are already open follow when they load again\./)).toBeVisible();
     expect(screen.getByText("Unsaved")).toBeVisible();
   });
 
@@ -119,8 +148,8 @@ describe("the Item details panel (ADR 0080, #244)", () => {
   it("Grocy's wording talks about chores, not assets", async () => {
     await open("grocy");
     const region = await panel();
-    expect(within(region).getByText(/Off: chore pages hide who the next run is assigned to/)).toBeVisible();
-    expect(within(region).queryByText(/asset/)).toBeNull();
+    expect(within(region).getByText(/Off: chore pages hide who is next up for a chore\. Names are personal data\./)).toBeVisible();
+    expect(within(region).queryByText(/asset|search|next run/)).toBeNull();
   });
 
   it("is in German with the German words", async () => {
@@ -128,7 +157,8 @@ describe("the Item details panel (ADR 0080, #244)", () => {
     const region = await panel();
     expect(within(region).getByRole("heading", { name: "Details zum Eintrag" })).toBeVisible();
     expect(within(region).getByRole("switch", { name: "Personennamen anzeigen" })).toBeVisible();
-    expect(within(region).getByText(/Aus: Eintragsseiten und Suchergebnisse verbergen, an wen ein Asset ausgegeben ist/)).toBeVisible();
+    expect(within(region).getByText(/Aus: Eintragsseiten verbergen, an wen ein Asset ausgegeben ist, und die Suche nach dem Namen einer Person findet nichts\./)).toBeVisible();
+    expect(within(region).getByText(/Bereits geöffnete Seiten ziehen beim nächsten Laden nach\./)).toBeVisible();
   });
 
   it("a non-admin sees no panel and no settings request", async () => {

@@ -90,6 +90,8 @@ export function routes(o: RouteOptions = {}): Record<string, unknown> {
   const sheets = o.sheets ?? [sheet("L4736-0001", 17)];
   return {
     "GET /api/v1/lookup/grocy/7": GROCY_ITEM,
+    // The sheet tests are about printing: the item page's details panel (its own "Try again") has nothing to show here.
+    "GET /api/v1/lookup/grocy/7/details": () => conflict(404, "integration_details_unsupported", "This integration has no details."),
     "GET /api/v1/printers": o.printers ?? [PAGE_PRINTER, PRINTER_A],
     [`GET /api/v1/printers/${P}/status`]: o.status ?? pageStatus(P),
     [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id),
