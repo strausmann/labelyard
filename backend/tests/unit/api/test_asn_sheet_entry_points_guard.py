@@ -681,3 +681,24 @@ def test_the_route_selector_sees_a_sheet_in_a_body_field_or_a_list_of_them(field
 def test_the_route_selector_stays_quiet_on_other_names(name: str) -> None:
     body = {"type": "object", "properties": {name: {"type": "string"}}}
     assert selected_routes(_doc([{"name": name}], body)) == set()
+
+
+@pytest.mark.parametrize("field", ["source", "source_app"])
+def test_the_cell_source_selector_sees_a_field_behind_a_reference_a_list_and_a_map(
+    field: str,
+) -> None:
+    inner = {"type": "object", "properties": {field: {"type": "string"}}}
+    doc: dict[str, Any] = {"components": {"schemas": {"Inner": inner}}}
+    ref = {"$ref": "#/components/schemas/Inner"}
+    for body in (
+        ref,
+        {"type": "object", "properties": {"rows": {"type": "array", "items": ref}}},
+        {"type": "object", "additionalProperties": ref},
+        {"anyOf": [ref, {"type": "null"}]},
+    ):
+        assert _fields_named(body, doc, {"source", "source_app"}) == {f"Inner.{field}"}, body
+
+
+def test_the_cell_source_selector_stays_quiet_on_other_names() -> None:
+    body = {"type": "object", "properties": {"data_source": {"type": "string"}, "app": {}}}
+    assert _fields_named(body, {"components": {"schemas": {}}}, {"source", "source_app"}) == set()
