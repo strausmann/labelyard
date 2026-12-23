@@ -24,7 +24,7 @@ import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert
@@ -201,6 +201,55 @@ class ReservedPage:
 
 OnReserved = Callable[[AsyncSession, Sequence[ReservedPage]], Awaitable[None]]
 """The callback of ``reserve`` and ``reserve_exact``: the ASN job's alone (see ``reserve``)."""
+
+
+class OnReservedMisuseError(RuntimeError):
+    """The ``on_reserved`` callback tried to end or split the transaction it runs in."""
+
+
+#: What a callback must not call on its session: each of these would commit the cells before the
+#: checks after it, drop them without a word, or hand out a connection that can do either.
+_CALLBACK_FORBIDDEN: Final = frozenset(
+    {
+        "begin",
+        "begin_nested",
+        "close",
+        "commit",
+        "connection",
+        "invalidate",
+        "reset",
+        "rollback",
+        "sync_session",
+    }
+)
+
+
+class _CallbackSession:
+    """The session the callback gets: the real one, minus everything that ends or splits the
+    transaction (review 28a, M2). A call of those raises :class:`OnReservedMisuseError` *before*
+    it does anything, so the error rolls the cells back with everything else; a callback that was
+    handed the raw session could commit them, and nothing could take them back."""
+
+    __slots__ = ("_session",)
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    def __getattr__(self, name: str) -> Any:
+        if name in _CALLBACK_FORBIDDEN:
+            raise OnReservedMisuseError(
+                f"on_reserved must not call {name}(): the cells and the callback's rows commit "
+                "together in the transaction of the reservation"
+            )
+        return getattr(self._session, name)
+
+
+async def _run_on_reserved(
+    on_reserved: OnReserved, session: AsyncSession, pages: Sequence[ReservedPage]
+) -> None:
+    """Hand the callback a guarded session and the pages as a tuple (it cannot change the list
+    that the caller gets back)."""
+    await on_reserved(cast("AsyncSession", _CallbackSession(session)), tuple(pages))
 
 
 @dataclass
@@ -651,7 +700,7 @@ async def _attempt(
             # After the insert of the cells, before the commit: whatever it writes lands with them
             # or not at all. Its errors are its own (an ``IntegrityError`` here is not a cell
             # conflict and is not re-planned): the transaction rolls back and the error goes on.
-            await on_reserved(session, pages)
+            await _run_on_reserved(on_reserved, session, pages)
         await session.commit()
     return pages, list(touched.values())
 
@@ -677,13 +726,15 @@ async def reserve(
     ``allow_asn``). It runs **inside the transaction**, after the insert of the cells and before
     the commit, with the pages just reserved (a new sheet already has its code), so the job's
     ``pending`` reservations and the cells commit together or not at all. It filters the cells of
-    its own source itself (the hub's ID cell is in the list). An exception it raises rolls the
-    cells, a new sheet and its counter step back and goes to the caller; an ``IntegrityError`` of
-    its own is not a cell conflict and is not planned again. **One request can open two
-    transactions** (``first_free`` plans again once after a cell conflict, which the insert of the
-    cells raises, so the callback runs only in the pass that gets that far), and a caller must not
-    rely on that: the callback has to have no effect outside its session, so that a second run can
-    never leave the first one's work behind.
+    its own source itself (the hub's ID cell is in the list). It gets a tuple of the pages and a
+    session that refuses ``commit``, ``rollback``, ``close`` and the other calls that end or
+    split the transaction (:class:`OnReservedMisuseError`, raised before anything happens). An
+    exception it raises rolls the cells, a new sheet and its counter step back and goes to the
+    caller; an ``IntegrityError`` of its own is not a cell conflict and is not planned again.
+    **One request can open two transactions** (``first_free`` plans again once after a cell
+    conflict, which the insert of the cells raises, so the callback runs only in the pass that
+    gets that far), and a caller must not rely on that: the callback has to have no effect outside
+    its session, so that a second run can never leave the first one's work behind.
 
     ``job_ids``: the job id of each planned page, for a caller that stored its job row first
     (a Grocy label, #281); a count that differs from the plan raises ``ValueError`` and nothing
@@ -836,7 +887,7 @@ async def reserve_exact(
             feed_mark_reason=decision.feed_mark_reason,
         )
         if on_reserved is not None:
-            await on_reserved(session, [page])  # after the flush, before the commit
+            await _run_on_reserved(on_reserved, session, [page])  # after the flush, before commit
         await session.commit()
     publish_touched(
         bus,

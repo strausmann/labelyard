@@ -14,6 +14,7 @@ invented.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +31,7 @@ from app.sheets.planner import MarginContext
 from app.sheets.reservation import (
     ItemMeta,
     NewSheetIn,
+    OnReservedMisuseError,
     PlacementRequest,
     ReservedPage,
     reserve,
@@ -419,3 +421,98 @@ async def test_an_integrity_error_of_the_callback_of_reserve_exact_rolls_both_ba
         await session.execute(select(SheetCell).where(col(SheetCell.state) == "reserved"))
     ).all()
     assert reserved == [] and await _count(session, AsnReservation) == 1
+
+
+# ------------------------------------------------------- cancel and misuse (review 28a, M1, M2)
+async def test_a_cancel_inside_the_callback_rolls_cells_sheet_and_reservations_back(
+    session: AsyncSession, series_id: UUID
+) -> None:
+    """The cancel of the request (the browser went away) arrives inside the callback, after it
+    wrote its rows. It holds only because `write_transaction` rolls back on `BaseException`; this
+    pins that for the callback's window (review 28a, M1)."""
+
+    async def sleeps(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        await _reserve_numbers(series_id)(own, pages)
+        await asyncio.sleep(30)
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.3):
+            await _do_reserve(session, 3, on_reserved=sleeps)
+
+    assert await _count(session, SheetCell) == 0
+    assert await _count(session, Sheet) == 0
+    assert await _count(session, AsnReservation) == 0
+    assert await ss.peek_next_code(session, KEY) == "L4736-0001"
+
+
+async def test_a_cancel_inside_the_callback_of_reserve_exact_rolls_back(
+    session: AsyncSession, series_id: UUID
+) -> None:
+    code = await _existing_sheet(session)
+
+    async def sleeps(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        await _reserve_numbers(series_id)(own, pages)
+        await asyncio.sleep(30)
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.3):
+            await reserve_exact(session, **_exact(code, on_reserved=sleeps))
+
+    reserved = (
+        await session.execute(select(SheetCell).where(col(SheetCell.state) == "reserved"))
+    ).all()
+    assert reserved == [] and await _count(session, AsnReservation) == 0
+
+
+@pytest.mark.parametrize("verb", ["commit", "rollback", "close", "begin_nested"])
+async def test_a_callback_that_ends_the_transaction_fails_loudly_and_leaves_nothing(
+    session: AsyncSession, series_id: UUID, verb: str
+) -> None:
+    """A `commit()` in the callback would commit the cells before the checks that follow, a
+    `rollback()` would drop them silently. The callback gets a session that refuses both (and the
+    other ways to end or split the transaction), so the call raises and nothing is written
+    (review 28a, M2)."""
+
+    async def misuse(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        await _reserve_numbers(series_id)(own, pages)
+        await getattr(own, verb)()
+
+    with pytest.raises(OnReservedMisuseError, match=verb):
+        await _do_reserve(session, 3, on_reserved=misuse)
+
+    assert await _count(session, SheetCell) == 0
+    assert await _count(session, Sheet) == 0
+    assert await _count(session, AsnReservation) == 0
+
+
+async def test_a_callback_that_commits_in_reserve_exact_fails_loudly_and_leaves_nothing(
+    session: AsyncSession, series_id: UUID
+) -> None:
+    code = await _existing_sheet(session)
+
+    async def misuse(own: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        await _reserve_numbers(series_id)(own, pages)
+        await own.commit()
+
+    with pytest.raises(OnReservedMisuseError, match="commit"):
+        await reserve_exact(session, **_exact(code, on_reserved=misuse))
+
+    reserved = (
+        await session.execute(select(SheetCell).where(col(SheetCell.state) == "reserved"))
+    ).all()
+    assert reserved == [] and await _count(session, AsnReservation) == 0
+
+
+async def test_the_callback_gets_the_pages_as_a_tuple_it_cannot_change(
+    session: AsyncSession,
+) -> None:
+    """The list that `reserve` returns is not the one the callback sees (review 28a, N-a)."""
+    seen: list[Any] = []
+
+    async def record(_session: AsyncSession, pages: Sequence[ReservedPage]) -> None:
+        seen.append(pages)
+
+    returned = await _do_reserve(session, 1, on_reserved=record)
+
+    assert isinstance(seen[0], tuple) and seen[0] == tuple(returned)
+    assert seen[0] is not returned
