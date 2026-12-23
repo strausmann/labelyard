@@ -17,6 +17,10 @@ from typing import Any, Final
 
 from fastapi import HTTPException
 
+#: Seconds a client waits before it asks again: the ``Retry-After`` of every HTTP 202 ``reading``
+#: answer and of 409 ``asn_busy``, so that a page does not hard-code a polling interval.
+RETRY_AFTER_S: Final = 5
+
 #: ``code -> (HTTP status, fixed message)``. The one table: the routes, the OpenAPI text and the
 #: tests read it, so a code cannot exist without a text.
 ERRORS: Final[dict[str, tuple[int, str]]] = {

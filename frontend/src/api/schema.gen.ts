@@ -321,7 +321,7 @@ export interface paths {
         put?: never;
         /**
          * Release a printed number after confirming that the old label is destroyed
-         * @description Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.
+         * @description Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed: the confirmation is checked before the connection or the number is looked up, so an unknown connection with no confirmation answers 422 and not 404. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.
          */
         post: operations["release_number_api_v1_asn_connections__connection__numbers__number__release_post"];
         delete?: never;
@@ -380,7 +380,7 @@ export interface paths {
         };
         /**
          * What the series picker needs: the next free number and whether a series is used up
-         * @description One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), and how many numbers are free. Each range is read in Paperless, one after the other, and so are the summaries of two connections. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others; ask again, the ranges already read are cached.
+         * @description One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), how many numbers are free, how many of those are gaps below the highest taken number (`gaps`) and that highest number (`highest`). Each range is read in Paperless, one after the other, and so are the summaries of two connections. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, `gaps` and `highest` are `null`); ask again, the ranges already read are cached.
          */
         get: operations["get_series_summary_api_v1_asn_connections__connection__series_summary_get"];
         put?: never;
@@ -424,7 +424,7 @@ export interface paths {
         };
         /**
          * The numbers of a series: counts, the free list of a mode and the stale list
-         * @description Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned` and `free` are `null` and nothing is compared (`reconciled` is false). Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
+         * @description Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` and nothing is compared (`reconciled` is false): read the stale list with `fill_gaps`. `highest` is the highest number held or assigned in the range, `lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and `counts.printed_sheets` says on how many sheets the printed numbers are. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
          */
         get: operations["get_numbers_api_v1_asn_numbers_get"];
         put?: never;
@@ -3255,6 +3255,16 @@ export interface components {
              */
             head: string;
             /**
+             * Highest
+             * @description The highest number held or assigned inside the series' range (the open tail begins after it); `null` when nothing in the range is taken.
+             */
+            highest: number | null;
+            /**
+             * Lost Numbers
+             * @description The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut.
+             */
+            lost_numbers: number[];
+            /**
              * Mode
              * @enum {string}
              */
@@ -3266,8 +3276,11 @@ export interface components {
              * @description True when the answer was compared with the assigned set of the range (`fill_gaps`): printed numbers found in Paperless were closed as `seen` first. `continue` reads only the highest row, so it compares nothing.
              */
             reconciled: boolean;
-            /** Stale */
-            stale: components["schemas"]["StaleNumber"][];
+            /**
+             * Stale
+             * @description The printed numbers not seen for `stale_days` days, oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.
+             */
+            stale: components["schemas"]["StaleNumber"][] | null;
             /**
              * Stale Days
              * @description The connection's limit in days.
@@ -3275,9 +3288,9 @@ export interface components {
             stale_days: number;
             /**
              * Stale Total
-             * @description All stale numbers; `stale` lists the oldest of them.
+             * @description All stale numbers; `stale` lists the oldest of them. `null` like `stale`.
              */
-            stale_total: number;
+            stale_total: number | null;
             /**
              * State
              * @default ready
@@ -6838,12 +6851,22 @@ export interface components {
          */
         NumberChange: {
             /**
+             * Cell
+             * @description The cell of the label on that sheet.
+             */
+            cell: number | null;
+            /**
              * Changed
              * @description False when the number already was in that state (the repeat is safe).
              */
             changed: boolean;
             /** Number */
             number: number;
+            /**
+             * Sheet Code
+             * @description The sheet the label is on (kept when the sheet was purged), so the page can say where it is without asking again.
+             */
+            sheet_code: string | null;
             /**
              * State
              * @enum {string}
@@ -6870,10 +6893,23 @@ export interface components {
              * @description `null` for `continue`, like `assigned`.
              */
             free: number | null;
-            /** Lost */
+            /**
+             * Gaps
+             * @description How many of the free numbers lie below the highest taken number (the real gaps; the rest is the open tail above it). `null` for `continue`, like `free`.
+             */
+            gaps: number | null;
+            /**
+             * Lost
+             * @description All lost numbers; `lost_numbers` lists the lowest of them.
+             */
             lost: number;
             /** Printed */
             printed: number;
+            /**
+             * Printed Sheets
+             * @description On how many sheets the `printed` numbers were printed: the distinct sheet codes of those numbers. A sheet that was purged still counts (its code stays on the number and its labels may still exist); a number without a sheet code counts for none.
+             */
+            printed_sheets: number;
         };
         /**
          * NumberRun
@@ -8751,19 +8787,29 @@ export interface components {
         SeriesSummary: {
             /**
              * Continue Exhausted
-             * @description Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap.
+             * @description Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap; `null` while `reading`.
              */
-            continue_exhausted: boolean;
+            continue_exhausted: boolean | null;
             /**
              * Exhausted
-             * @description No free number in the range at all.
+             * @description No free number in the range at all; `null` while `reading`.
              */
-            exhausted: boolean;
+            exhausted: boolean | null;
             /**
              * Free Count
              * @description How many numbers of the range are free.
              */
             free_count: number | null;
+            /**
+             * Gaps
+             * @description How many free numbers lie below the highest taken number (`0`: the series just continues); `null` while `reading`.
+             */
+            gaps: number | null;
+            /**
+             * Highest
+             * @description The highest number held or assigned in the range; `null` when none is, and while `reading`.
+             */
+            highest: number | null;
             /**
              * Next Free
              * @description The lowest free number; `null` when none is left.
@@ -9980,6 +10026,11 @@ export interface components {
             days: number;
             /** Number */
             number: number;
+            /**
+             * Printed At
+             * @description When the number was recorded as printed (UTC): the date the list shows.
+             */
+            printed_at: string;
             /**
              * Sheet Code
              * @description The code of the sheet the label is on; kept when the sheet was purged.
@@ -11944,6 +11995,8 @@ export interface operations {
             /** @description Some series are still `reading`: ask again. */
             202: {
                 headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11962,6 +12015,8 @@ export interface operations {
             /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12122,6 +12177,8 @@ export interface operations {
             /** @description The shared read of the range still runs: ask again. */
             202: {
                 headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12140,6 +12197,8 @@ export interface operations {
             /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {

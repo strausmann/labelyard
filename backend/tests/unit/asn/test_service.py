@@ -22,6 +22,7 @@ from app.asn.service import (
     compute_numbers,
     count_sets,
     held_by_state,
+    highest_taken,
     reconcile_seen,
     stale_numbers,
 )
@@ -182,6 +183,25 @@ def test_a_number_that_paperless_has_is_counted_once_as_assigned() -> None:
     }
     counts = count_sets((1, 10), frozenset({5, 6}), by_state)
     assert (counts.assigned, counts.printed, counts.lost, counts.free) == (2, 0, 0, 8)
+
+
+def test_gaps_are_the_free_numbers_below_the_highest_taken_number() -> None:
+    by_state = {
+        "pending": frozenset(),
+        "printed": frozenset({8}),
+        "seen": frozenset(),
+        "lost": frozenset({9}),
+    }
+    counts = count_sets((1, 20), frozenset({1, 2, 5}), by_state)
+    assert counts.free == 20 - 3 - 1 - 1  # 1, 2, 5 assigned, 8 printed, 9 lost
+    assert counts.gaps == 4  # 3, 4, 6, 7: everything above 9 is the open tail
+    assert count_sets((1, 20), frozenset(), {"lost": frozenset()}).gaps == 0
+    assert count_sets((1, 20), None, by_state).gaps is None  # not read, not known
+
+
+def test_highest_taken_ignores_numbers_outside_the_range() -> None:
+    assert highest_taken((10, 20), {5, 12, 15, 99}) == 15
+    assert highest_taken((10, 20), {5, 99}) is None
 
 
 def test_without_the_assigned_set_the_counts_that_need_it_are_unknown() -> None:

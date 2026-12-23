@@ -41,11 +41,11 @@ wrong state is the fixed 409 ``asn_number_state_conflict`` (the state is its ``e
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -91,6 +91,8 @@ if TYPE_CHECKING:
 ASN_READ_WAIT_S: Final = 20.0
 #: The most stale numbers one answer lists (the oldest first); the total is always given.
 STALE_LIST_MAX: Final = 1000
+#: The most lost numbers one answer lists (the lowest first); ``counts.lost`` is the total.
+LOST_LIST_MAX: Final = 1000
 #: Numbers per ``IN`` list of the bookkeeping write (SQLite allows 32766 variables).
 _CHUNK: Final = 500
 
@@ -120,6 +122,13 @@ class ComputedNumbers:
     head: str
     padding: int
     ends_at: int | None
+    highest: int | None = None  # the highest number held or assigned in the range; None: none
+
+
+def highest_taken(rng: tuple[int, int], taken: Iterable[int]) -> int | None:
+    """The highest number of ``taken`` inside the range, or ``None`` when none lies in it."""
+    top = top_taken(taken, rng)
+    return top if top >= rng[0] else None
 
 
 def compute_numbers(
@@ -163,6 +172,7 @@ def compute_numbers(
         head=label_head(prefix, series.marker),
         padding=series.padding,
         ends_at=numbers[-1] if numbers else None,
+        highest=top if top >= rng[0] else None,
     )
 
 
@@ -174,6 +184,33 @@ class SetCounts:
     printed: int
     lost: int
     free: int | None
+    gaps: int | None = None  # the free numbers below the highest taken one; None with ``free``
+
+
+@dataclass(frozen=True, slots=True)
+class SetMembers:
+    """The numbers of the disjoint sets of :func:`count_sets`; ``taken`` is ``None`` when the
+    assigned set was not read."""
+
+    taken: frozenset[int] | None
+    lost: frozenset[int]
+    printed: frozenset[int]
+
+
+def set_members(
+    rng: tuple[int, int],
+    assigned: frozenset[int] | None,
+    by_state: Mapping[str, frozenset[int]],
+) -> SetMembers:
+    """Which numbers are in which set: the precedence of :func:`count_sets`, as sets."""
+    low, high = rng
+    seen = by_state.get("seen", frozenset())
+    lost = by_state.get("lost", frozenset())
+    printed = by_state.get("pending", frozenset()) | by_state.get("printed", frozenset())
+    if assigned is None:
+        return SetMembers(None, lost, printed - lost)
+    taken = frozenset(n for n in assigned if low <= n <= high) | seen
+    return SetMembers(taken, lost - taken, printed - taken - lost)
 
 
 def count_sets(
@@ -193,16 +230,18 @@ def count_sets(
     counts are not known and stay ``None``.
     """
     low, high = rng
-    seen = by_state.get("seen", frozenset())
-    lost = by_state.get("lost", frozenset())
-    printed = by_state.get("pending", frozenset()) | by_state.get("printed", frozenset())
-    if assigned is None:
-        return SetCounts(None, len(printed - lost), len(lost), None)
-    taken = {n for n in assigned if low <= n <= high} | seen
-    lost_only = lost - taken
-    printed_only = printed - taken - lost
-    free = (high - low + 1) - len(taken) - len(lost_only) - len(printed_only)
-    return SetCounts(len(taken), len(printed_only), len(lost_only), free)
+    members = set_members(rng, assigned, by_state)
+    if members.taken is None:
+        return SetCounts(None, len(members.printed), len(members.lost), None)
+    free = (high - low + 1) - len(members.taken) - len(members.lost) - len(members.printed)
+    top = top_taken(members.taken | members.lost | members.printed, rng)
+    return SetCounts(
+        len(members.taken),
+        len(members.printed),
+        len(members.lost),
+        free,
+        gaps=free - (high - top),  # what is free above the highest taken number is the open tail
+    )
 
 
 # --------------------------------------------------------------------------- the database
@@ -232,6 +271,28 @@ async def held_by_state(
     for number, state in result.all():
         grouped[state].add(number)
     return {state: frozenset(numbers) for state, numbers in grouped.items()}
+
+
+async def printed_sheet_count(
+    session: AsyncSession, connection_id: str, rng: tuple[int, int], printed: frozenset[int]
+) -> int:
+    """On how many sheets the ``printed`` numbers are: the distinct sheet codes of those numbers.
+
+    A purged sheet still counts, because its code stays on the number and its labels may still
+    exist; a number whose row names no sheet counts for none (it is in ``counts.printed`` all the
+    same). One sheet is one code, so a sheet that was printed twice under the same code is one.
+    """
+    if not printed:
+        return 0
+    result = await session.execute(
+        select(col(AsnReservation.number), col(AsnReservation.sheet_code)).where(
+            col(AsnReservation.connection_id) == connection_id,
+            col(AsnReservation.state).in_(("pending", "printed")),
+            col(AsnReservation.number).between(*rng),
+            col(AsnReservation.sheet_code).is_not(None),
+        )
+    )
+    return len({code for number, code in result.all() if number in printed})
 
 
 async def reconcile_seen(
@@ -320,6 +381,7 @@ async def stale_numbers(
             sheet_code=row.sheet_code,
             cell=row.cell_no,
             days=(now - _utc(row.state_changed_at)).days,
+            printed_at=_utc(row.state_changed_at),
         )
         for row in rows
     ], int(total)
@@ -374,6 +436,12 @@ async def read_range(
     request that gives up (the wait ran out, the browser tab was closed) does not stop the read,
     which fills the cache for the repeat. Never inside a batch deadline. With a ``turn`` the call
     first waits for its turn (one read at a time across callers), and that wait counts as well.
+
+    The ``turn`` is held only while this call awaits its read. When the wait runs out the lock is
+    let go although the shared read goes on in the client, so a later caller may start another
+    range read while it still runs: "one at a time" holds per request chain, and the overlap is
+    bounded by the client's 16-range cap and the gate (review M3 of Task 27; keeping the turn
+    until the shared read ends would need a done callback in the client).
     """
     limit = ASN_READ_WAIT_S if wait is None else wait
     timer = asyncio.timeout(max(0.0, limit))
@@ -413,8 +481,10 @@ async def numbers_of_series(
 
     ``fill_gaps`` reads the assigned set of the series' range, closes the printed numbers found
     there as ``seen`` and counts everything. ``continue`` reads only the highest row, so it works
-    over the cap and at any archive size; it compares nothing, and says so (``reconciled``).
-    While the shared read of a big archive still runs the answer is ``AsnReading``.
+    over the cap and at any archive size; it compares nothing, and says so (``reconciled``): its
+    ``stale`` list and ``stale_total`` are ``None``, never a list that may be out of date (read
+    the list with ``fill_gaps``). While the shared read of a big archive still runs the answer is
+    ``AsnReading``.
     """
     series = await series_of(session, connections, connection_id, series_id)
     rng = (series.range_from, series.range_to)
@@ -459,15 +529,28 @@ async def numbers_of_series(
             assigned=assigned,
             highest_assigned=highest,
         )
-    stale, stale_total = await stale_numbers(session, connection_id, rng, days)
+    # Only a reconciled read has a list that can be trusted: `continue` closes nothing, so a stale
+    # row may be a number that was scanned long ago. It gets no list instead of a wrong one.
+    stale: list[StaleNumber] | None = None
+    stale_total: int | None = None
+    if assigned is not None:
+        stale, stale_total = await stale_numbers(session, connection_id, rng, days)
     counts = count_sets(rng, assigned, by_state)
+    members = set_members(rng, assigned, by_state)
     return AsnNumbers(
         mode=mode,
         reconciled=assigned is not None,
         exhausted=exhausted,
         counts=NumberCounts(
-            assigned=counts.assigned, printed=counts.printed, lost=counts.lost, free=counts.free
+            assigned=counts.assigned,
+            printed=counts.printed,
+            lost=counts.lost,
+            free=counts.free,
+            gaps=counts.gaps,
+            printed_sheets=await printed_sheet_count(session, connection_id, rng, members.printed),
         ),
+        highest=picked.highest,
+        lost_numbers=sorted(members.lost)[:LOST_LIST_MAX],
         free=FreeNumbers(
             runs=[NumberRun(first=r.first, last=r.last) for r in picked.runs.runs],
             open_from=picked.runs.open_from,
@@ -485,9 +568,11 @@ def _reading(series_id: UUID) -> SeriesSummary:
         series_id=series_id,
         state="reading",
         next_free=None,
-        exhausted=False,
-        continue_exhausted=False,
+        exhausted=None,  # a series nobody has read says nothing: never "not exhausted"
+        continue_exhausted=None,
         free_count=None,
+        gaps=None,
+        highest=None,
     )
 
 
@@ -504,6 +589,17 @@ async def summary_of_connection(
     request, and parallel reads would keep all of them busy). The whole summary waits at most
     :data:`ASN_READ_WAIT_S`; the series it did not reach are ``reading`` and the repeat goes on
     (the ranges already read are cached). Each read closes the printed numbers found there.
+
+    Once the wait ran out (or a read is refused for waiting too long) the series after it are
+    ``reading`` without a read having been started for them: with several big series the repeat
+    advances one range at a time. The ``turn`` lock is held only while this request awaits its
+    read; when the wait runs out the lock is let go and the shared read goes on in the client, so
+    the next summary may start another range read while that one still runs. "One range after
+    the other" therefore holds per request chain, not for reads that outlive their request; the
+    16-range cap of the client and the gate bound the overlap.
+
+    Every pass of the loop ends the read transaction first: the bookkeeping of the pass before
+    (``held_by_state``) began one, and no Paperless read may wait inside a transaction.
     """
     connections.require(connection_id)
     found = await session.execute(
@@ -524,6 +620,7 @@ async def summary_of_connection(
         for series in all_series:
             rng = (series.range_from, series.range_to)
             assigned: frozenset[int] | None = None
+            await end_read(session)  # the pass before left a read transaction (and a connection)
             if not waiting:
                 assigned = await read_range(client, rng, wait=deadline - loop.time(), turn=turn)
             if assigned is None:
@@ -533,15 +630,17 @@ async def summary_of_connection(
             await reconcile_seen(session, connection_id, assigned)
             by_state = await held_by_state(session, connection_id, rng)
             held = frozenset().union(*by_state.values())
-            free = count_sets(rng, assigned, by_state).free
+            counts = count_sets(rng, assigned, by_state)
             rows.append(
                 SeriesSummary(
                     series_id=series.id,
                     state="ready",
                     next_free=_first(series, "fill_gaps", held, assigned),
-                    exhausted=free == 0,
+                    exhausted=counts.free == 0,
                     continue_exhausted=_first(series, "continue", held, assigned) is None,
-                    free_count=free,
+                    free_count=counts.free,
+                    gaps=counts.gaps,
+                    highest=highest_taken(rng, assigned | held),
                 )
             )
     return rows
@@ -567,15 +666,28 @@ def _first(
 
 
 # ----------------------------------------------------------------------- lost and release
-async def _state_of(session: AsyncSession, connection_id: str, number: int) -> str | None:
-    """The stored state of a number, read from the table (not from an object of the session)."""
+class _Stored(NamedTuple):
+    """What the table holds of a number: its state and where its label is."""
+
+    state: str
+    sheet_code: str | None
+    cell: int | None
+
+
+async def _row_of(session: AsyncSession, connection_id: str, number: int) -> _Stored | None:
+    """The stored row of a number, read from the table (not from an object of the session)."""
     result = await session.execute(
-        select(col(AsnReservation.state)).where(
+        select(
+            col(AsnReservation.state),
+            col(AsnReservation.sheet_code),
+            col(AsnReservation.cell_no),
+        ).where(
             col(AsnReservation.connection_id) == connection_id,
             col(AsnReservation.number) == number,
         )
     )
-    return result.scalar_one_or_none()
+    row = result.one_or_none()
+    return None if row is None else _Stored(row[0], row[1], row[2])
 
 
 def _conflict(state: str) -> AsnApiError:
@@ -600,25 +712,50 @@ async def change_number(
     action is refused; when Paperless cannot be asked, nothing changes (502). Only then the write
     lock is taken and the one conditional update runs; a number that moved in the meantime is
     answered from its new state (the same action: safe, anything else: the fixed 409).
+
+    **The answer of Paperless is not a guard that outlives this call.** Between the question and
+    the conditional update lies the wait for the write lock (up to the SQLite busy timeout behind
+    sheet writes), and the update does not ask Paperless a second time. A document scanned in
+    that window leaves a number ``lost`` (harmless: lost counts as assigned) or ``released`` that
+    Paperless now holds: free in the hub, taken there. The window is milliseconds in practice,
+    and the one guard that matters is outside it: the job of Task 28 asks ``taken_among`` for its
+    own numbers before anything is printed and must never rely on a release having asked
+    Paperless. So the rule "a number that may be on a label is freed only by the confirmed
+    release" holds, and a number Paperless holds is never printed again.
+
+    The answer names the sheet and the cell of the number (kept when the sheet was purged), so
+    that a page can say where the label is without asking again.
     """
     if action == "release" and not confirmed:
         raise AsnApiError("asn_release_needs_confirmation")
     connections.require(connection_id)
     target = _TARGET[action]
-    state = await _state_of(session, connection_id, number)
-    if state is None:
+    stored = await _row_of(session, connection_id, number)
+    if stored is None:
         raise AsnApiError("asn_number_not_found")
-    if state == target:
-        return NumberChange(number=number, state=target, changed=False)
-    if state != "printed":
-        raise _conflict(state)
+    if stored.state == target:
+        return NumberChange(
+            number=number,
+            state=target,
+            changed=False,
+            sheet_code=stored.sheet_code,
+            cell=stored.cell,
+        )
+    if stored.state != "printed":
+        raise _conflict(stored.state)
     client = connections.client(connection_id)
     await end_read(session)
     with paperless_errors():
+        # Spec 10.8 (open operator decision): `taken_among` does not see a document in the
+        # Paperless trash either, though it still holds its ASN. A number whose document is
+        # trashed looks free here, and release is the action where that bites hardest: the number
+        # is freed and the next scan of its old label fails. When the operator picks option A, the
+        # trash read joins here, in `_assigned` and in `highest_asn`. Nothing is built until then.
         taken = await client.taken_among([number])
     if number in taken:
         await reconcile_seen(session, connection_id, frozenset({number}))
-        raise _conflict(await _state_of(session, connection_id, number) or "seen")
+        after = await _row_of(session, connection_id, number)
+        raise _conflict(after.state if after is not None else "seen")
     values: dict[str, object] = {"state": target, "state_changed_at": datetime.now(UTC)}
     if action == "release":
         values["released_confirmed"] = True
@@ -631,21 +768,32 @@ async def change_number(
                 col(AsnReservation.state) == "printed",
             )
             .values(**values)
-            .returning(col(AsnReservation.series_id))
+            .returning(
+                col(AsnReservation.series_id),
+                col(AsnReservation.sheet_code),
+                col(AsnReservation.cell_no),
+            )
         )
-        series_id = done.scalar_one_or_none()
-        if series_id is not None:
+        changed = done.one_or_none()
+        if changed is not None:
             await session.commit()
         else:  # it moved since it was read: look, then end the transaction without a write
-            state = await _state_of(session, connection_id, number)
+            stored = await _row_of(session, connection_id, number)
             await session.rollback()
-    if series_id is None:
-        if state is None:
+    if changed is None:
+        if stored is None:
             raise AsnApiError("asn_number_not_found")
-        if state != target:
-            raise _conflict(state)
-        return NumberChange(number=number, state=target, changed=False)
+        if stored.state != target:
+            raise _conflict(stored.state)
+        return NumberChange(
+            number=number,
+            state=target,
+            changed=False,
+            sheet_code=stored.sheet_code,
+            cell=stored.cell,
+        )
+    series_id, sheet_code, cell = changed
     audit(
         _AUDIT_WORDS[action], actor=actor, connection=connection_id, series=series_id, number=number
     )
-    return NumberChange(number=number, state=target, changed=True)
+    return NumberChange(number=number, state=target, changed=True, sheet_code=sheet_code, cell=cell)

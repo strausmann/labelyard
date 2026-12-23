@@ -12,7 +12,7 @@ this route is the narrow one the job's picker reads.
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes.sheet_common import actor, mapped
 from app.asn import service
 from app.asn.connections import PaperlessConnections
-from app.asn.errors import documented
+from app.asn.errors import RETRY_AFTER_S, documented
 from app.asn.numbers import MAX_RANGE_END
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_print
@@ -99,6 +99,23 @@ _CLOSES_SEEN = (
 )
 
 
+_RETRY_AFTER_HEADER: dict[str, Any] = {
+    "Retry-After": {
+        "description": f"Seconds to wait before asking again ({RETRY_AFTER_S}).",
+        "schema": {"type": "string"},
+    }
+}
+_RETRY_AFTER = {"Retry-After": str(RETRY_AFTER_S)}
+
+
+def _with_retry_after(
+    responses: dict[int | str, dict[str, Any]],
+) -> dict[int | str, dict[str, Any]]:
+    """Document the ``Retry-After`` that every 409 ``asn_busy`` of a numbers read carries."""
+    responses[409] = {**responses[409], "headers": _RETRY_AFTER_HEADER}
+    return responses
+
+
 def _holder(request: Request) -> PaperlessConnections:
     holder: PaperlessConnections = request.app.state.paperless_connections
     return holder
@@ -124,20 +141,29 @@ def _summary_turn(request: Request) -> asyncio.Lock:
         "`padding`) and lists the printed numbers not seen in Paperless for the connection's "
         "stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; "
         "`continue` reads only its highest number, so it works over the cap of 100,000 "
-        "documents, but then `assigned` and `free` are `null` and nothing is compared "
-        "(`reconciled` is false). " + _CLOSES_SEEN + " " + _READING_NOTE
+        "documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` "
+        "and nothing is compared (`reconciled` is false): read the stale list with "
+        "`fill_gaps`. `highest` is the highest number held or assigned in the range, "
+        "`lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and "
+        "`counts.printed_sheets` says on how many sheets the printed numbers are. "
+        + _CLOSES_SEEN
+        + " "
+        + _READING_NOTE
     ),
     responses={
         202: {
             "model": AsnReading,
             "description": "The shared read of the range still runs: ask again.",
+            "headers": _RETRY_AFTER_HEADER,
         },
-        **documented(
-            "paperless_connection_not_found",
-            "asn_series_not_found",
-            "asn_too_many_documents",
-            "integration_lookup_failed",
-            "asn_busy",
+        **_with_retry_after(
+            documented(
+                "paperless_connection_not_found",
+                "asn_series_not_found",
+                "asn_too_many_documents",
+                "integration_lookup_failed",
+                "asn_busy",
+            )
         ),
     },
 )
@@ -158,7 +184,9 @@ async def get_numbers(
         session, _holder(request), connection, series, mode=mode, count=count
     )
     if isinstance(result, AsnReading):
-        return JSONResponse(status_code=202, content=result.model_dump(mode="json"))
+        return JSONResponse(
+            status_code=202, content=result.model_dump(mode="json"), headers=_RETRY_AFTER
+        )
     return result
 
 
@@ -170,22 +198,27 @@ async def get_numbers(
         "One typed row per series of the connection, by range start: the lowest free number, "
         "`exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left "
         "above the highest number: a series can be exhausted for `continue` while `fill_gaps` "
-        "still finds a gap), and how many numbers are free. Each range is read in Paperless, one "
-        "after the other, and so are the summaries of two connections. "
+        "still finds a gap), how many numbers are free, how many of those are gaps below the "
+        "highest taken number (`gaps`) and that highest number (`highest`). Each range is read "
+        "in Paperless, one after the other, and so are the summaries of two connections. "
         + _CLOSES_SEEN
         + " The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so "
-        "far and `state: reading` for the others; ask again, the ranges already read are cached."
+        "far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, "
+        "`gaps` and `highest` are `null`); ask again, the ranges already read are cached."
     ),
     responses={
         202: {
             "model": list[SeriesSummary],
             "description": "Some series are still `reading`: ask again.",
+            "headers": _RETRY_AFTER_HEADER,
         },
-        **documented(
-            "paperless_connection_not_found",
-            "asn_too_many_documents",
-            "integration_lookup_failed",
-            "asn_busy",
+        **_with_retry_after(
+            documented(
+                "paperless_connection_not_found",
+                "asn_too_many_documents",
+                "integration_lookup_failed",
+                "asn_busy",
+            )
         ),
     },
 )
@@ -196,7 +229,11 @@ async def get_series_summary(
         session, _holder(request), connection, _summary_turn(request)
     )
     if any(row.state == "reading" for row in rows):
-        return JSONResponse(status_code=202, content=[r.model_dump(mode="json") for r in rows])
+        return JSONResponse(
+            status_code=202,
+            content=[r.model_dump(mode="json") for r in rows],
+            headers=_RETRY_AFTER,
+        )
     return rows
 
 
@@ -246,7 +283,9 @@ async def mark_number_lost(
         "Makes the number free again. The old label may still exist, and a number printed twice "
         "makes one of its documents unfindable, so the body must carry "
         "`confirm_label_destroyed: true`; without it the call is refused "
-        "(`asn_release_needs_confirmation`) and nothing is read or changed. Paperless is asked "
+        "(`asn_release_needs_confirmation`) and nothing is read or changed: the confirmation is "
+        "checked before the connection or the number is looked up, so an unknown connection "
+        "with no confirmation answers 422 and not 404. Paperless is asked "
         "about exactly this number first; when it holds it, the number is closed as `seen` and "
         "never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a "
         "`seen` one is assigned: all are `asn_number_state_conflict` with the state in "

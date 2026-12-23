@@ -32,7 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.print_errors import print_error_problem, problem_response
-from app.asn.errors import AsnApiError
+from app.asn.errors import RETRY_AFTER_S, AsnApiError
 from app.inbox.layouts import InboxApiError
 from app.printer_backends.exceptions import (
     PrinterCoverOpenError,
@@ -102,7 +102,10 @@ async def _asn_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, AsnApiError):
         raise TypeError("ASN handler registered for another exception type")
     http = exc.to_http()
-    return JSONResponse(status_code=http.status_code, content={"detail": http.detail})
+    headers = {"Retry-After": str(RETRY_AFTER_S)} if exc.code == "asn_busy" else None
+    return JSONResponse(
+        status_code=http.status_code, content={"detail": http.detail}, headers=headers
+    )
 
 
 async def _known_print_error_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -249,8 +249,17 @@ class NumberCounts(BaseModel):
         description="`null` for `continue`: that mode reads only the highest number."
     )
     printed: int
-    lost: int
+    lost: int = Field(description="All lost numbers; `lost_numbers` lists the lowest of them.")
     free: int | None = Field(description="`null` for `continue`, like `assigned`.")
+    gaps: int | None = Field(
+        description="How many of the free numbers lie below the highest taken number (the "
+        "real gaps; the rest is the open tail above it). `null` for `continue`, like `free`."
+    )
+    printed_sheets: int = Field(
+        description="On how many sheets the `printed` numbers were printed: the distinct sheet "
+        "codes of those numbers. A sheet that was purged still counts (its code stays on the "
+        "number and its labels may still exist); a number without a sheet code counts for none."
+    )
 
 
 class StaleNumber(BaseModel):
@@ -262,6 +271,13 @@ class StaleNumber(BaseModel):
     )
     cell: int | None = Field(description="The cell of the label on that sheet.")
     days: int = Field(description="Whole days since the number was recorded as printed.")
+    printed_at: datetime = Field(
+        description="When the number was recorded as printed (UTC): the date the list shows."
+    )
+
+    @field_serializer("printed_at")
+    def _ser_printed_at(self, dt: datetime, info: Any) -> str:
+        return serialize_datetime_utc(dt, info)
 
 
 class AsnNumbers(BaseModel):
@@ -279,14 +295,28 @@ class AsnNumbers(BaseModel):
         "exhausted while `fill_gaps` still finds a gap below the highest number."
     )
     counts: NumberCounts
+    highest: int | None = Field(
+        description="The highest number held or assigned inside the series' range (the open "
+        "tail begins after it); `null` when nothing in the range is taken."
+    )
+    lost_numbers: list[int] = Field(
+        description="The lost numbers, ascending, at most 1000 of them; `counts.lost` is the "
+        "total, so a client knows when the list is cut."
+    )
     free: FreeNumbers = Field(
         description="The first `count` free numbers of the mode: the gaps as runs and, when the "
         "list reaches it, the open tail above the highest taken number."
     )
     head: str = Field(description="What precedes the number on the label, `ASN-GEM-` for example.")
     padding: int
-    stale: list[StaleNumber]
-    stale_total: int = Field(description="All stale numbers; `stale` lists the oldest of them.")
+    stale: list[StaleNumber] | None = Field(
+        description="The printed numbers not seen for `stale_days` days, oldest first. Only "
+        "reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; "
+        "read the list in the `fill_gaps` mode."
+    )
+    stale_total: int | None = Field(
+        description="All stale numbers; `stale` lists the oldest of them. `null` like `stale`."
+    )
     stale_days: int = Field(description="The connection's limit in days.")
 
 
@@ -305,12 +335,22 @@ class SeriesSummary(BaseModel):
         "are empty, ask again."
     )
     next_free: int | None = Field(description="The lowest free number; `null` when none is left.")
-    exhausted: bool = Field(description="No free number in the range at all.")
-    continue_exhausted: bool = Field(
+    exhausted: bool | None = Field(
+        description="No free number in the range at all; `null` while `reading`."
+    )
+    continue_exhausted: bool | None = Field(
         description="Nothing is left above the highest number of the range: `continue` has no "
-        "number, though `fill_gaps` may still find a gap."
+        "number, though `fill_gaps` may still find a gap; `null` while `reading`."
     )
     free_count: int | None = Field(description="How many numbers of the range are free.")
+    gaps: int | None = Field(
+        description="How many free numbers lie below the highest taken number (`0`: the series "
+        "just continues); `null` while `reading`."
+    )
+    highest: int | None = Field(
+        description="The highest number held or assigned in the range; `null` when none is, "
+        "and while `reading`."
+    )
 
 
 class ReleaseIn(BaseModel):
@@ -333,3 +373,8 @@ class NumberChange(BaseModel):
     changed: bool = Field(
         description="False when the number already was in that state (the repeat is safe)."
     )
+    sheet_code: str | None = Field(
+        description="The sheet the label is on (kept when the sheet was purged), so the page "
+        "can say where it is without asking again."
+    )
+    cell: int | None = Field(description="The cell of the label on that sheet.")

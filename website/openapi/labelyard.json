@@ -329,6 +329,26 @@
             "title": "Head",
             "type": "string"
           },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest number held or assigned inside the series' range (the open tail begins after it); `null` when nothing in the range is taken.",
+            "title": "Highest"
+          },
+          "lost_numbers": {
+            "description": "The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Lost Numbers",
+            "type": "array"
+          },
           "mode": {
             "enum": [
               "fill_gaps",
@@ -347,11 +367,19 @@
             "type": "boolean"
           },
           "stale": {
-            "items": {
-              "$ref": "#/components/schemas/StaleNumber"
-            },
-            "title": "Stale",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StaleNumber"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The printed numbers not seen for `stale_days` days, oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.",
+            "title": "Stale"
           },
           "stale_days": {
             "description": "The connection's limit in days.",
@@ -359,9 +387,16 @@
             "type": "integer"
           },
           "stale_total": {
-            "description": "All stale numbers; `stale` lists the oldest of them.",
-            "title": "Stale Total",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All stale numbers; `stale` lists the oldest of them. `null` like `stale`.",
+            "title": "Stale Total"
           },
           "state": {
             "const": "ready",
@@ -375,6 +410,8 @@
           "reconciled",
           "exhausted",
           "counts",
+          "highest",
+          "lost_numbers",
           "free",
           "head",
           "padding",
@@ -8442,6 +8479,18 @@
       "NumberChange": {
         "description": "What mark lost or release did to one number.",
         "properties": {
+          "cell": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cell of the label on that sheet.",
+            "title": "Cell"
+          },
           "changed": {
             "description": "False when the number already was in that state (the repeat is safe).",
             "title": "Changed",
@@ -8450,6 +8499,18 @@
           "number": {
             "title": "Number",
             "type": "integer"
+          },
+          "sheet_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet the label is on (kept when the sheet was purged), so the page can say where it is without asking again.",
+            "title": "Sheet Code"
           },
           "state": {
             "enum": [
@@ -8463,7 +8524,9 @@
         "required": [
           "number",
           "state",
-          "changed"
+          "changed",
+          "sheet_code",
+          "cell"
         ],
         "title": "NumberChange",
         "type": "object"
@@ -8495,12 +8558,30 @@
             "description": "`null` for `continue`, like `assigned`.",
             "title": "Free"
           },
+          "gaps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of the free numbers lie below the highest taken number (the real gaps; the rest is the open tail above it). `null` for `continue`, like `free`.",
+            "title": "Gaps"
+          },
           "lost": {
+            "description": "All lost numbers; `lost_numbers` lists the lowest of them.",
             "title": "Lost",
             "type": "integer"
           },
           "printed": {
             "title": "Printed",
+            "type": "integer"
+          },
+          "printed_sheets": {
+            "description": "On how many sheets the `printed` numbers were printed: the distinct sheet codes of those numbers. A sheet that was purged still counts (its code stays on the number and its labels may still exist); a number without a sheet code counts for none.",
+            "title": "Printed Sheets",
             "type": "integer"
           }
         },
@@ -8508,7 +8589,9 @@
           "assigned",
           "printed",
           "lost",
-          "free"
+          "free",
+          "gaps",
+          "printed_sheets"
         ],
         "title": "NumberCounts",
         "type": "object"
@@ -12686,14 +12769,28 @@
         "description": "What the series picker needs of one series, typed fields only.",
         "properties": {
           "continue_exhausted": {
-            "description": "Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap.",
-            "title": "Continue Exhausted",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap; `null` while `reading`.",
+            "title": "Continue Exhausted"
           },
           "exhausted": {
-            "description": "No free number in the range at all.",
-            "title": "Exhausted",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No free number in the range at all; `null` while `reading`.",
+            "title": "Exhausted"
           },
           "free_count": {
             "anyOf": [
@@ -12706,6 +12803,30 @@
             ],
             "description": "How many numbers of the range are free.",
             "title": "Free Count"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many free numbers lie below the highest taken number (`0`: the series just continues); `null` while `reading`.",
+            "title": "Gaps"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest number held or assigned in the range; `null` when none is, and while `reading`.",
+            "title": "Highest"
           },
           "next_free": {
             "anyOf": [
@@ -12740,7 +12861,9 @@
           "next_free",
           "exhausted",
           "continue_exhausted",
-          "free_count"
+          "free_count",
+          "gaps",
+          "highest"
         ],
         "title": "SeriesSummary",
         "type": "object"
@@ -15777,6 +15900,11 @@
             "title": "Number",
             "type": "integer"
           },
+          "printed_at": {
+            "description": "When the number was recorded as printed (UTC): the date the list shows.",
+            "title": "Printed At",
+            "type": "string"
+          },
           "sheet_code": {
             "anyOf": [
               {
@@ -15794,7 +15922,8 @@
           "number",
           "sheet_code",
           "cell",
-          "days"
+          "days",
+          "printed_at"
         ],
         "title": "StaleNumber",
         "type": "object"
@@ -19530,7 +19659,7 @@
     },
     "/api/v1/asn/connections/{connection}/numbers/{number}/release": {
       "post": {
-        "description": "Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.",
+        "description": "Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed: the confirmation is checked before the connection or the number is looked up, so an unknown connection with no confirmation answers 422 and not 404. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.",
         "operationId": "release_number_api_v1_asn_connections__connection__numbers__number__release_post",
         "parameters": [
           {
@@ -19862,7 +19991,7 @@
     },
     "/api/v1/asn/connections/{connection}/series/summary": {
       "get": {
-        "description": "One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), and how many numbers are free. Each range is read in Paperless, one after the other, and so are the summaries of two connections. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others; ask again, the ranges already read are cached.",
+        "description": "One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), how many numbers are free, how many of those are gaps below the highest taken number (`gaps`) and that highest number (`highest`). Each range is read in Paperless, one after the other, and so are the summaries of two connections. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, `gaps` and `highest` are `null`); ask again, the ranges already read are cached.",
         "operationId": "get_series_summary_api_v1_asn_connections__connection__series_summary_get",
         "parameters": [
           {
@@ -19905,7 +20034,15 @@
                 }
               }
             },
-            "description": "Some series are still `reading`: ask again."
+            "description": "Some series are still `reading`: ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -19925,7 +20062,15 @@
                 }
               }
             },
-            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment."
+            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -20124,7 +20269,7 @@
     },
     "/api/v1/asn/numbers": {
       "get": {
-        "description": "Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned` and `free` are `null` and nothing is compared (`reconciled` is false). Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{\"state\": \"reading\"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.",
+        "description": "Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` and nothing is compared (`reconciled` is false): read the stale list with `fill_gaps`. `highest` is the highest number held or assigned in the range, `lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and `counts.printed_sheets` says on how many sheets the printed numbers are. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{\"state\": \"reading\"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.",
         "operationId": "get_numbers_api_v1_asn_numbers_get",
         "parameters": [
           {
@@ -20201,7 +20346,15 @@
                 }
               }
             },
-            "description": "The shared read of the range still runs: ask again."
+            "description": "The shared read of the range still runs: ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -20221,7 +20374,15 @@
                 }
               }
             },
-            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment."
+            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

@@ -16,7 +16,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Iterator
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -133,11 +133,19 @@ async def test_counts_of_four_sets_for_one_series_range(hub: Hub, router: respx.
     response = await s.numbers()
     assert response.status_code == 200
     body = response.json()
-    assert body["counts"] == {"assigned": 10, "printed": 4, "lost": 2, "free": 84}
+    assert body["counts"] == {
+        "assigned": 10,
+        "printed": 4,
+        "lost": 2,
+        "free": 84,
+        "gaps": 1,  # LOW + 4: the free numbers below the highest taken one (LOW + 16)
+        "printed_sheets": 0,  # none of the four rows names a sheet
+    }
     assert (body["state"], body["head"], body["padding"]) == ("ready", "ASN-GEM-", 5)
     assert body["free"] == {"runs": [{"first": LOW + 4, "last": LOW + 4}], "open_from": LOW + 17}
     counts = body["counts"]
-    assert sum(counts.values()) == HIGH - LOW + 1  # four sets, no overlap, nothing missing
+    four = (counts["assigned"], counts["printed"], counts["lost"], counts["free"])
+    assert sum(four) == HIGH - LOW + 1  # four sets, no overlap, nothing missing
 
 
 async def test_counts_are_per_connection(hub: Hub, router: respx.MockRouter) -> None:
@@ -159,8 +167,20 @@ async def test_counts_are_per_connection(hub: Hub, router: respx.MockRouter) -> 
     b = (
         await hub.client.get(NUMBERS, params=query("archive", mine["id"]), headers=s.printer)
     ).json()
-    assert a["counts"] == {"assigned": 5, "printed": 1, "lost": 0, "free": 44}
-    assert b["counts"] == {"assigned": 10, "printed": 0, "lost": 1, "free": 39}
+    four = ("assigned", "printed", "lost", "free")
+    assert {k: a["counts"][k] for k in four} == {
+        "assigned": 5,
+        "printed": 1,
+        "lost": 0,
+        "free": 44,
+    }
+    assert {k: b["counts"][k] for k in four} == {
+        "assigned": 10,
+        "printed": 0,
+        "lost": 1,
+        "free": 39,
+    }
+    assert (a["highest"], b["highest"]) == (20, 21)  # the same integers, two spaces
     assert default.lists() and s.archive.lists()  # each read its own Paperless
 
 
@@ -252,6 +272,8 @@ async def test_free_list_for_each_mode(hub: Hub, router: respx.MockRouter) -> No
             "reconciled",
             "exhausted",
             "counts",
+            "highest",
+            "lost_numbers",
             "free",
             "head",
             "padding",
@@ -357,9 +379,13 @@ async def test_stale_list_shows_sheet_and_cell_after_days(
     )
     body = (await s.numbers()).json()
     assert body["stale_days"] == 30 and body["stale_total"] == 1
+    row = await reservation_of("archive", LOW + 1)
+    assert row is not None
+    printed_at = body["stale"][0].pop("printed_at")  # the calendar date the mockup draws
     assert body["stale"] == [
         {"number": LOW + 1, "sheet_code": "L4731REV-0007", "cell": 12, "days": 45}
     ]
+    assert printed_at == row.state_changed_at.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
 
 
 async def test_the_stale_days_are_those_of_the_connection(
@@ -410,6 +436,8 @@ async def test_series_summary_has_typed_next_free_and_exhausted(
         "exhausted": True,
         "continue_exhausted": True,
         "free_count": 0,
+        "gaps": 0,
+        "highest": 302,
     }
     assert by_id[one_gap["id"]] == {
         "series_id": one_gap["id"],
@@ -418,6 +446,8 @@ async def test_series_summary_has_typed_next_free_and_exhausted(
         "exhausted": False,
         "continue_exhausted": True,
         "free_count": 1,
+        "gaps": 1,  # the picker line "1 free gap below the highest number" (p4-07d)
+        "highest": 509,
     }  # nothing above the highest, but a gap below it
     assert by_id[s.series_id] == {
         "series_id": s.series_id,
@@ -426,6 +456,8 @@ async def test_series_summary_has_typed_next_free_and_exhausted(
         "exhausted": False,
         "continue_exhausted": False,
         "free_count": 100,
+        "gaps": 0,
+        "highest": None,  # nothing taken: the whole range is the open tail
     }
     assert [row["series_id"] for row in response.json()] == [full["id"], one_gap["id"], s.series_id]
 
@@ -498,6 +530,7 @@ async def test_a_numbers_request_over_a_slow_read_answers_reading_and_the_repeat
     s.archive.on_list = hold
     first = await s.numbers()
     assert (first.status_code, first.json()) == (202, {"state": "reading"})
+    assert first.headers["retry-after"] == "5"  # the client does not hard-code a polling interval
     release.set()
     second = await s.numbers()
     assert second.status_code == 200 and second.json()["counts"]["assigned"] == 1
@@ -520,10 +553,14 @@ async def test_the_summary_answers_reading_too(
     s.archive.on_list = hold
     first = await hub.client.get(f"{CONNECTIONS}/archive/series/summary", headers=s.printer)
     assert first.status_code == 202
+    assert first.headers["retry-after"] == "5"
     rows = first.json()
     assert {row["state"] for row in rows} == {"reading"}  # the ones it did not reach, too
     assert {row["series_id"] for row in rows} == {s.series_id, other["id"]}
     assert all(row["next_free"] is None and row["free_count"] is None for row in rows)
+    # a series nobody has read says nothing: not "not exhausted", which a picker would believe
+    for field in ("exhausted", "continue_exhausted", "gaps", "highest"):
+        assert all(row[field] is None for row in rows), field
     release.set()
     again = await hub.client.get(f"{CONNECTIONS}/archive/series/summary", headers=s.printer)
     assert again.status_code == 200 and {row["state"] for row in again.json()} == {"ready"}
@@ -608,6 +645,7 @@ async def test_a_busy_client_answers_asn_busy_not_paperless_did_not_answer(
     monkeypatch.setattr(client_module.PaperlessClient, "assigned_asns", busy)
     response = await s.numbers()
     assert (response.status_code, _code(response)) == (409, "asn_busy")
+    assert response.headers["retry-after"] == "5"
     assert "did not answer" not in response.text
 
 
@@ -700,6 +738,8 @@ async def test_lost_and_release_answer_for_every_state(
             "number": LOW + 1,
             "state": after,
             "changed": state != after,
+            "sheet_code": None,
+            "cell": None,
         }
     assert await states_of("archive") == {LOW + 1: after}
 
@@ -717,7 +757,13 @@ async def test_mark_lost_removes_number_for_good(hub: Hub, router: respx.MockRou
     s.archive.numbers = {LOW, LOW + 2}  # the number between them is the one the hub printed
     await s.reserve(LOW + 1, "printed", age=timedelta(days=60))
     response = await s.lost(LOW + 1)
-    assert response.json() == {"number": LOW + 1, "state": "lost", "changed": True}
+    assert response.json() == {
+        "number": LOW + 1,
+        "state": "lost",
+        "changed": True,
+        "sheet_code": None,
+        "cell": None,
+    }
     row = await reservation_of("archive", LOW + 1)
     assert row is not None and (row.state, row.released_confirmed) == ("lost", False)
     body = (await s.numbers()).json()
@@ -769,7 +815,13 @@ async def test_release_with_confirmation_frees_number_and_sets_released_confirme
     s.archive.numbers = set(range(LOW, LOW + 3)) | {LOW + 5}
     await s.reserve(LOW + 3, "printed", age=timedelta(days=60))
     response = await s.release(LOW + 3)
-    assert response.json() == {"number": LOW + 3, "state": "released", "changed": True}
+    assert response.json() == {
+        "number": LOW + 3,
+        "state": "released",
+        "changed": True,
+        "sheet_code": None,
+        "cell": None,
+    }
     row = await reservation_of("archive", LOW + 3)
     assert row is not None and (row.state, row.released_confirmed) == ("released", True)
     free = (await s.numbers(count=2)).json()["free"]
@@ -998,6 +1050,137 @@ async def _take_for_a_job(number: int, job: UUID) -> None:
         await session.commit()
 
 
+# ----------------------------- what the approved mockups p4-07b and p4-07d draw (review I2, M1)
+async def test_lost_numbers_are_listed_ascending_and_capped_with_the_total_in_the_counts(
+    hub: Hub, router: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await _setup(hub, router)
+    monkeypatch.setattr(service, "LOST_LIST_MAX", 3)
+    s.archive.numbers = {LOW + 6}  # the one lost number that Paperless now holds is assigned
+    for number in (LOW + 9, LOW + 2, LOW + 7, LOW + 4, LOW + 5, LOW + 6):
+        await s.reserve(number, "lost")
+    body = (await s.numbers()).json()
+    assert body["counts"]["lost"] == 5  # all of them, whatever the list shows
+    assert body["lost_numbers"] == [LOW + 2, LOW + 4, LOW + 5]  # ascending, the first three
+    assert (await s.numbers(mode="continue")).json()["lost_numbers"] == [LOW + 2, LOW + 4, LOW + 5]
+
+
+async def test_highest_is_the_highest_number_taken_inside_the_range(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    s.archive.numbers = {5, LOW, LOW + 3, HIGH + 5}  # two of them lie outside the series range
+    await s.reserve(LOW + 8, "lost")
+    for mode in ("fill_gaps", "continue"):
+        assert (await s.numbers(mode=mode)).json()["highest"] == LOW + 8, mode
+
+
+async def test_highest_is_null_when_nothing_in_the_range_is_taken(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    s.archive.numbers = {5, HIGH + 5}  # both outside the series range
+    for mode in ("fill_gaps", "continue"):
+        assert (await s.numbers(mode=mode)).json()["highest"] is None, mode  # all open tail
+
+
+async def test_gaps_are_the_free_numbers_below_the_highest_taken_one(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    s.archive.numbers = set(range(LOW, LOW + 10)) - {LOW + 3, LOW + 4}
+    fill = (await s.numbers()).json()
+    assert fill["counts"]["gaps"] == 2 and fill["counts"]["free"] == 92
+    assert fill["highest"] == LOW + 9
+    cont = (await s.numbers(mode="continue")).json()
+    assert cont["counts"]["gaps"] is None  # the gaps are not read in this mode
+
+
+async def test_printed_sheets_counts_the_distinct_sheets_of_the_printed_numbers(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    """One sheet is one code: a purged sheet keeps its code on the row and still counts (its
+    labels may still exist); a row without a code counts for no sheet; a number that Paperless
+    holds is ``seen``, a lost or released one is not printed any more."""
+    s = await _setup(hub, router)
+    s.archive.numbers = {LOW + 6}
+    await s.reserve(LOW + 1, "printed", sheet_code="S-1", cell_no=1, sheet_id=uuid4())
+    await s.reserve(LOW + 2, "printed", sheet_code="S-1", cell_no=2, sheet_id=uuid4())
+    await s.reserve(LOW + 3, "printed", sheet_code="S-2", cell_no=3, sheet_id=None)  # purged
+    await s.reserve(LOW + 4, "pending", sheet_code="S-3", cell_no=4, job_id=uuid4())
+    await s.reserve(LOW + 5, "printed")  # no sheet named
+    await s.reserve(LOW + 6, "printed", sheet_code="S-5", cell_no=6)  # Paperless has it: seen
+    await s.reserve(LOW + 7, "lost", sheet_code="S-4", cell_no=7)
+    await s.reserve(LOW + 8, "released", sheet_code="S-6", cell_no=8)
+    counts = (await s.numbers()).json()["counts"]
+    assert (counts["printed"], counts["printed_sheets"]) == (5, 3)
+
+
+async def test_continue_has_no_stale_list_because_it_compares_nothing(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    s.archive.numbers = {LOW + 1}  # the label was scanned long ago; continue does not look
+    await s.reserve(LOW + 1, "printed", age=timedelta(days=60), sheet_code="S-1", cell_no=3)
+    await s.reserve(LOW + 2, "printed", age=timedelta(days=60), sheet_code="S-1", cell_no=4)
+    cont = (await s.numbers(mode="continue")).json()
+    assert (cont["stale"], cont["stale_total"]) == (None, None)  # never a list that may be wrong
+    assert cont["stale_days"] == 30
+    fill = (await s.numbers()).json()
+    assert [row["number"] for row in fill["stale"]] == [LOW + 2] and fill["stale_total"] == 1
+
+
+async def test_lost_and_release_name_the_sheet_and_the_cell(
+    hub: Hub, router: respx.MockRouter
+) -> None:
+    s = await _setup(hub, router)
+    await s.reserve(LOW + 1, "printed", sheet_code="L4731REV-0003", cell_no=1)
+    await s.reserve(LOW + 2, "printed", sheet_code="L4731REV-0003", cell_no=2)
+    first, repeat = await s.lost(LOW + 1), await s.lost(LOW + 1)
+    for answer, changed in ((first, True), (repeat, False)):  # the repeat names them too
+        assert answer.json() == {
+            "number": LOW + 1,
+            "state": "lost",
+            "changed": changed,
+            "sheet_code": "L4731REV-0003",
+            "cell": 1,
+        }
+    freed = await s.release(LOW + 2)
+    assert (freed.json()["sheet_code"], freed.json()["cell"]) == ("L4731REV-0003", 2)
+
+
+# ------------------------------ no pooled connection waits for Paperless, on any path (review I1)
+@pytest.mark.parametrize("path", ["summary", "numbers", "continue", "lost", "release"])
+async def test_no_pooled_connection_is_held_at_any_paperless_request(
+    hub: Hub, router: respx.MockRouter, path: str
+) -> None:
+    """The summary reads three uncached ranges one after the other: the second and the third
+    must not wait for Paperless inside the read transaction the first one's bookkeeping began."""
+    import app.db.engine as engine_module
+
+    s = await _setup(hub, router)
+    await make_series(hub, s.admin, "archive", name="B", marker="B", range_from=500, range_to=600)
+    await make_series(hub, s.admin, "archive", name="C", marker="C", range_from=700, range_to=800)
+    s.archive.numbers = {LOW, 505, 705}
+    await s.reserve(LOW + 5, "printed")
+    seen: list[int] = []
+
+    async def probe(_request: httpx.Request) -> None:
+        pool: Any = engine_module.engine.sync_engine.pool
+        seen.append(int(pool.checkedout()))
+
+    s.archive.on_list = probe
+    if path == "summary":
+        answer = await hub.client.get(f"{CONNECTIONS}/archive/series/summary", headers=s.printer)
+    elif path in ("numbers", "continue"):
+        answer = await s.numbers(mode="fill_gaps" if path == "numbers" else "continue")
+    else:
+        answer = await (s.lost(LOW + 5) if path == "lost" else s.release(LOW + 5))
+    assert answer.status_code == 200, answer.text
+    assert len(seen) == (3 if path == "summary" else 1)  # every range asked Paperless once
+    assert seen == [0] * len(seen), seen
+
+
 # --------------------------------------------------------------------------- the documents
 async def test_every_error_code_of_the_routes_is_in_the_openapi_document(hub: Hub) -> None:
     paths = hub.app.openapi()["paths"]
@@ -1041,5 +1224,12 @@ async def test_every_error_code_of_the_routes_is_in_the_openapi_document(hub: Hu
         for code in codes:
             assert code in ERRORS
             assert f"`{code}`" in text, (path, code)
-    assert "202" in paths[NUMBERS]["get"]["responses"]
-    assert "202" in paths["/api/v1/asn/connections/{connection}/series/summary"]["get"]["responses"]
+    summary = "/api/v1/asn/connections/{connection}/series/summary"
+    for path in (NUMBERS, summary):
+        responses = paths[path]["get"]["responses"]
+        assert "Retry-After" in responses["202"]["headers"], path  # polling interval, M4
+        assert "Retry-After" in responses["409"]["headers"], path  # asn_busy
+    stale = hub.app.openapi()["components"]["schemas"]["AsnNumbers"]["properties"]["stale"]
+    assert "`fill_gaps`" in stale["description"]  # M1: where to read the list in `continue` mode
+    release = paths["/api/v1/asn/connections/{connection}/numbers/{number}/release"]["post"]
+    assert "before the connection or the number is looked up" in release["description"]  # N3
