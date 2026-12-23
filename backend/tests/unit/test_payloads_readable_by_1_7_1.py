@@ -21,7 +21,9 @@ from uuid import uuid4
 import app.models  # noqa: F401  (registers every table)
 import pytest
 import pytest_asyncio
+from app.asn.labels import asn_label
 from app.calibration import page as calibration_page
+from app.models.asn import AsnSeries
 from app.models.printer import Printer
 from app.models.printer_calibration import PrinterCalibration
 from app.models.printer_tray import PrinterTray
@@ -40,6 +42,7 @@ from app.sheets.back_side import loading_page_payload
 from app.sheets.geometry import Geometry
 from app.sheets.planner import FeedMarkPlacement, MarginPlacement
 from app.sheets.reservation import CellAssignment, ItemMeta, ReservedPage
+from app.sheets.sheet_page import AsnPageRef
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -773,23 +776,25 @@ async def test_asn_cells_and_job_payloads_stay_readable_by_1_7_1() -> None:
         sheet_code="ACME48-0001",
         type_version_id=uuid4(),
         assignments=[
-            CellAssignment(cell=2, item_index=0, source="paperless-asn", purpose="ASN", ref="107")
+            CellAssignment(cell=2, item_index=0, source="paperless-asn", purpose="ASN", ref="20107")
         ],
         id_cell=None,
         margin_id=False,
         hw_margin_cells=[],
     )
+    # The item as the job builds it: the label of ``asn_label`` (the head in ``title``), the stored
+    # content type ``qr_one_line``, the source ``paperless-asn`` and the number as ``ref``.
+    series = AsnSeries(
+        connection_id="default", name="S", marker="GEM", range_from=1, range_to=99999, padding=5
+    )
+    label = asn_label("ASN", series, 20107)
     item = sps.ResolvedItem(
-        label=LabelData(
-            source_app="manual",
-            title="ASN-GEM-20107",
-            primary_id="ASN-GEM-20107",
-            qr_payload="ASN-GEM-20107",
-        ),
-        content_type=ContentType.QR_TWO_LINES,
-        meta=ItemMeta(source="paperless-asn", purpose="ASN", ref="107"),
+        label=label,
+        content_type=ContentType.QR_ONE_LINE,
+        meta=ItemMeta(source="paperless-asn", purpose=str(label.primary_id), ref="20107"),
         lookup=None,
     )
+    series_id = uuid4()
     raw = sps._page_payload(
         page,
         [item],
@@ -798,20 +803,21 @@ async def test_asn_cells_and_job_payloads_stay_readable_by_1_7_1() -> None:
         render_dpi=600,
         calibration=None,
         scan=lambda code: f"https://hub.example.invalid/s/{code}",
+        asn_page=AsnPageRef(connection="default", series=series_id),
     ).model_dump(mode="json")
     assert raw["detail"]["cells"][0]["source"] == "paperless-asn"
-    assert raw["detail"]["cells"][0]["ref"] == "107"
+    assert raw["detail"]["cells"][0]["ref"] == "20107"
+    # ``detail.asn`` in its real form, as the job stores it
+    assert raw["detail"]["asn"] == {"connection": "default", "series": str(series_id)}
 
-    # The keys the ASN job adds (names are the job's to choose; every place a key can go is read).
-    asn = {"connection": "default", "series": str(uuid4()), "numbers": [107]}
-    raw["asn"] = asn
-    raw["detail"]["asn"] = asn
-    raw["detail"]["cells"][0]["asn_number"] = 107
+    # Keys a later change may add at the top level and in a cell: every place a key can go is read.
+    raw["asn"] = {"connection": "default", "series": str(series_id), "numbers": [20107]}
+    raw["detail"]["cells"][0]["asn_number"] = 20107
 
     read = _read_by_1_7_1(raw)
     detail = v171.SheetPageDetail.model_validate(read.detail)
     (cell,) = detail.cells
-    assert (cell.cell, cell.source, cell.ref) == (2, "paperless-asn", "107")
+    assert (cell.cell, cell.source, cell.ref) == (2, "paperless-asn", "20107")
 
 
 async def test_the_asn_guard_can_fail_a_key_in_a_forbid_model_of_1_7_1_is_refused() -> None:

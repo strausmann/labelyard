@@ -3249,6 +3249,9 @@ async def check_retry_page(
     # ValueError: not a usable stored payload
     payload = PagePayload.model_validate(rebased_job_payload(job.payload, settings_store))
     detail = SheetPageDetail.model_validate(payload.detail)
+    detail = detail.model_copy(
+        update={"cells": [c.without_foreign_asn_name() for c in detail.cells]}
+    )  # a cell stored with the ASN name in its label only is an ordinary label
     if detail.sheet_code is None:
         raise ValueError("the stored page names no sheet")
     if not detail.cells and detail.id_cell is None:

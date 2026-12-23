@@ -129,6 +129,17 @@ class SheetCellPayload(BaseModel):
     # ``snapshot_fallback``); absent for every other print. 1.7.x ignores it (ADR 0034).
     data_source: str | None = None
 
+    def without_foreign_asn_name(self) -> SheetCellPayload:
+        """A cell stored before the dispatch by source could carry the ASN name in its label only
+        (an inbox line that named the ASN source had its cell source rewritten, its label not). It
+        is an ordinary label: the retry rewrites the one place that still carries the name, as the
+        inbox now does at the start. A cell whose **source** is the ASN source is an ASN cell and
+        is returned as it is. The PDF renderer is not told: it keeps refusing such a label."""
+        asn_label_name = cell_dispatch.is_asn_cell(self.label_data.get("source_app"))
+        if not asn_label_name or cell_dispatch.is_asn_cell(self.source):
+            return self
+        return self.model_copy(update={"label_data": {**self.label_data, "source_app": "manual"}})
+
 
 class MarginIdPayload(BaseModel):
     """The sheet ID in a margin band; ``qr_payload`` is set only if the QR fits (OC-16).

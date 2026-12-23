@@ -105,3 +105,56 @@ async def test_an_inbox_line_that_names_the_asn_source_prints_under_the_default_
         sources = [c["source"] for c in job.payload["detail"]["cells"]]
         assert sources == ["api"], sources
         assert {c.source for c in await _cells()} == {"api"}
+        # the name is rewritten in BOTH places, the cell's source and the label's source_app
+        labels = [c["label_data"]["source_app"] for c in job.payload["detail"]["cells"]]
+        assert labels == ["manual"], labels
+        assert all(
+            c.label is not None and c.label["label_data"]["source_app"] == "manual"
+            for c in await _cells()
+        )
+
+
+async def test_the_inbox_preview_of_a_line_that_names_the_asn_source_draws_an_ordinary_label() -> (
+    None
+):
+    async with inbox.running() as rig:
+        code = await _sheet()
+        line = await inbox._park("Milk", source_app=ASN_SOURCE)
+
+        resp = await rig.preview([line], code)
+
+        assert resp.status_code == 200, resp.text
+
+
+def test_a_stored_cell_that_carries_the_asn_name_in_its_label_only_is_an_ordinary_label() -> None:
+    """A page stored before the rewrite: source ``api``, label ``paperless-asn``. Every reader of
+    the payload (the retry's fit check, the PDF, the previews) sees an ordinary label; a cell whose
+    **source** is the ASN source keeps its name."""
+    from app.sheets.sheet_page import SheetCellPayload
+
+    label = {"source_app": ASN_SOURCE, "title": "Milk", "primary_id": "M-1", "qr_payload": "x"}
+    common: dict[str, Any] = {"cell": 1, "content_type": "qr_one_line", "mapped": False}
+    old = SheetCellPayload.model_validate({**common, "label_data": label, "source": "api"})
+    assert old.without_foreign_asn_name().label_data["source_app"] == "manual"
+    none = SheetCellPayload.model_validate({**common, "label_data": label})
+    assert none.without_foreign_asn_name().label_data["source_app"] == "manual"
+    ours = SheetCellPayload.model_validate({**common, "label_data": label, "source": ASN_SOURCE})
+    assert ours.without_foreign_asn_name().label_data["source_app"] == ASN_SOURCE
+    assert old.label_data["source_app"] == ASN_SOURCE  # the payload itself is not changed
+
+
+def test_the_archive_picture_of_a_stored_cell_with_the_asn_name_in_its_label_only_draws() -> None:
+    from app.sheets.cell_label import render_cell_preview
+
+    label = {
+        "source_app": ASN_SOURCE,
+        "title": "Milk",
+        "primary_id": "M-1",
+        "qr_payload": "https://x.invalid/1",
+    }
+    png = render_cell_preview(label, "qr_two_lines", 40.0, 15.0, source="api")
+    assert png.startswith(b"\x89PNG")
+    from app.printer_backends.exceptions import ContentTypeDataMismatchError
+
+    with pytest.raises(ContentTypeDataMismatchError):  # no cell source: the guard still refuses
+        render_cell_preview(label, "qr_two_lines", 40.0, 15.0, source=None)

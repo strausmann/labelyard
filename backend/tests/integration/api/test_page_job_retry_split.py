@@ -191,6 +191,31 @@ async def test_the_order_of_the_refusals_is_the_cheap_honest_reason_first() -> N
             await _check(rig, job)
 
 
+async def test_the_retry_of_a_cell_stored_with_the_asn_name_in_its_label_only_prints_it() -> None:
+    """A page stored before the inbox rewrote both places: source ``api``, label ``paperless-asn``.
+    The check part rewrites the label's name, so the retry is an ordinary label's retry."""
+    async with running() as rig:
+        code = await _sheet(used=4)
+        job_id, _ = await _fail_cleanly(rig, _body(code, 2))
+        job = await _job(job_id)
+        old = copy.deepcopy(dict(job.payload))
+        for cell in old["detail"]["cells"]:
+            cell["label_data"]["source_app"] = "paperless-asn"
+        job.payload = old
+
+        checked = await _check(rig, job)
+        assert {c.label_data["source_app"] for c in checked.detail.cells} == {"manual"}
+        retried = await print_service.execute_retry_page(
+            _factory(),
+            rig.app.state.print_queue,
+            job,
+            actor="tester",
+            settings_store=rig.app.state.settings_store,
+        )
+
+        assert retried is not None
+
+
 async def test_the_execute_part_checks_again_on_its_own() -> None:
     """The check passed before Paperless was asked; a cell that waits for confirmation by the time
     the execute part runs is refused by the execute part itself, not by a caller that remembered."""

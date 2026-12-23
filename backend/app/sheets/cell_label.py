@@ -189,6 +189,14 @@ def render_cell_preview(
     it is an ASN label.
     """
     data = LabelData.model_validate(label_data)
+    if (
+        source is not None
+        and not cell_dispatch.is_asn_cell(source)
+        and cell_dispatch.is_asn_cell(data.source_app)
+    ):
+        # A cell stored before the dispatch by source whose label alone kept the ASN name (an
+        # inbox line that named it): an ordinary label, as the inbox stores it now.
+        data = data.model_copy(update={"source_app": "manual"})
     kind = ContentType(content_type)
     size = box_px(box_w_mm, box_h_mm, PREVIEW_DPI)
     image: Image.Image
