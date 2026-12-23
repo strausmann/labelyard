@@ -34,10 +34,16 @@ Database migrations run at start. Your data volume, keys and settings carry over
 
 ## What stopping does
 
-`docker compose up -d` stops the old container before it starts the new one, and so does `docker stop` or `docker compose down`. The hub ends by itself, usually within a second and at most about 7 seconds, inside the 10 seconds Docker allows by default: you do not need `stop_grace_period`, and raising it gives nothing, because the hub does not wait longer for a running print.
+`docker compose up -d` stops the old container before it starts the new one, and so does `docker stop` or `docker compose down`. The hub ends by itself, usually within a second and at most about 8 seconds after the signal. That fits the 10 seconds Docker allows by default. You do not need `stop_grace_period`, and raising it gives nothing: the hub waits no longer than 5 seconds from the signal for a running print.
 
+- **New prints are refused from the signal on.** A print, a retry, a webhook, a Kept label or a sheet answers `503` with the code `hub_stopping` and a `Retry-After` header. Nothing is stored and nothing prints, so a sender that tries again after the restart does not print twice. Labels that were already waiting in the queue and were never sent stay queued. They print after the restart.
 - **Open browser tabs** reconnect on their own. After a few seconds without the live stream the page shows "Live updates paused" until the new hub answers.
-- **A label that is being sent at that moment** is cut off after about a second and stored as **Interrupted by a restart** (`failed_restart`), not as failed and not as printed: the job says the label may or may not have printed. Check the printer, and print the label again if it did not come out. A sheet page keeps its cells **unconfirmed** and its Paperless numbers stay held. Update when nothing is printing.
+- **A label that is being sent at that moment** gets up to 5 seconds from the signal to finish. If it is still being sent then, it is cut off and stored as **Interrupted by a restart** (`failed_restart`). That is neither failed nor printed: the job says the label may or may not have printed. Check the printer, and print the label again if it did not come out. A sheet page keeps its cells **unconfirmed**, and its Paperless numbers stay held.
+- **A label that was not sent yet** when the stop came is stored as **failed** with the code `not_started`. An example is a label while the hub was still reading the printer's status. Nothing was printed, so print it again. A sheet page that was cut off while it was being drawn frees its cells and its Paperless numbers at the next start.
+- **A printer that does not answer at all.** A QL printer that does not answer its connection can keep a send running past the 10 seconds. Docker then ends the hub with exit code 137. Nothing is lost by that: the database is closed, and the label is already stored as interrupted. P-touch printers give up after 5 seconds.
+- **A second stop signal** (a second `docker kill`, or Ctrl+C twice) ends the hub at once without these steps. A label that was being sent stays "printing" and is settled as unknown at the next start.
+
+Update when nothing is printing.
 
 ## Bigger steps
 

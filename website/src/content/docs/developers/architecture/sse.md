@@ -34,7 +34,9 @@ On SIGTERM (`docker stop`) the hub ends every open stream at once, without a fin
 response closes normally. A client sees an ended stream like any dropped one and reconnects
 (the web UI after one second, doubling up to 30 seconds), then reads again what it shows; there is
 no replay. Until the new hub answers, a proxy in front of it may answer `502`. The connection is
-closed within a second of the signal: the hub does not wait for the idle timeout.
+closed within a second of the signal: the hub does not wait for the idle timeout. From the same
+signal on the hub accepts no new print (`503` `hub_stopping`, see
+[what stopping does](/admin/upgrades/#what-stopping-does)).
 
 ---
 

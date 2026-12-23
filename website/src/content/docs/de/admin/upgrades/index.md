@@ -34,10 +34,16 @@ Datenbankmigrationen laufen beim Start. Dein Daten-Volume, deine Schlüssel und 
 
 ## Was das Anhalten macht
 
-`docker compose up -d` hält den alten Container an, bevor der neue startet, ebenso `docker stop` und `docker compose down`. Der Hub beendet sich von selbst, meist innerhalb einer Sekunde und höchstens nach etwa 7 Sekunden, innerhalb der 10 Sekunden, die Docker standardmäßig erlaubt: Du brauchst kein `stop_grace_period`, und es zu erhöhen bringt nichts, weil der Hub für einen laufenden Druck nicht länger wartet.
+`docker compose up -d` hält den alten Container an, bevor der neue startet, ebenso `docker stop` und `docker compose down`. Der Hub beendet sich von selbst, meist innerhalb einer Sekunde und höchstens etwa 8 Sekunden nach dem Signal. Das passt in die 10 Sekunden, die Docker standardmäßig erlaubt. Du brauchst kein `stop_grace_period`, und es zu erhöhen bringt nichts: Der Hub wartet für einen laufenden Druck höchstens 5 Sekunden ab dem Signal.
 
+- **Neue Drucke werden ab dem Signal abgewiesen.** Ein Druck, eine Wiederholung, ein Webhook, ein Kept-Etikett oder ein Bogen antwortet mit `503`, dem Code `hub_stopping` und einem `Retry-After`-Header. Nichts wird gespeichert und nichts gedruckt, ein Absender, der nach dem Neustart noch einmal sendet, druckt also nicht doppelt. Etiketten, die schon in der Warteschlange standen und nie gesendet wurden, bleiben dort. Sie drucken nach dem Neustart.
 - **Offene Browser-Tabs** verbinden sich von selbst neu. Nach einigen Sekunden ohne den Live-Strom zeigt die Seite „Live-Updates pausiert“, bis der neue Hub antwortet.
-- **Ein Etikett, das in diesem Moment gesendet wird,** wird nach etwa einer Sekunde abgebrochen und als **Durch Neustart unterbrochen** (`failed_restart`) gespeichert, nicht als fehlgeschlagen und nicht als gedruckt: Der Auftrag sagt, dass das Etikett gedruckt sein kann oder nicht. Sieh am Drucker nach und drucke das Etikett noch einmal, wenn es nicht herausgekommen ist. Eine Bogenseite behält ihre Zellen als **unbestätigt**, und ihre Paperless-Nummern bleiben belegt. Aktualisiere, wenn nichts druckt.
+- **Ein Etikett, das in diesem Moment gesendet wird,** bekommt bis zu 5 Sekunden ab dem Signal, um fertig zu werden. Wird es dann noch gesendet, wird es abgebrochen und als **Durch Neustart unterbrochen** (`failed_restart`) gespeichert. Das heißt weder fehlgeschlagen noch gedruckt: Der Auftrag sagt, dass das Etikett gedruckt sein kann oder nicht. Sieh am Drucker nach und drucke das Etikett noch einmal, wenn es nicht herausgekommen ist. Eine Bogenseite behält ihre Zellen als **unbestätigt**, und ihre Paperless-Nummern bleiben belegt.
+- **Ein Etikett, das noch nicht gesendet war,** als das Anhalten kam, wird als **fehlgeschlagen** mit dem Code `not_started` gespeichert. Ein Beispiel ist ein Etikett, während der Hub noch den Status des Druckers las. Es wurde nichts gedruckt, drucke es also noch einmal. Eine Bogenseite, die abgebrochen wurde, während sie gezeichnet wurde, gibt ihre Zellen und ihre Paperless-Nummern beim nächsten Start frei.
+- **Ein Drucker, der gar nicht antwortet.** Ein QL-Drucker, der seine Verbindung nicht annimmt, kann ein Senden über die 10 Sekunden hinaus festhalten. Docker beendet den Hub dann mit dem Exit-Code 137. Dabei geht nichts verloren: Die Datenbank ist geschlossen, und das Etikett ist schon als unterbrochen gespeichert. P-touch-Drucker geben nach 5 Sekunden auf.
+- **Ein zweites Stopp-Signal** (ein zweites `docker kill` oder zweimal Strg+C) beendet den Hub sofort ohne diese Schritte. Ein Etikett, das gerade gesendet wurde, bleibt „in Druck“ und wird beim nächsten Start als unbekannt abgeschlossen.
+
+Aktualisiere, wenn nichts druckt.
 
 ## Größere Schritte
 
