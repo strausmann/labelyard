@@ -934,10 +934,6 @@ msgstr "{name} ist ein Seitendrucker: Er druckt aus dem Druck-Eingang auf Bögen
 msgid "{name} is not a number."
 msgstr "{name} ist keine Zahl."
 
-#: src/features/lookup/PrintSetupLine.tsx
-msgid "{name} is not reachable right now. A print may be refused."
-msgstr "{name} ist gerade nicht erreichbar. Ein Druck kann abgelehnt werden."
-
 #: src/features/lookup/LocationProblem.tsx
 msgid "{name} is not set up"
 msgstr "{name} ist nicht eingerichtet"
@@ -6593,6 +6589,10 @@ msgstr "Nicht gedruckt: so sagt es eine Regel"
 #: src/features/settings/System.tsx
 msgid "Not reachable"
 msgstr "Nicht erreichbar"
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Not reachable when last checked. A print may be refused."
+msgstr "Bei der letzten Prüfung nicht erreichbar. Ein Druck kann abgelehnt werden."
 
 #: src/features/settings/System.tsx
 msgid "Not ready"

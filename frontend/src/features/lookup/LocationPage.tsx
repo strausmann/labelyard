@@ -407,7 +407,7 @@ function Loaded({ code, data, setup, pressKeys, stale, page, setPage, includeSub
                 aria-label={t`Select all`}
                 checked={allShown}
                 disabled={items.length === 0 || stale}
-                onChange={() => (allShown ? clearAll() : tickShown(true))}
+                onChange={() => (allShown || (shownTicked === 0 && hidden > 0) ? clearAll() : tickShown(true))}
                 className={`${CHECKBOX} ${FOCUS}`}
               />
             </label>

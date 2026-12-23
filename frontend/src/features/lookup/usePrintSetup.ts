@@ -54,7 +54,10 @@ export function usePrintSetup(app: LookupApp) {
     choose,
     block,
     unreachable,
-    refresh: () => void status.refetch(),
+    // Not a second read while one is under way: opening and closing Change quickly must not restart it each time.
+    refresh: () => void status.refetch({ cancelRefetch: false }),
+    /** The tape comes from a reading of the printer; without one the line does not name a tape. */
+    statusKnown: status.data !== undefined,
     pagePrinter,
     medium,
     tapeMm,

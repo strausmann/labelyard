@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
 import { reportNewerHub, updateToast } from "./newerHub";
@@ -438,6 +438,31 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expect(dialog).toBeHidden();
         await expect(change).toBeFocused();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      });
+
+      test("Location page (#236): a printer that was not reachable keeps the line, and the bar stays within the limit", async () => {
+        await prepare(mode);
+        const offline = async (route: Route) => {
+          const answer = await route.fetch();
+          await route.fulfill({ response: answer, json: { ...(await answer.json()), online: false } });
+        };
+        await page.route("**/api/v1/printers/*/status", offline);
+        try {
+          await page.goto("/loc/DE-HAM-01");
+          await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+          await page.getByRole("checkbox", { name: "Select all" }).check();
+          await keyboard(mode);
+          const line = page.getByTestId("print-line");
+          await expect(line).toContainText("Not reachable when last checked. A print may be refused.");
+          await expect(line).toContainText("Prints on");
+          await expect(line).toContainText("QR code, code and title");
+          const area = page.getByRole("region", { name: "Selection" }).locator("xpath=..");
+          const top = (await page.locator("header").first().boundingBox())!;
+          const bar = (await area.boundingBox())!;
+          expect(top.y + top.height + bar.height, "the top bar and the selection bar with the warning take at most 70% of the visible height").toBeLessThanOrEqual((mode.visible ?? mode.height) * 0.7);
+        } finally {
+          await page.unrouteAll({ behavior: "ignoreErrors" });
+        }
       });
 
       test("Location page (#236): the bar is a part of a short screen, its result is in sight, and a focused row is never under it", async () => {

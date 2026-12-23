@@ -57,14 +57,15 @@ export function PrintSetupLine({ app, setup, readOnly }: { app: LookupApp; setup
           ? t`${name} is a page printer: it prints onto sheets from the print inbox. Use “Add to print inbox”.`
           : setup.block === "roll"
             ? t`The roll in ${name} cannot be printed on yet. Choose another printer with “Change”.`
-            : setup.unreachable
-              ? t`${name} is not reachable right now. A print may be refused.`
-              : null;
+            : null;
 
   const mm = setup.tapeMm;
-  const tape = mm > 0 ? (setup.printer?.backend === "brother_ql" ? t`${mm} mm roll` : t`${mm} mm tape`) : null;
+  const tape = setup.statusKnown && mm > 0 ? (setup.printer?.backend === "brother_ql" ? t`${mm} mm roll` : t`${mm} mm tape`) : null;
   const head = t`Prints on ${name}`;
   const rest = [tape, contentLabel(setup.contentType)].filter((part) => part !== null).join(" · ");
+  // Printer, tape and layout stay in the line; what the hub last read of the printer is added after them, and it says
+  // "when last checked": the reading can be old, so it claims no more than that.
+  const warning = reason === null && setup.unreachable ? t`Not reachable when last checked. A print may be refused.` : null;
   const canChange = !readOnly && setup.block !== "loading" && setup.block !== "no-printer";
 
   return (
@@ -77,6 +78,7 @@ export function PrintSetupLine({ app, setup, readOnly }: { app: LookupApp; setup
             <span className="block truncate sm:inline">{head}</span>
             <span className="hidden sm:inline"> · </span>
             <span className="block [overflow-wrap:anywhere] sm:inline">{rest}</span>
+            {warning ? <span className="block font-bold text-ink [overflow-wrap:anywhere]">{warning}</span> : null}
           </>
         )}
       </p>

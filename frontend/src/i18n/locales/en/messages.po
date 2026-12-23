@@ -934,10 +934,6 @@ msgstr "{name} is a page printer: it prints onto sheets from the print inbox. Us
 msgid "{name} is not a number."
 msgstr "{name} is not a number."
 
-#: src/features/lookup/PrintSetupLine.tsx
-msgid "{name} is not reachable right now. A print may be refused."
-msgstr "{name} is not reachable right now. A print may be refused."
-
 #: src/features/lookup/LocationProblem.tsx
 msgid "{name} is not set up"
 msgstr "{name} is not set up"
@@ -6593,6 +6589,10 @@ msgstr "Not printed: a rule says so"
 #: src/features/settings/System.tsx
 msgid "Not reachable"
 msgstr "Not reachable"
+
+#: src/features/lookup/PrintSetupLine.tsx
+msgid "Not reachable when last checked. A print may be refused."
+msgstr "Not reachable when last checked. A print may be refused."
 
 #: src/features/settings/System.tsx
 msgid "Not ready"

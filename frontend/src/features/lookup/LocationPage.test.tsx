@@ -1084,6 +1084,11 @@ describe("LocationPage: a selection that reaches past the page never hides what 
     // Nothing is sent that the text does not name: the 30 are what Print would send, and the label says so.
     expect(screen.getByRole("button", { name: "Print 30 labels" })).toBeEnabled();
     expect(selectAll()).not.toBeChecked();
+    // Nothing is ticked on screen, only hidden assets are left: one click on the box clears them.
+    await userEvent.click(selectAll());
+    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).not.toHaveTextContent("other page");
+    expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
   }, 30_000);
 
   it("a page that is all ticked but not the whole list reads mixed, and the box still clears it", async () => {
@@ -1177,22 +1182,43 @@ describe("LocationPage: keys and the printer's state outlive a failed read (#236
     await waitFor(() => expect(printLine()).toHaveTextContent("24 mm tape"));
   });
 
-  it("a printer that goes offline is named in the line, and printing is not taken away: the hub refuses at the press", async () => {
+  it("a printer that goes offline keeps the line and gets a warning after it, and printing is not taken away", async () => {
     let online = true;
     await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: () => status(PRINTER_A.id, { online }) });
-    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W");
+    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W · 12 mm tape · QR code, code and title");
+    expect(printLine()).not.toHaveTextContent("Not reachable");
     online = false;
     await userEvent.click(change());
-    await waitFor(() => expect(printLine()).toHaveTextContent("Workshop PT-P750W is not reachable right now. A print may be refused."));
+    await waitFor(() => expect(printLine()).toHaveTextContent("Not reachable when last checked. A print may be refused."));
+    // Printer, tape and layout stay in the line: the warning is added, it does not replace them.
+    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W · 12 mm tape · QR code, code and title");
     await closeChange();
     expect(screen.getByRole("button", { name: "Print a label for this location" })).toBeEnabled();
   });
 
-  it("a status that cannot be read is said the same way", async () => {
+  it("a status that cannot be read keeps printer and layout, claims no tape it does not know, and warns the same way", async () => {
     await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: problem(502, "printer_unreachable") }, { printable: false });
     // A server error is asked again twice before it counts as failed.
-    await waitFor(() => expect(printLine()).toHaveTextContent("Workshop PT-P750W is not reachable right now. A print may be refused."), { timeout: 8000 });
+    await waitFor(() => expect(printLine()).toHaveTextContent("Not reachable when last checked. A print may be refused."), { timeout: 8000 });
+    expect(printLine()).toHaveTextContent("Prints on Workshop PT-P750W · QR code, code and title");
+    expect(printLine()).not.toHaveTextContent("mm tape");
   }, 15_000);
+
+  it("pressing Change while the status is being read does not start the read again", async () => {
+    const slow = defer();
+    let slowOn = false;
+    const { calls } = await open({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: () => (slowOn ? slow.promise : status(PRINTER_A.id)) });
+    const reads = () => calls.filter((c) => c.path === `/api/v1/printers/${PRINTER_A.id}/status`).length;
+    slowOn = true;
+    const before = reads();
+    await userEvent.click(change());
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await closeChange();
+    await userEvent.click(change());
+    await closeChange();
+    expect(reads()).toBe(before + 1);
+    await act(async () => slow.resolve(status(PRINTER_A.id)));
+  });
 });
 
 describe("LocationPage: German", () => {
@@ -1217,6 +1243,14 @@ describe("LocationPage: German", () => {
     await waitFor(() => expect(printLine()).toHaveTextContent("Druckt auf Workshop PT-P750W · 12 mm Band · QR-Code, Code und Titel"));
     await userEvent.click(screen.getByRole("button", { name: "Drucker und Layout ändern" }));
     expect(await screen.findByRole("dialog", { name: "Drucker und Layout" })).toBeVisible();
+  });
+
+  it("the offline warning is German too, after the line", async () => {
+    mockApi(routes({}, { [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, { online: false }) }));
+    await renderApp({ path: `/loc/${CODE}`, language: "de" });
+    await screen.findByText("Asset 1");
+    await waitFor(() => expect(printLine()).toHaveTextContent("Druckt auf Workshop PT-P750W · 12 mm Band · QR-Code, Code und Titel"));
+    expect(printLine()).toHaveTextContent("Bei der letzten Prüfung nicht erreichbar. Ein Druck kann abgelehnt werden.");
   });
 
   it("the not-found state in German names the code and does not claim a search that did not happen", async () => {
