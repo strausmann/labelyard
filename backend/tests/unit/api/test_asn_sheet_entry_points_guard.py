@@ -27,8 +27,11 @@ Three guards, each with what it cannot see:
    request schema carries ``allow_asn`` or ``asn``, and in the syntax tree only ``asn/job.py`` gives
    ``allow_asn`` a value (keyword argument, dict literal, assignment) other than the pass-through of
    the sheet services; no declaration has a default other than ``False`` (a required parameter makes
-   every caller say it, and the keyword scan sees them). **It cannot see** a value that arrives
-   through ``**kwargs`` built elsewhere.
+   every caller say it, and the keyword scan sees them). The tag itself follows the same allowlist:
+   an ``asn=`` keyword to a callee that makes a sheet (``TAGGERS``) or an assignment to ``.asn`` must
+   be ``False``, the pass-through of an existing value inside ``sheets/``, or in ``asn/job.py``.
+   **It cannot see** a value that arrives through ``**kwargs`` built elsewhere, or a tagger under
+   another name (add it to ``TAGGERS``).
 
 There is no behaviour test that can enumerate callers: the reservation is reached from routes, a
 deferred task and a retry, and the guard is the list. The scanners are plain functions of source
@@ -267,10 +270,35 @@ def test_no_request_parameter_sets_the_flag(document: dict[str, Any]) -> None:
     assert not taking, f"operations whose parameters carry the ASN tag: {taking}"
 
 
+#: The callees that make or change a sheet: a keyword ``asn=`` given to one of them is the tag
+#: itself. Any other call with an ``asn`` keyword (a filter of a listing, a capability of an
+#: integration, a field of an answer) reads or describes the flag and is not looked at.
+TAGGERS = frozenset(
+    {
+        "Sheet",
+        "create_sheet_locked",
+        "add",
+        "_new_view",
+        "NewSheetIn",
+        "_placement_request",
+        "values",
+    }
+)
+
+
+def _callee(func: ast.expr) -> str | None:
+    if isinstance(func, ast.Name):
+        return func.id
+    return func.attr if isinstance(func, ast.Attribute) else None
+
+
 def allow_asn_problems(source: str, file: str) -> list[str]:
     """Every place in ``source`` (a module at ``file`` below ``app``) that gives ``allow_asn`` a
-    value it may not have, or declares it with a default other than ``False``. Comments and strings
-    are not code and are never seen."""
+    value it may not have, tags a sheet directly (``asn=`` to a callee of ``TAGGERS``, or an
+    assignment to ``.asn``) with a value other than ``False`` or the pass-through of the sheet
+    services, or declares either with a default it may not have. Comments and strings are not code
+    and are never seen. The allowlist is the same for both: ``asn/job.py``, and the pass-through
+    of an existing value inside ``sheets/``."""
     problems: list[str] = []
 
     def given(value: ast.expr) -> None:
@@ -280,11 +308,23 @@ def allow_asn_problems(source: str, file: str) -> list[str]:
             return  # the pass-through inside the sheet services
         problems.append(f"{file}:{value.lineno}: allow_asn={ast.unparse(value)}")
 
+    def tagged(value: ast.expr) -> None:
+        if file == ASN_JOB or (isinstance(value, ast.Constant) and value.value is False):
+            return
+        passes_on = (isinstance(value, ast.Name) and value.id in {"asn", "allow_asn"}) or (
+            isinstance(value, ast.Attribute) and value.attr == "asn"
+        )
+        if passes_on and file.startswith("sheets/"):
+            return  # the sheet services hand an existing value on
+        problems.append(f"{file}:{value.lineno}: asn={ast.unparse(value)} tags a sheet")
+
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call):
             for kw in node.keywords:
                 if kw.arg == "allow_asn":
                     given(kw.value)
+                elif kw.arg == "asn" and _callee(node.func) in TAGGERS:
+                    tagged(kw.value)
         elif isinstance(node, ast.Dict):
             for key, value in zip(node.keys, node.values, strict=True):
                 if isinstance(key, ast.Constant) and key.value == "allow_asn":
@@ -293,6 +333,8 @@ def allow_asn_problems(source: str, file: str) -> list[str]:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             if any(isinstance(t, ast.Name) and t.id == "allow_asn" for t in targets):
                 given(node.value)
+            if any(isinstance(t, ast.Attribute) and t.attr == "asn" for t in targets):
+                tagged(node.value)
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             problems.extend(_declaration_problems(node, file))
     return problems
@@ -306,6 +348,9 @@ def _declaration_problems(node: ast.FunctionDef | ast.AsyncFunctionDef, file: st
         zip((a.arg for a in positional), [*without, *args.defaults], strict=True)
     )
     defaults.update(zip((a.arg for a in args.kwonlyargs), args.kw_defaults, strict=True))
+    tag_default = defaults.get("asn")
+    if isinstance(tag_default, ast.Constant) and tag_default.value is True and file != ASN_JOB:
+        return [f"{file}:{node.lineno}: asn defaults to True"]  # every sheet it makes is tagged
     if "allow_asn" not in defaults:
         return []
     default = defaults["allow_asn"]
@@ -456,6 +501,15 @@ def test_only_the_known_callers_reach_the_reservation() -> None:
         "def f(*, allow_asn: bool = True): ...",
         "def f(*, allow_asn: bool | None = None): ...",
         "allow_asn = True",
+        # the tag itself, written directly (decision 1 of ADR 0084: never by a request)
+        "create_sheet_locked(session, type_key=k, asn=True)",
+        "create_sheet_locked(session, type_key=k, asn=flag)",
+        "Sheet(code='x', asn=True)",
+        "sheet.asn = True",
+        "update(Sheet).values(asn=True)",
+        "NewSheetIn(type='t', asn=True)",
+        "batch.add(placement, asn=True)",
+        "def f(*, asn: bool = True): ...",
     ],
 )
 def test_the_flag_scanner_catches_what_the_old_regex_missed(source: str) -> None:
@@ -471,6 +525,17 @@ def test_the_flag_scanner_catches_what_the_old_regex_missed(source: str) -> None
         ("def f(*, allow_asn: bool): ...", "sheets/x.py"),  # required: every caller must say it
         ("f(allow_asn=allow_asn)", "sheets/x.py"),  # the pass-through of the sheet services
         ("f(allow_asn=True)", "asn/job.py"),  # the one module that may
+        # the tag: the sheet services pass an existing value on, the ASN job sets it
+        ("create_sheet_locked(session, asn=asn)", "sheets/x.py"),
+        ("create_sheet_locked(session, asn=allow_asn)", "sheets/x.py"),
+        ("NewSheetIn(type='t', asn=sheet.asn)", "sheets/x.py"),
+        ("Sheet(code='x', asn=False)", "api/routes/x.py"),
+        ("create_sheet_locked(session, asn=True)", "asn/job.py"),
+        # a filter or a capability is not a tag: the callee is not one that makes a sheet
+        ("repo.list_with_counts(session, asn=True)", "sheets/x.py"),
+        ("Capabilities(lookup=True, asn=True)", "integrations/x.py"),
+        ("def f(*, asn: bool | None = None): ...", "sheets/x.py"),
+        ("def f(*, asn: bool = False): ...", "sheets/x.py"),
     ],
 )
 def test_the_flag_scanner_stays_quiet_on_what_is_allowed(source: str, file: str) -> None:
@@ -484,6 +549,12 @@ def test_the_flag_scanner_names_file_and_line() -> None:
 
 def test_a_pass_through_is_only_for_the_sheet_services() -> None:
     assert allow_asn_problems("f(allow_asn=allow_asn)", "api/routes/x.py")
+    assert allow_asn_problems("create_sheet_locked(session, asn=asn)", "api/routes/x.py")
+
+
+def test_the_tag_scanner_names_file_and_line() -> None:
+    (problem,) = allow_asn_problems("x = 1\nSheet(asn=True)\n", "repositories/x.py")
+    assert problem.startswith("repositories/x.py:2:") and "tags a sheet" in problem
 
 
 @pytest.mark.parametrize(
