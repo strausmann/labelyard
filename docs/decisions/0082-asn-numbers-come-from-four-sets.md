@@ -43,7 +43,7 @@ A label printed with a number Paperless already holds is not consumed when scann
 - `backend/tests/unit/asn/test_numbers.py` (`test_fill_gaps_prints_7_12_then_141`, `test_continue_needs_only_the_highest_assigned_number`, `test_free_numbers_only_inside_series_range`, `test_used_up_range_raises_series_exhausted_before_any_reserve`, `test_seen_reservation_counts_as_held`, `test_uniqueness_is_per_connection_by_integer`)
 - `backend/tests/unit/models/test_asn_models.py` (`test_a_reservation_cannot_point_at_a_series_of_another_connection`, `test_a_released_number_can_be_reserved_again_under_the_same_key`)
 - `backend/tests/integration/test_asn_migration.py` (`test_the_migrated_database_refuses_every_bad_row`, `test_the_migrated_tables_are_the_ones_the_models_build`)
-- The outcome rules of item 5 are enforced by the settlement tests of the ASN job (Tasks 26 and 28 of the plan), not by this commit.
+- `backend/tests/unit/sheets/test_asn_outcome.py` (`test_outcome_apply_failed_before_start_deletes_pending`, `test_an_ended_job_keeps_its_numbers_only_when_it_may_have_printed`, `test_hand_resolve_to_free_keeps_the_number_printed`, `test_discard_sheet_keeps_all_its_numbers_printed`, `test_purge_of_a_discarded_sheet_keeps_reservations_and_the_stale_list_shows_the_code`, `test_cell_and_reservation_never_disagree_after_any_path`) and `backend/tests/unit/asn/test_settle.py` (`test_settle_cause_distinguishes_hand_resolve_from_never_started_job`): the outcome rules of item 5 for every path that settles a cell. The ASN job's own settlement tests follow in Task 28.
 
 ## Revisit when
 

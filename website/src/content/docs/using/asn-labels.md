@@ -17,6 +17,16 @@ A sheet that the ASN job printed is an **ASN sheet**. It takes labels from the A
 
 An ASN sheet stays an ASN sheet. When it is used up, keep it as a record, or discard it as you discard any sheet.
 
+## What happens to a number
+
+A number is held for a job from the moment the job is created, so no other job takes it. What happens next depends on what is known about the label:
+
+- **The job completed.** The number is recorded as printed, with its sheet and cell.
+- **Nothing was printed.** The job failed before the printer got the page, was cancelled before it started, or the page never reached the print queue. The number is free again at once.
+- **The label may exist.** The printer started the page and then failed, the job was interrupted, or nobody knows how it ended after a restart. The number stays held as printed. A label on paper could still be scanned, and a number printed twice makes one of its documents unfindable.
+- **You mark cells as not printed.** The cells become free for other labels. The number does not: your word that a label is not there is no proof, so the number stays held until you release it on purpose and confirm that the old label is destroyed.
+- **You discard a sheet, or the archive removes a discarded sheet.** The numbers on it stay held. A removed sheet keeps its code in the record of the number, so you can still tell where the label was.
+
 ## For developers
 
 `GET /api/v1/asn/sheets?type=<sheet type key>` lists the ASN sheets of a type that still have a free cell, the fullest first: `code`, `free_cells`, `total_cells` and `last_printed_at`. It needs the `print` scope. `GET /api/v1/sheets` shows every sheet with an `asn` flag, and its `asn` filter narrows to ASN sheets (`true`) or to the others (`false`).

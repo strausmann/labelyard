@@ -31,6 +31,7 @@ from sqlalchemy import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.asn.settle import ASN_CELL_SOURCE, SettledCell, settle_asn_reservations
 from app.models.sheet import Sheet, SheetCell, SheetTypeVersion
 from app.printer_backends.ipp.attributes import Margins
 from app.repositories import sheets as repo
@@ -821,12 +822,23 @@ async def reserve_exact(
 async def release(session: AsyncSession, job_id: UUID, *, bus: EventBus | None = None) -> list[int]:
     """Delete a job's ``reserved`` rows (queue submission failed after the commit).
 
-    Cells the job already turned into used or unconfirmed are not touched.
+    Cells the job already turned into used or unconfirmed are not touched. The queue never got
+    the job, so nothing was printed: the ``pending`` ASN reservations of its cells are deleted in
+    the same transaction (``queue_rejected``), the numbers are free again.
     """
     touched: list[SheetTouched] = []
     freed: list[int] = []
     async with write_transaction(session):
         rows = await repo.reserved_cells_of_job(session, job_id)
+        await settle_asn_reservations(
+            session,
+            [
+                SettledCell(r.sheet_id, r.cell_no, r.job_id, "free")
+                for r in rows
+                if r.source == ASN_CELL_SOURCE
+            ],
+            "queue_rejected",
+        )
         by_sheet: dict[UUID, list[int]] = {}
         for row in rows:
             by_sheet.setdefault(row.sheet_id, []).append(row.cell_no)

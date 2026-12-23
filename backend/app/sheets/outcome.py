@@ -42,6 +42,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.asn.settle import ASN_CELL_SOURCE, SettleCause, SettledCell, settle_asn_reservations
 from app.models.job import Job, JobState
 from app.models.sheet import Sheet, SheetCell, SheetTypeVersion
 from app.repositories import sheets as repo
@@ -106,12 +107,17 @@ async def _settle_locked(
     jobs: dict[UUID, Job],
     *,
     actor: str = ACTOR,
+    cause: SettleCause = "job_outcome",
 ) -> list[SheetTouched]:
     """Apply the decisions. The caller holds the write lock and commits.
 
     ``id_printed`` and ``feed_mark_printed`` are set only by a decision that moves a cell
     reserved -> used (T5-2): a late or contradicting call finds no reserved row and changes
     nothing. Nothing is committed here, so cells and the flags always land together.
+
+    The ASN reservations of the settled ``paperless-asn`` cells are settled in the same
+    transaction (``settle_asn_reservations``; ``cause`` says why the cells are settled), so a
+    failure of either rolls back both. A cell of another source costs no query.
     """
     now = datetime.now(UTC)
     changed: dict[UUID, list[int]] = {}
@@ -120,6 +126,15 @@ async def _settle_locked(
     margin_rects: dict[UUID, dict[str, int]] = {}
     mark_rects: dict[UUID, dict[str, int]] = {}
     feed_mark_on: set[UUID] = set()
+    await settle_asn_reservations(
+        session,
+        [
+            SettledCell(row.sheet_id, row.cell_no, row.job_id, outcome)
+            for row, outcome in decisions
+            if row.source == ASN_CELL_SOURCE
+        ],
+        cause,
+    )
     for row, outcome in decisions:
         changed.setdefault(row.sheet_id, []).append(row.cell_no)
         if outcome == "free":
@@ -230,7 +245,9 @@ class SheetCellsOutcome:
         async with self._factory() as session, write_transaction(session):
             rows = await repo.reserved_cells_of_job(session, job_id)
             jobs = await repo.jobs_by_id(session, [job_id])
-            touched = await _settle_locked(session, [(r, outcome) for r in rows], jobs)
+            touched = await _settle_locked(
+                session, [(r, outcome) for r in rows], jobs, cause="job_outcome"
+            )
             await session.commit()
         publish_touched(self._bus, touched)
         if touched:
@@ -340,7 +357,7 @@ async def sweep_reservations(
                 report.untouched += 1
             else:
                 decisions.append((row, outcome))
-        touched = await _settle_locked(session, decisions, jobs)
+        touched = await _settle_locked(session, decisions, jobs, cause="job_outcome")
         await session.commit()
     for _, outcome in decisions:
         if outcome == "used":
@@ -460,7 +477,9 @@ async def release_job_cells(
             job.finished_at = now
             job.error = CELLS_RELEASED_ERROR  # the row says why it ended
             ended = job
-        touched = await _settle_locked(session, [(r, decided) for r in rows], jobs, actor=actor)
+        touched = await _settle_locked(
+            session, [(r, decided) for r in rows], jobs, actor=actor, cause="job_outcome"
+        )
         if job is not None:
             job.result = {
                 **(job.result or {}),

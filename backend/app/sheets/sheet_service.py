@@ -24,6 +24,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.asn.settle import ASN_CELL_SOURCE, SettledCell, settle_asn_reservations
 from app.models.job import Job
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetType, SheetTypeVersion
 from app.repositories import sheet_types as types_repo
@@ -531,9 +532,25 @@ async def _settle_unconfirmed(
     """Settle ``wanted`` (all unconfirmed) inside the caller's write transaction.
 
     Flushes but never commits: the caller commits once, so a failure on any cell leaves
-    every cell untouched.
+    every cell untouched. The ASN reservations of the settled ``paperless-asn`` cells follow in
+    the same transaction (``hand_resolve``): a person's "not printed" frees the cell, never the
+    number, which stays ``printed`` until a confirmed release.
     """
     rows = {c.cell_no: c for c in before.cells}
+    await settle_asn_reservations(
+        session,
+        [
+            SettledCell(
+                before.sheet.id,
+                n,
+                rows[n].job_id,
+                "free" if outcome == "not_printed" else "used",
+            )
+            for n in wanted
+            if rows[n].source == ASN_CELL_SOURCE
+        ],
+        "hand_resolve",
+    )
     now = _now()
     margin_jobs: dict[UUID, Job] = {}
     if outcome == "printed":  # a job row already purged by retention carries no margin ID
@@ -655,6 +672,19 @@ async def discard_sheet(
         detail = await _detail(session, sheet)
         if detail.reserved:
             raise SheetBusyError()
+        # The numbers of its ASN cells stay held: a discard retires the sheet, it proves nothing
+        # about the labels on it (``sheet_discarded``: a ``pending`` leftover reads as printed).
+        await settle_asn_reservations(
+            session,
+            [
+                SettledCell(
+                    sheet.id, c.cell_no, c.job_id, "used" if c.state == "used" else "unconfirmed"
+                )
+                for c in detail.cells
+                if c.source == ASN_CELL_SOURCE
+            ],
+            "sheet_discarded",
+        )
         sheet.state = "discarded"
         sheet.discarded_at = _now()
         sheet.discarded_by = actor

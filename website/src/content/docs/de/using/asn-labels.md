@@ -17,6 +17,16 @@ Ein Bogen, den der ASN-Auftrag gedruckt hat, ist ein **ASN-Bogen**. Er nimmt nur
 
 Ein ASN-Bogen bleibt ein ASN-Bogen. Ist er aufgebraucht, behalte ihn als Beleg oder verwirf ihn wie jeden Bogen.
 
+## Was mit einer Nummer geschieht
+
+Eine Nummer ist für einen Auftrag reserviert, sobald der Auftrag angelegt wird, damit kein anderer Auftrag sie nimmt. Was danach geschieht, hängt davon ab, was über das Etikett bekannt ist:
+
+- **Der Auftrag ist abgeschlossen.** Die Nummer ist als gedruckt vermerkt, mit Bogen und Feld.
+- **Es wurde nichts gedruckt.** Der Auftrag ist gescheitert, bevor der Drucker die Seite bekam, wurde vor dem Start abgebrochen, oder die Seite hat die Druckwarteschlange nie erreicht. Die Nummer ist sofort wieder frei.
+- **Das Etikett könnte existieren.** Der Drucker hat die Seite begonnen und ist dann gescheitert, der Auftrag wurde unterbrochen, oder nach einem Neustart weiß niemand, wie er endete. Die Nummer bleibt als gedruckt reserviert. Ein Etikett auf Papier könnte noch gescannt werden, und eine doppelt gedruckte Nummer macht eines ihrer Dokumente unauffindbar.
+- **Du markierst Felder als nicht gedruckt.** Die Felder werden für andere Etiketten frei. Die Nummer nicht: Dein Wort, dass kein Etikett da ist, ist kein Beweis. Die Nummer bleibt reserviert, bis du sie bewusst freigibst und bestätigst, dass das alte Etikett vernichtet ist.
+- **Du verwirfst einen Bogen, oder das Archiv entfernt einen verworfenen Bogen.** Die Nummern darauf bleiben reserviert. Ein entfernter Bogen behält seinen Code im Eintrag der Nummer, so dass du weiterhin siehst, wo das Etikett war.
+
 ## Für Entwickler
 
 `GET /api/v1/asn/sheets?type=<Schlüssel des Bogentyps>` listet die ASN-Bögen eines Typs, die noch ein freies Feld haben, den vollsten zuerst: `code`, `free_cells`, `total_cells` und `last_printed_at`. Die Route braucht den Scope `print`. `GET /api/v1/sheets` zeigt jeden Bogen mit dem Merkmal `asn`, und sein Filter `asn` begrenzt auf ASN-Bögen (`true`) oder auf die übrigen (`false`).

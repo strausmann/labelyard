@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -29,10 +29,12 @@ from sqlalchemy import (
     not_,
     or_,
     select,
+    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.models.asn import AsnReservation
 from app.models.job import PAGE_SHEET_EXPR, Job, JobState, json_at
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetType, SheetTypeVersion
 
@@ -305,11 +307,41 @@ async def purge_state_of(
     return {code: (sid, state, at) for code, sid, state, at in result.all()}
 
 
+async def _detach_asn_reservations(session: AsyncSession, sheet_ids: Sequence[UUID]) -> None:
+    """Let the ASN reservations of sheets that are about to be deleted outlive them.
+
+    A reservation is never deleted with its sheet: the number may be on a printed label. It loses
+    its ``sheet_id`` and keeps ``sheet_code`` (filled from the sheet when it was never written) and
+    ``cell_no``, so the stale list still names the sheet. A ``pending`` row cannot be on a
+    discarded sheet (a reserved cell blocks the discard); one that is left over reads as
+    ``printed``. One statement per chunk, the sheet row is read in it: this runs before the sheets
+    are deleted. Objects of this session are not refreshed (nothing of a purge loads them).
+    """
+    pending = col(AsnReservation.state) == "pending"
+    code = select(col(Sheet.code)).where(col(Sheet.id) == col(AsnReservation.sheet_id))
+    await session.execute(
+        update(AsnReservation)
+        .where(col(AsnReservation.sheet_id).in_(list(sheet_ids)))
+        .values(
+            sheet_code=func.coalesce(col(AsnReservation.sheet_code), code.scalar_subquery()),
+            sheet_id=None,
+            state=case((pending, "printed"), else_=col(AsnReservation.state)),
+            state_changed_at=case(
+                (pending, datetime.now(UTC)), else_=col(AsnReservation.state_changed_at)
+            ),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def delete_sheets(session: AsyncSession, sheet_ids: Sequence[UUID]) -> None:
-    """Delete the sheets and their cells; the prefix counters stay as they are."""
+    """Delete the sheets and their cells; the prefix counters stay as they are.
+
+    The ASN reservations of the sheets are kept (``_detach_asn_reservations``)."""
     ids = list(sheet_ids)
     for start in range(0, len(ids), _JOB_CHUNK):
         chunk = ids[start : start + _JOB_CHUNK]
+        await _detach_asn_reservations(session, chunk)
         await session.execute(delete(SheetCell).where(col(SheetCell.sheet_id).in_(chunk)))
         await session.execute(delete(Sheet).where(col(Sheet.id).in_(chunk)))
 
