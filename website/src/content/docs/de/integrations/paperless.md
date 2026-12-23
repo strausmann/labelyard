@@ -22,7 +22,8 @@ Labelyard kann mehrere Paperless-Instanzen nutzen. Jede ist eine **Verbindung** 
 
 - das Schema (`http` oder `https`) und die Groß- und Kleinschreibung des Hostnamens;
 - einen Punkt am Ende des Hostnamens, die Schreibweise einer IPv6-Adresse und einen internationalisierten Hostnamen gegen seine `xn--`-Form;
-- die Standardports 80 und 443, mit oder ohne Portangabe;
+- die Schreibweise einer IPv4-Adresse (`127.1`, `2130706433` und `0x7f.0.0.1` sind `127.0.0.1`) und eine IPv4-abgebildete IPv6-Adresse (`::ffff:127.0.0.1`);
+- den Standardport des Schemas, mit oder ohne Portangabe: 80 für `http` und 443 für `https` (`https://host:80` ist eine andere Stelle als `https://host`);
 - prozentkodierte Buchstaben und Ziffern im Pfad, `/./` und `/../`, einen Schrägstrich am Ende und ein angehängtes `/api`.
 
 Labelyard warnt an beiden Verbindungen, wenn eine Änderung der Einstellungen die Adresse von default einer anderen Verbindung gleich macht. Blockiert wird dann nichts. Es kann nicht erkennen, dass ein anderer DNS-Name oder eine IP-Adresse zum selben Paperless führt: Das prüfst du selbst.
