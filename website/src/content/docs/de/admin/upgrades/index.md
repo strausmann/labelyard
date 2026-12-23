@@ -32,6 +32,13 @@ Vorabversionen wie `1.6.0-rc.1` bekommen nur ihren vollen Versions-Tag, nie `lat
 
 Datenbankmigrationen laufen beim Start. Dein Daten-Volume, deine Schlüssel und Einstellungen bleiben erhalten.
 
+## Was das Anhalten macht
+
+`docker compose up -d` hält den alten Container an, bevor der neue startet, ebenso `docker stop` und `docker compose down`. Der Hub beendet sich von selbst, meist innerhalb einer Sekunde und höchstens nach etwa 7 Sekunden, innerhalb der 10 Sekunden, die Docker standardmäßig erlaubt: Du brauchst kein `stop_grace_period`, und es zu erhöhen bringt nichts, weil der Hub für einen laufenden Druck nicht länger wartet.
+
+- **Offene Browser-Tabs** verbinden sich von selbst neu. Nach einigen Sekunden ohne den Live-Strom zeigt die Seite „Live-Updates pausiert“, bis der neue Hub antwortet.
+- **Ein Etikett, das in diesem Moment gesendet wird,** wird nach etwa einer Sekunde abgebrochen und als **Durch Neustart unterbrochen** (`failed_restart`) gespeichert, nicht als fehlgeschlagen und nicht als gedruckt: Der Auftrag sagt, dass das Etikett gedruckt sein kann oder nicht. Sieh am Drucker nach und drucke das Etikett noch einmal, wenn es nicht herausgekommen ist. Eine Bogenseite behält ihre Zellen als **unbestätigt**, und ihre Paperless-Nummern bleiben belegt. Aktualisiere, wenn nichts druckt.
+
 ## Größere Schritte
 
 - [Du kommst von Label Printer Hub](/de/admin/upgrades/from-label-printer-hub/): Labelyard 1.6.0 ist das umbenannte Projekt. Images, Befehl und Umgebungspräfix sind neu; Daten und API bleiben.

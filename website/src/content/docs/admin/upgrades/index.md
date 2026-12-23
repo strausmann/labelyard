@@ -32,6 +32,13 @@ Pre-releases such as `1.6.0-rc.1` get only their full version tag, never `latest
 
 Database migrations run at start. Your data volume, keys and settings carry over.
 
+## What stopping does
+
+`docker compose up -d` stops the old container before it starts the new one, and so does `docker stop` or `docker compose down`. The hub ends by itself, usually within a second and at most about 7 seconds, inside the 10 seconds Docker allows by default: you do not need `stop_grace_period`, and raising it gives nothing, because the hub does not wait longer for a running print.
+
+- **Open browser tabs** reconnect on their own. After a few seconds without the live stream the page shows "Live updates paused" until the new hub answers.
+- **A label that is being sent at that moment** is cut off after about a second and stored as **Interrupted by a restart** (`failed_restart`), not as failed and not as printed: the job says the label may or may not have printed. Check the printer, and print the label again if it did not come out. A sheet page keeps its cells **unconfirmed** and its Paperless numbers stay held. Update when nothing is printing.
+
 ## Bigger steps
 
 - [Coming from Label Printer Hub](/admin/upgrades/from-label-printer-hub/): Labelyard 1.6.0 is the renamed project. Images, command and environment prefix changed; data and API stay.

@@ -15,6 +15,9 @@ SSE ist eine lange laufende HTTP-Antwort. Jedes Ereignis ist ein kleines Stück,
 **Warum spielt das Zeitlimit für Leerlauf eine Rolle?**
 Das Backend schließt SSE-Verbindungen nach 300 Sekunden ohne Verkehr (einstellbar über `LABELYARD_SSE_IDLE_TIMEOUT_S`). Hat der Reverse Proxy für Verbindungen im Leerlauf ein kürzeres Lese-Zeitlimit, schließt er die Verbindung zuerst, und die EventSource des Browsers verbindet sich neu. Setz jedes Lese-Zeitlimit am Proxy auf mindestens `LABELYARD_SSE_IDLE_TIMEOUT_S + 60` Sekunden, damit es keine unnötigen Neuverbindungen gibt.
 
+**Was passiert, wenn der Hub anhält?**
+Bei SIGTERM (`docker stop`) beendet der Hub jeden offenen Strom sofort, ohne letzten Frame, und die Antwort schließt ganz normal. Ein Client sieht einen beendeten Strom wie jeden abgerissenen und verbindet sich neu (die Weboberfläche nach einer Sekunde, dann bis zu 30 Sekunden verdoppelt), danach liest er neu, was er anzeigt; es gibt keine Wiederholung verpasster Ereignisse. Bis der neue Hub antwortet, kann ein Proxy davor mit `502` antworten. Die Verbindung ist innerhalb einer Sekunde nach dem Signal zu: Der Hub wartet nicht auf das Zeitlimit für Leerlauf.
+
 ---
 
 ## Traefik v3

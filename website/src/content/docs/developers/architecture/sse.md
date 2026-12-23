@@ -29,6 +29,13 @@ read-timeout on idle connections it will close the connection first, causing
 the browser's EventSource to reconnect. Set any proxy read-timeout to at least
 `LABELYARD_SSE_IDLE_TIMEOUT_S + 60` seconds to avoid spurious reconnects.
 
+**What happens when the hub stops?**
+On SIGTERM (`docker stop`) the hub ends every open stream at once, without a final frame, and the
+response closes normally. A client sees an ended stream like any dropped one and reconnects
+(the web UI after one second, doubling up to 30 seconds), then reads again what it shows; there is
+no replay. Until the new hub answers, a proxy in front of it may answer `502`. The connection is
+closed within a second of the signal: the hub does not wait for the idle timeout.
+
 ---
 
 ## Traefik v3
