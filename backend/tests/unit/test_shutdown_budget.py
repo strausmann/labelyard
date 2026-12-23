@@ -115,6 +115,43 @@ def test_the_body_of_the_runtime_stop_derives_from_the_same_deadline() -> None:
     assert step == pytest.approx(body + 2 * shutdown.RUNTIME_CLOSE_S)
 
 
+def test_the_substeps_of_the_body_are_bounded_by_the_wirings_and_by_one_second() -> None:
+    """Ending the deferred jobs is 0.5 s per printer, so six printers could use 3 s of a body that
+    has a few: the sub-steps before the queue stop share one bound (review of the join, M-4)."""
+    far = shutdown.print_deadline(signalled_at=0.0, now=0.0)  # all of the wait is left
+
+    assert shutdown.runtime_substeps_cap_s(1, far, 0.0) == shutdown.DEFERRED_CANCEL_S
+    assert shutdown.runtime_substeps_cap_s(2, far, 0.0) == shutdown.SUBSTEPS_MAX_S
+    assert shutdown.runtime_substeps_cap_s(9, far, 0.0) == shutdown.SUBSTEPS_MAX_S
+    assert shutdown.runtime_substeps_cap_s(0, far, 0.0) == shutdown.DEFERRED_CANCEL_S  # no wiring
+
+
+@pytest.mark.parametrize("left", [0.0, 0.3, 0.5, 0.9, 1.4, 2.0, 5.0])
+def test_the_substeps_never_take_what_the_queue_stop_needs_from_the_body(left: float) -> None:
+    """Whatever is left of the print's wait when the runtime stop starts, the sub-steps leave the
+    body the floor of the queue's wait, the cancel grace and the outcome writes: the queue stop is
+    not cut inside itself (workers cancelled, outcomes written) by a body that was spent."""
+    now = 0.0
+    deadline = now + left
+    body = shutdown.runtime_body_cap_s(deadline, now)
+
+    substeps = shutdown.runtime_substeps_cap_s(9, deadline, now)
+
+    needed = shutdown.QUEUE_WAIT_FLOOR_S + shutdown.STOP_CANCEL_GRACE_S + shutdown.OUTCOME_WRITES_S
+    assert substeps >= 0.0
+    assert substeps + needed <= body + 1e-9
+
+
+def test_the_substeps_fit_the_window_the_print_is_given() -> None:
+    """They run inside it, on top of uvicorn's wait and the steps before the runtime."""
+    before = shutdown.UVICORN_GRACEFUL_S + _caps(shutdown.STEPS_BEFORE_RUNTIME)
+
+    assert (
+        before + shutdown.SUBSTEPS_MAX_S + shutdown.QUEUE_WAIT_FLOOR_S
+        <= shutdown.PRINT_WAIT_AFTER_SIGNAL_S
+    )
+
+
 def test_a_late_start_of_the_runtime_step_does_not_exceed_the_table() -> None:
     step = shutdown.runtime_step_cap_s(deadline=105.0, now=0.0)  # absurdly early: 105 s left
 

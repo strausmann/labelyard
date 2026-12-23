@@ -469,20 +469,33 @@ class PrinterRuntime:
         # step all derive from it.
         deadline = shutdown.print_deadline(self._signalled_at(), now)
         body_cap_s = shutdown.runtime_body_cap_s(deadline, now)
+        substeps_cap_s = shutdown.runtime_substeps_cap_s(len(wirings), deadline, now)
         try:
             try:
                 # Every await of the stop has a bound: the whole body, then each of the two
                 # closes. A body that is cut is logged and the closes still run.
                 async with asyncio.timeout(body_cap_s):
-                    for lock in list(self._locks.values()):
-                        async with lock:
-                            pass
-                    for printer_id in list(self._retries):
-                        await self._cancel_retry(printer_id)
-                    for wiring in wirings:
-                        if wiring.service is not None:
-                            await self._end_deferred(wiring.service)  # #281: failed_restart
-                        await self._stop_producer(wiring)
+                    try:
+                        # The steps before the queue stop share one bound: the body's cap is fixed
+                        # here while the queue's wait is recomputed when it starts, so what the
+                        # sub-steps spend would otherwise come out of the wait and the body would
+                        # be cut inside the queue stop.
+                        async with asyncio.timeout(substeps_cap_s):
+                            for lock in list(self._locks.values()):
+                                async with lock:
+                                    pass
+                            for printer_id in list(self._retries):
+                                await self._cancel_retry(printer_id)
+                            for wiring in wirings:
+                                if wiring.service is not None:
+                                    await self._end_deferred(wiring.service)  # #281
+                                await self._stop_producer(wiring)
+                    except TimeoutError:
+                        _log.error(
+                            "The sub-steps before the queue stop (producers, deferred jobs) ran "
+                            "out of time after %.1f s; what is left is ended by the next start",
+                            substeps_cap_s,
+                        )
                     await self._queue().stop(
                         # A print in flight is not waited for as long as its printer allows: the
                         # hub must end within ``docker stop``'s grace period (``app.shutdown``).
