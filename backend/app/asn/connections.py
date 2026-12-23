@@ -44,6 +44,7 @@ import builtins
 import ipaddress
 import logging
 import re
+import socket
 import string
 import time
 from collections.abc import Callable, Sequence
@@ -67,9 +68,7 @@ from app.integrations.paperless.client import (
 )
 from app.integrations.urls import base_url as normalise_base_url
 from app.models.asn import (
-    ASN_HELD_STATES,
     AsnPrefixConfirmation,
-    AsnReservation,
     AsnSeries,
     PaperlessConnection,
 )
@@ -111,6 +110,11 @@ MAX_CONNECTIONS: Final = 20
 SLUG_PATTERN: Final = re.compile(r"[a-z][a-z0-9-]{0,31}")
 PROBE_TTL_S: Final = 60.0
 """How long a connection's probe result is reused for the list (one tile, as the settings show)."""
+_JOIN_ATTEMPTS: Final = 3
+"""How often an explicit probe joins the probe of newer values after an edit cancelled its own."""
+PROBE_DEADLINE_S: Final = 60.0
+"""The most a whole probe takes (the reachability request and the visibility check together),
+whatever the connection's timeout (up to 300 s) and the number of requests the check sends."""
 
 URL_KEY: Final = "integrations.paperless.url"
 TOKEN_KEY: Final = "integrations.paperless.token"
@@ -203,7 +207,9 @@ def location(url: str) -> tuple[str, str, int | None, str]:
 
 _UNRESERVED: Final = frozenset(string.ascii_letters + string.digits + "-._~")
 _ESCAPE: Final = re.compile(r"%([0-9A-Fa-f]{2})")
-_DEFAULT_PORTS: Final = frozenset({80, 443})
+_DEFAULT_PORT: Final = {"http": 80, "https": 443}
+_NUMERIC_HOST: Final = re.compile(r"[0-9a-fA-FxX.]+")
+"""What a legacy numeric IPv4 spelling is made of (``127.1``, ``2130706433``, ``0x7f.0.0.1``)."""
 
 
 def _unescape_unreserved(path: str) -> str:
@@ -219,13 +225,35 @@ def _unescape_unreserved(path: str) -> str:
     return _ESCAPE.sub(one, path)
 
 
-def _host_key(host: str) -> str:
-    """The host as one text: no trailing dot, an IP in its compressed form, a name in IDNA form."""
-    host = host.removesuffix(".")
+def _ip_of(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The IP address a host text is, in any spelling the resolver reads as one, else ``None``.
+
+    ``ipaddress`` reads the canonical forms; the legacy numeric IPv4 spellings (``127.1``,
+    ``2130706433``, ``0x7f.0.0.1``) are read by the C library's own rule (``inet_aton``), the one
+    the resolver applies to the same text. A text that is not made of digits, hex letters, ``x``
+    and dots is a name and never reaches it (``inet_aton`` forgives trailing text).
+    """
     try:
-        return ipaddress.ip_address(host).compressed
+        return ipaddress.ip_address(host)
     except ValueError:
         pass
+    if _NUMERIC_HOST.fullmatch(host):
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def _host_key(host: str) -> str:
+    """The host as one text: no trailing dot, an IP in its compressed form (an IPv4-mapped IPv6
+    address as the IPv4 address it is), a name in IDNA form."""
+    host = host.removesuffix(".")
+    address = _ip_of(host)
+    if address is not None:
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        return address.compressed
     try:
         return idna.encode(host, uts46=True).decode("ascii")
     except idna.IDNAError:
@@ -236,12 +264,15 @@ def address_key(url: str) -> AddressKey | None:
     """What an address names, whatever the scheme: host, port and path, normalised.
 
     Two connections with the same key are one Paperless. The scheme does not count; the host is
-    lower case, without one trailing dot, an IPv6 address in its compressed text form and a name
-    in its IDNA form; an explicit default port (80 or 443) and no port are one, and the two
-    default ports are one; the path has its unreserved percent-escapes decoded and the others in
-    upper case, dot segments removed, no trailing slash and no trailing ``/api``; the query and
-    the fragment count for nothing. The parsing is the HTTP library's (``httpx``), the IDNA form
-    the ``idna`` package's, the IPv6 form ``ipaddress``'s: no parser of our own.
+    lower case, without one trailing dot, an IP address in its compressed text form (a numeric
+    IPv4 spelling such as ``127.1`` and an IPv4-mapped IPv6 address as the IPv4 address) and a
+    name in its IDNA form; an explicit port is the same as none only when it is the default of
+    the address' own scheme (80 for ``http``, 443 for ``https``; ``https://h:80`` is another
+    place); the path is cut like the client cuts it, a literal trailing ``/api`` and trailing
+    slashes, and then has its unreserved percent-escapes decoded and the others in upper case
+    and its dot segments removed; the query and the fragment count for nothing. The parsing is
+    the HTTP library's (``httpx``), the IDNA form the ``idna`` package's, the IP forms
+    ``ipaddress``'s and the C library's: no parser of our own.
 
     The address itself is stored and used as typed; only this comparison is normalised. Another
     DNS name or an IP of the same host cannot be told apart from the text: aliases stay
@@ -251,7 +282,9 @@ def address_key(url: str) -> AddressKey | None:
     settings check): "no address", never an exception.
     """
     try:
-        base = normalise_base_url(url)
+        # The client cuts the literal text (``base_url(strip_api=True)``), so the key does too,
+        # before any decoding: ``/%61pi`` is a sub-path for both, not the API root for the key.
+        base = normalise_base_url(url, strip_api=True)
         _ = urlsplit(base).port  # a port that is not a number or out of range raises here
         parsed = httpx.URL(base)
         if parsed.scheme not in ("http", "https") or not parsed.host:
@@ -259,9 +292,8 @@ def address_key(url: str) -> AddressKey | None:
         # httpx has removed the dot segments it can see; decoding the unreserved escapes may
         # show new ones (``%2e%2e``), so the path is put through the parser once more.
         path = _unescape_unreserved(parsed.raw_path.decode("ascii"))
-        path = httpx.URL(f"http://x{path}").raw_path.decode("ascii")
-        path = urlsplit(normalise_base_url(f"http://x{path}", strip_api=True)).path
-        port = None if parsed.port in _DEFAULT_PORTS else parsed.port
+        path = httpx.URL(f"http://x{path}").raw_path.decode("ascii").rstrip("/")
+        port = None if parsed.port == _DEFAULT_PORT[parsed.scheme] else parsed.port
         return _host_key(parsed.host), port, path
     except (ValueError, httpx.InvalidURL, UnicodeError):
         return None
@@ -277,11 +309,13 @@ class PaperlessConnections:
         *,
         client_factory: ClientFactory = PaperlessClient,
         probe_ttl: float = PROBE_TTL_S,
+        probe_deadline: float = PROBE_DEADLINE_S,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._store = store
         self._box = box
         self._factory = client_factory
+        self._deadline = probe_deadline
         self._configs: dict[str, _Config] = {}
         self._clients: dict[str, PaperlessClient] = {}
         self._retiring: set[asyncio.Task[None]] = set()
@@ -501,9 +535,18 @@ class PaperlessConnections:
         return old
 
     def _invalidate(self, connection_id: str) -> None:
-        """Drop the state of a connection: a result that is still on its way is refused later."""
+        """Drop the state of a connection and stop the probe that asks with the old values.
+
+        A probe that an edit has superseded has nothing left to say (its result would be
+        refused), so it is cancelled, not left to run to its own end against a Paperless that
+        hangs. A caller that waits for it is given the probe of the new values
+        (:meth:`probe`).
+        """
         self._status.invalidate(connection_id)
         self._known.pop(connection_id, None)
+        running = self._probes.pop(connection_id, None)
+        if running is not None and not running.task.done():
+            running.task.cancel()
 
     def _on_settings_changed(self, keys: set[str]) -> None:
         """The ``default`` connection follows its settings: swap its client, retire the old one."""
@@ -653,18 +696,30 @@ class PaperlessConnections:
             raise AsnApiError("asn_write_conflict") from None
         previous = self._configs[connection_id]
         kept = previous.token if previous.token_state == "ok" else None
-        self._configs[connection_id] = self._config_of(row, plain=token if token else kept)
-        old = self._swap(connection_id)
-        if old is not None:
-            await old.aclose()  # the transaction has ended: no database connection is held here
+        current = self._config_of(row, plain=token if token else kept)
+        self._configs[connection_id] = current
+        # The client, its running reads and the state of the connection depend on the address,
+        # the token and the timeout only: a rename, a prefix or a stale-days edit changes none of
+        # them and must not end a read in flight or reset the state.
+        if (current.url, current.token, current.timeout) != (
+            previous.url,
+            previous.token,
+            previous.timeout,
+        ):
+            old = self._swap(connection_id)
+            if old is not None:
+                await old.aclose()  # the transaction has ended: no database connection is held
         audit("connection changed", actor=actor, connection=connection_id, fields=sent)
         return await self.detail(session, connection_id, probe=False)
 
     async def delete(self, session: AsyncSession, connection_id: str, *, actor: str) -> None:
         """Remove a connection that has no series; ``default`` cannot be removed.
 
-        Its released numbers (free again) and its prefix confirmation go with it, in the same
-        transaction. A held number keeps it, as it keeps a series.
+        Its prefix confirmation goes with it, in the same transaction. A connection with a series
+        cannot be removed, so the series goes first: deleting a series removes its released
+        reservations in the same transaction and refuses a held one, and a reservation always
+        belongs to a series. A connection without series therefore has no reservation left, and
+        nothing here has to look at them.
         """
         if connection_id == DEFAULT_ID:
             raise AsnApiError("paperless_connection_in_use")
@@ -679,21 +734,8 @@ class PaperlessConnections:
                         .where(col(AsnSeries.connection_id) == connection_id)
                     )
                 ).scalar_one()
-                held = (
-                    await session.execute(
-                        select(func.count())
-                        .select_from(AsnReservation)
-                        .where(
-                            col(AsnReservation.connection_id) == connection_id,
-                            col(AsnReservation.state).in_(ASN_HELD_STATES),
-                        )
-                    )
-                ).scalar_one()
-                if series or held:
+                if series:
                     raise AsnApiError("paperless_connection_in_use")
-                await session.execute(
-                    delete(AsnReservation).where(col(AsnReservation.connection_id) == connection_id)
-                )  # what is left is released
                 await session.execute(
                     delete(AsnPrefixConfirmation).where(
                         col(AsnPrefixConfirmation.connection_id) == connection_id
@@ -768,11 +810,19 @@ class PaperlessConnections:
         return self._known.get(connection_id, _CHECKING)
 
     def _ensure_probe(self, connection_id: str) -> asyncio.Task[_Probed]:
-        """The running probe of a connection, started when there is none for its current values."""
+        """The running probe of a connection, started when there is none for its current values.
+
+        Raises:
+            PaperlessUnavailableError: the holder was shut down; nothing starts after that.
+        """
+        if self._closed:
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         generation = self._status.generation(connection_id)
         running = self._probes.get(connection_id)
-        if running is not None and running.generation == generation and not running.task.done():
-            return running.task
+        if running is not None and not running.task.done():
+            if running.generation == generation:
+                return running.task
+            running.task.cancel()  # superseded (``_invalidate`` has done this already)
         values = self._stored(connection_id)  # one snapshot: address, token and timeout together
         task = asyncio.get_running_loop().create_task(
             self._run(connection_id, values, generation, saved=True)
@@ -799,6 +849,8 @@ class PaperlessConnections:
         the fixed detail of the probe; the visibility warning of a connected probe never changes
         the outcome. The result of unsaved values is never kept as the state of the connection.
         """
+        if self._closed:
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         self.require(connection_id)
         typed = unsaved is not None and any(
             value is not None for value in (unsaved.url, unsaved.token, unsaved.timeout)
@@ -806,7 +858,7 @@ class PaperlessConnections:
         if connection_id == DEFAULT_ID and typed:
             raise AsnApiError("paperless_connection_default_in_settings")
         if unsaved is None or not typed:
-            probed = await asyncio.shield(self._ensure_probe(connection_id))
+            probed = await self._join_probe(connection_id)
         else:
             url, token, timeout = self._stored(connection_id)
             if unsaved.url is not None:
@@ -826,6 +878,23 @@ class PaperlessConnections:
             visibility=probed.visibility,
             detail=probed.detail,
         )
+
+    async def _join_probe(self, connection_id: str) -> _Probed:
+        """Wait for the probe of the saved values, whichever is running when the wait starts.
+
+        The caller does not stop the probe (it is shielded). When an edit cancels the probe that
+        was joined, the probe of the new values is joined instead, a few times at most; when the
+        **caller** is cancelled, that cancellation goes through.
+        """
+        for _ in range(_JOIN_ATTEMPTS):
+            task = self._ensure_probe(connection_id)
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                caller = asyncio.current_task()
+                if not task.cancelled() or (caller is not None and caller.cancelling() > 0):
+                    raise
+        return _Probed("error", None, None, "error")
 
     async def _run(
         self,
@@ -850,22 +919,47 @@ class PaperlessConnections:
     async def _probe_values(
         self, connection_id: str, url: str, token: str, timeout: float, *, saved: bool
     ) -> _Probed:
+        """The probe of one snapshot ``(url, token, timeout)``, outcome and visibility together.
+
+        The whole probe ends at the deadline: the reachability request is bound by ``timeout``
+        (up to 300 s) and the visibility check sends up to three requests of its own, so without
+        an overall limit ``checking`` could last four times the timeout.
+        """
         local = self._local(url, token)
         if local is not None:
             return local
-        result = await probe_integration("paperless", url=url, secret=token, timeout=timeout)
+        deadline = asyncio.get_running_loop().time() + self._deadline
+        try:
+            async with asyncio.timeout_at(deadline):
+                result = await probe_integration(
+                    "paperless", url=url, secret=token, timeout=timeout
+                )
+        except TimeoutError:
+            return _Probed("not_reachable", None, None, "timeout")
         visibility: Visibility | None = None
         if result.outcome == "connected":
-            visibility = await self._visibility(connection_id, url, token, timeout, saved=saved)
+            try:
+                async with asyncio.timeout_at(deadline):
+                    visibility = await self._visibility(
+                        connection_id, url, token, timeout, saved=saved
+                    )
+            except TimeoutError:
+                visibility = "unverified"
         return _Probed(result.outcome, result.status, visibility, result.detail)
 
     async def _visibility(
         self, connection_id: str, url: str, token: str, timeout: float, *, saved: bool
     ) -> Visibility:
-        """Whether the token's user sees every document; ``unverified`` when it cannot be told."""
+        """Whether the token's user sees every document; ``unverified`` when it cannot be told.
+
+        Asked with the values of the probe's own snapshot: the held client is used only while it
+        still has exactly those values, else a temporary one is built from the snapshot, so an
+        edit between the outcome and this request never pairs the outcome of the old values with
+        the visibility of the new ones.
+        """
         temporary: PaperlessClient | None = None
         try:
-            if saved:
+            if saved and self._stored(connection_id) == (url, token, timeout):
                 client = self.client(connection_id)
             else:
                 temporary = client = self._factory(url, token, timeout)
