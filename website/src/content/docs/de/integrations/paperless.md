@@ -24,7 +24,7 @@ Das Token gehört zu der Adresse, mit der es gespeichert wurde: Ändert sich die
 | Das Barcode-Präfix, wenn das Token die Konfiguration von Paperless ansehen darf | Um zu prüfen, ob das Präfix des Etiketts passt |
 | Ob der Benutzer jedes Dokument sieht | Um vor einem Token zu warnen, bei dem das nicht so ist |
 
-Mehr wird nicht gelesen. Die Nummern werden jedes Mal live gelesen, wenn freie Nummern bestimmt werden, und höchstens 30 Sekunden behalten; Labelyard speichert keine Dokumentdaten.
+Mehr wird nicht gelesen. Die Nummern werden jedes Mal live gelesen, wenn freie Nummern bestimmt werden. Labelyard verwendet sie 30 Sekunden lang weiter, vom Beginn des Lesens an gezählt; bei der Wiederverwendung sind sie also nie älter. Labelyard speichert keine Dokumentdaten. Das Lesen von 100.000 Nummern dauert über eine Minute und läuft weiter, auch wenn die Anfrage, die es gestartet hat, aufgibt.
 
 Labelyard liest höchstens 100.000 Dokumente mit Nummer. Bei mehr bricht das Lesen mit einer klaren Meldung ab, statt mit einer unvollständigen Liste weiterzuarbeiten. Labelyard liest in Schritten zu 1.000, jeder beginnt nach der letzten gesehenen Nummer; ein Dokument, das während des Lesens hinzukommt oder gelöscht wird, verschiebt nichts. Das Lesen ist kein Schnappschuss: Eine Nummer, die ein Dokument während des Lesens bekommt, kann übersehen werden. Das fangen die Aufzeichnungen von Labelyard über die gedruckten Nummern ab, und Paperless, das eine gescannte Seite mit einer vergebenen Nummer abweist.
 

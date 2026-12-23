@@ -53,9 +53,9 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from app.integrations.live_config import (
+    ClientSlot,
     LookupResponseCompressedError,
     LookupResponseTooLargeError,
-    _ClientSlot,
     read_json_bounded,
 )
 from app.integrations.urls import base_url as normalise_base_url
@@ -186,12 +186,16 @@ class PaperlessClient:
         self._read_deadline = read_deadline
         # Never a redirect: the token goes to the connection's host and nowhere else. The slot
         # is the one of live_config: a closed client closes its HTTP client after its last user.
-        self._slot = _ClientSlot(httpx.AsyncClient(timeout=timeout, follow_redirects=False))
+        self._slot = ClientSlot(httpx.AsyncClient(timeout=timeout, follow_redirects=False))
         self._closed = False
-        self._lock = asyncio.Lock()
         self._cached: _Cached | None = None
-        self._failed: PaperlessUnavailableError | None = None
-        self._failures = 0
+        self._read: asyncio.Task[frozenset[int]] | None = None
+        self._read_cap = 0
+
+    @property
+    def _read_task(self) -> asyncio.Task[frozenset[int]] | None:
+        """The read that is running now, if any (tests look at it)."""
+        return self._read
 
     def __repr__(self) -> str:
         return f"PaperlessClient(base_url={self._base!r})"
@@ -199,14 +203,17 @@ class PaperlessClient:
     async def aclose(self) -> None:
         """Retire the client: requests in flight finish, new ones are unavailable.
 
-        The HTTP client closes now when nobody uses it, else after the last user. Safe to call
-        more than once.
+        The HTTP client closes now when nobody uses it, else after the last user. A read of the
+        assigned numbers that is running is ended (it would only fill a cache nobody can ask),
+        and its callers get :class:`PaperlessUnavailableError`. Safe to call more than once.
         """
         self._closed = True
-        slot = self._slot
-        slot.retired = True
-        if slot.users == 0:
-            await slot.client.aclose()
+        read = self._read
+        if read is not None and not read.done():
+            read.cancel()
+            await asyncio.wait({read})
+        if self._slot.retire():
+            await self._slot.client.aclose()
 
     # -- one request ----------------------------------------------------------------------
 
@@ -254,7 +261,7 @@ class PaperlessClient:
         if self._closed:  # closed while this request waited for its gate slot
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
         slot = self._slot
-        slot.users += 1
+        slot.acquire()
         try:
             status = 0
             for accept in (ACCEPT_VERSION, ACCEPT_PLAIN):
@@ -273,8 +280,7 @@ class PaperlessClient:
                     return status, body
             return status, None
         finally:
-            slot.users -= 1
-            if slot.retired and slot.users == 0:
+            if slot.release():
                 await slot.client.aclose()
 
     # -- the assigned numbers -------------------------------------------------------------
@@ -301,34 +307,77 @@ class PaperlessClient:
         every row strictly above the cursor and ascending (an ignored ``gt`` or ``ordering`` is
         noticed at once), a valid type and range. Where count and rows of one answer disagree
         (they are two queries) that one request is repeated once. Anything else is an error,
-        never a smaller set. The set is reused for :data:`CACHE_SECONDS`, and a burst of callers
-        shares one read, and one failure.
+        never a smaller set.
+
+        The read is **one shared task** that the callers await (through a shield): a caller that
+        is cancelled, the first one too, neither stops it nor loses it, and its result goes into
+        the cache. Callers that arrive meanwhile join it, and share its failure; a later call
+        reads again. The task ends at :meth:`aclose`. The set is reused for
+        :data:`CACHE_SECONDS` counted from the **start** of the read, so 30 s are the age of the
+        numbers, not of the cache entry; a read that takes longer than that fills a cache that
+        is already used up, and the caller must pass the set on instead of asking again.
 
         Raises:
             TooManyDocumentsError: more than ``cap`` documents carry an ASN.
-            PaperlessUnavailableError: Paperless did not answer, or not consistently.
+            PaperlessUnavailableError: Paperless did not answer, or not consistently, or the
+                client was closed.
         """
         if not _is_int(cap) or cap < 0:
             raise ValueError("cap must be a whole number from 0 up")
-        waited_at = self._failures
-        async with self._lock:
+        while True:
+            if self._closed:
+                raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
             cached = self._cached
             if cached is not None and self._clock() - cached.at < CACHE_SECONDS:
                 found = cached.asns
-            elif self._failed is not None and self._failures != waited_at:
-                # The read this call queued behind failed: share that failure instead of
-                # repeating the read one caller after the other. Later calls read again.
-                raise PaperlessUnavailableError(*self._failed.args)
-            else:
-                try:
-                    found = await self._read_assigned(cap)
-                except PaperlessUnavailableError as failure:
-                    self._failed, self._failures = failure, self._failures + 1
-                    raise
-                self._cached = _Cached(found, self._clock())
+                break
+            read = self._read
+            if read is None or read.done():
+                read = self._start_read(cap)
+            elif self._read_cap < cap:
+                # A read with a smaller cap may refuse what this caller accepts: let it end
+                # (a cancelled caller does not cancel it), then look again.
+                await asyncio.wait({read})
+                continue
+            found = await self._join(read)
+            break
         if len(found) > cap:
             raise TooManyDocumentsError(TOO_MANY_MESSAGE)
         return found
+
+    def _start_read(self, cap: int) -> asyncio.Task[frozenset[int]]:
+        read = asyncio.get_running_loop().create_task(self._read_and_cache(cap))
+        self._read, self._read_cap = read, cap
+        read.add_done_callback(self._read_done)
+        return read
+
+    def _read_done(self, read: asyncio.Task[frozenset[int]]) -> None:
+        """Forget a finished read, and consume its failure: nobody may be left to await it."""
+        if not read.cancelled():
+            read.exception()  # marks it retrieved, so asyncio does not log it as never retrieved
+        if self._read is read:
+            self._read = None
+
+    async def _read_and_cache(self, cap: int) -> frozenset[int]:
+        started = self._clock()  # the numbers are as old as the start of the read
+        found = await self._read_assigned(cap)
+        self._cached = _Cached(found, started)
+        return found
+
+    @staticmethod
+    async def _join(read: asyncio.Task[frozenset[int]]) -> frozenset[int]:
+        """Await the shared read without owning it: cancelling this caller leaves it running."""
+        ended = False
+        try:
+            return await asyncio.shield(read)
+        except asyncio.CancelledError:
+            me = asyncio.current_task()
+            if not read.cancelled() or (me is not None and me.cancelling() > 0):
+                raise  # this caller was cancelled, the read goes on
+            ended = True  # the read was ended by ``aclose``
+        if ended:
+            raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
+        raise AssertionError("unreachable")  # pragma: no cover
 
     async def _read_assigned(self, cap: int) -> frozenset[int]:
         """One read under the overall deadline."""
@@ -351,7 +400,9 @@ class PaperlessClient:
             found.extend(rows)
             if len(found) + (count - len(rows)) > cap:  # the first answer: count > cap
                 raise TooManyDocumentsError(TOO_MANY_MESSAGE)
-            if count <= len(rows):
+            if len(rows) < PAGE_SIZE:
+                # Only a short page ends the read. A full one may be followed by an empty one:
+                # count and rows are two queries, so a full page does not prove it is the last.
                 return frozenset(found)
             cursor = rows[-1]
         raise _unexpected()  # still more after the most a consistent upstream can send

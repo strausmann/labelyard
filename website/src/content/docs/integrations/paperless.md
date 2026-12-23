@@ -24,7 +24,7 @@ The token is tied to the address you saved it with: if the address changes, ente
 | The barcode prefix, when the token may view the Paperless configuration | To check that the label prefix matches |
 | Whether the user sees every document | To warn about a token that does not |
 
-Nothing else is read. The numbers are read live each time a free number is worked out and are kept for at most 30 seconds; Labelyard stores no document data.
+Nothing else is read. The numbers are read live each time a free number is worked out. Labelyard reuses them for 30 seconds, counted from the start of the read, so they are never older than that when reused. Labelyard stores no document data. A read of 100,000 numbers takes over a minute, and it goes on even when the request that started it gives up.
 
 Labelyard reads at most 100,000 numbered documents. With more, the read stops with a clear message instead of working from an incomplete list. Labelyard reads in steps of 1,000, each step starting after the last number it has seen, so a document added or deleted during the read does not shift it. The read is not a snapshot: a number that a document gets during the read can be missed. Labelyard's records of the numbers it printed cover that, and so does Paperless, which refuses a scanned page whose number is taken.
 

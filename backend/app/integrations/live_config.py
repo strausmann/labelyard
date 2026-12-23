@@ -105,17 +105,40 @@ def bind_image_purge(purge: ImagePurge | None) -> ImagePurge | None:
     return previous
 
 
-class _ClientSlot:
+class ClientSlot:
     """An ``httpx.AsyncClient`` plus the number of requests currently using it.
 
     A retired slot closes its client only when the last user has released it,
     so a settings change never cuts off a lookup that is already in flight.
+
+    The slot only counts: :meth:`release` and :meth:`retire` answer whether the caller has to
+    close the client now (it is retired and nobody uses it), and the caller does that in the way
+    it needs (a scheduled task from a synchronous callback, an ``await`` elsewhere). Every
+    integration that keeps a long-lived client uses this one logic.
     """
 
     def __init__(self, client: httpx.AsyncClient) -> None:
         self.client = client
         self.users = 0
         self.retired = False
+
+    def acquire(self) -> None:
+        """One more request uses the client."""
+        self.users += 1
+
+    def release(self) -> bool:
+        """A request is done; ``True`` when the client is retired and this was the last user."""
+        self.users -= 1
+        return self.retired and self.users == 0
+
+    def retire(self) -> bool:
+        """No new users; ``True`` when nobody uses the client, so it can be closed now."""
+        self.retired = True
+        return self.users == 0
+
+
+_ClientSlot = ClientSlot
+"""The name before the slot became public (the plugin code of 1.8 and 1.9.0 used it)."""
 
 
 class StoreBoundPlugin:
@@ -133,7 +156,7 @@ class StoreBoundPlugin:
         self._base_url = ""
         self._api_key = ""
         self._timeout = 5.0
-        self._slot = _ClientSlot(httpx.AsyncClient(timeout=self._timeout))
+        self._slot = ClientSlot(httpx.AsyncClient(timeout=self._timeout))
         self._closing: set[asyncio.Task[None]] = set()
 
     # -- binding ------------------------------------------------------------
@@ -174,9 +197,8 @@ class StoreBoundPlugin:
 
     def _swap_client(self, timeout: float) -> None:
         old = self._slot
-        self._slot = _ClientSlot(httpx.AsyncClient(timeout=timeout))
-        old.retired = True
-        if old.users == 0:
+        self._slot = ClientSlot(httpx.AsyncClient(timeout=timeout))
+        if old.retire():
             self._schedule_close(old.client)
 
     async def _get(
@@ -191,7 +213,7 @@ class StoreBoundPlugin:
         response is fully read, so ``read_json_bounded`` can parse it.
         """
         slot, base, key = self._slot, self._base_url, self._api_key
-        slot.users += 1
+        slot.acquire()
         try:
             request = slot.client.build_request(
                 "GET", f"{base}{path}", headers={**headers(key), "Accept-Encoding": "identity"}
@@ -213,8 +235,7 @@ class StoreBoundPlugin:
             )
             return response, base
         finally:
-            slot.users -= 1
-            if slot.retired and slot.users == 0:
+            if slot.release():
                 self._schedule_close(slot.client)
 
     def _schedule_close(self, client: httpx.AsyncClient) -> None:
