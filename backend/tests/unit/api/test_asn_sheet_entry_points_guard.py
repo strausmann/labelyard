@@ -444,6 +444,134 @@ def test_the_guard_reads_the_source_it_is_meant_to_read() -> None:
     assert "sheets/print_service.py" in handed_on
 
 
+# ---------------------------------------------------------------------- the callback (Task 28a)
+
+
+def on_reserved_problems(source: str, file: str) -> list[str]:
+    """Every place in ``source`` (a module at ``file`` below ``app``) that gives ``on_reserved`` a
+    value it may not have: only ``asn/job.py`` hands a callback in, the sheet services only pass
+    their own parameter on (``on_reserved=on_reserved``), and every declaration defaults to
+    ``None`` (or has no default, so each caller says it). The callback writes the ASN
+    reservations inside the transaction that reserves the cells (``reserve``, ``reserve_exact``);
+    nothing else may put code there. Comments and strings are not code."""
+    problems: list[str] = []
+
+    def given(value: ast.expr) -> None:
+        if file == ASN_JOB:
+            return
+        if isinstance(value, ast.Name) and value.id == "on_reserved" and file.startswith("sheets/"):
+            return  # the pass-through inside the sheet services
+        problems.append(f"{file}:{value.lineno}: on_reserved={ast.unparse(value)}")
+
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg == "on_reserved":
+                    given(kw.value)
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == "on_reserved":
+                    given(value)
+        elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "on_reserved" for t in targets):
+                given(node.value)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            args = node.args
+            positional = [*args.posonlyargs, *args.args]
+            without = [None] * (len(positional) - len(args.defaults))
+            defaults = dict(
+                zip((a.arg for a in positional), [*without, *args.defaults], strict=True)
+            )
+            defaults.update(zip((a.arg for a in args.kwonlyargs), args.kw_defaults, strict=True))
+            if "on_reserved" in defaults:
+                default = defaults["on_reserved"]
+                if default is not None and not (
+                    isinstance(default, ast.Constant) and default.value is None
+                ):
+                    problems.append(
+                        f"{file}:{node.lineno}: on_reserved defaults to {ast.unparse(default)}"
+                    )
+    return problems
+
+
+def test_only_the_asn_job_passes_on_reserved() -> None:
+    problems = [p for file, source in _app_modules() for p in on_reserved_problems(source, file)]
+    assert not problems, (
+        "on_reserved is the ASN job's alone (it runs inside the reservation's transaction): "
+        + "; ".join(problems)
+    )
+
+
+def test_on_reserved_is_declared_and_forwarded_where_the_job_reaches_the_reservation() -> None:
+    """The scan would pass vacuously if the keyword vanished from the layers: ``print_sheets`` and
+    ``retry_sheet_page`` must declare it and hand it on, like ``allow_asn``."""
+    declared: set[str] = set()
+    handed_on: set[tuple[str, str]] = set()
+    for file, source in _app_modules():
+        for fn in ast.walk(ast.parse(source)):
+            if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+                names = {a.arg for a in [*fn.args.args, *fn.args.kwonlyargs]}
+                if "on_reserved" in names:
+                    declared.add(f"{file}:{fn.name}")
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.Call) and any(
+                        k.arg == "on_reserved" for k in node.keywords
+                    ):
+                        handed_on.add((file, fn.name))
+    assert {
+        "sheets/reservation.py:reserve",
+        "sheets/reservation.py:reserve_exact",
+        "sheets/print_service.py:print_sheets",
+        "sheets/print_service.py:retry_sheet_page",
+    } <= declared
+    assert {
+        ("sheets/print_service.py", "print_sheets"),
+        ("sheets/print_service.py", "retry_sheet_page"),
+    } <= handed_on
+
+
+@pytest.mark.parametrize(
+    ("source", "file"),
+    [
+        ("reserve(on_reserved=callback)", "api/routes/x.py"),
+        ("reserve(on_reserved=cb)", "sheets/x.py"),  # a value of its own, not the pass-through
+        ("f(a, b, on_reserved=lambda s, p: None)", "asn/service.py"),
+        ("g = {'on_reserved': cb}", "api/routes/x.py"),
+        ("on_reserved = cb", "api/routes/x.py"),
+        ("def f(*, on_reserved=callback): ...", "sheets/x.py"),
+        ("functools.partial(reserve, on_reserved=cb)", "sheets/x.py"),
+        ("dict(on_reserved=cb)", "inbox/x.py"),
+    ],
+)
+def test_the_on_reserved_scanner_catches_what_it_must(source: str, file: str) -> None:
+    assert on_reserved_problems(source, file)
+
+
+@pytest.mark.parametrize(
+    ("source", "file"),
+    [
+        ("# reserve(on_reserved=cb)", "api/routes/x.py"),
+        ('"""reserve(on_reserved=cb)"""', "api/routes/x.py"),
+        ("reserve(on_reserved=on_reserved)", "sheets/print_service.py"),  # the pass-through
+        ("def f(*, on_reserved: Cb | None = None): ...", "sheets/x.py"),
+        ("def f(*, on_reserved: Cb): ...", "sheets/x.py"),  # required: every caller must say it
+        ("reserve(on_reserved=cb)", "asn/job.py"),  # the one module that may
+    ],
+)
+def test_the_on_reserved_scanner_stays_quiet_on_what_is_allowed(source: str, file: str) -> None:
+    assert on_reserved_problems(source, file) == []
+
+
+def test_a_pass_through_of_on_reserved_is_only_for_the_sheet_services() -> None:
+    assert on_reserved_problems("f(on_reserved=on_reserved)", "api/routes/x.py")
+
+
+def test_the_on_reserved_scanner_names_file_and_line() -> None:
+    (problem,) = on_reserved_problems("x = 1\nf(on_reserved=cb)\n", "api/routes/x.py")
+    assert problem.startswith("api/routes/x.py:2:")
+
+
 # ---------------------------------------------------------------------------- the callers
 
 

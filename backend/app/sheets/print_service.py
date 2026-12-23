@@ -184,6 +184,7 @@ from app.sheets.reservation import (
     ExpectedPage,
     ItemMeta,
     NewSheetIn,
+    OnReserved,
     PlacementRequest,
     ReservedPage,
     check_asn_targets,
@@ -2142,12 +2143,15 @@ async def print_sheets(
     retry_of: UUID | None = None,
     item_hints: Sequence[ItemHint] | None = None,
     allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> SheetPrintResponse:
     """Print the items onto sheets: one page job per planned page, one batch for all of them.
 
     ``allow_asn`` is the ASN job's alone (``asn/job.py``; no request model carries it, ADR 0084):
     without it a sheet tagged ASN is refused (``sheet_reserved_for_asn``), with it only tagged
-    sheets are filled and a new sheet is created tagged.
+    sheets are filled and a new sheet is created tagged. ``on_reserved`` is the ASN job's alone
+    too: it is handed on to ``reserve`` and runs inside the reservation's transaction, after the
+    cells and before the commit (see ``reserve``).
 
     ``job_id``: the page prints as this stored ``queued`` row (a Grocy label, R-281-16): the
     reservation takes the id, the hand-off swaps the row's payload, and a failure frees the
@@ -2226,6 +2230,7 @@ async def print_sheets(
                 bus=bus,
                 job_ids=None if job_id is None else [job_id],
                 allow_asn=allow_asn,
+                on_reserved=on_reserved,
             )
             await _recheck_id_cells(
                 session_factory,
@@ -3129,11 +3134,14 @@ async def retry_sheet_page(
     source_ip: str | None = None,
     bus: Any = None,
     allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> UUID:
     """Retry a failed or cancelled ``sheet_page`` job: the same cells on the same sheet, a new job.
 
     A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, the ASN job's
     own flag: the jobs page's retry of an old page never puts its labels onto such a sheet.
+    ``on_reserved`` is the ASN retry's alone: it is handed on to ``reserve_exact`` and re-inserts
+    the page's reservations inside the transaction that reserves the cells.
 
     Allowed when no cell is still waiting for confirmation (OC-42, ``cells_unconfirmed``); the
     labels stay as the first attempt stored them (no new lookup). The cells are reserved again
@@ -3188,6 +3196,7 @@ async def retry_sheet_page(
                     actor=actor,
                     bus=bus,
                     allow_asn=allow_asn,
+                    on_reserved=on_reserved,
                 )
             except SheetNotFoundError:
                 # #204: the sheet was purged; the job keeps its payload, nothing was reserved.

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -87,6 +87,7 @@ __all__ = [
     "ExpectedPage",
     "ItemMeta",
     "NewSheetIn",
+    "OnReserved",
     "PlacementRequest",
     "ReservedPage",
     "check_asn_targets",
@@ -196,6 +197,10 @@ class ReservedPage:
     id_pending_reason: IdPendingReason | None = None
     feed_mark_pending: bool = False
     feed_mark_reason: FeedMarkWait | None = None
+
+
+OnReserved = Callable[[AsyncSession, Sequence[ReservedPage]], Awaitable[None]]
+"""The callback of ``reserve`` and ``reserve_exact``: the ASN job's alone (see ``reserve``)."""
 
 
 @dataclass
@@ -540,6 +545,7 @@ async def _attempt(
     actor: str,
     job_ids: Sequence[UUID] | None = None,
     allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> tuple[list[ReservedPage], list[SheetTouched]]:
     explicit = any(isinstance(p.cells, list) for p in placements)
     async with write_transaction(session):
@@ -641,6 +647,11 @@ async def _attempt(
             ) from None
         for t in touched.values():
             t.free -= len(t.changed)
+        if on_reserved is not None:
+            # After the insert of the cells, before the commit: whatever it writes lands with them
+            # or not at all. Its errors are its own (an ``IntegrityError`` here is not a cell
+            # conflict and is not re-planned): the transaction rolls back and the error goes on.
+            await on_reserved(session, pages)
         await session.commit()
     return pages, list(touched.values())
 
@@ -658,8 +669,21 @@ async def reserve(
     bus: EventBus | None = None,
     job_ids: Sequence[UUID] | None = None,
     allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> list[ReservedPage]:
     """Plan and reserve in one write transaction; publish ``sheet.updated`` after the commit.
+
+    ``on_reserved`` is the ASN job's alone (``asn/job.py``; the callers guard lists it like
+    ``allow_asn``). It runs **inside the transaction**, after the insert of the cells and before
+    the commit, with the pages just reserved (a new sheet already has its code), so the job's
+    ``pending`` reservations and the cells commit together or not at all. It filters the cells of
+    its own source itself (the hub's ID cell is in the list). An exception it raises rolls the
+    cells, a new sheet and its counter step back and goes to the caller; an ``IntegrityError`` of
+    its own is not a cell conflict and is not planned again. **One request can open two
+    transactions** (``first_free`` plans again once after a cell conflict, which the insert of the
+    cells raises, so the callback runs only in the pass that gets that far), and a caller must not
+    rely on that: the callback has to have no effect outside its session, so that a second run can
+    never leave the first one's work behind.
 
     ``job_ids``: the job id of each planned page, for a caller that stored its job row first
     (a Grocy label, #281); a count that differs from the plan raises ``ValueError`` and nothing
@@ -687,6 +711,7 @@ async def reserve(
         "actor": actor,
         "job_ids": job_ids,
         "allow_asn": allow_asn,
+        "on_reserved": on_reserved,
     }
     try:
         pages, touched = await _attempt(session, **kwargs)
@@ -714,8 +739,14 @@ async def reserve_exact(
     actor: str,
     bus: EventBus | None = None,
     allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> ReservedPage:
     """Reserve exactly these cells of one sheet for ``job_id`` (the retry of a page job).
+
+    ``on_reserved`` as in :func:`reserve`, with the one page that is reserved: the callback runs
+    after the cells were added and flushed and before the commit (the ASN retry re-inserts its
+    reservations there, under the same write lock). A failure of the callback leaves neither the
+    cells nor what it wrote.
 
     A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, which is the
     ASN job's alone (``check_asn_targets``, ADR 0084).
@@ -786,6 +817,26 @@ async def reserve_exact(
             await session.flush()  # the composite key is the last guard (spec 8)
         except IntegrityError:
             raise CellsTakenError(sorted(wanted)) from None
+        page = ReservedPage(
+            job_id=job_id,
+            sheet_id=view.sheet_id,
+            sheet_code=sheet_code,
+            type_version_id=view.type_version_id,
+            assignments=assignments,
+            id_cell=id_cell,
+            margin_id=decision.margin_id,
+            hw_margin_cells=_hw_margin_cells(view.geometry, wanted, hw_margins_hmm),
+            margin_placement=decision.placement,
+            id_not_printed=decision.id_not_printed,
+            feed_mark=decision.feed_mark,
+            back_side_pending=view.id_placement == "back_side" and not view.id_printed,
+            id_pending=decision.id_pending,
+            id_pending_reason=decision.id_pending_reason,
+            feed_mark_pending=decision.feed_mark_pending,
+            feed_mark_reason=decision.feed_mark_reason,
+        )
+        if on_reserved is not None:
+            await on_reserved(session, [page])  # after the flush, before the commit
         await session.commit()
     publish_touched(
         bus,
@@ -799,24 +850,7 @@ async def reserve_exact(
         ],
     )
     logger.info("re-reserved %d cells of job %s", len(assignments), log_value(str(job_id)))
-    return ReservedPage(
-        job_id=job_id,
-        sheet_id=view.sheet_id,
-        sheet_code=sheet_code,
-        type_version_id=view.type_version_id,
-        assignments=assignments,
-        id_cell=id_cell,
-        margin_id=decision.margin_id,
-        hw_margin_cells=_hw_margin_cells(view.geometry, wanted, hw_margins_hmm),
-        margin_placement=decision.placement,
-        id_not_printed=decision.id_not_printed,
-        feed_mark=decision.feed_mark,
-        back_side_pending=view.id_placement == "back_side" and not view.id_printed,
-        id_pending=decision.id_pending,
-        id_pending_reason=decision.id_pending_reason,
-        feed_mark_pending=decision.feed_mark_pending,
-        feed_mark_reason=decision.feed_mark_reason,
-    )
+    return page
 
 
 async def release(session: AsyncSession, job_id: UUID, *, bus: EventBus | None = None) -> list[int]:
