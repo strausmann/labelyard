@@ -2017,7 +2017,7 @@ async def _release_all(
 
 
 async def _drop_unused_new_sheets(
-    session_factory: async_sessionmaker[AsyncSession], pages: Sequence[ReservedPage]
+    session_factory: async_sessionmaker[AsyncSession], pages: Sequence[ReservedPage], bus: Any
 ) -> None:
     """Take away the sheets of freed pages that this call made and that nothing was ever on. One
     session each; one that fails is logged and the sheet stays (an empty ASN sheet is harmless:
@@ -2025,7 +2025,7 @@ async def _drop_unused_new_sheets(
     for page in pages:
         try:
             async with session_factory() as session:
-                await ss.delete_unused_sheet(session, page.sheet_id)
+                await ss.delete_unused_sheet(session, page.sheet_id, bus=bus)
         except Exception:
             logger.exception("could not remove the empty new sheet %s", log_value(page.sheet_code))
 
@@ -2113,7 +2113,7 @@ async def _undo_partial_print(
             queued.append(pending.pop(0).job_id)
     await _release_all(session_factory, [p.job_id for p in pending], bus)
     if drop_new_sheets:
-        await _drop_unused_new_sheets(session_factory, [p for p in pending if p.new_sheet])
+        await _drop_unused_new_sheets(session_factory, [p for p in pending if p.new_sheet], bus)
     if batch_id is None:
         return
     ids = [str(j) for j in queued]

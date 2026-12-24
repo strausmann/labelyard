@@ -29,6 +29,7 @@ from sqlmodel import col
 
 from tests.unit.sheets.test_reservation import (
     G48,
+    FakeBus,
     _fields,
     do_reserve,
     make_sheet,
@@ -70,6 +71,25 @@ async def test_an_empty_sheet_is_deleted_and_its_code_is_not_given_back(
     assert await make_sheet(session) != code, "the running number is burned, as after a purge"
 
 
+async def test_the_deletion_tells_an_open_sheet_list_and_a_refusal_tells_nothing(
+    session: AsyncSession,
+) -> None:
+    """A list that shows the sheet is told once (``sheet.updated`` for its code) so it reads again
+    and the ghost is gone; a sheet that stays is not announced. Counter-test: no publish in
+    ``delete_unused_sheet`` and the first half goes red."""
+    code = await make_sheet(session)
+    sheet = await _sheet(session, code)
+    kept_code = await make_sheet(session, used=1)
+    kept = await _sheet(session, kept_code)
+    bus = FakeBus()
+
+    assert await ss.delete_unused_sheet(session, sheet.id, bus=bus) is True
+    assert [(e.event_type, e.data["code"]) for e in bus.events] == [("sheet.updated", code)]
+    bus.events.clear()
+    assert await ss.delete_unused_sheet(session, kept.id, bus=bus) is False
+    assert bus.events == []
+
+
 async def test_a_sheet_with_a_cell_of_any_state_stays(session: AsyncSession) -> None:
     code = await make_sheet(session, used=1)  # a cell marked by hand
     sheet = await _sheet(session, code)
@@ -79,6 +99,24 @@ async def test_a_sheet_with_a_cell_of_any_state_stays(session: AsyncSession) -> 
     assert await _exists(session, code)
     cells = (await session.execute(select(SheetCell))).scalars().all()
     assert len(cells) == 1
+
+
+@pytest.mark.parametrize("state", ["reserved", "used", "unconfirmed"])
+async def test_a_sheet_with_a_cell_of_another_job_stays(session: AsyncSession, state: str) -> None:
+    """The cell guard on its own: another request reserved a cell on the sheet and no hand mark
+    set ``last_used_at`` (a cell reserved by a job sets neither it nor a job row yet). Only the
+    cell count keeps the sheet; the hand-mark test above is held by the ``last_used_at`` guard.
+    Counter-test: take the cell count out of ``sheet_is_unused`` and all three go red."""
+    code = await make_sheet(session)
+    sheet = await _sheet(session, code)
+    assert sheet.last_used_at is None
+    session.add(SheetCell(sheet_id=sheet.id, cell_no=1, state=state, job_id=uuid4(), source="api"))
+    await session.commit()
+
+    assert await ss.delete_unused_sheet(session, sheet.id) is False
+
+    assert await _exists(session, code)
+    assert len((await session.execute(select(SheetCell))).scalars().all()) == 1
 
 
 async def test_a_sheet_a_job_names_stays(session: AsyncSession) -> None:

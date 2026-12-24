@@ -17,12 +17,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import respx
+from app.models.sheet import SheetCell
 from app.services.errors import HubStoppingError
 from app.services.print_queue import PrintQueue
+from sqlalchemy import select
 
 from tests.helpers.asn import cell_states
 from tests.integration.api.asn_job_support import code_of, job_rig
@@ -167,3 +169,39 @@ async def test_a_sheet_that_carries_a_held_number_is_not_deleted_by_the_undo(
 
         assert refused.status_code == 503, refused.text
         assert len(await _sheets()) == 1, "a sheet with a held number on it must stay"
+
+
+async def test_a_sheet_that_another_request_reserved_a_cell_on_is_not_deleted_by_the_undo(
+    router: Any, patches: pytest.MonkeyPatch
+) -> None:
+    """Another request reserves a cell on the sheet between the commit of the job and its undo
+    (a reserved cell sets neither ``last_used_at`` nor a job row yet): the undo frees the job's
+    own cells, finds the foreign one and keeps the sheet and that cell. Counter-test: the cell
+    count out of ``sheet_is_unused`` and the sheet is deleted with the other request's cell."""
+    async with job_rig(router) as env:
+        previewed = await env.preview_numbers(count=3)
+
+        async def _stopping(self: PrintQueue, *a: Any, **k: Any) -> UUID:
+            (sheet,) = await _sheets()
+            async with _factory()() as s:
+                s.add(
+                    SheetCell(
+                        sheet_id=sheet.id,
+                        cell_no=40,
+                        state="reserved",
+                        job_id=uuid4(),
+                        source="api",
+                    )
+                )
+                await s.commit()
+            raise HubStoppingError
+
+        patches.setattr(PrintQueue, "submit_page_job", _stopping)
+
+        refused = await env.job(previewed)
+
+        assert refused.status_code == 503, refused.text
+        assert len(await _sheets()) == 1, "a sheet with a cell of another request must stay"
+        async with _factory()() as s:
+            left = [(c.cell_no, c.state) for c in (await s.execute(select(SheetCell))).scalars()]
+        assert left == [(40, "reserved")], "only the other request's cell is left, still reserved"

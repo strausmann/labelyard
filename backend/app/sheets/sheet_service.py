@@ -50,7 +50,7 @@ from app.sheets.errors import (
     TextTooLongError,
     UnconfirmedCountChangedError,
 )
-from app.sheets.events import publish_sheet_updated
+from app.sheets.events import SheetTouched, publish_sheet_updated, publish_touched
 from app.sheets.text import log_value, sanitise_text
 
 logger = logging.getLogger(__name__)
@@ -825,8 +825,14 @@ async def purge_discarded(
     return PurgeOutcome(codes=out.codes, more=out.more, skipped=out.skipped)
 
 
-async def delete_unused_sheet(session: AsyncSession, sheet_id: UUID) -> bool:
+async def delete_unused_sheet(
+    session: AsyncSession, sheet_id: UUID, *, bus: EventBus | None = None
+) -> bool:
     """Delete a sheet on which nothing ever was; ``True`` when it was deleted.
+
+    A deleted sheet is announced once (``sheet.updated``, state ``deleted``): the reservation
+    announced the sheet and the release changed it, and a list that shows it reads again and drops
+    it. A sheet that stays announces nothing.
 
     For the undo of a refused or failed print that made the sheet itself
     (``ReservedPage.new_sheet``): the cells were freed, the job never reached the queue, and an
@@ -851,6 +857,7 @@ async def delete_unused_sheet(session: AsyncSession, sheet_id: UUID) -> bool:
         await repo.delete_sheets(session, [sheet_id])
         await session.commit()
     logger.info("sheet %s deleted again: nothing was ever on it", log_value(code))
+    publish_touched(bus, [SheetTouched(code=code, total=0, free=0, changed=[], state="deleted")])
     return True
 
 

@@ -341,6 +341,9 @@ async def sheet_is_unused(session: AsyncSession, sheet: Sheet) -> bool:
     The caller holds the write lock (the answer is decided on, not advised). A job that names the
     sheet counts in any state, finished ones included: its payload is the record of what was
     asked of the sheet.
+
+    It does not read ``note``, ``margin_id_rect`` or ``feed_mark_rect``: no route can set them on a
+    sheet that has no cell. A route that does must be added here first, or it opens a hole.
     """
     if sheet.state != "active" or sheet.id_printed or sheet.feed_mark_printed:
         return False
