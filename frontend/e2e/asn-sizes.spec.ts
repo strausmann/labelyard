@@ -38,6 +38,8 @@ test.describe("ASN pages in the sizes people meet", () => {
   test.beforeEach(async ({ signedInPage: page }) => {
     await control(page, "paperless-state", { connection: "default", down: false });
     await control(page, "paperless-state", { connection: "second", down: false });
+    // A hub that has just started may still hold the answer of a probe made before the fakes were up: ask both again.
+    for (const id of ["default", "second"]) await page.request.post(`${MAIN.url}/api/v1/asn/connections/${id}/probe`, { data: {} });
   });
 
   for (const size of SIZES) {
@@ -75,7 +77,8 @@ test.describe("ASN pages in the sizes people meet", () => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto("/asn/print");
       const start = page.getByRole("main").getByRole("button", { name: /^Print \d+ labels? onto/ });
-      await expect(start).toBeEnabled();
+      await expect(page.getByRole("main").getByRole("group", { name: "Numbers that will be printed" })).toBeVisible({ timeout: 30_000 });
+      await expect(start).toBeEnabled({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const reach = await start.evaluate((button) => {
         const box = button.getBoundingClientRect();

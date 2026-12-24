@@ -14,8 +14,8 @@ token and number is made up.
 pages without stopping a server; ``delay_s`` makes every answer late, so the hub's own timeout is
 the one that ends the call (the path of a Paperless that hangs). ``superuser`` says whether the
 token's user sees every document (the real answer of ``/api/ui_settings/``), and a page of the
-document list holds at most ``PAGE_CAP`` rows like the real one, so a long archive is read in
-several requests.
+document list holds at most ``PAGE_CAP`` rows like the real one; ``more`` documents can be added
+(``pad``) so that an archive is longer than the 1000 rows of one request of the client.
 """
 
 from __future__ import annotations
@@ -26,8 +26,12 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 AUTH_SCHEME = "Token"
-PAGE_CAP = 100
-"""The most rows of a page: Paperless clamps a larger ``page_size`` the same way."""
+PAGE_CAP = 100_000
+"""The most rows of a page: Paperless clamps a larger ``page_size`` to its ``max_page_size``.
+
+The client asks for 1000 rows and treats any shorter page than ``min(1000, count)`` as an
+inconsistent answer, so a fake that clamped lower would not model Paperless but break the read.
+An archive longer than 1000 numbers is what makes the client page."""
 
 
 class FakePaperless:
@@ -65,7 +69,10 @@ class FakePaperless:
         if path == "/api/ui_settings/":
             return self._json(200, {"user": {"is_superuser": self.superuser}})
         if path == "/api/statistics/":
-            return self._json(200, {"documents_total": len(self.numbers)})
+            # The statistics count what the instance holds; a user who does not see
+            # everything lists fewer (hidden documents).
+            hidden = 0 if self.superuser else 7
+            return self._json(200, {"documents_total": len(self.numbers) + hidden})
         if path == "/api/config/":
             return self._json(
                 200,

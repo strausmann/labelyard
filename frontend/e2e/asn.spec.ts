@@ -13,7 +13,7 @@ import { expect, test } from "./fixtures";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const control = (page: Page, path: string, data?: unknown) => page.request.post(`${MAIN.url}/__e2e/${path}`, data === undefined ? {} : { data });
-const setPaperless = (page: Page, connection: "default" | "second", down: boolean, more: { delay_s?: number; superuser?: boolean } = {}) =>
+const setPaperless = (page: Page, connection: "default" | "second", down: boolean, more: { delay_s?: number; superuser?: boolean; pad?: number } = {}) =>
   control(page, "paperless-state", { connection, down, ...more });
 
 const main = (page: Page) => page.getByRole("main");
@@ -328,14 +328,19 @@ test.describe("Paperless ASN pages", () => {
     await setPaperless(page, "default", false);
   });
 
-  test("an archive longer than one page of the document list is read whole (the fake clamps a page like Paperless does)", async ({ signedInPage: page }) => {
-    // 811 numbers in the business archive: eight requests of at most 100 rows, all of them added up.
-    await page.goto("/asn");
-    await expect(main(page).getByRole("list", { name: "The sets of numbers" })).toBeVisible();
-    await main(page).getByRole("button", { name: /Connection/ }).click();
-    await page.getByRole("option", { name: "Business Paperless" }).click();
-    const tiles = main(page).getByRole("list", { name: "The sets of numbers" }).getByRole("listitem");
-    await expect(tiles.nth(0)).toContainText("811");
+  test("an archive longer than one page of 1000 rows is read whole, in several requests", async ({ signedInPage: page }) => {
+    // 811 numbers in the business archive plus 1500: the client asks for 1000 rows at a time and adds the pages up.
+    await setPaperless(page, "second", false, { pad: 1500 });
+    try {
+      await page.goto("/asn");
+      await expect(main(page).getByRole("list", { name: "The sets of numbers" })).toBeVisible();
+      await main(page).getByRole("button", { name: /Connection/ }).click();
+      await page.getByRole("option", { name: "Business Paperless" }).click();
+      const tiles = main(page).getByRole("list", { name: "The sets of numbers" }).getByRole("listitem");
+      await expect(tiles.nth(0)).toContainText(/2,?311/);
+    } finally {
+      await control(page, "paperless-reset");
+    }
   });
 
   test("a token whose user does not see every document: the test says so", async ({ signedInPage: page }) => {

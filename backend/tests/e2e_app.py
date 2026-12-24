@@ -1170,6 +1170,9 @@ class _PaperlessState(BaseModel):
     """Every answer comes this late: past the connection's timeout the hub ends the call."""
     superuser: bool = True
     """``False``: the token's user does not see every document (``hidden_documents``)."""
+    pad: int = Field(default=0, ge=0, le=5000)
+    """This many more numbers above the highest one: an archive longer than one page of 1000 rows
+    (the client then reads it in several requests). Reset by ``/__e2e/reset``."""
 
 
 def _set_paperless_state(app: Any, body: _PaperlessState) -> dict[str, Any]:
@@ -1184,6 +1187,9 @@ def _set_paperless_state(app: Any, body: _PaperlessState) -> dict[str, Any]:
     fake.down = body.down
     fake.delay_s = body.delay_s
     fake.superuser = body.superuser
+    if body.pad:
+        top = max(fake.numbers, default=0)
+        fake.numbers |= set(range(top + 1, top + 1 + body.pad))
     client = app.state.paperless_connections._clients.get(body.connection)
     if client is not None:
         client._cached.clear()

@@ -178,7 +178,7 @@ test.describe("Paperless connections and series", () => {
     await ask.getByRole("button", { name: "Delete series" }).click();
     const refused = page.getByRole("alertdialog", { name: "The series “Mine” cannot be deleted" });
     await expect(refused).toContainText("still holds numbers");
-    await expect(refused).toContainText("you can simply stop using it");
+    await expect(refused).toContainText("can be left unused");
     await expect(refused.getByRole("link", { name: "Open the ASN numbers" })).toBeVisible();
     await refused.getByRole("button", { name: "Close" }).click();
     await expect(family.getByRole("table").getByText("Mine", { exact: true })).toBeVisible();
