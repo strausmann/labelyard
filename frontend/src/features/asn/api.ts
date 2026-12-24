@@ -39,10 +39,45 @@ export const asnSheetsKey = (type: string) => [...asnKey, "sheets", type] as con
 export const prefixKey = (connection: string) => [...asnKey, "prefix", connection] as const;
 export const previewKey = (request: AsnPreviewIn) => [...asnKey, "preview", request] as const;
 
-const retrySeconds = (headers: Headers): number => {
+/** `Retry-After` is trusted between these two bounds: below, the page would ask every few milliseconds; above, it would stop asking. */
+export const RETRY_AFTER_MIN_S = 1;
+export const RETRY_AFTER_MAX_S = 60;
+
+/** The seconds to wait before a read that still runs is asked again: the header, kept between the bounds; no usable header, the default. */
+export const retrySeconds = (headers: Headers): number => {
   const value = Number(headers.get("Retry-After"));
-  return Number.isFinite(value) && value > 0 ? value : READING_POLL_S;
+  if (!Number.isFinite(value) || value <= 0) return READING_POLL_S;
+  return Math.min(RETRY_AFTER_MAX_S, Math.max(RETRY_AFTER_MIN_S, value));
 };
+
+/** A page that polls a read for this long without an answer stops and says so; a press on "Ask again" starts it afresh. */
+export const READING_LIMIT_MS = 10 * 60_000;
+/** A list the person looks at is read again when the tab comes back and it is older than this. */
+export const REFRESH_STALE_MS = 60_000;
+/** A list in a tab that stays open and visible is read again this often. */
+export const REFRESH_EVERY_MS = 5 * 60_000;
+
+const readingSince = new Map<string, number>();
+
+/** Notes that the read behind `key` answers "still reading" (or no longer does) and says whether it has run too long. */
+function readingTooLong(key: readonly unknown[], reading: boolean): boolean {
+  const id = JSON.stringify(key);
+  if (!reading) {
+    readingSince.delete(id);
+    return false;
+  }
+  const since = readingSince.get(id) ?? Date.now();
+  readingSince.set(id, since);
+  return Date.now() - since >= READING_LIMIT_MS;
+}
+
+/** For tests: no read has been running for any time. */
+export const resetReadingClocks = (): void => readingSince.clear();
+
+/** "Ask again" after the page gave up: the clock of that read starts anew. */
+export function restartReading(key: readonly unknown[]): void {
+  readingSince.delete(JSON.stringify(key));
+}
 
 /** `GET /api/v1/asn/connections`: asks again while a probe still runs (`checking`), only while the page is open. */
 export const useConnections = (enabled = true) =>
@@ -64,13 +99,18 @@ export const useSeriesLists = (connections: readonly Connection[]) =>
 /** The summary of one connection's series: `reading` rows are asked again after `Retry-After`. */
 export interface SummaryAnswer {
   rows: SeriesSummary[];
+  /** `null` when nothing is read any more, or when the page gave up asking (`tooLong`). */
   retryAfterSeconds: number | null;
+  /** The read has run longer than `READING_LIMIT_MS`: the page stopped asking and offers to ask again. */
+  tooLong: boolean;
 }
 
 async function readSummary(connection: string): Promise<SummaryAnswer> {
   const { data, headers } = await apiFetchWithHeaders<SeriesSummary[]>(`/api/v1/asn/connections/${encode(connection)}/series/summary`);
   const rows = data ?? [];
-  return { rows, retryAfterSeconds: rows.some((r) => r.state === "reading") ? retrySeconds(headers) : null };
+  const reading = rows.some((r) => r.state === "reading");
+  const tooLong = readingTooLong(summaryKey(connection), reading);
+  return { rows, retryAfterSeconds: reading && !tooLong ? retrySeconds(headers) : null, tooLong };
 }
 
 export const useSummaries = (connections: readonly Connection[]) =>
@@ -100,7 +140,7 @@ export const useAsnSheets = (type: string | null) =>
 /** What the numbers page gets: a read, a read that still runs, or Paperless not answering (with what was last known). */
 export type NumbersAnswer =
   | { kind: "ready"; numbers: AsnNumbers }
-  | { kind: "reading"; retryAfterSeconds: number }
+  | { kind: "reading"; retryAfterSeconds: number; tooLong: boolean }
   | { kind: "down"; lastKnown: AsnLastKnown | null };
 
 function readLastKnown(error: ApiError): AsnLastKnown | null {
@@ -116,55 +156,69 @@ export const useAsnNumbers = (connection: string | null, series: string | null) 
     queryKey: numbersKey(connection ?? "", series ?? ""),
     enabled: connection !== null && series !== null,
     retry: false,
-    refetchOnWindowFocus: false,
+    // Mark lost and Release act on this list: it is read again when the tab comes back after a minute, and now and then in a tab that stays.
+    staleTime: REFRESH_STALE_MS,
+    refetchOnWindowFocus: true,
     queryFn: async (): Promise<NumbersAnswer> => {
+      const key = numbersKey(connection ?? "", series ?? "");
       try {
         const { data, headers } = await apiFetchWithHeaders<AsnNumbers | { state: "reading" }>(
           `/api/v1/asn/numbers${queryString({ connection, series, mode: "fill_gaps", count: 20 })}`,
         );
-        if ((data as { state?: string }).state === "reading") return { kind: "reading", retryAfterSeconds: retrySeconds(headers) };
+        const reading = (data as { state?: string }).state === "reading";
+        const tooLong = readingTooLong(key, reading);
+        if (reading) return { kind: "reading", retryAfterSeconds: retrySeconds(headers), tooLong };
         return { kind: "ready", numbers: data as AsnNumbers };
       } catch (error) {
+        readingTooLong(key, false);
         if (error instanceof ApiError && error.code === "integration_lookup_failed") return { kind: "down", lastKnown: readLastKnown(error) };
         throw error;
       }
     },
     refetchInterval: (query) => {
       const answer = query.state.data;
-      if (answer?.kind === "reading") return answer.retryAfterSeconds * 1000;
+      if (answer?.kind === "reading") return answer.tooLong ? false : answer.retryAfterSeconds * 1000;
       if (answer?.kind === "down") return DOWN_POLL_MS;
-      return false;
+      return answer?.kind === "ready" ? REFRESH_EVERY_MS : false;
     },
   });
 
 /** The preview of a job: the numbers it would take, or a read that still runs. */
-export type PreviewAnswer = { kind: "ready"; preview: AsnPreview } | { kind: "reading"; retryAfterSeconds: number };
+export type PreviewAnswer = { kind: "ready"; preview: AsnPreview } | { kind: "reading"; retryAfterSeconds: number; tooLong: boolean };
 
 /** A fresh preview that came with a refused job (`asn_preview_stale`): a preview, a read that runs, or nothing. */
 export function stalePreviewOf(error: unknown): PreviewAnswer | null {
   if (!(error instanceof ApiError) || error.code !== "asn_preview_stale") return null;
   const raw = error.errorDetail?.preview;
   if (typeof raw !== "object" || raw === null) return null;
-  if ((raw as { state?: string }).state === "reading") return { kind: "reading", retryAfterSeconds: READING_POLL_S };
+  if ((raw as { state?: string }).state === "reading") return { kind: "reading", retryAfterSeconds: READING_POLL_S, tooLong: false };
   const preview = raw as Partial<AsnPreview>;
   return Array.isArray(preview.numbers) && typeof preview.count === "number" && typeof preview.free === "object" ? { kind: "ready", preview: preview as AsnPreview } : null;
 }
 
-export const useAsnPreview = (request: AsnPreviewIn | null) =>
+/**
+ * A preview older than a minute is asked again when the tab or window comes back, or the same choice is made again, so the person
+ * does not meet a refusal for numbers that went stale. `paused` (a job is being started) stops that: the list a press was made
+ * on must not change under it.
+ */
+export const useAsnPreview = (request: AsnPreviewIn | null, options: { paused?: boolean } = {}) =>
   useQuery({
     queryKey: previewKey(request ?? ({} as AsnPreviewIn)),
     enabled: request !== null,
     retry: false,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    staleTime: REFRESH_STALE_MS,
+    refetchOnWindowFocus: options.paused !== true,
     queryFn: async (): Promise<PreviewAnswer> => {
+      const key = previewKey(request ?? ({} as AsnPreviewIn));
       const { data, headers } = await apiFetchWithHeaders<AsnPreview | { state: "reading" }>("/api/v1/asn/preview", { method: "POST", json: request });
-      if ((data as { state?: string }).state === "reading") return { kind: "reading", retryAfterSeconds: retrySeconds(headers) };
+      const reading = (data as { state?: string }).state === "reading";
+      const tooLong = readingTooLong(key, reading);
+      if (reading) return { kind: "reading", retryAfterSeconds: retrySeconds(headers), tooLong };
       return { kind: "ready", preview: data as AsnPreview };
     },
     refetchInterval: (query) => {
       const answer = query.state.data;
-      if (answer?.kind === "reading") return answer.retryAfterSeconds * 1000;
+      if (answer?.kind === "reading") return answer.tooLong ? false : answer.retryAfterSeconds * 1000;
       // Paperless did not answer: ask again now and then, so the page comes back by itself.
       return query.state.error instanceof ApiError && query.state.error.code === "integration_lookup_failed" ? DOWN_POLL_MS : false;
     },

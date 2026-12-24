@@ -119,6 +119,19 @@ export function LoadFailure({ kind, error, onRetry }: { kind: "connections" | "s
   );
 }
 
+/** A read of Paperless that has gone on for minutes: the page stopped asking and says why, with a way to ask again. */
+export function StillReading({ onAsk }: { onAsk: () => void }) {
+  const { t } = useLingui();
+  return (
+    <Callout tone="info" title={t`Paperless is slow to answer`}>
+      <p>{t`The numbers of a large archive can take many minutes to read. This page stopped asking by itself.`}</p>
+      <Button className={`${SECONDARY_BUTTON} mt-2`} onPress={onAsk}>
+        {t`Ask again`}
+      </Button>
+    </Callout>
+  );
+}
+
 /** What a key below the print scope reads where the ASN pages would be, the way the settings tell a key that is no admin key. */
 export function NeedsPrintKey() {
   const { t } = useLingui();

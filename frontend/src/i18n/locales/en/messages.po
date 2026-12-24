@@ -2376,6 +2376,10 @@ msgstr "As chosen in {sourceName}"
 msgid "As chosen in Kept"
 msgstr "As chosen in Kept"
 
+#: src/features/asn/parts.tsx
+msgid "Ask again"
+msgstr "Ask again"
+
 #: src/features/asn/SeriesPicker.tsx
 msgid "Ask an admin to add one."
 msgstr "Ask an admin to add one."
@@ -2997,6 +3001,7 @@ msgstr "Changed measurements"
 msgid "Charge cycles"
 msgstr "Charge cycles"
 
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/PrefixRows.tsx
 msgid "Check again"
 msgstr "Check again"
@@ -4758,8 +4763,12 @@ msgid "Free labels"
 msgstr "Free labels"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
-msgstr "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
+#~ msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
+#~ msgstr "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
+msgstr "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
 
 #: src/features/asn/SeriesPicker.tsx
 msgid "Free numbers are read from Paperless live and only inside this range."
@@ -7756,6 +7765,10 @@ msgstr "Numbers {from}–{to} · Paperless did not answer"
 msgid "Numbers {from}–{to} · Reading the numbers from Paperless"
 msgstr "Numbers {from}–{to} · Reading the numbers from Paperless"
 
+#: src/features/asn/SeriesPicker.tsx
+msgid "Numbers {from}–{to} · Still being read, this takes long"
+msgstr "Numbers {from}–{to} · Still being read, this takes long"
+
 #: src/features/asn/NumbersLine.tsx
 msgid "numbers checked live {ago}"
 msgstr "numbers checked live {ago}"
@@ -8400,6 +8413,10 @@ msgstr "Paperless holds many documents: the numbers are still being read. This p
 #: src/features/asn/errors.ts
 msgid "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
 msgstr "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
+
+#: src/features/asn/parts.tsx
+msgid "Paperless is slow to answer"
+msgstr "Paperless is slow to answer"
 
 #: src/features/asn/PrefixRows.tsx
 msgid "Paperless prefix"
@@ -12548,6 +12565,10 @@ msgstr "The numbers could not be read."
 msgid "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
 msgstr "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
 
+#: src/features/asn/parts.tsx
+msgid "The numbers of a large archive can take many minutes to read. This page stopped asking by itself."
+msgstr "The numbers of a large archive can take many minutes to read. This page stopped asking by itself."
+
 #: src/features/sheets/errors.ts
 msgid "The numbers of this series are still being read from Paperless. Try again in a moment."
 msgstr "The numbers of this series are still being read from Paperless. Try again in a moment."
@@ -15181,6 +15202,10 @@ msgstr "You signed in with the one-time bootstrap key. It can do one thing: crea
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} mm."
 msgstr "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} mm."
+
+#: src/features/asn/PrefixConfirmDialog.tsx
+msgid "Your answer prints nothing. After you confirm, press Start again."
+msgstr "Your answer prints nothing. After you confirm, press Start again."
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Your earlier settings were moved."

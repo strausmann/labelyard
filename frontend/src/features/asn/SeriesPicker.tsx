@@ -45,6 +45,7 @@ function Detail({ entry }: { entry: SeriesEntry }) {
   const from = i18n.number(series.range_from);
   const to = i18n.number(series.range_to);
   if (entry.down) return <span>{t`Numbers ${from}–${to} · Paperless did not answer`}</span>;
+  if (entry.stalled) return <span>{t`Numbers ${from}–${to} · Still being read, this takes long`}</span>;
   if (entry.failure) return <span>{t`Numbers ${from}–${to} · ${errorText(entry.failure)}`}</span>;
   if (entry.connection.state === "checking" && !summary) return <span>{t`Numbers ${from}–${to} · Checking the connection`}</span>;
   if (!summary) return <span>{t`Numbers ${from}–${to} · Reading the numbers from Paperless`}</span>;

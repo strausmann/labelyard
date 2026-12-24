@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { ApiError } from "../../api/client";
-import { useConnections, useSeriesLists, useSummaries, type Connection, type SeriesRow, type SeriesSummary } from "./api";
+import { restartReading, summaryKey, useConnections, useSeriesLists, useSummaries, type Connection, type SeriesRow, type SeriesSummary } from "./api";
 import { labelHead } from "./text";
 
 /** One series with its connection and what the picker shows of it: the typed summary, never a sentence of the hub. */
@@ -14,6 +14,8 @@ export interface SeriesEntry {
   summary: SeriesSummary | null;
   /** The numbers of this series are still being read. */
   reading: boolean;
+  /** The read has run so long that the page stopped asking; "Ask again" starts it afresh. */
+  stalled: boolean;
   /** Paperless did not answer when the series was summarised. */
   down: boolean;
   /** The summary failed for another reason (a busy hub, a range that is too wide). */
@@ -44,6 +46,7 @@ export function useSeriesEntries() {
         series,
         summary: ready ? row : null,
         reading: !ready && failure === null,
+        stalled: !ready && summary?.data?.tooLong === true,
         down: failure?.code === "integration_lookup_failed",
         failure: failure?.code === "integration_lookup_failed" ? null : failure,
         head: labelHead(connection.prefix, series.marker),
@@ -60,5 +63,17 @@ export function useSeriesEntries() {
     if (connections.isError) void connections.refetch();
     for (const q of lists) if (q.isError) void q.refetch();
   };
-  return { connections: list, entries, noSeries, loading, error, errorKind, retry };
+  // The reads of the summaries that gave up are asked for again, each with a fresh clock.
+  const askAgain = () => {
+    list.forEach((c, i) => {
+      if (summaries[i]?.data?.tooLong !== true) return;
+      restartReading(summaryKey(c.id));
+      void summaries[i]?.refetch();
+    });
+  };
+  // "Check again" while Paperless does not answer: every summary is read now, not at the next poll.
+  const checkAgain = () => {
+    for (const q of summaries) void q.refetch();
+  };
+  return { connections: list, entries, noSeries, loading, error, errorKind, retry, askAgain, checkAgain };
 }

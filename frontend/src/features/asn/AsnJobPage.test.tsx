@@ -331,7 +331,7 @@ describe("the sheet types are loading, failed or really none", () => {
 describe("Paperless down", () => {
   it("Paperless down shows the calm message and disables Start", async () => {
     await openJob({ preview: undefined, extra: { "POST /api/v1/asn/preview": () => asnError(502, "integration_lookup_failed", "Paperless did not answer.") } });
-    expect(await screen.findByText("Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved.")).toBeVisible();
+    expect(await screen.findByText(/^Free numbers are always checked live against Paperless, so nothing can be printed right now\. Nothing was reserved\./)).toBeVisible();
     expect(screen.getAllByText("Paperless did not answer.").length).toBeGreaterThan(0);
     expect(await start()).toBeDisabled();
     expect(await screen.findByText("Not available while Paperless does not answer.")).toBeVisible();

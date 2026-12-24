@@ -20,7 +20,8 @@ import { PrintResult } from "../sheets/print/PrintResult";
 import { useDebounced } from "../sheets/print/useDebounced";
 import { typeLabel } from "../sheets/typeLabel";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
-import { previewKey, refreshAfterRefusal, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type PreviewAnswer } from "./api";
+import { previewKey, refreshAfterRefusal, restartReading, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type PreviewAnswer } from "./api";
+import { clearUnsettled, markUnsettled, unsettledStarts } from "./unsettled";
 import { useDateText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
@@ -28,7 +29,7 @@ import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } fr
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { PrefixConfirmDialog } from "./PrefixConfirmDialog";
 import { PrefixRows, usePrefixState } from "./PrefixRows";
-import { Callout, ConnectionBadge, ConnectionWarnings, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, RadioCard, useAgo } from "./parts";
+import { Callout, ConnectionBadge, ConnectionWarnings, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, RadioCard, StillReading, useAgo } from "./parts";
 import { SeriesPicker } from "./SeriesPicker";
 import { rememberedType, useAsnSheetTypes, type SheetTypeStatus } from "./sheetType";
 import { labelText } from "./text";
@@ -144,7 +145,12 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       : null;
   const request = previewRequest(draft);
   const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
-  const previewQuery = useAsnPreview(settled.value);
+  // A start whose answer never came (also before a reload): Start stays off until the person has looked and says so.
+  const start = useStartJob();
+  const [unsettled, setUnsettled] = useState(unsettledStarts);
+  const lost = unsettled.length > 0;
+  // While a job is being started the list it was started on must not be read again under it.
+  const previewQuery = useAsnPreview(settled.value, { paused: start.isPending || lost });
   const current = settled.value !== null && !settled.pending;
   const answer: PreviewAnswer | undefined = current ? previewQuery.data : undefined;
   const previewError = current && previewQuery.error instanceof ApiError ? previewQuery.error : null;
@@ -157,16 +163,16 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const down = previewError?.code === "integration_lookup_failed" || selected?.down === true;
 
   // --- starting ---
-  const start = useStartJob();
   const pressed = useRef(false);
   const [result, setResult] = useState<AsnJobOut | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; stale: boolean } | null>(null);
   // How many labels the sheet holds, when the hub refused the count (`asn_count_above_room`): the count field says it and offers it.
   const [room, setRoom] = useState<number | null>(null);
-  // An answer that never came: the job may exist. Start stays off until the person has looked and says so.
-  const [lost, setLost] = useState(false);
   const notes = useRef<HTMLDivElement>(null);
   const countField = useRef<HTMLDivElement>(null);
+  const resultBox = useRef<HTMLDivElement>(null);
+  // Start turns off while the job runs, so the focus would fall to the page: after a press the answer takes it (the result, or the note).
+  const answered = useRef(false);
   // The answer to a press on Start appears above the form while the button is at the bottom of the page (or of the screen): bring it into
   // view. A refused count brings the count field instead, because that is where its way out ("Use 120") stands.
   useEffect(() => {
@@ -175,6 +181,13 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ block: room !== null ? "center" : "start", behavior: calm ? "auto" : "smooth" });
   }, [refusal, lost, room]);
+  useEffect(() => {
+    if (!answered.current) return;
+    const target = result ? resultBox.current : refusal || lost ? notes.current : null;
+    if (target === null) return;
+    answered.current = false;
+    target.focus({ preventScroll: true });
+  }, [result, refusal, lost]);
   const [confirming, setConfirming] = useState(false);
   // The start (by its submission time) that has been out longer than SLOW_START_MS.
   const [slowAt, setSlowAt] = useState<number | null>(null);
@@ -207,12 +220,16 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     setResult(null);
     start.mutate(jobRequest(request, ready), {
       onSuccess: (out) => {
+        answered.current = true;
         setPrintedAt(Date.now());
         setResult(out);
       },
       onError: (failure) => {
+        answered.current = true;
         if (startOutcomeUnknown(failure)) {
-          setLost(true);
+          // The marker outlives a reload: the next preview would give the next numbers and a second sheet would print.
+          markUnsettled(request.connection, request.series);
+          setUnsettled(unsettledStarts());
           return;
         }
         const fresh = stalePreviewOf(failure);
@@ -261,12 +278,22 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       {failure}
       {down ? (
         <Callout tone="warn" alert title={t`Paperless did not answer.`}>
-          {t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved.`}
+          <p>{t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself.`}</p>
+          <Button
+            className={`${SECONDARY_BUTTON} mt-2`}
+            onPress={() => {
+              void previewQuery.refetch();
+              series.checkAgain();
+            }}
+          >
+            {t`Check again`}
+          </Button>
         </Callout>
       ) : null}
+      {entries.some((e) => e.stalled) ? <StillReading onAsk={series.askAgain} /> : null}
       <ConnectionWarnings connection={connection} />
       {/* What the press on Start answered. It stands at the top, Start at the bottom: the page scrolls it into view (see below). */}
-      <div ref={notes} className="flex scroll-mt-20 flex-col gap-6 empty:hidden">
+      <div ref={notes} tabIndex={-1} className="flex scroll-mt-20 flex-col gap-6 outline-none empty:hidden">
       {lost ? (
         <Callout tone="bad" alert title={t`No answer came back.`}>
           <p>{t`The hub may have started the job. Look at the Jobs page before you print again: a second press would print a second sheet with other numbers.`}</p>
@@ -274,7 +301,13 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             <Link to="/jobs" className={SECONDARY_BUTTON}>
               {t`Open Jobs`}
             </Link>
-            <Button className={SECONDARY_BUTTON} onPress={() => setLost(false)}>
+            <Button
+              className={SECONDARY_BUTTON}
+              onPress={() => {
+                clearUnsettled();
+                setUnsettled([]);
+              }}
+            >
               {t`I checked, allow Start again`}
             </Button>
           </div>
@@ -400,7 +433,11 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
         </div>
 
         <aside aria-label={t`What will be printed`} className="flex min-w-0 flex-col gap-4">
-          {result ? <PrintResult pages={result.pages} {...(printer ? { printerId: printer.id } : {})} /> : null}
+          {result ? (
+            <div ref={resultBox} tabIndex={-1} className="outline-none">
+              <PrintResult pages={result.pages} {...(printer ? { printerId: printer.id } : {})} />
+            </div>
+          ) : null}
           <section aria-labelledby="asn-preview-h" className={`${PANEL} flex flex-col gap-3`}>
             <h2 id="asn-preview-h" className={SECTION_HEADING}>
               {t`What will be printed`}
@@ -412,6 +449,11 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                 ready={ready}
                 loading={request !== null && ready === null && previewError === null && !down}
                 reading={answer?.kind === "reading"}
+                stalled={answer?.kind === "reading" && answer.tooLong}
+                onAsk={() => {
+                  if (settled.value) restartReading(previewKey(settled.value));
+                  void previewQuery.refetch();
+                }}
                 down={down}
                 error={previewError && previewError.code !== "integration_lookup_failed" ? errorText(previewError) : null}
                 incomplete={request === null}
@@ -533,6 +575,8 @@ function PreviewBody({
   ready,
   loading,
   reading,
+  stalled,
+  onAsk,
   down,
   error,
   incomplete,
@@ -545,6 +589,8 @@ function PreviewBody({
   ready: AsnPreview | null;
   loading: boolean;
   reading: boolean;
+  stalled: boolean;
+  onAsk: () => void;
   down: boolean;
   error: string | null;
   incomplete: boolean;
@@ -565,6 +611,7 @@ function PreviewBody({
   }
   if (noType) return <p className="text-ink-2">{t`The numbers appear as soon as there is a sheet type to print on.`}</p>;
   if (incomplete) return <p className="text-ink-2">{t`Choose how many labels to print to see their numbers.`}</p>;
+  if (stalled) return <StillReading onAsk={onAsk} />;
   if (reading || loading || ready === null || entry === null) {
     return (
       <p role="status" className="text-ink-2">

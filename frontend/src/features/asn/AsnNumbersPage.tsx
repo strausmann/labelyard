@@ -4,18 +4,18 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { useInfo } from "../../app/session";
 import { useCanPrint, useIsAdmin } from "../integrations/api";
 import { SelectField } from "../settings/controls";
 import { SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
-import { useAsnNumbers, useMarkLost, type AsnNumbers, type NumberChange, type StaleNumber } from "./api";
+import { numbersKey, restartReading, useAsnNumbers, useMarkLost, type AsnNumbers, type NumberChange, type StaleNumber } from "./api";
 import { useDateText, useDateTimeText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
-import { Callout, ConnectionBadge, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, useAgo } from "./parts";
+import { Callout, ConnectionBadge, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, StillReading, useAgo } from "./parts";
 import { ReleaseDialog } from "./ReleaseDialog";
 import { NoSeriesNote } from "./SeriesPicker";
 import { freeSegments, freeWords, labelText, type Segment } from "./text";
@@ -129,6 +129,13 @@ function Numbers({ series, initial }: { series: Series; initial: string | null }
             <p role="status" className="text-ink-2">
               {t`Reading the numbers from Paperless…`}
             </p>
+          ) : answer.kind === "reading" && answer.tooLong ? (
+            <StillReading
+              onAsk={() => {
+                if (connection && selected) restartReading(numbersKey(connection.id, selected.series.id));
+                void query.refetch();
+              }}
+            />
           ) : answer.kind === "reading" ? (
             <p role="status" className="text-ink-2">
               {t`Paperless holds many documents: the numbers are still being read. This page asks again by itself.`}
@@ -221,7 +228,8 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
             : null}
       </p>
 
-      <StaleSection numbers={numbers} live={live} connection={entry?.connection.id ?? ""} />
+      {/* Keyed by the series: a notice or "show all" of one series must not stay under another. */}
+      <StaleSection key={entry?.key ?? ""} numbers={numbers} live={live} connection={entry?.connection.id ?? ""} />
 
       <section aria-labelledby="asn-lost-h" className="flex flex-col gap-2 rounded-r3 bg-sunken p-4">
         <h2 id="asn-lost-h" className={SECTION_HEADING}>
@@ -302,6 +310,11 @@ function StaleSection({ numbers, live, connection }: { numbers: AsnNumbers; live
   const [notice, setNotice] = useState<Notice>(null);
   const [releasing, setReleasing] = useState<StaleNumber | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // The row of a number that was marked lost or released is gone with it, and the focus with the row: the notice takes it.
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus({ preventScroll: true });
+  }, [notice]);
   const rows = numbers.stale ?? [];
   const reported = grouped(rows.filter((r) => r.reason === "reported_not_printed"));
   const old = grouped(rows.filter((r) => r.reason === "not_scanned"));
@@ -367,7 +380,7 @@ function StaleSection({ numbers, live, connection }: { numbers: AsnNumbers; live
       ) : null}
       <div role="status" aria-live="polite">
         {notice ? (
-          <p className={`m-0 font-bold ${notice.tone === "ok" ? "text-ink" : "text-bad"}`} {...(notice.tone === "bad" ? { role: "alert" } : {})}>
+          <p ref={noticeRef} tabIndex={-1} className={`m-0 font-bold outline-none ${notice.tone === "ok" ? "text-ink" : "text-bad"}`} {...(notice.tone === "bad" ? { role: "alert" } : {})}>
             {notice.text}
           </p>
         ) : null}

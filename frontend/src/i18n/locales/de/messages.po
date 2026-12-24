@@ -2376,6 +2376,10 @@ msgstr "Wie in {sourceName} gewählt"
 msgid "As chosen in Kept"
 msgstr "Wie in Kept gewählt"
 
+#: src/features/asn/parts.tsx
+msgid "Ask again"
+msgstr "Noch einmal fragen"
+
 #: src/features/asn/SeriesPicker.tsx
 msgid "Ask an admin to add one."
 msgstr "Bitte einen Admin, eine anzulegen."
@@ -2997,6 +3001,7 @@ msgstr "Geänderte Maße"
 msgid "Charge cycles"
 msgstr "Ladezyklen"
 
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/PrefixRows.tsx
 msgid "Check again"
 msgstr "Erneut prüfen"
@@ -4758,8 +4763,12 @@ msgid "Free labels"
 msgstr "Freie Etiketten"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
-msgstr "Freie Nummern werden immer live bei Paperless geprüft, deshalb kann gerade nichts gedruckt werden. Es wurde nichts reserviert."
+#~ msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved."
+#~ msgstr "Freie Nummern werden immer live bei Paperless geprüft, deshalb kann gerade nichts gedruckt werden. Es wurde nichts reserviert."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
+msgstr "Freie Nummern werden immer live bei Paperless geprüft, deshalb lässt sich jetzt nichts drucken. Es wurde nichts reserviert. Die Seite fragt alle 20 Sekunden noch einmal, und Start kommt von allein zurück."
 
 #: src/features/asn/SeriesPicker.tsx
 msgid "Free numbers are read from Paperless live and only inside this range."
@@ -7756,6 +7765,10 @@ msgstr "Nummern {from}–{to} · Paperless hat nicht geantwortet"
 msgid "Numbers {from}–{to} · Reading the numbers from Paperless"
 msgstr "Nummern {from}–{to} · Nummern werden aus Paperless gelesen"
 
+#: src/features/asn/SeriesPicker.tsx
+msgid "Numbers {from}–{to} · Still being read, this takes long"
+msgstr "Nummern {from}–{to} · wird noch gelesen, das dauert lange"
+
 #: src/features/asn/NumbersLine.tsx
 msgid "numbers checked live {ago}"
 msgstr "live bei Paperless geprüft, {ago}"
@@ -8400,6 +8413,10 @@ msgstr "Paperless enthält viele Dokumente: Die Nummern werden noch gelesen. Die
 #: src/features/asn/errors.ts
 msgid "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
 msgstr "Paperless enthält in diesem Bereich mehr nummerierte Dokumente, als der Hub lesen kann. Nimm für diese Serie einen kleineren Bereich."
+
+#: src/features/asn/parts.tsx
+msgid "Paperless is slow to answer"
+msgstr "Paperless antwortet langsam"
 
 #: src/features/asn/PrefixRows.tsx
 msgid "Paperless prefix"
@@ -12540,6 +12557,10 @@ msgstr "Die Nummern konnten nicht gelesen werden."
 msgid "The numbers in the drawing follow this list. S counts the gaps between columns from the left, Z the gaps between rows from the top."
 msgstr "Die Nummern in der Zeichnung folgen dieser Liste. S zählt die Lücken zwischen den Spalten von links, Z die Lücken zwischen den Zeilen von oben."
 
+#: src/features/asn/parts.tsx
+msgid "The numbers of a large archive can take many minutes to read. This page stopped asking by itself."
+msgstr "Das Lesen der Nummern eines großen Archivs kann viele Minuten dauern. Die Seite hat von selbst aufgehört zu fragen."
+
 #: src/features/sheets/errors.ts
 msgid "The numbers of this series are still being read from Paperless. Try again in a moment."
 msgstr "Die Nummern dieser Serie werden noch aus Paperless gelesen. Versuche es gleich noch einmal."
@@ -15173,6 +15194,10 @@ msgstr "Du hast dich mit dem einmaligen Bootstrap-Schlüssel angemeldet. Er kann
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} mm."
 msgstr "Du hast {typed} eingegeben. Messwerte werden auf 0,1 mm gerundet, gespeichert wird also {savedAs} mm."
+
+#: src/features/asn/PrefixConfirmDialog.tsx
+msgid "Your answer prints nothing. After you confirm, press Start again."
+msgstr "Deine Antwort druckt nichts. Drücke nach der Bestätigung noch einmal auf Start."
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Your earlier settings were moved."

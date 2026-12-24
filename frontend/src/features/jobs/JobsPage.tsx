@@ -3,8 +3,9 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { settleSeenJobs } from "../asn/unsettled";
 import { StatusBadge } from "../../shell/StatusBadge";
 import { usePrinters } from "../printers/api";
 import { useJobStateBadge } from "../printers/model";
@@ -35,6 +36,10 @@ export function JobsPage() {
   const printerName = (id: string) => printers.data?.find((p) => p.id === id)?.name ?? t`Unknown printer`;
   // The API does not promise an order; the newest job comes first.
   const sorted = [...(jobs.data ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  // An ASN start whose answer never came is settled once its job shows up in this list.
+  useEffect(() => {
+    if (jobs.data) settleSeenJobs(jobs.data);
+  }, [jobs.data]);
 
   return (
     <div className="flex flex-col gap-6">
