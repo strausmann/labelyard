@@ -469,6 +469,42 @@ describe("a token goes with the address the form shows", () => {
       expect(screen.queryByText(/Someone else changed/)).toBeNull();
     });
 
+    it("a background read that brings a moved address does not move the field: the token is held back, both addresses are named, Test sends the address shown", async () => {
+      let url = U1;
+      const testPath = "/api/v1/settings/integrations/paperless/test";
+      const { calls, queryClient } = await openDefault(() => withUrl(url));
+      queryClient.setDefaultOptions({ queries: { staleTime: 0 } });
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      url = U2; // another admin moves the address, and the page reads the settings again in the background
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      await waitFor(() => expect(queryClient.getQueryData<{ key: string; value: unknown }[]>(["settings"])?.find((v) => v.key === "integrations.paperless.url")?.value).toBe(U2));
+      expect(screen.getByDisplayValue(U1)).toBeVisible();
+      expect(screen.queryByDisplayValue(U2)).toBeNull();
+      await click("Test connection");
+      await waitFor(() => expect(sent(calls, "POST", testPath)).toHaveLength(1));
+      expect(parsed(sent(calls, "POST", testPath)[0]).values).toEqual({ "integrations.paperless.url": U1, "integrations.paperless.token": TOKEN });
+      await click("Save");
+      const note = await screen.findByText(/Someone else changed this connection since you opened the form/);
+      expect(note).toHaveTextContent(U2);
+      expect(note).toHaveTextContent(U1);
+      expect(puts(calls)).toHaveLength(0);
+      expect(screen.getByDisplayValue(U1)).toBeVisible();
+    });
+
+    it("the same with an address the container sets: nothing is sent before the decision", async () => {
+      let url = U1;
+      const { calls, queryClient } = await openDefault(() => withUrl(url, true));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      url = U2;
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      await waitFor(() => expect(queryClient.getQueryData<{ key: string; value: unknown }[]>(["settings"])?.find((v) => v.key === "integrations.paperless.url")?.value).toBe(U2));
+      await click("Save");
+      const note = await screen.findByText(/Someone else changed this connection since you opened the form/);
+      expect(note).toHaveTextContent(U2);
+      expect(note).toHaveTextContent(U1);
+      expect(puts(calls)).toHaveLength(0);
+    });
+
     it("an address that the container sets cannot travel with the token: it is compared, and a change is said", async () => {
       let url = U1;
       const { calls } = await openDefault(() => withUrl(url, true));

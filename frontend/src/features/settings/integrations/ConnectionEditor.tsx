@@ -427,7 +427,10 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const asnError = useAsnErrorText();
   const panel = useEditorEntry();
   const headingId = useId();
-  const draft = useSettingsDraft(views);
+  // The form lives on the values it was opened with, not on the settings query: that is read again in the background (focus, an
+  // event) and would move an untouched field under the person, and a token typed beside it would go to an address never seen.
+  const [openedViews] = useState<SettingView[]>(views);
+  const draft = useSettingsDraft(openedViews);
   const save = useSaveSettings();
   const test = useTestIntegration("paperless");
   const [tested, setTested] = useState<ProbeResult | null>(null);
@@ -438,10 +441,10 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
   const seen = useRef<string | null>(null);
   // What the form was opened with: the base of the comparison with a fresh read.
-  const [opened] = useState<Record<string, unknown>>(() => Object.fromEntries(views.map((v) => [v.key, v.value])));
+  const opened: Record<string, unknown> = Object.fromEntries(openedViews.map((v) => [v.key, v.value]));
   const view = (key: string) => draft.view(key);
   // The heading names the connection as it is saved, not as it is being typed.
-  const name = String(views.find((v) => v.key === NAME_KEY)?.value || "Paperless");
+  const name = String(openedViews.find((v) => v.key === NAME_KEY)?.value || "Paperless");
   const connectionKeys = [URL_KEY, TOKEN_KEY, TIMEOUT_KEY];
   const keys = [NAME_KEY, ...connectionKeys, PREFIX_KEY, STALE_KEY].filter((key) => view(key) !== undefined);
   const { values, invalid } = draft.payload(keys);
