@@ -39,6 +39,9 @@ export interface Segment {
   text: string;
   /** What stands before it when it is not the first piece; the open end of the free numbers has no comma in German. */
   lead?: string;
+  /** Only for `then`: the words ("then from") and the number they lead to, so the page can set the number like the others. */
+  word?: string;
+  value?: string;
 }
 
 /** A list longer than this many groups is cut and says how many groups are left out. */
@@ -76,7 +79,7 @@ export function numberSegments(
       const only = preview.count === 1 || preview.ends_at === null || preview.ends_at === openFrom;
       out.push({ kind: "tail", text: only ? labelText(preview.head, width, openFrom) : `${labelText(preview.head, width, openFrom)}–${padded(preview.ends_at!, width)}` });
     } else {
-      out.push({ kind: "then", text: `${words.then} ${padded(openFrom, width)}`, ...(words.lead === undefined ? {} : { lead: words.lead }) });
+      out.push({ kind: "then", text: `${words.then} ${padded(openFrom, width)}`, word: words.then, value: padded(openFrom, width), ...(words.lead === undefined ? {} : { lead: words.lead }) });
     }
   }
   return out;
@@ -90,7 +93,7 @@ export function freeSegments(free: Schemas["FreeNumbers"], padding: number, word
   const bare = numberSegments({ free, head: "", padding, ends_at: null, count: 0 }, words);
   // Without a gap the open end stands alone: "everything from 461", not a range with no end.
   if (free.runs.length === 0 && free.open_from !== null) {
-    return [{ kind: "then", text: `${words.alone ?? words.then} ${padded(free.open_from, padding)}` }];
+    return [{ kind: "then", text: `${words.alone ?? words.then} ${padded(free.open_from, padding)}`, word: words.alone ?? words.then, value: padded(free.open_from, padding) }];
   }
   return bare;
 }

@@ -6,12 +6,13 @@ import { useLingui } from "@lingui/react/macro";
 import type { AsnPreview } from "./api";
 import { labelText, numberSegments, previewWords } from "./text";
 
-const KIND_CLASS = { gap: "text-ok font-bold", tail: "", then: "font-normal text-ink-2" } as const;
+/** Every number is mono and bold like the mockup's `seqtext`; only a gap number is green. */
+const KIND_CLASS = { gap: "text-ok", tail: "text-ink", then: "text-ink" } as const;
 
 /**
  * The numbers a job takes, written in the language of the page from the typed runs, the head and the padding, and the line
- * under them: how many labels, how many are gaps, where the list ends. Gap numbers are green and bold (the legend of the
- * numbers page names them too); nothing here is parsed from a sentence of the hub.
+ * under them: how many labels, how many are gaps, where the list ends. Gap numbers are green (the legend of the numbers
+ * page names them too), the words "then from" are quiet; nothing here is parsed from a sentence of the hub.
  */
 export function NumbersLine({ preview, mode, freeCells, ago }: { preview: AsnPreview; mode: "new" | "use_up"; freeCells: number; ago: string }) {
   const { t } = useLingui();
@@ -35,10 +36,24 @@ export function NumbersLine({ preview, mode, freeCells, ago }: { preview: AsnPre
 
   return (
     <>
-      <div role="group" aria-label={t`Numbers that will be printed`} className="m-0 font-mono text-lg leading-relaxed [overflow-wrap:anywhere]">
+      <div role="group" aria-label={t`Numbers that will be printed`} className="m-0 font-mono text-[18px] leading-snug font-bold sm:text-[22px] [overflow-wrap:anywhere]">
         {segments.map((segment, i) => (
-          <span key={i} className={segment.kind === "then" ? "font-sans text-base font-normal text-ink-2" : ""}>
-            <span className={KIND_CLASS[segment.kind]}>{segment.text}</span>
+          <span key={i}>
+            {segment.kind === "then" && segment.word !== undefined && segment.value !== undefined ? (
+              // The quiet words and the number they lead to are one unit that never breaks apart; only the words are quiet.
+              <span className="whitespace-nowrap">
+                <span data-part="word" className="font-sans text-[15px] font-normal text-ink-2">
+                  {segment.word}
+                </span>{" "}
+                <span data-part="open" className="font-bold text-ink">
+                  {segment.value}
+                </span>
+              </span>
+            ) : (
+              <span data-part={segment.kind} className={`${KIND_CLASS[segment.kind]} ${segment.kind === "gap" ? "whitespace-nowrap" : ""}`}>
+                {segment.text}
+              </span>
+            )}
             {i < segments.length - 1 ? ", " : ""}
           </span>
         ))}
