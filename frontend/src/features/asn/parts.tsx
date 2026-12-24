@@ -115,3 +115,5 @@ export function useAgo(iso: string | null): string {
 }
 
 export const LINK = "text-link underline underline-offset-2";
+/** A link that stands on a line of its own (the way out of a note): 44 px tall to touch, like the buttons. */
+export const LINK_LINE = `${LINK} inline-flex min-h-11 items-center`;

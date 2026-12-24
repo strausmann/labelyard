@@ -10,8 +10,11 @@ import { PANEL, SECTION_HEADING } from "../ui";
 import { useAsnErrorText } from "./errors";
 import type { Connection } from "./api";
 import type { SeriesEntry } from "./entries";
-import { Callout, LINK, RadioCard } from "./parts";
+import { Callout, LINK_LINE, RadioCard } from "./parts";
 import { labelText, padded } from "./text";
+
+/** More series than this scroll inside their panel. */
+const MANY = 6;
 
 /** "Add a series first": a connection without series cannot print, and Settings is where one is added. */
 export function NoSeriesNote({ connections }: { connections: readonly Connection[] }) {
@@ -23,7 +26,7 @@ export function NoSeriesNote({ connections }: { connections: readonly Connection
         <Callout key={c.id} tone="info" title={t`Add a series first`}>
           <p>{t`${c.name} has no series yet, so nothing can be printed for it. A series gives the numbers a range of their own and, if you like, a marker.`}</p>
           {admin ? (
-            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK}>
+            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK_LINE}>
               {t`Add a series in Settings`}
             </Link>
           ) : (
@@ -62,7 +65,7 @@ function Detail({ entry }: { entry: SeriesEntry }) {
         {next === null ? null : (
           <>
             {" "}
-            <code className="font-mono">{next}</code>
+            <code className="font-mono whitespace-nowrap">{next}</code>
           </>
         )}
       </span>
@@ -87,7 +90,13 @@ export function SeriesPicker({ entries, selected, onSelect, noSeries }: { entrie
         {t`A series keeps its numbers apart, for example yours, shared ones and business ones. Each prints its own marker after the Paperless prefix and takes numbers only from its own range.`}
       </p>
       {entries.length > 0 ? (
-        <RadioGroup aria-label={t`Series`} value={selected ?? ""} onChange={onSelect} className="flex flex-col gap-2">
+        <RadioGroup
+          aria-label={t`Series`}
+          value={selected ?? ""}
+          onChange={onSelect}
+          // Thirty series would make the panel three screens long: past six the list scrolls inside the panel (the padding keeps the focus ring and the border of a card from being cut).
+          className={`flex flex-col gap-2 ${entries.length > MANY ? "-mx-1 max-h-[28rem] overflow-y-auto overscroll-contain p-1 [&>*]:shrink-0" : ""}`}
+        >
           {entries.map((entry) => (
             <RadioCard
               key={entry.key}
@@ -109,7 +118,7 @@ export function SeriesPicker({ entries, selected, onSelect, noSeries }: { entrie
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
           <dt className="text-ink-2">{t`Label text`}</dt>
           <dd className="m-0 [overflow-wrap:anywhere]">
-            <code className="font-mono">{labelText(chosen.head, chosen.series.padding, chosen.summary?.next_free ?? chosen.series.range_from)}</code> <span className="text-ink-2">{t`prefix of the connection, marker and number`}</span>
+            <code className="font-mono whitespace-nowrap">{labelText(chosen.head, chosen.series.padding, chosen.summary?.next_free ?? chosen.series.range_from)}</code> <span className="text-ink-2">{t`prefix of the connection, marker and number`}</span>
           </dd>
           <dt className="text-ink-2">{t`Numbers`}</dt>
           <dd className="m-0 text-ink-2">{t`Free numbers are read from Paperless live and only inside this range.`}</dd>

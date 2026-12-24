@@ -10,6 +10,7 @@ import { Button, Radio, RadioGroup } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { useInfo } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
+import { ACTION_BAR_PHONE_CLASS } from "../inbox/actionBar";
 import { useIsAdmin } from "../integrations/api";
 import { usePrinters } from "../printers/api";
 import { SelectField, TextInput } from "../settings/controls";
@@ -26,13 +27,19 @@ import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } fr
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { PrefixConfirmDialog } from "./PrefixConfirmDialog";
 import { PrefixRows, usePrefixState } from "./PrefixRows";
-import { Callout, ConnectionBadge, Crumbs, LINK, RadioCard, useAgo } from "./parts";
+import { Callout, ConnectionBadge, Crumbs, LINK_LINE, RadioCard, useAgo } from "./parts";
 import { SeriesPicker } from "./SeriesPicker";
-import { rememberedType, useAsnSheetTypes } from "./sheetType";
+import { rememberedType, useAsnSheetTypes, type SheetTypeStatus } from "./sheetType";
 import { labelText } from "./text";
 import { NumbersLine } from "./NumbersLine";
 
 const jobRoute = getRouteApi("/asn/print");
+
+/**
+ * Start grows with its text instead of keeping the 44 px of every other button: the longest texts ("188 Etiketten auf einen neuen Bogen
+ * drucken", "Print 40 labels onto L4731REV-0004") break into two even lines on a narrow column, with room at both edges.
+ */
+const START_BUTTON = `${PRIMARY_BUTTON.replace("h-11", "min-h-12 py-2")} w-full text-balance text-center leading-snug`;
 
 /** A press on Start that waits longer than this says so: the hub asks Paperless and reserves the numbers, which takes a moment. */
 const SLOW_START_MS = 6_000;
@@ -54,7 +61,7 @@ export function AsnJobPage() {
         <Callout tone="info" title={t`Paperless ASN is not available`}>
           <p>{t`It needs a Paperless connection and at least one enabled page printer.`}</p>
           {admin ? (
-            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK}>
+            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK_LINE}>
               {t`Set up Paperless`}
             </Link>
           ) : (
@@ -88,7 +95,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const selectable = entries.filter((e) => e.summary?.exhausted !== true);
   const selected: SeriesEntry | null = entries.find((e) => e.key === seriesPick && e.summary?.exhausted !== true) ?? selectable[0] ?? null;
 
-  const { offered, type } = useAsnSheetTypes(typePick);
+  const { offered, type, status: typeStatus, retry: retryTypes } = useAsnSheetTypes(typePick);
   const capacity = type ? capacityOf(type.geometry) : 0;
 
   const started = useAsnSheets(type?.key ?? null).data ?? [];
@@ -137,8 +144,20 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const pressed = useRef(false);
   const [result, setResult] = useState<AsnJobOut | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; stale: boolean } | null>(null);
+  // How many labels the sheet holds, when the hub refused the count (`asn_count_above_room`): the count field says it and offers it.
+  const [room, setRoom] = useState<number | null>(null);
   // An answer that never came: the job may exist. Start stays off until the person has looked and says so.
   const [lost, setLost] = useState(false);
+  const notes = useRef<HTMLDivElement>(null);
+  const countField = useRef<HTMLDivElement>(null);
+  // The answer to a press on Start appears above the form while the button is at the bottom of the page (or of the screen): bring it into
+  // view. A refused count brings the count field instead, because that is where its way out ("Use 120") stands.
+  useEffect(() => {
+    const target = room !== null ? countField.current : refusal || lost ? notes.current : null;
+    if (target === null || typeof target.scrollIntoView !== "function") return;
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: room !== null ? "center" : "start", behavior: calm ? "auto" : "smooth" });
+  }, [refusal, lost, room]);
   const [confirming, setConfirming] = useState(false);
   // The start (by its submission time) that has been out longer than SLOW_START_MS.
   const [slowAt, setSlowAt] = useState<number | null>(null);
@@ -167,6 +186,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     }
     pressed.current = true;
     setRefusal(null);
+    setRoom(null);
     setResult(null);
     start.mutate(jobRequest(request, ready), {
       onSuccess: (out) => {
@@ -183,6 +203,8 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
         else if (fresh) void client.invalidateQueries({ queryKey: previewKey(request) });
         if (failure instanceof ApiError && failure.code === "asn_prefix_unconfirmed") setConfirming(true);
         setRefusal({ text: errorText(failure), stale: fresh !== null });
+        const left = failure instanceof ApiError && failure.code === "asn_count_above_room" ? failure.errorDetail?.room : undefined;
+        setRoom(typeof left === "number" && Number.isInteger(left) && left >= 1 ? left : null);
         // A refusal says what the hub holds now: read it again.
         refreshAfterRefusal(client);
       },
@@ -207,12 +229,14 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const usedCells = mode === "use_up" ? (sheetRead.data?.cells.map((c) => c.cell) ?? []) : [];
   const map = type ? planCells(total, usedCells, shownCount, mode === "use_up" ? null : idCell) : null;
   const startText =
-    mode === "use_up" && startedSheet
+    type === null
+      ? t`Print labels`
+      : mode === "use_up" && startedSheet
       ? plural(shownCount, { one: `Print # label onto ${startedSheet.code}`, other: `Print # labels onto ${startedSheet.code}` })
       : plural(shownCount, { one: "Print # label onto a new sheet", other: "Print # labels onto a new sheet" });
 
   return (
-    <div className="flex flex-col gap-6 pb-24 lg:pb-0">
+    <div className="flex flex-col gap-6 max-lg:pb-48">
       <Header connection={connection && down ? { ...connection, state: "not_reachable" } : connection} />
       {down ? (
         <Callout tone="warn" alert title={t`Paperless did not answer.`}>
@@ -231,6 +255,8 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             : t`Labelyard could not check it. A number that a hidden document holds can look free. Printing stays possible.`}
         </Callout>
       ) : null}
+      {/* What the press on Start answered. It stands at the top, Start at the bottom: the page scrolls it into view (see below). */}
+      <div ref={notes} className="flex scroll-mt-20 flex-col gap-6 empty:hidden">
       {lost ? (
         <Callout tone="bad" alert title={t`No answer came back.`}>
           <p>{t`The hub may have started the job. Look at the Jobs page before you print again: a second press would print a second sheet with other numbers.`}</p>
@@ -249,8 +275,9 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
           {refusal.text}
         </Callout>
       ) : null}
+      </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_28rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <SeriesPicker entries={entries} selected={selected?.key ?? null} onSelect={setSeriesPick} noSeries={noSeries} />
 
@@ -258,63 +285,92 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             <h2 id="asn-sheet-h" className={SECTION_HEADING}>
               {t`Sheet`}
             </h2>
-            <div className="flex flex-col gap-1.5">
-              <SelectField
-                label={t`Sheet type`}
-                value={type?.key ?? ""}
-                options={offered.map((x) => ({ id: x.key, label: `${typeLabel(x)} · ${formatMm(x.geometry.label_w, i18n.locale)} × ${formatMm(x.geometry.label_h, i18n.locale)} · ${plural(x.geometry.cols * x.geometry.rows, { one: "# per sheet", other: "# per sheet" })}` }))}
-                onChange={(key) => {
-                  setTypePick(key);
-                  rememberedType.set(key);
-                  setSheetPick(null);
-                }}
-                placeholder={t`No sheet type can carry a QR code`}
-              />
-              <p className="text-small text-ink-2">{t`Only sheet types whose labels can carry a QR code are offered. ASN labels print on sheets, never on tape or QL rolls.`}</p>
-            </div>
-            <RadioGroup aria-label={t`Which sheet`} value={mode} onChange={(v) => setModePick(v as "new" | "use_up")} className="flex flex-col gap-2">
-              <RadioCard value="new" title={t`Prepare a new sheet`}>
-                {t`A fresh sheet of this type, printed completely or partly. The rest stays free for later.`}
-              </RadioCard>
-              <RadioCard value="use_up" title={t`Use up a started sheet`} isDisabled={started.length === 0}>
-                {started.length === 0 ? t`There is no started ASN sheet of this type with a free cell.` : t`Fills every free cell of a partly used sheet, so it is finished.`}
-              </RadioCard>
-            </RadioGroup>
-            {mode === "new" ? (
-              <div className="flex flex-col gap-3">
-                <RadioGroup aria-label={t`How much`} orientation="horizontal" value={complete ? "complete" : "partly"} onChange={(v) => setComplete(v === "complete")} className="flex min-h-11 items-stretch gap-1 self-start rounded-r2 border border-line-strong bg-surface p-0.5">
-                  <SegmentOption value="complete">{t`Complete sheet (${capacity})`}</SegmentOption>
-                  <SegmentOption value="partly">{t`Partly`}</SegmentOption>
-                </RadioGroup>
-                {!complete ? (
-                  <div className="scroll-mt-20 max-lg:scroll-mb-44">
-                    <TextInput
-                      label={t`How many labels`}
-                      value={countText}
-                      onChange={setCountText}
-                      inputMode="numeric"
-                      mono
-                      invalid={!countValid}
-                      validationBehavior="aria"
-                      description={
-                        countValid && typed !== null
-                          ? t`The sheet then holds ${typed} labels and its sheet code, and ${Math.max(0, capacity - typed)} cells stay free. At most ${capacity}.`
-                          : t`Enter a whole number from 1 to ${capacity}.`
-                      }
-                    />
-                  </div>
-                ) : null}
-              </div>
+            {typeStatus !== "ready" ? (
+              <SheetTypeNote status={typeStatus} onRetry={retryTypes} />
             ) : (
-              <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={setSheetPick} className="flex flex-col gap-2">
-                {started.map((s) => (
-                  <RadioCard key={s.id} value={s.id} title={<span className="font-mono">{s.code}</span>}>
-                    {s.last_printed_at
-                      ? t`${s.free_cells} free cells of ${s.total_cells} · last printed ${new Date(s.last_printed_at).toLocaleDateString(i18n.locale)}`
-                      : t`${s.free_cells} free cells of ${s.total_cells}`}
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <SelectField
+                    label={t`Sheet type`}
+                    value={type?.key ?? ""}
+                    wideList
+                    // The field shows the name and the size; the count per sheet is the line under it in the list, so a long catalogue name
+                    // never cuts it off ("189 per sh…").
+                    options={offered.map((x) => ({
+                      id: x.key,
+                      label: `${typeLabel(x)} · ${formatMm(x.geometry.label_w, i18n.locale)} × ${formatMm(x.geometry.label_h, i18n.locale)}`,
+                      description: plural(x.geometry.cols * x.geometry.rows, { one: "# per sheet", other: "# per sheet" }),
+                    }))}
+                    onChange={(key) => {
+                      setTypePick(key);
+                      rememberedType.set(key);
+                      setSheetPick(null);
+                    }}
+                  />
+                  <p className="text-small text-ink-2">{t`Only sheet types whose labels can carry a QR code are offered. ASN labels print on sheets, never on tape or QL rolls.`}</p>
+                </div>
+                <RadioGroup aria-label={t`Which sheet`} value={mode} onChange={(v) => setModePick(v as "new" | "use_up")} className="flex flex-col gap-2">
+                  <RadioCard value="new" title={t`Prepare a new sheet`}>
+                    {t`A fresh sheet of this type, printed completely or partly. The rest stays free for later.`}
                   </RadioCard>
-                ))}
-              </RadioGroup>
+                  <RadioCard value="use_up" title={t`Use up a started sheet`} isDisabled={started.length === 0}>
+                    {started.length === 0 ? t`There is no started ASN sheet of this type with a free cell.` : t`Fills every free cell of a partly used sheet, so it is finished.`}
+                  </RadioCard>
+                </RadioGroup>
+                {mode === "new" ? (
+                  <div className="flex flex-col gap-3">
+                    <RadioGroup aria-label={t`How much`} orientation="horizontal" value={complete ? "complete" : "partly"} onChange={(v) => setComplete(v === "complete")} className="flex min-h-11 items-stretch gap-1 self-start rounded-r2 border border-line-strong bg-surface p-0.5">
+                      <SegmentOption value="complete">{t`Complete sheet (${capacity})`}</SegmentOption>
+                      <SegmentOption value="partly">{t`Partly`}</SegmentOption>
+                    </RadioGroup>
+                    {!complete ? (
+                      <div ref={countField} className="scroll-mt-20 max-lg:scroll-mb-44">
+                        <TextInput
+                          label={t`How many labels`}
+                          value={countText}
+                          onChange={(text) => {
+                            setCountText(text);
+                            setRoom(null);
+                          }}
+                          inputMode="numeric"
+                          mono
+                          invalid={!countValid || room !== null}
+                          validationBehavior="aria"
+                          description={
+                            room !== null
+                              ? plural(room, { one: "Only # label fits on this sheet.", other: "Only # labels fit on this sheet." })
+                              : countValid && typed !== null
+                                ? `${plural(typed, { one: "The sheet then holds # label and its sheet code.", other: "The sheet then holds # labels and its sheet code." })} ${plural(Math.max(0, capacity - typed), { one: "# cell stays free.", other: "# cells stay free." })} ${t`At most ${capacity}.`}`
+                                : t`Enter a whole number from 1 to ${capacity}.`
+                          }
+                        />
+                        {room !== null ? (
+                          <Button
+                            className={`${SECONDARY_BUTTON} mt-2`}
+                            onPress={() => {
+                              setCountText(String(room));
+                              setRoom(null);
+                              setRefusal(null);
+                            }}
+                          >
+                            {t`Use ${room}`}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={setSheetPick} className="flex flex-col gap-2">
+                    {started.map((s) => (
+                      <RadioCard key={s.id} value={s.id} title={<span className="font-mono">{s.code}</span>}>
+                        {s.last_printed_at
+                          ? t`${s.free_cells} free cells of ${s.total_cells} · last printed ${new Date(s.last_printed_at).toLocaleDateString(i18n.locale)}`
+                          : t`${s.free_cells} free cells of ${s.total_cells}`}
+                      </RadioCard>
+                    ))}
+                  </RadioGroup>
+                )}
+              </>
             )}
           </section>
 
@@ -341,28 +397,27 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             <h2 id="asn-preview-h" className={SECTION_HEADING}>
               {t`What will be printed`}
             </h2>
-            <PreviewBody
-              entry={selected}
-              ready={ready}
-              loading={request !== null && ready === null && previewError === null && !down}
-              reading={answer?.kind === "reading"}
-              down={down}
-              error={previewError && previewError.code !== "integration_lookup_failed" ? errorText(previewError) : null}
-              incomplete={request === null}
-              mode={mode}
-              freeCells={startedSheet?.free_cells ?? 0}
-              checkedAt={previewQuery.dataUpdatedAt}
-            />
+            {/* The height of the numbers and their line, so the map and Start below do not jump when the read finishes. */}
+            <div className="min-h-24">
+              <PreviewBody
+                entry={selected}
+                ready={ready}
+                loading={request !== null && ready === null && previewError === null && !down}
+                reading={answer?.kind === "reading"}
+                down={down}
+                error={previewError && previewError.code !== "integration_lookup_failed" ? errorText(previewError) : null}
+                incomplete={request === null}
+                noType={typeStatus !== "ready"}
+                mode={mode}
+                freeCells={startedSheet?.free_cells ?? 0}
+                checkedAt={previewQuery.dataUpdatedAt}
+              />
+            </div>
             {map && type && !down ? (
               <AsnSheetMap geometry={type.geometry} state={map} label={mode === "use_up" && startedSheet ? startedSheet.code : t`New sheet`} />
             ) : null}
-            <div className="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] max-lg:z-10 max-lg:border-t max-lg:border-line max-lg:bg-surface max-lg:p-3">
-              <Button
-                isDisabled={!canStart}
-                onPress={press}
-                aria-describedby="asn-start-note"
-                className={`${PRIMARY_BUTTON} w-full`}
-              >
+            <div className={ACTION_BAR_PHONE_CLASS}>
+              <Button isDisabled={!canStart} onPress={press} aria-describedby="asn-start-note" className={START_BUTTON}>
                 {start.isPending ? t`Starting…` : startText}
               </Button>
               {slow ? (
@@ -392,6 +447,39 @@ function Header({ connection }: { connection: SeriesEntry["connection"] | null }
         <ConnectionBadge connection={connection ?? undefined} />
       </header>
     </div>
+  );
+}
+
+/**
+ * The sheet panel when there is no type to choose: the list is still on its way, it could not be read, or the hub has none that
+ * fits. Each says its own thing and shows no field, so nothing asks for a count on a sheet that does not exist.
+ */
+function SheetTypeNote({ status, onRetry }: { status: Exclude<SheetTypeStatus, "ready">; onRetry: () => void }) {
+  const { t } = useLingui();
+  if (status === "loading") {
+    return (
+      <p role="status" className="flex min-h-11 items-center text-ink-2">
+        {t`Reading the sheet types…`}
+      </p>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Callout tone="warn" title={t`The sheet types could not be read.`}>
+        <p>{t`The hub did not answer the list of sheet types. Nothing is lost: ask again.`}</p>
+        <Button className={`${SECONDARY_BUTTON} mt-2`} onPress={onRetry}>
+          {t`Try again`}
+        </Button>
+      </Callout>
+    );
+  }
+  return (
+    <Callout tone="info" title={t`No sheet type can carry a QR code`}>
+      <p>{t`An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls.`}</p>
+      <Link to="/sheets/archive" className={LINK_LINE}>
+        {t`Open the sheet archive`}
+      </Link>
+    </Callout>
   );
 }
 
@@ -440,6 +528,7 @@ function PreviewBody({
   down,
   error,
   incomplete,
+  noType,
   mode,
   freeCells,
   checkedAt,
@@ -451,6 +540,7 @@ function PreviewBody({
   down: boolean;
   error: string | null;
   incomplete: boolean;
+  noType: boolean;
   mode: "new" | "use_up";
   freeCells: number;
   checkedAt: number;
@@ -465,6 +555,7 @@ function PreviewBody({
       </p>
     );
   }
+  if (noType) return <p className="text-ink-2">{t`The numbers appear as soon as there is a sheet type to print on.`}</p>;
   if (incomplete) return <p className="text-ink-2">{t`Choose how many labels to print to see their numbers.`}</p>;
   if (reading || loading || ready === null || entry === null) {
     return (

@@ -29,6 +29,7 @@ import {
   startedSheet,
   stale,
   summary,
+  TAPE_LIKE,
   type RouteOptions,
 } from "./testkit";
 
@@ -168,6 +169,27 @@ describe("the sheet, the numbers and the printer", () => {
     expect(await ready()).toHaveAccessibleName("Print 50 labels onto a new sheet");
   });
 
+  it("only the words 'then from' are quiet: the number that ends the list keeps the weight of the other numbers and never breaks from its words", async () => {
+    await openJob();
+    const group = await main().findByLabelText("Numbers that will be printed");
+    const word = group.querySelector('[data-part="word"]')!;
+    const open = group.querySelector('[data-part="open"]')!;
+    expect(word).toHaveTextContent("then from");
+    expect(open).toHaveTextContent(/^00461$/);
+    // The number is its own element, not part of the quiet words, and the pair is one unbreakable unit.
+    expect(word.contains(open)).toBe(false);
+    expect(open.parentElement).toBe(word.parentElement);
+    expect(open.parentElement!.className).toContain("whitespace-nowrap");
+    // Quiet words are sans and regular; the numbers are mono and bold, with or without a gap colour.
+    expect(word.className).toContain("font-sans");
+    expect(open.className).toContain("font-bold");
+    expect(open.className).not.toContain("text-ink-2");
+    // Gap numbers (the runs) are green, the open end is not.
+    expect([...group.querySelectorAll('[data-part="gap"]')].map((el) => el.textContent)).toEqual(["ASN00107", "00112", "00118–00121"]);
+    expect([...group.querySelectorAll('[data-part="gap"]')].every((el) => el.className.includes("text-ok"))).toBe(true);
+    expect(open.className).not.toContain("text-ok");
+  });
+
   it("the preview text is built in the frontend and the API answer holds no sentence", async () => {
     // The answer carries typed fields only; a stray sentence in it is never shown.
     await openJob({ preview: { ...preview(), text: "SENTENCE FROM THE HUB", summary: "ASN1, ASN2" } });
@@ -218,7 +240,8 @@ describe("the sheet, the numbers and the printer", () => {
     const options = await screen.findAllByRole("option");
     expect(options).toHaveLength(1);
     expect(options[0]).toHaveTextContent("L4731REV");
-    expect(options[0]).toHaveTextContent("25.4 mm × 10 mm · 189 per sheet");
+    expect(options[0]).toHaveTextContent("25.4 mm × 10 mm");
+    expect(options[0]).toHaveTextContent("189 per sheet");
   });
 
   it("a new sheet holds one label less than its cells, and the count is held to that", async () => {
@@ -246,6 +269,59 @@ describe("the sheet, the numbers and the printer", () => {
     const format = (await screen.findByText("Format")).nextElementSibling as HTMLElement;
     expect(format).toHaveTextContent("ASN + number, 5 digits (ASN00001)");
     expect(within(format).getByRole("link", { name: "Change in Settings" })).toHaveAttribute("href", "/settings/integrations/paperless/connection");
+  });
+});
+
+/** What the sheet panel must never ask for: a count of an impossible sheet, or Start for a job nobody can print. */
+function expectNoImpossibleAsk() {
+  expect(screen.queryByText(/Enter a whole number from 1 to 0/)).toBeNull();
+  expect(screen.queryByRole("radio", { name: /Complete sheet \(0\)/ })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "How many labels" })).toBeNull();
+  expect(screen.queryByRole("button", { name: START })).toBeNull();
+}
+
+describe("the sheet types are loading, failed or really none", () => {
+  it("while the sheet types are still being read, the panel says so and asks for nothing", async () => {
+    let release: (value: unknown) => void = () => {};
+    const slow = new Promise((done) => (release = done));
+    await openJob({ extra: { "GET /api/v1/sheet-types": () => slow } });
+    expect(await screen.findByText("Reading the sheet types…")).toBeVisible();
+    expect(screen.queryByText("No sheet type can carry a QR code")).toBeNull();
+    expectNoImpossibleAsk();
+    expect(screen.getByRole("button", { name: "Print labels" })).toBeDisabled();
+    release([L4731]);
+    expect(await screen.findByRole("button", { name: /Sheet type/ })).toHaveTextContent("25.4 mm × 10 mm");
+    expect(await screen.findByRole("textbox", { name: "How many labels" })).toBeVisible();
+    expect(screen.queryByText("Reading the sheet types…")).toBeNull();
+  });
+
+  it("a failed read says it could not be read and offers Try again, which asks again", async () => {
+    let answers = 0;
+    await openJob({
+      extra: { "GET /api/v1/sheet-types": () => (++answers === 1 ? asnError(403, "insufficient_scope", "no") : [L4731]) },
+    });
+    expect(await screen.findByText("The sheet types could not be read.")).toBeVisible();
+    expect(screen.queryByText("No sheet type can carry a QR code")).toBeNull();
+    expectNoImpossibleAsk();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /Sheet type/ })).toBeVisible();
+    expect(answers).toBe(2);
+  });
+
+  it("really no usable sheet type says so, links to the sheet archive and asks for nothing", async () => {
+    await openJob({ types: [TAPE_LIKE] });
+    expect(await screen.findByText("No sheet type can carry a QR code")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open the sheet archive" })).toHaveAttribute("href", "/sheets/archive");
+    expect(screen.queryByText("The sheet types could not be read.")).toBeNull();
+    expect(screen.queryByText("Reading the sheet types…")).toBeNull();
+    expectNoImpossibleAsk();
+  });
+
+  it("counter-test: with a usable type the panel asks for the count and offers Start as before", async () => {
+    await openJob();
+    expect(await screen.findByRole("textbox", { name: "How many labels" })).toBeVisible();
+    expect(await start()).toBeVisible();
+    expect(screen.queryByText("No sheet type can carry a QR code")).toBeNull();
   });
 });
 
@@ -533,6 +609,58 @@ describe("starting the job", () => {
     await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(409, "asn_something_new", "A brand new refusal.") } });
     await userEvent.click(await ready());
     expect(await screen.findByText("A brand new refusal. (asn_something_new)")).toBeVisible();
+  });
+
+  it("asn_count_above_room: the count field says how many fit and offers that number", async () => {
+    const { calls } = await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(422, "asn_count_above_room", "too many", { field: "count", room: 120 }) } });
+    await userEvent.click(await ready());
+    const field = await screen.findByRole("textbox", { name: "How many labels" });
+    await waitFor(() => expect(field).toBeInvalid());
+    expect(field).toHaveAccessibleDescription(/Only 120 labels fit on this sheet\./);
+    await userEvent.click(screen.getByRole("button", { name: "Use 120" }));
+    expect(field).toHaveValue("120");
+    expect(field).toBeValid();
+    expect(screen.queryByRole("button", { name: "Use 120" })).toBeNull();
+    await waitFor(() => expect(posts(calls, "/api/v1/asn/preview").some((c) => body(c).count === 120)).toBe(true));
+  });
+
+  it("a refusal stands above the form while Start is at the bottom, so the page scrolls it into view", async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(409, "asn_something_new", "A brand new refusal.") } });
+      await userEvent.click(await ready());
+      const alert = await screen.findByText("A brand new refusal. (asn_something_new)");
+      await waitFor(() => expect(scrolled.some((el) => el.contains(alert))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("asn_count_above_room scrolls the count field, where the way out stands, into view", async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(422, "asn_count_above_room", "too many", { field: "count", room: 120 }) } });
+      await userEvent.click(await ready());
+      const field = await screen.findByRole("textbox", { name: "How many labels" });
+      await waitFor(() => expect(scrolled.some((el) => el.contains(field))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("counter-test: a refusal without a room offers no number", async () => {
+    await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(422, "asn_count_above_room", "too many") } });
+    await userEvent.click(await ready());
+    expect(await screen.findByText(/This sheet cannot take that many labels/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Use \d+$/ })).toBeNull();
   });
 
   it("takes the texts of the job's refusals from the shared table", async () => {
