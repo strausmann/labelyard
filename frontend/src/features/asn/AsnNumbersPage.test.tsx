@@ -55,6 +55,30 @@ describe("the numbers page", () => {
     expect(lost).toHaveTextContent("2 numbers: ASN00056, ASN00090. They never appear in a later job.");
   });
 
+  it("an empty series reads right: the two sentences under the heading are apart, and nothing is left open", async () => {
+    await openNumbers({
+      numbers: numbers({
+        counts: { assigned: 0, printed: 0, printed_sheets: 0, lost: 0, free: 9999, gaps: 0 },
+        free: free([], 1),
+        highest: null,
+        lost_numbers: [],
+        stale: [],
+        stale_total: 0,
+      }),
+    });
+    const note = await page().findByText(/No printed number waits longer than this\./);
+    expect(note.textContent).toBe("No printed number waits longer than this. The limit is 14 days, set under Settings › Integrations › Paperless.");
+    expect(page().getByText("No number of 1 to 9,999 is in use yet. Everything in this range is free.")).toBeVisible();
+    expect(page().getByText("No number is marked lost.")).toBeVisible();
+  });
+
+  it("the free numbers of the tile break between groups, never inside one", async () => {
+    await openNumbers();
+    const freeTile = (await tiles()).getAllByRole("listitem")[2]!;
+    const groups = [...freeTile.querySelectorAll("span.whitespace-nowrap")].map((el) => el.textContent);
+    expect(groups).toEqual(["00107", "00112", "00118–00121", "and everything from 00461"]);
+  });
+
   it("reads right with one printed sheet, no gap and no lost number", async () => {
     await openNumbers({
       numbers: numbers({
@@ -253,9 +277,9 @@ describe("the numbers page", () => {
 
   it("is written in German", async () => {
     await openNumbers({}, "de");
-    const [assigned, printed, freeTile] = (await tiles("Die Mengen der Nummern")).getAllByRole("listitem");
+    const [assigned, printed, freeTile] = (await tiles("Die Nummern nach Zustand")).getAllByRole("listitem");
     expect(assigned).toHaveTextContent("Vergeben · in Paperless, geprüft gerade eben");
-    expect(printed).toHaveTextContent("Gedruckt, noch nicht gescannt · auf 2 Bogen");
+    expect(printed).toHaveTextContent("Gedruckt, noch nicht gescannt · auf 2 Bögen");
     expect(freeTile).toHaveTextContent("6 + offenes Ende");
     expect(freeTile).toHaveTextContent("00107, 00112, 00118–00121 und alles ab 00461");
   });

@@ -15,10 +15,10 @@ import { useAsnNumbers, useMarkLost, type AsnNumbers, type NumberChange, type St
 import { useDateText, useDateTimeText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
-import { Callout, ConnectionBadge, Crumbs, LINK, useAgo } from "./parts";
+import { Callout, ConnectionBadge, Crumbs, LINK_LINE, useAgo } from "./parts";
 import { ReleaseDialog } from "./ReleaseDialog";
 import { NoSeriesNote } from "./SeriesPicker";
-import { freeSegments, freeWords, joinSegments, labelText } from "./text";
+import { freeSegments, freeWords, labelText, type Segment } from "./text";
 
 const numbersRoute = getRouteApi("/asn");
 
@@ -40,7 +40,7 @@ export function AsnNumbersPage() {
         <Callout tone="info" title={t`Paperless ASN is not available`}>
           <p>{t`It needs a Paperless connection and at least one enabled page printer.`}</p>
           {admin ? (
-            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK}>
+            <Link to="/settings/integrations/$app/$tab" params={{ app: "paperless", tab: "connection" }} className={LINK_LINE}>
               {t`Set up Paperless`}
             </Link>
           ) : null}
@@ -80,11 +80,12 @@ function Numbers({ series, initial }: { series: Series; initial: string | null }
         <NoSeriesNote connections={noSeries} />
       ) : (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-            <div className="flex min-w-0 flex-wrap items-end gap-3">
-              <h2 className={SECTION_HEADING}>{t`Numbers`}</h2>
+          {/* One row on a desktop, bottoms aligned: the heading is as tall as the controls, so its text stands on their middle line. A phone stacks them. */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-4">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+              <h2 className={`${SECTION_HEADING} flex min-h-11 items-center sm:pr-1`}>{t`Numbers`}</h2>
               {connectionOptions.length > 1 ? (
-                <div className="w-56 max-w-full">
+                <div className="w-full sm:w-56">
                   <SelectField
                     label={t`Connection`}
                     value={connection?.id ?? ""}
@@ -94,13 +95,13 @@ function Numbers({ series, initial }: { series: Series; initial: string | null }
                 </div>
               ) : null}
               {seriesOptions.length > 1 ? (
-                <div className="w-56 max-w-full">
+                <div className="w-full sm:w-56">
                   <SelectField label={t`Series`} value={selected?.key ?? ""} options={seriesOptions} onChange={setPick} />
                 </div>
               ) : null}
             </div>
             {selected ? (
-              <Link to="/asn/print" search={{ connection: selected.connection.id, series: selected.series.id }} className={`${PRIMARY_BUTTON} gap-2`}>
+              <Link to="/asn/print" search={{ connection: selected.connection.id, series: selected.series.id }} className={`${PRIMARY_BUTTON} gap-2 max-sm:w-full`}>
                 <span aria-hidden="true">+</span>
                 {t`Print ASN labels`}
               </Link>
@@ -146,6 +147,20 @@ function Down({ lastKnown, entry }: { lastKnown: { read_at: string; numbers: Asn
   );
 }
 
+/** The free numbers as running text, each group in one piece: a number is never split from its range or from "everything from". */
+function FreeList({ segments }: { segments: readonly Segment[] }) {
+  return (
+    <>
+      {segments.map((segment, i) => (
+        <span key={i}>
+          {i === 0 ? "" : (segment.lead ?? ", ")}
+          <span className="whitespace-nowrap">{segment.text}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function Tile({ value, title, children }: { value: string; title: string; children: React.ReactNode }) {
   return (
     <div role="listitem" className="flex min-w-0 flex-col gap-1 rounded-r3 bg-sunken p-4">
@@ -164,7 +179,7 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
   const { counts } = numbers;
   const range = entry?.series;
   const gaps = counts.gaps ?? 0;
-  const freeText = joinSegments(freeSegments(numbers.free, numbers.padding, freeWords()));
+  const freeParts = freeSegments(numbers.free, numbers.padding, freeWords());
   const exhausted = numbers.exhausted;
   const freeValue = exhausted ? i18n.number(0) : gaps > 0 ? t`${i18n.number(gaps)} + open end` : t`Open end`;
   const highest = numbers.highest;
@@ -180,7 +195,7 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
           {plural(counts.printed_sheets, { one: "on # sheet", other: "on # sheets" })}
         </Tile>
         <Tile value={freeValue} title={t`Free`}>
-          {exhausted ? t`no free number left in this range` : freeText}
+          {exhausted ? t`no free number left in this range` : <FreeList segments={freeParts} />}
         </Tile>
       </div>
 
@@ -327,7 +342,7 @@ function StaleSection({ numbers, live, connection }: { numbers: AsnNumbers; live
           {plural(days, { one: "Not scanned for # day or more", other: "Not scanned for # days or more" })}
         </h2>
         <p className="text-small text-ink-2">
-          {old.length === 0 ? t`No printed number waits longer than this.` : `${sheetsLine(old, oldTotal)} `}
+          {old.length === 0 ? `${t`No printed number waits longer than this.`} ` : `${sheetsLine(old, oldTotal)} `}
           {t`The limit is ${days} days, set under Settings › Integrations › Paperless.`}
         </p>
       </div>
