@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import app.asn.job as asn_job
+import app.integrations.paperless.client as client_module
 import httpx
 import pytest
 import respx
@@ -235,7 +236,7 @@ async def test_a_number_that_is_too_wide_to_check_is_looked_up_in_a_read_of_the_
         previewed, page = await _failed_page(env)
         monkeypatch.setattr(PaperlessClient, "taken_among", too_wide)
         # no read of the range is recent enough for the fallback: it reads the range itself
-        monkeypatch.setattr(asn_job, "FALLBACK_READ_MAX_AGE_S", 1e-9)
+        monkeypatch.setattr(client_module, "FALLBACK_ENDED_MAX_AGE_S", 1e-9)
         env.archive.numbers.add(previewed[2])
         env.archive.requests.clear()
 
@@ -245,12 +246,12 @@ async def test_a_number_that_is_too_wide_to_check_is_looked_up_in_a_read_of_the_
         assert env.archive.ranges()[0] == ("20001", "20100")  # the series range, read anew
 
 
-async def test_a_too_wide_number_may_use_the_read_of_the_range_of_the_last_five_minutes(
+async def test_a_too_wide_number_may_use_the_read_of_the_range_that_ended_in_the_last_minute(
     router: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The weaker fallback is as documented: the read the preview made (it began minutes ago at
-    most) is used, so a number a document got meanwhile is not seen by it. Paperless itself is
-    the last guard (spec 10.2)."""
+    """The weaker fallback is as documented: the read the preview made (it ended a moment ago) is
+    used, so a number a document got meanwhile is not seen by it. Paperless itself is the last
+    guard (spec 10.2)."""
 
     async def too_wide(self: PaperlessClient, numbers: Any) -> Any:
         raise TooWideToCheckError()

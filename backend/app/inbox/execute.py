@@ -90,6 +90,9 @@ class ExecutionResult:
     outcome: Outcome
     item_ids: list[UUID]
     job_ids: list[UUID]
+    reason: str | None = None
+    """``hub_stopping`` when the stop signal ended the copies after some of them were queued
+    (what is queued prints after the restart); ``None`` otherwise."""
 
     @property
     def job_id(self) -> UUID | None:

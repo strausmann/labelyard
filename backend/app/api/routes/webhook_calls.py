@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.api.pagination import next_link
+from app.api.print_errors import with_hub_stopping
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin
 from app.db.session import get_session
@@ -338,22 +339,24 @@ async def get_webhook_call(
         "key was accepted. It runs with the admin's credentials: the original key and token "
         "are never re-sent. A double click runs once. Scope `admin`."
     ),
-    responses={
-        404: {"description": "`webhook_call_not_found`."},
-        409: {
-            "description": (
-                "`replay_not_allowed` (an authentication failure, a call that was not a "
-                "configuration rejection, or a key limited to some printers) or "
-                "`replay_already_done` (an earlier replay went through)."
-            )
-        },
-        422: {
-            "description": (
-                "`replay_not_possible`: no payload was stored, it was cut, or a field of it "
-                "was replaced by the redaction."
-            )
-        },
-    },
+    responses=with_hub_stopping(
+        {
+            404: {"description": "`webhook_call_not_found`."},
+            409: {
+                "description": (
+                    "`replay_not_allowed` (an authentication failure, a call that was not a "
+                    "configuration rejection, or a key limited to some printers) or "
+                    "`replay_already_done` (an earlier replay went through)."
+                )
+            },
+            422: {
+                "description": (
+                    "`replay_not_possible`: no payload was stored, it was cut, or a field of it "
+                    "was replaced by the redaction."
+                )
+            },
+        }
+    ),
 )
 async def replay_webhook_call(
     call_id: UUID, request: Request, session: SessionDep, auth: AdminAuth

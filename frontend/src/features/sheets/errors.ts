@@ -15,6 +15,12 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
   return (error, fallback) => {
     if (error instanceof ApiError) {
       switch (error.code) {
+        // 1.9.0 P4 (#151): the hub was told to stop and refuses every print from then on. The sheet
+        // and ASN routes answer it in the envelope (`hub_stopping`), the retry of a job as a
+        // problem type (`hub-stopping`): one text for both, the same words as the tape prints.
+        case "hub_stopping":
+        case "hub-stopping":
+          return t`The hub is restarting and takes no new print. Nothing was printed. Try again in a minute.`;
         case "sheet_busy":
           return t`A running job still uses this sheet. Try again when it has finished.`;
         case "sheet_not_found":
@@ -46,7 +52,7 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
         // `use_up`: a started sheet). A job without a count is never told to print fewer labels.
         case "asn_series_exhausted":
           if (error.errorDetail?.mode === "continue") {
-            return t`Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series.`;
+            return t`Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series.`;
           }
           return t`This series has no free numbers left. Widen the range of the series or use another series.`;
         case "asn_series_short":
@@ -59,6 +65,9 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series.`;
         case "asn_count_above_room": {
           const room = error.errorDetail?.room;
+          if (room === 0) {
+            return t`A sheet of this type has no free cell for a label. Choose a sheet type with more cells.`;
+          }
           if (typeof room === "number") {
             return t`This sheet cannot take that many labels. Choose a smaller number (${room} at most) or a sheet type with more cells.`;
           }

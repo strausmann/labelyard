@@ -55,9 +55,9 @@ async def _asn_available(request: Request, db: AsyncSession) -> bool:
     first seconds. So this reads what is saved and the printer list, never a probe or the cached
     status. The page printer is read like the job does: ``is_page_printer`` and ``enabled``.
     """
-    holder = request.app.state.paperless_connections
-    if not holder.any_configured():
-        return False
+    holder = getattr(request.app.state, "paperless_connections", None)
+    if holder is None or not holder.any_configured():
+        return False  # a hub that has not built its connections (yet) offers no ASN job
     # The request's own session: ``get_info`` already holds a pooled connection on it, and a
     # second session here would make parallel requests wait for each other's second connection.
     printers = await printers_repo.list_all(db)  # the enabled ones
@@ -119,7 +119,22 @@ def _integration_status(request: Request) -> list[InfoIntegration]:
     return out
 
 
-@router.get("/api/v1/info", response_model=Info)
+@router.get(
+    "/api/v1/info",
+    response_model=Info,
+    summary="Version, language, sign-in hints, feature flags and integration status",
+    description=(
+        "Public: the web shell and the sign-in screen read it before anyone is signed in. It "
+        "returns no secret, only booleans and build facts. `features.asn` is true when a "
+        "Paperless connection has an address and a token (the default connection or one of the "
+        "table) and an enabled page printer exists, so a stranger learns before the sign-in "
+        "that a Paperless connection is set up at all, the same class of fact as `integrations`. "
+        "Reachability is never part of it: nothing is probed and no Paperless is asked, so the "
+        "page stays reachable while Paperless is down. A key with the `read` scope sees "
+        "`asn: true` like everyone else; the web app decides by the key's scope whether to show "
+        "the page."
+    ),
+)
 async def get_info(request: Request, db: SessionDep) -> Info:
     # Imported lazily: app.main imports this module.
     from app.main import HUB_BUILD_DATE, HUB_REPO_URL, HUB_REVISION, HUB_VERSION

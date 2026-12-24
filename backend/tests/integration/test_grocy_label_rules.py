@@ -481,6 +481,34 @@ async def test_copies_of_a_print_now_decision_make_one_job_each(hub: Hub) -> Non
     assert len(hub.backend.printed_images) == 2
 
 
+async def test_a_stop_between_two_copies_answers_with_the_copy_that_is_queued(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The signal lands after copy 1 is accepted: the answer is 202 with that one job (it prints
+    after the restart), never a 503 that makes Grocy send the label again and print copy 1 twice.
+    A stop before the first copy stays the plain 503."""
+    from app.inbox import grocy_execute
+
+    async with hub.running() as (client, app):
+        await _set_rules(_print_now(copies=2))
+        real = grocy_execute._accept
+
+        async def accept_then_stop(*a: Any, **k: Any) -> Any:
+            job = await real(*a, **k)
+            app.state.print_queue.begin_drain()
+            return job
+
+        with monkeypatch.context() as patched:
+            patched.setattr(grocy_execute, "_accept", accept_then_stop)
+            r = await _post(client)
+
+        assert r.status_code == 202, r.text
+        assert r.json()["outcome"] == "printed"
+        assert len(r.json()["job_ids"]) == 1
+        again = await _post(client)  # copy 1 is queued; the door is closed for anything new
+        assert again.status_code == 503, again.text
+
+
 async def test_event_is_published_after_the_commit(hub: Hub) -> None:
     async with hub.running() as (client, app):
         await _set_rules(INBOX)

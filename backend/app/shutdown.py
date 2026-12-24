@@ -27,6 +27,11 @@ ends ``failed``/``not_started``; a page job stays ``printing`` and the next star
 cells and ASN numbers follow the job: freed when it surely never left, held (``unconfirmed``) when
 it may have printed.
 
+**A page job gets that wait only while its document is being uploaded** (``PrintQueue.stop``,
+``PageJobRunner.upload_in_flight``): it is cut when the document is out, or at the deadline. The
+other phases are cut at once: a page that is being drawn left nothing at the printer (freed at the
+next start), and one the printer holds is tracked again by its id at the next start.
+
 Everything else happens inside that window or after it. The lifespan shutdown (``ShutdownSteps``)
 runs every step with a cap (``STEP_CAPS_S``); a step that fails or is cut is logged by name and the
 later steps run all the same. The deadline, the caps and uvicorn's wait are one table: the numbers
@@ -75,6 +80,10 @@ OUTCOME_WRITES_S = 0.3
 RUNTIME_CLOSE_S = 0.4
 #: The end of the deferred completions (one statement) inside the runtime's body.
 DEFERRED_CANCEL_S = 0.5
+#: Everything the runtime's body does before the queue stop together (waiting for a running
+#: attach, cancelling retries, ending each printer's deferred jobs, stopping the producers): one
+#: bound, so that six printers whose deferred end runs out (0.5 s each) cannot use up the body.
+SUBSTEPS_MAX_S = 1.0
 
 _SMALL_STEP_S = 0.3
 RUNTIME_STEP = "printer runtime"
@@ -119,6 +128,23 @@ def runtime_body_cap_s(deadline: float, now: float) -> float:
     return queue_wait_s(deadline, now) + STOP_CANCEL_GRACE_S + OUTCOME_WRITES_S
 
 
+def runtime_substeps_cap_s(wirings: int, deadline: float, now: float) -> float:
+    """The one bound of what the runtime's body does before the queue stop.
+
+    At most what the wirings need (a deferred end of ``DEFERRED_CANCEL_S`` each) and at most
+    ``SUBSTEPS_MAX_S``, and never more than the body has left once the queue stop's floor, the
+    cancel grace and the outcome writes are kept (``queue_wait_s`` is recomputed when the queue
+    stop starts, the body's cap is fixed at its start: without this the sub-steps could spend the
+    queue's wait and the body would be cut inside the queue stop)."""
+    spare = (
+        runtime_body_cap_s(deadline, now)
+        - QUEUE_WAIT_FLOOR_S
+        - STOP_CANCEL_GRACE_S
+        - OUTCOME_WRITES_S
+    )
+    return max(0.0, min(DEFERRED_CANCEL_S * max(wirings, 1), SUBSTEPS_MAX_S, spare))
+
+
 def runtime_step_cap_s(deadline: float, now: float) -> float:
     """The cap of the "printer runtime" step: the body and its two closes, at most the table's."""
     return min(STEP_CAPS_S[RUNTIME_STEP], runtime_body_cap_s(deadline, now) + 2 * RUNTIME_CLOSE_S)
@@ -155,7 +181,7 @@ class ShutdownWatch:
         self._loop = asyncio.get_running_loop()
         self._event = asyncio.Event()
         self._signalled_at: float | None = None
-        self._callbacks: list[Callable[[], object]] = []
+        self._callbacks: list[tuple[Callable[[], object], str | None]] = []
         self._fired = False
 
     @property
@@ -170,12 +196,16 @@ class ShutdownWatch:
     async def wait(self) -> None:
         await self._event.wait()
 
-    def on_signal(self, callback: Callable[[], object]) -> None:
-        """Call ``callback`` on the loop when the signal arrives (at once if it already has)."""
+    def on_signal(self, callback: Callable[[], object], *, if_it_fails: str | None = None) -> None:
+        """Call ``callback`` on the loop when the signal arrives (at once if it already has).
+
+        ``if_it_fails`` says what a failure of this callback means; it is part of the error line
+        (the drain gate: "no print is refused from now on"), so that the one line that is left
+        names the consequence and not only the function."""
         if self._fired:
-            self._call(callback)
+            self._call(callback, if_it_fails)
         else:
-            self._callbacks.append(callback)
+            self._callbacks.append((callback, if_it_fails))
 
     def trigger(self) -> None:
         if self._signalled_at is None:
@@ -190,18 +220,19 @@ class ShutdownWatch:
         if self._fired:
             return
         self._fired = True
-        for callback in self._callbacks:  # the gate first: no new print, then the streams end
-            self._call(callback)
+        for callback, if_it_fails in self._callbacks:  # the gate first, then the streams end
+            self._call(callback, if_it_fails)
         self._event.set()
 
     @staticmethod
-    def _call(callback: Callable[[], object]) -> None:
+    def _call(callback: Callable[[], object], if_it_fails: str | None = None) -> None:
         try:
             callback()
         except Exception:
             _log.exception(
-                "A shutdown callback (%s) failed; the stop goes on",
+                "A shutdown callback (%s) failed; the stop goes on%s",
                 getattr(callback, "__qualname__", repr(callback)),
+                "" if if_it_fails is None else f": {if_it_fails}",
             )
 
     def follow_uvicorn_signals(self) -> Callable[[], None]:

@@ -1039,7 +1039,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Info */
+        /**
+         * Version, language, sign-in hints, feature flags and integration status
+         * @description Public: the web shell and the sign-in screen read it before anyone is signed in. It returns no secret, only booleans and build facts. `features.asn` is true when a Paperless connection has an address and a token (the default connection or one of the table) and an enabled page printer exists, so a stranger learns before the sign-in that a Paperless connection is set up at all, the same class of fact as `integrations`. Reachability is never part of it: nothing is probed and no Paperless is asked, so the page stays reachable while Paperless is down. A key with the `read` scope sees `asn: true` like everyone else; the web app decides by the key's scope whether to show the page.
+         */
         get: operations["get_info_api_v1_info_get"];
         put?: never;
         post?: never;
@@ -11880,6 +11883,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     list_connections_api_v1_asn_connections_get: {
@@ -12682,7 +12696,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. `asn_preview_stale`: The preview is out of date: a number is taken, or the cells of the sheet changed since it was made. Look at the new list and print again. `error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, or `null`. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. `asn_preview_stale`: The preview is out of date: a number is taken, or the cells of the sheet changed since it was made. Look at the new list and print again. `error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, or `null`. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
             409: {
                 headers: {
                     /** @description Seconds to wait before asking again (5). */
@@ -12693,7 +12707,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number, fill the gaps below it instead. `error_detail` carries `exhausted`, `available`, `requested` and `mode`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. `asn_previewed_invalid`: The list of numbers is not valid: ask for a new preview. `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            /** @description `asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. `asn_previewed_invalid`: The list of numbers is not valid: ask for a new preview. `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12705,6 +12719,17 @@ export interface operations {
             /** @description `integration_lookup_failed`: Paperless did not answer. */
             502: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12842,7 +12867,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. Not a page printer (`media_kind_mismatch`), the printer is switched off (`printer_disabled`), or the sheet has no free cell (`insufficient_cells`). */
             409: {
                 headers: {
                     /** @description Seconds to wait before asking again (5). */
@@ -12853,7 +12878,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number, fill the gaps below it instead. `error_detail` carries `exhausted`, `available`, `requested` and `mode`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            /** @description `asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13259,6 +13284,15 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     discard_batch_api_v1_batches__batch_id__discard_post: {
@@ -13359,6 +13393,15 @@ export interface operations {
             /** @description `label_out_of_range`. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -13997,6 +14040,8 @@ export interface operations {
             /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14446,9 +14491,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            /** @description `integration_unavailable` or `integration_not_configured` (print). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14912,6 +14959,15 @@ export interface operations {
             /** @description `integration_lookup_failed`: Paperless did not answer. */
             502: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -15517,6 +15573,8 @@ export interface operations {
             /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -15974,6 +16032,8 @@ export interface operations {
             /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -16057,9 +16117,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description An integration is not configured (`integration_not_configured`). */
+            /** @description An integration is not configured (`integration_not_configured`). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16650,6 +16712,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_calibration_page_layout_api_v1_printers__printer_id__calibration__tray__page_layout_get: {
@@ -16831,6 +16902,15 @@ export interface operations {
             /** @description The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has more than 2500 cells (`calibration_grid_too_large`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17322,6 +17402,8 @@ export interface operations {
             /** @description Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17432,6 +17514,15 @@ export interface operations {
             /** @description An unknown or disabled tray (`tray_unknown`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -18943,6 +19034,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     margin_check_api_v1_sheets_margin_check_get: {
@@ -19186,6 +19288,17 @@ export interface operations {
             /** @description Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a free strip on the back (`back_strip_does_not_fit`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19693,6 +19806,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     get_system_logs_api_v1_system_logs_get: {
@@ -19797,6 +19921,8 @@ export interface operations {
             /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -19912,9 +20038,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. */
+            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -20076,6 +20204,8 @@ export interface operations {
             /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -20153,6 +20283,8 @@ export interface operations {
             /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;

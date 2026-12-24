@@ -12,19 +12,29 @@ needs the whole set under the lock, or a second read of up to a minute).
 
 **The order, and why each step is where it is** (no lock is held across a read of Paperless):
 
+Before step 0 the stop gate (``print_service.require_accepting``): from the stop signal on the
+job is refused with 503 ``hub_stopping`` before it asks Paperless or makes anything, and it is
+asked again after the reads and at the sheet print (right before the reservation). Whatever a
+refusal meets after the reservation is undone: cells and numbers are freed, and a sheet the job
+made itself, with nothing ever on it, is deleted again (its running number is burned, like that
+of a purged sheet).
+
 0. ``validate_previewed``: the pure part, before **any** request to Paperless and before the sheet
    is planned. A forged list costs nothing. A malformed list is the fixed 422
    ``asn_previewed_invalid``, never a 500; a list that is well formed but does not fit the sheet
    as it is now is stale (step 1).
 1. The cheap refusals that need only the database: the series, the sheet (``asn_sheet_not_usable``,
    ``asn_sheet_full``), the count (``asn_count_above_room``), the label size (``asn_label_*``, a
-   type without QR codes), all before a request. The list is compared with the cells of the
-   sheet here: any other length is ``asn_preview_stale`` with a fresh list.
+   type without QR codes), all before a request of the job itself to Paperless. The list is
+   compared with the cells of the sheet here: any other length is ``asn_preview_stale``, and that
+   answer carries a fresh preview, which does read Paperless (the one request this step may
+   cause, up to the wait of the preview).
 2. ``service.require_prefix_confirmed`` (a read of Paperless, commits the session: **before** the
    job adds or flushes anything to its own session).
 3. **Outside every lock**: ``taken_among(previewed)`` (never cached; too wide to check one by one:
-   the shared read of the series range, one that runs or began at most 300 s ago, see
-   :func:`_live_reads`) and, for ``continue``, the highest number.
+   the shared read of the series range: one that runs, or one that ended at most a minute ago
+   and began at most five minutes ago, see :func:`_live_reads`) and, for ``continue``, the highest
+   number.
 4. ``print_service.print_sheets(..., allow_asn=True, on_reserved=...)``. ``reserve`` opens the
    write transaction (``SheetWriteLock``), flushes the cells and runs the callback **inside that
    transaction before it commits**. The callback checks the list against the hub's own records
@@ -80,11 +90,7 @@ from app.asn.errors import AsnApiError
 from app.asn.numbers import MAX_RANGE_END, PickMode, SeriesExhaustedError
 from app.asn.settle import ASN_CELL_SOURCE
 from app.asn.text import head as label_head
-from app.integrations.paperless.client import (
-    FALLBACK_READ_MAX_AGE_S,
-    PaperlessClient,
-    TooWideToCheckError,
-)
+from app.integrations.paperless.client import PaperlessClient, TooWideToCheckError
 from app.models.asn import AsnReservation, AsnSeries
 from app.models.job import Job
 from app.models.printer import Printer
@@ -109,6 +115,7 @@ from app.sheets.errors import (
     ItemContentMismatchError,
     PageJobNotRetryableError,
     PlanChangedError,
+    SheetNotFoundError,
 )
 from app.sheets.reservation import OnReserved, ReservedPage
 from app.sheets.sheet_page import AsnPageRef, SheetCellPayload
@@ -229,9 +236,11 @@ async def _target(
     except InsufficientCellsError:
         # The planner is asked for the most items one print takes, and its refusal carries that
         # probe ("needed 500"): a sheet without a free cell is its own answer, never the probe.
+        # A started sheet is full; a new sheet of a type with no cell for a label (all taken by
+        # its own code) has room 0.
         if body.mode == "use_up":
             raise AsnApiError("asn_sheet_full") from None
-        raise
+        raise AsnApiError("asn_count_above_room", extra={"room": 0}) from None
     if body.mode == "new" and not body.complete:
         assert body.count is not None  # the request model says so
         if body.count > room.room:
@@ -537,13 +546,14 @@ async def _live_reads(
     """Step 3, outside every lock: which of the previewed numbers Paperless holds **now**, and for
     ``continue`` the highest number. Too wide to check one by one: the previewed numbers are
     looked up in the series range, read as a whole. That read is the shared one: the fallback joins
-    a read of the range that is running, or uses one that ended, as long as it **began** at most
-    :data:`app.integrations.paperless.client.FALLBACK_READ_MAX_AGE_S` ago (and starts one when
-    there is none). A read longer than the wait then still leads forward: the first request
+    a read of the range that is running, or uses one that **ended** at most
+    ``FALLBACK_ENDED_MAX_AGE_S`` and **began** at most ``FALLBACK_STARTED_MAX_AGE_S`` ago
+    (:mod:`app.integrations.paperless.client` holds both numbers and the reason), and starts one
+    when there is none. A read longer than the wait then still leads forward: the first request
     answers ``asn_reading``, the repeat finds the read the first one started. The price is a weaker
-    check (the set may be that old), which the user page says; Paperless itself stays the last
-    guard. Never ``fresh``: a read that began before the call would be waited for and a second one
-    started, which the same wait could never outlast."""
+    check (the set may be a minute past the end of its read), which the user page says; Paperless
+    itself stays the last guard. Never ``fresh``: a read that began before the call would be
+    waited for and a second one started, which the same wait could never outlast."""
     # Extension point, spec 10.8 (an OPEN operator decision, neither option is built): a document
     # in the Paperless trash keeps its ASN, but neither ``taken_among`` nor the highest row sees
     # it, so a previewed number that only a trashed document holds passes this check and the label
@@ -553,7 +563,7 @@ async def _live_reads(
     try:
         taken = await client.taken_among(previewed)
     except TooWideToCheckError:
-        assigned = await service.read_range(client, rng, max_age=FALLBACK_READ_MAX_AGE_S)
+        assigned = await service.read_range(client, rng, fallback=True)
         if assigned is None:
             raise AsnApiError("asn_reading") from None
         taken = assigned & frozenset(previewed)
@@ -578,6 +588,11 @@ async def run(
     bus: Any = None,
 ) -> AsnJobOut:
     """Print the list the person saw. See the module text for the order and its reasons."""
+    # Before any request to Paperless, any plan and any sheet: from the stop signal on the job is
+    # refused with 503 ``hub_stopping`` and has asked and made nothing. Asked again after the
+    # reads of Paperless (they take seconds, up to minutes) and, in ``print_sheets``, at the
+    # sheet and right before the reservation.
+    print_service.require_accepting(queue)
     series = await service.series_of(session, connections, body.connection, body.series)
     rng = (series.range_from, series.range_to)
     previewed = validate_previewed(body.previewed, rng)  # step 0: the shape, before the planner
@@ -601,6 +616,7 @@ async def run(
         raise await _stale(session, session_factory, connections, printer, body, "taken")
     if body.number_mode == "continue" and _starts_below(previewed, floor, rng):
         raise await _stale(session, session_factory, connections, printer, body, "continue")
+    print_service.require_accepting(queue)  # the reads of Paperless took their time
     request = SheetPrintRequest.model_validate(
         {
             "items": _items(confirmed.configured, series, previewed),
@@ -649,6 +665,10 @@ async def run(
         ) from None
     except labels.AsnLabelDoesNotFitError as error:  # the check above makes this unreachable
         raise labels.refusal(error) from None
+    except SheetNotFoundError:
+        # A started sheet that was there at the check and is gone at the plan: the undo of another
+        # request took it away (it was empty). The job's own answer, not the sheet machinery's 404.
+        raise AsnApiError("asn_sheet_not_usable") from None
     return AsnJobOut(batch_id=response.batch_id, pages=response.pages, numbers=previewed)
 
 
@@ -863,7 +883,8 @@ async def retry_asn_page(
     3. The prefix rules of the job (``require_prefix_confirmed``: ``asn_prefix_mismatch``,
        ``asn_prefix_unconfirmed``), then the text again with the prefix that was checked.
     4. **Outside every lock**: Paperless about exactly the page's numbers (``taken_among``, never
-       cached; too wide to check: the series range read anew). A number it holds is
+       cached; too wide to check: the same shared read of the series range as the job's, see
+       :func:`_live_reads`, which may be a minute past its end). A number it holds is
        ``asn_number_taken``.
     5. ``execute_retry_page(..., allow_asn=True, on_reserved=...)``: it runs the check part
        again (the world moved while Paperless answered), reserves the cells and, in the callback,
@@ -877,6 +898,8 @@ async def retry_asn_page(
     checked = await print_service.check_retry_page(
         session_factory, job, settings_store=settings_store
     )
+    # The fit at the printer's dpi now is a cheap refusal too (no request): before Paperless.
+    await print_service.check_retry_fits_now(session_factory, job, checked)
     ref = checked.detail.asn
     if ref is None:
         raise PageJobNotRetryableError(detail={"reason": "asn_page_reference_missing"})
@@ -896,6 +919,11 @@ async def retry_asn_page(
         async with session_factory() as session:
             await service.reconcile_seen(session, ref.connection, taken)
         raise AsnApiError("asn_number_taken")
+    # The route asked the queue before the waits above (the prefix check and up to 16 reads of
+    # Paperless): once more now, before a cell or a number is reserved. A stop that lands after
+    # this is undone by the hand-off, which frees both; one that lands inside the wait never
+    # reserves anything that a process dying in an undo could leave held.
+    print_service.require_accepting(queue)
     return await print_service.execute_retry_page(
         session_factory,
         queue,

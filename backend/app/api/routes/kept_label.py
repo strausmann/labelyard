@@ -39,6 +39,7 @@ from app.api.dependencies.kept_signature import (
     kept_error,
     require_kept_signature,
 )
+from app.api.print_errors import HUB_STOPPING_HEADERS
 from app.api.webhook_call_log import record as record_call
 from app.db.session import get_session
 from app.inbox import kept_execute
@@ -190,7 +191,8 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
             "``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; "
             "nothing was stored or printed, with ``Retry-After``: press Try again in Kept after "
             "the restart)."
-        )
+        ),
+        "headers": HUB_STOPPING_HEADERS,
     },
 }
 

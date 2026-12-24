@@ -207,6 +207,27 @@ async def test_a_failing_callback_is_logged_and_the_others_still_run(
     assert watch.is_set, "the flag the streams wait on is set even when a callback fails"
 
 
+async def test_a_failing_gate_says_what_it_means_at_error_level(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Review of the join, N-2: a drain gate that raised leaves the gate open and the streams are
+    closed all the same; the line that is left must say that, not only that a callback failed."""
+    watch = ShutdownWatch()
+
+    def begin_drain() -> None:
+        raise RuntimeError("the gate failed")
+
+    watch.on_signal(begin_drain, if_it_fails="no print is refused from now on")
+
+    with caplog.at_level(logging.ERROR, logger="app.shutdown"):
+        watch.trigger()
+        await asyncio.wait_for(watch.wait(), BOUND_S)
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("no print is refused from now on" in r.getMessage() for r in errors), caplog.text
+    assert any("begin_drain" in r.getMessage() for r in errors)
+
+
 # ----------------------------------------------------------------------------- M-4: it must say
 
 

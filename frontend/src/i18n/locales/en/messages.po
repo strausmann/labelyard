@@ -1664,6 +1664,10 @@ msgstr "A series keeps its numbers apart, for example yours, shared ones and bus
 msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 msgstr "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 
+#: src/features/sheets/errors.ts
+msgid "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
+msgstr "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
+
 #: src/features/asn/AsnNumbersPage.tsx
 #: src/features/asn/ReleaseDialog.tsx
 msgid "a sheet that was removed"
@@ -7509,8 +7513,8 @@ msgid "Nothing is left above the highest number of this series."
 msgstr "Nothing is left above the highest number of this series."
 
 #: src/features/sheets/errors.ts
-msgid "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
-msgstr "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
+msgid "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series."
+msgstr "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series."
 
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
@@ -11989,6 +11993,7 @@ msgstr "The hub is reading other number ranges right now. Try again in a moment.
 #: src/features/asn/errors.ts
 #: src/features/jobs/RetryError.tsx
 #: src/features/printers/printErrorText.ts
+#: src/features/sheets/errors.ts
 msgid "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
 msgstr "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute."
 

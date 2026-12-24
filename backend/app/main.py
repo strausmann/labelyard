@@ -379,9 +379,12 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
     Shutdown sequence
     -----------------
     The reservation sweep stops first. ``PrinterRuntime.stop()`` stops the producers, then
-    ``queue.stop()`` once (it lets in-flight jobs finish until the print deadline of
-    ``app.shutdown``, then cancels the rest; a job cut off is recorded as outcome unknown, or as
-    not started when it surely never reached the printer), then closes the page clients. Every
+    ``queue.stop()`` once (it lets a tape job in flight finish until the print deadline of
+    ``app.shutdown`` and, of the page jobs, only one whose document is being uploaded, then
+    cancels the rest at once; a job cut off is recorded as outcome unknown, or as not started
+    when it surely never reached the printer), then closes the page clients. The deadline is the
+    signal plus ``PRINT_WAIT_AFTER_SIGNAL_S``; a stop that no signal started (another launcher, a
+    test) has ``NO_SIGNAL_WAIT_S`` from its own start and closes the queue's gate itself. Every
     step has a cap (``app.shutdown.STEP_CAPS_S``); a step that fails or runs out of time is logged
     by name and the later ones still run.
     """
@@ -514,7 +517,9 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
     )
     app.state.print_queue = queue
     # From the moment of the stop signal no way into the queue accepts a print (``app.shutdown``).
-    shutdown_watch.on_signal(queue.begin_drain)
+    shutdown_watch.on_signal(
+        queue.begin_drain, if_it_fails="no print is refused from now on and the streams still end"
+    )
     # #281 R-281-16: Grocy labels onto the sheets of page printers (deferred, tracked tasks).
     grocy_sheet_labels = GrocySheetLabels(
         async_session, queue, job_store, event_bus, settings_store
