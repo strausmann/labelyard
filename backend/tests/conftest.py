@@ -23,6 +23,7 @@ from sqlmodel import SQLModel
 
 from tests.helpers import hang_dump
 from tests.helpers.fastapi_callable_cache import release_callable_caches
+from tests.helpers.mapper_statement_cache import release_mapper_caches
 
 # app.main and app.db.engine call get_settings() at import time, so the required
 # settings must exist before any test module is imported (a fixture is too late).
@@ -77,10 +78,13 @@ def _release_fastapi_callable_caches() -> Iterator[None]:
     FastAPI caches the callables of every app in process-wide ``lru_cache`` functions, and the
     callables of ``create_app`` hold their app and everything it started: each integration test
     left about 8 MB behind, a worker grew to 4.5 GB and the CI runner was lost (1.9.0 P4, #151).
-    The whole chain and the way it is pinned: ``tests/helpers/fastapi_callable_cache.py``.
+    The whole chain and the way it is pinned: ``tests/helpers/fastapi_callable_cache.py``. The
+    mappers' statement caches keep the dialect of every engine a test built, the same way
+    (``tests/helpers/mapper_statement_cache.py``).
     """
     yield
     release_callable_caches()
+    release_mapper_caches()
 
 
 @pytest.hookimpl(wrapper=True)

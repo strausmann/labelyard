@@ -20,9 +20,13 @@ from typing import Any
 
 import pytest
 from app.main import create_app
+from app.models.app_setting import AppSetting
 from fastapi import FastAPI
+from sqlalchemy import create_engine
+from sqlmodel import Session, SQLModel
 
 from tests.helpers import fastapi_callable_cache as caches
+from tests.helpers import mapper_statement_cache as mapper_caches
 
 ROUNDS = 6
 
@@ -78,3 +82,44 @@ def test_the_release_is_repeatable_round_after_round() -> None:
 def test_the_release_runs_after_every_test(request: pytest.FixtureRequest) -> None:
     """The wiring: the autouse fixture of ``tests/conftest.py`` is part of every test."""
     assert "_release_fastapi_callable_caches" in request.fixturenames
+
+
+# -- the dialect of an engine a test built (``tests/helpers/mapper_statement_cache.py``) ----------
+
+
+def _flush_through_a_new_engine(rounds: int) -> list[weakref.ReferenceType[Any]]:
+    """Flush one row through the ORM of ``rounds`` engines of their own; keep only the dialects."""
+    refs: list[weakref.ReferenceType[Any]] = []
+    for n in range(rounds):
+        engine = create_engine("sqlite://")
+        SQLModel.metadata.create_all(engine, tables=[AppSetting.__table__])  # type: ignore[attr-defined]
+        with Session(engine) as session:
+            session.add(AppSetting(key=f"k{n}", value_json="1"))
+            session.commit()
+        refs.append(weakref.ref(engine.dialect))
+        engine.dispose()
+    return refs
+
+
+def test_the_mappers_keep_the_dialect_of_every_engine_without_the_release() -> None:
+    """The mechanism, pinned: a flush leaves its engine's dialect in the cache of the mapper.
+
+    Fails on the first SQLAlchemy that does not key the mapper's statement cache by the dialect
+    any more (or keeps it weakly). Then remove ``tests/helpers/mapper_statement_cache.py`` and the
+    call in ``tests/conftest.py``.
+    """
+    mapper_caches.release_mapper_caches()
+    refs = _flush_through_a_new_engine(ROUNDS)
+
+    assert _alive(refs) == ROUNDS, "the mapper caches no longer keep the dialects: drop the release"
+    mapper_caches.release_mapper_caches()
+
+
+def test_the_release_frees_the_dialect_of_every_ended_engine() -> None:
+    mapper_caches.release_mapper_caches()
+    refs = _flush_through_a_new_engine(ROUNDS)
+
+    dropped = mapper_caches.release_mapper_caches()
+
+    assert dropped > 0, "the mapper caches held nothing: the helper no longer finds them"
+    assert _alive(refs) == 0, f"{_alive(refs)} of {ROUNDS} dialects are alive after the release"
