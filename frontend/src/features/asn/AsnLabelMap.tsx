@@ -8,7 +8,8 @@ import { useSheet } from "../sheets/api";
 import { formatMm, remainingMargins } from "../sheets/cellState";
 import { typeLabel } from "../sheets/typeLabel";
 import { PANEL, SECTION_HEADING } from "../ui";
-import { useAsnSheets } from "./api";
+import { usePrinters } from "../printers/api";
+import { useAsnPreview, useAsnSheets, type AsnPreviewIn } from "./api";
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { useSeriesEntries } from "./entries";
 import { capacityOf } from "./job";
@@ -47,6 +48,12 @@ export function AsnLabelPage() {
   const started = useAsnSheets(type?.key ?? null).data ?? [];
   const startedSheet = started.find((s) => s.id === search.sheet) ?? null;
   const sheet = useSheet(startedSheet?.code ?? "");
+  const printer = (usePrinters().data ?? []).find((p) => p.backend === "ipp" && p.enabled) ?? null;
+  const exampleRequest: AsnPreviewIn | null =
+    entry && type && printer
+      ? { connection: entry.connection.id, series: entry.series.id, sheet_type: type.key, printer_id: printer.id, mode: "new", number_mode: "fill_gaps", complete: false, count: 3, sheet_id: null }
+      : null;
+  const examples = useAsnPreview(exampleRequest).data ?? { kind: "none" as const };
 
   if (!entry || !type) {
     return (
@@ -58,7 +65,10 @@ export function AsnLabelPage() {
   }
   const g = type.geometry;
   const first = entry.summary?.next_free ?? entry.series.range_from;
-  const samples = [first, first + 1, first + 2].filter((n) => n <= entry.series.range_to);
+  // The numbers the next three labels would really get: the numbers after the first free one are not necessarily free (gaps),
+  // so they come from the same preview the job page shows. Without it only the first free number is an honest example.
+  const sampled = examples.kind === "ready" ? examples.preview.numbers.slice(0, 3) : [];
+  const samples = sampled.length > 0 ? sampled : [first];
   const text = (n: number) => labelText(entry.head, entry.series.padding, n);
   const total = g.cols * g.rows;
   const capacity = capacityOf(g);
