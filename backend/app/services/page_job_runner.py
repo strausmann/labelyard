@@ -163,9 +163,10 @@ class _Active:
     """False for a resumed job until a poll showed that the printer's job is the hub's own:
     nothing (Cancel-Job) is sent to the id before that."""
     phase: str = "starting"
-    """``starting`` (``mark_printing`` not written yet), ``rendering``, ``uploading``,
-    ``tracking``: the in-memory twin of ``result["phase"]``. A stop reads it
-    (``PageJobRunner.upload_in_flight``): only an upload is waited for."""
+    """``starting`` (``mark_printing`` not written yet), ``rendering``, ``uploading``: where the
+    job is until the document is out. It is not moved on when the printer holds the job
+    (``result["phase"]`` says ``tracking`` then): ``document_out`` carries that fact. A stop reads
+    it (``PageJobRunner.upload_in_flight``): only an upload is waited for."""
     document_out: asyncio.Event = field(default_factory=asyncio.Event)
     """Set when the document has left the upload (the printer answered, or the send ended with
     its job id stored) or the job is over: the stop that waited for the upload may cut now."""
@@ -212,17 +213,18 @@ class PageJobRunner:
         return job_id in self._active
 
     def upload_in_flight(self, printer: PagePrinter) -> asyncio.Event | None:
-        """The event that says "the document is out" while a job of ``printer`` is being uploaded,
-        else ``None`` (nothing is active, or it is drawn or tracked).
+        """The event that says "the document is out" while a job of ``printer`` is being uploaded
+        or tracked after it, else ``None`` (nothing is active, or it is still being drawn). For a
+        tracked job the event is already set, so the stop does not wait.
 
         The stop (``PrintQueue.stop``) asks it for every page worker: an upload cut in the middle
         is dropped by the printer, one cut after the last byte is printed, and the hub cannot tell
         which; so this one phase is waited for (until the deadline the tape jobs get) and every
         other phase is cut at once. One job at a time is active per printer.
 
-        The phase picks the job and the event releases the wait: the same fact twice, on purpose.
-        A phase that stayed ``uploading`` after the document went out would still hand out an
-        event that is set, and the stop would cut at once, which is the right answer."""
+        The phase picks the job and the event releases the wait. The phase stays ``uploading``
+        after the document went out (no line moves it to ``tracking``): the event is set then, and
+        the stop cuts at once, which is the right answer."""
         for active in self._active.values():
             if active.printer is printer and active.phase == "uploading":
                 return active.document_out
@@ -449,7 +451,9 @@ class PageJobRunner:
             # The printer ignored or replaced some job attributes (spike S2); the UI can warn.
             result["attributes_substituted"] = True
         await self._store.set_result(job_id, result)
-        active.phase = "tracking"
+        # ``active.phase`` stays ``uploading`` from here on, on purpose: ``document_out`` says the
+        # document is out, and a stop that asks ``upload_in_flight`` gets this event already set
+        # and cuts at once, the same answer a phase of ``tracking`` would give. No line sets it.
         active.document_out.set()  # the printer holds the job and its id is stored: a stop may cut
         if active.cancel_pending():
             await self._send_cancel(job_id, active)
