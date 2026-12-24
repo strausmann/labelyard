@@ -469,7 +469,7 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
     # #247, ADR 0033: the print paths read the integrations' web addresses from the store.
     _previous_link_settings = integration_links.bind_settings(settings_store)
     # #405: the deadline over the lookups of one fan-out request follows the setting live.
-    lookup_gate.bind_batch_deadline(
+    _previous_batch_deadline = lookup_gate.bind_batch_deadline(
         lambda: float(settings_store.get("integrations.lookup_batch_deadline_s"))
     )
     # P3 (M14): the summary's "expiring soon" window follows the daily warning's setting.
@@ -477,7 +477,9 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
         lambda: int(settings_store.get("inbox.expiry_warning_days"))
     )
     # #405: the number of concurrent renders follows the setting (applies once idle).
-    render_slots.bind_max_concurrent(lambda: int(settings_store.get("render.max_concurrent")))
+    _previous_max_concurrent = render_slots.bind_max_concurrent(
+        lambda: int(settings_store.get("render.max_concurrent"))
+    )
     # #204: the caps on active sheets follow the settings live.
     _previous_sheet_caps = sheet_limits.bind_caps(
         lambda: sheet_limits.SheetCaps(
@@ -611,6 +613,8 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
         live_config.bind_image_purge(_previous_image_purge)
         integration_links.bind_settings(_previous_link_settings)
         inbox_events.bind_warning_days(_previous_warning_days)
+        lookup_gate.bind_batch_deadline(_previous_batch_deadline)
+        render_slots.bind_max_concurrent(_previous_max_concurrent)
         sheet_limits.bind_caps(_previous_sheet_caps)
         steps.finish()  # a cancel of the whole shutdown is passed on after the steps ran
 
