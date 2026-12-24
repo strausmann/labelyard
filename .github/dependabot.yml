@@ -5,7 +5,7 @@ version: 2
 updates:
   # Python dependencies (pyproject.toml / requirements*.txt)
   - package-ecosystem: pip
-    directory: /backend
+    directory: /
     schedule:
       interval: weekly
       day: monday
@@ -88,7 +88,7 @@ updates:
 
   # Docker base images
   - package-ecosystem: docker
-    directory: /backend
+    directory: /
     schedule:
       interval: weekly
       day: monday

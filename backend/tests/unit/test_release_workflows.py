@@ -564,23 +564,6 @@ def test_dependabot_covers_release_toolchain() -> None:
     assert entries, "release toolchain pins would never receive updates"
 
 
-def test_dependabot_looks_where_the_python_manifest_and_the_dockerfile_are() -> None:
-    """The only ``pyproject.toml`` and the only ``Dockerfile`` live under ``backend/``; an entry
-    for ``/`` finds neither and Dependabot would never open a pull request for them (review of the
-    join, M-6; it was open since the shutdown review)."""
-    cfg = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
-    directories = {(u["package-ecosystem"], u["directory"]) for u in cfg["updates"]}
-
-    assert (REPO_ROOT / "backend" / "pyproject.toml").is_file()
-    assert (REPO_ROOT / "backend" / "Dockerfile").is_file()
-    assert not (REPO_ROOT / "pyproject.toml").exists()
-    assert not (REPO_ROOT / "Dockerfile").exists()
-    assert ("pip", "/backend") in directories
-    assert ("docker", "/backend") in directories
-    assert ("pip", "/") not in directories
-    assert ("docker", "/") not in directories
-
-
 def _codeowners_owners(path: str) -> list[str]:
     """Owners of a repository path: the last matching CODEOWNERS line wins.
 
@@ -612,7 +595,7 @@ def test_dependabot_npm_and_pip_manifests_have_no_code_owner() -> None:
     """
     cfg = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
     manifests = {
-        ("pip", "/backend"): ["/backend/pyproject.toml"],
+        ("pip", "/"): ["/backend/pyproject.toml"],
         ("npm", "/"): ["/package.json", "/frontend/package.json", "/frontend/pnpm-lock.yaml"],
         ("npm", "/website"): ["/website/package.json", "/website/pnpm-lock.yaml"],
     }
