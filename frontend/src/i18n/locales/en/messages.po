@@ -63,6 +63,11 @@ msgstr "{0, plural, one {# cell chosen} other {# cells chosen}}"
 msgid "{0, plural, one {# cell marked as used} other {# cells marked as used}}"
 msgstr "{0, plural, one {# cell marked as used} other {# cells marked as used}}"
 
+#. placeholder {0}: Math.max(0, capacity - typed)
+#: src/features/asn/AsnJobPage.tsx
+msgid "{0, plural, one {# cell stays free.} other {# cells stay free.}}"
+msgstr "{0, plural, one {# cell stays free.} other {# cells stay free.}}"
+
 #. placeholder {0}: g.cols
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "{0, plural, one {# column} other {# columns}}"
@@ -1202,6 +1207,10 @@ msgstr "{results} in {got} of {known} integrations"
 msgid "{revokingName} stops working at once, and so does every browser session that signed in with it. This cannot be undone."
 msgstr "{revokingName} stops working at once, and so does every browser session that signed in with it. This cannot be undone."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "{room, plural, one {Only # label fits on this sheet.} other {Only # labels fit on this sheet.}}"
+msgstr "{room, plural, one {Only # label fits on this sheet.} other {Only # labels fit on this sheet.}}"
+
 #: src/features/sheets/CellPanel.tsx
 msgid "{rows, plural, one {# list row} other {# list rows}}"
 msgstr "{rows, plural, one {# list row} other {# list rows}}"
@@ -1321,6 +1330,10 @@ msgstr "{totalLabels, plural, one {# label} other {# labels}}"
 #: src/features/inbox/InboxPage.tsx
 msgid "{totalLabels, plural, one {Print {selectedLabels} of # label} other {Print {selectedLabels} of # labels}}"
 msgstr "{totalLabels, plural, one {Print {selectedLabels} of # label} other {Print {selectedLabels} of # labels}}"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "{typed, plural, one {The sheet then holds # label and its sheet code.} other {The sheet then holds # labels and its sheet code.}}"
+msgstr "{typed, plural, one {The sheet then holds # label and its sheet code.} other {The sheet then holds # labels and its sheet code.}}"
 
 #: src/features/archive/TypeLogEntryDialog.tsx
 msgid "{typeName} · only the verdict and the note change."
@@ -2073,6 +2086,10 @@ msgstr "An area is at least 1 mm wide and 1 mm high."
 msgid "An ASN label is not printed again on its own. Print the whole page again from its job in the jobs list, or print new labels from the ASN page."
 msgstr "An ASN label is not printed again on its own. Print the whole page again from its job in the jobs list, or print new labels from the ASN page."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls."
+msgstr "An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls."
+
 #: src/features/settings/sections.tsx
 msgid "An IANA name such as Europe/Berlin."
 msgstr "An IANA name such as Europe/Berlin."
@@ -2372,6 +2389,10 @@ msgstr "At every crossing sits a small scale."
 #: src/features/archive/TypeForm.tsx
 msgid "At most {0} product codes."
 msgstr "At most {0} product codes."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "At most {capacity}."
+msgstr "At most {capacity}."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "At most 50 values."
@@ -7930,6 +7951,10 @@ msgstr "Open the settings of Paperless, or the variable PAPERLESS_CONSUMER_ASN_B
 msgid "Open the sheet"
 msgstr "Open the sheet"
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Open the sheet archive"
+msgstr "Open the sheet archive"
+
 #: src/features/integrations/ItemList.tsx
 msgid "Opens the item in {appName} in a new tab."
 msgstr "Opens the item in {appName} in a new tab."
@@ -8480,6 +8505,10 @@ msgstr "Print it on a real sheet of this type and photograph it to read where th
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Print it onto a real sheet of labels (the sheet is used up). The page is always printed without correction, so what you measure is the printer's own deviation."
 msgstr "Print it onto a real sheet of labels (the sheet is used up). The page is always printed without correction, so what you measure is the printer's own deviation."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Print labels"
+msgstr "Print labels"
 
 #: src/features/jobs/RunControls.tsx
 msgid "Print labels {from} to {total} again"
@@ -9142,6 +9171,10 @@ msgstr "Reading the numbers from Paperless…"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Reading the printer…"
 msgstr "Reading the printer…"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Reading the sheet types…"
+msgstr "Reading the sheet types…"
 
 #: src/features/archive/TypeLog.tsx
 #: src/features/calibration/CalibrationPage.tsx
@@ -10627,10 +10660,6 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP community"
 
-#: src/features/sheets/errors.ts
-#~ msgid "Some of these numbers are not free any more. Look at the new list and print again."
-#~ msgstr "Some of these numbers are not free any more. Look at the new list and print again."
-
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Some of these types have sheets now. Nothing was removed."
@@ -11638,6 +11667,10 @@ msgstr "The hub could not be reached. Nothing was changed."
 msgid "The hub could not be reached. Try again."
 msgstr "The hub could not be reached. Try again."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The hub did not answer the list of sheet types. Nothing is lost: ask again."
+msgstr "The hub did not answer the list of sheet types. Nothing is lost: ask again."
+
 #: src/features/inbox/errors.ts
 msgid "The hub did not take this item."
 msgstr "The hub did not take this item."
@@ -12177,6 +12210,10 @@ msgstr "The number of columns"
 #: src/features/archive/errors.ts
 msgid "The number of rows"
 msgstr "The number of rows"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The numbers appear as soon as there is a sheet type to print on."
+msgstr "The numbers appear as soon as there is a sheet type to print on."
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "The numbers changed"
@@ -12826,11 +12863,6 @@ msgstr "The sheet is discarded, so these cells cannot be settled any more."
 msgid "The sheet of print #{runNo} (version {version}) could not be loaded, so its crossings are not known. Reload the page to try again."
 msgstr "The sheet of print #{runNo} (version {version}) could not be loaded, so its crossings are not known. Reload the page to try again."
 
-#. placeholder {0}: Math.max(0, capacity - typed)
-#: src/features/asn/AsnJobPage.tsx
-msgid "The sheet then holds {typed} labels and its sheet code, and {0} cells stay free. At most {capacity}."
-msgstr "The sheet then holds {typed} labels and its sheet code, and {0} cells stay free. At most {capacity}."
-
 #: src/features/archive/TypeDetail.tsx
 msgid "The sheet type could not be loaded."
 msgstr "The sheet type could not be loaded."
@@ -12848,6 +12880,10 @@ msgstr "The sheet type of decision {number} is archived or missing. A print now 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "The sheet types could not be loaded."
 msgstr "The sheet types could not be loaded."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The sheet types could not be read."
+msgstr "The sheet types could not be read."
 
 #: src/features/archive/TypeSheetsList.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -13559,16 +13595,8 @@ msgid "This series has fewer free numbers left than this job needs. Ask for fewe
 msgstr "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series."
 
 #: src/features/sheets/errors.ts
-#~ msgid "This series has fewer free numbers left than this job needs. Print fewer labels."
-#~ msgstr "This series has fewer free numbers left than this job needs. Print fewer labels."
-
-#: src/features/sheets/errors.ts
 msgid "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."
 msgstr "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."
-
-#: src/features/sheets/errors.ts
-#~ msgid "This series has no free numbers left."
-#~ msgstr "This series has no free numbers left."
 
 #: src/features/sheets/errors.ts
 msgid "This series has no free numbers left. Widen the range of the series or use another series."
@@ -13900,6 +13928,7 @@ msgid "Try a label against the rules without printing, storing or sending anythi
 msgstr "Try a label against the rules without printing, storing or sending anything. The hub reads it the same way it reads a real call."
 
 #: src/app/router.tsx
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
@@ -14132,6 +14161,10 @@ msgstr "Usage"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Use “contains”"
 msgstr "Use “contains”"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Use {room}"
+msgstr "Use {room}"
 
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "Use {roomyCode} instead ({room} free)"
@@ -14685,10 +14718,6 @@ msgstr "Yesterday {time}"
 #: src/features/calibration/HistoryPanel.tsx
 msgid "You asked for {0} but the printer reported that the page was fed from {1}. The correction you save from it belongs to {2}."
 msgstr "You asked for {0} but the printer reported that the page was fed from {1}. The correction you save from it belongs to {2}."
-
-#: src/features/jobs/RetryError.tsx
-msgid "You can print these labels again from the ASN page."
-msgstr "You can print these labels again from the ASN page."
 
 #: src/features/printers/RollColourPrompt.tsx
 msgid "You can set the colour later on this page."
