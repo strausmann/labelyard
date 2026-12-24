@@ -44,6 +44,20 @@ A series can be changed later: a new marker keeps every number that was printed.
 
 A series can be deleted when all its numbers are released. Labelyard removes those released numbers with it. A series with a number that is reserved, printed, seen or lost cannot be deleted. A connection with series cannot be removed. Changing the address of a connection to another Paperless, or removing it, also drops its confirmation of the prefix.
 
+### The settings page
+
+**Settings > Integrations > Paperless** is for admins. It lists every connection in a panel of its own: the name, the prefix, the state and, under them, the series of the connection.
+
+- **State.** The badge reads Connected, Not reachable, Access denied or Connection error. While Labelyard has no result yet it reads **Checking**, and the page asks again by itself. **Test connection** at the bottom tests every connection. While a form is open it tests the connection of that form, with the values you typed.
+- **Warnings.** A note on the panel says when the token may not see every document, and when another connection points to the same Paperless. Printing stays possible.
+- **Token.** The field is write-only. It starts empty, says whether a token is saved, and is empty again after you save. If you change the address of a connection, the form asks for the token again, because Labelyard sends a token only to its own address. The panel says "token (sealed), the hub only reads": Paperless has no read-only token, so Labelyard reads with an ordinary token of a user who sees all documents.
+- **Connections.** **Add Paperless connection** opens a form with the name, the address, the token, the timeout, the prefix and the days until a printed number counts as not scanned. Labelyard makes the identifier from the name and never changes it. The default connection opens in the same form, with the settings described below. A value that the container sets is shown locked.
+- **Series.** **Add series** and **Edit** open a form below the list with the name, the marker, the first and the last number, and the digits. A digit in the marker is flagged as you type. Labelyard checks the range and the overlap when you save, and the message names the other series and its range. **Looks like** shows the text of the 107th label, built by Labelyard.
+- **Save.** The bar at the bottom of the page saves the form that is open. If you leave the page with edits that are not saved, it asks first. If you open another form while one has edits, it asks too.
+- **Delete.** Labelyard asks first and names what goes. A series with numbers in use cannot be deleted. The message says so and points to the numbers page. A connection with series cannot be deleted either: delete its series first. The default connection stays.
+
+A new marker, new digits or a new prefix apply to labels printed from then on. Labels that are already printed keep their text. A page of an older job that failed cannot be printed again after the change (`asn_series_changed`): print a new page.
+
 ### The state of a connection
 
 Labelyard tests each connection in the background. A list or a save shows **Checking** until the result is there, so ask again after a moment. A slow Paperless never holds up Labelyard. One test per connection runs at a time, no matter how many people look at the list, and it goes on when a page is closed. A result is reused for a minute.

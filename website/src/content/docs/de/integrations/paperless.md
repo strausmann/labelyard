@@ -44,6 +44,20 @@ Eine Serie kannst du später ändern: Eine neue Markierung behält alle gedruckt
 
 Eine Serie lässt sich löschen, wenn alle ihre Nummern freigegeben sind. Labelyard entfernt diese freigegebenen Nummern mit. Eine Serie mit einer Nummer, die reserviert, gedruckt, gesehen oder verloren ist, lässt sich nicht löschen. Eine Verbindung mit Serien lässt sich nicht entfernen. Änderst du die Adresse einer Verbindung auf ein anderes Paperless oder entfernst du sie, verfällt auch ihre Bestätigung des Präfixes.
 
+### Die Einstellungsseite
+
+**Einstellungen > Integrationen > Paperless** ist für Admins. Sie zeigt jede Verbindung in einem eigenen Feld: den Namen, das Präfix, den Zustand und darunter die Serien der Verbindung.
+
+- **Zustand.** Das Abzeichen zeigt Verbunden, Nicht erreichbar, Zugriff verweigert oder Verbindungsfehler. Solange Labelyard noch kein Ergebnis hat, steht dort **Wird geprüft**, und die Seite fragt von selbst noch einmal. **Verbindung testen** unten testet jede Verbindung. Ist ein Formular offen, testet es die Verbindung dieses Formulars mit den Werten, die du getippt hast.
+- **Hinweise.** Ein Hinweis im Feld sagt, wenn das Token womöglich nicht jedes Dokument sieht und wenn eine andere Verbindung auf dasselbe Paperless zeigt. Drucken bleibt möglich.
+- **Token.** Das Feld ist nur zum Schreiben da. Es beginnt leer, sagt, ob ein Token gespeichert ist, und ist nach dem Speichern wieder leer. Änderst du die Adresse einer Verbindung, fragt das Formular erneut nach dem Token, denn Labelyard schickt ein Token nur an die eigene Adresse. Das Feld nennt es „Token (versiegelt), der Hub liest nur“. Paperless kennt kein Token nur zum Lesen. Deshalb liest Labelyard mit einem gewöhnlichen Token eines Benutzers, der alle Dokumente sieht.
+- **Verbindungen.** **Paperless-Verbindung hinzufügen** öffnet ein Formular mit Name, Adresse, Token, Zeitlimit, Präfix und den Tagen, nach denen eine gedruckte Nummer als nicht gescannt gilt. Labelyard bildet die Kennung aus dem Namen und ändert sie nie. Die Verbindung default öffnet sich im selben Formular, mit den Einstellungen, die unten beschrieben sind. Ein Wert, den der Container setzt, erscheint gesperrt.
+- **Serien.** **Serie hinzufügen** und **Bearbeiten** öffnen unter der Liste ein Formular mit Name, Kennung (die Markierung), erster und letzter Nummer und Stellen. Eine Ziffer in der Kennung wird beim Tippen angezeigt. Bereich und Überschneidung prüft Labelyard beim Speichern, und die Meldung nennt die andere Serie und ihren Bereich. **Sieht so aus** zeigt den Text des 107. Etiketts, so wie Labelyard ihn baut.
+- **Speichern.** Die Leiste unten speichert das offene Formular. Verlässt du die Seite mit ungespeicherten Änderungen, fragt sie vorher. Öffnest du ein anderes Formular, während eines Änderungen hat, fragt sie ebenfalls.
+- **Löschen.** Labelyard fragt zuerst und nennt, was verschwindet. Eine Serie mit Nummern in Gebrauch lässt sich nicht löschen. Die Meldung sagt das und verweist auf die Nummernseite. Eine Verbindung mit Serien lässt sich auch nicht löschen: Lösche zuerst ihre Serien. Die Verbindung default bleibt.
+
+Eine neue Kennung, neue Stellen oder ein neues Präfix gelten für Etiketten, die ab dann gedruckt werden. Bereits gedruckte Etiketten behalten ihren Text. Eine fehlgeschlagene Seite eines älteren Auftrags lässt sich nach der Änderung nicht mehr erneut drucken (`asn_series_changed`): Drucke eine neue Seite.
+
 ### Der Zustand einer Verbindung
 
 Labelyard testet jede Verbindung im Hintergrund. Eine Liste oder ein Speichern zeigt **Wird geprüft**, bis das Ergebnis da ist; frag nach einem Moment noch einmal. Ein langsames Paperless hält Labelyard nie auf. Je Verbindung läuft ein Test zur Zeit, egal wie viele die Liste ansehen. Er läuft weiter, wenn eine Seite geschlossen wird. Ein Ergebnis gilt eine Minute lang.

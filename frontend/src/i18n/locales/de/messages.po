@@ -647,6 +647,10 @@ msgstr "{count, plural, one {# Regel, in dieser Reihenfolge geprüft. Die erste,
 msgid "{count, plural, one {# rule} other {# rules}}"
 msgstr "{count, plural, one {# Regel} other {# Regeln}}"
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
+msgstr "{count, plural, one {Zu ihr gehört noch # Serie. Lösche zuerst ihre Serien, dann die Verbindung.} other {Zu ihr gehören noch # Serien. Lösche zuerst ihre Serien, dann die Verbindung.}}"
+
 #: src/features/lookup/LocationPage.tsx
 msgid "{count, plural, one {Print # label} other {Print # labels}}"
 msgstr "{count, plural, one {# Etikett drucken} other {# Etiketten drucken}}"
@@ -1505,6 +1509,10 @@ msgstr "Eine Zelle, die gedruckt sein könnte, wird unbestätigt: Sieh dir den B
 msgid "A community is stored. Leave the field empty to keep it."
 msgstr "Eine Community ist gespeichert. Lass das Feld leer, um sie zu behalten."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "A connection with a similar name exists. Choose another name."
+msgstr "Eine Verbindung mit einem ähnlichen Namen gibt es schon. Wähle einen anderen Namen."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "A correction is stored for this tray. The calibration page is printed without it on purpose, to measure again. The stored values stay in place until you save a new measurement. To check the stored correction, print the check page."
 msgstr "Für dieses Fach ist eine Korrektur gespeichert. Die Kalibrierseite wird bewusst ohne sie gedruckt, um neu zu messen. Die gespeicherten Werte bleiben erhalten, bis du eine neue Messung speicherst. Willst du die gespeicherte Korrektur prüfen, nimm „Kontrolle drucken“."
@@ -1541,6 +1549,10 @@ msgstr "Ein markiertes Feld liegt außerhalb des Bogens."
 msgid "A name that tells you who uses it, for example “Kept”."
 msgstr "Ein Name, der verrät, wer den Schlüssel nutzt, zum Beispiel „Kept“."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "A new connection can be tested once it is saved."
+msgstr "Eine neue Verbindung lässt sich testen, sobald sie gespeichert ist."
+
 #: src/features/archive/ArchivePage.tsx
 msgid "A new hub starts with no sheet types. Add the ones you use from the catalog; each takes one click. You can also import a type from a file."
 msgstr "Ein neuer Hub startet ohne Bogentypen. Füge die, die du verwendest, aus dem Katalog hinzu; jeder braucht einen Klick. Du kannst einen Typ auch aus einer Datei importieren."
@@ -1554,7 +1566,7 @@ msgstr "ein neuer Bogen"
 msgid "A number of this page is held or assigned now, so the page cannot be printed again. Nothing was reserved."
 msgstr "Eine Nummer dieser Seite ist jetzt vergeben oder reserviert, daher lässt sich die Seite nicht noch einmal drucken. Es wurde nichts reserviert."
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/parts.tsx
 msgid "A number that a hidden document holds can look free. Use a user in Paperless who sees all documents. Printing stays possible."
 msgstr "Die Nummer eines verborgenen Dokuments kann frei aussehen. Verwende in Paperless einen Benutzer, der alle Dokumente sieht. Drucken bleibt möglich."
 
@@ -1765,6 +1777,7 @@ msgstr "Zugang und Schlüssel"
 
 #: src/features/asn/parts.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Access denied"
 msgstr "Zugriff verweigert"
@@ -1808,6 +1821,7 @@ msgid "Action"
 msgstr "Aktion"
 
 #: src/features/asn/AsnNumbersPage.tsx
+#: src/features/settings/integrations/SeriesTable.tsx
 #: src/features/sheets/SheetDetail.tsx
 msgid "Actions"
 msgstr "Aktionen"
@@ -1836,6 +1850,7 @@ msgid "Add a printer"
 msgstr "Drucker hinzufügen"
 
 #: src/features/asn/SeriesPicker.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "Add a series first"
 msgstr "Zuerst eine Serie anlegen"
 
@@ -1875,6 +1890,11 @@ msgstr "Lege Einträge in den Druck-Eingang, um sie auf {linkedSheet} zu drucken
 msgid "Add note"
 msgstr "Notiz hinzufügen"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Add Paperless connection"
+msgstr "Paperless-Verbindung hinzufügen"
+
 #: src/features/settings/Printers.tsx
 msgid "Add printer"
 msgstr "Drucker hinzufügen"
@@ -1886,6 +1906,16 @@ msgstr "Messwert hinzufügen"
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Add rule"
 msgstr "Regel hinzufügen"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Add series"
+msgstr "Serie hinzufügen"
+
+#. placeholder {0}: connection.name
+#: src/features/settings/integrations/PaperlessConnections.tsx
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Add series to {0}"
+msgstr "Serie zu {0} hinzufügen"
 
 #: src/features/sheets/AddSheetDialog.tsx
 msgid "Add sheet"
@@ -1984,6 +2014,7 @@ msgstr "Adresse"
 msgid "Address set by {0}"
 msgstr "Adresse gesetzt durch {0}"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Address the hub uses"
 msgstr "Adresse, die der Hub nutzt"
@@ -2151,7 +2182,11 @@ msgstr "Ein anderer Rechner hat Zellen auf {changedSheet} belegt, während du ge
 msgid "Another computer used some of the cells while you were looking. Check the new plan, then confirm."
 msgstr "Ein anderer Rechner hat einige der Zellen belegt, während du geschaut hast. Prüfe den neuen Plan und bestätige dann noch einmal."
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "Another connection already points to this address. Every connection must be a different Paperless."
+msgstr "Eine andere Verbindung zeigt schon auf diese Adresse. Jede Verbindung muss ein anderes Paperless sein."
+
+#: src/features/asn/parts.tsx
 msgid "Another connection points to the same Paperless"
 msgstr "Eine andere Verbindung zeigt auf dasselbe Paperless"
 
@@ -2724,9 +2759,11 @@ msgstr "Lässt sich mit dem aktuellen Geheimschlüssel nicht lesen — bitte ern
 #: src/features/printers/PrinterDetail.tsx
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/AccessKeys.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/LabelsTab.tsx
+#: src/features/settings/integrations/SeriesEditor.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
@@ -2985,6 +3022,10 @@ msgstr "Prüfe die Adresse, dann speichere den Drucker erneut."
 msgid "Check the prefix on the ASN page"
 msgstr "Das Präfix auf der ASN-Seite prüfen"
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Check the range: its start is 1 or more, its end is not below its start, and both stay within the largest number an ASN can have."
+msgstr "Prüfe den Bereich: Der Anfang ist mindestens 1, das Ende liegt nicht unter dem Anfang, und beide bleiben unter der größten Nummer, die eine ASN haben kann."
+
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Check the tray:"
 msgstr "Prüfe das Fach:"
@@ -3000,6 +3041,10 @@ msgstr "geprüft {ago}"
 #: src/features/lookup/factLabels.ts
 msgid "Checked out"
 msgstr "Ausgegeben am"
+
+#: src/features/asn/parts.tsx
+msgid "Checking"
+msgstr "Wird geprüft"
 
 #: src/features/asn/parts.tsx
 msgid "Checking the connection"
@@ -3253,6 +3298,7 @@ msgstr "schließen"
 #: src/features/search/SearchDialog.tsx
 #: src/features/settings/controls.tsx
 #: src/features/settings/integrations/KeptSecretDialog.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/sheets/AddSheetDialog.tsx
 #: src/features/sheets/backSide/ActivateBackSide.tsx
@@ -3399,6 +3445,7 @@ msgstr "Verbinde die Apps, aus denen Etiketten entstehen. Öffne eine Integratio
 
 #: src/features/asn/parts.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Connected"
 msgstr "Verbunden"
@@ -3718,7 +3765,7 @@ msgstr "Daten beim Drucken"
 msgid "Date"
 msgstr "Datum"
 
-#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "Days until a printed number is listed as not scanned"
 msgstr "Tage, nach denen eine gedruckte Nummer als nicht gescannt gilt"
 
@@ -3770,9 +3817,35 @@ msgstr "Standard: {0}"
 msgid "Degraded"
 msgstr "Eingeschränkt"
 
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Delete"
+msgstr "Löschen"
+
+#. placeholder {0}: row.name
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Delete {0}"
+msgstr "{0} löschen"
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Delete connection"
+msgstr "Verbindung löschen"
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Delete rule"
 msgstr "Regel löschen"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Delete series"
+msgstr "Serie löschen"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Delete the connection “{name}”?"
+msgstr "Die Verbindung „{name}“ löschen?"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Delete the series “{name}”?"
+msgstr "Die Serie „{name}“ löschen?"
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Delete this rule?"
@@ -3863,6 +3936,15 @@ msgstr "Anderes Gerät unter der Adresse von {printer}"
 msgid "Different device detected at this address. Sheet printing and the calibration page are held until an admin confirms."
 msgstr "An dieser Adresse wurde ein anderes Gerät erkannt. Bogendruck und Kalibrierseite sind gesperrt, bis ein Admin bestätigt."
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Digits"
+msgstr "Stellen"
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Digits must be between 3 and 10."
+msgstr "Die Zahl der Stellen liegt zwischen 3 und 10."
+
 #: src/features/layout/LayoutPicker.tsx
 #: src/features/lookup/keptStyle.tsx
 msgid "Direction"
@@ -3913,6 +3995,7 @@ msgstr "{code} verwerfen"
 msgid "Discard {code}? It leaves the picker; its number is never given out again; labels already printed stay printed."
 msgstr "{code} verwerfen? Er verschwindet aus der Auswahl; seine Nummer wird nie wieder vergeben; bereits gedruckte Etiketten bleiben gedruckt."
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
 #: src/features/settings/integrations/useUnsavedGuard.tsx
 msgid "Discard changes"
 msgstr "Änderungen verwerfen"
@@ -3929,6 +4012,10 @@ msgstr "Den Rest verwerfen"
 #: src/features/inbox/MigrationNote.tsx
 msgid "Discard these items"
 msgstr "Diese Einträge verwerfen"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Discard your changes?"
+msgstr "Änderungen verwerfen?"
 
 #: src/features/sheets/SheetDetail.tsx
 #: src/features/sheets/SheetsPage.tsx
@@ -4100,6 +4187,10 @@ msgstr "Feld Trocknungsdauer"
 msgid "Duplicate"
 msgstr "Doppelt"
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Each connection is one Paperless instance with its own prefix and its own numbers. Series split the numbers of one instance, so the ranges of its series must not overlap."
+msgstr "Jede Verbindung ist eine Paperless-Instanz mit eigenem Präfix und eigenen Nummern. Serien teilen die Nummern einer Instanz auf, deshalb dürfen sich die Bereiche ihrer Serien nicht überschneiden."
+
 #: src/features/calibration/ReadingsHelper.tsx
 msgid "Each press moves one tick of the printed scale."
 msgstr "Jeder Druck auf die Taste geht einen Strich der gedruckten Skala weiter."
@@ -4116,12 +4207,15 @@ msgstr "Jeder Wert ist höchstens {ZONE_MAX_MM} mm."
 msgid "Earlier prints of {item}"
 msgstr "Frühere Drucke von {item}"
 
+#: src/features/settings/integrations/SeriesTable.tsx
 #: src/features/settings/Printers.tsx
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Edit"
 msgstr "Bearbeiten"
 
 #. placeholder {0}: printer.name
+#. placeholder {0}: row.name
+#: src/features/settings/integrations/SeriesTable.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/Printers.tsx
 msgid "Edit {0}"
@@ -4135,6 +4229,19 @@ msgstr "{label} bearbeiten"
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "Edit area {0}"
 msgstr "Bereich {0} bearbeiten"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Edit connection"
+msgstr "Verbindung bearbeiten"
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "Edit connection “{name}”"
+msgstr "Verbindung „{name}“ bearbeiten"
+
+#. placeholder {0}: connection.name
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Edit connection {0}"
+msgstr "Verbindung {0} bearbeiten"
 
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Edit default"
@@ -4165,6 +4272,11 @@ msgstr "Regel bearbeiten"
 #: src/features/settings/integrations/shared/RulesSummary.tsx
 msgid "Edit rules"
 msgstr "Regeln bearbeiten"
+
+#. placeholder {0}: row.name
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Edit series “{0}”"
+msgstr "Serie „{0}“ bearbeiten"
 
 #: src/features/settings/rules/RulesPage.tsx
 msgid "Edit the default"
@@ -4208,6 +4320,11 @@ msgstr "Aktiv"
 msgid "Enabled: {0}"
 msgstr "Eingeschaltet: {0}"
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Enter a name."
+msgstr "Gib einen Namen ein."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "Enter a number."
 msgstr "Gib eine Zahl ein."
@@ -4248,6 +4365,7 @@ msgstr "Gib jeden Wert als Zahl in mm ein, zum Beispiel 12,5."
 msgid "Enter how far the ink landed from each printed crossing. Use the direction buttons so the sign is never a guess."
 msgstr "Gib ein, wie weit die Tinte von jeder gedruckten Kreuzung entfernt gelandet ist. Nimm die Richtungstasten, damit das Vorzeichen nie geraten ist."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Enter it again"
 msgstr "Bitte erneut eingeben"
@@ -4282,6 +4400,7 @@ msgstr "Überall gleich: Versatz des Druckers."
 
 #: src/features/notifications/NotificationCentre.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Error"
 msgstr "Fehler"
@@ -4301,6 +4420,10 @@ msgstr "Jeder Aufruf eines Webhooks des Hubs, auch abgelehnte: wann, woher, was 
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "Every change is decided. Accepted lines use the new data, the others keep their stored data."
 msgstr "Jede Änderung ist entschieden. Übernommene Zeilen nutzen die neuen Daten, die anderen behalten ihre gespeicherten."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "Every connection must be a different Paperless. Two connections to one Paperless would keep separate numbers, so one number could be printed twice."
+msgstr "Jede Verbindung muss ein anderes Paperless sein. Zwei Verbindungen zum selben Paperless führen ihre Nummern getrennt, deshalb könnte eine Nummer doppelt gedruckt werden."
 
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Every crossing should be within 0.5 mm of the cut."
@@ -4548,6 +4671,15 @@ msgstr "passt für {needed}"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Fits, but a rule above wins"
 msgstr "Passt, aber eine Regel darüber gewinnt"
+
+#. placeholder {0}: i18n.number(count)
+#: src/features/settings/integrations/fields.tsx
+msgid "Fix the {0} entries above."
+msgstr "Korrigiere die {0} Eingaben oben."
+
+#: src/features/settings/integrations/fields.tsx
+msgid "Fix the entry above."
+msgstr "Korrigiere die Eingabe oben."
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
@@ -4903,8 +5035,10 @@ msgstr "So liest du eine Kreuzung ab"
 msgid "How to read the calibration page"
 msgstr "So liest du die Kalibrierseite ab"
 
+#. placeholder {0}: result.status
 #. placeholder {0}: test.data.status
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
@@ -5234,7 +5368,7 @@ msgstr "Das hat diesmal nicht geklappt. Versuche es gleich noch einmal."
 msgid "It goes through the print queue: you can see it under Jobs and retry it."
 msgstr "Er läuft über die Druckwarteschlange: Du siehst ihn unter Aufträge und kannst ihn wiederholen."
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/parts.tsx
 msgid "It is not known whether this token sees every document"
 msgstr "Es ist nicht bekannt, ob dieses Token alle Dokumente sieht"
 
@@ -5258,6 +5392,10 @@ msgstr "Er gibt den Schlüssel einmal aus. Füg ihn oben ein, um dich anzumelden
 #: src/features/archive/PreprintZonesEditor.tsx
 msgid "It reaches outside the page. Keep it inside the sheet."
 msgstr "Er ragt über die Seite hinaus. Lass ihn innerhalb des Bogens."
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "It still has series or numbers. Delete its series first, then the connection."
+msgstr "Zu ihr gehören noch Serien oder Nummern. Lösche zuerst ihre Serien, dann die Verbindung."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "It was parked before Kept styles existed and prints as stored. Choose a style to change it; a refresh from Kept does not change the layout."
@@ -5326,6 +5464,11 @@ msgstr "Gerade eben"
 msgid "Keep all"
 msgstr "Alle behalten"
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Keep connection"
+msgstr "Verbindung behalten"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
 #: src/features/settings/integrations/useUnsavedGuard.tsx
 msgid "Keep editing"
 msgstr "Weiter bearbeiten"
@@ -5342,6 +5485,10 @@ msgstr "Behalten"
 #: src/features/settings/SettingField.tsx
 msgid "Keep saved value"
 msgstr "Gespeicherten Wert behalten"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Keep series"
+msgstr "Serie behalten"
 
 #: src/features/inbox/refresh/DiffView.tsx
 msgid "Keep stored data"
@@ -5522,7 +5669,7 @@ msgstr "Etikettenlayout auf {layoutWidth}-mm-Band"
 msgid "Label now"
 msgstr "Etikett jetzt"
 
-#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "Label prefix"
 msgstr "Etikett-Präfix"
 
@@ -5619,11 +5766,15 @@ msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt, oder mit d
 msgid "Labels print with current data from the source. If the source does not answer, nothing is printed."
 msgstr "Etiketten werden mit aktuellen Daten aus der Quelle gedruckt. Antwortet die Quelle nicht, wird nichts gedruckt."
 
+#: src/features/settings/integrations/fields.tsx
+msgid "Labels that are already printed stay as they are. Only new labels get the new text. A page of an older job that failed cannot be printed again after this change; print a new page instead."
+msgstr "Bereits gedruckte Etiketten bleiben, wie sie sind. Nur neue Etiketten bekommen den neuen Text. Eine fehlgeschlagene Seite eines älteren Auftrags lässt sich nach dieser Änderung nicht mehr erneut drucken; drucke stattdessen eine neue Seite."
+
 #: src/i18n/messages.ts
 msgid "Labelyard"
 msgstr "Labelyard"
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/parts.tsx
 msgid "Labelyard could not check it. A number that a hidden document holds can look free. Printing stays possible."
 msgstr "Labelyard konnte das nicht prüfen. Die Nummer eines verborgenen Dokuments kann frei aussehen. Drucken bleibt möglich."
 
@@ -5640,7 +5791,7 @@ msgstr "Labelyard konnte die Lieferung nicht festhalten. Schick sie noch einmal 
 msgid "Labelyard creates a new secret and shows it once. The current secret (fingerprint <0>{0}</0>) keeps working for <1>60 minutes</1>, so you can change Kept without a failed print in between."
 msgstr "Labelyard erzeugt ein neues Geheimnis und zeigt es einmal an. Das aktuelle Geheimnis (Fingerabdruck <0>{0}</0>) gilt noch <1>60 Minuten</1>, damit du Kept ohne fehlgeschlagenen Druck dazwischen umstellen kannst."
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/parts.tsx
 msgid "Labelyard keeps the numbers of each connection apart, so a number could be printed twice. Every connection has to be a different Paperless: change or remove one of the addresses. Printing stays possible."
 msgstr "Labelyard hält die Nummern jeder Verbindung getrennt, deshalb könnte eine Nummer doppelt gedruckt werden. Jede Verbindung muss ein anderes Paperless sein: Ändere oder entferne eine der Adressen. Drucken bleibt möglich."
 
@@ -5859,6 +6010,22 @@ msgstr "Weniger: {label}"
 msgid "Let Grocy send its labels to the inbox in Settings › Integrations › Grocy › Labels."
 msgstr "Lass Grocy seine Etiketten an den Eingang senden, unter Einstellungen › Integrationen › Grocy › Etiketten."
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Letters only, A to Z, up to 8."
+msgstr "Nur Buchstaben, A bis Z, höchstens 8."
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Letters only, up to 8. Digits would be read by Paperless as part of the number."
+msgstr "Nur Buchstaben, höchstens 8. Ziffern würde Paperless als Teil der Nummer lesen."
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Letters only: A to Z, no spaces or signs."
+msgstr "Nur Buchstaben: A bis Z, keine Leerzeichen oder Zeichen."
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Letters only: remove the digit."
+msgstr "Nur Buchstaben: Entferne die Ziffer."
+
 #: src/features/settings/System.tsx
 msgid "Level"
 msgstr "Stufe"
@@ -6037,7 +6204,9 @@ msgstr "Hersteller werden geladen …"
 #: src/features/settings/AccessKeys.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/Integrations.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
 #: src/features/settings/integrations/shared/LastCalls.tsx
 #: src/features/settings/Printers.tsx
 #: src/features/settings/rules/RuleEditor.tsx
@@ -6101,6 +6270,10 @@ msgstr "Sieh nach, wo der Druck und das Wort „OBEN“ gelandet sind."
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Looking for the printer…"
 msgstr "Suche den Drucker …"
+
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Looks like"
+msgstr "Sieht so aus"
 
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Lost"
@@ -6205,6 +6378,11 @@ msgstr "von Hand markiert"
 msgctxt "cell content"
 msgid "Marked by hand"
 msgstr "Von Hand markiert"
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Marker"
+msgstr "Kennung"
 
 #: src/features/asn/PrefixRows.tsx
 msgid "Matches Paperless"
@@ -6388,6 +6566,9 @@ msgstr "Name"
 
 #: src/features/lookup/factLabels.ts
 #: src/features/lookup/LabelSources.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
+#: src/features/settings/integrations/SeriesEditor.tsx
+#: src/features/settings/integrations/SeriesTable.tsx
 #: src/features/settings/PrinterForm.tsx
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Name"
@@ -7016,6 +7197,10 @@ msgstr "Keine Bewertung"
 msgid "No warnings or errors recorded."
 msgstr "Keine Warnungen oder Fehler aufgezeichnet."
 
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "none"
+msgstr "keiner"
+
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "None"
 msgstr "Keine"
@@ -7131,6 +7316,7 @@ msgstr "Nicht gedruckt: so sagt es eine Regel"
 
 #: src/features/asn/parts.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/stateBadge.ts
 #: src/features/settings/System.tsx
 msgid "Not reachable"
@@ -7167,6 +7353,10 @@ msgstr "vom Drucker nicht gemeldet"
 msgid "Not saved"
 msgstr "Nicht gespeichert"
 
+#: src/features/settings/integrations/fields.tsx
+msgid "Not saved."
+msgstr "Nicht gespeichert."
+
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Not scanned for"
 msgstr "Nicht gescannt seit"
@@ -7183,6 +7373,7 @@ msgstr "Diesmal nicht durchsucht. Das heißt nicht „keine Ergebnisse“."
 msgid "not set"
 msgstr "nicht gesetzt"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/IppPrinterFields.tsx
 #: src/features/settings/rules/RuleTester.tsx
 #: src/features/settings/SettingField.tsx
@@ -7192,6 +7383,7 @@ msgstr "Nicht gesetzt"
 #: src/features/asn/parts.tsx
 #: src/features/integrations/IntegrationPage.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/stateBadge.ts
 msgid "Not set up"
 msgstr "Nicht eingerichtet"
@@ -7525,9 +7717,21 @@ msgstr "Nummern {from}–{to} · Nummern werden aus Paperless gelesen"
 msgid "numbers checked live {ago}"
 msgstr "Nummern live geprüft {ago}"
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Numbers from"
+msgstr "Nummern von"
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Numbers that were already printed from this series have to stay inside the range."
+msgstr "Nummern, die aus dieser Serie schon gedruckt wurden, müssen im Bereich bleiben."
+
 #: src/features/asn/NumbersLine.tsx
 msgid "Numbers that will be printed"
 msgstr "Nummern, die gedruckt werden"
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Numbers to"
+msgstr "Nummern bis"
 
 #: src/features/printers/PrinterDetail.tsx
 msgid "off"
@@ -7892,7 +8096,8 @@ msgid "Open the {name} connection"
 msgstr "Verbindung zu {name} öffnen"
 
 #: src/features/jobs/RetryError.tsx
-#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
+#: src/features/settings/integrations/SeriesEditor.tsx
 msgid "Open the ASN numbers"
 msgstr "ASN-Nummern öffnen"
 
@@ -8109,6 +8314,7 @@ msgstr "Papierformat"
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx
 #: src/features/asn/parts.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "Paperless"
 msgstr "Paperless"
 
@@ -8155,6 +8361,11 @@ msgstr "Paperless enthält in diesem Bereich mehr nummerierte Dokumente, als der
 #: src/features/asn/PrefixRows.tsx
 msgid "Paperless prefix"
 msgstr "Paperless-Präfix"
+
+#. placeholder {0}: connection.prefix
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Paperless prefix <0>{0}</0> · token (sealed), the hub only reads"
+msgstr "Paperless-Präfix <0>{0}</0> · Token (versiegelt), der Hub liest nur"
 
 #: src/features/asn/PrefixRows.tsx
 msgid "Paperless reads a prefix that Labelyard cannot print. Change the prefix in Paperless; it cannot be confirmed here."
@@ -8456,7 +8667,7 @@ msgstr "Noch einmal drucken"
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnLabelMap.tsx
 #: src/features/asn/AsnNumbersPage.tsx
-#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "Print ASN labels"
 msgstr "ASN-Etiketten drucken"
 
@@ -8677,6 +8888,10 @@ msgstr "Aus gespeichertem Stand gedruckt"
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Printed in black only: lines are told apart by number and line style, never by colour."
 msgstr "Nur in Schwarz gedruckt: Linien unterscheiden sich durch Nummer und Linienart, nie durch Farbe."
+
+#: src/features/settings/integrations/fields.tsx
+msgid "Printed labels keep their text"
+msgstr "Gedruckte Etiketten behalten ihren Text"
 
 #: src/features/asn/ReleaseDialog.tsx
 msgid "Printed on {where}, on {date} and never scanned. If you release it, it can be printed again. If the old label is used after that, Paperless gets this number twice."
@@ -9116,6 +9331,10 @@ msgstr "Warteschlangen-Zeitlimit (Sekunden)"
 #: src/features/settings/webhooklog/words.ts
 msgid "Queued"
 msgstr "Wartet"
+
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Range"
+msgstr "Bereich"
 
 #: src/features/asn/SeriesPicker.tsx
 msgid "Range used up: this series has no free number left"
@@ -9793,6 +10012,7 @@ msgstr "Beispielwerte"
 #: src/features/printers/RollColourPrompt.tsx
 #: src/features/settings/GrocyLabelSettings.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/LabelsTab.tsx
 #: src/features/settings/SectionForm.tsx
@@ -9848,6 +10068,7 @@ msgstr "Webhook-Schlüssel speichern"
 msgid "Saved"
 msgstr "Gespeichert"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Saved — enter a new value to replace"
 msgstr "Gespeichert — neuen Wert eingeben, um ihn zu ersetzen"
@@ -9879,6 +10100,7 @@ msgstr "Beim Speichern werden die Bereiche gegen die Etiketten geprüft, ein fal
 
 #: src/features/archive/errors.ts
 #: src/features/settings/feedback.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "Saving failed."
 msgstr "Das Speichern ist fehlgeschlagen."
 
@@ -10124,6 +10346,11 @@ msgstr "Seriennummer"
 #: src/features/asn/SeriesPicker.tsx
 msgid "Series"
 msgstr "Serie"
+
+#. placeholder {0}: connection.name
+#: src/features/settings/integrations/SeriesTable.tsx
+msgid "Series of {0}"
+msgstr "Serien von {0}"
 
 #: src/features/about/DependencyLicences.tsx
 msgctxt "part of the hub"
@@ -11067,6 +11294,7 @@ msgid "Test again"
 msgstr "Erneut testen"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 msgid "Test connection"
 msgstr "Verbindung testen"
 
@@ -11093,6 +11321,10 @@ msgstr "Testdruck"
 msgid "Test print sent."
 msgstr "Testdruck ist unterwegs."
 
+#: src/features/settings/integrations/EditorBar.tsx
+msgid "Test result"
+msgstr "Testergebnis"
+
 #: src/features/settings/rules/RulesPage.tsx
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Test rules"
@@ -11112,6 +11344,7 @@ msgid "Test webhooks"
 msgstr "Webhook-Tests"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 msgid "Testing…"
 msgstr "Wird getestet…"
 
@@ -11229,6 +11462,10 @@ msgstr "Die Adresse darf höchstens 1023 Zeichen lang sein."
 msgid "The address changed, so the stored community is not reused. Enter it again."
 msgstr "Die Adresse hat sich geändert, deshalb wird die gespeicherte Community nicht weiterverwendet. Gib sie erneut ein."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The address changed: enter the token again so that it is only sent to the new address."
+msgstr "Die Adresse hat sich geändert: Gib das Token noch einmal ein, damit es nur an die neue Adresse geht."
+
 #: src/features/settings/feedback.tsx
 msgid "The address did not answer like an IPP printer."
 msgstr "Die Adresse hat nicht wie ein IPP-Drucker geantwortet."
@@ -11273,6 +11510,10 @@ msgstr "Die Antwort konnte nicht gespeichert werden."
 msgid "The answer was not recorded."
 msgstr "Die Antwort wurde nicht aufgezeichnet."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The API token of a Paperless user who sees all documents. The hub only reads with it."
+msgstr "Das API-Token eines Paperless-Benutzers, der alle Dokumente sieht. Der Hub liest damit nur."
+
 #: src/features/sheets/print/errors.ts
 msgid "The app behind an item did not answer ({code}). Check Settings › Integrations."
 msgstr "Die App hinter einem Eintrag hat nicht geantwortet ({code}). Prüfe Einstellungen › Integrationen."
@@ -11309,6 +11550,10 @@ msgstr "Der Randstreifen, der auf diesem Drucker übrig bleibt, ist für den Cod
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "The base address of {name}, without /api, for example {0}. Internal. Only admins see this address."
 msgstr "Die Basisadresse von {name}, ohne /api, zum Beispiel {0}. Intern. Nur Admins sehen diese Adresse."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The base address of Paperless, without /api, for example https://paperless.example.invalid. Internal. Only admins see this address."
+msgstr "Die Basisadresse von Paperless, ohne /api, zum Beispiel https://paperless.example.invalid. Intern. Nur Admins sehen diese Adresse."
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "The body {name} sends, as JSON. Fields Labelyard does not read are ignored and not stored."
@@ -11481,9 +11726,21 @@ msgstr "Der Code-Leser ist nicht gestartet"
 msgid "The colour could not be saved. Try again."
 msgstr "Die Farbe konnte nicht gespeichert werden. Versuch es noch einmal."
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "The connection “{name}” cannot be deleted yet"
+msgstr "Die Verbindung „{name}“ lässt sich noch nicht löschen"
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The connection could not be loaded."
+msgstr "Die Verbindung konnte nicht geladen werden."
+
 #: src/features/sheets/errors.ts
 msgid "The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again. Print a new page."
 msgstr "Die Verbindung oder die Serie dieser Etiketten wurde nach dem Druck geändert oder entfernt, daher lassen sich dieselben Etiketten nicht noch einmal drucken. Drucke eine neue Seite."
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "The connections could not be loaded."
+msgstr "Die Verbindungen konnten nicht geladen werden."
 
 #: src/features/archive/errors.ts
 msgid "The corner radius"
@@ -11712,6 +11969,10 @@ msgstr "Der Hub hat noch keinen Drucker. Die Schritte dauern ein paar Minuten; d
 #: src/features/asn/errors.ts
 msgid "The hub holds no such number."
 msgstr "Der Hub kennt keine solche Nummer."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The hub holds the most connections it can. Remove one you no longer use, then add this one."
+msgstr "Der Hub hält so viele Verbindungen, wie er kann. Entferne eine, die du nicht mehr brauchst, und lege diese dann an."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The hub is busy drawing other labels."
@@ -12740,6 +13001,18 @@ msgstr "Die Auswahl wurde geleert, weil sich die Liste geändert hat."
 msgid "The self-hosted Label Printer Hub for all your labels"
 msgstr "Der selbst gehostete Label Printer Hub für all deine Etiketten"
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "The series “{name}” cannot be deleted"
+msgstr "Die Serie „{name}“ lässt sich nicht löschen"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "The series “{name}” still holds numbers: printed labels that were not released, numbers of a running job, lost numbers, or numbers Paperless has assigned. The hub keeps them so that no number is printed twice. Release or settle the ones you can on the numbers page; a series with numbers that Paperless holds stays, and you can simply stop using it."
+msgstr "Die Serie „{name}“ hält noch Nummern: gedruckte Etiketten, die nicht freigegeben wurden, Nummern eines laufenden Auftrags, verlorene Nummern oder Nummern, die Paperless vergeben hat. Der Hub behält sie, damit keine Nummer doppelt gedruckt wird. Gib auf der Nummernseite frei oder erledige, was sich erledigen lässt; eine Serie mit Nummern, die Paperless hält, bleibt bestehen, und du kannst sie einfach nicht mehr benutzen."
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "The series could not be loaded."
+msgstr "Die Serien konnten nicht geladen werden."
+
 #: src/app/router.tsx
 #: src/features/archive/errors.ts
 #: src/features/asn/errors.ts
@@ -12987,7 +13260,10 @@ msgstr "Das Band ist leer. Lege ein neues Band ein und versuche es erneut."
 msgid "The tape is empty. Put in a new tape and try again."
 msgstr "Das Band ist leer. Lege ein neues ein und versuche es erneut."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/PaperlessConnections.tsx
+#: src/features/settings/integrations/SeriesEditor.tsx
 msgid "The test could not be run."
 msgstr "Der Test konnte nicht ausgeführt werden."
 
@@ -13006,6 +13282,10 @@ msgstr "Der Testdruck konnte nicht gestartet werden."
 #: src/features/archive/ImportDialog.tsx
 msgid "The text is larger than 64 KB."
 msgstr "Der Text ist größer als 64 KB."
+
+#: src/features/settings/integrations/EditorBar.tsx
+msgid "The token was refused. Check it, and that its user may see the documents."
+msgstr "Das Token wurde abgelehnt. Prüfe es und ob sein Benutzer die Dokumente sehen darf."
 
 #. placeholder {0}: mm(g.margin_top)
 #. placeholder {1}: mm(bottom)
@@ -13299,6 +13579,14 @@ msgstr "Dieser Code passt auf zu viele Einträge in {name}, um sie zu unterschei
 msgid "This code matches too many locations in {name} to tell them apart. Scan the label again or use a longer code:"
 msgstr "Dieser Code passt auf zu viele Standorte in {name}, um sie zu unterscheiden. Scanne das Etikett erneut oder nimm einen längeren Code:"
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "This connection holds the most series it can. Delete one you no longer use, then add this one."
+msgstr "Diese Verbindung hält so viele Serien, wie sie kann. Lösche eine, die du nicht mehr brauchst, und lege diese dann an."
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "This deletes the connection and its sealed token from the hub. Nothing changes in Paperless: its documents and their numbers stay where they are."
+msgstr "Das löscht die Verbindung und ihr versiegeltes Token aus dem Hub. In Paperless ändert sich nichts: Die Dokumente und ihre Nummern bleiben, wo sie sind."
+
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "This happens on an address without https. Select the secret above and copy it yourself: it is selected for you."
 msgstr "Das passiert bei einer Adresse ohne https. Markiere das Geheimnis oben und kopiere es selbst: Es ist für dich markiert."
@@ -13331,6 +13619,7 @@ msgstr "Das ist kein Standortcode"
 msgid "This is not a sheet type export file."
 msgstr "Das ist keine Exportdatei eines Bogentyps."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/probeDetail.ts
 msgid "This is not a valid address."
 msgstr "Das ist keine gültige Adresse."
@@ -13350,6 +13639,10 @@ msgstr "Das ist kein gültiges JSON. Prüf den Text, den du eingefügt hast."
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "This is taking longer than expected. The hub may still save the secret, but it will not be shown here. If the page then shows a fingerprint, rotate the secret to get one you can copy."
 msgstr "Das dauert länger als erwartet. Der Hub speichert das Geheimnis vielleicht trotzdem, hier wird es aber nicht mehr angezeigt. Zeigt die Seite danach einen Fingerabdruck, erneuere das Geheimnis, um eines zu bekommen, das du kopieren kannst."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "This is the connection of the hub's settings and stays. Its address, token and timeout are settings of this hub; a value that the container sets is shown locked."
+msgstr "Das ist die Verbindung aus den Einstellungen des Hubs, und sie bleibt. Adresse, Token und Zeitlimit sind Einstellungen dieses Hubs; ein Wert, den der Container setzt, ist gesperrt."
 
 #: src/features/lookup/ItemView.tsx
 msgid "This item cannot be shown"
@@ -13570,9 +13863,28 @@ msgstr "Dieser Drucker ist möglicherweise ein anderes Gerät. Ein Admin muss da
 msgid "This printer reports no trays, so it cannot print the ID label."
 msgstr "Dieser Drucker meldet keine Fächer und kann das ID-Etikett deshalb nicht drucken."
 
+#. placeholder {0}: connection.name
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "This range overlaps another series on the same connection. Choose numbers that no other series of {0} uses."
+msgstr "Dieser Bereich überschneidet sich mit einer anderen Serie derselben Verbindung. Wähle Nummern, die keine andere Serie von {0} nutzt."
+
+#. placeholder {0}: connection.name
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "This range overlaps the series “{name}” ({from}–{to}) on the same connection. Choose numbers that no other series of {0} uses."
+msgstr "Dieser Bereich überschneidet sich mit der Serie „{name}“ ({from}–{to}) derselben Verbindung. Wähle Nummern, die keine andere Serie von {0} nutzt."
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "This range would leave numbers of this series outside it: printed labels that were not released, numbers of a running job, lost numbers or numbers that Paperless has assigned. Keep them inside the range. Release the ones you can on the numbers page first."
+msgstr "Dieser Bereich ließe Nummern dieser Serie außerhalb: gedruckte Etiketten, die nicht freigegeben wurden, Nummern eines laufenden Auftrags, verlorene Nummern oder Nummern, die Paperless vergeben hat. Lass sie im Bereich. Gib vorher auf der Nummernseite frei, was sich freigeben lässt."
+
 #: src/features/inbox/refresh/RefreshBar.tsx
 msgid "This refresh is too old. Refresh again to see the current data. Nothing was written."
 msgstr "Diese Aktualisierung ist zu alt. Aktualisiere erneut, um die aktuellen Daten zu sehen. Es wurde nichts geschrieben."
+
+#. placeholder {0}: what.connection.name
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "This removes the series “{name}” (numbers {from}–{to}) from {0}. Labels that were printed keep their text. Nothing changes in Paperless."
+msgstr "Das entfernt die Serie „{name}“ (Nummern {from}–{to}) aus {0}. Gedruckte Etiketten behalten ihren Text. In Paperless ändert sich nichts."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This rule says"
@@ -13721,9 +14033,13 @@ msgstr "Dieses Band ist zu schmal für ein quer gedrucktes Etikett."
 msgid "This tape width cannot print this label. Load another tape."
 msgstr "Diese Bandbreite kann dieses Etikett nicht drucken. Lege ein anderes Band ein."
 
-#: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/parts.tsx
 msgid "This token does not see every document"
 msgstr "Dieses Token sieht nicht alle Dokumente"
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "This token is saved for the old address. Enter it again to use the new address."
+msgstr "Dieses Token ist für die alte Adresse gespeichert. Gib es noch einmal ein, um es mit der neuen Adresse zu nutzen."
 
 #: src/features/archive/MarginPlacement.tsx
 msgid "This tray could not be checked."
@@ -13753,6 +14069,10 @@ msgstr "Dieser Typ ist nicht mehr im Katalog. Er funktioniert weiter wie bisher.
 msgid "This type was changed here, so the catalog update is not applied. Export it to compare, or delete it and add it again."
 msgstr "Dieser Typ wurde hier geändert, deshalb wird die Katalog-Aktualisierung nicht angewendet. Exportiere ihn zum Vergleich, oder lösche ihn und füge ihn neu hinzu."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "This value is not allowed."
+msgstr "Dieser Wert ist nicht erlaubt."
+
 #: src/features/sheets/errors.ts
 msgid "Those cells are no longer waiting for confirmation."
 msgstr "Diese Zellen warten nicht mehr auf Bestätigung."
@@ -13779,6 +14099,7 @@ msgstr "Zeit"
 msgid "Time zone"
 msgstr "Zeitzone"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Timeout (seconds)"
 msgstr "Zeitlimit (Sekunden)"
@@ -13792,6 +14113,7 @@ msgctxt "label part"
 msgid "Title"
 msgstr "Titel"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Token"
 msgstr "Token"
@@ -14095,6 +14417,7 @@ msgid "Unprintable margins"
 msgstr "Nicht bedruckbare Ränder"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/EditorBar.tsx
 msgid "Unsaved"
 msgstr "Nicht gespeichert"
 
@@ -14470,7 +14793,7 @@ msgstr "Was ist dir aufgefallen?"
 msgid "What each choice does"
 msgstr "Was jede Auswahl bewirkt"
 
-#: src/features/settings/integrations/ConnectionTab.tsx
+#: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
 msgstr "Womit jedes Etikett dieser Verbindung beginnt. Es muss das Barcode-Präfix sein, das Paperless liest (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
 
@@ -14618,6 +14941,10 @@ msgstr "Solange das aus ist, lehnt der Hub Etiketten von Grocy ab."
 msgid "White"
 msgstr "Weiß"
 
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Whole numbers only."
+msgstr "Nur ganze Zahlen."
+
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Whole page"
 msgstr "Ganze Seite"
@@ -14633,6 +14960,10 @@ msgstr "Wird beim Speichern entfernt"
 #: src/features/settings/rules/RuleTester.tsx
 msgid "Wins"
 msgstr "Gewinnt"
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Without a series this connection cannot print labels."
+msgstr "Ohne Serie kann diese Verbindung keine Etiketten drucken."
 
 #: src/features/asn/ReleaseDialog.tsx
 msgid "Without the confirmation the number cannot be released. “Mark lost” keeps it out of use and needs no confirmation."
@@ -14727,6 +15058,10 @@ msgstr "Du kannst die Farbe später auf dieser Seite festlegen."
 msgid "You changed settings here and did not save them. If you leave now, the changes are lost."
 msgstr "Du hast hier Einstellungen geändert und nicht gespeichert. Wenn du jetzt gehst, gehen die Änderungen verloren."
 
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "You changed this form and did not save it. If you open another one now, the changes are lost."
+msgstr "Du hast dieses Formular geändert und nicht gespeichert. Wenn du jetzt ein anderes öffnest, gehen die Änderungen verloren."
+
 #: src/features/archive/TypeDetail.tsx
 msgid "You installed catalog version {installed} and have not changed this type. Version {revision} changes these measurements. Sheets you already made keep the version they were created with."
 msgstr "Du hast Katalogversion {installed} installiert und diesen Typ nicht geändert. Version {revision} ändert diese Maße. Bereits angelegte Bögen behalten die Version, mit der sie angelegt wurden."
@@ -14787,6 +15122,10 @@ msgstr "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."
 #: src/features/calibration/CalibrationSchematic.tsx
 msgid "Z1, Z2 … number the gaps between rows (dashed lines)."
 msgstr "Z1, Z2 … nummerieren die Lücken zwischen den Zeilen (gestrichelte Linien)."
+
+#: src/features/settings/integrations/SeriesEditor.tsx
+msgid "Zero padding, 3 to 10."
+msgstr "Mit Nullen aufgefüllt, 3 bis 10 Stellen."
 
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Zoom to 200 %"

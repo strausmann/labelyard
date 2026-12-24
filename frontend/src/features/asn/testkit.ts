@@ -28,6 +28,17 @@ export const connection = (over: Partial<Schemas["ConnectionView"]> = {}): Schem
   ...over,
 });
 
+/** The admin's view of a connection: the address too, never the token. */
+export const connectionDetail = (over: Partial<Schemas["ConnectionDetail"]> = {}): Schemas["ConnectionDetail"] => ({
+  ...connection(),
+  editable: true,
+  stale_days: 30,
+  timeout: 5,
+  token_state: "ok",
+  url: "https://business.example.invalid",
+  ...over,
+});
+
 export const seriesRow = (over: Partial<Schemas["SeriesRow"]> = {}): Schemas["SeriesRow"] => ({
   id: MINE,
   name: "Mine",

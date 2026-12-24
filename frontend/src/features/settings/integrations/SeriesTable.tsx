@@ -1,0 +1,95 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { useLingui } from "@lingui/react/macro";
+import type { ReactNode } from "react";
+import { Button } from "react-aria-components";
+import type { Connection, SeriesRow } from "../../asn/api";
+import { SECONDARY_BUTTON } from "../../ui";
+
+const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
+
+/**
+ * The columns of a wide row: name, marker, range, digits, "Looks like", the two actions. A narrow row is a card with a label per
+ * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
+ * otherwise the columns of one row would not stand under the headings of another.
+ */
+const WIDE = "md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.7fr)_minmax(0,1.6fr)_4rem_minmax(0,2fr)_9.5rem] md:items-center md:gap-x-3";
+
+/** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
+function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {
+  return (
+    <div role="cell" className={`flex min-w-0 items-baseline justify-between gap-3 max-md:py-0.5 ${numeric ? "md:justify-end" : ""}`}>
+      <span aria-hidden="true" className="shrink-0 text-small font-bold text-ink-2 md:hidden">
+        {label}
+      </span>
+      <span className="min-w-0 text-right [overflow-wrap:anywhere] md:text-left">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * The series of one connection: name, marker, range, digits and the text the 107th label would carry. "Looks like" is the
+ * hub's own `example`: the page holds no copy of the label format. Many series scroll inside their panel, not the page.
+ */
+export function SeriesTable({
+  connection,
+  rows,
+  onEdit,
+  onDelete,
+}: {
+  connection: Connection;
+  rows: readonly SeriesRow[];
+  onEdit: (row: SeriesRow) => void;
+  onDelete: (row: SeriesRow) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const header = "px-3 py-2 text-small font-bold text-ink-2";
+  return (
+    <div role="table" aria-label={t`Series of ${connection.name}`} className="max-h-[28rem] overflow-y-auto overscroll-contain rounded-r2 border border-line">
+      <div role="rowgroup" className="max-md:sr-only">
+        <div role="row" className={`${WIDE} border-b border-line bg-sunken ${header}`}>
+          <span role="columnheader">{t`Name`}</span>
+          <span role="columnheader">{t`Marker`}</span>
+          <span role="columnheader">{t`Range`}</span>
+          <span role="columnheader" className="md:text-right">
+            {t`Digits`}
+          </span>
+          <span role="columnheader">{t`Looks like`}</span>
+          <span role="columnheader" className="sr-only">
+            {t`Actions`}
+          </span>
+        </div>
+      </div>
+      <div role="rowgroup" className="divide-y divide-line">
+        {rows.map((row) => (
+          <div key={row.id} role="row" className={`flex flex-col gap-1 px-3 py-3 ${WIDE}`}>
+            <Cell label={t`Name`}>
+              <b>{row.name}</b>
+            </Cell>
+            <Cell label={t`Marker`}>{row.marker === "" ? <span className="text-ink-2">{t`none`}</span> : <code className="font-mono">{row.marker}</code>}</Cell>
+            <Cell label={t`Range`}>
+              <span className="font-mono">
+                {i18n.number(row.range_from)}–{i18n.number(row.range_to)}
+              </span>
+            </Cell>
+            <Cell label={t`Digits`} numeric>
+              {i18n.number(row.padding)}
+            </Cell>
+            <Cell label={t`Looks like`}>
+              <code className="font-mono">{row.example}</code>
+            </Cell>
+            <div role="cell" className="flex flex-wrap items-center gap-2 max-md:pt-2 md:flex-nowrap md:justify-end">
+              <Button aria-label={t`Edit ${row.name}`} onPress={() => onEdit(row)} className={SECONDARY_BUTTON}>
+                {t`Edit`}
+              </Button>
+              <Button aria-label={t`Delete ${row.name}`} onPress={() => onDelete(row)} className={`press inline-flex min-h-11 items-center px-2 text-small font-bold text-link underline underline-offset-2 ${FOCUS}`}>
+                {t`Delete`}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

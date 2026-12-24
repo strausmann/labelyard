@@ -5,6 +5,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from "@tansta
 import { ApiError, apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { INFO_KEY } from "../../app/session";
+import { asnKey } from "../asn/api";
 import { printersKey } from "../printers/api";
 import { bumpWebAddressVersion } from "../inbox/useInboxCheck";
 import { integrationStatusKey } from "./integrations/useIntegrationStatus";
@@ -40,6 +41,9 @@ export function useSaveSettings() {
       void client.invalidateQueries({ queryKey: INFO_KEY });
       // The hub forgot what it knew about the states when it saved: the overview and the page headers ask again.
       void client.invalidateQueries({ queryKey: integrationStatusKey });
+      // The connection `default` of Paperless is these settings. The answer of this save cannot carry what the connection list
+      // knows (the state, the visibility, the warning that another connection points to the same address), so the list is read again.
+      if (Object.keys(values).some((key) => key.startsWith("integrations.paperless."))) void client.invalidateQueries({ queryKey: asnKey });
       // A public web address (#247) decides the "Open in" link and the code a print carries. What an open item, its
       // preview (cached for a minute) and the cart's verdicts hold was drawn under the old address, so it is asked again.
       for (const key of Object.keys(values)) {
@@ -79,6 +83,98 @@ export const useTestIntegration = (name: string) =>
     mutationFn: (values: Record<string, unknown>) =>
       apiFetch<IntegrationTestResult>(`/api/v1/settings/integrations/${encodeURIComponent(name)}/test`, { method: "POST", json: { values } }),
   });
+
+type Schemas = components["schemas"];
+export type ConnectionDetail = Schemas["ConnectionDetail"];
+export type ConnectionCreate = Schemas["ConnectionCreate"];
+export type ConnectionPatch = Schemas["ConnectionPatch"];
+export type ProbeIn = Schemas["ProbeIn"];
+export type ProbeAnswer = Schemas["ProbeAnswer"];
+export type SeriesIn = Schemas["SeriesIn"];
+export type SeriesPatch = Schemas["SeriesPatch"];
+
+const encode = encodeURIComponent;
+export const connectionDetailKey = (id: string) => [...asnKey, "connection", id] as const;
+
+/**
+ * The admin's view of one connection, with its address (never its token). Read when an editor opens and not again while it is
+ * open: what the person typed is a draft of this answer, and a second answer must not take it away.
+ */
+export const useConnectionDetail = (id: string | null) =>
+  useQuery({
+    queryKey: connectionDetailKey(id ?? ""),
+    queryFn: () => apiFetch<ConnectionDetail>(`/api/v1/asn/connections/${encode(id ?? "")}`),
+    enabled: id !== null,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+/** What a connection or series write changes: the list, the series, the numbers and the previews of every page read it again. */
+const refreshAsn = (client: ReturnType<typeof useQueryClient>) => void client.invalidateQueries({ queryKey: asnKey });
+
+export function useCreateConnection() {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (body: ConnectionCreate) => apiFetch<ConnectionDetail>("/api/v1/asn/connections", { method: "POST", json: body }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
+
+export function usePatchConnection(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (body: ConnectionPatch) => apiFetch<ConnectionDetail>(`/api/v1/asn/connections/${encode(id)}`, { method: "PATCH", json: body }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
+
+export function useDeleteConnection() {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (id: string) => apiFetch<null>(`/api/v1/asn/connections/${encode(id)}`, { method: "DELETE" }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
+
+/** Tests a connection: with no body the saved values, with one the typed values over them (a changed address needs its token). */
+export const useProbeConnection = () =>
+  useMutation({
+    retry: false,
+    mutationFn: ({ id, body }: { id: string; body?: ProbeIn }) =>
+      apiFetch<ProbeAnswer>(`/api/v1/asn/connections/${encode(id)}/probe`, { method: "POST", ...(body ? { json: body } : {}) }),
+  });
+
+export function useCreateSeries(connection: string) {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (body: SeriesIn) => apiFetch<Schemas["SeriesRow"]>(`/api/v1/asn/connections/${encode(connection)}/series`, { method: "POST", json: body }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
+
+export function useUpdateSeries(connection: string) {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, body }: { id: string; body: SeriesPatch }) =>
+      apiFetch<Schemas["SeriesRow"]>(`/api/v1/asn/connections/${encode(connection)}/series/${encode(id)}`, { method: "PATCH", json: body }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
+
+export function useDeleteSeries(connection: string) {
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (id: string) => apiFetch<null>(`/api/v1/asn/connections/${encode(connection)}/series/${encode(id)}`, { method: "DELETE" }),
+    onSuccess: () => refreshAsn(client),
+  });
+}
 
 /** The printer models the hub has a driver for (#413): the model choice of the printer form. They change only with the hub. */
 export const usePrinterModels = (enabled = true) =>

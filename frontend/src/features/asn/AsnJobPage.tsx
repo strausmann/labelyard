@@ -27,7 +27,7 @@ import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } fr
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { PrefixConfirmDialog } from "./PrefixConfirmDialog";
 import { PrefixRows, usePrefixState } from "./PrefixRows";
-import { Callout, ConnectionBadge, Crumbs, LINK_LINE, RadioCard, useAgo } from "./parts";
+import { Callout, ConnectionBadge, ConnectionWarnings, Crumbs, LINK_LINE, RadioCard, useAgo } from "./parts";
 import { SeriesPicker } from "./SeriesPicker";
 import { rememberedType, useAsnSheetTypes, type SheetTypeStatus } from "./sheetType";
 import { labelText } from "./text";
@@ -243,18 +243,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
           {t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved.`}
         </Callout>
       ) : null}
-      {connection?.address_shared ? (
-        <Callout tone="warn" title={t`Another connection points to the same Paperless`}>
-          {t`Labelyard keeps the numbers of each connection apart, so a number could be printed twice. Every connection has to be a different Paperless: change or remove one of the addresses. Printing stays possible.`}
-        </Callout>
-      ) : null}
-      {connection && (connection.visibility === "hidden_documents" || connection.visibility === "unverified") ? (
-        <Callout tone="warn" title={connection.visibility === "hidden_documents" ? t`This token does not see every document` : t`It is not known whether this token sees every document`}>
-          {connection.visibility === "hidden_documents"
-            ? t`A number that a hidden document holds can look free. Use a user in Paperless who sees all documents. Printing stays possible.`
-            : t`Labelyard could not check it. A number that a hidden document holds can look free. Printing stays possible.`}
-        </Callout>
-      ) : null}
+      <ConnectionWarnings connection={connection} />
       {/* What the press on Start answered. It stands at the top, Start at the bottom: the page scrolls it into view (see below). */}
       <div ref={notes} className="flex scroll-mt-20 flex-col gap-6 empty:hidden">
       {lost ? (

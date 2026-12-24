@@ -92,13 +92,16 @@ export function Crumbs({ here, via }: { here: string; via?: { label: string; to:
   );
 }
 
-/** The probe state of a connection in words, as a shape plus a word. `checking` is calm: it is not an error. */
-export function ConnectionBadge({ connection }: { connection: Connection | undefined }) {
+/**
+ * The probe state of a connection in words, as a shape plus a word. `checking` is calm: it is not an error. `brief` is for a
+ * place where the name of the connection stands next to it already ("Checking", not "Checking the connection").
+ */
+export function ConnectionBadge({ connection, brief }: { connection: Connection | undefined; brief?: boolean }) {
   const { t } = useLingui();
   if (!connection) return null;
   const words: Record<Connection["state"], [BadgeState, string]> = {
     connected: ["ok", t`Connected`],
-    checking: ["idle", t`Checking the connection`],
+    checking: ["idle", brief ? t`Checking` : t`Checking the connection`],
     not_reachable: ["warn", t`Not reachable`],
     access_denied: ["bad", t`Access denied`],
     error: ["bad", t`Connection error`],
@@ -106,6 +109,33 @@ export function ConnectionBadge({ connection }: { connection: Connection | undef
   };
   const [state, label] = words[connection.state];
   return <StatusBadge state={state} label={label} />;
+}
+
+/**
+ * The two warnings a connection can carry, in the words of the job page and of the settings: another connection points to
+ * the same Paperless (`address_shared`, on both of them), and the token may not see every document (`visibility`). Both are
+ * warnings only; printing stays possible.
+ */
+export function ConnectionWarnings({ connection }: { connection: Pick<Connection, "address_shared" | "visibility"> | null | undefined }) {
+  const { t } = useLingui();
+  if (!connection) return null;
+  const visibility = connection.visibility;
+  return (
+    <>
+      {connection.address_shared ? (
+        <Callout tone="warn" title={t`Another connection points to the same Paperless`}>
+          {t`Labelyard keeps the numbers of each connection apart, so a number could be printed twice. Every connection has to be a different Paperless: change or remove one of the addresses. Printing stays possible.`}
+        </Callout>
+      ) : null}
+      {visibility === "hidden_documents" || visibility === "unverified" ? (
+        <Callout tone="warn" title={visibility === "hidden_documents" ? t`This token does not see every document` : t`It is not known whether this token sees every document`}>
+          {visibility === "hidden_documents"
+            ? t`A number that a hidden document holds can look free. Use a user in Paperless who sees all documents. Printing stays possible.`
+            : t`Labelyard could not check it. A number that a hidden document holds can look free. Printing stays possible.`}
+        </Callout>
+      ) : null}
+    </>
+  );
 }
 
 /** "Checked just now" / "checked 2 min ago": the relative phrase of the shell, in lower case so it reads as part of a sentence. */
