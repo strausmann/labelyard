@@ -14,7 +14,7 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
  * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
  * otherwise the columns of one row would not stand under the headings of another.
  */
-const WIDE = "md:grid md:grid-cols-[minmax(8rem,1.2fr)_minmax(0,0.8fr)_minmax(0,1.7fr)_3.5rem_minmax(12.5rem,2fr)_9.5rem] md:items-center md:gap-x-4";
+const WIDE = "md:grid md:grid-cols-[minmax(6rem,1.2fr)_minmax(3.5rem,0.6fr)_minmax(8.5rem,1.2fr)_3.5rem_minmax(8rem,2fr)_9.5rem] md:items-center md:gap-x-3";
 
 /** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
 function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {

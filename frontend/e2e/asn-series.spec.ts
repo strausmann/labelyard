@@ -49,6 +49,23 @@ test.describe("Paperless connections and series", () => {
     await expect(family.getByText("20,000–29,999")).toBeVisible();
   });
 
+  test("the series table keeps a gap between the Looks like text and the Edit button at 1280", async ({ signedInPage: page }) => {
+    await open(page);
+    const row = panel(page, "Paperless").getByRole("table").getByRole("row").filter({ hasText: "ASN-GEM-20106" });
+    const text = row.getByText("ASN-GEM-20106", { exact: true });
+    const edit = row.getByRole("button", { name: /^Edit/ });
+    const [textBox, editBox] = [await text.boundingBox(), await edit.boundingBox()];
+    expect(textBox && editBox && editBox.x - (textBox.x + textBox.width)).toBeGreaterThanOrEqual(12);
+    const template = await row.evaluate((r) => `${getComputedStyle(r).gridTemplateColumns} in ${r.getBoundingClientRect().width}`);
+    // No column runs into the next one: every cell of the row ends before the next begins, and the marker stays on one line.
+    const cells = await row.getByRole("cell").evaluateAll((all) => all.map((c) => { const b = c.getBoundingClientRect(); return { left: b.left, right: b.right, overflow: c.scrollWidth > c.clientWidth + 1 }; }));
+    for (let i = 1; i < cells.length; i++) expect(cells[i]!.left, `cell ${i} starts after cell ${i - 1}`).toBeGreaterThanOrEqual(cells[i - 1]!.right - 1);
+    expect(cells.filter((c) => c.overflow), `no cell holds more than it shows (${template})`).toEqual([]);
+    expect(await row.getByRole("cell").nth(1).evaluate((c) => c.getBoundingClientRect().height), "the marker is one line").toBeLessThan(60);
+    const shots = process.env.E2E_SHOTS_DIR;
+    if (shots) await panel(page, "Paperless").screenshot({ path: `${shots}/series-table-1280-light.png` });
+  });
+
   test("a third connection is added through the page, tested, given a series and removed again, and its token is never shown again", async ({ signedInPage: page }) => {
     const third = await thirdPaperless(page);
     const writes: string[] = [];
