@@ -42,7 +42,7 @@ export function EditorField({
   return (
     // A field that takes the focus is scrolled so that its label stays under the top bar and the field, its line and the
     // page's bar stay clear of each other: the margins belong to this wrapper, so the scroll is asked of the wrapper.
-    <div className="scroll-mt-24 scroll-mb-44" onFocusCapture={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest" })}>
+    <div data-editor-field="" className="scroll-mt-24 scroll-mb-44" onFocusCapture={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest" })}>
       <TextInput
         label={label}
         value={value}
@@ -51,7 +51,9 @@ export function EditorField({
         mono={mono}
         {...(inputMode ? { inputMode } : {})}
         {...(placeholder ? { placeholder } : {})}
-        {...(autoComplete ? { autoComplete } : {})}
+        // A name or an address next to a token is not a user name: no password manager offers to remember it.
+        autoComplete={autoComplete ?? "off"}
+        keepFromPasswordManagers
         {...(required !== undefined ? { required } : {})}
         // `aria` only: the browser's own validity would stop a press on Save before the page can say what is wrong.
         validationBehavior="aria"

@@ -3,18 +3,20 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useImperativeHandle, useState, type RefObject } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import type { Connection, SeriesRow } from "../../asn/api";
 import { useAsnErrorText } from "../../asn/errors";
-import { LINK_LINE } from "../../asn/parts";
+import { Callout, LINK_LINE } from "../../asn/parts";
 import { NEW_SERIES, parseWhole, seriesBody, seriesChanged, seriesDraftOf, seriesPatch, shapeChanged, validateMarker, type SeriesDraft } from "../../asn/seriesDraft";
 import { PANEL, SECONDARY_BUTTON } from "../../ui";
 import { useCreateSeries, useProbeConnection, useUpdateSeries } from "../api";
+import { ConflictNote, LostAnswer } from "./ConnectionEditor";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import { useEditorEntry, type EditorHandle, type EditorState } from "./editorKit";
+import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
+import { changedMeanwhile, conflictKey, readSeriesNow, type Meanwhile } from "./saveCheck";
 
 type Field = "name" | "marker" | "range_from" | "range_to" | "padding";
 
@@ -29,7 +31,7 @@ interface Props {
   row: SeriesRow | null;
   handle: RefObject<EditorHandle | null>;
   onState: (state: EditorState) => void;
-  onSaved: () => void;
+  onSaved: (saved?: Saved) => void;
   onCancel: () => void;
 }
 
@@ -46,38 +48,108 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
   const [draft, setDraft] = useState<SeriesDraft>(initial);
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   const [result, setResult] = useState<ProbeResult | null>(null);
+  // A save whose answer was lost: not known whether it was saved. A second Save asks the list first and never adds a second copy by itself.
+  const [outcome, setOutcome] = useState<"unknown" | "not_saved" | null>(null);
+  const uncertain = useRef(false);
+  const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
+  const seen = useRef<string | null>(null);
+  const [gone, setGone] = useState(false);
   const create = useCreateSeries(connection.id);
   const update = useUpdateSeries(connection.id);
   const probe = useProbeConnection();
   const saving = create.isPending || update.isPending;
+  useFocusFirstError(panel, refusal);
 
   const changed = seriesChanged(draft, initial);
   const markerProblem = validateMarker(draft.marker);
   const wholeProblem = (text: string) => text.trim() !== "" && parseWhole(text) === null;
   const body = seriesBody(draft);
-  const canSave = changed && body !== null && markerProblem === null;
+  const canSave = !gone && changed && body !== null && markerProblem === null;
 
   const set = (patch: Partial<SeriesDraft>) => {
     // A refusal belongs to the value it refused; typing again takes it away.
     setRefusal(null);
     setResult(null);
+    setOutcome(null);
+    setConflict(null);
     setDraft((current) => ({ ...current, ...patch }));
   };
+
+  /** The fields this save would send, with what each was when the form opened, is now on the server, and is typed. */
+  const outgoing = (fresh: SeriesRow) => {
+    const now = seriesDraftOf(fresh);
+    const labels: Record<keyof SeriesDraft, string> = { name: t`Name`, marker: t`Marker`, rangeFrom: t`Numbers from`, rangeTo: t`Numbers to`, padding: t`Digits` };
+    return (Object.keys(labels) as (keyof SeriesDraft)[])
+      .filter((key) => draft[key] !== initial[key])
+      .map((key) => ({ field: labels[key], was: initial[key], now: now[key], typed: key === "marker" ? draft[key].toUpperCase() : draft[key].trim() }));
+  };
+
+  /** A created series is in the list with what was typed (the marker is kept in capitals). */
+  const created = (rows: readonly SeriesRow[]) =>
+    body !== null && rows.some((r) => r.name === body.name && r.marker === body.marker.toUpperCase() && r.range_from === body.range_from && r.range_to === body.range_to && r.padding === body.padding);
 
   const doSave = async (): Promise<boolean> => {
     if (!canSave || saving || body === null) return false;
     setRefusal(null);
+    setOutcome(null);
     try {
-      if (row) await update.mutateAsync({ id: row.id, body: seriesPatch(draft, initial) });
-      else await create.mutateAsync(body);
+      if (row) {
+        const found = await readSeriesNow(connection.id);
+        if (found.kind === "found") {
+          const fresh = found.value.find((r) => r.id === row.id);
+          if (!fresh) {
+            setGone(true);
+            return false;
+          }
+          const meanwhile = changedMeanwhile(outgoing(fresh));
+          if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
+            seen.current = conflictKey(meanwhile);
+            setConflict(meanwhile);
+            return false;
+          }
+        }
+        await update.mutateAsync({ id: row.id, body: seriesPatch(draft, initial) });
+      } else {
+        if (uncertain.current) {
+          // The first attempt may have been saved: look before a second copy is sent.
+          const found = await readSeriesNow(connection.id);
+          if (found.kind === "found" && created(found.value)) {
+            onSaved({ verified: true });
+            return true;
+          }
+          if (found.kind === "unknown") {
+            setOutcome("unknown");
+            return false;
+          }
+        }
+        await create.mutateAsync(body);
+      }
       onSaved();
       return true;
     } catch (error) {
-      setRefusal(error instanceof ApiError ? error : new ApiError(0, "network_error", ""));
+      if (error instanceof ApiError && error.status !== 0) {
+        setRefusal(error);
+        return false;
+      }
+      // The answer never came: the list says whether it was saved.
+      uncertain.current = true;
+      const found = await readSeriesNow(connection.id);
+      if (found.kind === "found") {
+        const fresh = row ? found.value.find((r) => r.id === row.id) : undefined;
+        const saved = row ? fresh !== undefined && outgoing(fresh).every((f) => f.now === f.typed) : created(found.value);
+        if (saved) {
+          onSaved({ verified: true });
+          return true;
+        }
+      }
+      setOutcome(found.kind === "unknown" ? "unknown" : "not_saved");
       return false;
+    } finally {
+      create.reset();
+      update.reset();
     }
   };
-  useImperativeHandle(handle, () => ({ save: doSave }));
+  useImperativeHandle(handle, () => ({ save: doSave, reveal: () => revealPanel(panel) }));
   useEffect(() => onState({ dirty: changed, canSave }), [changed, canSave, onState]);
 
   // The words for what the hub refused, on the field it names. A code that has no field of its own is a line of its own.
@@ -122,7 +194,7 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
         errors.padding = t`Digits must be between 3 and 10.`;
         break;
       case "asn_invalid_value":
-        if (fieldOf(refusal, "name") === "name") errors.name = t`Enter a name.`;
+        if (fieldOf(refusal, "name") === "name") errors.name = t`Enter a name of 1 to 64 characters.`;
         else line = asnError(refusal);
         break;
       case "asn_series_limit":
@@ -184,13 +256,20 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
         />
         <EditorField label={t`Digits`} value={draft.padding} onChange={(padding) => set({ padding })} mono inputMode="numeric" error={errors.padding} hint={t`Zero padding, 3 to 10.`} />
         {row && shapeChanged(draft, initial) ? <TextChange /> : null}
+        {gone ? (
+          <Callout tone="bad" alert title={t`This series was removed`}>
+            {t`Someone else deleted this series while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
+          </Callout>
+        ) : null}
+        {conflict ? <ConflictNote found={conflict} what={t`series`} /> : null}
+        {outcome ? <LostAnswer outcome={outcome} /> : null}
         {line ? (
           <p role="alert" className="text-ink">
             {line}
           </p>
         ) : null}
         {refusal && shown > 0 ? <NotSaved count={shown} /> : null}
-        {result ? <ProbeLine result={result} /> : null}
+        {result ? <ProbeLine result={result} listVisibility={connection.visibility} /> : null}
         {probe.isError ? <p role="alert">{asnError(probe.error, t`The test could not be run.`)}</p> : null}
         <div>
           <Button onPress={onCancel} className={SECONDARY_BUTTON}>

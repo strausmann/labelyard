@@ -26,13 +26,16 @@ interface Props {
   error?: string | null;
   /** The environment variable that sets this value; a locked field names it ("Set by LABELYARD_X"). */
   envName?: string;
+  /** Asks the password managers to leave the field alone (the editors of a connection hold a token next to a name and an address). */
+  keepFromPasswordManagers?: boolean;
 }
 
 /**
  * One setting as a form control. Locked values (D4) are shown read-only with the reason;
  * secrets (D5) are write-only: the field starts empty and says whether a value is saved.
  */
-export function SettingField({ view, label, value, onChange, description, required, choiceLabels, mono, error, envName }: Props) {
+export function SettingField({ view, label, value, onChange, description, required, choiceLabels, mono, error, envName, keepFromPasswordManagers }: Props) {
+  const managers = keepFromPasswordManagers ? { keepFromPasswordManagers: true } : {};
   const { t } = useLingui();
   const locked = view.locked;
   const lockedHint = t`Set by the container`;
@@ -75,6 +78,7 @@ export function SettingField({ view, label, value, onChange, description, requir
           required={required}
           invalid={required && typed === ""}
           mono={mono}
+          {...managers}
         />
         {badge}
         {view.is_set && !removing && view.state === "ok" ? (
@@ -130,6 +134,7 @@ export function SettingField({ view, label, value, onChange, description, requir
       invalid={Boolean(error)}
       inputMode={numeric ? (view.kind === "int" ? "numeric" : "decimal") : view.kind === "url" ? "url" : undefined}
       mono={mono ?? view.kind === "url"}
+      {...managers}
     />
   );
 }
@@ -151,7 +156,7 @@ export function LockLine({ text }: { text: string }) {
 export function ErrorLine({ text, extra }: { text: string; extra?: ReactNode }) {
   return (
     <span className="flex flex-col gap-1">
-      <span className="flex items-start gap-2 text-bad">
+      <span data-error-line="" className="flex items-start gap-2 text-bad">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" className="mt-0.5 shrink-0 fill-none stroke-current" strokeWidth="1.6">
           <circle cx="8" cy="8" r="6.5" />
           <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" />

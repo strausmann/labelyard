@@ -14,7 +14,7 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
  * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
  * otherwise the columns of one row would not stand under the headings of another.
  */
-const WIDE = "md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.9fr)_3.5rem_minmax(0,2fr)_9.5rem] md:items-center md:gap-x-3";
+const WIDE = "md:grid md:grid-cols-[minmax(8rem,1.2fr)_minmax(0,0.8fr)_minmax(0,1.7fr)_3.5rem_minmax(12.5rem,2fr)_9.5rem] md:items-center md:gap-x-4";
 
 /** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
 function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {
@@ -23,7 +23,7 @@ function Cell({ label, children, numeric }: { label: string; children: ReactNode
       <span aria-hidden="true" className="shrink-0 text-small font-bold text-ink-2 md:hidden">
         {label}
       </span>
-      <span className="min-w-0 text-right [overflow-wrap:anywhere] md:text-left">{children}</span>
+      <span className="min-w-0 text-right [overflow-wrap:anywhere] md:pr-2 md:text-left">{children}</span>
     </div>
   );
 }
@@ -77,7 +77,8 @@ export function SeriesTable({
               {i18n.number(row.padding)}
             </Cell>
             <Cell label={t`Looks like`}>
-              <code className="font-mono md:whitespace-nowrap">{row.example}</code>
+              {/* The longest label is 32 characters of prefix, 8 of marker and 10 digits: it wraps inside its column and never runs into the buttons. */}
+              <code className="font-mono md:[overflow-wrap:anywhere]">{row.example}</code>
             </Cell>
             <div role="cell" className="flex flex-wrap items-center gap-2 max-md:pt-2 md:flex-nowrap md:justify-end">
               <Button aria-label={t`Edit ${row.name}`} onPress={() => onEdit(row)} className={SECONDARY_BUTTON}>

@@ -79,13 +79,41 @@ export function restartReading(key: readonly unknown[]): void {
   readingSince.delete(JSON.stringify(key));
 }
 
-/** `GET /api/v1/asn/connections`: asks again while a probe still runs (`checking`), only while the page is open. */
+/** A connection list in a tab that stays open and visible is read again this often: the states and warnings move on their own. */
+export const CONNECTIONS_REFRESH_MS = 60_000;
+/** A tab that was hidden for longer than this reads the list again when it comes back. */
+export const CONNECTIONS_STALE_MS = 5 * 60_000;
+/** The longest a probe that never ends is asked about. */
+export const CHECKING_POLL_MAX_MS = 30_000;
+
+let checkingSince: number | null = null;
+
+/** How long to wait before the list is asked again while a probe runs: 3 s at first, then a quarter of the time it has run, at most 30 s. */
+export function checkingPollMs(now: number): number {
+  checkingSince ??= now;
+  return Math.min(CHECKING_POLL_MAX_MS, Math.max(CHECKING_POLL_MS, Math.round((now - checkingSince) / 4)));
+}
+
+/** No probe runs any more: the next one starts its backoff afresh. */
+export const resetCheckingPoll = (): void => {
+  checkingSince = null;
+};
+
+/**
+ * `GET /api/v1/asn/connections`: asks again while a probe still runs (`checking`) with a growing pause, and in a visible tab now
+ * and then; a tab that was hidden for more than five minutes reads it again when it comes back. Only while the page is open.
+ */
 export const useConnections = (enabled = true) =>
   useQuery({
     queryKey: connectionsKey,
     queryFn: () => apiFetch<Connection[]>("/api/v1/asn/connections"),
     enabled,
-    refetchInterval: (query) => (query.state.data?.some((c) => c.state === "checking") ? CHECKING_POLL_MS : false),
+    staleTime: CONNECTIONS_STALE_MS,
+    refetchInterval: (query) => {
+      if (query.state.data?.some((c) => c.state === "checking")) return checkingPollMs(Date.now());
+      resetCheckingPoll();
+      return CONNECTIONS_REFRESH_MS;
+    },
   });
 
 export const useSeriesLists = (connections: readonly Connection[]) =>

@@ -232,7 +232,7 @@ describe("the series of a connection", () => {
     const one = await region("Family Paperless");
     const table = one.getByRole("table", { name: "Serien von Family Paperless" });
     const cells = within(within(table).getAllByRole("row")[1]!).getAllByRole("cell");
-    expect(cells.slice(0, 4).map((cell) => cell.lastElementChild?.textContent)).toEqual(["Mine", "keiner", "1–9.999", "5"]);
+    expect(cells.slice(0, 4).map((cell) => cell.lastElementChild?.textContent)).toEqual(["Mine", "keine", "1–9.999", "5"]);
     expect(one.getByText(/Token \(versiegelt\), der Hub liest nur/)).toBeVisible();
     expect(one.getByRole("button", { name: /^Serie zu Family Paperless hinzufügen$/ })).toBeVisible();
   });
@@ -648,9 +648,13 @@ describe("deleting", () => {
     await userEvent.click(within(await screen.findByRole("alertdialog", { name: "Delete the series “Mine”?" })).getByRole("button", { name: "Delete series" }));
     const refused = await screen.findByRole("alertdialog", { name: "The series “Mine” cannot be deleted" });
     expect(refused).toHaveTextContent(/still holds numbers/);
-    expect(refused).toHaveTextContent(/printed labels that were not released/);
+    expect(refused).toHaveTextContent(/labels that were printed/);
     expect(refused).toHaveTextContent(/Release or settle the ones you can on the numbers page/);
-    expect(refused).toHaveTextContent(/you can simply stop using it/);
+    expect(refused).toHaveTextContent(/can be left unused/);
+    // The reason first, then what the person can do: three short sentences at most.
+    const sentences = refused.querySelector("p")!.textContent!.split(/(?<=\.)\s+/);
+    expect(sentences.length).toBeLessThanOrEqual(3);
+    expect(sentences[0]).toMatch(/^It still holds numbers/);
     expect(within(refused).getByRole("link", { name: "Open the ASN numbers" })).toHaveAttribute("href", "/asn");
     expect(within(refused).queryByRole("button", { name: "Delete series" })).toBeNull();
     await userEvent.click(within(refused).getByRole("button", { name: "Close" }));

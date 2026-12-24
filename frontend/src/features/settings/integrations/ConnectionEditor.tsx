@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui } from "@lingui/react/macro";
-import { useEffect, useId, useImperativeHandle, useState, type RefObject } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "react-aria-components";
-import { ApiError } from "../../../api/client";
+import { ApiError, apiFetch } from "../../../api/client";
 import type { Connection } from "../../asn/api";
 import { useAsnErrorText } from "../../asn/errors";
+import { Callout } from "../../asn/parts";
 import { PANEL, SECONDARY_BUTTON } from "../../ui";
 import {
+  settingsKey,
   useConnectionDetail,
   useCreateConnection,
   usePatchConnection,
@@ -24,8 +27,9 @@ import { sameUrl, useSettingsDraft } from "../draft";
 import { SettingField } from "../SettingField";
 import { addressMoved, slugOf } from "./connectionDraft";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import { useEditorEntry, type EditorHandle, type EditorState } from "./editorKit";
+import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
+import { changedMeanwhile, conflictKey, readConnectionNow, type Meanwhile } from "./saveCheck";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 export const DANGER_LINK = `press inline-flex min-h-11 items-center px-2 text-small font-bold text-bad underline underline-offset-2 ${FOCUS}`;
@@ -34,7 +38,7 @@ export const DANGER_LINK = `press inline-flex min-h-11 items-center px-2 text-sm
 export interface EditorProps {
   handle: RefObject<EditorHandle | null>;
   onState: (state: EditorState) => void;
-  onSaved: () => void;
+  onSaved: (saved?: Saved) => void;
   onCancel: () => void;
 }
 
@@ -66,14 +70,15 @@ function useCopy() {
 /**
  * An editor of one connection that is not `default`: its fields are the connection's own (`PATCH` / `POST` of the connection
  * routes), and it can be deleted. `null` adds a new one. The token is write-only: the field starts empty, says whether one is
- * saved, and is empty again after every save.
+ * saved, and is empty again once the save is known to have worked.
  */
 export function ConnectionEditor({ connectionId, connections, onDelete, ...rest }: EditorProps & { connectionId: string | null; connections: readonly Connection[]; onDelete: (detail: ConnectionDetail) => void }) {
   const { t } = useLingui();
   const detail = useConnectionDetail(connectionId);
   if (connectionId === null) return <ConnectionForm detail={null} connections={connections} onDelete={onDelete} {...rest} />;
   if (detail.isPending) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
-  if (detail.isError) {
+  // A later read that failed (the network dropped) leaves the form and what is typed in it alone: only "no answer at all" ends it.
+  if (detail.data === undefined && detail.isError) {
     return (
       <div className="flex flex-col gap-3">
         <p role="alert">{t`The connection could not be loaded.`}</p>
@@ -85,7 +90,7 @@ export function ConnectionEditor({ connectionId, connections, onDelete, ...rest 
       </div>
     );
   }
-  return <ConnectionForm detail={detail.data} connections={connections} onDelete={onDelete} {...rest} />;
+  return <ConnectionForm detail={detail.data!} connections={connections} onDelete={onDelete} {...rest} />;
 }
 
 interface Draft {
@@ -106,6 +111,13 @@ const parseNumber = (text: string): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
+/** What the person is told about a save whose answer did not come: it is not known, or the list shows it was not saved. */
+type Outcome = "unknown" | "not_saved";
+
+/** The saved connection holds what was typed: the name, the address, the prefix and the numbers (the token cannot be compared). */
+const holds = (saved: ConnectionDetail, typed: Draft, timeout: number, stale: number): boolean =>
+  saved.name === typed.name.trim() && sameUrl(saved.url, typed.url) && saved.prefix === typed.prefix && saved.timeout === timeout && saved.stale_days === stale;
+
 function ConnectionForm({ detail, connections, onDelete, handle, onState, onSaved, onCancel }: EditorProps & { detail: ConnectionDetail | null; connections: readonly Connection[]; onDelete: (detail: ConnectionDetail) => void }) {
   const { t } = useLingui();
   const copy = useCopy();
@@ -119,44 +131,96 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   const [draft, setDraft] = useState<Draft>(initial);
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   const [result, setResult] = useState<ProbeResult | null>(null);
+  // A save whose answer was lost: nobody knows whether it was saved. A second Save first asks the list; it never creates a second entry by itself.
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const uncertain = useRef(false);
+  // Another admin changed what this form is about to overwrite: said before it is sent, and sent only when the person presses Save again.
+  const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
+  const seen = useRef<string | null>(null);
+  const [gone, setGone] = useState(false);
   const create = useCreateConnection();
   const patch = usePatchConnection(detail?.id ?? "");
   const probe = useProbeConnection();
   const saving = create.isPending || patch.isPending;
+  useFocusFirstError(panel, refusal);
 
+  // The token is sent as the Paperless user pasted it, without the space or the line break a paste can carry along.
+  const token = draft.token.trim();
   const moved = detail !== null && addressMoved(draft.url, initial.url);
   // A new connection needs its token; so does one whose address moved: it is sent to the address it was saved for only.
   const tokenNeeded = detail === null || moved;
-  const tokenMissing = tokenNeeded && draft.token === "";
+  const tokenMissing = tokenNeeded && token === "";
   const timeout = parseNumber(draft.timeout);
   const stale = parseNumber(draft.staleDays);
   const staleWhole = stale !== null && Number.isInteger(stale);
   const changed =
     detail === null
       ? draft.name !== "" || draft.url !== "" || draft.token !== "" || draft.timeout !== initial.timeout || draft.prefix !== initial.prefix || draft.staleDays !== initial.staleDays
-      : draft.name !== initial.name || moved || draft.token !== "" || draft.timeout !== initial.timeout || draft.prefix !== initial.prefix || draft.staleDays !== initial.staleDays;
-  const canSave = changed && draft.name.trim() !== "" && draft.url.trim() !== "" && !tokenMissing && timeout !== null && staleWhole;
+      : draft.name !== initial.name || moved || token !== "" || draft.timeout !== initial.timeout || draft.prefix !== initial.prefix || draft.staleDays !== initial.staleDays;
+  const canSave = !gone && changed && draft.name.trim() !== "" && draft.url.trim() !== "" && !tokenMissing && timeout !== null && staleWhole;
   const prefixChanged = detail !== null && draft.prefix !== initial.prefix;
 
   const set = (next: Partial<Draft>) => {
     setRefusal(null);
     setResult(null);
+    setOutcome(null);
+    setConflict(null);
     setDraft((current) => ({ ...current, ...next }));
+  };
+
+  /** The slug of a new connection: made once, so a second attempt asks for the same entry and the hub refuses a copy. */
+  const slug = useRef<string | null>(null);
+
+  /** The fields this save would send, with what each was, is now on the server and is typed. */
+  const outgoing = (fresh: ConnectionDetail) => {
+    const fields: { field: string; was: string; now: string; typed: string }[] = [];
+    if (draft.name !== initial.name) fields.push({ field: copy.name, was: initial.name, now: fresh.name, typed: draft.name.trim() });
+    if (moved) fields.push({ field: copy.url, was: initial.url, now: fresh.url, typed: draft.url.trim() });
+    if (draft.timeout !== initial.timeout) fields.push({ field: copy.timeout, was: initial.timeout, now: String(fresh.timeout), typed: String(timeout) });
+    if (draft.prefix !== initial.prefix) fields.push({ field: copy.prefix, was: initial.prefix, now: fresh.prefix, typed: draft.prefix });
+    if (draft.staleDays !== initial.staleDays) fields.push({ field: copy.stale, was: initial.staleDays, now: String(fresh.stale_days), typed: String(stale) });
+    return fields;
   };
 
   const doSave = async (): Promise<boolean> => {
     if (!canSave || saving || timeout === null || stale === null) return false;
     setRefusal(null);
+    setOutcome(null);
     try {
+      if (detail !== null) {
+        const found = await readConnectionNow(detail.id);
+        if (found.kind === "gone") {
+          setGone(true);
+          return false;
+        }
+        if (found.kind === "found") {
+          const meanwhile = changedMeanwhile(outgoing(found.value));
+          if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
+            // Said first; the same press on Save again, over the same state, is the person's decision.
+            seen.current = conflictKey(meanwhile);
+            setConflict(meanwhile);
+            return false;
+          }
+        }
+      } else if (uncertain.current) {
+        // The first attempt may have been saved: look, and never send a second copy while it may exist.
+        const found = await readConnectionNow(slug.current ?? "");
+        if (found.kind === "found" && holds(found.value, draft, timeout, stale)) return finish(true);
+        if (found.kind === "unknown") {
+          setOutcome("unknown");
+          return false;
+        }
+      }
       if (detail === null) {
+        slug.current ??= slugOf(
+          draft.name,
+          connections.map((c) => c.id),
+        );
         await create.mutateAsync({
-          slug: slugOf(
-            draft.name,
-            connections.map((c) => c.id),
-          ),
+          slug: slug.current,
           name: draft.name.trim(),
           url: draft.url.trim(),
-          token: draft.token,
+          token,
           timeout,
           prefix: draft.prefix,
           stale_days: stale,
@@ -165,21 +229,47 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
         const body: ConnectionPatch = {};
         if (draft.name !== initial.name) body.name = draft.name.trim();
         if (moved) body.url = draft.url.trim();
-        if (draft.token !== "") body.token = draft.token;
+        if (token !== "") body.token = token;
         if (draft.timeout !== initial.timeout) body.timeout = timeout;
         if (draft.prefix !== initial.prefix) body.prefix = draft.prefix;
         if (draft.staleDays !== initial.staleDays) body.stale_days = stale;
         await patch.mutateAsync(body);
       }
-      // The token is gone from the form with the form.
-      onSaved();
-      return true;
+      return finish(false);
     } catch (error) {
-      setRefusal(error instanceof ApiError ? error : new ApiError(0, "network_error", ""));
-      return false;
+      if (error instanceof ApiError && error.status !== 0) {
+        setRefusal(error);
+        return false;
+      }
+      return afterLostAnswer(timeout, stale);
+    } finally {
+      // The mutation held the typed token; it is dropped now, not when the form is.
+      create.reset();
+      patch.reset();
     }
   };
-  useImperativeHandle(handle, () => ({ save: doSave }));
+
+  /** The write ended: the token is gone from the form with the form. */
+  const finish = (verified: boolean): boolean => {
+    onSaved(verified ? { verified: true } : undefined);
+    return true;
+  };
+
+  /** The answer of a write never came: the list says whether it was saved. */
+  const afterLostAnswer = async (timeoutNow: number, staleNow: number): Promise<boolean> => {
+    uncertain.current = true;
+    const found = await readConnectionNow(detail?.id ?? slug.current ?? "");
+    const sent = found.kind === "found" && detail !== null ? outgoing(found.value) : [];
+    // A save that changed nothing the list can show (only the token) cannot be compared: it stays "not known".
+    if (found.kind === "found" && (detail === null ? holds(found.value, draft, timeoutNow, staleNow) : sent.length > 0 && sent.every((f) => f.now === f.typed))) return finish(true);
+    if (found.kind === "found" && detail !== null && sent.length === 0) {
+      setOutcome("unknown");
+      return false;
+    }
+    setOutcome(found.kind === "unknown" ? "unknown" : "not_saved");
+    return false;
+  };
+  useImperativeHandle(handle, () => ({ save: doSave, reveal: () => revealPanel(panel) }));
   useEffect(() => onState({ dirty: changed, canSave }), [changed, canSave, onState]);
 
   const errors: Partial<Record<"name" | "url" | "token" | "timeout" | "prefix" | "stale_days", string>> = {};
@@ -203,8 +293,13 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
         line = t`The hub holds the most connections it can. Remove one you no longer use, then add this one.`;
         break;
       case "asn_invalid_value":
+        // The rule that was broken, in words: a value "not allowed" does not say what to change.
         if (field === "url") errors.url = t`This is not a valid address.`;
-        else if (field === "name" || field === "timeout" || field === "prefix" || field === "stale_days" || field === "token") errors[field] = t`This value is not allowed.`;
+        else if (field === "name") errors.name = t`Enter a name of 1 to 64 characters.`;
+        else if (field === "prefix") errors.prefix = t`Enter a prefix of up to 32 characters, the one Paperless reads.`;
+        else if (field === "stale_days") errors.stale_days = t`Enter a whole number of days from 1 to 3650.`;
+        else if (field === "timeout") errors.timeout = t`This is not a usable timeout. Enter the seconds the hub waits for Paperless, for example 5.`;
+        else if (field === "token") errors.token = t`This token is not accepted. Paste only the token, with nothing around it.`;
         else line = asnError(refusal);
         break;
       default:
@@ -215,14 +310,14 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
 
   const body: ProbeIn = {};
   if (moved) body.url = draft.url.trim();
-  if (draft.token !== "") body.token = draft.token;
+  if (token !== "") body.token = token;
   if (draft.timeout !== initial.timeout && timeout !== null) body.timeout = timeout;
   const canTest = detail !== null && !(moved && tokenMissing) && timeout !== null;
   const runTest = () =>
     detail &&
     probe.mutate(
       { id: detail.id, ...(Object.keys(body).length > 0 ? { body } : {}) },
-      { onSuccess: (answer) => setResult(answer) },
+      { onSuccess: (answer) => setResult(answer), onSettled: () => probe.reset() },
     );
 
   const tokenPlaceholder = detail === null ? undefined : detail.token_state === "ok" ? t`Saved — enter a new value to replace` : detail.token_state === "undecryptable" ? t`Enter it again` : t`Not set`;
@@ -253,13 +348,20 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
           <EditorField label={copy.stale} value={draft.staleDays} onChange={(staleDays) => set({ staleDays })} inputMode="numeric" error={errors.stale_days} />
         </div>
         {prefixChanged ? <TextChange /> : null}
+        {gone ? (
+          <Callout tone="bad" alert title={t`This connection was removed`}>
+            {t`Someone else deleted this connection while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
+          </Callout>
+        ) : null}
+        {conflict ? <ConflictNote found={conflict} what={t`connection`} /> : null}
+        {outcome ? <LostAnswer outcome={outcome} /> : null}
         {line ? (
           <p role="alert" className="text-ink">
             {line}
           </p>
         ) : null}
         {refusal && shown > 0 ? <NotSaved count={shown} /> : null}
-        {result ? <ProbeLine result={result} /> : null}
+        {result ? <ProbeLine result={result} listVisibility={detail?.visibility ?? null} /> : null}
         {probe.isError ? <p role="alert">{asnError(probe.error, t`The test could not be run.`)}</p> : null}
         {detail === null ? <p className="text-small text-ink-2">{t`A new connection can be tested once it is saved.`}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
@@ -278,6 +380,31 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   );
 }
 
+/** The answer of a save did not come: what is known, and what the person can do. */
+export function LostAnswer({ outcome }: { outcome: Outcome }) {
+  const { t } = useLingui();
+  return outcome === "unknown" ? (
+    <Callout tone="warn" alert title={t`The server did not answer`}>
+      {t`It may have saved this. The list could not be read to check, so look at it before you save again. Your entries are kept.`}
+    </Callout>
+  ) : (
+    <Callout tone="warn" alert title={t`The server did not answer`}>
+      {t`The list does not show this entry, so it was not saved. Your entries are kept: save again.`}
+    </Callout>
+  );
+}
+
+/** Another admin changed what is about to be overwritten: which fields, what they are now, and what the next press does. */
+export function ConflictNote({ found, what }: { found: readonly Meanwhile[]; what: string }) {
+  const { t } = useLingui();
+  const changes = found.map((f) => `${f.field}: “${f.now}”`).join("; ");
+  return (
+    <Callout tone="warn" alert title={t`Changed meanwhile`}>
+      {t`Someone else changed this ${what} since you opened the form: ${changes}. Save again to replace their change with yours, or Cancel to keep it.`}
+    </Callout>
+  );
+}
+
 /**
  * The editor of the connection `default`: its address, token and timeout are settings of the hub (the same settings as
  * before, with the same locks of the container), and so are its name, its prefix and the days. It is saved with the settings.
@@ -285,12 +412,21 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
 export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCancel }: EditorProps & { views: SettingView[] }) {
   const { t } = useLingui();
   const copy = useCopy();
+  const asnError = useAsnErrorText();
   const panel = useEditorEntry();
   const headingId = useId();
   const draft = useSettingsDraft(views);
   const save = useSaveSettings();
   const test = useTestIntegration("paperless");
   const [tested, setTested] = useState<ProbeResult | null>(null);
+  // The refusal is kept here: the mutation is reset when it ends, so that the typed token does not stay in its record.
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const client = useQueryClient();
+  const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
+  const seen = useRef<string | null>(null);
+  // What the form was opened with: the base of the comparison with a fresh read.
+  const [opened] = useState<Record<string, unknown>>(() => Object.fromEntries(views.map((v) => [v.key, v.value])));
   const view = (key: string) => draft.view(key);
   // The heading names the connection as it is saved, not as it is being typed.
   const name = String(views.find((v) => v.key === NAME_KEY)?.value || "Paperless");
@@ -305,32 +441,70 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const urlChanged = Boolean(urlView) && !urlView!.locked && draft.isDirty(URL_KEY) && urlNow.trim() !== "" && !sameUrl(urlNow, String(urlView!.value ?? ""));
   const secretRequired = Boolean(secretView && !secretView.locked && secretView.is_set && urlChanged && draft.valueOf(TOKEN_KEY) === "");
   // The hub refuses a save that moves the address and keeps a token bound to the old one: the field asks for it again.
-  const secretRefused = save.error instanceof ApiError && save.error.code === "secret_required_for_new_url";
+  const secretRefused = failure?.code === "secret_required_for_new_url";
   const dirty = Object.keys(values).length > 0;
   const canSave = dirty && invalid.length === 0 && !secretRequired && !secretRefused;
+  useFocusFirstError(panel, failure);
 
   // The hub names the setting it refused ("<key>: <why>"); the words go under that field.
-  const refusal422 = save.error instanceof ApiError && save.error.code === "invalid_value" ? save.error.detail : null;
+  const refusal422 = failure?.code === "invalid_value" ? failure.detail : null;
   const fieldRefusal = (key: string): string | null => (refusal422?.startsWith(`${key}: `) ? refusal422.slice(key.length + 2) : null);
   const refused = keys.filter((key) => fieldRefusal(key) !== null).length;
 
-  const doSave = (): Promise<boolean> =>
-    new Promise<boolean>((resolve) => {
-      const sent = draft.snapshot(keys);
-      save.mutate(values, {
-        onSuccess: () => {
-          draft.clearSettled(sent);
-          onSaved();
-          resolve(true);
-        },
-        onError: () => resolve(false),
-      });
-    });
-  useImperativeHandle(handle, () => ({ save: doSave }));
+  const labelOf: Record<string, string> = { [NAME_KEY]: copy.name, [URL_KEY]: copy.url, [TIMEOUT_KEY]: copy.timeout, [PREFIX_KEY]: copy.prefix, [STALE_KEY]: copy.stale };
+
+  const doSave = async (): Promise<boolean> => {
+    // Another admin may have changed what this save is about to overwrite: read the settings again and say so first.
+    try {
+      const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
+      const meanwhile = changedMeanwhile(
+        Object.keys(values)
+          .filter((key) => key in labelOf)
+          .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: String(fresh.find((v) => v.key === key)?.value ?? ""), typed: String(values[key] ?? "") })),
+      );
+      if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
+        seen.current = conflictKey(meanwhile);
+        setConflict(meanwhile);
+        return false;
+      }
+    } catch {
+      /* the read failed: the save goes on and meets whatever is there */
+    }
+    const sent = draft.snapshot(keys);
+    setFailure(null);
+    setOutcome(null);
+    try {
+      await save.mutateAsync(values);
+      draft.clearSettled(sent);
+      onSaved();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status !== 0) {
+        setFailure(error);
+        return false;
+      }
+      // The answer never came: read the settings again and compare, so the person is told whether it was saved.
+      const now = await apiFetch<SettingView[]>("/api/v1/settings").catch(() => null);
+      const compared = Object.keys(values).filter((key) => key !== TOKEN_KEY);
+      if (now && compared.length > 0 && compared.every((key) => String(now.find((v) => v.key === key)?.value ?? "") === String(values[key] ?? ""))) {
+        client.setQueryData(settingsKey, now);
+        draft.clearSettled(sent);
+        onSaved({ verified: true });
+        return true;
+      }
+      setOutcome(now ? "not_saved" : "unknown");
+      return false;
+    } finally {
+      save.reset();
+    }
+  };
+  useImperativeHandle(handle, () => ({ save: doSave, reveal: () => revealPanel(panel) }));
   useEffect(() => onState({ dirty, canSave }), [dirty, canSave, onState]);
 
   const change = (key: string) => (value: string | boolean | null) => {
-    if (save.isError) save.reset();
+    setFailure(null);
+    setConflict(null);
+    setOutcome(null);
     if (connectionKeys.includes(key)) {
       test.reset();
       setTested(null);
@@ -345,7 +519,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const field = (key: string, label: string, extra: { description?: string; mono?: boolean; required?: boolean } = {}) => {
     const v = view(key);
     if (!v) return null;
-    return <SettingField view={v} label={label} value={draft.valueOf(key)} onChange={change(key)} error={fieldRefusal(key)} {...extra} />;
+    return <SettingField view={v} label={label} value={draft.valueOf(key)} onChange={change(key)} error={fieldRefusal(key)} keepFromPasswordManagers {...extra} />;
   };
 
   return (
@@ -363,9 +537,11 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
           {field(STALE_KEY, copy.stale)}
         </div>
         {draft.isDirty(PREFIX_KEY) ? <TextChange /> : null}
-        {save.isError && refused === 0 && !secretRefused ? (
+        {conflict ? <ConflictNote found={conflict} what={t`connection`} /> : null}
+        {outcome ? <LostAnswer outcome={outcome} /> : null}
+        {failure && refused === 0 && !secretRefused ? (
           <p role="alert" className="text-ink">
-            {save.error instanceof ApiError && save.error.detail ? save.error.detail : t`Saving failed.`}
+            {asnError(failure, t`Saving failed.`)}
           </p>
         ) : null}
         {refused > 0 ? <NotSaved count={refused} /> : null}
@@ -378,7 +554,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
           </Button>
         </div>
       </section>
-      <EditorBar dirty={dirty} canSave={canSave} saving={save.isPending} onSave={() => void doSave()} onTest={runTest} testing={test.isPending} canTest={probe.invalid.length === 0} />
+      <EditorBar dirty={dirty} canSave={canSave} saving={save.isPending} onSave={() => void doSave()} onTest={runTest} testing={test.isPending} canTest={probe.invalid.length === 0 && !secretRequired} />
     </>
   );
 }

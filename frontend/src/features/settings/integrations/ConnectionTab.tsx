@@ -288,7 +288,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           )}
           {checkedAt ? (
             <span className="text-small text-ink-2">
-              {t`Last checked`} <RelativeTime iso={checkedAt} />
+              {t`Last checked`} <RelativeTime iso={checkedAt} inSentence />
             </span>
           ) : null}
         </div>

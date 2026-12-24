@@ -51,7 +51,7 @@ export function EditorBar({
 }
 
 /** The result of a test, in words: what was found, the status Paperless answered, what to do about it, and the visibility warning. */
-export function ProbeLine({ result }: { result: ProbeResult }) {
+export function ProbeLine({ result, listVisibility }: { result: ProbeResult; /** What the list above already warns about: the same warning is not said twice. */ listVisibility?: ProbeResult["visibility"] }) {
   const { t, i18n } = useLingui();
   const words: Record<ProbeResult["outcome"], string> = {
     connected: t`Connected`,
@@ -72,7 +72,7 @@ export function ProbeLine({ result }: { result: ProbeResult }) {
         {result.outcome !== "connected" && result.status ? <span className="font-mono text-small text-ink-2">{t`HTTP ${result.status}`}</span> : null}
         {result.outcome !== "connected" && detail ? <span className="text-ink">{detail}</span> : null}
       </div>
-      {result.outcome === "connected" ? <ConnectionWarnings connection={{ address_shared: false, visibility: result.visibility ?? null }} /> : null}
+      {result.outcome === "connected" && (result.visibility ?? null) !== (listVisibility ?? null) ? <ConnectionWarnings connection={{ address_shared: false, visibility: result.visibility ?? null }} /> : null}
     </div>
   );
 }

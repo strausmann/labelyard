@@ -5,7 +5,7 @@ import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import { connectionsKey, useConnections, useSeriesLists, type Connection, type SeriesRow } from "../../asn/api";
@@ -17,14 +17,17 @@ import { useDeleteConnection, useDeleteSeries, useProbeConnection, type SettingV
 import { WithSettings } from "../sections";
 import { ConnectionEditor, DefaultConnectionEditor } from "./ConnectionEditor";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import type { EditorHandle, EditorState } from "./editorKit";
+import type { EditorHandle, EditorState, Saved } from "./editorKit";
 import { QuestionButtons } from "./fields";
 import { SeriesEditor } from "./SeriesEditor";
 import { SeriesTable } from "./SeriesTable";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
-/** What the page has open: a series (a new one when `series` is null) or a connection (a new one when `connection` is null). */
-type Target = { kind: "series"; connection: string; series: string | null } | { kind: "connection"; connection: string | null };
+/**
+ * What the page has open: a series (a new one when `series` is null) or a connection (a new one when `connection` is null).
+ * `name` is what the person called it when the form opened, so the page can still name it once it is gone.
+ */
+type Target = { kind: "series"; connection: string; series: string | null; name?: string } | { kind: "connection"; connection: string | null; name?: string };
 
 const sameTarget = (a: Target, b: Target): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -51,11 +54,22 @@ function Connections({ views }: { views: SettingView[] }) {
   const [asked, setAsked] = useState<Target | null>(null);
   const [state, setState] = useState<EditorState>(IDLE);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
-  const [probes, setProbes] = useState<Record<string, ProbeResult | "failed">>({});
+  // What each test found, with the state the list showed once it was read again: a list that shows another state later has moved on.
+  const [probes, setProbes] = useState<Record<string, { result: ProbeResult | "failed"; state: Connection["state"] | null }>>({});
   const [testing, setTesting] = useState(false);
+  // What the last close of a form says: saved, saved after a lost answer, or closed because the thing was removed by someone else.
+  const [notice, setNotice] = useState<string | null>(null);
   const handle = useRef<EditorHandle | null>(null);
   const opener = useRef<Element | null>(null);
   const probe = useProbeConnection();
+  // "Test connection" asks Paperless one connection after the other: leaving the page ends the run.
+  const leaving = useRef(false);
+  useEffect(() => {
+    leaving.current = false;
+    return () => {
+      leaving.current = true;
+    };
+  }, []);
 
   const guard = useUnsavedGuard(target !== null && state.dirty, { save: () => handle.current?.save() ?? Promise.resolve(false), canSave: state.canSave });
   const report = useCallback((next: EditorState) => setState(next), []);
@@ -64,44 +78,88 @@ function Connections({ views }: { views: SettingView[] }) {
     opener.current = document.activeElement;
     setState(IDLE);
     setAsked(null);
+    setNotice(null);
     setTarget(next);
   };
   const request = (next: Target) => {
-    // The form that is open already: nothing to do.
-    if (target !== null && sameTarget(target, next)) return;
+    // The form that is open already: it is brought into view and takes the focus, instead of the press doing nothing.
+    if (target !== null && sameTarget(target, next)) {
+      handle.current?.reveal();
+      return;
+    }
     // Opening another form while one holds edits would drop them without a word: ask first.
     if (target !== null && state.dirty) setAsked(next);
     else open(next);
   };
-  const close = () => {
+  const close = (message?: string) => {
     const back = opener.current;
+    const was = target;
     setTarget(null);
     setState(IDLE);
+    setNotice(message ?? null);
+    // What a probe found about the connection that was saved is no longer true of it.
+    if (was?.kind === "connection" && was.connection !== null) {
+      const id = was.connection;
+      setProbes((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
+    }
     // Where the person was: the button that opened the form.
     requestAnimationFrame(() => {
       if (back instanceof HTMLElement && back.isConnected) back.focus();
     });
   };
+  const saved = (info?: Saved) => close(info?.verified ? t`Saved. The server had not answered, and the list shows the entry.` : t`Saved.`);
 
   const testAll = async () => {
     setTesting(true);
-    const next: Record<string, ProbeResult | "failed"> = {};
+    const next: Record<string, { result: ProbeResult | "failed"; state: Connection["state"] | null }> = {};
     for (const connection of list) {
+      if (leaving.current) return;
       try {
-        next[connection.id] = await probe.mutateAsync({ id: connection.id });
+        next[connection.id] = { result: await probe.mutateAsync({ id: connection.id }), state: null };
       } catch {
-        next[connection.id] = "failed";
+        next[connection.id] = { result: "failed", state: null };
       }
+      if (leaving.current) return;
       setProbes({ ...next });
     }
     setTesting(false);
-    // What each probe found is the state of its connection now: the badges follow.
-    void client.invalidateQueries({ queryKey: connectionsKey });
+    // What each probe found is the state of its connection now: the badges follow. The list as it is read after that is what the lines belong to.
+    await client.invalidateQueries({ queryKey: connectionsKey });
+    if (leaving.current) return;
+    const after = client.getQueryData<Connection[]>(connectionsKey) ?? [];
+    setProbes((current) => Object.fromEntries(Object.entries(current).map(([id, entry]) => [id, { ...entry, state: after.find((c) => c.id === id)?.state ?? null }])));
   };
+  // What a test found is shown while the list still says the same of the connection; a list read again with another state has moved on.
+  const visibleProbe = (c: Connection) => {
+    const entry = probes[c.id];
+    return entry && (entry.state === null || entry.state === c.state) ? entry.result : undefined;
+  };
+
+  // The thing that is open was deleted by someone else: the form closes with a word, and the guard has nothing left to ask about.
+  let vanished: string | null = null;
+  if (target !== null && connections.data !== undefined) {
+    if (target.kind === "series" && target.series !== null) {
+      const index = list.findIndex((c) => c.id === target.connection);
+      const query = lists[index];
+      if (index < 0 || (query?.isSuccess === true && !query.isFetching && !query.data?.some((r) => r.id === target.series))) {
+        const named = target.name ?? "";
+        vanished = t`The series “${named}” was removed by someone else, so its form was closed.`;
+      }
+    } else if (target.kind === "connection" && target.connection !== null && target.connection !== "default" && !list.some((c) => c.id === target.connection)) {
+      const named = target.name ?? "";
+      vanished = t`The connection “${named}” was removed by someone else, so its form was closed.`;
+    }
+  }
+  if (vanished !== null) {
+    // Adjusted while rendering, not in an effect: the page never draws a frame with a form for a thing that is gone.
+    setTarget(null);
+    setState(IDLE);
+    setNotice(vanished);
+  }
 
   const editor = (() => {
     if (target === null) return null;
-    const common = { handle, onState: report, onSaved: close, onCancel: close };
+    const common = { handle, onState: report, onSaved: saved, onCancel: () => close() };
     const key = JSON.stringify(target);
     if (target.kind === "series") {
       const connection = list.find((c) => c.id === target.connection);
@@ -147,14 +205,18 @@ function Connections({ views }: { views: SettingView[] }) {
             connection={connection}
             rows={query?.data}
             failed={query?.isError === true}
-            result={probes[connection.id]}
-            onEditConnection={() => request({ kind: "connection", connection: connection.id })}
+            result={visibleProbe(connection)}
+            onEditConnection={() => request({ kind: "connection", connection: connection.id, name: connection.name })}
             onAddSeries={() => request({ kind: "series", connection: connection.id, series: null })}
-            onEditSeries={(row) => request({ kind: "series", connection: connection.id, series: row.id })}
+            onEditSeries={(row) => request({ kind: "series", connection: connection.id, series: row.id, name: row.name })}
             onDeleteSeries={(row) => setDeleting({ kind: "series", connection, row })}
           />
         );
       })}
+      {/* What the last form ended with; it goes when another form opens. */}
+      <div role="status" className="empty:hidden">
+        {notice ? <p className="m-0 font-bold text-ink">{notice}</p> : null}
+      </div>
       <div>
         <Button onPress={() => request({ kind: "connection", connection: null })} className={SECONDARY_BUTTON}>
           <PlusIcon />
@@ -171,6 +233,13 @@ function Connections({ views }: { views: SettingView[] }) {
         <DeleteDialog
           key={deleting.kind === "series" ? deleting.row.id : deleting.connection.id}
           what={deleting}
+          // The form that is open for the very thing that is asked about: its unsaved entries go with it, and the question says so.
+          unsaved={
+            state.dirty &&
+            target !== null &&
+            ((deleting.kind === "series" && target.kind === "series" && target.series === deleting.row.id) ||
+              (deleting.kind === "connection" && target.kind === "connection" && target.connection === deleting.connection.id))
+          }
           onClose={() => setDeleting(null)}
           onDeleted={() => {
             const gone = deleting;
@@ -231,7 +300,7 @@ function ConnectionPanel({
         </div>
       </div>
       <ConnectionWarnings connection={connection} />
-      {result === "failed" ? <p role="alert">{t`The test could not be run.`}</p> : result ? <ProbeLine result={result} /> : null}
+      {result === "failed" ? <p role="alert">{t`The test could not be run.`}</p> : result ? <ProbeLine result={result} listVisibility={connection.visibility} /> : null}
       {failed ? (
         <p role="alert">{t`The series could not be loaded.`}</p>
       ) : rows === undefined ? (
@@ -258,7 +327,7 @@ function ConnectionPanel({
  * The question before a delete, and the refusal that can follow it. It names what goes; a refusal names the reason and the
  * way on, and offers no second try that cannot work.
  */
-function DeleteDialog({ what, onClose, onDeleted }: { what: Deleting; onClose: () => void; onDeleted: () => void }) {
+function DeleteDialog({ what, unsaved, onClose, onDeleted }: { what: Deleting; unsaved: boolean; onClose: () => void; onDeleted: () => void }) {
   const { t, i18n } = useLingui();
   const asnError = useAsnErrorText();
   const removeSeries = useDeleteSeries(what.connection.id);
@@ -285,7 +354,7 @@ function DeleteDialog({ what, onClose, onDeleted }: { what: Deleting; onClose: (
     if (refused) {
       return (
         <ModalDialog title={t`The series “${name}” cannot be deleted`} alert isOpen onClose={onClose}>
-          <p>{t`The series “${name}” still holds numbers: printed labels that were not released, numbers of a running job, lost numbers, or numbers Paperless has assigned. The hub keeps them so that no number is printed twice. Release or settle the ones you can on the numbers page; a series with numbers that Paperless holds stays, and you can simply stop using it.`}</p>
+          <p>{t`It still holds numbers: labels that were printed, numbers of a running job, lost numbers or numbers Paperless has assigned. Release or settle the ones you can on the numbers page. A series that has to stay can be left unused.`}</p>
           <div className="flex flex-wrap items-center gap-3">
             <Link to="/asn" className={LINK_LINE}>
               {t`Open the ASN numbers`}
@@ -303,6 +372,7 @@ function DeleteDialog({ what, onClose, onDeleted }: { what: Deleting; onClose: (
     return (
       <ModalDialog title={t`Delete the series “${name}”?`} alert isOpen onClose={onClose}>
         <p>{t`This removes the series “${name}” (numbers ${from}–${to}) from ${what.connection.name}. Labels that were printed keep their text. Nothing changes in Paperless.`}</p>
+        {unsaved ? <p className="font-bold">{t`The changes you typed in its form go with it.`}</p> : null}
         {error ? <p role="alert">{asnError(error)}</p> : null}
         <QuestionButtons danger={t`Delete series`} onDanger={() => void confirm()} safe={t`Keep series`} onSafe={onClose} disabled={busy} />
       </ModalDialog>
@@ -331,6 +401,7 @@ function DeleteDialog({ what, onClose, onDeleted }: { what: Deleting; onClose: (
   return (
     <ModalDialog title={t`Delete the connection “${name}”?`} alert isOpen onClose={onClose}>
       <p>{t`This deletes the connection and its sealed token from the hub. Nothing changes in Paperless: its documents and their numbers stay where they are.`}</p>
+      {unsaved ? <p className="font-bold">{t`The changes you typed in its form go with it.`}</p> : null}
       {error ? <p role="alert">{asnError(error)}</p> : null}
       <QuestionButtons danger={t`Delete connection`} onDanger={() => void confirm()} safe={t`Keep connection`} onSafe={onClose} disabled={busy} />
     </ModalDialog>

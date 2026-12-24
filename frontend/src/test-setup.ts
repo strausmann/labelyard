@@ -4,7 +4,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
-import { resetReadingClocks } from "./features/asn/api";
+import { resetCheckingPoll, resetReadingClocks } from "./features/asn/api";
 import { resetPrintWatch } from "./features/jobs/printWatch";
 import { resetNotificationStore } from "./features/notifications/store";
 import { resetCoverRefusals } from "./features/printers/coverRefusals";
@@ -18,6 +18,7 @@ afterEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   resetReadingClocks();
+  resetCheckingPoll();
   resetNotificationStore();
   resetCoverRefusals();
 });

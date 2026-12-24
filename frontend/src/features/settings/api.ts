@@ -34,6 +34,8 @@ export const useSettings = () =>
 export function useSaveSettings() {
   const client = useQueryClient();
   return useMutation({
+    // The values may hold a token: the mutation is dropped as soon as it has ended, not kept for five minutes.
+    gcTime: 0,
     mutationFn: (values: Record<string, unknown>) =>
       apiFetch<SettingView[]>("/api/v1/settings", { method: "PUT", json: { values } }),
     onSuccess: (fresh, values) => {
@@ -117,6 +119,8 @@ export function useCreateConnection() {
   const client = useQueryClient();
   return useMutation({
     retry: false,
+    // The body holds the typed token: the mutation is dropped as soon as it has ended, not kept for five minutes.
+    gcTime: 0,
     mutationFn: (body: ConnectionCreate) => apiFetch<ConnectionDetail>("/api/v1/asn/connections", { method: "POST", json: body }),
     onSuccess: () => refreshAsn(client),
   });
@@ -126,6 +130,7 @@ export function usePatchConnection(id: string) {
   const client = useQueryClient();
   return useMutation({
     retry: false,
+    gcTime: 0,
     mutationFn: (body: ConnectionPatch) => apiFetch<ConnectionDetail>(`/api/v1/asn/connections/${encode(id)}`, { method: "PATCH", json: body }),
     onSuccess: () => refreshAsn(client),
   });
