@@ -30,6 +30,7 @@ export function Sidebar() {
   const groups = navGroups({
     isOn: (feature) => info.data?.features[feature] ?? false,
     admin: session.scope === "admin",
+    canPrint: session.scope === "print" || session.scope === "admin",
     integrations,
   });
 

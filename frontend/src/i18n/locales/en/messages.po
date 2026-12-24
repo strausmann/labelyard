@@ -2122,6 +2122,7 @@ msgid "An ASN label is not printed again on its own. Print the whole page again 
 msgstr "An ASN label is not printed again on its own. Print the whole page again from its job in the jobs list, or print new labels from the ASN page."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls."
 msgstr "An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls."
 
@@ -7137,6 +7138,7 @@ msgid "No sheet of this type yet."
 msgstr "No sheet of this type yet."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "No sheet type can carry a QR code"
 msgstr "No sheet type can carry a QR code"
 
@@ -9386,6 +9388,14 @@ msgstr "Reading {n}"
 msgid "Reading {n} names a gap that this sheet does not have."
 msgstr "Reading {n} names a gap that this sheet does not have."
 
+#: src/features/asn/parts.tsx
+#~ msgid "Reading the numbers and printing ASN labels need a key with the print scope or an admin key. Sign in with one, or ask an admin."
+#~ msgstr "Reading the numbers and printing ASN labels need a key with the print scope or an admin key. Sign in with one, or ask an admin."
+
+#: src/features/asn/parts.tsx
+msgid "Reading the numbers and printing ASN labels need a print or admin key. Sign in with one, or ask an admin."
+msgstr "Reading the numbers and printing ASN labels need a print or admin key. Sign in with one, or ask an admin."
+
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Reading the numbers from Paperless…"
@@ -11534,6 +11544,14 @@ msgstr "The app has no such item any more."
 msgid "The areas are the ones in this form, not saved yet. The sheet code is drawn where the saved rules put it on the first page printer; saving can move it."
 msgstr "The areas are the ones in this form, not saved yet. The sheet code is drawn where the saved rules put it on the first page printer; saving can move it."
 
+#: src/features/asn/parts.tsx
+#~ msgid "The ASN pages read the numbers of Paperless and print labels. They need a key with the print scope or an admin key. Sign in with one, or ask an admin."
+#~ msgstr "The ASN pages read the numbers of Paperless and print labels. They need a key with the print scope or an admin key. Sign in with one, or ask an admin."
+
+#: src/features/asn/parts.tsx
+msgid "The ASN pages read the numbers of Paperless and print labels. They need a print or admin key. Sign in with one, or ask an admin."
+msgstr "The ASN pages read the numbers of Paperless and print labels. They need a print or admin key. Sign in with one, or ask an admin."
+
 #: src/features/lookup/LocationPage.tsx
 msgid "The assets could not be loaded."
 msgstr "The assets could not be loaded."
@@ -12547,6 +12565,10 @@ msgstr "The page width"
 msgid "The paper size"
 msgstr "The paper size"
 
+#: src/features/asn/parts.tsx
+msgid "The Paperless connections could not be read."
+msgstr "The Paperless connections could not be read."
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The PDF could not be made."
 msgstr "The PDF could not be made."
@@ -13018,6 +13040,10 @@ msgstr "The series “{name}” still holds numbers: printed labels that were no
 msgid "The series could not be loaded."
 msgstr "The series could not be loaded."
 
+#: src/features/asn/parts.tsx
+msgid "The series could not be read."
+msgstr "The series could not be read."
+
 #: src/app/router.tsx
 #: src/features/archive/errors.ts
 #: src/features/asn/errors.ts
@@ -13160,6 +13186,7 @@ msgid "The sheet types could not be loaded."
 msgstr "The sheet types could not be loaded."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "The sheet types could not be read."
 msgstr "The sheet types could not be read."
 
@@ -13717,6 +13744,10 @@ msgstr "This key may not refresh the print inbox."
 msgid "This key may not settle a device swap."
 msgstr "This key may not settle a device swap."
 
+#: src/features/asn/parts.tsx
+msgid "This key may not use the ASN pages"
+msgstr "This key may not use the ASN pages"
+
 #: src/features/archive/errors.ts
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/jobs/RetryError.tsx
@@ -14256,6 +14287,8 @@ msgstr "Try a label against the rules without printing, storing or sending anyth
 
 #: src/app/router.tsx
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
+#: src/features/asn/parts.tsx
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
@@ -15078,6 +15111,10 @@ msgstr "You installed catalog version {installed} and have not changed this type
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "You marked the cells of these numbers as not printed, but the numbers stay held: a label may still exist. Release them after you destroyed it, or mark them lost."
 msgstr "You marked the cells of these numbers as not printed, but the numbers stay held: a label may still exist. Release them after you destroyed it, or mark them lost."
+
+#: src/features/asn/parts.tsx
+msgid "You need a print key"
+msgstr "You need a print key"
 
 #: src/features/settings/SettingsPage.tsx
 msgid "You need an admin key"

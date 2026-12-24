@@ -11,7 +11,7 @@ import { ApiError } from "../../api/client";
 import { useInfo } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { ACTION_BAR_PHONE_CLASS } from "../inbox/actionBar";
-import { useIsAdmin } from "../integrations/api";
+import { useCanPrint, useIsAdmin } from "../integrations/api";
 import { usePrinters } from "../printers/api";
 import { SelectField, TextInput } from "../settings/controls";
 import { formatMm } from "../sheets/cellState";
@@ -27,7 +27,7 @@ import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } fr
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { PrefixConfirmDialog } from "./PrefixConfirmDialog";
 import { PrefixRows, usePrefixState } from "./PrefixRows";
-import { Callout, ConnectionBadge, ConnectionWarnings, Crumbs, LINK_LINE, RadioCard, useAgo } from "./parts";
+import { Callout, ConnectionBadge, ConnectionWarnings, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, RadioCard, useAgo } from "./parts";
 import { SeriesPicker } from "./SeriesPicker";
 import { rememberedType, useAsnSheetTypes, type SheetTypeStatus } from "./sheetType";
 import { labelText } from "./text";
@@ -46,7 +46,12 @@ const SLOW_START_MS = 6_000;
 /** The count field waits for the person to stop typing before the preview is asked for again. */
 const PREVIEW_DEBOUNCE_MS = 400;
 
+/** The job page; a key below the print scope reads why it cannot use it and the hub is not asked for anything. */
 export function AsnJobPage() {
+  return useCanPrint() ? <JobPage /> : <NeedsPrintKey />;
+}
+
+function JobPage() {
   const { t } = useLingui();
   const info = useInfo();
   const search = jobRoute.useSearch();
@@ -54,7 +59,15 @@ export function AsnJobPage() {
   const admin = useIsAdmin();
 
   if (info.isPending || series.loading) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
-  if (info.data?.features.asn !== true || (series.connections.length === 0 && !series.error)) {
+  if (info.data?.features.asn === true && series.errorKind === "connections") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Crumbs here={t`Print ASN labels`} />
+        <LoadFailure kind="connections" error={series.error} onRetry={series.retry} />
+      </div>
+    );
+  }
+  if (info.data?.features.asn !== true || series.connections.length === 0) {
     return (
       <div className="flex flex-col gap-4">
         <Crumbs here={t`Print ASN labels`} />
@@ -214,10 +227,13 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     });
   };
 
+  // A series list that failed for one connection: said at the top, and the other connections stay usable.
+  const failure = series.errorKind === "series" ? <LoadFailure kind="series" error={series.error} onRetry={series.retry} /> : null;
   if (entries.length === 0) {
     return (
       <div className="flex flex-col gap-6">
         <Header connection={connection} />
+        {failure}
         <SeriesPicker entries={entries} selected={null} onSelect={() => {}} noSeries={noSeries} />
       </div>
     );
@@ -238,6 +254,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   return (
     <div className="flex flex-col gap-6 max-lg:pb-48">
       <Header connection={connection && down ? { ...connection, state: "not_reachable" } : connection} />
+      {failure}
       {down ? (
         <Callout tone="warn" alert title={t`Paperless did not answer.`}>
           {t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved.`}

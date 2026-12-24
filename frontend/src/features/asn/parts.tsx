@@ -4,10 +4,13 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { Radio } from "react-aria-components";
+import { Button, Radio } from "react-aria-components";
+import { ApiError } from "../../api/client";
 import { useRelativeTime } from "../../shell/relativeTime";
 import { StatusBadge, type BadgeState } from "../../shell/StatusBadge";
+import { SECONDARY_BUTTON } from "../ui";
 import type { Connection } from "./api";
+import { useAsnErrorText } from "./errors";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 
@@ -89,6 +92,41 @@ export function Crumbs({ here, via }: { here: string; via?: { label: string; to:
         </li>
       </ol>
     </nav>
+  );
+}
+
+/**
+ * The connections or the series could not be read: the page says so instead of standing empty, with the hub's reason in words and
+ * a way on. A refusal of the key (403) needs another key, so it offers no second try.
+ */
+export function LoadFailure({ kind, error, onRetry }: { kind: "connections" | "series"; error: unknown; onRetry: () => void }) {
+  const { t } = useLingui();
+  const errorText = useAsnErrorText();
+  if (error instanceof ApiError && error.status === 403) {
+    return (
+      <Callout tone="bad" alert title={t`This key may not use the ASN pages`}>
+        {t`Reading the numbers and printing ASN labels need a print or admin key. Sign in with one, or ask an admin.`}
+      </Callout>
+    );
+  }
+  return (
+    <Callout tone="bad" alert title={kind === "connections" ? t`The Paperless connections could not be read.` : t`The series could not be read.`}>
+      <p>{errorText(error)}</p>
+      <Button className={`${SECONDARY_BUTTON} mt-2`} onPress={onRetry}>
+        {t`Try again`}
+      </Button>
+    </Callout>
+  );
+}
+
+/** What a key below the print scope reads where the ASN pages would be, the way the settings tell a key that is no admin key. */
+export function NeedsPrintKey() {
+  const { t } = useLingui();
+  return (
+    <div className="flex max-w-prose flex-col gap-2">
+      <h1 className="text-title font-bold">{t`You need a print key`}</h1>
+      <p className="text-ink-2">{t`The ASN pages read the numbers of Paperless and print labels. They need a print or admin key. Sign in with one, or ask an admin.`}</p>
+    </div>
   );
 }
 

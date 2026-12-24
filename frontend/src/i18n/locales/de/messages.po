@@ -2122,6 +2122,7 @@ msgid "An ASN label is not printed again on its own. Print the whole page again 
 msgstr "Ein ASN-Etikett wird nicht einzeln neu gedruckt. Drucke die ganze Seite noch einmal über ihren Auftrag in der Auftragsliste, oder drucke neue Etiketten über die ASN-Seite."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls."
 msgstr "Ein ASN-Etikett braucht einen Bogentyp, dessen Etiketten groß genug für einen QR-Code, nicht rund und nicht archiviert sind. ASN-Etiketten werden auf Bögen gedruckt, nie auf Band oder QL-Rollen."
 
@@ -7137,6 +7138,7 @@ msgid "No sheet of this type yet."
 msgstr "Noch kein Bogen dieses Typs."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "No sheet type can carry a QR code"
 msgstr "Kein Bogentyp kann einen QR-Code tragen"
 
@@ -9386,6 +9388,10 @@ msgstr "Messwert {n}"
 msgid "Reading {n} names a gap that this sheet does not have."
 msgstr "Messwert {n} nennt eine Lücke, die dieser Bogen nicht hat."
 
+#: src/features/asn/parts.tsx
+msgid "Reading the numbers and printing ASN labels need a print or admin key. Sign in with one, or ask an admin."
+msgstr "Zum Lesen der Nummern und zum Drucken von ASN-Etiketten braucht es einen Druck- oder Admin-Schlüssel. Melde dich mit einem an oder frag einen Admin."
+
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Reading the numbers from Paperless…"
@@ -11534,6 +11540,10 @@ msgstr "Die App kennt diesen Eintrag nicht mehr."
 msgid "The areas are the ones in this form, not saved yet. The sheet code is drawn where the saved rules put it on the first page printer; saving can move it."
 msgstr "Die Bereiche sind die aus diesem Formular, noch nicht gespeichert. Der Bogencode steht dort, wo ihn die gespeicherten Regeln auf dem ersten Seitendrucker hinsetzen; Speichern kann ihn verschieben."
 
+#: src/features/asn/parts.tsx
+msgid "The ASN pages read the numbers of Paperless and print labels. They need a print or admin key. Sign in with one, or ask an admin."
+msgstr "Die ASN-Seiten lesen die Nummern von Paperless und drucken Etiketten. Dafür braucht es einen Druck- oder Admin-Schlüssel. Melde dich mit einem an oder frag einen Admin."
+
 #: src/features/lookup/LocationPage.tsx
 msgid "The assets could not be loaded."
 msgstr "Die Assets konnten nicht geladen werden."
@@ -12547,6 +12557,10 @@ msgstr "Die Seitenbreite"
 msgid "The paper size"
 msgstr "Das Papierformat"
 
+#: src/features/asn/parts.tsx
+msgid "The Paperless connections could not be read."
+msgstr "Die Paperless-Verbindungen konnten nicht gelesen werden."
+
 #: src/features/archive/ProbePrintDialog.tsx
 msgid "The PDF could not be made."
 msgstr "Das PDF konnte nicht erstellt werden."
@@ -13018,6 +13032,10 @@ msgstr "Die Serie „{name}“ hält noch Nummern: gedruckte Etiketten, die nich
 msgid "The series could not be loaded."
 msgstr "Die Serien konnten nicht geladen werden."
 
+#: src/features/asn/parts.tsx
+msgid "The series could not be read."
+msgstr "Die Serien konnten nicht gelesen werden."
+
 #: src/app/router.tsx
 #: src/features/archive/errors.ts
 #: src/features/asn/errors.ts
@@ -13160,6 +13178,7 @@ msgid "The sheet types could not be loaded."
 msgstr "Die Bogentypen konnten nicht geladen werden."
 
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
 msgid "The sheet types could not be read."
 msgstr "Die Bogentypen konnten nicht gelesen werden."
 
@@ -13717,6 +13736,10 @@ msgstr "Dieser Schlüssel darf den Druck-Eingang nicht aktualisieren."
 msgid "This key may not settle a device swap."
 msgstr "Dieser Schlüssel darf einen Gerätewechsel nicht entscheiden."
 
+#: src/features/asn/parts.tsx
+msgid "This key may not use the ASN pages"
+msgstr "Dieser Schlüssel darf die ASN-Seiten nicht benutzen"
+
 #: src/features/archive/errors.ts
 #: src/features/calibration/CalibrationPage.tsx
 #: src/features/jobs/RetryError.tsx
@@ -14256,6 +14279,8 @@ msgstr "Probier ein Etikett gegen die Regeln aus, ohne etwas zu drucken, zu spei
 
 #: src/app/router.tsx
 #: src/features/asn/AsnJobPage.tsx
+#: src/features/asn/AsnLabelMap.tsx
+#: src/features/asn/parts.tsx
 #: src/features/inbox/InboxPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/inbox/MigrationNote.tsx
@@ -15078,6 +15103,10 @@ msgstr "Du hast Katalogversion {installed} installiert und diesen Typ nicht geä
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "You marked the cells of these numbers as not printed, but the numbers stay held: a label may still exist. Release them after you destroyed it, or mark them lost."
 msgstr "Du hast die Zellen dieser Nummern als nicht gedruckt markiert, aber die Nummern bleiben gesperrt, denn ein Etikett kann noch existieren. Gib sie frei, sobald du es vernichtet hast, oder markiere sie als verloren."
+
+#: src/features/asn/parts.tsx
+msgid "You need a print key"
+msgstr "Du brauchst einen Druck-Schlüssel"
 
 #: src/features/settings/SettingsPage.tsx
 msgid "You need an admin key"

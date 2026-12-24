@@ -7,7 +7,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "react-aria-components";
 import { useInfo } from "../../app/session";
-import { useIsAdmin } from "../integrations/api";
+import { useCanPrint, useIsAdmin } from "../integrations/api";
 import { SelectField } from "../settings/controls";
 import { SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
@@ -15,7 +15,7 @@ import { useAsnNumbers, useMarkLost, type AsnNumbers, type NumberChange, type St
 import { useDateText, useDateTimeText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
-import { Callout, ConnectionBadge, Crumbs, LINK_LINE, useAgo } from "./parts";
+import { Callout, ConnectionBadge, Crumbs, LINK_LINE, LoadFailure, NeedsPrintKey, useAgo } from "./parts";
 import { ReleaseDialog } from "./ReleaseDialog";
 import { NoSeriesNote } from "./SeriesPicker";
 import { freeSegments, freeWords, labelText, type Segment } from "./text";
@@ -25,7 +25,12 @@ const numbersRoute = getRouteApi("/asn");
 /** How many stale numbers the list shows before "Show the other numbers": a whole sheet is a long list. */
 export const STALE_SHOWN = 6;
 
+/** The numbers page; a key below the print scope reads why it cannot use it and the hub is not asked for anything. */
 export function AsnNumbersPage() {
+  return useCanPrint() ? <NumbersPage /> : <NeedsPrintKey />;
+}
+
+function NumbersPage() {
   const { t } = useLingui();
   const info = useInfo();
   const search = numbersRoute.useSearch();
@@ -33,7 +38,15 @@ export function AsnNumbersPage() {
   const admin = useIsAdmin();
 
   if (info.isPending || series.loading) return <p role="status" className="text-ink-2">{t`Loading…`}</p>;
-  if (info.data?.features.asn !== true || (series.connections.length === 0 && !series.error)) {
+  if (info.data?.features.asn === true && series.errorKind === "connections") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Crumbs here={t`ASN numbers`} />
+        <LoadFailure kind="connections" error={series.error} onRetry={series.retry} />
+      </div>
+    );
+  }
+  if (info.data?.features.asn !== true || series.connections.length === 0) {
     return (
       <div className="flex flex-col gap-4">
         <Crumbs here={t`ASN numbers`} />
@@ -55,8 +68,7 @@ type Series = ReturnType<typeof useSeriesEntries>;
 
 function Numbers({ series, initial }: { series: Series; initial: string | null }) {
   const { t } = useLingui();
-  const { entries, noSeries, connections } = series;
-  const [pick, setPick] = useState<string | null>(initial);
+  const { entries, noSeries, connections } = series;  const [pick, setPick] = useState<string | null>(initial);
   const selected: SeriesEntry | null = entries.find((e) => e.key === pick) ?? entries[0] ?? null;
   const connection = selected?.connection ?? null;
   const query = useAsnNumbers(connection?.id ?? null, selected?.series.id ?? null);
@@ -76,6 +88,7 @@ function Numbers({ series, initial }: { series: Series; initial: string | null }
         </header>
       </div>
 
+      {series.errorKind === "series" ? <LoadFailure kind="series" error={series.error} onRetry={series.retry} /> : null}
       {entries.length === 0 ? (
         <NoSeriesNote connections={noSeries} />
       ) : (

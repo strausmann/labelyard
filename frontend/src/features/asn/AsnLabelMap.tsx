@@ -7,13 +7,15 @@ import { useAsnSheetTypes } from "./sheetType";
 import { useSheet } from "../sheets/api";
 import { formatMm, remainingMargins } from "../sheets/cellState";
 import { typeLabel } from "../sheets/typeLabel";
-import { PANEL, SECTION_HEADING } from "../ui";
+import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { usePrinters } from "../printers/api";
 import { useAsnPreview, useAsnSheets, type AsnPreviewIn } from "./api";
 import { AsnSheetMap, planCells } from "./AsnSheetMap";
 import { useSeriesEntries } from "./entries";
 import { capacityOf } from "./job";
-import { Callout, Crumbs, LINK } from "./parts";
+import { Button } from "react-aria-components";
+import { useCanPrint } from "../integrations/api";
+import { Callout, Crumbs, LINK, LoadFailure, NeedsPrintKey } from "./parts";
 import { QrCode } from "./QrCode";
 import { labelText } from "./text";
 
@@ -40,11 +42,16 @@ function TrueLabel({ text, unit, width, height }: { text: string; unit: number; 
  * are examples: the first free ones of the series. The page asks the hub for nothing it does not already show elsewhere.
  */
 export function AsnLabelPage() {
+  return useCanPrint() ? <LabelPage /> : <NeedsPrintKey />;
+}
+
+function LabelPage() {
   const { t, i18n } = useLingui();
   const search = labelRoute.useSearch();
-  const { entries } = useSeriesEntries();
+  const series = useSeriesEntries();
+  const { entries } = series;
   const entry = entries.find((e) => e.connection.id === search.connection && e.series.id === search.series) ?? entries[0] ?? null;
-  const { type } = useAsnSheetTypes(search.type ?? null);
+  const { type, status: typeStatus, retry: retryTypes } = useAsnSheetTypes(search.type ?? null);
   const started = useAsnSheets(type?.key ?? null).data ?? [];
   const startedSheet = started.find((s) => s.id === search.sheet) ?? null;
   const sheet = useSheet(startedSheet?.code ?? "");
@@ -56,10 +63,25 @@ export function AsnLabelPage() {
   const examples = useAsnPreview(exampleRequest).data ?? { kind: "none" as const };
 
   if (!entry || !type) {
+    // Nothing to show yet: still on its way, or a read failed. A failed read says so; "Loading…" for ever helps nobody.
     return (
       <div className="flex flex-col gap-4">
         <Crumbs here={t`Label`} via={{ label: t`Print ASN labels`, to: "/asn/print" }} />
-        <p role="status" className="text-ink-2">{t`Loading…`}</p>
+        {series.errorKind !== null && !entry ? (
+          <LoadFailure kind={series.errorKind} error={series.error} onRetry={series.retry} />
+        ) : typeStatus === "failed" ? (
+          <Callout tone="warn" alert title={t`The sheet types could not be read.`}>
+            <Button className={`${SECONDARY_BUTTON} mt-2`} onPress={retryTypes}>
+              {t`Try again`}
+            </Button>
+          </Callout>
+        ) : typeStatus === "none" ? (
+          <Callout tone="info" title={t`No sheet type can carry a QR code`}>
+            {t`An ASN label needs a sheet type whose labels are big enough for a QR code, not round and not archived. ASN labels print on sheets, never on tape or QL rolls.`}
+          </Callout>
+        ) : (
+          <p role="status" className="text-ink-2">{t`Loading…`}</p>
+        )}
       </div>
     );
   }
@@ -84,6 +106,7 @@ export function AsnLabelPage() {
   return (
     <div className="flex flex-col gap-6">
       <Crumbs here={t`Label`} via={{ label: t`Print ASN labels`, to: "/asn/print", search: { connection: entry.connection.id, series: entry.series.id } }} />
+      {series.errorKind !== null ? <LoadFailure kind={series.errorKind} error={series.error} onRetry={series.retry} /> : null}
       <header className="flex flex-col gap-1">
         <h1 className="text-title font-bold">{t`ASN label`}</h1>
         <p className="text-ink-2 [overflow-wrap:anywhere]">

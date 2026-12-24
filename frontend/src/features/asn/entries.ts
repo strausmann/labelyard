@@ -52,6 +52,13 @@ export function useSeriesEntries() {
   });
   const noSeries = list.filter((c, i) => lists[i]?.isSuccess === true && (lists[i]?.data ?? []).length === 0 && c.series_count === 0);
   const loading = connections.isPending || lists.some((q) => q.isPending);
-  const error = connections.error ?? lists.find((q) => q.error)?.error ?? null;
-  return { connections: list, entries, noSeries, loading, error };
+  // Which read failed: the list of connections, or the series list of one of them. Either way the page says so and offers another try.
+  const failed = connections.isError ? connections : lists.find((q) => q.isError);
+  const error = failed?.error ?? null;
+  const errorKind: "connections" | "series" | null = connections.isError ? "connections" : failed ? "series" : null;
+  const retry = () => {
+    if (connections.isError) void connections.refetch();
+    for (const q of lists) if (q.isError) void q.refetch();
+  };
+  return { connections: list, entries, noSeries, loading, error, errorKind, retry };
 }
