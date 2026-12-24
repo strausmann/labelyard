@@ -14,7 +14,7 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
  * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
  * otherwise the columns of one row would not stand under the headings of another.
  */
-const WIDE = "md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.7fr)_minmax(0,1.6fr)_4rem_minmax(0,2fr)_9.5rem] md:items-center md:gap-x-3";
+const WIDE = "md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.9fr)_3.5rem_minmax(0,2fr)_9.5rem] md:items-center md:gap-x-3";
 
 /** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
 function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {
@@ -69,7 +69,7 @@ export function SeriesTable({
             </Cell>
             <Cell label={t`Marker`}>{row.marker === "" ? <span className="text-ink-2">{t`none`}</span> : <code className="font-mono">{row.marker}</code>}</Cell>
             <Cell label={t`Range`}>
-              <span className="font-mono">
+              <span className="font-mono md:whitespace-nowrap">
                 {i18n.number(row.range_from)}–{i18n.number(row.range_to)}
               </span>
             </Cell>
@@ -77,7 +77,7 @@ export function SeriesTable({
               {i18n.number(row.padding)}
             </Cell>
             <Cell label={t`Looks like`}>
-              <code className="font-mono">{row.example}</code>
+              <code className="font-mono md:whitespace-nowrap">{row.example}</code>
             </Cell>
             <div role="cell" className="flex flex-wrap items-center gap-2 max-md:pt-2 md:flex-nowrap md:justify-end">
               <Button aria-label={t`Edit ${row.name}`} onPress={() => onEdit(row)} className={SECONDARY_BUTTON}>
