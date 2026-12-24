@@ -472,6 +472,13 @@ msgstr "{0} ausgewählt"
 msgid "{0} top · {1} bottom · {2} left · {3} right"
 msgstr "{0} oben · {1} unten · {2} links · {3} rechts"
 
+#. placeholder {0}: f.field
+#. placeholder {1}: f.now
+#. placeholder {2}: f.was
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "{0}: “{1}” (your form was opened with “{2}”)"
+msgstr "{0}: „{1}“ (dein Formular wurde mit „{2}“ geöffnet)"
+
 #: src/features/integrations/IntegrationSearch.tsx
 msgid "{activeName}, {position} of {count}"
 msgstr "{activeName}, {position} von {count}"

@@ -359,6 +359,131 @@ describe("what a test found", () => {
   });
 });
 
+describe("a token goes with the address the form shows", () => {
+  const SHOWN = "https://business.example.invalid";
+  const MOVED = "https://moved.example.invalid";
+  const patchPath = `/api/v1/asn/connections/${SECOND}`;
+
+  /** The connection as the hub reads it back: its address is what the other admin made of it. */
+  async function openBusiness(read: () => unknown) {
+    const opened = await open({ [`GET ${patchPath}`]: read, [`PATCH ${patchPath}`]: () => BUSINESS_DETAIL });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    return opened;
+  }
+
+  it("layer 1: only the token is replaced, the address was moved meanwhile: both addresses are named and nothing is sent", async () => {
+    let url = SHOWN;
+    const { calls } = await openBusiness(() => ({ ...BUSINESS_DETAIL, url }));
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    url = MOVED; // the other admin moves the address after the form was opened
+    await click("Save");
+    const note = await screen.findByText(/Someone else changed this connection since you opened the form/);
+    expect(note).toHaveTextContent(MOVED);
+    expect(note).toHaveTextContent(SHOWN);
+    expect(sent(calls, "PATCH", patchPath)).toHaveLength(0);
+    // The person decides: a second Save sends the token with the address they saw, in one request.
+    await click("Save");
+    await waitFor(() => expect(sent(calls, "PATCH", patchPath)).toHaveLength(1));
+    expect(parsed(sent(calls, "PATCH", patchPath)[0])).toEqual({ url: SHOWN, token: TOKEN });
+  });
+
+  it("layer 2: the fresh read fails: the request still carries the address shown in the form", async () => {
+    let failing = false;
+    const { calls } = await openBusiness(() => (failing ? Promise.reject(new TypeError("network down")) : BUSINESS_DETAIL));
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    failing = true;
+    await click("Save");
+    await waitFor(() => expect(sent(calls, "PATCH", patchPath)).toHaveLength(1));
+    expect(parsed(sent(calls, "PATCH", patchPath)[0])).toEqual({ url: SHOWN, token: TOKEN });
+  });
+
+  it("the unchanged address is no conflict: the token goes at once, with the address", async () => {
+    const { calls } = await openBusiness(() => BUSINESS_DETAIL);
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    await click("Save");
+    await waitFor(() => expect(sent(calls, "PATCH", patchPath)).toHaveLength(1));
+    expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    expect(parsed(sent(calls, "PATCH", patchPath)[0])).toEqual({ url: SHOWN, token: TOKEN });
+  });
+
+  it("a rename without a token sends no address and stays no conflict when the address moved", async () => {
+    const { calls } = await openBusiness(() => ({ ...BUSINESS_DETAIL, url: MOVED }));
+    await replace("Name", "Business archive");
+    await click("Save");
+    await waitFor(() => expect(sent(calls, "PATCH", patchPath)).toHaveLength(1));
+    expect(parsed(sent(calls, "PATCH", patchPath)[0])).toEqual({ name: "Business archive" });
+  });
+
+  it("the test of a typed token goes to the address shown, not to the saved one", async () => {
+    const { calls } = await openBusiness(() => BUSINESS_DETAIL);
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    await click("Test connection");
+    await waitFor(() => expect(sent(calls, "POST", `${patchPath}/probe`)).toHaveLength(1));
+    expect(parsed(sent(calls, "POST", `${patchPath}/probe`)[0])).toEqual({ url: SHOWN, token: TOKEN });
+  });
+
+  describe("the connection default", () => {
+    const U1 = "https://family.example.invalid";
+    const U2 = "https://family-moved.example.invalid";
+    const withUrl = (url: string, locked = false) => settingsList({ "integrations.paperless.url": { value: url, is_set: true, locked }, "integrations.paperless.token": { is_set: true, locked: false } });
+    async function openDefault(read: () => unknown) {
+      const opened = await open({ "GET /api/v1/settings": read, "PUT /api/v1/settings": () => withUrl(U1) });
+      await click(/^Edit connection/, await family());
+      await screen.findByLabelText("Token");
+      return opened;
+    }
+    const family = () => region("Family Paperless");
+    const puts = (calls: { method: string; path: string; body?: string | undefined }[]) => sent(calls, "PUT", "/api/v1/settings");
+
+    it("layer 1: only the token is replaced, the address was moved meanwhile: both addresses named, nothing sent", async () => {
+      let url = U1;
+      const { calls } = await openDefault(() => withUrl(url));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      url = U2;
+      await click("Save");
+      const note = await screen.findByText(/Someone else changed this connection since you opened the form/);
+      expect(note).toHaveTextContent(U2);
+      expect(note).toHaveTextContent(U1);
+      expect(puts(calls)).toHaveLength(0);
+      await click("Save");
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect((parsed(puts(calls)[0]).values as Record<string, unknown>)).toEqual({ "integrations.paperless.url": U1, "integrations.paperless.token": TOKEN });
+    });
+
+    it("layer 2: the fresh read fails: the settings request carries the address shown", async () => {
+      let failing = false;
+      const { calls } = await openDefault(() => (failing ? Promise.reject(new TypeError("network down")) : withUrl(U1)));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      failing = true;
+      await click("Save");
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect(parsed(puts(calls)[0]).values).toEqual({ "integrations.paperless.url": U1, "integrations.paperless.token": TOKEN });
+    });
+
+    it("the unchanged address is no conflict", async () => {
+      const { calls } = await openDefault(() => withUrl(U1));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      await click("Save");
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    });
+
+    it("an address that the container sets cannot travel with the token: it is compared, and a change is said", async () => {
+      let url = U1;
+      const { calls } = await openDefault(() => withUrl(url, true));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      url = U2;
+      await click("Save");
+      expect(await screen.findByText(/Someone else changed this connection since you opened the form/)).toBeVisible();
+      expect(puts(calls)).toHaveLength(0);
+      await click("Save");
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect(parsed(puts(calls)[0]).values).toEqual({ "integrations.paperless.token": TOKEN });
+    });
+  });
+});
+
 describe("the series table in German", () => {
   it("a series without a marker says 'keine', and the table keeps a gap between the label and the buttons", async () => {
     await open({}, TWO, "de");

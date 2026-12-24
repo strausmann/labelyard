@@ -111,6 +111,9 @@ const parseNumber = (text: string): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
+/** An address without the space and the closing slash a person may type: two spellings of one place compare equal. */
+const bareAddress = (address: string): string => address.trim().replace(/\/+$/, "");
+
 /** What the person is told about a save whose answer did not come: it is not known, or the list shows it was not saved. */
 type Outcome = "unknown" | "not_saved";
 
@@ -171,11 +174,16 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   /** The slug of a new connection: made once, so a second attempt asks for the same entry and the hub refuses a copy. */
   const slug = useRef<string | null>(null);
 
-  /** The fields this save would send, with what each was, is now on the server and is typed. */
+  /**
+   * The fields this save would send, with what each was, is now on the server and is typed. A token is bound to the address the
+   * person saw: when one is sent, the address is compared too, moved by this person or not (`bound`: it is no part of the check
+   * after a lost answer, where only what the person changed counts).
+   */
   const outgoing = (fresh: ConnectionDetail) => {
-    const fields: { field: string; was: string; now: string; typed: string }[] = [];
+    const fields: { field: string; was: string; now: string; typed: string; bound?: true }[] = [];
     if (draft.name !== initial.name) fields.push({ field: copy.name, was: initial.name, now: fresh.name, typed: draft.name.trim() });
     if (moved) fields.push({ field: copy.url, was: initial.url, now: fresh.url, typed: draft.url.trim() });
+    else if (token !== "") fields.push({ field: copy.url, was: bareAddress(initial.url), now: bareAddress(fresh.url), typed: bareAddress(draft.url), bound: true });
     if (draft.timeout !== initial.timeout) fields.push({ field: copy.timeout, was: initial.timeout, now: String(fresh.timeout), typed: String(timeout) });
     if (draft.prefix !== initial.prefix) fields.push({ field: copy.prefix, was: initial.prefix, now: fresh.prefix, typed: draft.prefix });
     if (draft.staleDays !== initial.staleDays) fields.push({ field: copy.stale, was: initial.staleDays, now: String(fresh.stale_days), typed: String(stale) });
@@ -228,7 +236,9 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
       } else {
         const body: ConnectionPatch = {};
         if (draft.name !== initial.name) body.name = draft.name.trim();
-        if (moved) body.url = draft.url.trim();
+        // A token always travels with the address the form shows, in the same request: the hub binds the two, also when the
+        // read above failed or the address was moved between that read and this save.
+        if (moved || token !== "") body.url = draft.url.trim();
         if (token !== "") body.token = token;
         if (draft.timeout !== initial.timeout) body.timeout = timeout;
         if (draft.prefix !== initial.prefix) body.prefix = draft.prefix;
@@ -259,7 +269,7 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   const afterLostAnswer = async (timeoutNow: number, staleNow: number): Promise<boolean> => {
     uncertain.current = true;
     const found = await readConnectionNow(detail?.id ?? slug.current ?? "");
-    const sent = found.kind === "found" && detail !== null ? outgoing(found.value) : [];
+    const sent = found.kind === "found" && detail !== null ? outgoing(found.value).filter((f) => f.bound !== true) : [];
     // A save that changed nothing the list can show (only the token) cannot be compared: it stays "not known".
     if (found.kind === "found" && (detail === null ? holds(found.value, draft, timeoutNow, staleNow) : sent.length > 0 && sent.every((f) => f.now === f.typed))) return finish(true);
     if (found.kind === "found" && detail !== null && sent.length === 0) {
@@ -309,7 +319,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   const shown = Object.keys(errors).length;
 
   const body: ProbeIn = {};
-  if (moved) body.url = draft.url.trim();
+  // The test sends the typed token to the address the form shows, never to whatever the hub holds now.
+  if (moved || token !== "") body.url = draft.url.trim();
   if (token !== "") body.token = token;
   if (draft.timeout !== initial.timeout && timeout !== null) body.timeout = timeout;
   const canTest = detail !== null && !(moved && tokenMissing) && timeout !== null;
@@ -397,7 +408,8 @@ export function LostAnswer({ outcome }: { outcome: Outcome }) {
 /** Another admin changed what is about to be overwritten: which fields, what they are now, and what the next press does. */
 export function ConflictNote({ found, what }: { found: readonly Meanwhile[]; what: string }) {
   const { t } = useLingui();
-  const changes = found.map((f) => `${f.field}: “${f.now}”`).join("; ");
+  // What it is now, and what the form was opened with: both are named, so the person sees where a token would go and where it was meant to go.
+  const changes = found.map((f) => t`${f.field}: “${f.now}” (your form was opened with “${f.was}”)`).join("; ");
   return (
     <Callout tone="warn" alert title={t`Changed meanwhile`}>
       {t`Someone else changed this ${what} since you opened the form: ${changes}. Save again to replace their change with yours, or Cancel to keep it.`}
@@ -453,28 +465,39 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
 
   const labelOf: Record<string, string> = { [NAME_KEY]: copy.name, [URL_KEY]: copy.url, [TIMEOUT_KEY]: copy.timeout, [PREFIX_KEY]: copy.prefix, [STALE_KEY]: copy.stale };
 
+  // A token is bound to the address the form shows. When the address field is the container's (locked) it cannot travel with the
+  // token: the value the page loaded is compared with a fresh one before anything is sent, and that comparison is all there is.
+  const tokenTyped = typeof values[TOKEN_KEY] === "string" && values[TOKEN_KEY] !== "";
+  const addressFree = urlView !== undefined && !urlView.locked;
+  const shownUrl = String(draft.valueOf(URL_KEY));
+  const sendValues: Record<string, unknown> = tokenTyped && addressFree ? { ...values, [URL_KEY]: shownUrl.trim() } : values;
+
   const doSave = async (): Promise<boolean> => {
     // Another admin may have changed what this save is about to overwrite: read the settings again and say so first.
     try {
       const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
-      const meanwhile = changedMeanwhile(
-        Object.keys(values)
-          .filter((key) => key in labelOf)
-          .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: String(fresh.find((v) => v.key === key)?.value ?? ""), typed: String(values[key] ?? "") })),
-      );
+      const freshOf = (key: string) => String(fresh.find((v) => v.key === key)?.value ?? "");
+      const compared = Object.keys(values)
+        .filter((key) => key in labelOf)
+        .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: freshOf(key), typed: String(values[key] ?? "") }));
+      // The address is compared whenever a token goes with it, changed by this person or not.
+      if (tokenTyped && !(URL_KEY in values)) {
+        compared.push({ field: labelOf[URL_KEY]!, was: bareAddress(String(opened[URL_KEY] ?? "")), now: bareAddress(freshOf(URL_KEY)), typed: bareAddress(shownUrl) });
+      }
+      const meanwhile = changedMeanwhile(compared);
       if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
         seen.current = conflictKey(meanwhile);
         setConflict(meanwhile);
         return false;
       }
     } catch {
-      /* the read failed: the save goes on and meets whatever is there */
+      /* the read failed: the save goes on, and the address in the request binds the token */
     }
     const sent = draft.snapshot(keys);
     setFailure(null);
     setOutcome(null);
     try {
-      await save.mutateAsync(values);
+      await save.mutateAsync(sendValues);
       draft.clearSettled(sent);
       onSaved();
       return true;
@@ -511,8 +534,10 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
     }
     draft.set(key, value);
   };
+  // The test sends the typed token to the address the form shows, never to whatever the hub holds now.
+  const testValues: Record<string, unknown> = tokenTyped && addressFree ? { ...probe.values, [URL_KEY]: shownUrl.trim() } : probe.values;
   const runTest = () =>
-    test.mutate(probe.values, {
+    test.mutate(testValues, {
       onSuccess: (answer) => setTested(answer),
     });
 
