@@ -59,6 +59,7 @@ function useAsnRefusal() {
 export function RetryError({ error, sheetCode, onRetry }: { error: unknown; sheetCode: string | null; onRetry?: () => void }) {
   const { t } = useLingui();
   const asnRefusal = useAsnRefusal();
+  const asnText = useAsnErrorText();
   if (error instanceof ApiError) {
     if (error.status === 0) return <>{t`The hub could not be reached. Try again.`}</>;
     const unconfirmed = cellsUnconfirmed(error);
@@ -125,6 +126,8 @@ export function RetryError({ error, sheetCode, onRetry }: { error: unknown; shee
     if (error.code === "printer_disabled") return <>{t`The printer is switched off. Switch it on in the settings, then retry.`}</>;
     if (error.code === "insufficient_scope") return <>{t`Retrying needs a print or admin key.`}</>;
     if (error.code === "printer_not_allowed") return <>{t`This key may not use this printer.`}</>;
+    // An ASN code no table knows: the ASN pages show the server's own message with the code, so does this page, or nobody could look it up.
+    if (error.code?.startsWith("asn_")) return <>{t`The job could not be retried.`} {asnText(error)}</>;
   }
   return <>{t`The job could not be retried.`}</>;
 }

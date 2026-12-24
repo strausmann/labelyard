@@ -165,7 +165,10 @@ describe("the sheet, the numbers and the printer", () => {
     await openJob();
     expect(await numbersText()).toBe("ASN00107, 00112, 00118–00121, then from 00461");
     const line = await main().findByText(/50 labels · 6 gaps filled, 44 new, from ASN00461 to ASN00504/);
-    expect(line).toHaveTextContent("numbers checked live just now");
+    expect(line.parentElement).toHaveTextContent("numbers checked live just now");
+    // The age changes by itself: it stays out of the live region, or a screen reader reads the whole line again every minute.
+    expect(line).toHaveAttribute("role", "status");
+    expect(line).not.toHaveTextContent("checked live");
     expect(await ready()).toHaveAccessibleName("Print 50 labels onto a new sheet");
   });
 

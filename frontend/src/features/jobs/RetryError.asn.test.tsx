@@ -33,7 +33,7 @@ const CASES: Case[] = [
     code: "asn_number_taken",
     status: 409,
     en: /held or assigned now.*released once the old label is destroyed/s,
-    de: /jetzt vergeben oder reserviert.*freigeben, sobald das alte Etikett vernichtet ist/s,
+    de: /jetzt vom Hub gehalten oder ist in Paperless vergeben.*freigeben, sobald das alte Etikett vernichtet ist/s,
     link: { en: "Open the ASN numbers", de: "ASN-Nummern öffnen", href: "/asn" },
   },
   {
@@ -114,6 +114,11 @@ describe("the jobs page says why an ASN retry was refused", () => {
   it("asn_reading offers to try again", async () => {
     const alert = await refused("en", 409, "asn_reading", undefined, { "Retry-After": "7" });
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it.each(["en", "de"] as const)("an ASN code that no table knows shows the server's message and the code, like the ASN pages do (%s)", async (language) => {
+    const alert = await refused(language, 409, "asn_future_code");
+    expect(alert).toHaveTextContent("fixed server text (asn_future_code)");
   });
 
   it("a refusal it does not know keeps the plain line", async () => {

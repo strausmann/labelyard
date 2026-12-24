@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
@@ -63,10 +64,10 @@ export function EditorField({
 
 /** "Not saved. Fix the entries above." as the mockup draws it: a banner that a screen reader hears at once. */
 export function NotSaved({ count }: { count: number }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   return (
     <Callout tone="warn" alert title={t`Not saved.`}>
-      {count === 1 ? t`Fix the entry above.` : t`Fix the ${i18n.number(count)} entries above.`}
+      {plural(count, { one: "Fix the entry above.", other: "Fix the # entries above." })}
     </Callout>
   );
 }

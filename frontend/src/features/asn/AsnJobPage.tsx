@@ -21,6 +21,7 @@ import { useDebounced } from "../sheets/print/useDebounced";
 import { typeLabel } from "../sheets/typeLabel";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { previewKey, refreshAfterRefusal, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type PreviewAnswer } from "./api";
+import { useDateText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
 import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } from "./job";
@@ -93,7 +94,10 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const { t, i18n } = useLingui();
   const client = useQueryClient();
   const errorText = useAsnErrorText();
+  const date = useDateText();
   const { entries, noSeries } = series;
+  const freeCells = (s: { free_cells: number; total_cells: number }) =>
+    plural(s.free_cells, { one: `# free cell of ${s.total_cells}`, other: `# free cells of ${s.total_cells}` });
 
   // --- what the person chose; null means "the default derived from what exists" ---
   const [seriesPick, setSeriesPick] = useState<string | null>(initial);
@@ -369,9 +373,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                   <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={setSheetPick} className="flex flex-col gap-2">
                     {started.map((s) => (
                       <RadioCard key={s.id} value={s.id} title={<span className="font-mono">{s.code}</span>}>
-                        {s.last_printed_at
-                          ? t`${s.free_cells} free cells of ${s.total_cells} · last printed ${new Date(s.last_printed_at).toLocaleDateString(i18n.locale)}`
-                          : t`${s.free_cells} free cells of ${s.total_cells}`}
+                        {s.last_printed_at ? `${freeCells(s)} · ${t`last printed ${date(s.last_printed_at)}`}` : freeCells(s)}
                       </RadioCard>
                     ))}
                   </RadioGroup>

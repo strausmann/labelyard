@@ -32,7 +32,6 @@ export function NumbersLine({ preview, mode, freeCells, ago }: { preview: AsnPre
   } else if (from && to) {
     parts.push(count === 1 ? t`all new, ${from}` : t`all new, from ${from} to ${to}`);
   }
-  if (ago) parts.push(t`numbers checked live ${ago}`);
 
   return (
     <>
@@ -58,8 +57,10 @@ export function NumbersLine({ preview, mode, freeCells, ago }: { preview: AsnPre
           </span>
         ))}
       </div>
-      <p role="status" className="m-0 text-small text-ink-2">
-        {parts.join(" · ")}
+      {/* The age changes every minute: it stands outside the live region, or a screen reader would read the whole line again. */}
+      <p className="m-0 text-small text-ink-2">
+        <span role="status">{parts.join(" · ")}</span>
+        {ago ? <span>{` · ${t`numbers checked live ${ago}`}`}</span> : null}
       </p>
     </>
   );

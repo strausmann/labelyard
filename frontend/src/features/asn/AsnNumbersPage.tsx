@@ -262,7 +262,8 @@ function NumberLine({ numbers }: { numbers: AsnNumbers }) {
   const share = (n: number) => (sum === 0 ? 0 : (n / sum) * 100);
   const [a, p, g, l] = parts;
   const from = 1;
-  const label = t`Number line ${i18n.number(from)} to ${i18n.number(numbers.highest ?? 0)}: ${i18n.number(assigned)} assigned, ${i18n.number(counts.printed)} printed not yet scanned, ${i18n.number(gaps)} free gaps, ${i18n.number(counts.lost)} lost`;
+  const freeGaps = plural(gaps, { one: "# free gap", other: "# free gaps" });
+  const label = t`Number line ${i18n.number(from)} to ${i18n.number(numbers.highest ?? 0)}: ${i18n.number(assigned)} assigned, ${i18n.number(counts.printed)} printed not yet scanned, ${freeGaps}, ${i18n.number(counts.lost)} lost`;
   const seg = (n: number, cls: string, style?: React.CSSProperties) =>
     n > 0 ? <span className={`block h-full ${cls}`} style={{ width: `max(3px, ${share(n)}%)`, ...style }} /> : null;
   return (
@@ -356,7 +357,7 @@ function StaleSection({ numbers, live, connection }: { numbers: AsnNumbers; live
         </h2>
         <p className="text-small text-ink-2">
           {old.length === 0 ? `${t`No printed number waits longer than this.`} ` : `${sheetsLine(old, oldTotal)} `}
-          {t`The limit is ${days} days, set under Settings › Integrations › Paperless.`}
+          {plural(days, { one: "The limit is # day, set under Settings › Integrations › Paperless.", other: "The limit is # days, set under Settings › Integrations › Paperless." })}
         </p>
       </div>
       {old.length > 0 || reported.length > 0 ? (

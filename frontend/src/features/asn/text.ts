@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { i18n } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
+import { msg, plural } from "@lingui/core/macro";
 import type { components } from "../../api/schema.gen";
 
 type Schemas = components["schemas"];
@@ -102,9 +102,12 @@ export function freeSegments(free: Schemas["FreeNumbers"], padding: number, word
 export function previewWords(): NumberWords {
   return {
     then: i18n._(msg`then from`),
-    more: (groups) => i18n._(msg`… and ${groups} more groups`),
+    more: moreGroups,
   };
 }
+
+/** "… and 1 more group", "… and 7 more groups": one word per count, in the language of the page. */
+const moreGroups = (groups: number): string => plural(groups, { one: "… and # more group", other: "… and # more groups" });
 
 export function freeWords(): NumberWords {
   return {
@@ -112,6 +115,6 @@ export function freeWords(): NumberWords {
     alone: i18n._(msg`everything from`),
     // "107, 112 und alles ab 461": German sets no comma before "und".
     lead: i18n.locale.startsWith("de") ? " " : ", ",
-    more: (groups) => i18n._(msg`… and ${groups} more groups`),
+    more: moreGroups,
   };
 }

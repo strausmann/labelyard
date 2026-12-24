@@ -12,8 +12,8 @@ msgid " and "
 msgstr " und "
 
 #: src/features/asn/text.ts
-msgid "… and {groups} more groups"
-msgstr "… und {groups} weitere Gruppen"
+#~ msgid "… and {groups} more groups"
+#~ msgstr "… und {groups} weitere Gruppen"
 
 #: src/features/settings/webhooklog/WebhookLogPage.tsx
 msgid "“Label now” is read live from the inbox or the job. The list follows the inbox and the jobs, so it keeps up while you watch."
@@ -92,6 +92,13 @@ msgstr "{0, plural, one {# Feld braucht Aufmerksamkeit} other {# Felder brauchen
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "{0, plural, one {# field not recorded} other {# fields not recorded}}"
 msgstr "{0, plural, one {# Feld nicht aufgezeichnet} other {# Felder nicht aufgezeichnet}}"
+
+#. placeholder {0}: s.free_cells
+#. placeholder {1}: s.total_cells
+#. placeholder {2}: s.total_cells
+#: src/features/asn/AsnJobPage.tsx
+msgid "{0, plural, one {# free cell of {1}} other {# free cells of {2}}}"
+msgstr "{0, plural, one {# freie Zelle von {1}} other {# freie Zellen von {2}}}"
 
 #. placeholder {0}: type.free_labels
 #: src/features/archive/ArchivePage.tsx
@@ -376,15 +383,15 @@ msgstr "{0} Byte"
 #. placeholder {0}: s.free_cells
 #. placeholder {1}: s.total_cells
 #: src/features/asn/AsnJobPage.tsx
-msgid "{0} free cells of {1}"
-msgstr "{0} freie Zellen von {1}"
+#~ msgid "{0} free cells of {1}"
+#~ msgstr "{0} freie Zellen von {1}"
 
 #. placeholder {0}: s.free_cells
 #. placeholder {1}: s.total_cells
 #. placeholder {2}: new Date(s.last_printed_at).toLocaleDateString(i18n.locale)
 #: src/features/asn/AsnJobPage.tsx
-msgid "{0} free cells of {1} · last printed {2}"
-msgstr "{0} freie Zellen von {1} · zuletzt gedruckt {2}"
+#~ msgid "{0} free cells of {1} · last printed {2}"
+#~ msgstr "{0} freie Zellen von {1} · zuletzt gedruckt {2}"
 
 #. placeholder {0}: item.remaining_g
 #: src/features/integrations/ItemList.tsx
@@ -647,6 +654,10 @@ msgstr "{count, plural, one {# Regel, in dieser Reihenfolge geprüft. Die erste,
 msgid "{count, plural, one {# rule} other {# rules}}"
 msgstr "{count, plural, one {# Regel} other {# Regeln}}"
 
+#: src/features/settings/integrations/fields.tsx
+msgid "{count, plural, one {Fix the entry above.} other {Fix the # entries above.}}"
+msgstr "{count, plural, one {Korrigiere die Eingabe oben.} other {Korrigiere die # Eingaben oben.}}"
+
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
 msgstr "{count, plural, one {Zu ihr gehört noch # Serie. Lösche zuerst ihre Serien, dann die Verbindung.} other {Zu ihr gehören noch # Serien. Lösche zuerst ihre Serien, dann die Verbindung.}}"
@@ -710,6 +721,10 @@ msgstr "{days, plural, one {Läuft in # Tag ab} other {Läuft in # Tagen ab}}"
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "{days, plural, one {Not scanned for # day or more} other {Not scanned for # days or more}}"
 msgstr "{days, plural, one {Seit # Tag oder länger nicht gescannt} other {Seit # Tagen oder länger nicht gescannt}}"
+
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "{days, plural, one {The limit is # day, set under Settings › Integrations › Paperless.} other {The limit is # days, set under Settings › Integrations › Paperless.}}"
+msgstr "{days, plural, one {Die Grenze liegt bei # Tag, einzustellen unter Einstellungen › Integrationen › Paperless.} other {Die Grenze liegt bei # Tagen, einzustellen unter Einstellungen › Integrationen › Paperless.}}"
 
 #: src/features/settings/IppPrinterFields.tsx
 msgid "{dpi} dpi"
@@ -815,6 +830,10 @@ msgstr "noch {g} g"
 msgid "{gaps, plural, one {# free gap below the highest number} other {# free gaps below the highest number}}"
 msgstr "{gaps, plural, one {# freie Lücke unter der höchsten Nummer} other {# freie Lücken unter der höchsten Nummer}}"
 
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "{gaps, plural, one {# free gap} other {# free gaps}}"
+msgstr "{gaps, plural, one {# freie Lücke} other {# freie Lücken}}"
+
 #: src/features/asn/NumbersLine.tsx
 msgid "{gaps, plural, one {# gap filled, {fresh} new, from {from} to {to}} other {# gaps filled, {fresh} new, from {from} to {to}}}"
 msgstr "{gaps, plural, one {# Lücke gefüllt, {fresh} neu, von {from} bis {to}} other {# Lücken gefüllt, {fresh} neu, von {from} bis {to}}}"
@@ -822,6 +841,10 @@ msgstr "{gaps, plural, one {# Lücke gefüllt, {fresh} neu, von {from} bis {to}}
 #: src/features/asn/NumbersLine.tsx
 msgid "{gaps, plural, one {# gap filled, ends at {to}} other {# gaps filled, ends at {to}}}"
 msgstr "{gaps, plural, one {# Lücke gefüllt, endet bei {to}} other {# Lücken gefüllt, endet bei {to}}}"
+
+#: src/features/asn/text.ts
+msgid "{groups, plural, one {… and # more group} other {… and # more groups}}"
+msgstr "{groups, plural, one {… und # weitere Gruppe} other {… und # weitere Gruppen}}"
 
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{head}: “{actual}” does not."
@@ -4679,12 +4702,12 @@ msgstr "Passt, aber eine Regel darüber gewinnt"
 
 #. placeholder {0}: i18n.number(count)
 #: src/features/settings/integrations/fields.tsx
-msgid "Fix the {0} entries above."
-msgstr "Korrigiere die {0} Eingaben oben."
+#~ msgid "Fix the {0} entries above."
+#~ msgstr "Korrigiere die {0} Eingaben oben."
 
 #: src/features/settings/integrations/fields.tsx
-msgid "Fix the entry above."
-msgstr "Korrigiere die Eingabe oben."
+#~ msgid "Fix the entry above."
+#~ msgstr "Korrigiere die Eingabe oben."
 
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
@@ -5875,6 +5898,11 @@ msgstr "Letzte Lieferung"
 #: src/features/scan/GrocycodePage.tsx
 msgid "Last done"
 msgstr "Zuletzt erledigt"
+
+#. placeholder {0}: date(s.last_printed_at)
+#: src/features/asn/AsnJobPage.tsx
+msgid "last printed {0}"
+msgstr "zuletzt gedruckt {0}"
 
 #: src/features/overview/OverviewPage.tsx
 #: src/features/printers/PrinterCard.tsx
@@ -7670,8 +7698,17 @@ msgstr "Nummer"
 #. placeholder {4}: i18n.number(gaps)
 #. placeholder {5}: i18n.number(counts.lost)
 #: src/features/asn/AsnNumbersPage.tsx
-msgid "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {4} free gaps, {5} lost"
-msgstr "Nummernstrahl {0} bis {1}: {2} vergeben, {3} gedruckt und noch nicht gescannt, {4} freie Lücken, {5} verloren"
+#~ msgid "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {4} free gaps, {5} lost"
+#~ msgstr "Nummernstrahl {0} bis {1}: {2} vergeben, {3} gedruckt und noch nicht gescannt, {4} freie Lücken, {5} verloren"
+
+#. placeholder {0}: i18n.number(from)
+#. placeholder {1}: i18n.number(numbers.highest ?? 0)
+#. placeholder {2}: i18n.number(assigned)
+#. placeholder {3}: i18n.number(counts.printed)
+#. placeholder {4}: i18n.number(counts.lost)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {freeGaps}, {4} lost"
+msgstr "Nummernstrahl {0} bis {1}: {2} vergeben, {3} gedruckt und noch nicht gescannt, {freeGaps}, {4} verloren"
 
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Number of labels"
@@ -7721,7 +7758,7 @@ msgstr "Nummern {from}–{to} · Nummern werden aus Paperless gelesen"
 
 #: src/features/asn/NumbersLine.tsx
 msgid "numbers checked live {ago}"
-msgstr "Nummern live geprüft {ago}"
+msgstr "live bei Paperless geprüft, {ago}"
 
 #: src/features/settings/integrations/SeriesEditor.tsx
 msgid "Numbers from"
@@ -12312,8 +12349,8 @@ msgid "The licence list of the web app is not included in this build."
 msgstr "Die Lizenzliste der Web-App ist in diesem Build nicht enthalten."
 
 #: src/features/asn/AsnNumbersPage.tsx
-msgid "The limit is {days} days, set under Settings › Integrations › Paperless."
-msgstr "Die Grenze liegt bei {days} Tagen, einzustellen unter Einstellungen › Integrationen › Paperless."
+#~ msgid "The limit is {days} days, set under Settings › Integrations › Paperless."
+#~ msgstr "Die Grenze liegt bei {days} Tagen, einzustellen unter Einstellungen › Integrationen › Paperless."
 
 #: src/features/lookup/LabelSources.tsx
 msgid "The link {appName} opens"
@@ -12880,8 +12917,12 @@ msgid "The prints of this tray could not be loaded, so the readings cannot be ti
 msgstr "Die Drucke dieses Fachs konnten nicht geladen werden, die Messwerte lassen sich also keinem zuordnen. Lade die Seite neu, um es noch einmal zu versuchen."
 
 #: src/features/asn/AsnLabelMap.tsx
-msgid "The QR code carries the whole label text, the prefix and the number, as Paperless reads it. The same text stands beside it at a readable size. This is about three times true size."
-msgstr "Der QR-Code trägt den ganzen Etikettentext, Präfix und Nummer, so wie Paperless ihn liest. Derselbe Text steht in gut lesbarer Größe daneben. Hier ist das Etikett etwa dreimal so groß wie in Wirklichkeit."
+msgid "The QR code carries the whole label text, the prefix and the number, as Paperless reads it. The same text stands beside it at a readable size. This is about {zoom} times true size."
+msgstr "Der QR-Code trägt den ganzen Etikettentext, Präfix und Nummer, so wie Paperless ihn liest. Derselbe Text steht daneben in gut lesbarer Größe. Die Ansicht ist etwa {zoom}-fach vergrößert."
+
+#: src/features/asn/AsnLabelMap.tsx
+#~ msgid "The QR code carries the whole label text, the prefix and the number, as Paperless reads it. The same text stands beside it at a readable size. This is about three times true size."
+#~ msgstr "Der QR-Code trägt den ganzen Etikettentext, Präfix und Nummer, so wie Paperless ihn liest. Derselbe Text steht in gut lesbarer Größe daneben. Hier ist das Etikett etwa dreimal so groß wie in Wirklichkeit."
 
 #: src/features/inbox/InboxPage.tsx
 msgid "The QR code does not fit this tape: {length} of at most {max} bytes."

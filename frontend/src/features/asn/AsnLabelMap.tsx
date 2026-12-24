@@ -21,6 +21,11 @@ import { labelText } from "./text";
 
 const labelRoute = getRouteApi("/asn/label");
 
+/** Screen pixels per millimetre of the close-up and of the true-size row (96 dpi is 3.78 px per mm); the text says the ratio, rounded. */
+const CLOSE_UP_UNIT = 12;
+const TRUE_SIZE_UNIT = 3.78;
+const zoom = Math.round(CLOSE_UP_UNIT / TRUE_SIZE_UNIT);
+
 /** One label at the proportions of the real one: the QR code with the label text, and the same text beside it. */
 function TrueLabel({ text, unit, width, height }: { text: string; unit: number; width: number; height: number }) {
   const { t } = useLingui();
@@ -120,10 +125,10 @@ function LabelPage() {
               {t`Close-up`}
             </h2>
             <div className="max-w-full overflow-x-auto">
-              <TrueLabel text={text(samples[0] ?? first)} unit={12} width={g.label_w} height={g.label_h} />
+              <TrueLabel text={text(samples[0] ?? first)} unit={CLOSE_UP_UNIT} width={g.label_w} height={g.label_h} />
             </div>
             <p className="text-small text-ink-2">
-              {t`The QR code carries the whole label text, the prefix and the number, as Paperless reads it. The same text stands beside it at a readable size. This is about three times true size.`}
+              {t`The QR code carries the whole label text, the prefix and the number, as Paperless reads it. The same text stands beside it at a readable size. This is about ${zoom} times true size.`}
             </p>
           </section>
           <section aria-labelledby="asn-true-h" className={`${PANEL} flex flex-col gap-3`}>
@@ -132,7 +137,7 @@ function LabelPage() {
             </h2>
             <div className="flex flex-wrap items-center gap-4">
               {samples.map((n) => (
-                <TrueLabel key={n} text={text(n)} unit={3.78} width={g.label_w} height={g.label_h} />
+                <TrueLabel key={n} text={text(n)} unit={TRUE_SIZE_UNIT} width={g.label_w} height={g.label_h} />
               ))}
             </div>
             <p className="text-small text-ink-2">
