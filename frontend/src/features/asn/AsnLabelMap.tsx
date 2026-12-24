@@ -118,7 +118,7 @@ function LabelPage() {
           {t`Sheet type ${typeLabel(type)} · ${formatMm(g.label_w, i18n.locale)} × ${formatMm(g.label_h, i18n.locale)} · ${total} per sheet · prefix ${prefix}, ${digits} digits`}
         </p>
       </header>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="asn-close-h" className={`${PANEL} flex flex-col gap-3`}>
             <h2 id="asn-close-h" className={SECTION_HEADING}>
@@ -160,7 +160,7 @@ function LabelPage() {
             </dl>
           </section>
         </div>
-        <section aria-labelledby="asn-map-h" className={`${PANEL} flex flex-col gap-3`}>
+        <section aria-labelledby="asn-map-h" className={`${PANEL} flex min-w-0 flex-col gap-3`}>
           <h2 id="asn-map-h" className={SECTION_HEADING}>
             {t`Sheet`}
           </h2>

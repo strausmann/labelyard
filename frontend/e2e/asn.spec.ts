@@ -13,7 +13,8 @@ import { expect, test } from "./fixtures";
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const control = (page: Page, path: string, data?: unknown) => page.request.post(`${MAIN.url}/__e2e/${path}`, data === undefined ? {} : { data });
-const setPaperless = (page: Page, connection: "default" | "second", down: boolean) => control(page, "paperless-state", { connection, down });
+const setPaperless = (page: Page, connection: "default" | "second", down: boolean, more: { delay_s?: number; superuser?: boolean } = {}) =>
+  control(page, "paperless-state", { connection, down, ...more });
 
 const main = (page: Page) => page.getByRole("main");
 const numbersLine = (page: Page) => main(page).getByRole("group", { name: "Numbers that will be printed" });
@@ -325,6 +326,50 @@ test.describe("Paperless ASN pages", () => {
     await expect(main(page).getByText(/not live|last check/)).toHaveCount(0);
     await shoot(page, "job-down-1280-light");
     await setPaperless(page, "default", false);
+  });
+
+  test("an archive longer than one page of the document list is read whole (the fake clamps a page like Paperless does)", async ({ signedInPage: page }) => {
+    // 811 numbers in the business archive: eight requests of at most 100 rows, all of them added up.
+    await page.goto("/asn");
+    await expect(main(page).getByRole("list", { name: "The sets of numbers" })).toBeVisible();
+    await main(page).getByRole("button", { name: /Connection/ }).click();
+    await page.getByRole("option", { name: "Business Paperless" }).click();
+    const tiles = main(page).getByRole("list", { name: "The sets of numbers" }).getByRole("listitem");
+    await expect(tiles.nth(0)).toContainText("811");
+  });
+
+  test("a token whose user does not see every document: the test says so", async ({ signedInPage: page }) => {
+    await setPaperless(page, "default", false, { superuser: false });
+    try {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto("/settings/integrations/paperless/connection");
+      await page.getByRole("button", { name: "Test connection" }).click();
+      await expect(page.getByRole("main").getByText("This token does not see every document").first()).toBeVisible();
+    } finally {
+      await setPaperless(page, "default", false);
+    }
+  });
+
+  test("a Paperless that hangs ends in the hub's timeout, and the page says it did not answer", async ({ signedInPage: page }) => {
+    test.setTimeout(120_000);
+    // Late for longer than the connection waits (5 s): not a refusal, a silence that the hub itself ends.
+    await setPaperless(page, "second", false, { delay_s: 7 });
+    try {
+      await page.goto("/asn");
+      await expect(main(page).getByRole("list", { name: "The sets of numbers" })).toBeVisible();
+      await main(page).getByRole("button", { name: /Connection/ }).click();
+      await page.getByRole("option", { name: "Business Paperless" }).click();
+      await expect(main(page).getByText("Paperless did not answer.").first()).toBeVisible({ timeout: 40_000 });
+    } finally {
+      await setPaperless(page, "second", false);
+      // The fake finishes the answers it still holds before it answers the next request: wait until it is quick again.
+      await expect(async () => {
+        const started = Date.now();
+        const answered = await page.request.post(`${MAIN.url}/api/v1/asn/connections/second/probe`);
+        expect(answered.status()).toBeLessThan(500);
+        expect(Date.now() - started).toBeLessThan(3000);
+      }).toPass({ timeout: 60_000 });
+    }
   });
 
   test("a printed number is marked lost without a question, and a release asks first", async ({ signedInPage: page }) => {

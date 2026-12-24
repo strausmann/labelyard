@@ -3,7 +3,7 @@
 
 import type { Locator, Page, Request } from "@playwright/test";
 import { MAIN } from "./env";
-import { expect, test } from "./fixtures";
+import { expect, mainKey, signInWith, test } from "./fixtures";
 
 // Settings › Integrations › Paperless against the e2e hub: the connection `default` (its name is a setting), the seeded
 // `second`, their series (Mine 1 to 9999 with 215 printed numbers, Shared, Invoices) and a third fake Paperless that no
@@ -190,6 +190,20 @@ test.describe("Paperless connections and series", () => {
     await main(page).getByRole("button", { name: "Cancel" }).click();
   });
 
+  test("after a refusal the focus is in the field that carries the message, in the browser too", async ({ signedInPage: page }) => {
+    await open(page);
+    const family = main(page).getByRole("region").filter({ has: page.getByRole("button", { name: "Edit Shared" }) });
+    await family.getByRole("button", { name: "Edit Shared" }).click();
+    const form = editor(page, "Edit series “Shared”");
+    // A range that runs into Mine (1 to 9,999): the hub refuses, and the words stand under the end of the range.
+    await form.getByRole("textbox", { name: "Numbers from" }).fill("5000");
+    await saveButton(page).click();
+    const to = form.getByRole("textbox", { name: "Numbers to" });
+    await expect(form.getByText(/overlaps the series/)).toBeVisible();
+    await expect(to).toBeFocused();
+    await form.getByRole("button", { name: "Cancel" }).click();
+  });
+
   test("leaving with an unsaved series edit asks first, in the browser too", async ({ signedInPage: page }) => {
     await open(page);
     const family = main(page).getByRole("region").filter({ has: page.getByRole("button", { name: "Edit Shared" }) });
@@ -205,6 +219,23 @@ test.describe("Paperless connections and series", () => {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Jobs" }).click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Discard changes" }).click();
     await expect(page).toHaveURL(/\/jobs$/);
+  });
+
+  test("the session ends in the middle of an edit: the sign-in comes, and what was typed is gone like on every other settings page", async ({ signedInPage: page }) => {
+    await open(page);
+    const family = main(page).getByRole("region").filter({ has: page.getByRole("button", { name: "Edit Shared" }) });
+    await family.getByRole("button", { name: "Edit Shared" }).click();
+    await editor(page, "Edit series “Shared”").getByRole("textbox", { name: "Name" }).fill("Shared with family");
+    // The cookie of the session goes: the next request is a 401, and the shell asks for the key again.
+    await page.context().clearCookies();
+    await saveButton(page).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await signInWith(page, mainKey());
+    await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
+    // Nothing was saved, and nothing of the typed entry is kept (the app keeps no draft elsewhere either): the saved name is what shows.
+    await expect(main(page).getByRole("region", { name: "Business Paperless", exact: true })).toBeVisible();
+    await expect(main(page).getByRole("table").first().getByText("Shared", { exact: true })).toBeVisible();
+    await expect(main(page).getByText("Shared with family")).toHaveCount(0);
   });
 
   test("on a phone the bar of the page reaches down to the tab bar: no strip of the page shows between them", async ({ signedInPage: page }) => {
