@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 import { ApiError, apiFetch } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { INFO_KEY } from "../../app/session";
@@ -30,12 +31,92 @@ export const printerModelsKey = ["admin", "printer-models"] as const;
 export const useSettings = () =>
   useQuery({ queryKey: settingsKey, queryFn: () => apiFetch<SettingView[]>("/api/v1/settings") });
 
+/** What a request that carried a secret ended with. The page that asked keeps it; the mutation cache does not. */
+type Ended<TData> =
+  | { isSuccess: true; isError: false; data: TData; error: null }
+  | { isSuccess: false; isError: true; data: undefined; error: Error }
+  | { isSuccess: false; isError: false; data: undefined; error: null };
+
+const NOT_ENDED = { isSuccess: false, isError: false, data: undefined, error: null } as const;
+
+interface SecretCallbacks<TData, TVariables> {
+  onSuccess?: (data: TData, variables: TVariables) => void;
+  onError?: (error: Error, variables: TVariables) => void;
+  onSettled?: (data: TData | undefined, error: Error | null, variables: TVariables) => void;
+}
+
+export type SecretMutation<TData, TVariables> = {
+  mutate: (variables: TVariables, callbacks?: SecretCallbacks<TData, TVariables>) => void;
+  mutateAsync: (variables: TVariables) => Promise<TData>;
+  /** Forgets the answer of the last request (the cache has forgotten the request itself already). */
+  reset: () => void;
+  isPending: boolean;
+} & Ended<TData>;
+
+/**
+ * The one hook of every request of the settings that carries a secret (a token, an API key, a password): the save, the tests and
+ * the writes of the Paperless connections. The request in the mutation cache holds its variables, so the typed secret would stay
+ * there for the cache's life and show in devtools and error reporters. Here the request is dropped from the cache the moment it
+ * has ended, whichever way it ended and whoever asked (`gcTime: 0` and a reset of the observer on settle), and the answer or the
+ * refusal stays with the page in its own state. One place, so no call has to remember it.
+ */
+export function useSecretMutation<TData, TVariables>(options: {
+  mutationFn: (variables: TVariables) => Promise<TData>;
+  onSuccess?: (data: TData, variables: TVariables) => unknown;
+  onSettled?: (data: TData | undefined, error: Error | null, variables: TVariables) => unknown;
+}): SecretMutation<TData, TVariables> {
+  const mutation = useMutation<TData, Error, TVariables>({ retry: false, ...options, gcTime: 0 });
+  const [ended, setEnded] = useState<Ended<TData>>(NOT_ENDED);
+  const { mutate: send, mutateAsync: sendAsync, reset: forget } = mutation;
+
+  const mutate = useCallback(
+    (variables: TVariables, callbacks: SecretCallbacks<TData, TVariables> = {}) => {
+      setEnded(NOT_ENDED);
+      send(variables, {
+        onSuccess: (data, v) => {
+          setEnded({ isSuccess: true, isError: false, data, error: null });
+          callbacks.onSuccess?.(data, v);
+        },
+        onError: (error, v) => {
+          setEnded({ isSuccess: false, isError: true, data: undefined, error });
+          callbacks.onError?.(error, v);
+        },
+        onSettled: (data, error, v) => {
+          callbacks.onSettled?.(data, error, v);
+          forget();
+        },
+      });
+    },
+    [send, forget],
+  );
+  const mutateAsync = useCallback(
+    async (variables: TVariables): Promise<TData> => {
+      setEnded(NOT_ENDED);
+      try {
+        const data = await sendAsync(variables);
+        setEnded({ isSuccess: true, isError: false, data, error: null });
+        return data;
+      } catch (error) {
+        setEnded({ isSuccess: false, isError: true, data: undefined, error: error instanceof Error ? error : new Error(String(error)) });
+        throw error;
+      } finally {
+        forget();
+      }
+    },
+    [sendAsync, forget],
+  );
+  const reset = useCallback(() => {
+    setEnded(NOT_ENDED);
+    forget();
+  }, [forget]);
+
+  return { mutate, mutateAsync, reset, isPending: mutation.isPending, ...ended };
+}
+
 /** PUT only what changed. The answer is the fresh list; the sidebar's integration entries follow `/api/v1/info`. */
 export function useSaveSettings() {
   const client = useQueryClient();
-  return useMutation({
-    // The values may hold a token: the mutation is dropped as soon as it has ended, not kept for five minutes.
-    gcTime: 0,
+  return useSecretMutation({
     mutationFn: (values: Record<string, unknown>) =>
       apiFetch<SettingView[]>("/api/v1/settings", { method: "PUT", json: { values } }),
     onSuccess: (fresh, values) => {
@@ -81,7 +162,7 @@ export function useSaveSettings() {
 }
 
 export const useTestIntegration = (name: string) =>
-  useMutation({
+  useSecretMutation({
     mutationFn: (values: Record<string, unknown>) =>
       apiFetch<IntegrationTestResult>(`/api/v1/settings/integrations/${encodeURIComponent(name)}/test`, { method: "POST", json: { values } }),
   });
@@ -117,10 +198,7 @@ const refreshAsn = (client: ReturnType<typeof useQueryClient>) => void client.in
 
 export function useCreateConnection() {
   const client = useQueryClient();
-  return useMutation({
-    retry: false,
-    // The body holds the typed token: the mutation is dropped as soon as it has ended, not kept for five minutes.
-    gcTime: 0,
+  return useSecretMutation({
     mutationFn: (body: ConnectionCreate) => apiFetch<ConnectionDetail>("/api/v1/asn/connections", { method: "POST", json: body }),
     onSuccess: () => refreshAsn(client),
   });
@@ -128,9 +206,7 @@ export function useCreateConnection() {
 
 export function usePatchConnection(id: string) {
   const client = useQueryClient();
-  return useMutation({
-    retry: false,
-    gcTime: 0,
+  return useSecretMutation({
     mutationFn: (body: ConnectionPatch) => apiFetch<ConnectionDetail>(`/api/v1/asn/connections/${encode(id)}`, { method: "PATCH", json: body }),
     onSuccess: () => refreshAsn(client),
   });
@@ -147,8 +223,7 @@ export function useDeleteConnection() {
 
 /** Tests a connection: with no body the saved values, with one the typed values over them (a changed address needs its token). */
 export const useProbeConnection = () =>
-  useMutation({
-    retry: false,
+  useSecretMutation({
     mutationFn: ({ id, body }: { id: string; body?: ProbeIn }) =>
       apiFetch<ProbeAnswer>(`/api/v1/asn/connections/${encode(id)}/probe`, { method: "POST", ...(body ? { json: body } : {}) }),
   });

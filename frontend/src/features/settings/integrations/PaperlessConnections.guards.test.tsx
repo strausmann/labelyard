@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkingPollMs, resetCheckingPoll } from "../../asn/api";
@@ -177,9 +177,50 @@ describe("a save whose answer was lost", () => {
 });
 
 describe("the token does not stay in the mutation cache", () => {
-  const variablesOf = (client: { getMutationCache: () => { getAll: () => { state: { variables: unknown } }[] } }) => client.getMutationCache().getAll().map((m) => JSON.stringify(m.state.variables ?? null));
+  const variablesOf = (client: { getMutationCache: () => { getAll: () => { state: { variables: unknown; data?: unknown } }[] } }) =>
+    client.getMutationCache().getAll().map((m) => JSON.stringify([m.state.variables ?? null, m.state.data ?? null]));
+  /** The cache drops a finished request on the next turn of the event loop. */
+  const settle = () => new Promise((r) => setTimeout(r, 60));
 
-  it("after a save of a connection, a refused one and a test", async () => {
+  for (const refused of [false, true]) {
+    it(`after Test connection with a typed token, in the editor of a connection (${refused ? "refused" : "answered"})`, async () => {
+      const probePath = `/api/v1/asn/connections/${SECOND}/probe`;
+      const { queryClient, calls } = await open({
+        [`POST ${probePath}`]: () => (refused ? respond(500, { detail: "boom" }) : { outcome: "connected", status: 200, visibility: "ok", detail: "" }),
+      });
+      await click(/^Edit connection/, await business());
+      await screen.findByRole("textbox", { name: "Name" });
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      await click("Test connection");
+      await waitFor(() => expect(sent(calls, "POST", probePath)).toHaveLength(1));
+      // The test really ran, and its answer is on the page: a line for the result, a note when it could not be run.
+      if (refused) expect(await screen.findByRole("alert")).toBeVisible();
+      else expect(await screen.findByRole("status", { name: "Test result" })).toBeVisible();
+      await act(settle);
+      expect(variablesOf(queryClient).join()).not.toContain(TOKEN);
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    });
+
+    it(`after Test connection with a typed token, in the editor of the default connection (${refused ? "refused" : "answered"})`, async () => {
+      const testPath = "/api/v1/settings/integrations/paperless/test";
+      const { queryClient, calls } = await open({
+        "GET /api/v1/settings": settingsList({ "integrations.paperless.url": { value: "https://family.example.invalid", is_set: true }, "integrations.paperless.token": { is_set: true } }),
+        [`POST ${testPath}`]: () => (refused ? respond(500, { detail: "boom" }) : { ok: true, outcome: "connected", status: 200, detail: "" }),
+      });
+      await click(/^Edit connection/, await region("Family Paperless"));
+      await screen.findByLabelText("Token");
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      await click("Test connection");
+      await waitFor(() => expect(sent(calls, "POST", testPath)).toHaveLength(1));
+      if (refused) expect(await screen.findByText("The test could not be run.")).toBeVisible();
+      else expect(await screen.findByRole("status", { name: "Test result" })).toBeVisible();
+      await act(settle);
+      expect(variablesOf(queryClient).join()).not.toContain(TOKEN);
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    });
+  }
+
+  it("after a save of a connection and a refused one", async () => {
     const created = connectionDetail({ id: "third-paperless", name: "Third Paperless", prefix: "ASN", series_count: 0, url: "https://third.example.invalid" });
     let refuse = true;
     let list = TWO.connections!;

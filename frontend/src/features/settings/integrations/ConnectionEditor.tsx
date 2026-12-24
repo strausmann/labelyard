@@ -326,10 +326,7 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   const canTest = detail !== null && !(moved && tokenMissing) && timeout !== null;
   const runTest = () =>
     detail &&
-    probe.mutate(
-      { id: detail.id, ...(Object.keys(body).length > 0 ? { body } : {}) },
-      { onSuccess: (answer) => setResult(answer), onSettled: () => probe.reset() },
-    );
+    probe.mutate({ id: detail.id, ...(Object.keys(body).length > 0 ? { body } : {}) }, { onSuccess: (answer) => setResult(answer) });
 
   const tokenPlaceholder = detail === null ? undefined : detail.token_state === "ok" ? t`Saved — enter a new value to replace` : detail.token_state === "undecryptable" ? t`Enter it again` : t`Not set`;
 
