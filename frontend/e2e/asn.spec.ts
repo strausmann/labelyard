@@ -137,6 +137,21 @@ test.describe("Paperless ASN pages", () => {
       const where = `${size.width}x${size.height}`;
       // Boxes that do not intersect: the bar ends above the top of the Scan link (the circle stands out of the tab bar).
       expect(bar.y + bar.height, `the Start bar ends above the Scan button at ${where}`).toBeLessThanOrEqual(round.y + 0.5);
+      // No strip of the page between the bar and the tab bar: at the left and the right edge, from the bar's lower edge down to the
+      // top of the tab bar, the topmost thing is the bar itself (its background reaches down), never text of the page.
+      const shining = await start.evaluate((button) => {
+        const barEl = button.parentElement!;
+        const tabs = document.querySelector("[data-tabbar]")!.getBoundingClientRect();
+        const from = Math.ceil(barEl.getBoundingClientRect().bottom) + 1;
+        for (let y = from; y < tabs.top - 1; y += 2) {
+          for (const x of [6, window.innerWidth - 6]) {
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || !barEl.contains(hit)) return `${hit?.tagName ?? "nothing"} at ${x},${y}: "${(hit?.textContent ?? "").slice(0, 40)}"`;
+          }
+        }
+        return null;
+      });
+      expect(shining, `the page does not shine through between the Start bar and the tab bar at ${where}`).toBeNull();
       // The end of the page can be scrolled clear of the bar.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const last = (await main(page).getByText(/^Page printers only\./).boundingBox())!;
