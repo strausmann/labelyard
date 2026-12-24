@@ -1132,6 +1132,9 @@ def start_fake_paperless(name: str, token: str, prefix: str | None = None) -> tu
     fake = FakePaperless(token, e2e_paperless_numbers()[name], prefix=prefix)
 
     def handle(request: ServedRequest) -> ServedResponse:
+        if fake.delay_s:
+            # Late on purpose (a Paperless that hangs): the hub's timeout ends the call.
+            time.sleep(fake.delay_s)
         status, headers, body = fake.answer(request.method, request.target, request.headers)
         return ServedResponse(
             status, {"Content-Type": headers.get("content-type", "application/json")}, body
@@ -1162,21 +1165,34 @@ class _PaperlessState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     connection: Literal["default", "second"] = "default"
-    down: bool
+    down: bool = False
+    delay_s: float = Field(default=0.0, ge=0.0, le=60.0)
+    """Every answer comes this late: past the connection's timeout the hub ends the call."""
+    superuser: bool = True
+    """``False``: the token's user does not see every document (``hidden_documents``)."""
 
 
 def _set_paperless_state(app: Any, body: _PaperlessState) -> dict[str, Any]:
-    """Make a fake answer 503 and drop the hub cache (30 s) of its numbers: the next read meets it.
+    """Make a fake answer 503, late or as a user who does not see everything, and drop the hub
+    cache (30 s) of its numbers: the next read meets it.
 
-    Only the client cache goes: the last read kept for the numbers page while down stays.
+    Only the client cache goes: the last read kept for the numbers page while down stays. The
+    attributes are read plainly: if the hub renames them this fails with the name in the error,
+    instead of leaving the cache in place and a spec red for a reason nobody can see.
     """
     fake = _PAPERLESS_FAKES[body.connection]
     fake.down = body.down
-    holder = getattr(app.state, "paperless_connections", None)
-    client = getattr(holder, "_clients", {}).get(body.connection)
+    fake.delay_s = body.delay_s
+    fake.superuser = body.superuser
+    client = app.state.paperless_connections._clients.get(body.connection)
     if client is not None:
         client._cached.clear()
-    return {"connection": body.connection, "down": fake.down}
+    return {
+        "connection": body.connection,
+        "down": fake.down,
+        "delay_s": fake.delay_s,
+        "superuser": fake.superuser,
+    }
 
 
 def _reset_paperless() -> None:

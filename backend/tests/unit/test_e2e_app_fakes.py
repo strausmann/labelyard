@@ -606,6 +606,81 @@ def test_the_fake_paperless_can_be_switched_down_and_reset() -> None:
     assert fake.answer("GET", "/api/documents/", {"authorization": "Token tok"})[0] == 200
 
 
+def test_the_fake_paperless_clamps_a_page_like_the_real_one_and_says_there_is_more() -> None:
+    import json
+
+    from tests.helpers.fake_paperless import PAGE_CAP, FakePaperless
+
+    fake = FakePaperless("tok", set(range(1, 251)))
+    auth = {"authorization": "Token tok"}
+    first = json.loads(
+        fake.answer("GET", "/api/documents/?ordering=archive_serial_number&page_size=1000", auth)[2]
+    )
+    assert len(first["results"]) == PAGE_CAP
+    assert first["count"] == 250
+    assert first["next"] is not None
+    # The cursor goes on where the page ended; the last page has no next.
+    last_seen = first["results"][-1]["archive_serial_number"]
+    rest = json.loads(
+        fake.answer(
+            "GET",
+            f"/api/documents/?ordering=archive_serial_number&page_size=1000&archive_serial_number__gt={last_seen}",
+            auth,
+        )[2]
+    )
+    assert rest["count"] == 150 and len(rest["results"]) == PAGE_CAP
+    tail = json.loads(
+        fake.answer(
+            "GET",
+            "/api/documents/?ordering=archive_serial_number&page_size=1000&archive_serial_number__gt=200",
+            auth,
+        )[2]
+    )
+    assert len(tail["results"]) == 50 and tail["next"] is None
+
+
+def test_the_fake_paperless_can_be_a_user_who_does_not_see_everything_and_late() -> None:
+    import json
+
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", {1})
+    auth = {"authorization": "Token tok"}
+    fake.superuser = False
+    assert (
+        json.loads(fake.answer("GET", "/api/ui_settings/", auth)[2])["user"]["is_superuser"]
+        is False
+    )
+    fake.delay_s = 9.0
+    fake.reset({1})
+    assert fake.superuser is True and fake.delay_s == 0.0
+
+
+def test_the_paperless_control_state_changes_what_the_fake_does_and_fails_loudly_without_the_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.helpers.fake_paperless import FakePaperless
+
+    monkeypatch.setitem(e2e_app._PAPERLESS_FAKES, "default", FakePaperless("tok", {1}))
+    body = e2e_app._PaperlessState.model_validate(
+        {"connection": "default", "delay_s": 9, "superuser": False}
+    )
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            paperless_connections=SimpleNamespace(
+                _clients={"default": SimpleNamespace(_cached={"k": 1})}
+            )
+        )
+    )
+    answer = e2e_app._set_paperless_state(app, body)
+    assert answer == {"connection": "default", "down": False, "delay_s": 9.0, "superuser": False}
+    assert app.state.paperless_connections._clients["default"]._cached == {}
+    # A hub whose holder has no `_clients` any more is a loud failure, not a silently kept cache.
+    broken = SimpleNamespace(state=SimpleNamespace(paperless_connections=SimpleNamespace()))
+    with pytest.raises(AttributeError, match="_clients"):
+        e2e_app._set_paperless_state(broken, body)
+
+
 def test_the_two_fakes_have_their_own_tokens() -> None:
     assert e2e_app.E2E_PAPERLESS_TOKEN != e2e_app.E2E_PAPERLESS_SECOND_TOKEN
     assert len(e2e_app.E2E_PAPERLESS_TOKEN) >= 16

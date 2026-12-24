@@ -11,7 +11,11 @@ is read-only by construction (it answers any request that is not a GET with 405)
 token and number is made up.
 
 ``down`` makes it answer 503 to everything, so a spec can show the "Paperless did not answer"
-pages without stopping a server.
+pages without stopping a server; ``delay_s`` makes every answer late, so the hub's own timeout is
+the one that ends the call (the path of a Paperless that hangs). ``superuser`` says whether the
+token's user sees every document (the real answer of ``/api/ui_settings/``), and a page of the
+document list holds at most ``PAGE_CAP`` rows like the real one, so a long archive is read in
+several requests.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 AUTH_SCHEME = "Token"
+PAGE_CAP = 100
+"""The most rows of a page: Paperless clamps a larger ``page_size`` the same way."""
 
 
 class FakePaperless:
@@ -30,11 +36,15 @@ class FakePaperless:
         self.numbers: set[int] = set(numbers)
         self.prefix = prefix
         self.down = False
+        self.delay_s = 0.0
+        self.superuser = True
         self.requests: list[tuple[str, str]] = []
 
     def reset(self, numbers: Collection[int]) -> None:
         self.numbers = set(numbers)
         self.down = False
+        self.delay_s = 0.0
+        self.superuser = True
 
     def _json(self, status: int, body: Any) -> tuple[int, dict[str, str], bytes]:
         return status, {"content-type": "application/json"}, json.dumps(body).encode()
@@ -53,7 +63,7 @@ class FakePaperless:
         query = {k: v[-1] for k, v in parse_qs(parts.query).items()}
         path = parts.path
         if path == "/api/ui_settings/":
-            return self._json(200, {"user": {"is_superuser": True}})
+            return self._json(200, {"user": {"is_superuser": self.superuser}})
         if path == "/api/statistics/":
             return self._json(200, {"documents_total": len(self.numbers)})
         if path == "/api/config/":
@@ -80,9 +90,16 @@ class FakePaperless:
         rows = sorted(n for n in self.numbers if low <= n <= high and n > after)
         if query.get("ordering", "").startswith("-"):
             rows.reverse()
-        size = int(query.get("page_size", "25"))
+        size = min(int(query.get("page_size", "25")), PAGE_CAP)
         wants_id = "id" in query.get("fields", "")
         results = [{"id": n} if wants_id else {"archive_serial_number": n} for n in rows[:size]]
+        more = len(rows) > size
         return self._json(
-            200, {"count": len(rows), "next": None, "previous": None, "results": results}
+            200,
+            {
+                "count": len(rows),
+                "next": "/api/documents/?page=2" if more else None,
+                "previous": None,
+                "results": results,
+            },
         )
