@@ -30,8 +30,9 @@ of a purged sheet).
 2. ``service.require_prefix_confirmed`` (a read of Paperless, commits the session: **before** the
    job adds or flushes anything to its own session).
 3. **Outside every lock**: ``taken_among(previewed)`` (never cached; too wide to check one by one:
-   the shared read of the series range, one that runs or began at most 300 s ago, see
-   :func:`_live_reads`) and, for ``continue``, the highest number.
+   the shared read of the series range: one that runs, or one that ended at most a minute ago
+   and began at most five minutes ago, see :func:`_live_reads`) and, for ``continue``, the highest
+   number.
 4. ``print_service.print_sheets(..., allow_asn=True, on_reserved=...)``. ``reserve`` opens the
    write transaction (``SheetWriteLock``), flushes the cells and runs the callback **inside that
    transaction before it commits**. The callback checks the list against the hub's own records
@@ -87,11 +88,7 @@ from app.asn.errors import AsnApiError
 from app.asn.numbers import MAX_RANGE_END, PickMode, SeriesExhaustedError
 from app.asn.settle import ASN_CELL_SOURCE
 from app.asn.text import head as label_head
-from app.integrations.paperless.client import (
-    FALLBACK_READ_MAX_AGE_S,
-    PaperlessClient,
-    TooWideToCheckError,
-)
+from app.integrations.paperless.client import PaperlessClient, TooWideToCheckError
 from app.models.asn import AsnReservation, AsnSeries
 from app.models.job import Job
 from app.models.printer import Printer
@@ -544,13 +541,14 @@ async def _live_reads(
     """Step 3, outside every lock: which of the previewed numbers Paperless holds **now**, and for
     ``continue`` the highest number. Too wide to check one by one: the previewed numbers are
     looked up in the series range, read as a whole. That read is the shared one: the fallback joins
-    a read of the range that is running, or uses one that ended, as long as it **began** at most
-    :data:`app.integrations.paperless.client.FALLBACK_READ_MAX_AGE_S` ago (and starts one when
-    there is none). A read longer than the wait then still leads forward: the first request
+    a read of the range that is running, or uses one that **ended** at most
+    ``FALLBACK_ENDED_MAX_AGE_S`` and **began** at most ``FALLBACK_STARTED_MAX_AGE_S`` ago
+    (:mod:`app.integrations.paperless.client` holds both numbers and the reason), and starts one
+    when there is none. A read longer than the wait then still leads forward: the first request
     answers ``asn_reading``, the repeat finds the read the first one started. The price is a weaker
-    check (the set may be that old), which the user page says; Paperless itself stays the last
-    guard. Never ``fresh``: a read that began before the call would be waited for and a second one
-    started, which the same wait could never outlast."""
+    check (the set may be a minute past the end of its read), which the user page says; Paperless
+    itself stays the last guard. Never ``fresh``: a read that began before the call would be
+    waited for and a second one started, which the same wait could never outlast."""
     # Extension point, spec 10.8 (an OPEN operator decision, neither option is built): a document
     # in the Paperless trash keeps its ASN, but neither ``taken_among`` nor the highest row sees
     # it, so a previewed number that only a trashed document holds passes this check and the label
@@ -560,7 +558,7 @@ async def _live_reads(
     try:
         taken = await client.taken_among(previewed)
     except TooWideToCheckError:
-        assigned = await service.read_range(client, rng, max_age=FALLBACK_READ_MAX_AGE_S)
+        assigned = await service.read_range(client, rng, fallback=True)
         if assigned is None:
             raise AsnApiError("asn_reading") from None
         taken = assigned & frozenset(previewed)
@@ -876,7 +874,8 @@ async def retry_asn_page(
     3. The prefix rules of the job (``require_prefix_confirmed``: ``asn_prefix_mismatch``,
        ``asn_prefix_unconfirmed``), then the text again with the prefix that was checked.
     4. **Outside every lock**: Paperless about exactly the page's numbers (``taken_among``, never
-       cached; too wide to check: the series range read anew). A number it holds is
+       cached; too wide to check: the same shared read of the series range as the job's, see
+       :func:`_live_reads`, which may be a minute past its end). A number it holds is
        ``asn_number_taken``.
     5. ``execute_retry_page(..., allow_asn=True, on_reserved=...)``: it runs the check part
        again (the world moved while Paperless answered), reserves the cells and, in the callback,

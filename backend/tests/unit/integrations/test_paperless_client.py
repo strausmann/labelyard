@@ -2013,16 +2013,18 @@ async def test_a_fresh_caller_that_is_cancelled_leaves_the_read_it_waited_for(ro
     assert entered.call_count == 1  # the cancelled fresh caller started nothing
 
 
-# -- max_age: the job's too-wide fallback joins or reuses a read that began at most so long ago --
+# -- fallback: the job's too-wide fallback joins a running read, or uses one that ended lately --
 
 
-def test_the_fallback_age_is_above_the_read_deadline() -> None:
-    """A read that is still running began at most ``READ_DEADLINE_S`` ago, so a bound above it
-    always lets the fallback join it: the repeat of a request leads forward."""
-    assert client_module.FALLBACK_READ_MAX_AGE_S > client_module.READ_DEADLINE_S
+def test_the_fallback_bounds_are_ordered_and_the_start_bound_is_above_the_read_deadline() -> None:
+    """A read that still runs began at most ``READ_DEADLINE_S`` ago, so a start bound above it
+    always lets the fallback join it (a repeat leads forward); the end bound is the short one that
+    keeps a finished read from being used long after it."""
+    assert client_module.FALLBACK_STARTED_MAX_AGE_S > client_module.READ_DEADLINE_S
+    assert 0 < client_module.FALLBACK_ENDED_MAX_AGE_S < client_module.FALLBACK_STARTED_MAX_AGE_S
 
 
-async def test_a_max_age_caller_joins_a_running_read_that_began_before_the_call(
+async def test_a_fallback_caller_joins_a_running_read_that_began_before_the_call(
     router, make
 ) -> None:
     clock = Clock()
@@ -2032,43 +2034,72 @@ async def test_a_max_age_caller_joins_a_running_read_that_began_before_the_call(
     early = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
     await started.wait()
     clock.now += 100.0  # the read has been running for 100 s
-    joined = asyncio.ensure_future(client.assigned_asns(within=(1, 10), max_age=300.0))
+    joined = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fallback=True))
     release.set()
     assert await early == await joined == frozenset({5})
     assert entered.call_count == 1  # one read for both: ``fresh=True`` would have started a second
 
 
-async def test_a_max_age_caller_uses_a_finished_read_the_30_second_cache_no_longer_holds(
-    router, make
-) -> None:
+async def test_a_fallback_caller_uses_a_read_that_ended_a_minute_ago_or_less(router, make) -> None:
+    """The read took 200 s and ended 30 s ago: it began 230 s ago, which the start bound allows,
+    so the repeat of a request that waited for it finds it. Past the end bound it is not used any
+    more. Counter-test: the end bound out (only the start bound) and the second half is red."""
     clock = Clock()
-    route = serve(router, [5])
+    entered, started, release = snapshot_read(router, [5])
     client = make(clock=clock)
-    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
-    clock.now += 200.0  # far past the 30 s of an ordinary cache hit
-    await client.assigned_asns(within=(11, 20))  # another read ends meanwhile: it drops nothing
-    assert route.call_count == 2
-    assert await client.assigned_asns(within=(1, 10), max_age=300.0) == frozenset({5})
-    assert route.call_count == 2
-    assert await client.assigned_asns(within=(1, 10)) == frozenset(
-        {5}
-    )  # that did not make it fresh
-    assert route.call_count == 3
+    first = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    clock.now += 200.0
+    release.set()
+    await first
+    clock.now += client_module.FALLBACK_ENDED_MAX_AGE_S - 1.0
+
+    assert await client.assigned_asns(within=(1, 10), fallback=True) == frozenset({5})
+    assert entered.call_count == 1  # the finished read, no second one
+
+    clock.now += 2.0  # now it ended more than the end bound ago
+
+    assert await client.assigned_asns(within=(1, 10), fallback=True) == frozenset({5})
+    assert entered.call_count == 2  # a read of its own
 
 
-async def test_a_read_older_than_max_age_is_never_used(router, make) -> None:
+async def test_a_fast_read_that_ended_long_ago_is_not_used_by_the_fallback(router, make) -> None:
+    """The end bound: a read that took a second and ended 100 s ago began less than 300 s ago,
+    and a start bound alone would use it; a number a document got since must be seen.
+    Counter-test: the end bound out and ``route.call_count`` stays 1."""
     clock = Clock()
     asns = [5]
     route = serve(router, asns)
     client = make(clock=clock)
     await client.assigned_asns(within=(1, 10))
-    asns.append(6)
-    clock.now += 301.0
-    assert await client.assigned_asns(within=(1, 10), max_age=300.0) == frozenset({5, 6})
+    asns.append(6)  # a document gets 6 afterwards
+    clock.now += 100.0
+
+    assert await client.assigned_asns(within=(1, 10), fallback=True) == frozenset({5, 6})
     assert route.call_count == 2
 
 
-async def test_a_running_read_older_than_max_age_is_waited_for_and_not_used(router, make) -> None:
+async def test_a_read_that_began_too_long_ago_is_not_used_even_if_it_just_ended(
+    router, make
+) -> None:
+    clock = Clock()
+    asns = [5]
+    entered, started, release = snapshot_read(router, asns)
+    client = make(clock=clock)
+    first = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    clock.now += client_module.FALLBACK_STARTED_MAX_AGE_S + 1.0  # it ran (impossibly) that long
+    release.set()
+    await first
+    asns.append(6)
+
+    assert await client.assigned_asns(within=(1, 10), fallback=True) == frozenset({5, 6})
+    assert entered.call_count == 2
+
+
+async def test_a_running_read_that_began_too_long_ago_is_waited_for_and_not_used(
+    router, make
+) -> None:
     clock = Clock()
     asns = [5]
     entered, started, release = snapshot_read(router, asns)
@@ -2076,22 +2107,19 @@ async def test_a_running_read_older_than_max_age_is_waited_for_and_not_used(rout
     old = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
     await started.wait()
     asns.append(6)  # a document gets 6 after the running read has asked
-    clock.now += 301.0
-    late = asyncio.ensure_future(client.assigned_asns(within=(1, 10), max_age=300.0))
+    clock.now += client_module.FALLBACK_STARTED_MAX_AGE_S + 1.0
+    late = asyncio.ensure_future(client.assigned_asns(within=(1, 10), fallback=True))
     release.set()
     assert await old == frozenset({5})
     assert await late == frozenset({5, 6})  # its own read, begun after the old one ended
     assert entered.call_count == 2
 
 
-async def test_max_age_and_fresh_are_two_ways_and_cannot_be_asked_together(router, make) -> None:
+async def test_fallback_and_fresh_are_two_ways_and_cannot_be_asked_together(router, make) -> None:
     serve(router, [5])
     client = make()
     with pytest.raises(ValueError):
-        await client.assigned_asns(within=(1, 10), fresh=True, max_age=300.0)
-    for bad in (0, -1.0, float("nan"), True):
-        with pytest.raises(ValueError):
-            await client.assigned_asns(within=(1, 10), max_age=bad)
+        await client.assigned_asns(within=(1, 10), fresh=True, fallback=True)
 
 
 async def test_the_refused_range_has_an_own_error_not_a_did_not_answer(router, make) -> None:
@@ -2119,7 +2147,7 @@ async def test_expired_cache_entries_are_dropped_when_another_is_stored(router, 
     for i in range(5):
         await client.assigned_asns(within=(i * 10 + 1, i * 10 + 5))
     assert len(client._cached) == 5
-    clock.now += client_module.FALLBACK_READ_MAX_AGE_S + 1.0  # no caller can use them any more
+    clock.now += client_module.FALLBACK_STARTED_MAX_AGE_S + 1.0  # no caller can use them any more
     await client.assigned_asns(within=(101, 105))
     assert list(client._cached) == [(101, 105)]  # the five expired ones went with the insert
 
