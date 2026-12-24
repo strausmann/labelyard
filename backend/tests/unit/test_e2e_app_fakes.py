@@ -611,6 +611,23 @@ def test_the_two_fakes_have_their_own_tokens() -> None:
     assert len(e2e_app.E2E_PAPERLESS_TOKEN) >= 16
 
 
+def test_a_third_fake_paperless_waits_for_the_connection_a_spec_adds() -> None:
+    """The spec of the settings adds a third connection through the page: it needs an address and
+    a token of a Paperless nobody uses yet. The fake exists from the start and is never switched
+    down or seeded."""
+    held = e2e_app.e2e_paperless_numbers()
+    assert set(held) == {"default", "second", "third"}
+    assert 0 < len(held["third"]) < 100
+    tokens = {
+        e2e_app.E2E_PAPERLESS_TOKEN,
+        e2e_app.E2E_PAPERLESS_SECOND_TOKEN,
+        e2e_app.E2E_PAPERLESS_THIRD_TOKEN,
+    }
+    assert len(tokens) == 3  # each fake refuses the token of the others
+    # Invented, from a prefix and a repeated word: nothing in the file looks like a credential.
+    assert e2e_app.E2E_PAPERLESS_THIRD_TOKEN == "e2e-paperless-token-" + "third" * 3
+
+
 def test_the_paperless_control_state_refuses_an_unknown_connection() -> None:
     with pytest.raises(Exception, match="connection"):
         e2e_app._PaperlessState.model_validate({"connection": "third", "down": True})

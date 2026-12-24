@@ -24,8 +24,9 @@ Environment:
 The Grocy URL is set through the environment, so the settings UI has a locked field to test; so are
 the Snipe-IT URL and its public web address (#247).
 
-Paperless is two fake servers on loopback ports (``tests.helpers.fake_paperless``), each with its
-own token and numbers: the connection ``default`` of the settings and a seeded ``second``.
+Paperless is three fake servers on loopback ports (``tests.helpers.fake_paperless``), each with its
+own token and numbers: the connection ``default`` of the settings, a seeded ``second``, and a
+``third`` that belongs to no connection until a spec adds one through the settings page.
 
 Kept is the real plugin against ``tests.helpers.fake_kept.FakeKept`` served over HTTP on a loopback
 port (``start_fake_kept``): a container, a place and a thing, searchable, with one invented JPEG as
@@ -812,10 +813,13 @@ def _prepare_environment(workdir: Path) -> tuple[bool, Path | None]:
     os.environ["LABELYARD_SNIPEIT_WEB_URL"] = "https://assets.example.invalid"
     # Paperless: the settings-backed connection ``default`` and a second one (``_seed_asn``), each a
     # fake server with its own token and its own numbers.
-    global _PAPERLESS_SECOND_URL
+    global _PAPERLESS_SECOND_URL, _PAPERLESS_THIRD_URL
     default_url, _default = start_fake_paperless("default", E2E_PAPERLESS_TOKEN)
     _PAPERLESS_SECOND_URL, _second = start_fake_paperless(
         "second", E2E_PAPERLESS_SECOND_TOKEN, prefix="BIZ"
+    )
+    _PAPERLESS_THIRD_URL, _third = start_fake_paperless(
+        "third", E2E_PAPERLESS_THIRD_TOKEN, prefix="TRD"
     )
     os.environ["LABELYARD_PAPERLESS_URL"] = default_url
     os.environ["LABELYARD_PAPERLESS_TOKEN"] = E2E_PAPERLESS_TOKEN
@@ -1094,21 +1098,26 @@ def _set_location_state(body: _LocationState) -> dict[str, Any]:
 
 E2E_PAPERLESS_TOKEN = "e2e-paperless-token-" + "default" * 3
 E2E_PAPERLESS_SECOND_TOKEN = "e2e-paperless-token-" + "second" * 3
-"""Invented tokens: each fake knows only its own; the other one is refused."""
+E2E_PAPERLESS_THIRD_TOKEN = "e2e-paperless-token-" + "third" * 3
+"""Invented tokens: each fake knows only its own; the others are refused."""
 
 _PAPERLESS_FAKES: dict[str, Any] = {}
-"""``default`` and ``second``: the fakes, by connection id (``tests.helpers.fake_paperless``)."""
+"""``default``, ``second`` and ``third``: the fakes, by name (``tests.helpers.fake_paperless``)."""
 _PAPERLESS_SECOND_URL = ""
+_PAPERLESS_THIRD_URL = ""
+"""The third fake belongs to no connection when the hub starts: a spec adds one through the
+settings page (``POST /__e2e/paperless-third`` says where it is and which token it takes)."""
 
 
 def e2e_paperless_numbers() -> dict[str, set[int]]:
     """What each fake Paperless holds. ``default`` is the archive of the mockups: 237 numbers, gaps
     107, 112 and 118 to 121 below the highest number 460 (the hub holds it), 56 and 90 lost.
-    ``second`` is a business archive with its own numbering."""
+    ``second`` is a business archive with its own numbering, ``third`` a small one for the
+    connection that a spec adds."""
     gaps = {107, 112, 118, 119, 120, 121}
     lost = {56, 90}
     default = set(range(1, 246)) - gaps - lost
-    return {"default": default, "second": set(range(1, 812))}
+    return {"default": default, "second": set(range(1, 812)), "third": set(range(1, 40))}
 
 
 def start_fake_paperless(name: str, token: str, prefix: str | None = None) -> tuple[str, Any]:
@@ -1489,6 +1498,10 @@ class E2EApp:
                 response = JSONResponse(
                     _set_paperless_state(getattr(self.inner, "_app", self.inner), state)
                 )
+        elif path == "/__e2e/paperless-third" and method == "POST":
+            response = JSONResponse(
+                {"url": _PAPERLESS_THIRD_URL, "token": E2E_PAPERLESS_THIRD_TOKEN}
+            )
         elif path == "/__e2e/paperless-reset" and method == "POST":
             _reset_paperless()
             response = JSONResponse({"reset": sorted(_PAPERLESS_FAKES)})
