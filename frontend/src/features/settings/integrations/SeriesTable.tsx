@@ -14,7 +14,8 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
  * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
  * otherwise the columns of one row would not stand under the headings of another.
  */
-const WIDE = "md:grid md:grid-cols-[minmax(6rem,1.2fr)_minmax(3.5rem,0.6fr)_minmax(8.5rem,1.2fr)_3.5rem_minmax(8rem,2fr)_9.5rem] md:items-center md:gap-x-3";
+const WIDE =
+  "md:grid md:grid-cols-[minmax(5rem,1.2fr)_minmax(3.5rem,0.6fr)_minmax(8rem,1.2fr)_3rem_minmax(8rem,2fr)_8rem] md:items-center md:gap-x-2 md:px-2 xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(12.25rem,1fr)_7.75rem]";
 
 /** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
 function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {
@@ -77,8 +78,9 @@ export function SeriesTable({
               {i18n.number(row.padding)}
             </Cell>
             <Cell label={t`Looks like`}>
-              {/* The longest label is 32 characters of prefix, 8 of marker and 10 digits: it wraps inside its column and never runs into the buttons. */}
-              <code className="font-mono md:[overflow-wrap:anywhere]">{row.example}</code>
+              {/* From 1280 on the column holds the longest usual text (a prefix of 3, a marker of 8 letters, 10 digits) on ONE line; below that
+                  a text that is wider than its column wraps inside it and never runs into the buttons. */}
+              <code className="font-mono md:text-small md:[overflow-wrap:anywhere] xl:whitespace-nowrap">{row.example}</code>
             </Cell>
             <div role="cell" className="flex flex-wrap items-center gap-2 max-md:pt-2 md:flex-nowrap md:justify-end">
               <Button aria-label={t`Edit ${row.name}`} onPress={() => onEdit(row)} className={SECONDARY_BUTTON}>

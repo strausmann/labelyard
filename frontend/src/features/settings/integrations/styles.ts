@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** Where the sticky bar rests: above the phone's tab bar, and above the on-screen keyboard (the visual viewport variables are set by the shell). */
+/**
+ * Where the sticky bar rests: above the phone's tab bar and the round Scan button that rises out of it, and above the on-screen
+ * keyboard (the visual viewport variables are set by the shell). 6 rem, not 5.5: with a root font of 15 px the circle rises to
+ * 84 px and a 5.5 rem bar would end 1.5 px inside it. Every bar of the app that rests above the tab bar uses this offset.
+ */
 const STICKY_BOTTOM =
-  "sticky bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-[5] lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))]";
+  "sticky bottom-[max(calc(6rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-[5] lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))]";
 
 /**
  * On a phone the bar ends above the round Scan button's top, which is higher than the tab bar. `after:` carries the bar's background

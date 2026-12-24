@@ -57,7 +57,7 @@ test.describe("the bars of the settings pages on a phone", () => {
           expect(measured.wide, `${where}: the page is not wider than the screen`).toBeLessThanOrEqual(0);
           for (const bar of measured.bars) {
             // The bar stands on screen (a sticky bar rests above the tab bar) and its box is clear of the round Scan button.
-            if (bar.bottom > 0 && bar.top < 844 && measured.scanTop !== null) expect(bar.bottom, `${where}: the bar ends above the Scan button`).toBeLessThanOrEqual(measured.scanTop + 2); // the top of the round button is a point: a pixel of rounding is not an overlap
+            if (bar.bottom > 0 && bar.top < 844 && measured.scanTop !== null) expect(bar.bottom, `${where}: the bar ends above the Scan button`).toBeLessThanOrEqual(measured.scanTop);
             expect(bar.left, `${where}: the bar starts inside the screen`).toBeGreaterThanOrEqual(-1);
             expect(bar.right, `${where}: the bar ends inside the screen`).toBeLessThanOrEqual(391);
           }

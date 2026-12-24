@@ -62,8 +62,38 @@ test.describe("Paperless connections and series", () => {
     for (let i = 1; i < cells.length; i++) expect(cells[i]!.left, `cell ${i} starts after cell ${i - 1}`).toBeGreaterThanOrEqual(cells[i - 1]!.right - 1);
     expect(cells.filter((c) => c.overflow), `no cell holds more than it shows (${template})`).toEqual([]);
     expect(await row.getByRole("cell").nth(1).evaluate((c) => c.getBoundingClientRect().height), "the marker is one line").toBeLessThan(60);
+    // The label text is one line: `getClientRects` of an inline element has one rectangle per line box (an overflow that wraps anywhere is green otherwise).
+    expect(await text.evaluate((e) => e.getClientRects().length), "the label text is one line").toBe(1);
     const shots = process.env.E2E_SHOTS_DIR;
     if (shots) await panel(page, "Paperless").screenshot({ path: `${shots}/series-table-1280-light.png` });
+  });
+
+  test("the longest label text (a marker of 8 letters, 10 digits) stays on one line at 1280 and has room to its right", async ({ signedInPage: page }) => {
+    await open(page);
+    const business = panel(page, "Paperless");
+    await business.getByRole("button", { name: /^Add series/ }).click();
+    const form = editor(page, "Add series to Paperless");
+    await form.getByRole("textbox", { name: "Name" }).fill("Widest");
+    await form.getByRole("textbox", { name: "Marker" }).fill("abcdefgh");
+    // Mine holds 1 to 9,999 and Shared 20,000 to 29,999: the new series stays above them.
+    await form.getByRole("textbox", { name: "Numbers from" }).fill("30000");
+    await form.getByRole("textbox", { name: "Numbers to" }).fill("39999");
+    await form.getByRole("textbox", { name: "Digits" }).fill("10");
+    await saveButton(page).click();
+    const row = business.getByRole("table").getByRole("row").filter({ hasText: "Widest" });
+    const text = row.locator("code").last();
+    await expect(text).toHaveText(/^ASN-ABCDEFGH-\d{10}$/);
+    expect(await text.evaluate((e) => e.getClientRects().length), "the longest label text is one line").toBe(1);
+    const [textBox, editBox] = [await text.boundingBox(), await row.getByRole("button", { name: /^Edit/ }).boundingBox()];
+    const template = await row.evaluate((r) => `${getComputedStyle(r).gridTemplateColumns} in ${r.getBoundingClientRect().width}`);
+    expect(textBox && editBox && editBox.x - (textBox.x + textBox.width), `there is room between the text and Edit (${template})`).toBeGreaterThanOrEqual(8);
+    const overflow = await row.getByRole("cell").evaluateAll((all) => all.map((c, i) => (c.scrollWidth > c.clientWidth + 1 ? `${i}: ${c.scrollWidth} in ${c.clientWidth}` : null)).filter((x) => x !== null));
+    expect(overflow, `no cell holds more than it shows (${template}, room ${editBox!.x - (textBox!.x + textBox!.width)})`).toEqual([]);
+    const shots = process.env.E2E_SHOTS_DIR;
+    if (shots) await business.screenshot({ path: `${shots}/series-table-widest-1280-light.png` });
+    await business.getByRole("button", { name: "Delete Widest" }).click();
+    await page.getByRole("alertdialog", { name: "Delete the series “Widest”?" }).getByRole("button", { name: "Delete series" }).click();
+    await expect(row).toHaveCount(0);
   });
 
   test("a third connection is added through the page, tested, given a series and removed again, and its token is never shown again", async ({ signedInPage: page }) => {

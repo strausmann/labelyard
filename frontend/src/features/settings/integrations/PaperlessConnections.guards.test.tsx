@@ -806,10 +806,12 @@ describe("the series table in German", () => {
     await open({}, TWO, "de");
     const table = within(await screen.findByRole("table", { name: /Family Paperless/ }));
     expect(table.getByText("keine")).toBeVisible();
-    // The class of the column holds room for the longest label (12.5 rem) and a gap between the columns.
+    // From 1280 on the label column takes what the fixed ones leave and holds the longest usual text on one line (12.25 rem at least,
+    // the browser run in e2e/asn-series.spec.ts measures it); a gap stands between the columns.
     const row = table.getAllByRole("row")[1]!;
-    expect(row.className).toContain("minmax(8rem,2fr)");
-    expect(row.className).toContain("md:gap-x-3");
+    expect(row.className).toContain("xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(12.25rem,1fr)_7.75rem]");
+    expect(row.className).toContain("md:gap-x-2");
+    expect(within(row).getByText("ASN00107").className).toContain("xl:whitespace-nowrap");
   });
 });
 
