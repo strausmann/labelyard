@@ -65,6 +65,7 @@ from app.schemas.grocy_label import (
     grocycode_ref,
 )
 from app.schemas.print_request import RawLabelData
+from app.services.errors import HUB_STOPPING_CODE, HubStoppingError
 
 logger = logging.getLogger(__name__)
 
@@ -348,6 +349,13 @@ async def run(
     accepting a print then fails (a storage error), the lines this call parked are taken back and
     the error propagates; jobs accepted before the failure stay (they are queued and will print).
     ``cut`` of a decision is not wired: only ``printer_default`` exists in P3.
+
+    **The stop signal between two copies** (``HubStoppingError``): the copies accepted so far are
+    queued and print after the restart, so the call is not a refusal. It ends with what was
+    accepted (outcome ``printed``, their job ids, reason ``hub_stopping``) and the rest is not
+    accepted. A refusal as a whole would have the sender, or a replay, print the queued copies a
+    second time. When no copy was accepted yet it is a plain refusal (the parked lines are taken
+    back and the error propagates).
     """
     parked = [p for p in prepared if p.decision.target == "inbox"]
     item_ids: list[UUID] = []
@@ -358,12 +366,21 @@ async def run(
             request, session, parked, label, payload, auth=auth, body_hash=body_hash
         )
     job_ids: list[UUID] = []
+    stopped = False
     try:
         for p in prepared:
+            if stopped:
+                break
             if p.decision.target != "print_now" or p.target is None:
                 continue
             for _ in range(p.decision.copies):
-                job_ids.append(await _accept(request, p, label, payload, auth, source_ip))
+                try:
+                    job_ids.append(await _accept(request, p, label, payload, auth, source_ip))
+                except HubStoppingError:
+                    if not job_ids:
+                        raise
+                    stopped = True
+                    break
     except BaseException:
         if added:
             await _unpark(request, session, added, auth=auth, body_hash=body_hash)
@@ -372,6 +389,7 @@ async def run(
         outcome=combine(printed=bool(job_ids), parked=fresh, duplicate=bool(parked) and not fresh),
         item_ids=item_ids,
         job_ids=job_ids,
+        reason=HUB_STOPPING_CODE if stopped else None,
     )
 
 
@@ -435,7 +453,8 @@ class LabelResult:
     item_ids: list[UUID]
     job_ids: list[UUID]
     reason: str | None = None
-    """The content error that made the label ``rejected``; ``None`` otherwise."""
+    """The content error that made the label ``rejected``, or ``hub_stopping`` when the stop signal
+    ended the copies after some were queued (``run``); ``None`` otherwise."""
 
     @property
     def job_id(self) -> UUID | None:
@@ -500,7 +519,7 @@ async def process_label(
         body_hash=body_hash,
         source_ip=source_ip,
     )
-    return LabelResult(result.outcome, result.item_ids, result.job_ids)
+    return LabelResult(result.outcome, result.item_ids, result.job_ids, reason=result.reason)
 
 
 def body_hash_of(raw: bytes) -> str:

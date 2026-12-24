@@ -408,6 +408,41 @@ async def test_a_replay_after_the_stop_signal_is_503_and_records_nothing(hub: Hu
     assert hub.backend.printed_images == []
 
 
+async def test_a_stop_between_two_copies_records_the_queued_copy_and_no_replay_prints_it_again(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two copies: the first is accepted, then the signal lands. What is queued prints after the
+    restart, so the record says so (202 ``printed``, the job id, reason ``hub_stopping``) and a
+    later replay is "already done": it never prints the first copy a second time. Counter-test:
+    without the catch the record is 503 ``rejected`` with no job id and the second replay runs."""
+    from app.inbox import grocy_execute
+
+    async with hub.running() as (client, app):
+        call = await _misconfigured_call(client)
+        await _set_rules(_print_now(copies=2))
+        real = grocy_execute._accept
+
+        async def accept_then_stop(*a: Any, **k: Any) -> Any:
+            job = await real(*a, **k)
+            app.state.print_queue.begin_drain()  # the signal lands between copy 1 and copy 2
+            return job
+
+        with monkeypatch.context() as patched:
+            patched.setattr(grocy_execute, "_accept", accept_then_stop)
+            r = await client.post(_replay_url(call.id), headers=ADMIN)
+
+        assert r.status_code == 201, r.text
+        recorded = r.json()
+        assert (recorded["http_status"], recorded["outcome"]) == (202, "printed")
+        assert recorded["reason"] == "hub_stopping"
+        assert len(recorded["produced"]["jobs"]) == 1, "the queued copy is recorded"
+        app.state.print_queue._draining = False  # the restart: the door is open again
+        again = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert again.status_code == 409, again.text
+        assert again.json()["detail"]["error_code"] == "replay_already_done"
+        assert len(await _calls()) == 2, "the refused second replay leaves no record"
+
+
 async def test_a_stop_that_comes_during_the_replay_is_recorded_not_a_500(
     hub: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
