@@ -548,21 +548,23 @@ describe("starting the job", () => {
     const note = await screen.findByRole("alert");
     expect(note).toHaveTextContent("The hub may have started the job");
     expect(within(note).getByRole("link", { name: "Open Jobs" })).toHaveAttribute("href", "/jobs");
-    expect(await start()).toBeDisabled();
-    // Nothing is resent, however long the page waits and however often the person presses.
+    // Nothing is resent, however long the page waits: a press asks first, and without a yes nothing goes (AsnLostAnswer.test.tsx).
     await userEvent.click(await start());
+    expect(await screen.findByRole("alertdialog")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Do not print" }));
     await new Promise((r) => setTimeout(r, 300));
     expect(posts(calls, "/api/v1/asn/jobs")).toHaveLength(1);
-    // The person looks, says so, and may start again on purpose.
-    await userEvent.click(within(note).getByRole("button", { name: "I checked, allow Start again" }));
-    await waitFor(() => expect(start()).resolves.toBeEnabled());
+    // The person looks and says what happened; the warning goes only then.
+    await userEvent.click(within(note).getByRole("button", { name: "Nothing was started" }));
+    await waitFor(() => expect(screen.queryByText("No answer came back.")).toBeNull());
   });
 
   it("an error of the hub that says nothing of the job is treated as a lost answer", async () => {
     await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(500, "internal_error", "boom") } });
     await userEvent.click(await ready());
     expect(await screen.findByText("No answer came back.")).toBeVisible();
-    expect(await start()).toBeDisabled();
+    await userEvent.click(await start());
+    expect(await screen.findByRole("alertdialog")).toBeVisible();
   });
 
   it("Paperless not answering at Start leaves the job unstarted and Start usable", async () => {

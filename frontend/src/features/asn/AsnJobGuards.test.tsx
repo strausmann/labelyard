@@ -5,10 +5,9 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../test-utils";
-import { job, mockApi, PRINTER_A } from "../test-api";
+import { mockApi } from "../test-api";
 import { retrySeconds } from "./api";
 import { asnError, asnRoutes, ASN_INFO, connection, DEFAULT, jobOut, match, MINE, numbers, preview, SHARED, seriesRow, startedSheet, summary, type RouteOptions } from "./testkit";
-import { markUnsettled, unsettledStarts } from "./unsettled";
 
 widenAppWaits();
 vi.setConfig({ testTimeout: 30_000 });
@@ -163,7 +162,7 @@ describe("a read that never ends", () => {
 describe("a start whose answer never came survives a reload", () => {
   const lostJob = { "POST /api/v1/asn/jobs": () => Promise.reject(new TypeError("network down")) };
 
-  it("Start stays off after the page is opened again, and the marker holds no number", async () => {
+  it("the warning is there again after the page is opened again, and the marker holds no number", async () => {
     const first = await openJob({ extra: lostJob });
     await userEvent.click(await ready());
     expect(await screen.findByText("No answer came back.")).toBeVisible();
@@ -172,35 +171,19 @@ describe("a start whose answer never came survives a reload", () => {
     mockApi(asnRoutes());
     await renderApp({ path: "/asn/print", info: ASN_INFO });
     expect(await screen.findByText("No answer came back.")).toBeVisible();
-    expect(await start()).toBeDisabled();
+    // Start is not locked: the person decides, and a press asks first (AsnLostAnswer.test.tsx).
+    expect(await ready()).toBeEnabled();
     const stored = sessionStorage.getItem("lph.asn.unsettled")!;
-    expect(JSON.parse(stored)).toEqual([{ connection: DEFAULT, series: MINE, at: expect.any(Number) }]);
+    expect(JSON.parse(stored)).toEqual([{ connection: DEFAULT, series: MINE, at: expect.any(Number), count: 50, offset: 0 }]);
     expect(stored).not.toMatch(/ASN|00107|461/);
   });
 
-  it("the person's 'I checked' forgets it, also for the next reload", async () => {
+  it("the person's 'Nothing was started' forgets it, also for the next reload", async () => {
     await openJob({ extra: lostJob });
     await userEvent.click(await ready());
-    await userEvent.click(await screen.findByRole("button", { name: "I checked, allow Start again" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing was started" }));
     expect(sessionStorage.getItem("lph.asn.unsettled")).toBeNull();
-    await waitFor(() => expect(start()).resolves.toBeEnabled());
-  });
-
-  it("the Jobs page forgets it once it lists an ASN job created since, and only then", async () => {
-    markUnsettled(DEFAULT, MINE);
-    const asnPayload = { cells: [{ source: "paperless-asn", ref: "107" }] };
-    const other = job("dddddddd-0000-4000-8000-000000000001", PRINTER_A.id, "done", { payload: { label_data: { title: "Something else" } }, created_at: new Date(Date.now() + 5_000).toISOString() });
-    mockApi({ "GET /api/v1/jobs": [other], "GET /api/v1/printers": [PRINTER_A] });
-    const first = await renderApp({ path: "/jobs" });
-    await screen.findByRole("heading", { name: "Jobs" });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(unsettledStarts()).toHaveLength(1);
-    first.unmount();
-
-    const mine = job("dddddddd-0000-4000-8000-000000000002", PRINTER_A.id, "done", { payload: asnPayload, created_at: new Date(Date.now() + 5_000).toISOString() });
-    mockApi({ "GET /api/v1/jobs": [other, mine], "GET /api/v1/printers": [PRINTER_A] });
-    await renderApp({ path: "/jobs" });
-    await waitFor(() => expect(unsettledStarts()).toHaveLength(0));
+    await waitFor(() => expect(screen.queryByText("No answer came back.")).toBeNull());
   });
 });
 

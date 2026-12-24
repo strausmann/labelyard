@@ -122,10 +122,11 @@ msgid "{0, plural, one {# label → cells {cells} on {sheet}} other {# labels �
 msgstr "{0, plural, one {# Etikett → Zellen {cells} auf {sheet}} other {# Etiketten → Zellen {cells} auf {sheet}}}"
 
 #. placeholder {0}: g.cols * g.rows
+#. placeholder {0}: j.count
 #. placeholder {0}: line?.copies ?? 1
-#. placeholder {0}: page.cellCount
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/TypeDetail.tsx
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/jobs/model.ts
 msgid "{0, plural, one {# label} other {# labels}}"
@@ -320,6 +321,11 @@ msgstr "{0, plural, one {Die # andere Nummer zeigen} other {Die # anderen Nummer
 #: src/features/sheets/PurgeDialog.tsx
 msgid "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
 msgstr "{0, plural, one {In diesem Schritt geht der älteste Bogen; weitere folgen.} other {In diesem Schritt gehen die ältesten # Bögen; weitere folgen.}}"
+
+#. placeholder {0}: since.length
+#: src/features/asn/AsnJobPage.tsx
+msgid "{0, plural, one {This may be your job} other {One of these may be your job}}"
+msgstr "{0, plural, one {Das könnte dein Auftrag sein} other {Einer davon könnte dein Auftrag sein}}"
 
 #. placeholder {0}: types.length
 #: src/features/archive/RemoveUnusedDialog.tsx
@@ -1537,6 +1543,10 @@ msgstr "Ein frischer Bogen dieses Typs, ganz oder teilweise bedruckt. Der Rest b
 #: src/features/asn/errors.ts
 msgid "A job that is still running holds this number. It is settled when the job ends."
 msgstr "Ein Auftrag, der noch läuft, hat diese Nummer reserviert. Was mit ihr geschieht, steht fest, sobald der Auftrag endet."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "A job was started"
+msgstr "Ein Auftrag wurde gestartet"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "A key opens the API and the browser sign-in. read looks, print also prints, admin also changes settings."
@@ -4080,6 +4090,7 @@ msgstr "Hinweis schließen"
 msgid "Display name"
 msgstr "Anzeigename"
 
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
@@ -5076,10 +5087,6 @@ msgstr "HTTP {0}"
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "Hub default"
 msgstr "Standard des Hubs"
-
-#: src/features/asn/AsnJobPage.tsx
-msgid "I checked, allow Start again"
-msgstr "Ich habe nachgesehen, Drucken wieder erlauben"
 
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "I copied the secret"
@@ -7658,6 +7665,10 @@ msgstr "Diesmal wurde nichts durchsucht. Der Hub hat vielleicht sein Netzwerk ve
 msgid "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
 msgstr "Von hier wurde nichts gesendet. Versuche es gleich noch einmal. Ein Druck, der nicht fertig wird, gibt seine Zeilen nach 5 Minuten frei."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Nothing was started"
+msgstr "Es wurde nichts gestartet"
+
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Notifications"
 msgstr "Benachrichtigungen"
@@ -8118,6 +8129,10 @@ msgstr "In {sourceName} öffnen"
 #: src/features/scan/GrocycodePage.tsx
 msgid "Open in Grocy"
 msgstr "In Grocy öffnen"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Open job"
+msgstr "Auftrag öffnen"
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Open Jobs"
@@ -8715,6 +8730,14 @@ msgstr "Drucke eine Testseite, lies an jeder Kreuzung ab, wie weit die Tinte dan
 #: src/features/sheets/CellPanel.tsx
 msgid "Print again"
 msgstr "Noch einmal drucken"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Print another sheet"
+msgstr "Weiteren Bogen drucken"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Print another sheet?"
+msgstr "Weiteren Bogen drucken?"
 
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnLabelMap.tsx
@@ -12365,6 +12388,10 @@ msgstr "Die Etiketten konnten nicht gesendet werden."
 msgid "The last 200 records of level warning or higher, newest first. They are kept in memory and start over with the container."
 msgstr "Die letzten 200 Einträge der Stufe Warnung oder höher, neueste zuerst. Sie liegen im Arbeitsspeicher und beginnen mit dem Container neu."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+msgstr "Der letzte Start dieser Serie wurde nicht beantwortet, sein Auftrag kann also existieren. Ein weiterer Druck gibt einen zweiten Bogen mit anderen Nummern aus."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "The layout “{layout}” is not available on sheet type {typeName}."
 msgstr "Das Layout „{layout}“ gibt es für den Bogentyp {typeName} nicht."
@@ -12582,6 +12609,10 @@ msgstr "Die Nummern erscheinen, sobald es einen Bogentyp zum Bedrucken gibt."
 #: src/features/asn/AsnJobPage.tsx
 msgid "The numbers changed"
 msgstr "Die Nummern haben sich geändert"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
+msgstr "Die Nummern haben sich geändert, während du auf Start gedrückt hast. Die neuen werden jetzt angezeigt: Sieh sie dir an und drücke dann noch einmal auf Start."
 
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "The numbers could not be read."
@@ -14934,6 +14965,10 @@ msgstr "Was jede Auswahl bewirkt"
 #: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
 msgstr "Womit jedes Etikett dieser Verbindung beginnt. Es muss das Barcode-Präfix sein, das Paperless liest (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "What happened?"
+msgstr "Was ist passiert?"
 
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx

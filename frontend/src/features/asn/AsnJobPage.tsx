@@ -7,22 +7,24 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button, Radio, RadioGroup } from "react-aria-components";
-import { ApiError } from "../../api/client";
+import { ApiError, hubClockOffsetMs } from "../../api/client";
 import { useInfo } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { ACTION_BAR_PHONE_CLASS } from "../inbox/actionBar";
 import { useCanPrint, useIsAdmin } from "../integrations/api";
+import { useJobs } from "../jobs/api";
 import { usePrinters } from "../printers/api";
-import { SelectField, TextInput } from "../settings/controls";
+import { ModalDialog, SelectField, TextInput } from "../settings/controls";
+import { QuestionButtons } from "../settings/integrations/fields";
 import { formatMm } from "../sheets/cellState";
 import { useSheet } from "../sheets/api";
 import { PrintResult } from "../sheets/print/PrintResult";
 import { useDebounced } from "../sheets/print/useDebounced";
 import { typeLabel } from "../sheets/typeLabel";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
-import { previewKey, refreshAfterRefusal, restartReading, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type PreviewAnswer } from "./api";
-import { clearUnsettled, markUnsettled, unsettledStarts } from "./unsettled";
-import { useDateText } from "./dates";
+import { previewKey, refreshAfterJob, refreshAfterRefusal, restartReading, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type AsnPreviewIn, type PreviewAnswer } from "./api";
+import { clearUnsettled, jobsSince, markUnsettled, unsettledStarts } from "./unsettled";
+import { useDateText, useShortDateTimeText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
 import { capacityOf, jobRequest, previewRequest, wholeNumber, type JobDraft } from "./job";
@@ -96,6 +98,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const client = useQueryClient();
   const errorText = useAsnErrorText();
   const date = useDateText();
+  const dateTime = useShortDateTimeText();
   const { entries, noSeries } = series;
   const freeCells = (s: { free_cells: number; total_cells: number }) =>
     plural(s.free_cells, { one: `# free cell of ${s.total_cells}`, other: `# free cells of ${s.total_cells}` });
@@ -110,8 +113,12 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const [numberMode, setNumberMode] = useState<"fill_gaps" | "continue">("fill_gaps");
   const [printerPick, setPrinterPick] = useState<string | null>(null);
 
+  // A start whose answer never came (also before a reload): the person says what happened, and nothing else lifts the warning.
+  const [unsettled, setUnsettled] = useState(unsettledStarts);
   const selectable = entries.filter((e) => e.summary?.exhausted !== true);
-  const selected: SeriesEntry | null = entries.find((e) => e.key === seriesPick && e.summary?.exhausted !== true) ?? selectable[0] ?? null;
+  // The page opens on the series of an unsettled start, so that its warning is the first thing seen after a reload.
+  const markedKey = unsettled.map((m) => entryKey(m.connection, m.series)).find((key) => selectable.some((e) => e.key === key)) ?? null;
+  const selected: SeriesEntry | null = entries.find((e) => e.key === seriesPick && e.summary?.exhausted !== true) ?? selectable.find((e) => e.key === markedKey) ?? selectable[0] ?? null;
 
   const { offered, type, status: typeStatus, retry: retryTypes } = useAsnSheetTypes(typePick);
   const capacity = type ? capacityOf(type.geometry) : 0;
@@ -145,12 +152,15 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       : null;
   const request = previewRequest(draft);
   const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
-  // A start whose answer never came (also before a reload): Start stays off until the person has looked and says so.
   const start = useStartJob();
-  const [unsettled, setUnsettled] = useState(unsettledStarts);
-  const lost = unsettled.length > 0;
+  // The warning is about this series: another series has its own numbers, a start of it is no risk for this one.
+  const here = selected ? unsettled.filter((m) => m.connection === selected.connection.id && m.series === selected.series.id) : [];
+  const lost = here.length > 0;
   // While a job is being started the list it was started on must not be read again under it.
-  const previewQuery = useAsnPreview(settled.value, { paused: start.isPending || lost });
+  const previewQuery = useAsnPreview(settled.value, { paused: start.isPending });
+  // The jobs created since the press are named as a help; they never lift the warning.
+  const recent = useJobs(null, undefined, lost);
+  const since = lost && recent.data ? jobsSince(here, recent.data) : [];
   const current = settled.value !== null && !settled.pending;
   const answer: PreviewAnswer | undefined = current ? previewQuery.data : undefined;
   const previewError = current && previewQuery.error instanceof ApiError ? previewQuery.error : null;
@@ -203,17 +213,62 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
 
   const ready = answer?.kind === "ready" ? answer.preview : null;
   // After a job the numbers changed: Start waits for a preview that was read after it.
-  const freshEnough = ready !== null && previewQuery.dataUpdatedAt > printedAt;
+  const freshEnough = ready !== null && previewQuery.dataUpdatedAt >= printedAt;
   const blocked = prefix.state === "mismatch";
-  const canStart = request !== null && ready !== null && freshEnough && !down && !blocked && !lost && !start.isPending && !settled.pending && !previewQuery.isFetching;
+  // A read in the background (the tab came back) does not turn Start off: a disabled button drops the keyboard focus, and the numbers
+  // it shows are the ones a press sends. A press that meets other numbers sends nothing (see `press`).
+  const canStart = request !== null && ready !== null && freshEnough && !down && !blocked && !start.isPending && !settled.pending;
+
+  /** What the person is looking at: the choice and the numbers. A press is made on exactly this. */
+  const signature = (r: AsnPreviewIn | null, p: AsnPreview | null): string => JSON.stringify([r, p?.count ?? null, p?.numbers ?? null]);
+  // What was shown when the press began (pointer down, key down): the release may come after a read has changed the numbers.
+  const shownAtPress = useRef<string | null>(null);
+  // The question after a lost answer: what it was asked about, so a yes sends that and nothing else.
+  const [asking, setAsking] = useState<{ request: AsnPreviewIn; ready: AsnPreview } | null>(null);
+
+  /** The numbers changed between the press and the decision: nothing is sent, and the page already shows the new ones. */
+  const numbersMoved = () => {
+    answered.current = true;
+    setRefusal({ text: t`The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again.`, stale: true });
+  };
 
   const press = () => {
     // One press, one request: a second press while the first is out, or while its answer is unknown, never reaches the hub.
     if (pressed.current || !canStart || request === null || ready === null) return;
+    const now = signature(request, ready);
+    const began = shownAtPress.current ?? now;
+    shownAtPress.current = null;
+    if (began !== now) {
+      numbersMoved();
+      return;
+    }
     if (prefix.needsConfirmation) {
       setConfirming(true);
       return;
     }
+    // A start of this series whose answer never came may exist: one short question before a second sheet is printed.
+    if (lost) {
+      setAsking({ request, ready });
+      return;
+    }
+    send(request, ready);
+  };
+
+  const askedYes = () => {
+    const held = asking;
+    setAsking(null);
+    if (held === null) return;
+    if (pressed.current || start.isPending || request === null || ready === null || signature(held.request, held.ready) !== signature(request, ready)) {
+      numbersMoved();
+      return;
+    }
+    send(held.request, held.ready);
+  };
+
+  const send = (request: AsnPreviewIn, ready: AsnPreview) => {
+    // The time of the press and of the clocks, taken now: the marker of a lost answer holds these, not the time of the failure.
+    const pressedAt = Date.now();
+    const offset = hubClockOffsetMs() ?? 0;
     pressed.current = true;
     setRefusal(null);
     setRoom(null);
@@ -228,7 +283,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
         answered.current = true;
         if (startOutcomeUnknown(failure)) {
           // The marker outlives a reload: the next preview would give the next numbers and a second sheet would print.
-          markUnsettled(request.connection, request.series);
+          markUnsettled({ connection: request.connection, series: request.series, at: pressedAt, count: ready.count, offset });
           setUnsettled(unsettledStarts());
           return;
         }
@@ -297,7 +352,31 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       {lost ? (
         <Callout tone="bad" alert title={t`No answer came back.`}>
           <p>{t`The hub may have started the job. Look at the Jobs page before you print again: a second press would print a second sheet with other numbers.`}</p>
-          <div className="mt-2 flex flex-wrap gap-3">
+          {since.length > 0 ? (
+            <div className="mt-2 flex flex-col gap-1">
+              <p className="font-bold">{plural(since.length, { one: "This may be your job", other: "One of these may be your job" })}</p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {since.map((j) => (
+                  <li key={j.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      {[
+                        dateTime(j.createdAt),
+                        entries.find((e) => e.connection.id === j.connection && e.series.id === j.series)?.series.name ?? "",
+                        j.count === null ? "" : plural(j.count, { one: "# label", other: "# labels" }),
+                      ]
+                        .filter((part) => part !== "")
+                        .join(" · ")}
+                    </span>
+                    <Link to="/jobs/$jobId" params={{ jobId: j.id }} className={LINK_LINE}>
+                      {t`Open job`}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <p className="mt-2 font-bold">{t`What happened?`}</p>
+          <div className="mt-1 flex flex-wrap gap-3">
             <Link to="/jobs" className={SECONDARY_BUTTON}>
               {t`Open Jobs`}
             </Link>
@@ -308,7 +387,18 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                 setUnsettled([]);
               }}
             >
-              {t`I checked, allow Start again`}
+              {t`Nothing was started`}
+            </Button>
+            <Button
+              className={SECONDARY_BUTTON}
+              onPress={() => {
+                clearUnsettled();
+                setUnsettled([]);
+                // A job exists: the numbers, the sheets and the previews moved on.
+                refreshAfterJob(client);
+              }}
+            >
+              {t`A job was started`}
             </Button>
           </div>
         </Callout>
@@ -467,7 +557,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
               <AsnSheetMap geometry={type.geometry} state={map} label={mode === "use_up" && startedSheet ? startedSheet.code : t`New sheet`} />
             ) : null}
             <div className={ACTION_BAR_PHONE_CLASS}>
-              <Button isDisabled={!canStart} onPress={press} aria-describedby="asn-start-note" className={START_BUTTON}>
+              <Button isDisabled={!canStart} onPressStart={() => (shownAtPress.current = signature(request, ready))} onPress={press} aria-describedby="asn-start-note" className={START_BUTTON}>
                 {start.isPending ? t`Starting…` : startText}
               </Button>
               {slow ? (
@@ -482,6 +572,10 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
           </section>
         </aside>
       </div>
+      <ModalDialog title={t`Print another sheet?`} alert isOpen={asking !== null} onClose={() => setAsking(null)}>
+        <p>{t`The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers.`}</p>
+        <QuestionButtons danger={t`Print another sheet`} onDanger={askedYes} safe={t`Do not print`} onSafe={() => setAsking(null)} />
+      </ModalDialog>
       {connection && prefix.check ? <PrefixConfirmDialog connection={connection.id} prefix={prefix.check.configured} isOpen={confirming} onClose={() => setConfirming(false)} /> : null}
     </div>
   );

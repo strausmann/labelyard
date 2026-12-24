@@ -3,29 +3,40 @@
 
 /**
  * A start whose answer never came: the hub may have taken the job. The job page keeps a marker of it in this tab's session storage,
- * so a reload does not enable Start again (the next preview would give the next numbers, and a second sheet would print). The marker
- * names the connection and the series and the time of the press, never a number. It goes when the person says they checked, or when
- * the Jobs page lists a job created since.
+ * so a reload does not forget it (the next preview would give the next numbers, and a second sheet would print). The marker names
+ * the connection and the series, the time of the PRESS (not of the failure), how many labels it was for and how far the hub's
+ * clock was from the browser's then, never a number of the archive.
+ *
+ * The marker never goes away by itself. Only the person ends it, by saying what happened. The jobs created since the press are
+ * named on the page as a help (`jobsSince`) and settle nothing: a list cannot say that THIS press made one of them.
  */
 export interface Unsettled {
   connection: string;
   series: string;
-  /** When Start was pressed, in milliseconds. */
+  /** When Start was pressed, on the browser's clock, in milliseconds. */
   at: number;
+  /** How many labels the press was for; `null` when it is not known. */
+  count: number | null;
+  /** The hub's clock minus the browser's at the press, in milliseconds (0 when no answer had named the hub's time yet). */
+  offset: number;
 }
 
 const KEY = "lph.asn.unsettled";
-/** The clocks of browser and hub differ by a little: a job this much older than the press still counts as created after it. */
-const SKEW_MS = 2 * 60_000;
 
 function read(): Unsettled[] {
   try {
     const raw = sessionStorage.getItem(KEY);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (m): m is Unsettled => typeof m === "object" && m !== null && typeof (m as Unsettled).connection === "string" && typeof (m as Unsettled).series === "string" && typeof (m as Unsettled).at === "number",
-    );
+    return parsed
+      .filter((m): m is Record<string, unknown> => typeof m === "object" && m !== null && typeof (m as Unsettled).connection === "string" && typeof (m as Unsettled).series === "string" && typeof (m as Unsettled).at === "number")
+      .map((m) => ({
+        connection: m.connection as string,
+        series: m.series as string,
+        at: m.at as number,
+        count: typeof m.count === "number" ? m.count : null,
+        offset: typeof m.offset === "number" ? m.offset : 0,
+      }));
   } catch {
     return [];
   }
@@ -42,23 +53,56 @@ function write(markers: Unsettled[]): void {
 
 export const unsettledStarts = (): Unsettled[] => read();
 
-export function markUnsettled(connection: string, series: string): void {
-  write([...read(), { connection, series, at: Date.now() }]);
+export function markUnsettled(marker: { connection: string; series: string; at: number; count?: number | null; offset?: number }): void {
+  write([...read(), { connection: marker.connection, series: marker.series, at: marker.at, count: marker.count ?? null, offset: marker.offset ?? 0 }]);
 }
 
-/** The person looked and says the start can be forgotten. */
+/** The person looked and says what happened: the marker is forgotten. */
 export function clearUnsettled(): void {
   write([]);
 }
 
-/** An ASN page job: its cells carry the source `paperless-asn`. */
-const isAsnJob = (payload: unknown): boolean => JSON.stringify(payload ?? null).includes('"paperless-asn"');
+/** A job of the Jobs list that may be the one of a lost answer. */
+export interface JobSince {
+  id: string;
+  createdAt: string;
+  /** How many labels the page held; `null` when the job does not say. */
+  count: number | null;
+  connection: string;
+  series: string;
+}
 
-/** The Jobs page listed these jobs: a marker with an ASN page job created since its press is settled, the job is seen. */
-export function settleSeenJobs(jobs: readonly { created_at: string; payload: unknown }[]): void {
-  const markers = read();
-  if (markers.length === 0) return;
-  const times = jobs.filter((j) => isAsnJob(j.payload)).map((j) => Date.parse(j.created_at)).filter((n) => !Number.isNaN(n));
-  const open = markers.filter((m) => !times.some((t) => t >= m.at - SKEW_MS));
-  if (open.length !== markers.length) write(open);
+interface JobLike {
+  id: string;
+  created_at: string;
+  payload: unknown;
+}
+
+const asObject = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+
+/** The connection and series an ASN page job was printed for (`detail.asn` of its payload), or `null` when it is no ASN page job. */
+function asnPage(payload: unknown): { connection: string; series: string; count: number | null } | null {
+  const detail = asObject(asObject(payload)?.detail);
+  const asn = asObject(detail?.asn);
+  if (typeof asn?.connection !== "string" || typeof asn.series !== "string") return null;
+  const summary = asObject(detail?.job_summary);
+  const cells = Array.isArray(detail?.cells) ? detail.cells.length : null;
+  return { connection: asn.connection, series: asn.series, count: typeof summary?.cell_count === "number" ? summary.cell_count : cells };
+}
+
+/**
+ * The ASN page jobs of the same connection and series that were created at or after the press, by the hub's clock (the press
+ * time of the marker plus the offset of the clocks it noted). Oldest first. Jobs of other series and earlier jobs of the same
+ * person are never named.
+ */
+export function jobsSince(markers: readonly Unsettled[], jobs: readonly JobLike[]): JobSince[] {
+  const found: JobSince[] = [];
+  for (const job of jobs) {
+    const page = asnPage(job.payload);
+    const created = Date.parse(job.created_at);
+    if (page === null || Number.isNaN(created)) continue;
+    if (!markers.some((m) => m.connection === page.connection && m.series === page.series && created >= m.at + m.offset)) continue;
+    found.push({ id: job.id, createdAt: job.created_at, count: page.count, connection: page.connection, series: page.series });
+  }
+  return found.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }

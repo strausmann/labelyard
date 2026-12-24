@@ -23,6 +23,13 @@ export function useDateText(): (iso: string) => string {
   return (iso) => format(iso, i18n.locale, zone, { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** A day and the time of day, short: "13 Dec, 13:58" / "13. Dez., 13:58". */
+export function useShortDateTimeText(): (iso: string) => string {
+  const { i18n } = useLingui();
+  const zone = useInfo().data?.time_zone;
+  return (iso) => format(iso, i18n.locale, zone, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
 /** A date and time of day, the way a "last checked" line names it: "Sun, 13 Dec 2026, 13:58". */
 export function useDateTimeText(): (iso: string) => string {
   const { i18n } = useLingui();

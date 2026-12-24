@@ -122,10 +122,11 @@ msgid "{0, plural, one {# label → cells {cells} on {sheet}} other {# labels �
 msgstr "{0, plural, one {# label → cells {cells} on {sheet}} other {# labels → cells {cells} on {sheet}}}"
 
 #. placeholder {0}: g.cols * g.rows
+#. placeholder {0}: j.count
 #. placeholder {0}: line?.copies ?? 1
-#. placeholder {0}: page.cellCount
 #: src/features/archive/ArchivePage.tsx
 #: src/features/archive/TypeDetail.tsx
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/inbox/InboxSheetSection.tsx
 #: src/features/jobs/model.ts
 msgid "{0, plural, one {# label} other {# labels}}"
@@ -320,6 +321,11 @@ msgstr "{0, plural, one {Show the # other number} other {Show the # other number
 #: src/features/sheets/PurgeDialog.tsx
 msgid "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
 msgstr "{0, plural, one {The oldest # sheet goes in this step; more follow.} other {The oldest # sheets go in this step; more follow.}}"
+
+#. placeholder {0}: since.length
+#: src/features/asn/AsnJobPage.tsx
+msgid "{0, plural, one {This may be your job} other {One of these may be your job}}"
+msgstr "{0, plural, one {This may be your job} other {One of these may be your job}}"
 
 #. placeholder {0}: types.length
 #: src/features/archive/RemoveUnusedDialog.tsx
@@ -1537,6 +1543,10 @@ msgstr "A fresh sheet of this type, printed completely or partly. The rest stays
 #: src/features/asn/errors.ts
 msgid "A job that is still running holds this number. It is settled when the job ends."
 msgstr "A job that is still running holds this number. It is settled when the job ends."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "A job was started"
+msgstr "A job was started"
 
 #: src/features/settings/AccessKeys.tsx
 msgid "A key opens the API and the browser sign-in. read looks, print also prints, admin also changes settings."
@@ -4080,6 +4090,7 @@ msgstr "Dismiss notification"
 msgid "Display name"
 msgstr "Display name"
 
+#: src/features/asn/AsnJobPage.tsx
 #: src/features/settings/integrations/shared/RulesSummary.tsx
 #: src/features/settings/rules/RuleEditor.tsx
 #: src/features/settings/rules/RulesPage.tsx
@@ -5076,10 +5087,6 @@ msgstr "HTTP {0}"
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 msgid "Hub default"
 msgstr "Hub default"
-
-#: src/features/asn/AsnJobPage.tsx
-msgid "I checked, allow Start again"
-msgstr "I checked, allow Start again"
 
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "I copied the secret"
@@ -7658,6 +7665,10 @@ msgstr "Nothing was searched this time. The hub may have lost its network, or th
 msgid "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
 msgstr "Nothing was sent from here. Try again in a moment. A print that does not finish releases its lines after 5 minutes."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Nothing was started"
+msgstr "Nothing was started"
+
 #: src/features/notifications/NotificationCentre.tsx
 msgid "Notifications"
 msgstr "Notifications"
@@ -8118,6 +8129,10 @@ msgstr "Open in {sourceName}"
 #: src/features/scan/GrocycodePage.tsx
 msgid "Open in Grocy"
 msgstr "Open in Grocy"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Open job"
+msgstr "Open job"
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Open Jobs"
@@ -8715,6 +8730,14 @@ msgstr "Print a test page, read how far the ink landed from each crossing, and s
 #: src/features/sheets/CellPanel.tsx
 msgid "Print again"
 msgstr "Print again"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Print another sheet"
+msgstr "Print another sheet"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Print another sheet?"
+msgstr "Print another sheet?"
 
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnLabelMap.tsx
@@ -12365,6 +12388,10 @@ msgstr "The labels could not be sent."
 msgid "The last 200 records of level warning or higher, newest first. They are kept in memory and start over with the container."
 msgstr "The last 200 records of level warning or higher, newest first. They are kept in memory and start over with the container."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+msgstr "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "The layout “{layout}” is not available on sheet type {typeName}."
 msgstr "The layout “{layout}” is not available on sheet type {typeName}."
@@ -12582,6 +12609,10 @@ msgstr "The numbers appear as soon as there is a sheet type to print on."
 #: src/features/asn/AsnJobPage.tsx
 msgid "The numbers changed"
 msgstr "The numbers changed"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
+msgstr "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
 
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "The numbers could not be read."
@@ -14934,6 +14965,10 @@ msgstr "What each choice does"
 #: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
 msgstr "What every label of this connection starts with. It has to be the barcode prefix Paperless reads (PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX)."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "What happened?"
+msgstr "What happened?"
 
 #: src/features/settings/integrations/shared/DefaultDecisionPanel.tsx
 #: src/features/settings/rules/RuleEditor.tsx
