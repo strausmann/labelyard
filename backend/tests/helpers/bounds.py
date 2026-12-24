@@ -13,6 +13,35 @@ only turns a hang into a failure; it is far above any honest run and never the p
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Final
 
 HANG_BOUND_S: Final = 60.0
+
+#: How many times the configured deadline a correct wait may take, and the flat allowance on top.
+#: A deadline of 0.05 s ends at about 0.05 s; a runner would have to be ten times slower, plus
+#: half a second, to reach the bound, while a deadline that is three seconds too long (the mistake
+#: the test is there for) is over it at once for every deadline used (up to 0.2 s). Order is still
+#: the proof that the wait ended for the right reason; this only pins that it ended at the
+#: deadline that was configured.
+DEADLINE_SLACK_FACTOR: Final = 10.0
+DEADLINE_SLACK_FLAT_S: Final = 0.5
+
+
+@asynccontextmanager
+async def ends_near(deadline_s: float) -> AsyncIterator[None]:
+    """A wait that a configured deadline of ``deadline_s`` ends: it must end, and near that
+    deadline. Inside: ``HANG_BOUND_S`` is the guard against a hang, then the elapsed time is held
+    against a bound **relative to the deadline** (``DEADLINE_SLACK_FACTOR``), never an absolute
+    number of seconds that a slow runner could reach."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    async with asyncio.timeout(HANG_BOUND_S):
+        yield
+    took = loop.time() - started
+    limit = DEADLINE_SLACK_FACTOR * deadline_s + DEADLINE_SLACK_FLAT_S
+    assert took < limit, (
+        f"the wait took {took:.2f} s: a deadline of {deadline_s} s ends it by {limit:.2f} s"
+    )

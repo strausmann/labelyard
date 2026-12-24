@@ -22,7 +22,7 @@ from app.integrations.kept import once
 from app.models.inbox import InboxItem
 from app.models.job import Job
 
-from tests.helpers.bounds import HANG_BOUND_S
+from tests.helpers.bounds import HANG_BOUND_S, ends_near
 from tests.helpers.kept_rig import _page_polls_at_once, _tape_backend, frozen_cap, gate_preflight
 from tests.integration.api.test_kept_label_webhook_routing import (
     CARRIER,
@@ -229,6 +229,10 @@ async def test_a_delivery_that_cannot_get_a_place_in_time_answers_429_and_stores
         return await real(self, *args, **kw)
 
     monkeypatch.setattr(PrintService, "accept_deferred_job", held_accept)
+    # A short wait, so the refusal is near its own bound and a bound far longer is seen at once
+    # (``ends_near``): the test reads the constant the code reads.
+    wait_s = 0.2
+    monkeypatch.setattr(kept_execute, "ADMISSION_WAIT_S", wait_s)
     total = kept_execute.ADMISSION + 2
 
     async def sent(i: int) -> Any:
@@ -245,18 +249,19 @@ async def test_a_delivery_that_cannot_get_a_place_in_time_answers_429_and_stores
         async def two_refused() -> bool:
             return sum(1 for send in sends if send.done()) >= 2
 
-        # By order, not by a stopwatch: with the gate still closed the two deliveries that cannot
-        # get a place are answered by the bound of the wait (``ADMISSION_WAIT_S``); the bound here
-        # only turns "never answered" into a failure, and is no claim about how long it took.
+        # By order: with the gate still closed the two deliveries that cannot get a place are
+        # answered by the bound of the wait (``ADMISSION_WAIT_S``, here 0.2 s), and that it is
+        # **that** bound is pinned relatively (``ends_near``: the configured wait plus a slack no
+        # slow runner uses up), so a refusal after 50 s fails.
         try:
-            await until(two_refused, timeout=HANG_BOUND_S)
+            async with ends_near(wait_s):
+                await until(two_refused, timeout=HANG_BOUND_S)
         finally:
             done = [send for send in sends if send.done()]
             if len(done) != 2:  # let the held deliveries end, so the rig can shut down
                 gate.set()
                 await asyncio.wait(sends, timeout=30.0)
         assert len(done) == 2, f"{len(done)} answers with the gate closed"
-        assert not gate.is_set()
         refused = [send.result() for send in done]
         for answer in refused:
             assert (answer.status_code, code_of(answer)) == (429, "rate_limit_exceeded")
@@ -298,7 +303,8 @@ async def test_every_answer_completes_while_the_printer_is_still_silent(
                         t=now_t(),
                         delivery=f"slow-{i}",
                     )
-                assert not release.is_set()  # the answer came with the printer still silent
+                # (``release`` is only set in the ``finally`` below: the answer came while the
+                # printer was silent, by the order of this code and not by an assertion.)
                 assert resp.status_code == 202, resp.text
                 assert len(resp.json()["job_ids"]) == 2
             # Every answer came while the printer was silent: the 20 jobs exist and none ended.

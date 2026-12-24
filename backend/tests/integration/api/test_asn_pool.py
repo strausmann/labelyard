@@ -7,12 +7,16 @@ A request holds one pooled connection on its own session as soon as authenticati
 read has run. A second session opened meanwhile (or a wait for Paperless that keeps the first)
 makes parallel requests wait for each other's second connection until the pool times out. ``/info``
 is the sharpest case (every page load, also before the sign-in), the job and the retry the most
-involved. The engine here has a **small pool** (3 connections, no overflow), and the proof is
-**who holds and who waits**, never a clock: a pool hook records which task holds which connection,
-so a request that holds one connection and opens a second is seen at the moment it does (the
-count of its own task reaches 2), whatever the speed of the machine. The pool's own timeout is far
-above any honest run (``HANG_BOUND_S``) and only turns a deadlock into a failure. Barriers and
-events, no sleeps. Every host, token and number is invented.
+involved. The proof is **who holds**, never a clock: a pool hook records which task holds which
+connection, so a request that holds one connection and opens a second is seen at the moment it
+does (the count of its own task reaches 2) and refused at once, whatever the speed of the machine.
+For that the pool must be **larger than the requests that meet** (``POOL_SIZE`` connections for at
+most ``POOL * 3`` requests): a second checkout is then granted immediately and the hook sees it
+within milliseconds. A pool as small as the crowd would make the second checkout wait for a
+connection that none of the waiting tasks can give back, and the test would go red only after the
+pool's own timeout (``HANG_BOUND_S``, 60 s), a deadlock and not the proof. That timeout stays as
+the guard against a hang. Barriers and events, no sleeps. Every host, token and number is
+invented.
 """
 
 from __future__ import annotations
@@ -47,6 +51,9 @@ from tests.integration.api.test_asn_retry import _failed_page, _retry
 pytestmark = pytest.mark.asyncio
 
 POOL = 3
+POOL_SIZE = POOL * 6
+"""More connections than any test here has requests meeting at once (``POOL * 3`` at most, plus the
+hub's own background tasks): a second checkout of a task is granted at once, so the hook sees it."""
 
 
 class Checkouts:
@@ -65,8 +72,8 @@ class Checkouts:
         self.owner[id(dbapi_connection)] = task
         self.most = max(self.most, self.held_by(task))
         if self.held_by(task) > 1:
-            # Refused at once (the request ends in a 500 and ``most`` says why): on a pool this
-            # small the second connection would otherwise be waited for until the pool timeout.
+            # Refused at once (the request ends in a 500 and ``most`` says why): the pool has
+            # connections to spare, so this is seen in milliseconds and not at a pool timeout.
             del self.owner[id(dbapi_connection)]
             raise AssertionError("a task asked for a second pooled connection while holding one")
 
@@ -82,16 +89,16 @@ class Checkouts:
 
 @pytest_asyncio.fixture
 async def small_pool(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> AsyncIterator[Checkouts]:
-    """The production engine settings with a pool of ``POOL`` connections and nothing beyond."""
+    """The production engine settings with a pool of ``POOL_SIZE`` connections, no overflow."""
     eng = create_async_engine(
         f"sqlite+aiosqlite:///{tmp_path / 'small_pool.db'}",
         echo=False,
         hide_parameters=True,
         isolation_level="SERIALIZABLE",
         connect_args={"check_same_thread": False},
-        pool_size=POOL,
+        pool_size=POOL_SIZE,
         max_overflow=0,
-        pool_timeout=HANG_BOUND_S,  # a deadlock ends here as a failure; it is never the proof
+        pool_timeout=HANG_BOUND_S,  # only the guard against a hang; it is never the proof
     )
     event.listen(eng.sync_engine, "connect", _apply_pragmas)
     install_statement_counter(eng.sync_engine)
@@ -122,10 +129,9 @@ async def test_parallel_info_requests_above_the_pool_size_never_hold_two_connect
     """With a Paperless connection configured ``features.asn`` reads the page printers. It does so
     on the request's own session: the ``POOL`` requests that meet at the printer read each hold
     exactly one connection (seen at the barrier), and no task ever holds a second while it holds
-    the first. Counter-test: a second session there and the pool is full of tasks that wait for a
-    connection none of them can give back: the run ends at the bound of the pool (60 s,
-    ``QueuePool limit ... reached``), which is a deadlock turned into a failure and not the proof;
-    the proof is the count of one per task above."""
+    the first. Counter-test: a second session there and the hook of the pool refuses the second
+    checkout within milliseconds (the pool has connections to spare), the request ends in a 500
+    and the count of one per task above fails."""
     barrier = asyncio.Barrier(POOL)
     real = printers_repo.list_all
     at_the_barrier: list[int] = []

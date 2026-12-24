@@ -33,7 +33,7 @@ from app.integrations.paperless.client import (
 from app.services import lookup_gate
 from app.services.errors import LookupFailedError
 
-from tests.helpers.bounds import HANG_BOUND_S
+from tests.helpers.bounds import ends_near
 
 BASE = "https://paperless.example.invalid"
 EVIL = "https://evil.example.invalid"
@@ -763,8 +763,8 @@ async def test_a_full_gate_runs_into_the_deadline(router, make) -> None:
     for _ in range(lookup_gate.MAX_BATCH_LOOKUPS):
         await gate.acquire()
     try:
-        # Every slot stays taken: only the deadline can end the wait, so the bound is a hang guard.
-        async with asyncio.timeout(HANG_BOUND_S):
+        # Every slot stays taken: only the deadline can end the wait, and it ends it near 0.05 s.
+        async with ends_near(0.05):
             with pytest.raises(PaperlessUnavailableError):
                 await make(timeout=0.05).next_asn()
     finally:
@@ -783,7 +783,7 @@ async def test_a_slow_upstream_and_its_406_retry_share_one_deadline(router, make
         return httpx.Response(200, json=151)
 
     router.get(BASE + "/api/documents/next_asn/").mock(side_effect=slow)
-    async with asyncio.timeout(HANG_BOUND_S):
+    async with ends_near(0.1):
         with pytest.raises(PaperlessUnavailableError):
             await make(timeout=0.1).next_asn()
 
@@ -795,8 +795,9 @@ async def test_a_whole_read_has_its_own_overall_deadline(router, make) -> None:
 
     router.get(BASE + "/api/documents/").mock(side_effect=slowish)
     # Five pages of 0.05 s each would finish without a deadline and raise nothing: the raise is
-    # the proof that the overall deadline ended the read.
-    async with asyncio.timeout(HANG_BOUND_S):
+    # the proof that the overall deadline ended the read, and it did so near 0.12 s, not at the
+    # 5 s of one request.
+    async with ends_near(0.12):
         with pytest.raises(PaperlessUnavailableError):
             await make(timeout=5.0, read_deadline=0.12).assigned_asns()
 
@@ -857,7 +858,7 @@ async def test_barcode_prefix_waits_for_a_gate_slot_apart_from_its_read_deadline
     gate = asyncio.Semaphore(0)
     monkeypatch.setattr(client_module, "lookup_gate", lambda: gate)
     client = make()
-    async with asyncio.timeout(HANG_BOUND_S):  # the slot never comes: only the wait ends this
+    async with ends_near(0.2):  # the slot never comes: only the wait ends this, near 0.2 s
         with pytest.raises(client_module.LookupGateBusyError):  # a bounded wait for a slot
             await client.barcode_prefix(gate_wait=0.2, read_within=5.0)
     assert route.call_count == 0  # Paperless was never asked
@@ -876,10 +877,9 @@ async def test_barcode_prefix_read_deadline_bounds_a_paperless_that_hangs(router
 
     router.get(BASE + "/api/config/").mock(side_effect=hang)
     try:
-        async with asyncio.timeout(HANG_BOUND_S):  # the answer is held shut until the test ends
+        async with ends_near(0.2):  # the answer is held shut until the test ends
             with pytest.raises(PaperlessUnavailableError):
                 await make().barcode_prefix(gate_wait=1.0, read_within=0.2)
-        assert not release.is_set()
     finally:
         release.set()
 
@@ -1887,7 +1887,7 @@ async def test_taken_among_takes_a_gate_slot_per_request_and_one_deadline_each(
         return httpx.Response(200, json=keyset([], request))
 
     router.get(BASE + "/api/documents/").mock(side_effect=slow)
-    async with asyncio.timeout(HANG_BOUND_S):
+    async with ends_near(0.05):
         with pytest.raises(PaperlessUnavailableError):
             await make(timeout=0.05).taken_among([5])
 
