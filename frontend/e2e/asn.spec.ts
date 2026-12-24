@@ -122,6 +122,139 @@ test.describe("Paperless ASN pages", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  test("the fixed Start bar never touches the round Scan button, at rest and with the keyboard's short screen, and the page ends above it", async ({ signedInPage: page }) => {
+    const scan = page.getByRole("navigation", { name: "Tabs" }).getByRole("link", { name: /Scan/ });
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 390, height: 420 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto("/asn/print");
+      const start = startButton(page);
+      await expect(start).toBeVisible();
+      const bar = (await start.locator("xpath=..").boundingBox())!;
+      const round = (await scan.boundingBox())!;
+      const where = `${size.width}x${size.height}`;
+      // Boxes that do not intersect: the bar ends above the top of the Scan link (the circle stands out of the tab bar).
+      expect(bar.y + bar.height, `the Start bar ends above the Scan button at ${where}`).toBeLessThanOrEqual(round.y + 0.5);
+      // The end of the page can be scrolled clear of the bar.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const last = (await main(page).getByText(/^Page printers only\./).boundingBox())!;
+      const barNow = (await start.locator("xpath=..").boundingBox())!;
+      expect(last.y + last.height, `the last text ends above the Start bar at ${where}`).toBeLessThanOrEqual(barNow.y + 0.5);
+    }
+  });
+
+  test("Start fits its button in both languages, in at most two lines with room at both edges, and in one line on a desktop", async ({ signedInPage: page }) => {
+    const fit = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const box = el.getBoundingClientRect();
+        return {
+          lines: new Set(rects.map((r) => Math.round(r.top / 4))).size,
+          left: Math.min(...rects.map((r) => r.left)) - box.left,
+          right: box.right - Math.max(...rects.map((r) => r.right)),
+        };
+      });
+    try {
+      for (const language of ["en", "de"] as const) {
+        await page.evaluate((l) => localStorage.setItem("lph.lang", l), language);
+        for (const width of [1280, 1024, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto("/asn/print");
+          const start = main(page).getByRole("button", { name: /^(Print|\d+ Etikett)/ });
+          await main(page).getByText(language === "en" ? "Complete sheet (188)" : "Ganzer Bogen (188)").click();
+          await expect(start).toHaveAccessibleName(language === "en" ? "Print 188 labels onto a new sheet" : "188 Etiketten auf einen neuen Bogen drucken");
+          for (const [what, locator] of [["a new sheet", start]] as const) {
+            const measured = await fit(locator);
+            const where = `${language} ${width} ${what}`;
+            expect(measured.lines, `${where}: lines`).toBeLessThanOrEqual(width >= 1280 ? 1 : 2);
+            expect(measured.left, `${where}: room left`).toBeGreaterThanOrEqual(12);
+            expect(measured.right, `${where}: room right`).toBeGreaterThanOrEqual(12);
+          }
+          // The longest use-up text: a sheet code instead of "a new sheet".
+          await main(page).getByText(language === "en" ? "Use up a started sheet" : "Angebrochenen Bogen aufbrauchen").click();
+          const useUp = main(page).getByRole("button", { name: /L4731-\d{4}/ });
+          const measured = await fit(useUp);
+          expect(measured.lines, `${language} ${width} use up: lines`).toBeLessThanOrEqual(width >= 1280 ? 1 : 2);
+          expect(measured.left, `${language} ${width} use up: room left`).toBeGreaterThanOrEqual(12);
+          expect(measured.right, `${language} ${width} use up: room right`).toBeGreaterThanOrEqual(12);
+        }
+      }
+    } finally {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    }
+  });
+
+  test("the numbers page: heading, filters and button read as one row on a desktop and stack on a phone", async ({ signedInPage: page }) => {
+    const centre = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/asn");
+    const heading = main(page).getByRole("heading", { level: 2, name: "Numbers" });
+    const connection = main(page).getByRole("button", { name: /Connection/ });
+    const series = main(page).getByRole("button", { name: /Series/ });
+    const print = main(page).getByRole("link", { name: /Print ASN labels/ });
+    await expect(print).toBeVisible();
+    const line = await centre(connection);
+    expect(Math.abs((await centre(heading)) - line), "the heading shares the line of the filters").toBeLessThanOrEqual(3);
+    expect(Math.abs((await centre(print)) - line), "the button shares the line of the filters").toBeLessThanOrEqual(3);
+    if (await series.isVisible()) expect(Math.abs((await centre(series)) - line)).toBeLessThanOrEqual(3);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/asn");
+    await expect(print).toBeVisible();
+    // On a phone each stands on its own line, in the order heading, filters, button, none beside another.
+    const boxes = [heading, connection, print].map(async (l) => (await l.boundingBox())!);
+    const [h, c, p] = await Promise.all(boxes);
+    expect(c!.y, "the filter is below the heading").toBeGreaterThanOrEqual(h!.y + h!.height - 1);
+    expect(p!.y, "the button is below the filter").toBeGreaterThanOrEqual(c!.y + c!.height - 1);
+    expect(c!.x + c!.width, "the filter fits the screen").toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test("while the sheet types are slow to arrive the panel says so and asks for nothing; when they never arrive it says that", async ({ signedInPage: page }) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => (release = done));
+    await page.route("**/api/v1/sheet-types", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/asn/print");
+    // The rest of the page is there while the list of sheet types is still on its way.
+    await expect(main(page).getByRole("radiogroup", { name: "Series" })).toBeVisible();
+    await expect(main(page).getByText("No sheet type can carry a QR code")).toHaveCount(0);
+    await expect(main(page).getByText("Reading the sheet types…")).toBeVisible();
+    await expect(main(page).getByText(/Enter a whole number from 1 to 0/)).toHaveCount(0);
+    await expect(main(page).getByText(/Complete sheet \(0\)/)).toHaveCount(0);
+    await expect(main(page).getByRole("button", { name: "Print labels" })).toBeDisabled();
+    release();
+    await expect(main(page).getByRole("radio", { name: "Complete sheet (188)" })).toBeAttached();
+    await expect(startButton(page)).toBeVisible();
+    await page.unroute("**/api/v1/sheet-types");
+
+    // A request that fails: its own calm state and a way forward, not "no sheet type".
+    await page.route("**/api/v1/sheet-types", (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "no", code: "insufficient_scope" }) }));
+    await page.goto("/asn/print");
+    await expect(main(page).getByText("The sheet types could not be read.")).toBeVisible();
+    await expect(main(page).getByText("No sheet type can carry a QR code")).toHaveCount(0);
+    await page.unroute("**/api/v1/sheet-types");
+    await main(page).getByRole("button", { name: "Try again" }).click();
+    await expect(startButton(page)).toBeVisible();
+
+    // A hub that really has none: the answer is an empty list.
+    await page.route("**/api/v1/sheet-types", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+    await page.goto("/asn/print");
+    await expect(main(page).getByText("No sheet type can carry a QR code")).toBeVisible();
+    await expect(main(page).getByRole("link", { name: "Open the sheet archive" })).toBeVisible();
+    await expect(main(page).getByText(/Enter a whole number from 1 to 0/)).toHaveCount(0);
+  });
+
   test("the label page shows the label, the sheet values and the 7 by 27 map", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/asn/label");
