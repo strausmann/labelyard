@@ -255,6 +255,33 @@ test.describe("Paperless ASN pages", () => {
     await expect(main(page).getByText(/Enter a whole number from 1 to 0/)).toHaveCount(0);
   });
 
+  test("thirty series scroll inside their panel: the cards keep their height and the page does not grow", async ({ signedInPage: page }) => {
+    await page.route(/\/api\/v1\/asn\/connections\/default\/series$/, async (route) => {
+      const list = (await (await route.fetch()).json()) as Record<string, unknown>[];
+      const rows = [...list];
+      for (let i = 0; rows.length < 30; i += 1) rows.push({ ...list[0], id: `5e1f0000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, name: `Series ${i + 4}`, marker: `S${i}` });
+      await route.fulfill({ json: rows });
+    });
+    await page.route(/\/api\/v1\/asn\/connections\/default\/series\/summary$/, async (route) => {
+      const list = (await (await route.fetch()).json()) as Record<string, unknown>[];
+      const rows = [...list];
+      for (let i = 0; rows.length < 30; i += 1) rows.push({ ...list[0], series_id: `5e1f0000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}` });
+      await route.fulfill({ json: rows });
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/asn/print");
+    const picker = main(page).getByRole("radiogroup", { name: "Series" });
+    await expect(picker.getByRole("radio")).toHaveCount(31);
+    const box = (await picker.boundingBox())!;
+    expect(box.height, "the list is capped").toBeLessThanOrEqual(28 * 16 + 40);
+    const card = (await picker.locator("label").first().boundingBox())!;
+    expect(card.height, "a card is not squeezed").toBeGreaterThanOrEqual(60);
+    // The visually hidden inputs of the cards must not hang below the page.
+    const end = (await main(page).getByText(/^Page printers only\./).boundingBox())!;
+    const total = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(total - (end.y + end.height + (await page.evaluate(() => window.scrollY))), "no empty stretch below the page").toBeLessThan(200);
+  });
+
   test("the label page shows the label, the sheet values and the 7 by 27 map", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/asn/label");

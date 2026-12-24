@@ -95,7 +95,7 @@ export function SeriesPicker({ entries, selected, onSelect, noSeries }: { entrie
           value={selected ?? ""}
           onChange={onSelect}
           // Thirty series would make the panel three screens long: past six the list scrolls inside the panel (the padding keeps the focus ring and the border of a card from being cut).
-          className={`flex flex-col gap-2 ${entries.length > MANY ? "-mx-1 max-h-[28rem] overflow-y-auto overscroll-contain p-1 [&>*]:shrink-0" : ""}`}
+          className={`flex flex-col gap-2 ${entries.length > MANY ? "relative -mx-1 max-h-[28rem] overflow-y-auto overscroll-contain p-1 [&>*]:shrink-0" : ""}`}
         >
           {entries.map((entry) => (
             <RadioCard
