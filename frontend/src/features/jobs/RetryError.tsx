@@ -22,7 +22,8 @@ function useAsnRefusal() {
     const toPrint: Forward = { to: "/asn/print", label: t`Print new labels from the ASN page` };
     switch (code) {
       case "asn_series_changed":
-        return { text: `${text(error)} ${t`You can print these labels again from the ASN page.`}`, forward: toPrint, wait: null };
+        // The shared sentence already ends in "Print a new page."; the link is the way there, so nothing more is said.
+        return { text: text(error), forward: toPrint, wait: null };
       case "asn_number_taken":
         return {
           text: `${text(error)} ${t`On the numbers page a number that this page held can be released once the old label is destroyed.`}`,

@@ -39,8 +39,8 @@ const CASES: Case[] = [
   {
     code: "asn_series_changed",
     status: 409,
-    en: /was changed or removed after they were made.*You can print these labels again from the ASN page\./s,
-    de: /Du kannst diese Etiketten noch einmal über die ASN-Seite drucken\./,
+    en: /was changed or removed after they were made.*Print a new page\./s,
+    de: /Drucke eine neue Seite\./,
     link: { en: "Print new labels from the ASN page", de: "Neue Etiketten über die ASN-Seite drucken", href: "/asn/print" },
   },
   {
@@ -100,6 +100,15 @@ describe("the jobs page says why an ASN retry was refused", () => {
         expect(link).toHaveAttribute("href", c.link.href);
       }
     });
+  });
+
+  it.each([
+    ["en", /ASN page/g],
+    ["de", /ASN-Seite/g],
+  ] as const)("asn_series_changed says the way on once, not in the sentence and again in the link (%s)", async (language, asnPage) => {
+    const alert = await refused(language, 409, "asn_series_changed");
+    expect(alert.textContent!.match(asnPage)).toHaveLength(1);
+    expect(within(alert).getByRole("link")).toHaveAttribute("href", "/asn/print");
   });
 
   it("asn_reading offers to try again", async () => {
