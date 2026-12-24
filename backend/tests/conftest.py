@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import os
 import pathlib
+from collections.abc import Iterator
 
 import pytest
 import pytest_asyncio
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
 from tests.helpers import hang_dump
+from tests.helpers.fastapi_callable_cache import release_callable_caches
 
 # app.main and app.db.engine call get_settings() at import time, so the required
 # settings must exist before any test module is imported (a fixture is too late).
@@ -66,6 +68,19 @@ install_statement_counter(Engine)
 # The same for the aiosqlite workaround (omnilib/aiosqlite#403): on the ``Pool`` class, so every
 # engine a test builds has it, not only the app's (a test that hung the CI teardown had its own).
 aiosqlite_stop_once.install()
+
+
+@pytest.fixture(autouse=True)
+def _release_fastapi_callable_caches() -> Iterator[None]:
+    """The app a test built is freed with the test, not at the end of the process.
+
+    FastAPI caches the callables of every app in process-wide ``lru_cache`` functions, and the
+    callables of ``create_app`` hold their app and everything it started: each integration test
+    left about 8 MB behind, a worker grew to 4.5 GB and the CI runner was lost (1.9.0 P4, #151).
+    The whole chain and the way it is pinned: ``tests/helpers/fastapi_callable_cache.py``.
+    """
+    yield
+    release_callable_caches()
 
 
 @pytest.hookimpl(wrapper=True)
