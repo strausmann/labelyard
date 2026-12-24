@@ -558,6 +558,246 @@ describe("a token goes with the address the form shows", () => {
       await waitFor(() => expect(puts(calls)).toHaveLength(1));
       expect(parsed(puts(calls)[0]).values).toEqual({ "integrations.paperless.token": TOKEN });
     });
+
+    it("a test of the typed token against an address that the container sets compares first, like Save: a change is said and nothing is sent until the second press", async () => {
+      const testPath = "/api/v1/settings/integrations/paperless/test";
+      let url = U1;
+      const { calls } = await openDefault(() => withUrl(url, true));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      url = U2; // the container was restarted with another address while the form stays open
+      await click("Test connection");
+      const note = await screen.findByText(/Someone else changed this connection since you opened the form/);
+      expect(note).toHaveTextContent(U2);
+      expect(note).toHaveTextContent(U1);
+      expect(sent(calls, "POST", testPath)).toHaveLength(0);
+      await click("Test connection");
+      await waitFor(() => expect(sent(calls, "POST", testPath)).toHaveLength(1));
+      expect(parsed(sent(calls, "POST", testPath)[0]).values).toEqual({ "integrations.paperless.token": TOKEN });
+    });
+
+    it("a test of the typed token against an unchanged locked address goes at once", async () => {
+      const testPath = "/api/v1/settings/integrations/paperless/test";
+      const { calls } = await openDefault(() => withUrl(U1, true));
+      await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+      await click("Test connection");
+      await waitFor(() => expect(sent(calls, "POST", testPath)).toHaveLength(1));
+      expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    });
+  });
+});
+
+describe("a write that a gateway answered is a lost answer, one that the hub refused is a refusal", () => {
+  const patchPath = `/api/v1/asn/connections/${SECOND}`;
+  const gateway = (status: number) => new Response("<html>gateway</html>", { status, headers: { "Content-Type": "text/html" } });
+  const NOT_SAVED = "The list does not show this entry, so it was not saved. Your entries are kept: save again.";
+
+  for (const status of [502, 503, 504]) {
+    it(`a ${status} without a code of the hub: the list is read and the person is told, not 'Saving failed'`, async () => {
+      const { calls } = await open({ [`PATCH ${patchPath}`]: () => gateway(status) });
+      await click(/^Edit connection/, await business());
+      await screen.findByRole("textbox", { name: "Name" });
+      await replace("Name", "Business archive");
+      await click("Save");
+      expect(await screen.findByText(NOT_SAVED)).toBeVisible();
+      expect(sent(calls, "PATCH", patchPath)).toHaveLength(1);
+    });
+  }
+
+  it("a 503 with the hub's own code is a refusal: it says so and does not claim the list was checked", async () => {
+    await open({ [`PATCH ${patchPath}`]: () => asnError(503, "hub_stopping", "restarting") });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await replace("Name", "Business archive");
+    await click("Save");
+    expect(await screen.findByText(/The hub is restarting/)).toBeVisible();
+    expect(screen.queryByText(NOT_SAVED)).toBeNull();
+    expect(screen.queryByText("The server did not answer")).toBeNull();
+  });
+
+  it("a series: a 504 on the change is a lost answer too", async () => {
+    await open({ [`PATCH /api/v1/asn/connections/${DEFAULT}/series/${SHARED}`]: () => gateway(504) });
+    await click("Edit Shared", await region("Family Paperless"));
+    await replace("Name", "Shared archive");
+    await click("Save");
+    expect(await screen.findByText(NOT_SAVED)).toBeVisible();
+  });
+
+  it("the default connection: a 502 on the settings save is a lost answer too", async () => {
+    await open({
+      "GET /api/v1/settings": settingsList({ "integrations.paperless.url": { value: "https://family.example.invalid", is_set: true }, "integrations.paperless.token": { is_set: true } }),
+      "PUT /api/v1/settings": () => gateway(502),
+    });
+    await click(/^Edit connection/, await region("Family Paperless"));
+    await replace("Name", "Familie");
+    await click("Save");
+    expect(await screen.findByText(NOT_SAVED)).toBeVisible();
+  });
+});
+
+describe("a save of the token alone whose answer was lost", () => {
+  const patchPath = `/api/v1/asn/connections/${SECOND}`;
+  const TOKEN_WORDS = /cannot see whether the new token was stored/;
+
+  it("the connection editor says that the page cannot see it, offers Test connection and tests the typed token", async () => {
+    const { calls } = await open({ [`PATCH ${patchPath}`]: () => Promise.reject(new TypeError("network down")), [`POST ${patchPath}/probe`]: () => ({ outcome: "connected", status: 200, visibility: "ok", detail: "" }) });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    await click("Save");
+    const note = (await screen.findByText(TOKEN_WORDS)).closest("[role='alert']") as HTMLElement;
+    expect(note).not.toBeNull();
+    // Neither "not saved" (it may be) nor "the list could not be read" (it could): the token is the one thing the list cannot show.
+    expect(screen.queryByText(/so it was not saved/)).toBeNull();
+    expect(screen.queryByText(/The list could not be read/)).toBeNull();
+    await userEvent.click(within(note).getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(sent(calls, "POST", `${patchPath}/probe`)).toHaveLength(1));
+    expect(parsed(sent(calls, "POST", `${patchPath}/probe`)[0])).toEqual({ url: "https://business.example.invalid", token: TOKEN });
+  });
+
+  it("the editor of the default connection says the same, and tests the typed token", async () => {
+    const testPath = "/api/v1/settings/integrations/paperless/test";
+    const { calls } = await open({
+      "GET /api/v1/settings": settingsList({ "integrations.paperless.url": { value: "https://family.example.invalid", is_set: true }, "integrations.paperless.token": { is_set: true } }),
+      "PUT /api/v1/settings": () => Promise.reject(new TypeError("network down")),
+      [`POST ${testPath}`]: () => ({ ok: true, outcome: "connected", status: 200, detail: "" }),
+    });
+    await click(/^Edit connection/, await region("Family Paperless"));
+    await screen.findByLabelText("Token");
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    await click("Save");
+    const note = (await screen.findByText(TOKEN_WORDS)).closest("[role='alert']") as HTMLElement;
+    expect(screen.queryByText(/so it was not saved/)).toBeNull();
+    await userEvent.click(within(note).getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(sent(calls, "POST", testPath)).toHaveLength(1));
+  });
+});
+
+describe("names are compared the way the hub keeps them", () => {
+  /** An invisible character the hub removes from a name (written by its code point: it cannot be seen in a source file). */
+  const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
+
+  it("a connection renamed with an invisible character: the list shows the cleaned name, and that is 'saved'", async () => {
+    const patchPath = `/api/v1/asn/connections/${SECOND}`;
+    let name = "Business Paperless";
+    const { calls } = await open({
+      [`GET ${patchPath}`]: () => ({ ...BUSINESS_DETAIL, name }),
+      [`PATCH ${patchPath}`]: () => {
+        name = "Business archive";
+        return Promise.reject(new TypeError("network down"));
+      },
+    });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await replace("Name", `Business${ZERO_WIDTH_SPACE} archive`);
+    await click("Save");
+    expect(await screen.findByText("Saved. The server had not answered, and the list shows the entry.")).toBeVisible();
+    expect(sent(calls, "PATCH", patchPath)).toHaveLength(1);
+  });
+
+  it("a new connection typed with an invisible character is found in the list by the name the hub made of it", async () => {
+    const created = connectionDetail({ id: "third-paperless", name: "Third Paperless", prefix: "ASN", series_count: 0, url: "https://third.example.invalid", timeout: 5, stale_days: 30 });
+    let there = false;
+    const { calls } = await open({
+      "POST /api/v1/asn/connections": () => {
+        there = true;
+        return Promise.reject(new TypeError("network down"));
+      },
+      "GET /api/v1/asn/connections/third-paperless": () => (there ? created : asnError(404, "paperless_connection_not_found", "no")),
+    });
+    await addConnection();
+    await type("Name", `Third${ZERO_WIDTH_SPACE} Paperless`);
+    await type("Address the hub uses", "https://third.example.invalid");
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    await click("Save");
+    expect(await screen.findByText("Saved. The server had not answered, and the list shows the entry.")).toBeVisible();
+    expect(sent(calls, "POST", "/api/v1/asn/connections")).toHaveLength(1);
+  });
+
+  it("a new series typed with an invisible character is found in the list by the name the hub made of it", async () => {
+    const archive = seriesRow({ id: "5e1f0000-0000-4000-8000-0000000000e1", name: "Archive", marker: "ARC", range_from: 100000, range_to: 100999, padding: 5, example: "BIZ-ARC-100000" });
+    let rows = [invoices];
+    const { calls } = await open({
+      [`POST /api/v1/asn/connections/${SECOND}/series`]: () => {
+        rows = [invoices, archive];
+        return Promise.reject(new TypeError("network down"));
+      },
+      [`GET /api/v1/asn/connections/${SECOND}/series`]: () => rows,
+    });
+    await click("Add series to Business Paperless", await region("Business Paperless"));
+    await type("Name", `Arch${ZERO_WIDTH_SPACE}ive`);
+    await type("Marker", "ARC");
+    await type("Numbers from", "100000");
+    await type("Numbers to", "100999");
+    await click("Save");
+    expect(await screen.findByText("Saved. The server had not answered, and the list shows the entry.")).toBeVisible();
+    expect(sent(calls, "POST", `/api/v1/asn/connections/${SECOND}/series`)).toHaveLength(1);
+  });
+});
+
+describe("what another admin changed is said again after the person edited the form", () => {
+  it("an edit after the note shows the note again before anything is sent", async () => {
+    const patchPath = `/api/v1/asn/connections/${SECOND}`;
+    let name = "Business Paperless";
+    const { calls } = await open({ [`GET ${patchPath}`]: () => ({ ...BUSINESS_DETAIL, name }), [`PATCH ${patchPath}`]: () => BUSINESS_DETAIL });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await replace("Name", "Invoices archive");
+    name = "Business archive";
+    await click("Save");
+    await screen.findByText(/Someone else changed this connection since you opened the form/);
+    await replace("Timeout (seconds)", "7");
+    await waitFor(() => expect(screen.queryByText(/Someone else changed/)).toBeNull());
+    await click("Save");
+    expect(await screen.findByText(/Someone else changed this connection since you opened the form/)).toBeVisible();
+    expect(sent(calls, "PATCH", patchPath)).toHaveLength(0);
+  });
+});
+
+describe("what is said when the fresh read failed and the address went with the token", () => {
+  it("the notice names the address the connection has now", async () => {
+    const patchPath = `/api/v1/asn/connections/${SECOND}`;
+    let failing = false;
+    await open({ [`GET ${patchPath}`]: () => (failing ? Promise.reject(new TypeError("network down")) : BUSINESS_DETAIL), [`PATCH ${patchPath}`]: () => BUSINESS_DETAIL });
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.type(screen.getByLabelText("Token"), TOKEN);
+    failing = true;
+    await click("Save");
+    expect(await screen.findByText(/its address is now “https:\/\/business\.example\.invalid”/)).toBeVisible();
+  });
+});
+
+describe("a prefix that the hub refused is told apart: its length or its characters", () => {
+  const patchPath = `/api/v1/asn/connections/${SECOND}`;
+  const refuse = { [`PATCH ${patchPath}`]: () => asnError(422, "asn_invalid_value", "bad", { field: "prefix" }) };
+
+  it("characters: no space, no accent", async () => {
+    await open(refuse);
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await replace("Label prefix", "AB C");
+    await click("Save");
+    expect(await screen.findByText(/may only hold visible letters, digits and signs/)).toBeVisible();
+  });
+
+  it("length: up to 32 characters", async () => {
+    await open(refuse);
+    await click(/^Edit connection/, await business());
+    await screen.findByRole("textbox", { name: "Name" });
+    await replace("Label prefix", "A".repeat(40));
+    await click("Save");
+    expect(await screen.findByText("Enter a prefix of up to 32 characters, the one Paperless reads.")).toBeVisible();
+  });
+});
+
+describe("the series that cannot be deleted says why the hub keeps its numbers", () => {
+  it("the refusal gives the reason and the way on", async () => {
+    await open({ [`DELETE /api/v1/asn/connections/${DEFAULT}/series/${SHARED}`]: () => asnError(409, "asn_series_in_use", "in use") });
+    await click("Delete Shared", await region("Family Paperless"));
+    await click("Delete series");
+    const refused = await screen.findByRole("alertdialog", { name: /cannot be deleted/ });
+    expect(refused).toHaveTextContent("so that no number is printed twice");
+    expect(refused).toHaveTextContent("can be left unused");
   });
 });
 

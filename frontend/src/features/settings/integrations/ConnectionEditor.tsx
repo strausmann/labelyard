@@ -29,7 +29,8 @@ import { addressMoved, slugOf } from "./connectionDraft";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
 import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
-import { changedMeanwhile, conflictKey, readConnectionNow, type Meanwhile } from "./saveCheck";
+import { hubText } from "./hubText";
+import { answerLost, changedMeanwhile, conflictKey, readConnectionNow, type Meanwhile } from "./saveCheck";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 export const DANGER_LINK = `press inline-flex min-h-11 items-center px-2 text-small font-bold text-bad underline underline-offset-2 ${FOCUS}`;
@@ -114,12 +115,15 @@ const parseNumber = (text: string): number | null => {
 /** An address without the space and the closing slash a person may type: two spellings of one place compare equal. */
 const bareAddress = (address: string): string => address.trim().replace(/\/+$/, "");
 
-/** What the person is told about a save whose answer did not come: it is not known, or the list shows it was not saved. */
-type Outcome = "unknown" | "not_saved";
+/**
+ * What the person is told about a save whose answer did not come: it is not known (the list could not be read), the list shows it
+ * was not saved, or only a token was sent and a token is the one thing no list shows.
+ */
+export type Outcome = "unknown" | "not_saved" | "token_unknown";
 
-/** The saved connection holds what was typed: the name, the address, the prefix and the numbers (the token cannot be compared). */
+/** The saved connection holds what was typed: the name (as the hub cleans it), the address, the prefix and the numbers (the token cannot be compared). */
 const holds = (saved: ConnectionDetail, typed: Draft, timeout: number, stale: number): boolean =>
-  saved.name === typed.name.trim() && sameUrl(saved.url, typed.url) && saved.prefix === typed.prefix && saved.timeout === timeout && saved.stale_days === stale;
+  saved.name === hubText(typed.name) && sameUrl(saved.url, typed.url) && saved.prefix === typed.prefix && saved.timeout === timeout && saved.stale_days === stale;
 
 function ConnectionForm({ detail, connections, onDelete, handle, onState, onSaved, onCancel }: EditorProps & { detail: ConnectionDetail | null; connections: readonly Connection[]; onDelete: (detail: ConnectionDetail) => void }) {
   const { t } = useLingui();
@@ -168,6 +172,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
     setResult(null);
     setOutcome(null);
     setConflict(null);
+    // The person edited after the note: what the next Save would overwrite is a new question, so the note comes again.
+    seen.current = null;
     setDraft((current) => ({ ...current, ...next }));
   };
 
@@ -181,7 +187,7 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
    */
   const outgoing = (fresh: ConnectionDetail) => {
     const fields: { field: string; was: string; now: string; typed: string; bound?: true }[] = [];
-    if (draft.name !== initial.name) fields.push({ field: copy.name, was: initial.name, now: fresh.name, typed: draft.name.trim() });
+    if (draft.name !== initial.name) fields.push({ field: copy.name, was: initial.name, now: fresh.name, typed: hubText(draft.name) });
     if (moved) fields.push({ field: copy.url, was: initial.url, now: fresh.url, typed: draft.url.trim() });
     else if (token !== "") fields.push({ field: copy.url, was: bareAddress(initial.url), now: bareAddress(fresh.url), typed: bareAddress(draft.url), bound: true });
     if (draft.timeout !== initial.timeout) fields.push({ field: copy.timeout, was: initial.timeout, now: String(fresh.timeout), typed: String(timeout) });
@@ -194,6 +200,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
     if (!canSave || saving || timeout === null || stale === null) return false;
     setRefusal(null);
     setOutcome(null);
+    // The read before the write failed: the address that goes with a token is then the only guard, and it is said afterwards.
+    let readFailed = false;
     try {
       if (detail !== null) {
         const found = await readConnectionNow(detail.id);
@@ -201,6 +209,7 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
           setGone(true);
           return false;
         }
+        readFailed = found.kind === "unknown";
         if (found.kind === "found") {
           const meanwhile = changedMeanwhile(outgoing(found.value));
           if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
@@ -245,9 +254,9 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
         if (draft.staleDays !== initial.staleDays) body.stale_days = stale;
         await patch.mutateAsync(body);
       }
-      return finish(false);
+      return finish(false, readFailed && !moved && token !== "" ? draft.url.trim() : undefined);
     } catch (error) {
-      if (error instanceof ApiError && error.status !== 0) {
+      if (error instanceof ApiError && !answerLost(error)) {
         setRefusal(error);
         return false;
       }
@@ -260,8 +269,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   };
 
   /** The write ended: the token is gone from the form with the form. */
-  const finish = (verified: boolean): boolean => {
-    onSaved(verified ? { verified: true } : undefined);
+  const finish = (verified: boolean, address?: string): boolean => {
+    onSaved(verified ? { verified: true } : address ? { address } : undefined);
     return true;
   };
 
@@ -273,7 +282,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
     // A save that changed nothing the list can show (only the token) cannot be compared: it stays "not known".
     if (found.kind === "found" && (detail === null ? holds(found.value, draft, timeoutNow, staleNow) : sent.length > 0 && sent.every((f) => f.now === f.typed))) return finish(true);
     if (found.kind === "found" && detail !== null && sent.length === 0) {
-      setOutcome("unknown");
+      // Only the token was sent: the list was read and shows nothing of a token, so the page cannot tell, and says exactly that.
+      setOutcome("token_unknown");
       return false;
     }
     setOutcome(found.kind === "unknown" ? "unknown" : "not_saved");
@@ -306,7 +316,11 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
         // The rule that was broken, in words: a value "not allowed" does not say what to change.
         if (field === "url") errors.url = t`This is not a valid address.`;
         else if (field === "name") errors.name = t`Enter a name of 1 to 64 characters.`;
-        else if (field === "prefix") errors.prefix = t`Enter a prefix of up to 32 characters, the one Paperless reads.`;
+        else if (field === "prefix")
+          // The hub refuses a prefix for its length or for its characters (visible ASCII, no space): each gets its own words.
+          errors.prefix = /[^!-~]/.test(draft.prefix)
+            ? t`A prefix may only hold visible letters, digits and signs: no spaces and no accents. Paperless reads it from the barcode.`
+            : t`Enter a prefix of up to 32 characters, the one Paperless reads.`;
         else if (field === "stale_days") errors.stale_days = t`Enter a whole number of days from 1 to 3650.`;
         else if (field === "timeout") errors.timeout = t`This is not a usable timeout. Enter the seconds the hub waits for Paperless, for example 5.`;
         else if (field === "token") errors.token = t`This token is not accepted. Paste only the token, with nothing around it.`;
@@ -361,8 +375,8 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
             {t`Someone else deleted this connection while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
           </Callout>
         ) : null}
-        {conflict ? <ConflictNote found={conflict} what={t`connection`} /> : null}
-        {outcome ? <LostAnswer outcome={outcome} /> : null}
+        {conflict ? <ConflictNote found={conflict} kind="connection" /> : null}
+        {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !probe.isPending ? () => void runTest() : undefined} /> : null}
         {line ? (
           <p role="alert" className="text-ink">
             {line}
@@ -388,9 +402,24 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   );
 }
 
-/** The answer of a save did not come: what is known, and what the person can do. */
-export function LostAnswer({ outcome }: { outcome: Outcome }) {
+/**
+ * The answer of a save did not come: what is known, and what the person can do. A save of the token alone cannot be read back
+ * from any list, so it says that, and offers the test (`onTest`) that tries the token typed.
+ */
+export function LostAnswer({ outcome, onTest }: { outcome: Outcome; onTest?: (() => void) | undefined }) {
   const { t } = useLingui();
+  if (outcome === "token_unknown") {
+    return (
+      <Callout tone="warn" alert title={t`The server did not answer`}>
+        <p>{t`The new token may have been stored. This page cannot see whether the new token was stored, because a token is never shown again. Test connection tries the token you typed. Save again to be sure. Your entries are kept.`}</p>
+        {onTest ? (
+          <Button onPress={onTest} className={`${SECONDARY_BUTTON} mt-2`}>
+            {t`Test connection`}
+          </Button>
+        ) : null}
+      </Callout>
+    );
+  }
   return outcome === "unknown" ? (
     <Callout tone="warn" alert title={t`The server did not answer`}>
       {t`It may have saved this. The list could not be read to check, so look at it before you save again. Your entries are kept.`}
@@ -402,14 +431,21 @@ export function LostAnswer({ outcome }: { outcome: Outcome }) {
   );
 }
 
-/** Another admin changed what is about to be overwritten: which fields, what they are now, and what the next press does. */
-export function ConflictNote({ found, what }: { found: readonly Meanwhile[]; what: string }) {
+/**
+ * Another admin changed what is about to be overwritten: which fields, what they are now, and what the next press does. Each
+ * noun and each press has its own sentence, so no word is put into a sentence that another language has to bend around.
+ */
+export function ConflictNote({ found, kind, action = "save" }: { found: readonly Meanwhile[]; kind: "connection" | "series"; action?: "save" | "test" }) {
   const { t } = useLingui();
   // What it is now, and what the form was opened with: both are named, so the person sees where a token would go and where it was meant to go.
   const changes = found.map((f) => t`${f.field}: “${f.now}” (your form was opened with “${f.was}”)`).join("; ");
   return (
     <Callout tone="warn" alert title={t`Changed meanwhile`}>
-      {t`Someone else changed this ${what} since you opened the form: ${changes}. Save again to replace their change with yours, or Cancel to keep it.`}
+      {action === "test"
+        ? t`Someone else changed this connection since you opened the form: ${changes}. Test connection again to send your token there anyway, or Cancel.`
+        : kind === "series"
+          ? t`Someone else changed this series since you opened the form: ${changes}. Save again to replace their change with yours, or Cancel to keep it.`
+          : t`Someone else changed this connection since you opened the form: ${changes}. Save again to replace their change with yours, or Cancel to keep it.`}
     </Callout>
   );
 }
@@ -435,7 +471,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const client = useQueryClient();
-  const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
+  const [conflict, setConflict] = useState<{ found: Meanwhile[]; action: "save" | "test" } | null>(null);
   const seen = useRef<string | null>(null);
   // What the form was opened with: the base of the comparison with a fresh read.
   const opened: Record<string, unknown> = Object.fromEntries(openedViews.map((v) => [v.key, v.value]));
@@ -472,14 +508,24 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const shownUrl = String(draft.valueOf(URL_KEY));
   const sendValues: Record<string, unknown> = tokenTyped && addressFree ? { ...values, [URL_KEY]: shownUrl.trim() } : values;
 
+  /** A saved setting holds what was typed; the name and the address are compared as the hub keeps them. */
+  const sameSetting = (key: string, saved: unknown, typed: unknown): boolean => {
+    const a = String(saved ?? "");
+    const b = String(typed ?? "");
+    if (key === URL_KEY) return sameUrl(a, b);
+    if (key === NAME_KEY) return a === hubText(b);
+    return a === b;
+  };
+
   const doSave = async (): Promise<boolean> => {
     // Another admin may have changed what this save is about to overwrite: read the settings again and say so first.
+    let readFailed = false;
     try {
       const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
       const freshOf = (key: string) => String(fresh.find((v) => v.key === key)?.value ?? "");
       const compared = Object.keys(values)
         .filter((key) => key in labelOf)
-        .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: freshOf(key), typed: String(values[key] ?? "") }));
+        .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: freshOf(key), typed: key === NAME_KEY ? hubText(String(values[key] ?? "")) : String(values[key] ?? "") }));
       // The address is compared whenever a token goes with it, changed by this person or not.
       if (tokenTyped && !(URL_KEY in values)) {
         compared.push({ field: labelOf[URL_KEY]!, was: bareAddress(String(opened[URL_KEY] ?? "")), now: bareAddress(freshOf(URL_KEY)), typed: bareAddress(shownUrl) });
@@ -487,11 +533,12 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
       const meanwhile = changedMeanwhile(compared);
       if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
         seen.current = conflictKey(meanwhile);
-        setConflict(meanwhile);
+        setConflict({ found: meanwhile, action: "save" });
         return false;
       }
     } catch {
       /* the read failed: the save goes on, and the address in the request binds the token */
+      readFailed = true;
     }
     const sent = draft.snapshot(keys);
     setFailure(null);
@@ -499,23 +546,25 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
     try {
       await save.mutateAsync(sendValues);
       draft.clearSettled(sent);
-      onSaved();
+      // With no fresh read the shown address went along with the token and may have replaced one another admin set: it is said.
+      onSaved(readFailed && tokenTyped && addressFree && !(URL_KEY in values) ? { address: shownUrl.trim() } : undefined);
       return true;
     } catch (error) {
-      if (error instanceof ApiError && error.status !== 0) {
+      if (error instanceof ApiError && !answerLost(error)) {
         setFailure(error);
         return false;
       }
       // The answer never came: read the settings again and compare, so the person is told whether it was saved.
       const now = await apiFetch<SettingView[]>("/api/v1/settings").catch(() => null);
       const compared = Object.keys(values).filter((key) => key !== TOKEN_KEY);
-      if (now && compared.length > 0 && compared.every((key) => String(now.find((v) => v.key === key)?.value ?? "") === String(values[key] ?? ""))) {
+      if (now && compared.length > 0 && compared.every((key) => sameSetting(key, now.find((v) => v.key === key)?.value, values[key]))) {
         client.setQueryData(settingsKey, now);
         draft.clearSettled(sent);
         onSaved({ verified: true });
         return true;
       }
-      setOutcome(now ? "not_saved" : "unknown");
+      // Only the token was sent: the settings show nothing of it, so the page cannot tell and says exactly that.
+      setOutcome(now ? (compared.length === 0 ? "token_unknown" : "not_saved") : "unknown");
       return false;
     } finally {
       save.reset();
@@ -528,6 +577,8 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
     setFailure(null);
     setConflict(null);
     setOutcome(null);
+    // The person edited after a note: what the next press would overwrite is a new question, so the note comes again.
+    seen.current = null;
     if (connectionKeys.includes(key)) {
       test.reset();
       setTested(null);
@@ -536,10 +587,28 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   };
   // The test sends the typed token to the address the form shows, never to whatever the hub holds now.
   const testValues: Record<string, unknown> = tokenTyped && addressFree ? { ...probe.values, [URL_KEY]: shownUrl.trim() } : probe.values;
-  const runTest = () =>
+  const runTest = async () => {
+    // An address the container sets cannot travel with the token, so the token goes to whatever the container says now. The one
+    // comparison there is is made first, as Save does it, and the form may have been open for a long time.
+    if (tokenTyped && !addressFree) {
+      try {
+        const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
+        const now = String(fresh.find((v) => v.key === URL_KEY)?.value ?? "");
+        const meanwhile = changedMeanwhile([{ field: labelOf[URL_KEY]!, was: bareAddress(String(opened[URL_KEY] ?? "")), now: bareAddress(now), typed: bareAddress(shownUrl) }]);
+        if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
+          seen.current = conflictKey(meanwhile);
+          setConflict({ found: meanwhile, action: "test" });
+          return;
+        }
+      } catch {
+        /* the read failed: the test goes on */
+      }
+    }
     test.mutate(testValues, {
       onSuccess: (answer) => setTested(answer),
     });
+  };
+  const canTest = probe.invalid.length === 0 && !secretRequired;
 
   const field = (key: string, label: string, extra: { description?: string; mono?: boolean; required?: boolean } = {}) => {
     const v = view(key);
@@ -562,8 +631,8 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
           {field(STALE_KEY, copy.stale)}
         </div>
         {draft.isDirty(PREFIX_KEY) ? <TextChange /> : null}
-        {conflict ? <ConflictNote found={conflict} what={t`connection`} /> : null}
-        {outcome ? <LostAnswer outcome={outcome} /> : null}
+        {conflict ? <ConflictNote found={conflict.found} kind="connection" action={conflict.action} /> : null}
+        {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !test.isPending ? () => void runTest() : undefined} /> : null}
         {failure && refused === 0 && !secretRefused ? (
           <p role="alert" className="text-ink">
             {asnError(failure, t`Saving failed.`)}
@@ -579,7 +648,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
           </Button>
         </div>
       </section>
-      <EditorBar dirty={dirty} canSave={canSave} saving={save.isPending} onSave={() => void doSave()} onTest={runTest} testing={test.isPending} canTest={probe.invalid.length === 0 && !secretRequired} />
+      <EditorBar dirty={dirty} canSave={canSave} saving={save.isPending} onSave={() => void doSave()} onTest={() => void runTest()} testing={test.isPending} canTest={canTest} />
     </>
   );
 }

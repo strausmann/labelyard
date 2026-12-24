@@ -16,7 +16,8 @@ import { ConflictNote, LostAnswer } from "./ConnectionEditor";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
 import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
-import { changedMeanwhile, conflictKey, readSeriesNow, type Meanwhile } from "./saveCheck";
+import { hubText } from "./hubText";
+import { answerLost, changedMeanwhile, conflictKey, readSeriesNow, type Meanwhile } from "./saveCheck";
 
 type Field = "name" | "marker" | "range_from" | "range_to" | "padding";
 
@@ -72,6 +73,8 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
     setResult(null);
     setOutcome(null);
     setConflict(null);
+    // The person edited after the note: what the next Save would overwrite is a new question, so the note comes again.
+    seen.current = null;
     setDraft((current) => ({ ...current, ...patch }));
   };
 
@@ -81,12 +84,12 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
     const labels: Record<keyof SeriesDraft, string> = { name: t`Name`, marker: t`Marker`, rangeFrom: t`Numbers from`, rangeTo: t`Numbers to`, padding: t`Digits` };
     return (Object.keys(labels) as (keyof SeriesDraft)[])
       .filter((key) => draft[key] !== initial[key])
-      .map((key) => ({ field: labels[key], was: initial[key], now: now[key], typed: key === "marker" ? draft[key].toUpperCase() : draft[key].trim() }));
+      .map((key) => ({ field: labels[key], was: initial[key], now: now[key], typed: key === "marker" ? draft[key].toUpperCase() : key === "name" ? hubText(draft[key]) : draft[key].trim() }));
   };
 
-  /** A created series is in the list with what was typed (the marker is kept in capitals). */
+  /** A created series is in the list with what was typed (the marker is kept in capitals, the name as the hub cleans it). */
   const created = (rows: readonly SeriesRow[]) =>
-    body !== null && rows.some((r) => r.name === body.name && r.marker === body.marker.toUpperCase() && r.range_from === body.range_from && r.range_to === body.range_to && r.padding === body.padding);
+    body !== null && rows.some((r) => r.name === hubText(body.name) && r.marker === body.marker.toUpperCase() && r.range_from === body.range_from && r.range_to === body.range_to && r.padding === body.padding);
 
   const doSave = async (): Promise<boolean> => {
     if (!canSave || saving || body === null) return false;
@@ -127,7 +130,7 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
       onSaved();
       return true;
     } catch (error) {
-      if (error instanceof ApiError && error.status !== 0) {
+      if (error instanceof ApiError && !answerLost(error)) {
         setRefusal(error);
         return false;
       }
@@ -261,7 +264,7 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
             {t`Someone else deleted this series while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
           </Callout>
         ) : null}
-        {conflict ? <ConflictNote found={conflict} what={t`series`} /> : null}
+        {conflict ? <ConflictNote found={conflict} kind="series" /> : null}
         {outcome ? <LostAnswer outcome={outcome} /> : null}
         {line ? (
           <p role="alert" className="text-ink">

@@ -1583,6 +1583,10 @@ msgstr "Eine Nummer dieser Seite wird jetzt vom Hub gehalten oder ist in Paperle
 msgid "A number that a hidden document holds can look free. Use a user in Paperless who sees all documents. Printing stays possible."
 msgstr "Die Nummer eines verborgenen Dokuments kann frei aussehen. Verwende in Paperless einen Benutzer, der alle Dokumente sieht. Drucken bleibt möglich."
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "A prefix may only hold visible letters, digits and signs: no spaces and no accents. Paperless reads it from the barcode."
+msgstr "Ein Präfix darf nur sichtbare Buchstaben, Ziffern und Zeichen enthalten: keine Leerzeichen und keine Akzente. Paperless liest es aus dem Barcode."
+
 #: src/features/archive/errors.ts
 msgid "A preprinted area covers a label. Move it out of the labels or remove it."
 msgstr "Ein vorgedruckter Bereich überdeckt ein Etikett. Verschieb ihn aus den Etiketten oder entferne ihn."
@@ -3485,10 +3489,6 @@ msgstr "Verbunden · v{0}"
 #: src/shell/ConnectionStatus.tsx
 msgid "Connecting…"
 msgstr "Verbindung wird aufgebaut …"
-
-#: src/features/settings/integrations/ConnectionEditor.tsx
-msgid "connection"
-msgstr "Verbindung"
 
 #: src/features/asn/AsnNumbersPage.tsx
 #: src/features/printers/PrinterDetail.tsx
@@ -5433,8 +5433,8 @@ msgid "It still has series or numbers. Delete its series first, then the connect
 msgstr "Zu ihr gehören noch Serien oder Nummern. Lösche zuerst ihre Serien, dann die Verbindung."
 
 #: src/features/settings/integrations/PaperlessConnections.tsx
-msgid "It still holds numbers: labels that were printed, numbers of a running job, lost numbers or numbers Paperless has assigned. Release or settle the ones you can on the numbers page. A series that has to stay can be left unused."
-msgstr "Die Serie hält noch Nummern: gedruckte Etiketten, Nummern eines laufenden Auftrags, verlorene Nummern oder Nummern, die Paperless vergeben hat. Gib auf der Nummernseite frei oder erledige, was du kannst. Eine Serie, die bleiben muss, lässt sich ungenutzt lassen."
+msgid "It still holds numbers that the hub keeps so that no number is printed twice: labels that were printed, numbers of a running job, lost numbers or numbers Paperless has assigned. Release or settle the ones you can on the numbers page. A series that has to stay can be left unused."
+msgstr "Die Serie hält noch Nummern, die der Hub behält, damit keine Nummer zweimal gedruckt wird: gedruckte Etiketten, Nummern eines laufenden Auftrags, verlorene Nummern oder Nummern, die Paperless vergeben hat. Gib auf der Nummernseite frei oder erledige, was du kannst. Eine Serie, die bleiben muss, lässt sich ungenutzt lassen."
 
 #: src/features/inbox/KeptLayoutSelect.tsx
 msgid "It was parked before Kept styles existed and prints as stored. Choose a style to change it; a refresh from Kept does not change the layout."
@@ -10127,7 +10127,7 @@ msgstr "Gespeichert"
 #: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/SettingField.tsx
 msgid "Saved — enter a new value to replace"
-msgstr "Gespeichert — neuen Wert eingeben, um ihn zu ersetzen"
+msgstr "Gespeichert, neu eingeben zum Ersetzen"
 
 #: src/features/settings/integrations/ConnectionTab.tsx
 msgid "Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again."
@@ -10146,6 +10146,10 @@ msgstr "Gespeichert."
 #: src/features/calibration/CalibrationPage.tsx
 msgid "Saved. New prints use this correction."
 msgstr "Gespeichert. Neue Drucke nutzen diese Korrektur."
+
+#: src/features/settings/integrations/PaperlessConnections.tsx
+msgid "Saved. The connection could not be read first, so its address is now “{address}”, the one shown in the form."
+msgstr "Gespeichert. Die Verbindung ließ sich vorher nicht lesen, ihre Adresse ist jetzt „{address}“, die im Formular angezeigte."
 
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "Saved. The server had not answered, and the list shows the entry."
@@ -10402,10 +10406,6 @@ msgstr "Seriennummer"
 #: src/features/printers/IdentityMismatchBanner.tsx
 msgid "Serial number"
 msgstr "Seriennummer"
-
-#: src/features/settings/integrations/SeriesEditor.tsx
-msgid "series"
-msgstr "Serie"
 
 #: src/features/asn/AsnNumbersPage.tsx
 #: src/features/asn/SeriesPicker.tsx
@@ -10969,8 +10969,16 @@ msgid "Someone already set this tray; the stored answer is used."
 msgstr "Jemand hat dieses Fach schon eingerichtet; die gespeicherte Antwort gilt."
 
 #: src/features/settings/integrations/ConnectionEditor.tsx
-msgid "Someone else changed this {what} since you opened the form: {changes}. Save again to replace their change with yours, or Cancel to keep it."
-msgstr "Jemand anderes hat diese {what} geändert, seit du das Formular geöffnet hast: {changes}. Speichere noch einmal, um die Änderung durch deine zu ersetzen, oder brich ab, um sie zu behalten."
+msgid "Someone else changed this connection since you opened the form: {changes}. Save again to replace their change with yours, or Cancel to keep it."
+msgstr "Jemand anderes hat diese Verbindung geändert, seit du das Formular geöffnet hast: {changes}. Speichere noch einmal, um die Änderung durch deine zu ersetzen, oder brich ab, um sie zu behalten."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "Someone else changed this connection since you opened the form: {changes}. Test connection again to send your token there anyway, or Cancel."
+msgstr "Jemand anderes hat diese Verbindung geändert, seit du das Formular geöffnet hast: {changes}. Teste die Verbindung noch einmal, um dein Token trotzdem dorthin zu schicken, oder brich ab."
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "Someone else changed this series since you opened the form: {changes}. Save again to replace their change with yours, or Cancel to keep it."
+msgstr "Jemand anderes hat diese Serie geändert, seit du das Formular geöffnet hast: {changes}. Speichere noch einmal, um die Änderung durch deine zu ersetzen, oder brich ab, um sie zu behalten."
 
 #: src/features/settings/integrations/ConnectionEditor.tsx
 msgid "Someone else deleted this connection while you were editing it, so your entries cannot be saved. Cancel to close the form."
@@ -11370,6 +11378,7 @@ msgstr "Test"
 msgid "Test again"
 msgstr "Erneut testen"
 
+#: src/features/settings/integrations/ConnectionEditor.tsx
 #: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/EditorBar.tsx
 msgid "Test connection"
@@ -12512,6 +12521,10 @@ msgstr "Der Name, den dein Proxy erwartet, zum Beispiel X-Access-Key."
 #: src/features/sheets/print/CapacityAlert.tsx
 msgid "The new sheet"
 msgstr "Der neue Bogen"
+
+#: src/features/settings/integrations/ConnectionEditor.tsx
+msgid "The new token may have been stored. This page cannot see whether the new token was stored, because a token is never shown again. Test connection tries the token you typed. Save again to be sure. Your entries are kept."
+msgstr "Das neue Token wurde möglicherweise gespeichert. Diese Seite kann nicht sehen, ob das neue Token gespeichert wurde, denn ein Token wird nie wieder angezeigt. „Verbindung testen“ probiert das Token, das du eingegeben hast. Speichere noch einmal, um sicher zu sein. Deine Eingaben bleiben erhalten."
 
 #: src/features/calibration/SuggestionCard.tsx
 msgid "The new version could not be added."

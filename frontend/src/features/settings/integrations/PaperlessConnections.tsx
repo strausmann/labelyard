@@ -107,7 +107,16 @@ function Connections({ views }: { views: SettingView[] }) {
       if (back instanceof HTMLElement && back.isConnected) back.focus();
     });
   };
-  const saved = (info?: Saved) => close(info?.verified ? t`Saved. The server had not answered, and the list shows the entry.` : t`Saved.`);
+  const saved = (info?: Saved) => {
+    const address = info?.address;
+    close(
+      info?.verified
+        ? t`Saved. The server had not answered, and the list shows the entry.`
+        : address
+          ? t`Saved. The connection could not be read first, so its address is now “${address}”, the one shown in the form.`
+          : t`Saved.`,
+    );
+  };
 
   const testAll = async () => {
     setTesting(true);
@@ -354,7 +363,7 @@ function DeleteDialog({ what, unsaved, onClose, onDeleted }: { what: Deleting; u
     if (refused) {
       return (
         <ModalDialog title={t`The series “${name}” cannot be deleted`} alert isOpen onClose={onClose}>
-          <p>{t`It still holds numbers: labels that were printed, numbers of a running job, lost numbers or numbers Paperless has assigned. Release or settle the ones you can on the numbers page. A series that has to stay can be left unused.`}</p>
+          <p>{t`It still holds numbers that the hub keeps so that no number is printed twice: labels that were printed, numbers of a running job, lost numbers or numbers Paperless has assigned. Release or settle the ones you can on the numbers page. A series that has to stay can be left unused.`}</p>
           <div className="flex flex-wrap items-center gap-3">
             <Link to="/asn" className={LINK_LINE}>
               {t`Open the ASN numbers`}

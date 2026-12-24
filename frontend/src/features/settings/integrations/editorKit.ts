@@ -21,6 +21,8 @@ export function revealPanel(panel: RefObject<HTMLElement | null>): void {
 /** What an editor tells the page when it is saved: `verified` when the answer was lost and the list showed the entry afterwards. */
 export interface Saved {
   verified?: boolean;
+  /** The address the connection has now, said when the save went out without the fresh read that would have named a change by someone else. */
+  address?: string;
 }
 
 /** What an editor tells the page: whether anything is typed, and whether it could be saved now. */

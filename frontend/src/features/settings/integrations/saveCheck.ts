@@ -15,6 +15,19 @@ import type { ConnectionDetail } from "../api";
  * These reads go around the query cache on purpose: the open form must not receive a second answer that replaces what is typed.
  */
 
+/**
+ * Did the answer of a write say anything of what the hub did? It did not when the network ended the call, and when a gateway in
+ * front of the hub answered for it: a 504, or a 502 or 503 with no code of the hub's own (the hub may have committed before the
+ * gateway gave up). An answer with the hub's error envelope is a refusal, and so is a call that never left the page (the session
+ * is not known yet).
+ */
+export function answerLost(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  if (error.code === "session_unknown") return false;
+  if (error.status === 0 || error.status === 504) return true;
+  return (error.status === 502 || error.status === 503) && error.code === null;
+}
+
 /** What a read of one entry found: the entry, no such entry any more, or an answer that is not known (the read failed too). */
 export type Found<T> = { kind: "found"; value: T } | { kind: "gone" } | { kind: "unknown" };
 
