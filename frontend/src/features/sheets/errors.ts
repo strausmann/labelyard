@@ -52,7 +52,7 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
         // `use_up`: a started sheet). A job without a count is never told to print fewer labels.
         case "asn_series_exhausted":
           if (error.errorDetail?.mode === "continue") {
-            return t`Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series.`;
+            return t`Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series.`;
           }
           return t`This series has no free numbers left. Widen the range of the series or use another series.`;
         case "asn_series_short":
@@ -65,6 +65,9 @@ export function useSheetErrorText(): (error: unknown, fallback?: string) => stri
           return t`This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series.`;
         case "asn_count_above_room": {
           const room = error.errorDetail?.room;
+          if (room === 0) {
+            return t`A sheet of this type has no free cell for a label. Choose a sheet type with more cells.`;
+          }
           if (typeof room === "number") {
             return t`This sheet cannot take that many labels. Choose a smaller number (${room} at most) or a sheet type with more cells.`;
           }

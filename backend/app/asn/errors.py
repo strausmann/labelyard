@@ -108,8 +108,8 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     "asn_series_exhausted": (
         422,
         "This series has no free number left that this way of numbering can use: widen the "
-        "range of the series or use another series; when continuing after the highest number, "
-        "fill the gaps below it instead.",
+        "range of the series or use another series; when continuing after the highest number and "
+        "gaps are left below it, fill the gaps instead.",
     ),
     "asn_series_in_use": (
         422,

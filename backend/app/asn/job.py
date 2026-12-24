@@ -25,8 +25,10 @@ of a purged sheet).
    as it is now is stale (step 1).
 1. The cheap refusals that need only the database: the series, the sheet (``asn_sheet_not_usable``,
    ``asn_sheet_full``), the count (``asn_count_above_room``), the label size (``asn_label_*``, a
-   type without QR codes), all before a request. The list is compared with the cells of the
-   sheet here: any other length is ``asn_preview_stale`` with a fresh list.
+   type without QR codes), all before a request of the job itself to Paperless. The list is
+   compared with the cells of the sheet here: any other length is ``asn_preview_stale``, and that
+   answer carries a fresh preview, which does read Paperless (the one request this step may
+   cause, up to the wait of the preview).
 2. ``service.require_prefix_confirmed`` (a read of Paperless, commits the session: **before** the
    job adds or flushes anything to its own session).
 3. **Outside every lock**: ``taken_among(previewed)`` (never cached; too wide to check one by one:
@@ -113,6 +115,7 @@ from app.sheets.errors import (
     ItemContentMismatchError,
     PageJobNotRetryableError,
     PlanChangedError,
+    SheetNotFoundError,
 )
 from app.sheets.reservation import OnReserved, ReservedPage
 from app.sheets.sheet_page import AsnPageRef, SheetCellPayload
@@ -233,9 +236,11 @@ async def _target(
     except InsufficientCellsError:
         # The planner is asked for the most items one print takes, and its refusal carries that
         # probe ("needed 500"): a sheet without a free cell is its own answer, never the probe.
+        # A started sheet is full; a new sheet of a type with no cell for a label (all taken by
+        # its own code) has room 0.
         if body.mode == "use_up":
             raise AsnApiError("asn_sheet_full") from None
-        raise
+        raise AsnApiError("asn_count_above_room", extra={"room": 0}) from None
     if body.mode == "new" and not body.complete:
         assert body.count is not None  # the request model says so
         if body.count > room.room:
@@ -660,6 +665,10 @@ async def run(
         ) from None
     except labels.AsnLabelDoesNotFitError as error:  # the check above makes this unreachable
         raise labels.refusal(error) from None
+    except SheetNotFoundError:
+        # A started sheet that was there at the check and is gone at the plan: the undo of another
+        # request took it away (it was empty). The job's own answer, not the sheet machinery's 404.
+        raise AsnApiError("asn_sheet_not_usable") from None
     return AsnJobOut(batch_id=response.batch_id, pages=response.pages, numbers=previewed)
 
 

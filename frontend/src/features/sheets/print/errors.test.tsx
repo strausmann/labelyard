@@ -88,7 +88,7 @@ describe("print dialog error words", () => {
       [
         "asn_previewed_invalid",
         "The list of numbers is not valid. Ask for a new preview.",
-        "Die Liste der Nummern ist ungültig. Hole eine neue Vorschau.",
+        "Die Liste der Nummern ist ungültig. Erstelle eine neue Vorschau.",
       ],
       [
         "asn_reading",
@@ -103,7 +103,7 @@ describe("print dialog error words", () => {
       [
         "asn_series_short",
         "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series.",
-        "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Frage weniger Etiketten an oder erweitere den Bereich der Serie.",
+        "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Wähle weniger Etiketten oder erweitere den Bereich der Serie.",
       ],
       [
         "asn_sheet_full",
@@ -144,10 +144,10 @@ describe("print dialog error words", () => {
     );
     const exhausted = new ApiError(422, "asn_series_exhausted", "server words", { exhausted: true, available: 0, requested: 5, mode: "continue", fill: "count" });
     expect(await textFor(exhausted)).toBe(
-      "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series.",
+      "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series.",
     );
     expect(await textFor(exhausted, "de")).toBe(
-      "Über der höchsten Nummer dieser Serie ist nichts mehr frei. Fülle stattdessen die Lücken darunter, erweitere den Bereich der Serie oder nimm eine andere Serie.",
+      "Über der höchsten Nummer dieser Serie ist nichts mehr frei. Sind darunter noch Lücken frei, fülle sie stattdessen. Sonst erweitere den Bereich der Serie oder nimm eine andere Serie.",
     );
   });
 
@@ -158,6 +158,14 @@ describe("print dialog error words", () => {
     );
     expect(await textFor(withRoom, "de")).toBe(
       "Auf diesen Bogen passen nicht so viele Etiketten. Wähle eine kleinere Anzahl (höchstens 188) oder einen Bogentyp mit mehr Zellen.",
+    );
+    // A sheet type whose cells are all taken by its own code: no number can be named, so none is.
+    const none = new ApiError(422, "asn_count_above_room", "server words", { field: "count", room: 0 });
+    expect(await textFor(none)).toBe(
+      "A sheet of this type has no free cell for a label. Choose a sheet type with more cells.",
+    );
+    expect(await textFor(none, "de")).toBe(
+      "Auf einen Bogen dieses Typs passt kein Etikett. Wähle einen Bogentyp mit mehr Zellen.",
     );
     const bare = new ApiError(422, "asn_count_above_room", "server words");
     expect(await textFor(bare)).toBe(

@@ -379,10 +379,27 @@ def _job_failures(
     return responses
 
 
+#: What ``error_detail`` carries for the refusals that name more than a field. ``fill`` is what the
+#: job asked for (``count``, ``complete`` or ``use_up``), ``mode`` the way of numbering.
+_DETAIL_NOTES = {
+    "asn_count_above_room": (
+        "`error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes "
+        "(0 for a sheet type that has no cell for a label)."
+    ),
+    "asn_series_exhausted": (
+        "`error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`."
+    ),
+    "asn_series_short": (
+        "`error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`."
+    ),
+}
+
 _PREVIEW_CODES = (
     "paperless_connection_not_found",
     "asn_series_not_found",
     "asn_sheet_not_usable",
+    "asn_sheet_full",
+    "asn_count_above_room",
     "asn_invalid_value",
     "asn_series_exhausted",
     "asn_series_short",
@@ -433,14 +450,7 @@ async def _printer_of(
             "description": "The shared read of the range still runs: ask again.",
             "headers": _RETRY_AFTER_HEADER,
         },
-        **_job_failures(
-            *_PREVIEW_CODES,
-            notes={
-                "asn_series_exhausted": (
-                    "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
-                )
-            },
-        ),
+        **_job_failures(*_PREVIEW_CODES, notes=_DETAIL_NOTES),
     },
 )
 async def preview_job(
@@ -481,12 +491,10 @@ async def preview_job(
         _job_failures(
             *_JOB_CODES,
             notes={
+                **_DETAIL_NOTES,
                 "asn_preview_stale": (
                     '`error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, '
                     "or `null`."
-                ),
-                "asn_series_exhausted": (
-                    "`error_detail` carries `exhausted`, `available`, `requested` and `mode`."
                 ),
             },
         )

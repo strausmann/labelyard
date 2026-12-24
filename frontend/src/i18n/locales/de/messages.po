@@ -1463,6 +1463,10 @@ msgstr "Eine Auswahl umfasst die Assets dieser Seite, bis zu {size}. Lege sie in
 msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 msgstr "Ein Etikett auf dem Bogen folgt dem Standard seiner Art. Den Stil wählst du je Zeile im Druckeingang."
 
+#: src/features/sheets/errors.ts
+msgid "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
+msgstr "Auf einen Bogen dieses Typs passt kein Etikett. Wähle einen Bogentyp mit mehr Zellen."
+
 #: src/features/archive/ImportDialog.tsx
 msgid "A sheet type with the key {existingKey} already exists. Add this geometry to it as a new version, or keep both and import this one under a new key."
 msgstr "Einen Bogentyp mit dem Schlüssel {existingKey} gibt es schon. Füge diese Maße als neue Version hinzu, oder behalte beide und importiere diesen unter einem neuen Schlüssel."
@@ -6774,8 +6778,8 @@ msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
 msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder ein Inventar-Kennzeichen."
 
 #: src/features/sheets/errors.ts
-msgid "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
-msgstr "Über der höchsten Nummer dieser Serie ist nichts mehr frei. Fülle stattdessen die Lücken darunter, erweitere den Bereich der Serie oder nimm eine andere Serie."
+msgid "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series."
+msgstr "Über der höchsten Nummer dieser Serie ist nichts mehr frei. Sind darunter noch Lücken frei, fülle sie stattdessen. Sonst erweitere den Bereich der Serie oder nimm eine andere Serie."
 
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
@@ -11197,7 +11201,7 @@ msgstr "Die Liste der Etiketten, die auf den Druck warten, geteilt von jedem Ger
 
 #: src/features/sheets/errors.ts
 msgid "The list of numbers is not valid. Ask for a new preview."
-msgstr "Die Liste der Nummern ist ungültig. Hole eine neue Vorschau."
+msgstr "Die Liste der Nummern ist ungültig. Erstelle eine neue Vorschau."
 
 #: src/features/calibration/RunPicker.tsx
 msgid "The list of prints could not be refreshed; it shows the prints known so far."
@@ -12632,7 +12636,7 @@ msgstr "Diese Serie hat weniger freie Nummern, als ein ganzer Bogen braucht. Ber
 
 #: src/features/sheets/errors.ts
 msgid "This series has fewer free numbers left than this job needs. Ask for fewer labels or widen the range of the series."
-msgstr "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Frage weniger Etiketten an oder erweitere den Bereich der Serie."
+msgstr "Diese Serie hat weniger freie Nummern, als dieser Auftrag braucht. Wähle weniger Etiketten oder erweitere den Bereich der Serie."
 
 #: src/features/sheets/errors.ts
 msgid "This series has fewer free numbers left than this sheet has free cells. Choose a sheet with fewer free cells, prepare a new sheet with a count, or widen the range of the series."

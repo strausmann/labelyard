@@ -1463,6 +1463,10 @@ msgstr "A selection covers the assets of this page, up to {size}. Add or print t
 msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 msgstr "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
 
+#: src/features/sheets/errors.ts
+msgid "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
+msgstr "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
+
 #: src/features/archive/ImportDialog.tsx
 msgid "A sheet type with the key {existingKey} already exists. Add this geometry to it as a new version, or keep both and import this one under a new key."
 msgstr "A sheet type with the key {existingKey} already exists. Add this geometry to it as a new version, or keep both and import this one under a new key."
@@ -6774,8 +6778,8 @@ msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
 msgstr "Nothing in {names}. Try fewer letters, a model or an asset tag."
 
 #: src/features/sheets/errors.ts
-msgid "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
-msgstr "Nothing is left above the highest number of this series. Fill the gaps below it instead, widen the range of the series or use another series."
+msgid "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series."
+msgstr "Nothing is left above the highest number of this series. If gaps are left below it, fill them instead. Otherwise widen the range of the series or use another series."
 
 #: src/features/sheets/print/PrintResult.tsx
 msgid "Nothing is left to print."
