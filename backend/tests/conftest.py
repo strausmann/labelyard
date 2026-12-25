@@ -72,7 +72,7 @@ aiosqlite_stop_once.install()
 
 
 @pytest.fixture(autouse=True)
-def _release_fastapi_callable_caches() -> Iterator[None]:
+def _release_process_caches() -> Iterator[None]:
     """The app a test built is freed with the test, not at the end of the process.
 
     FastAPI caches the callables of every app in process-wide ``lru_cache`` functions, and the
@@ -80,7 +80,8 @@ def _release_fastapi_callable_caches() -> Iterator[None]:
     left about 8 MB behind, a worker grew to 4.5 GB and the CI runner was lost (1.9.0 P4, #151).
     The whole chain and the way it is pinned: ``tests/helpers/fastapi_callable_cache.py``. The
     mappers' statement caches keep the dialect of every engine a test built, the same way
-    (``tests/helpers/mapper_statement_cache.py``).
+    (``tests/helpers/mapper_statement_cache.py``). ``tests/unit/test_release_is_wired.py`` fails
+    when one of the two calls below is gone.
     """
     yield
     release_callable_caches()

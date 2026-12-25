@@ -42,6 +42,8 @@ async def _one_round() -> list[weakref.ReferenceType[Any]]:
         # Everything the lifespan put into ``app.state`` (starlette keeps it in ``_state``).
         refs: list[weakref.ReferenceType[Any]] = [weakref.ref(app)]
         refs.extend(weakref.ref(v) for v in app.state._state.values() if _weakrefable(v))
+    # A floor: a value that cannot be weakly referenced is left out without a word.
+    assert len(refs) > 10, f"only {len(refs)} objects of the round are followed"
     return refs
 
 
@@ -59,7 +61,7 @@ def _other_tasks() -> set[asyncio.Task[Any]]:
 
 async def test_a_round_of_the_real_app_leaves_nothing_alive() -> None:
     release_callable_caches()
-    threads_before = {t.ident for t in threading.enumerate()}
+    threads_before = set(threading.enumerate())  # objects: CPython reuses the ident of a thread
     tasks_before = _other_tasks()
     rounds: list[list[weakref.ReferenceType[Any]]] = []
 
@@ -79,9 +81,12 @@ async def test_a_round_of_the_real_app_leaves_nothing_alive() -> None:
     assert _other_tasks() <= tasks_before, "a task of an ended round is still pending"
     # The default executor of the test's loop (``asyncio.to_thread`` in the lifespan; its workers
     # are named ``asyncio_N``) lives as long as the loop, not as long as a round.
-    left = [
-        t.name
+    new_threads = [
+        t
         for t in threading.enumerate()
-        if t.ident not in threads_before and t.is_alive() and not t.name.startswith("asyncio_")
+        if t not in threads_before and not t.name.startswith("asyncio_")
     ]
+    for thread in new_threads:  # one that is just ending gets a moment (aiosqlite's stop)
+        thread.join(timeout=1)
+    left = [t.name for t in new_threads if t.is_alive()]
     assert not left, f"threads of an ended round are still running: {left}"

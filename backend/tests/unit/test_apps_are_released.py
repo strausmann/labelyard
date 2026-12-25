@@ -20,13 +20,11 @@ from typing import Any
 
 import pytest
 from app.main import create_app
-from app.models.app_setting import AppSetting
 from fastapi import FastAPI
-from sqlalchemy import create_engine
-from sqlmodel import Session, SQLModel
 
 from tests.helpers import fastapi_callable_cache as caches
 from tests.helpers import mapper_statement_cache as mapper_caches
+from tests.helpers.orm_engines import flush_through_new_engines
 
 ROUNDS = 6
 
@@ -51,13 +49,14 @@ def test_the_library_still_holds_every_app_without_the_release() -> None:
     """The mechanism, pinned: with no release, FastAPI keeps each app a test built.
 
     Fails on the first FastAPI that does not hold the callables of an app strongly any more. Then
-    remove ``tests/helpers/fastapi_callable_cache.py``, the autouse fixture in ``tests/conftest.py``
-    and this file: the workaround has done its job.
+    remove what belongs to FastAPI and nothing else: ``tests/helpers/fastapi_callable_cache.py``,
+    the ``release_callable_caches()`` call in ``tests/conftest.py``, the FastAPI tests of this file
+    and the app half of ``test_release_is_wired.py``. The fixture stays for the mapper caches.
     """
     refs = _build_apps(ROUNDS)
 
     assert _alive(refs) == ROUNDS, (
-        "FastAPI no longer keeps the apps alive; remove the release in tests/conftest.py"
+        "FastAPI no longer keeps the apps alive; remove release_callable_caches() and its tests"
     )
     caches.release_callable_caches()  # leave nothing behind for the next test
 
@@ -80,36 +79,25 @@ def test_the_release_is_repeatable_round_after_round() -> None:
 
 
 def test_the_release_runs_after_every_test(request: pytest.FixtureRequest) -> None:
-    """The wiring: the autouse fixture of ``tests/conftest.py`` is part of every test."""
-    assert "_release_fastapi_callable_caches" in request.fixturenames
+    """The autouse fixture of ``tests/conftest.py`` is part of every test (what it does at the end
+    of one is checked by ``test_release_is_wired.py``)."""
+    assert "_release_process_caches" in request.fixturenames
 
 
 # -- the dialect of an engine a test built (``tests/helpers/mapper_statement_cache.py``) ----------
-
-
-def _flush_through_a_new_engine(rounds: int) -> list[weakref.ReferenceType[Any]]:
-    """Flush one row through the ORM of ``rounds`` engines of their own; keep only the dialects."""
-    refs: list[weakref.ReferenceType[Any]] = []
-    for n in range(rounds):
-        engine = create_engine("sqlite://")
-        SQLModel.metadata.create_all(engine, tables=[AppSetting.__table__])  # type: ignore[attr-defined]
-        with Session(engine) as session:
-            session.add(AppSetting(key=f"k{n}", value_json="1"))
-            session.commit()
-        refs.append(weakref.ref(engine.dialect))
-        engine.dispose()
-    return refs
 
 
 def test_the_mappers_keep_the_dialect_of_every_engine_without_the_release() -> None:
     """The mechanism, pinned: a flush leaves its engine's dialect in the cache of the mapper.
 
     Fails on the first SQLAlchemy that does not key the mapper's statement cache by the dialect
-    any more (or keeps it weakly). Then remove ``tests/helpers/mapper_statement_cache.py`` and the
-    call in ``tests/conftest.py``.
+    any more (or keeps it weakly). Then remove what belongs to the mappers and nothing else:
+    ``tests/helpers/mapper_statement_cache.py``, the ``release_mapper_caches()`` call in
+    ``tests/conftest.py``, ``tests/helpers/orm_engines.py``, the mapper tests of this file and the
+    dialect half of ``test_release_is_wired.py``.
     """
     mapper_caches.release_mapper_caches()
-    refs = _flush_through_a_new_engine(ROUNDS)
+    refs = flush_through_new_engines(ROUNDS)
 
     assert _alive(refs) == ROUNDS, "the mapper caches no longer keep the dialects: drop the release"
     mapper_caches.release_mapper_caches()
@@ -117,7 +105,7 @@ def test_the_mappers_keep_the_dialect_of_every_engine_without_the_release() -> N
 
 def test_the_release_frees_the_dialect_of_every_ended_engine() -> None:
     mapper_caches.release_mapper_caches()
-    refs = _flush_through_a_new_engine(ROUNDS)
+    refs = flush_through_new_engines(ROUNDS)
 
     dropped = mapper_caches.release_mapper_caches()
 

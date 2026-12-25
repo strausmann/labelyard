@@ -14,8 +14,13 @@ level ``SQLModel`` classes), so a worker kept the dialects of the last few hundr
 
 ``release_mapper_caches`` empties those caches. The autouse fixture in ``tests/conftest.py`` runs it
 after every test; the next flush compiles its statements again, which a test does not notice.
-``Mapper._compiled_cache`` is a private name of SQLAlchemy: a version that renames it leaves the
-helper with nothing to empty, and ``tests/unit/test_apps_are_released.py`` fails on that.
+Because every test starts with empty caches, a test does not see an app that made a new dialect
+per request either; 100 entries per mapper would cap that at a plateau.
+
+Both names used here are private to SQLAlchemy. A version that renames ``Mapper._compiled_cache``
+leaves the helper with nothing to empty, and ``tests/unit/test_apps_are_released.py`` fails on
+that. A version that renames ``_all_registries`` makes the import below fail while
+``tests/conftest.py`` is loaded: no test runs, and the error names the symbol.
 """
 
 from __future__ import annotations
