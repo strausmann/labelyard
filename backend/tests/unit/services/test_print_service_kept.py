@@ -84,7 +84,7 @@ def same(a: Image.Image, b: Image.Image) -> bool:
     ("tape_mm", "changes", "expected"),
     [
         (62, {"style": KeptStyle.KEPT, "orientation": ACROSS}, ACROSS),  # stacked
-        (62, {"style": KeptStyle.KEPT, "orientation": ALONG}, ALONG),  # side by side, along
+        (62, {"style": KeptStyle.KEPT, "orientation": ALONG}, ACROSS),  # 62 mm: across only
         (62, {"style": KeptStyle.KEPT, "orientation": None}, ACROSS),
         (29, {"style": KeptStyle.TOWER, "orientation": None}, ACROSS),  # QL 29 across, no refusal
         (29, {"style": KeptStyle.KEPT, "orientation": ACROSS}, ALONG),  # cannot: prints along
@@ -206,7 +206,7 @@ def deferred_service(tape_mm: int) -> tuple[PrintService, MagicMock, MagicMock, 
         (29, {"style": KeptStyle.TOWER}, ACROSS),
         (24, {"style": KeptStyle.TOWER}, ACROSS),
         (24, {"style": KeptStyle.KEPT}, ALONG),
-        (62, {"style": KeptStyle.KEPT, "orientation": ALONG}, ALONG),
+        (62, {"style": KeptStyle.KEPT, "orientation": ALONG}, ACROSS),
         (62, {"style": KeptStyle.KEPT}, ACROSS),
         (29, {"style": KeptStyle.KEPT, "orientation": ACROSS}, ALONG),
     ],
@@ -258,10 +258,26 @@ async def test_retry_and_print_again_rerender_a_kept_job_from_the_stored_payload
         await _printed(backend, 1)
         payload = await stored(store, job_id)
         assert payload["label_data"]["kept"]["name"] == "Drill"
-        assert payload["options"]["orientation"] == "along"
+        assert payload["options"]["orientation"] == "across"  # 62 mm: across only
+        assert payload["label_data"]["kept"]["orientation"] == "along"  # the wish is kept
         # retry and "Print again" re-render from the payload alone: the facts and the final
         # direction are in it, so the label is the one that printed
         again = queue._rerender_from_db_payload(payload)
         assert same(again, backend.printed_images[0])
+    finally:
+        await queue.stop()
+
+
+async def test_print_again_of_a_job_stored_along_on_ql_62_prints_across() -> None:
+    """A job of an earlier rc has ``along`` in its options: the backend turns that batch by
+    ``ROTATE_270``, so the across image must be handed over turned the other way."""
+    svc, backend, store, queue = await live(62)
+    try:
+        job_id = await svc.submit_print_job(request(orientation=ALONG, name="Drill"))
+        await _printed(backend, 1)
+        payload = await stored(store, job_id)
+        old = {**payload, "options": {**payload["options"], "orientation": "along"}}
+        again = queue._rerender_from_db_payload(old)
+        assert same(again.transpose(Image.Transpose.ROTATE_270), backend.printed_images[0])
     finally:
         await queue.stop()

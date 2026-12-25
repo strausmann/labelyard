@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 
 import pytest
@@ -62,7 +63,7 @@ def test_the_rows_of_spec_5_2_are_pinned_by_id() -> None:
     def vid(style: KeptStyle, direction: LabelOrientation | None, medium: Medium) -> str:
         return resolve_variant(style, direction, "thing", medium).id
 
-    assert vid(KeptStyle.KEPT, ALONG, ql(62)) == "kept_large"
+    assert vid(KeptStyle.KEPT, None, ql(62)) == "kept_compact"
     assert vid(KeptStyle.KEPT, ACROSS, ql(62)) == "kept_stacked"
     assert vid(KeptStyle.HEADLINE, None, ql(62)) == "headline"
     assert vid(KeptStyle.HEADLINE, ACROSS, ql(62)) == "headline_stacked"
@@ -88,12 +89,18 @@ def test_the_rows_of_spec_5_2_are_pinned_by_id() -> None:
     assert vid(KeptStyle.TOWER, ALONG, cell(63.5, 88.9)) == "tower_cell"
 
 
-def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
-    tower = resolve_variant(KeptStyle.TOWER, ALONG, "thing", ql(62))
-    assert tower.id == "kept_large"
-    assert tower.fallback_from is KeptStyle.TOWER
-    assert tower.style is KeptStyle.KEPT
+@pytest.mark.parametrize("medium", [ql(62), ql(29), pt(24), pt(18)])
+def test_the_tower_stays_the_tower_when_along_is_asked_and_says_why(medium: Medium) -> None:
+    """Where the medium has a Tower, a stored ``along`` draws it across with the reason, never
+    another style (Codex on #555)."""
+    automatic = resolve_variant(KeptStyle.TOWER, None, "thing", medium)
+    along = resolve_variant(KeptStyle.TOWER, ALONG, "thing", medium)
+    assert along == dataclasses.replace(automatic, direction_note="tower_is_stacked")
+    assert effective_direction(KeptStyle.TOWER, ALONG, medium) is ACROSS
+    assert available_directions(KeptStyle.TOWER, medium)[ALONG] == "tower_is_stacked"
 
+
+def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
     name_first = resolve_variant(KeptStyle.NAME_FIRST, None, "thing", ql(62))
     assert name_first.id == "headline"
     assert name_first.fallback_from is KeptStyle.NAME_FIRST
@@ -106,7 +113,7 @@ def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
     assert stacked.id == "headline_stacked"
     assert stacked.fallback_from is KeptStyle.NAME_FIRST
 
-    exact = resolve_variant(KeptStyle.KEPT, ALONG, "thing", ql(62))
+    exact = resolve_variant(KeptStyle.KEPT, ALONG, "thing", ql(29))
     assert exact.fallback_from is None
 
 
@@ -172,7 +179,10 @@ def test_qr_content_follows_the_tape_width() -> None:
 
 
 def test_available_directions_name_the_reason() -> None:
-    assert available_directions(KeptStyle.KEPT, ql(62)) == {ALONG: None, ACROSS: None}
+    assert available_directions(KeptStyle.KEPT, ql(62)) == {
+        ALONG: "ql62_across_only",
+        ACROSS: None,
+    }
     assert available_directions(KeptStyle.KEPT, ql(29))[ACROSS] == "ql29_across_tower_only"
     assert available_directions(KeptStyle.TOWER, ql(29))[ACROSS] is None
     assert available_directions(KeptStyle.KEPT, pt(12))[ACROSS] == "tape_too_narrow_for_across"
@@ -256,6 +266,33 @@ def test_a_container_on_12_mm_tape_has_three_lines_like_a_thing_in_both_styles()
     assert resolve_variant(KeptStyle.NAME_FIRST, ALONG, "thing", pt(9)).lines == 2
     assert resolve_variant(KeptStyle.KEPT, ALONG, "thing", pt(6)).lines == 1
     assert resolve_variant(KeptStyle.KEPT, ALONG, "container", pt(24)).lines == 3
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("style", list(KeptStyle))
+def test_along_on_ql_62_is_the_automatic_form_of_the_style_with_a_note(
+    style: KeptStyle, kind: Kind
+) -> None:
+    """A Kept label is never printed along the 62 mm roll (printed 2026-12-25): a stored or
+    asked ``along`` draws what Automatic draws and says why."""
+    automatic = resolve_variant(style, None, kind, ql(62))
+    along = resolve_variant(style, ALONG, kind, ql(62))
+    assert automatic.direction_note is None
+    assert automatic.direction is ACROSS
+    reason = "tower_is_stacked" if style is KeptStyle.TOWER else "ql62_across_only"
+    assert along == dataclasses.replace(automatic, direction_note=reason)
+    assert effective_direction(style, ALONG, ql(62)) is ACROSS
+    assert available_directions(style, ql(62))[ALONG] == reason
+    assert available_directions(style, ql(62))[ACROSS] is None
+
+
+@pytest.mark.parametrize("style", [KeptStyle.KEPT, KeptStyle.CLASSIC])
+def test_along_stays_where_it_means_something(style: KeptStyle) -> None:
+    for medium in (ql(29), pt(24), pt(18), pt(12), cell(70, 36)):
+        variant = resolve_variant(style, ALONG, "thing", medium)
+        assert variant.direction is ALONG, (medium, style)
+        assert variant.direction_note is None, (medium, style)
+        assert available_directions(style, medium)[ALONG] is None
 
 
 def test_the_resolved_direction_is_the_effective_direction() -> None:

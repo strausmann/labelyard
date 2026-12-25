@@ -176,10 +176,10 @@ test.describe("Kept rules (#489)", () => {
     await shoot(page, "t17-classic", [[1280, 900]]);
     await decision.getByRole("button", { name: /Style$/ }).click();
     await page.getByRole("option", { name: /^Tower/ }).click();
-    // The Tower is always across.
+    // The Tower takes Automatic: it draws the Tower on every medium that has one.
     const direction = decision.getByRole("radiogroup", { name: "Direction" });
-    await expect(direction.getByRole("radio", { name: "Across" })).toBeChecked();
-    await expect(direction.getByRole("radio", { name: "Automatic" })).toBeDisabled();
+    await expect(direction.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(direction.getByRole("radio", { name: "Across" })).toBeDisabled();
     await expect(direction.getByRole("radio", { name: "Along" })).toBeDisabled();
     await shoot(page, "t17-tower", [[1280, 900]]);
     await decision.getByRole("button", { name: /Style$/ }).click();
@@ -201,10 +201,13 @@ test.describe("Kept rules (#489)", () => {
     const result = page.getByRole("region", { name: "Result" });
     await expect(result.getByRole("listitem").filter({ hasText: RULE }).getByText("Wins")).toBeVisible();
     await expect(result.getByRole("heading", { name: "What would happen" }).locator("..")).toContainText("style Name first, direction Along, copies as chosen in Kept");
-    // The hub draws for the narrow 12 mm tape of its tape printer: Name first has no form there, and the answer says what it drew instead.
-    await expect(result.getByText(/^Drawn as/)).toContainText("Kept style, along");
+    // The hub draws for the 62 mm roll: Name first has no form there and no Kept label prints along it, so the answer says
+    // both: what it drew instead, and that it printed across.
+    await expect(result.getByText(/^Drawn as/)).toContainText("Headline, across");
     await expect(result.getByText("Style changed")).toBeVisible();
-    await expect(result.getByText(/Name first is not available on this tape\. Drawn as Kept style\./)).toBeVisible();
+    await expect(result.getByText(/Name first is not available on this tape\. Drawn as Headline\./)).toBeVisible();
+    await expect(result.getByText("Direction changed")).toBeVisible();
+    await expect(result.getByText("The 62 mm roll prints Kept labels across only. Printed across.")).toBeVisible();
     await result.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shoot(page, "t17-tester-result", [[1280, 900]]);
   });

@@ -62,12 +62,12 @@ The short code is printed in two groups of three with an ordinary hyphen (`7KQ-4
 
 ### Direction: side by side or stacked
 
-The direction decides where the QR code sits. **Along** puts it to the left of the text (side by side), **across** puts it above the text (stacked). **Automatic** is the default and means "the medium's own": on a QL 62 roll the compact side-by-side label you know from rc.2, along on every other medium. Only an explicit **across** draws the stacked forms on a QL 62 roll. The Tower is stacked by nature, so Automatic draws it stacked on a roll or on tape of 18 mm and wider; on 12 mm tape and narrower it has no form and the Kept style is drawn.
+The direction decides where the QR code sits. **Along** puts it to the left of the text (side by side), **across** puts it above the text (stacked). **Automatic** is the default and means "the medium's own": on a QL 62 roll the compact side-by-side label you know from rc.2, along on every other medium. Only an explicit **across** draws the stacked forms on a QL 62 roll. The Tower is stacked by nature: on a roll or on tape of 18 mm and wider it prints across, with any stored direction (a stored **Along** is kept, and the hub says why it did not apply); on 12 mm tape and narrower it has no form and the Kept style is drawn.
 
 | Medium | What the direction does |
 |---|---|
-| **QL 62 roll** | Automatic: the compact label, side by side, as in rc.2. Along: the large label, as high as the roll is wide and as long as the content needs (at most 200 mm). Across: stacked, 62 mm wide, as long as the content needs. |
-| **QL 29 roll** | Along only; across is offered for the Tower alone. |
+| **QL 62 roll** | A Kept label prints across only, in every style. Automatic: the compact label, side by side, as in rc.2. Across: stacked, 62 mm wide, as long as the content needs. Along is disabled: "The 62 mm roll prints Kept labels across only". A stored Along prints like Automatic. |
+| **QL 29 roll** | Every style but the Tower prints along only; the Tower prints across only. |
 | **P-touch 24 and 18 mm** | Along: a strip. Across: stacked, the QR code across the tape width, text below. |
 | **P-touch 12 mm and narrower** | Along only. Across is disabled: "This tape is too narrow for an across label". |
 | **QL 102 roll** | No Kept variants: Classic prints its stored rc.2 label (content type, preset and direction); every other style prints the plain three-line label, and the direction does not change it. QL 38, 50 and 54 mm rolls refuse a Kept label as before. |
@@ -77,7 +77,7 @@ Where the direction you asked for cannot be printed, the hub prints the other on
 
 ### Classic
 
-Classic is the label of rc.2 and prints on QL 62, QL 102, P-touch 12, 18 and 24 mm and in sheet cells. It carries the address in the QR code wherever it draws one. It cannot be drawn on a QL 29 roll or on 9, 6 and 3.5 mm tape (rc.2 refused the roll, and its address code does not fit those tapes): there the hub draws the Kept style and the dialog says "Classic is not available on this tape". Across on P-touch tape or in a cell is not available for Classic either; it draws along, or unturned.
+Classic is the label of rc.2 and prints on QL 62 (across only, unlike rc.2), QL 102, P-touch 12, 18 and 24 mm and in sheet cells. It carries the address in the QR code wherever it draws one. It cannot be drawn on a QL 29 roll or on 9, 6 and 3.5 mm tape (rc.2 refused the roll, and its address code does not fit those tapes): there the hub draws the Kept style and the dialog says "Classic is not available on this tape". Across on P-touch tape or in a cell is not available for Classic either; it draws along, or unturned.
 
 ### Narrow tape
 

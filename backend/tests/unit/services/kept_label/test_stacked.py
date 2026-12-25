@@ -198,8 +198,9 @@ def test_the_direction_is_part_of_the_answer() -> None:
         direction: render_kept_label(facts(style=KEPT, orientation=direction), ADDRESS, QL62)
         for direction in (None, ACROSS, LabelOrientation.ALONG)
     }
-    assert [r.variant.id for r in ids.values()] == ["kept_compact", "kept_stacked", "kept_large"]
-    assert len({r.image.size for r in ids.values()}) == 3
+    assert [r.variant.id for r in ids.values()] == ["kept_compact", "kept_stacked", "kept_compact"]
+    assert len({r.image.size for r in ids.values()}) == 2
+    assert ids[LabelOrientation.ALONG].variant.direction_note == "ql62_across_only"
     for tape in (24, 18):
         stacked = render_kept_label(facts(style=KEPT, orientation=ACROSS), ADDRESS, _pt(tape))
         side = render_kept_label(

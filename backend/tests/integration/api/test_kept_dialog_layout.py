@@ -71,8 +71,11 @@ async def test_the_preview_of_an_item_draws_the_style_the_dialog_chose(hub: Hub)
 async def test_the_preview_of_an_item_draws_the_direction_the_dialog_chose(hub: Hub) -> None:
     along = await _preview(hub, {"kind": "kept_style", "style": "kept", "orientation": "along"})
     across = await _preview(hub, {"kind": "kept_style", "style": "kept", "orientation": "across"})
-    assert _variant(along)["direction"] == "along"
+    # The hub's printer holds a 62 mm roll: a Kept label prints across only there.
+    assert _variant(along)["direction"] == "across"
+    assert _variant(along)["direction_note"] == "ql62_across_only"
     assert _variant(across)["direction"] == "across"
+    assert _variant(across)["id"] != _variant(along)["id"]  # stacked, against the automatic form
 
 
 async def test_the_preview_takes_classic_with_its_content_type(hub: Hub) -> None:

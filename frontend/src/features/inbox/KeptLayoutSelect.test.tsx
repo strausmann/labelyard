@@ -237,6 +237,24 @@ describe("the direction control (spec 5.5)", () => {
     expect(radio(group, "Across")).toBeEnabled();
   });
 
+  it("on the 62 mm roll Along is off with its reason, and a stored Along stays shown as chosen", async () => {
+    const { onChange } = await renderKept({
+      line: keptLine({ kind: "kept_style", style: "kept", orientation: "along" }),
+      variant: variant({ direction_note: "ql62_across_only" }),
+      directions: dirs(null, "ql62_across_only"),
+    });
+    const panel = await openEditor();
+    const group = directionGroup(panel);
+    await waitFor(() => expect(radio(group, "Along")).toBeDisabled());
+    expect(radio(group, "Along")).toBeChecked();
+    expect(radio(group, "Across")).toBeEnabled();
+    expect(radio(group, "Automatic")).toBeEnabled();
+    expect(within(group).getByText("The 62 mm roll prints Kept labels across only.")).toBeVisible();
+    expect(within(panel).getByText("Direction changed")).toBeVisible();
+    expect(within(panel).getByText("The 62 mm roll prints Kept labels across only. Printed across.")).toBeVisible();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("a turned cell with no variant of the style falls back and says so", async () => {
     await renderKept({
       line: keptLine({ ...tower, orientation: "across" }),

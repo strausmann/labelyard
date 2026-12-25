@@ -45,7 +45,6 @@ from app.services.ql_layout import ACROSS_TAPES_MM
 
 _QL_DRAWERS: Final[dict[str, Callable[[KeptFacts, str], Image.Image]]] = {
     "kept_compact": ql.render_compact,
-    "kept_large": ql.render_large,
     "kept_ql29": ql.render_ql29,
     "headline": name_first.render_headline,
     "headline_stacked": name_first.render_headline_stacked,
@@ -93,8 +92,8 @@ def kept_variant_for(tape_mm: int, data: LabelData) -> Variant:
 
 def kept_label_direction(tape_mm: int, data: LabelData) -> LabelOrientation:
     """The direction ``data`` is drawn in on ``tape_mm``: what the backend must be told. A
-    medium without Kept variants keeps its P4 direction (QL 62 and 102 across, the rest along);
-    its Classic label follows the stored ``along`` as rc.2 did."""
+    medium without Kept variants keeps its P4 direction (QL 102 across, the rest along); on
+    QL 102 the Classic label follows the stored ``along`` as rc.2 did."""
     facts = _facts_of(data)
     medium = medium_for_tape(tape_mm)
     if not has_kept_variants(medium):

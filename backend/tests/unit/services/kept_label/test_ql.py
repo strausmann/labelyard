@@ -101,26 +101,21 @@ class TestCompact:
         assert [text for text, _ in drawn] == [PRINTED, "Cordless drill"]
 
 
-class TestLarge:
-    def test_kept_large_is_along_with_14_dots_per_module_and_its_length_follows_the_content(
-        self,
-    ) -> None:
-        short = _render(62, orientation=ALONG, name="Drill")
-        long = _render(62, orientation=ALONG, name="Cordless drill with two batteries and a case")
-        assert short.height == long.height == 696  # the along band
-        assert short.width < long.width <= ALONG_MAX_LENGTH_PX
-        for image in (short, long):
-            assert decode(image) == [ADDRESS]
-            box = _qr_box(image, 520)
-            assert box[2] - box[0] == 29 * 14  # 14 is the mockup's geometry (Calculated)
-            assert_whole_dots(image, box, 14)
-
-    def test_the_variant_is_large_along(self) -> None:
+class TestAlongOnQl62:
+    def test_a_stored_along_draws_the_automatic_label_across_the_roll(self) -> None:
         rendered = render_kept_label(facts(orientation=ALONG), ADDRESS, QL62)
-        assert (rendered.variant.id, rendered.variant.direction) == ("kept_large", ALONG)
+        assert (rendered.variant.id, rendered.variant.direction) == ("kept_compact", ACROSS)
+        assert rendered.image.width == 696
+        assert rendered.image.tobytes() == _render(62).tobytes()
 
 
 class TestQl29:
+    def test_the_length_of_the_along_label_follows_the_content(self) -> None:
+        short = _render(29, name="Drill", place_path=())
+        long = _render(29, name="Cordless drill with two batteries and a case")
+        assert short.height == long.height == 306  # the along band
+        assert short.width < long.width <= ALONG_MAX_LENGTH_PX
+
     def test_kept_ql29_fits_306_dots_at_8_dots_per_module_and_is_not_refused_by_the_geometry_lookup(
         self,
     ) -> None:
@@ -149,8 +144,8 @@ def test_the_code_leads_bold_and_is_grouped(drawn: list) -> None:
 @pytest.mark.parametrize("name", WORST_NAMES.values(), ids=WORST_NAMES.keys())
 @pytest.mark.parametrize(
     ("tape_mm", "orientation", "qr_dots", "band"),
-    [(62, None, 6, None), (62, ALONG, 14, 696), (29, None, 8, 306)],
-    ids=["compact", "large", "ql29"],
+    [(62, None, 6, None), (29, None, 8, 306)],
+    ids=["compact", "ql29"],
 )
 def test_worst_case_names_never_shrink_the_qr_and_end_in_an_ellipsis(
     name: str,
@@ -162,7 +157,7 @@ def test_worst_case_names_never_shrink_the_qr_and_end_in_an_ellipsis(
 ) -> None:
     image = _render(tape_mm, name=name, orientation=orientation)
     assert decode(image) == [ADDRESS]
-    box = _qr_box(image, 520 if qr_dots == 14 else 300 if qr_dots == 8 else 222)
+    box = _qr_box(image, 300 if qr_dots == 8 else 222)
     assert box[2] - box[0] == 29 * qr_dots  # the QR never shrinks or grows with the name
     assert_whole_dots(image, box, qr_dots)
     if band is not None:
@@ -187,14 +182,13 @@ def test_nothing_is_inked_outside_the_printable_width(name: str) -> None:
     assert compact.width == 696
     _, _, right, bottom = ink_box(compact)
     assert right <= 696 - 12 and bottom < compact.height  # the right margin of the text column
-    for tape_mm, band in ((62, 696), (29, 306)):
-        along = _render(tape_mm, name=name, orientation=ALONG if tape_mm == 62 else None)
-        assert along.height == band
-        _, top, right, bottom = ink_box(along)
-        assert top >= 1 and bottom <= band - 1 and right <= along.width - 1
+    along = _render(29, name=name)
+    assert along.height == 306
+    _, top, right, bottom = ink_box(along)
+    assert top >= 1 and bottom <= 306 - 1 and right <= along.width - 1
 
 
-@pytest.mark.parametrize(("tape_mm", "orientation"), [(62, None), (62, ALONG), (29, None)])
+@pytest.mark.parametrize(("tape_mm", "orientation"), [(62, None), (29, None)])
 def test_an_address_too_long_for_the_box_is_refused_not_shrunk(
     tape_mm: int, orientation: LabelOrientation | None
 ) -> None:
@@ -245,7 +239,8 @@ class TestTheEntryPointsOfThePrintPaths:
     def test_variants_and_directions_by_tape(self) -> None:
         cases: list[tuple[int, LabelOrientation | None, str, LabelOrientation]] = [
             (62, None, "kept_compact", ACROSS),
-            (62, ALONG, "kept_large", ALONG),
+            (62, ALONG, "kept_compact", ACROSS),
+            (29, ALONG, "kept_ql29", ALONG),
             (29, None, "kept_ql29", ALONG),
             (24, None, "kept_tape", ALONG),
         ]
@@ -304,11 +299,12 @@ def test_characters_the_font_lacks_never_print_as_empty_boxes(
 
 
 def test_the_engine_follows_kept_variant_for_whatever_orientation_it_is_given() -> None:
-    label = data(facts(orientation=ALONG))
-    assert kept_variant_for(62, label).id == "kept_large"
+    label = data(facts(orientation=ACROSS))
+    assert kept_variant_for(62, label).id == "kept_stacked"
+    stacked = ENGINE.render(62, ContentType.KEPT_LABEL, label)
     for asked in (ACROSS, ALONG, None):
         image = ENGINE.render(62, ContentType.KEPT_LABEL, label, orientation=asked)
-        assert image.height == 696 and image.width != 696  # the along band, kept_large
+        assert image.tobytes() == stacked.tobytes()
     compact = data(facts(orientation=None))
     image = ENGINE.render(62, ContentType.KEPT_LABEL, compact, orientation=ALONG)
     assert image.width == 696  # kept_compact: the facts decide, not the argument

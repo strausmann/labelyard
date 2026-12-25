@@ -18,6 +18,7 @@ from PIL import ImageFont
 
 from app.integrations.kept.label import kept_lines
 from app.integrations.kept.lines import classic_lines, fit_content_type, line_map
+from app.integrations.kept.styles import has_kept_variants, medium_for_tape
 from app.schemas.content_type import ContentType
 from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
@@ -99,9 +100,10 @@ def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicR
     The lines are those of :func:`classic_lines` (a thing says ``In <last step>``) through the
     rc.2 line map (undrawable characters shown as ``?``); the content type is the stored one,
     fitted to the lines the item has; the
-    preset is the stored one (``compact`` when none). The direction is ``facts.orientation`` on a
-    tape that has an across layout (QL 62 and 102) and the generic default (along) elsewhere, so
-    an ``across`` stored for P-touch tape draws along instead of raising.
+    preset is the stored one (``compact`` when none). ``facts.orientation`` is followed on QL 102
+    only. QL 62 takes the layout's own default, across (a Kept label is never printed along it),
+    and elsewhere the generic default is along, so an ``across`` stored for P-touch tape draws
+    along instead of raising.
     """
     lines = _drawable(classic_lines(facts), tape_mm)
     fields = line_map(facts.kind).apply(lines)
@@ -109,7 +111,8 @@ def classic_request(facts: KeptFacts, data: LabelData, tape_mm: int) -> ClassicR
     stored = facts.classic
     wanted = stored.content_type if stored else CLASSIC_DEFAULT_CONTENT_TYPE
     preset = QlLayoutPreset((stored.layout_preset if stored else None) or QlLayoutPreset.COMPACT)
-    orientation = facts.orientation if tape_mm in ACROSS_TAPES_MM else None
+    follows_stored = tape_mm in ACROSS_TAPES_MM and not has_kept_variants(medium_for_tape(tape_mm))
+    orientation = facts.orientation if follows_stored else None
     return ClassicRender(ContentType(fit_content_type(wanted, lines)), generic, orientation, preset)
 
 

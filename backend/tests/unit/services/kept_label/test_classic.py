@@ -153,11 +153,12 @@ def expected(
         secondary=spec.secondary,
     )
     across_tape = tape in (62, 102)
+    # Only QL 102 follows a stored direction: on QL 62 a Kept label is never printed along.
     return ENGINE.render(
         tape,
         ContentType(spec.fitted[wanted]),
         label,
-        orientation=orientation if across_tape else None,
+        orientation=orientation if tape == 102 else None,
         preset=QlLayoutPreset(preset) if (preset and across_tape) else None,
     )
 
@@ -179,7 +180,7 @@ def test_classic_is_byte_identical_to_the_rc2_label_from_hand_written_inputs(
     assert drawn.tobytes() == want.tobytes()
     # The address QR is on every medium Classic draws, 12 mm included (decision: stop if not).
     assert decode(drawn) == [ADDRESS]
-    if tape in (62, 102) and orientation is not ALONG:
+    if tape == 62 or (tape == 102 and orientation is not ALONG):
         assert drawn.width == {62: 696, 102: 1164}[tape]
 
 
@@ -204,8 +205,7 @@ def test_an_item_without_classic_layout_prints_the_p4_default(
     assert kept.classic is None
     drawn = classic_image(62, kept)
     assert drawn.tobytes() == expected(62, "thing", THREE, orientation, None).tobytes()
-    if orientation is not ALONG:
-        assert drawn.width == 696
+    assert drawn.width == 696
 
 
 def test_classic_on_ql_62_follows_the_stored_orientation_and_preset() -> None:
@@ -214,14 +214,18 @@ def test_classic_on_ql_62_follows_the_stored_orientation_and_preset() -> None:
 
     assert vid(None) == "classic"  # rc.2: across
     assert vid(ACROSS) == "classic"
-    assert vid(ALONG) == "classic_along"
+    assert vid(ALONG) == "classic"  # never along the 62 mm roll
     compact = classic_image(62, classic_facts("thing", THREE, "compact"))
     small = classic_image(62, classic_facts("thing", THREE, "small_qr"))
     standard = classic_image(62, classic_facts("thing", THREE, "standard"))
     assert len({compact.tobytes(), small.tobytes(), standard.tobytes()}) == 3
-    across = classic_image(62, classic_facts("thing", THREE, None, ACROSS))
-    along = classic_image(62, classic_facts("thing", THREE, None, ALONG))
-    assert across.tobytes() != along.tobytes()
+    automatic = classic_image(62, classic_facts("thing", THREE, None, None))
+    for stored in (ACROSS, ALONG):
+        drawn = classic_image(62, classic_facts("thing", THREE, None, stored))
+        assert (drawn.width, drawn.tobytes()) == (696, automatic.tobytes())
+    stored_along = data(classic_facts("thing", THREE, None, ALONG))
+    assert kept_label_direction(62, stored_along) is ACROSS
+    assert resolve_variant(CLASSIC, ALONG, "thing", QL62).direction_note == "ql62_across_only"
     for variant in (resolve_variant(CLASSIC, d, "thing", QL62) for d in (None, ACROSS, ALONG)):
         assert variant.fallback_from is None and variant.qr == "address"
         assert variant.module_dots is None and variant.arrangement == "side_by_side"
@@ -326,7 +330,7 @@ def test_across_on_a_p_touch_tape_draws_along_and_says_so(item: str) -> None:
 
 
 def test_classic_available_directions_are_pinned() -> None:
-    assert available_directions(CLASSIC, QL62) == {ALONG: None, ACROSS: None}
+    assert available_directions(CLASSIC, QL62) == {ALONG: "ql62_across_only", ACROSS: None}
     for width in (12, 18, 24):
         assert available_directions(CLASSIC, pt(width)) == {
             ALONG: None,
@@ -428,8 +432,11 @@ def test_the_engine_passes_orientation_and_preset_to_the_generic_render() -> Non
         return Image.new("1", (10, 10), 1)
 
     classic = classic_facts("thing", TWO, "standard", ALONG)
-    render_kept(62, classic, data(classic), spy)
+    render_kept(102, classic, data(classic), spy)
     assert last() == (ContentType.QR_TWO_LINES, ALONG, QlLayoutPreset.STANDARD)
+    # QL 62: a stored along is never drawn
+    render_kept(62, classic, data(classic), spy)
+    assert last() == (ContentType.QR_TWO_LINES, None, QlLayoutPreset.STANDARD)
     # tape without an across layout: the generic default, whatever is stored
     across = classic_facts("thing", THREE, None, ACROSS)
     render_kept(24, across, data(across), spy)

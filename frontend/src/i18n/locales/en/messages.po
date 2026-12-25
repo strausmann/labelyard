@@ -5122,8 +5122,8 @@ msgid "Idle"
 msgstr "Idle"
 
 #: src/features/settings/rules/KeptDecisionLayout.tsx
-msgid "If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across."
-msgstr "If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across."
+msgid "If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across."
+msgstr "If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across."
 
 #: src/features/calibration/guide/ReadingGuide.tsx
 msgid "If the sheet has no gap between the rows, the Z line sits on the cut. Peel off every other label (checkerboard) only if the cut is hard to see."
@@ -11582,6 +11582,10 @@ msgstr "That value is set by the container and cannot be changed here."
 #: src/features/calibration/errors.ts
 msgid "That version of the sheet type does not exist."
 msgstr "That version of the sheet type does not exist."
+
+#: src/features/lookup/keptStyle.tsx
+msgid "The 62 mm roll prints Kept labels across only."
+msgstr "The 62 mm roll prints Kept labels across only."
 
 #: src/features/lookup/LabelPreview.tsx
 msgid "The across direction is only available for 62 mm and 102 mm tape. Pick along or load such a tape."

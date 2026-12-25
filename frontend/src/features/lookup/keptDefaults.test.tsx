@@ -325,6 +325,16 @@ describe("the preview says what the hub drew (mockup P5b-3)", () => {
     expect(within(group).getByText("The Tower always stands across.")).toBeVisible();
   });
 
+  it("Along on the 62 mm roll is off with the hub's reason", async () => {
+    await open(keptItem("thing"), {
+      routes: { "POST /api/v1/render/preview": answer(VARIANT, { across: { available: true, reason: null }, along: { available: false, reason: "ql62_across_only" }, hidden: false }) },
+    });
+    const group = await screen.findByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(group).getByRole("radio", { name: "Across" })).toBeEnabled();
+    expect(within(group).getByText("The 62 mm roll prints Kept labels across only.")).toBeVisible();
+  });
+
   it("Across on this tape is off with the hub's reason", async () => {
     await onTape(keptItem("thing"), answer(VARIANT, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }), { tape_loaded: "12mm laminated", tape_width_mm: 12 });
     const group = await screen.findByRole("radiogroup", { name: "Direction" });

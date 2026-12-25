@@ -153,7 +153,9 @@ describe("a Kept decision names a style and a direction", () => {
   it("says what the direction does when the medium cannot print it", async () => {
     await openKept();
     await pick(decisionCard(1), "Style", "Kept style");
-    expect(within(decisionCard(1)).getByText(/If the loaded medium cannot print this direction, the other one is used and the call log says so\. The Tower is always across\./)).toBeVisible();
+    expect(within(decisionCard(1)).getByText("If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across.")).toBeVisible();
+    // The rule names no medium, so Along stays a choice: it applies on tape and on the 29 mm roll.
+    expect(directionsOf(decisionCard(1)).find((d) => d.name === "Along")?.disabled).toBe(false);
   });
 
   it("a new decision names no layout until a style is chosen: the kind's style prints", async () => {
@@ -206,20 +208,23 @@ describe("a Kept decision names a style and a direction", () => {
     expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "name_first", orientation: "across" });
   });
 
-  it("the Tower is always across: the direction is fixed and saved as across", async () => {
+  // An explicit across turns a sheet cell and the Tower no longer fits it; Automatic is across on rolls and tape and
+  // keeps the cell, so it is what a rule writes for the Tower.
+  it("the Tower takes Automatic: the direction is fixed, shown and saved as such", async () => {
     const { calls } = await openKept();
     await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
     await userEvent.click(within(condition(1)).getByRole("radio", { name: "Place" }));
     const card = decisionCard(1);
     await pick(card, "Style", "Tower");
     expect(directionsOf(card)).toEqual([
-      { name: "Automatic", checked: false, disabled: true },
-      { name: "Across", checked: true, disabled: false },
+      { name: "Automatic", checked: true, disabled: false },
+      { name: "Across", checked: false, disabled: true },
       { name: "Along", checked: false, disabled: true },
     ]);
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Tower, direction Automatic");
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
-    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "tower", orientation: "across" });
+    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "tower", orientation: "auto" });
   });
 
   it("Classic shows the content type and the preset, the other styles hide them", async () => {
@@ -360,6 +365,16 @@ describe("a stored layout this editor has no control for", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
     expect(JSON.stringify(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`))).toBe(JSON.stringify(layout));
+  });
+
+  it("a stored Tower across stays shown as stored and can be set to Automatic", async () => {
+    const api = await withLayout({ kind: "kept_style", style: "tower", orientation: "across" });
+    const card = decisionCard(1);
+    expect(directionsOf(card).find((d) => d.checked)?.name).toBe("Across");
+    await userEvent.click(within(card).getByRole("radio", { name: "Automatic" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
+    expect(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toEqual({ kind: "kept_style", style: "tower", orientation: "auto" });
   });
 
   it("a style chosen over a previous layout replaces it", async () => {

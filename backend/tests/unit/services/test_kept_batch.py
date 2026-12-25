@@ -88,10 +88,11 @@ def test_an_along_image_in_an_across_batch_is_turned_270_and_an_across_image_in_
 async def test_a_batch_of_a_side_by_side_and_a_stacked_label_prints_each_in_its_own_direction() -> (
     None
 ):
-    svc, backend, store, queue = await live(62)
+    # QL 29: the Kept style runs along there and the Tower across.
+    svc, backend, store, queue = await live(29)
     try:
         side = {"style": KeptStyle.KEPT, "orientation": ALONG, "name": "Side"}
-        stacked = {"style": KeptStyle.KEPT, "orientation": ACROSS, "name": "Stacked"}
+        stacked = {"style": KeptStyle.TOWER, "name": "Stacked"}
         ids = await svc.submit_batch_job(
             [kept_request(**side), kept_request(**stacked)], half_cut=False
         )
@@ -100,7 +101,7 @@ async def test_a_batch_of_a_side_by_side_and_a_stacked_label_prints_each_in_its_
         assert flag is not None and all(o is flag for o in backend.printed_orientations)
         singles = []
         for changes in (side, stacked):
-            svc2, backend2, _store2, queue2 = await live(62)
+            svc2, backend2, _store2, queue2 = await live(29)
             try:
                 await svc2.submit_print_job(kept_request(**changes))
                 await _printed(backend2, 1)
@@ -129,7 +130,7 @@ async def test_a_kept_label_does_not_decide_the_batch_flag() -> None:
             half_cut=False,
         )
         await _printed(backend, 2)
-        # 62 mm generic default is across; the Kept (along) label is turned for it
+        # 62 mm generic default is across, and so is the Kept label whatever it stored
         assert backend.printed_orientations == [ACROSS, ACROSS]
     finally:
         await queue.stop()
@@ -154,14 +155,14 @@ async def test_a_kept_label_does_not_conflict_with_an_explicit_orientation_of_a_
 async def test_an_all_kept_batch_takes_the_first_items_direction(
     first: LabelOrientation,
 ) -> None:
-    other = ACROSS if first is ALONG else ALONG
-    svc, backend, _store, queue = await live(62)
+    # QL 29: the Kept style runs along there and the Tower across.
+    along = {"style": KeptStyle.KEPT}
+    across = {"style": KeptStyle.TOWER}
+    one, two = (along, across) if first is ALONG else (across, along)
+    svc, backend, _store, queue = await live(29)
     try:
         await svc.submit_batch_job(
-            [
-                kept_request(style=KeptStyle.KEPT, orientation=first),
-                kept_request(style=KeptStyle.KEPT, orientation=other, name="Second"),
-            ],
+            [kept_request(**one), kept_request(**two, name="Second")],
             half_cut=False,
         )
         await _printed(backend, 2)
@@ -220,7 +221,8 @@ async def test_a_classic_label_is_stored_and_batched_in_the_direction_it_was_dra
     }
     cases = [
         (62, ACROSS, ACROSS),
-        (62, ALONG, ALONG),
+        (62, ALONG, ACROSS),  # the 62 mm roll takes no along
+        (102, ALONG, ALONG),
         (102, None, ACROSS),
         (24, ACROSS, ALONG),  # a P-touch tape has no across: Classic prints along
     ]
@@ -234,25 +236,25 @@ async def test_a_classic_label_is_stored_and_batched_in_the_direction_it_was_dra
             assert backend.printed_orientations[0] is expected
         finally:
             await queue.stop()
-    # a batch of a Classic and a stacked Kept label: each in its own direction
-    svc, backend, _store, queue = await live(62)
+    # a batch of an along and an across Classic label on 102 mm: each in its own direction
+    svc, backend, _store, queue = await live(102)
     try:
         await svc.submit_batch_job(
             [
                 kept_request(orientation=ALONG, **classic),
-                kept_request(style=KeptStyle.KEPT, orientation=ACROSS, name="Stacked"),
+                kept_request(orientation=ACROSS, name="Second", **classic),
             ],
             half_cut=False,
         )
         await _printed(backend, 2)
         flag = backend.printed_orientations[0]
-        assert flag is ALONG  # the first item's direction
+        assert flag is ACROSS  # 102 mm: the tape's default; the along label is turned for it
         singles = []
         for changes in (
             {"orientation": ALONG, **classic},
-            {"style": KeptStyle.KEPT, "orientation": ACROSS, "name": "Stacked"},
+            {"orientation": ACROSS, "name": "Second", **classic},
         ):
-            s2, b2, _st2, q2 = await live(62)
+            s2, b2, _st2, q2 = await live(102)
             try:
                 await s2.submit_print_job(kept_request(**changes))
                 await _printed(b2, 1)

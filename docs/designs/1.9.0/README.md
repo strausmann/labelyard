@@ -192,6 +192,8 @@ Open points for the maintainer (also in the notes of each page):
 
 View `stacked` (addendum, #551): the stacked arrangement, the QR above or below the rest and the length following the content, for the five styles (Kept style, Name first, Headline, Kind bar, Tower) on QL 62 and on 24 and 18 mm tape (thing, container, place; one scale of 5 px per mm; lengths measured from the drawn label), a sheet cell turned by 90 degrees, a cell where the turned direction is disabled, and the direction control on other media. Everything on it is Calculated and a proposal in the sense of spec section 16. [Screenshot](png/p5b-01-kept-label-layouts-stacked-1280-light.png).
 
+**Dropped after the print (2026-12-25):** no Kept label prints along the 62 mm roll. The pictures of `kept_large`, over 16 cm of roll per label, stay as drawn and are not built; on QL 62 the direction Along is shown disabled with its reason on the P5b-2 to P5b-5 surfaces too.
+
 ## Part P5b-2 to P5b-5: Kept label styles (#551)
 
 Mockups for the Kept label styles per medium, awaiting the maintainer's approval before any P5b UI code (spec `2026-12-16-p5b-kept-label-layouts-design.md` section 12). Six styles in every list: Kept style, Name first, Headline, Kind bar, Tower and Classic (the 1.8 label; migrated installs show it selected, with its content type and layout preset). Classic is not available on QL 29 and on P-touch 9, 6 and 3.5 mm tape; there it falls back to the Kept style with a note. Per page, `png/p5b-0N-overview-1280-light.png` shows every view side by side.

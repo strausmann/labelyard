@@ -3,10 +3,11 @@
 
 """The side-by-side Kept style on QL rolls (1.9.0 P5b, #551, spec 5.2).
 
-``kept_compact`` (QL 62 across, the QR geometry printed 2026-11-09), ``kept_large`` (QL 62
-along) and ``kept_ql29`` (QL 29 along). The QR sits left in a fixed box at a fixed number of
-dots per module; the code leads, bold, then the name and the path or brand and model. The
-geometry is the mockup page's (``p5b-01``); the QR never shrinks or grows with the text.
+``kept_compact`` (QL 62 across, the QR geometry printed 2026-11-09) and ``kept_ql29``
+(QL 29 along; no Kept label is printed along the 62 mm roll). The QR sits left in a fixed box
+at a fixed number of dots per module; the code leads, bold, then the name and the path or brand
+and model. The geometry is the mockup page's (``p5b-01``); the QR never shrinks or grows with
+the text.
 """
 
 from __future__ import annotations
@@ -44,7 +45,8 @@ class _Spec:
     gap_mm: float
     line_gap_mm: float
     text_max_mm: float = 0.0
-    """Along variants: the text column is at most this wide; the length follows the content."""
+    """QL 29, printed along: the text column is at most this wide; the length follows the
+    content."""
 
     @property
     def sizes_px(self) -> tuple[int, int, int]:
@@ -52,7 +54,6 @@ class _Spec:
 
 
 COMPACT: Final = _Spec(6, 4.4, 3.6, 2.7, 2, 1.5, 2.0, 0.4)
-LARGE: Final = _Spec(14, 7.0, 5.2, 3.6, 2, 3.0, 3.5, 0.8, text_max_mm=110.0)
 QL29: Final = _Spec(8, 4.2, 3.6, 2.7, 2, 2.0, 2.0, 0.4, text_max_mm=60.0)
 
 
@@ -90,7 +91,9 @@ def render_compact(facts: KeptFacts, qr_payload: str) -> Image.Image:
     return draw.finish(canvas)
 
 
-def _render_along(facts: KeptFacts, qr_payload: str, spec: _Spec, band: int) -> Image.Image:
+def render_ql29(facts: KeptFacts, qr_payload: str) -> Image.Image:
+    """The label along the 29 mm roll: a band 306 dots high, the length follows the text."""
+    spec, band = QL29, QL29_PRINTABLE_PX
     qr = draw.build_qr(
         qr_payload,
         spec.module_dots,
@@ -114,13 +117,3 @@ def _render_along(facts: KeptFacts, qr_payload: str, spec: _Spec, band: int) -> 
     _paste_qr(canvas, qr, (margin, (band - box) // 2, box, box))
     draw.paint_block(ImageDraw.Draw(canvas), text_x, (band - draw.block_height(block)) // 2, block)
     return draw.finish(canvas)
-
-
-def render_large(facts: KeptFacts, qr_payload: str) -> Image.Image:
-    """The large label along the 62 mm roll: a band 696 dots high, the length follows the text."""
-    return _render_along(facts, qr_payload, LARGE, QL62_PRINTABLE_PX)
-
-
-def render_ql29(facts: KeptFacts, qr_payload: str) -> Image.Image:
-    """The label along the 29 mm roll: a band 306 dots high, the length follows the text."""
-    return _render_along(facts, qr_payload, QL29, QL29_PRINTABLE_PX)

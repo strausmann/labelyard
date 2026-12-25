@@ -285,7 +285,13 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const title = item.name ?? item.id;
   // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
   const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
-  const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies, ...(keptLayout ? { layout: keptLayout } : {}) };
+  // A sheet has no style or direction choice here (the page says it follows the kind): it gets the kind's layout, not a
+  // pick made for a tape printer.
+  const sentLayout =
+    keptLayout && pagePrinter
+      ? keptStyleLayout(defaults!.style, defaults!.orientation ?? "auto", { content_type: defaults!.contentType, layout_preset: defaults!.preset })
+      : keptLayout;
+  const asItem = { app: item.app, id: item.id, name: title, content_type: contentType, copies, ...(sentLayout ? { layout: sentLayout } : {}) };
 
   return (
     <div className="flex flex-col gap-6">
